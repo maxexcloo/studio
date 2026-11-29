@@ -229,7 +229,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      version: ${{ steps.tag.outputs.version }}
+      version: ${{ steps.publish.outputs.version }}
       worker: ${{ steps.tag.outputs.worker }}
     # Serialises version numbering. A newer pending release replaces an older one, which it includes.
     concurrency:
@@ -287,7 +287,6 @@ jobs:
               # A newer push cancels this commit's worker build; its own run releases both instead.
               if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
                 echo "::notice::main has moved past $GITHUB_SHA; its newer run releases it."
-                echo "superseded=true" >> "$GITHUB_OUTPUT"
                 exit 0
               fi
               for commit in $candidates; do
@@ -302,6 +301,19 @@ jobs:
           else
             echo "::notice::The worker is unchanged since $latest."
           fi
+          # An interrupted release can leave an image in GHCR without a corresponding Git tag.
+          day="${VERSION%.*}"
+          sequence="${VERSION##*.}"
+          while true; do
+            if result="$(docker buildx imagetools inspect "$IMAGE_NAME:$VERSION" 2>&1)"; then
+              VERSION="$day.$((++sequence))"
+            elif [[ "$result" == *": not found" ]]; then
+              break
+            else
+              echo "::error::Couldn't check whether $IMAGE_NAME:$VERSION already exists."
+              exit 1
+            fi
+          done
           docker buildx build --file - --platform linux/amd64 --push --sbom=true --provenance=mode=max \
             --tag "$IMAGE_NAME:$VERSION" --tag "$IMAGE_NAME:latest" \
             --build-arg "STUDIO_CANDIDATE=$CANDIDATE" \
@@ -322,10 +334,11 @@ jobs:
             echo "worker=true" >> "$GITHUB_OUTPUT"
           fi
       - name: Publish Release
-        if: steps.version.outputs.version && !steps.tag.outputs.superseded
+        id: publish
+        if: steps.tag.outputs.version
         env:
           GH_TOKEN: ${{ github.token }}
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ steps.tag.outputs.version }}
         run: |
           # The Actions token cannot tag an older commit whose workflows differ from main.
           workflows_changed="$(gh api "repos/$GITHUB_REPOSITORY/compare/$GITHUB_SHA...main" \
@@ -335,6 +348,7 @@ jobs:
             exit 0
           fi
           gh release create "v$VERSION" --generate-notes --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Studio v$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
   # Deploys each release through a kubelab pull request that merges once its Check passes; without
   # KUBELAB_TOKEN, Renovate deploys it instead.
