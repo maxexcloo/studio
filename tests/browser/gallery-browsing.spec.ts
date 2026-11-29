@@ -2118,7 +2118,9 @@ test("Returning after more than a page of incoming results leaves no gap before 
     release = resolve;
   });
   await page.route("**/api/gallery?**", async (route) => {
-    const cursor = new URL(route.request().url()).searchParams.get("cursor") || "";
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("type") !== "image") return route.fallback();
+    const cursor = params.get("cursor") || "";
     cursors.push(cursor);
     const matches = [...incoming, ...original];
     // Return again while the first return's head read still holds the old results.
@@ -2425,7 +2427,9 @@ test("Completing every held pending output refreshes one head page without walki
   });
   const cursors: string[] = [];
   await page.route("**/api/gallery?**", (route) => {
-    const cursor = new URL(route.request().url()).searchParams.get("cursor") || "";
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("type") !== "image") return route.fallback();
+    const cursor = params.get("cursor") || "";
     cursors.push(cursor);
     return route.fulfill({
       json: {
@@ -2474,7 +2478,9 @@ test("The final job completing during pagination defers one head refresh until t
   let paging = false;
   const cursors: string[] = [];
   await page.route("**/api/gallery?**", async (route) => {
-    const cursor = new URL(route.request().url()).searchParams.get("cursor") || "";
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("type") !== "image") return route.fallback();
+    const cursor = params.get("cursor") || "";
     cursors.push(cursor);
     if (cursor) {
       paging = true;
