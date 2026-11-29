@@ -603,7 +603,9 @@ test("Details opens the exact comparison variant and keeps the result set access
   await expect(tile).toBeFocused();
   await page.getByRole("link", { name: "Back to Result", exact: true }).click();
   await expect(page).toHaveURL(resultURL);
-  await expect(viewer.getByText("Glass Owl", { exact: true })).toBeVisible();
+  await expect(
+    viewer.getByRole("group", { name: "Viewer Header" }).getByText("Glass Owl", { exact: true }),
+  ).toBeVisible();
 });
 
 test("Recreate On runs each selected image again on another model beside its original", async ({

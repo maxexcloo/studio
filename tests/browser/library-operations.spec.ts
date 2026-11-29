@@ -26,7 +26,7 @@ test("The Library opens on Presets and groups Personal, Profiles, Prompting and 
   await fixtures(page);
   await page.goto("/library");
   const groups = {
-    Personal: ["Presets", "Characters", "Outfits", "Scenes"],
+    Personal: ["Presets", "Characters", "Inbox", "Outfits", "Scenes"],
     Profiles: ["Imports", "Files", "LoRAs", "Models"],
     Prompting: ["Chat", "Compose", "Dream", "Gallery", "Guides", "Library", "Writing Standard"],
     Templates: ["Animate", "Edit & Recreate", "Improve Prompt"],

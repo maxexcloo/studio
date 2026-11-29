@@ -651,7 +651,13 @@ test("A member sees only their cards and Presets in the Library, and a group wit
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   await expect(select.or(nav)).toBeVisible();
   if (await nav.isVisible())
-    await expect(nav.getByRole("link")).toHaveText(["Presets", "Characters", "Outfits", "Scenes"]);
+    await expect(nav.getByRole("link")).toHaveText([
+      "Presets",
+      "Characters",
+      "Inbox",
+      "Outfits",
+      "Scenes",
+    ]);
   else await expect(select).toHaveText("Characters");
   await signIn(page, { id: "member", role: "user", features: { characters: false } });
   await page.goto("/library#presets");
