@@ -7,7 +7,11 @@ import { Notifications, notifications, useNotifications } from "@mantine/notific
 import { MutationCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef } from "react";
 import { createRoot } from "react-dom/client";
-import { unstable_HistoryRouter as HistoryRouter, UNSAFE_createBrowserHistory } from "react-router";
+import {
+  BrowserRouter,
+  unstable_HistoryRouter as HistoryRouter,
+  UNSAFE_createBrowserHistory,
+} from "react-router";
 
 import { failure } from "./api";
 import { App } from "./App";
@@ -150,14 +154,15 @@ document.addEventListener(
 // The gallery places its own scroll when the viewer closes through Back; iOS Safari's restoration
 // of the opening position would land afterwards and override it.
 history.scrollRestoration = "manual";
-const routerHistory = UNSAFE_createBrowserHistory({ v5Compat: true });
 const standalone = matchMedia("(display-mode: standalone)").matches;
 const iosStandalone =
   (navigator as Navigator & { standalone?: boolean }).standalone === true ||
   (standalone && /iPad|iPhone|iPod/.test(navigator.userAgent));
 if (standalone || iosStandalone) document.documentElement.dataset.standalone = "";
 // Only iOS's installed app lacks a system Back that closes viewers and dialogs through history.
-if (iosStandalone) singleEntry(routerHistory, sessionStorage);
+const routerHistory = iosStandalone ? UNSAFE_createBrowserHistory({ v5Compat: true }) : null;
+if (routerHistory) singleEntry(routerHistory);
+const app = <App />;
 // The first frame waits briefly for Geist, so text doesn't reflow when the fallback font swaps out.
 const fontReady = Promise.race([
   document.fonts.load('1em "Geist Variable"'),
@@ -169,9 +174,13 @@ void fontReady.then(() =>
       <QueryClientProvider client={client}>
         <AccountAppearance>
           {/* Stream updates must not keep declarative route changes in a pending transition. */}
-          <HistoryRouter history={routerHistory} useTransitions={false}>
-            <App />
-          </HistoryRouter>
+          {routerHistory ? (
+            <HistoryRouter history={routerHistory} useTransitions={false}>
+              {app}
+            </HistoryRouter>
+          ) : (
+            <BrowserRouter useTransitions={false}>{app}</BrowserRouter>
+          )}
           <AppNotifications />
         </AccountAppearance>
       </QueryClientProvider>
