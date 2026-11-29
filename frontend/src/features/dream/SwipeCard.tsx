@@ -1,11 +1,9 @@
-import { Group, Paper, SegmentedControl } from "@mantine/core";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { Group, Paper } from "@mantine/core";
+import { type ReactNode, type RefObject, useEffect, useRef } from "react";
 
-import { letter } from "../../../../shared/compare";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
-import { useDreamPlayback } from "./DeckMedia";
 
 import classes from "./DreamPage.module.css";
 
@@ -41,7 +39,7 @@ const releaseTimes = { min: 80, max: 200 };
 export function SwipeCard({
   children,
   depth,
-  paused = false,
+  play,
   video,
   view,
   full = false,
@@ -56,8 +54,8 @@ export function SwipeCard({
   children: ReactNode;
   /** 0 for the top card, 1 for the one waiting beneath it. */
   depth: number;
-  paused?: boolean;
-  video?: boolean;
+  play?: () => void;
+  video?: ReactNode;
   view?: ReactNode;
   /** Edge to edge, filling the preview. */
   full?: boolean;
@@ -86,15 +84,6 @@ export function SwipeCard({
   const dragged = useRef(false);
   const holding = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(holding.current), []);
-  const [audioSide, setAudioSide] = useState("0");
-  const playing = Boolean(video && !depth && !paused);
-  const audioOptions = playing ? comparisonSize : undefined;
-  const { play, controls } = useDreamPlayback(
-    card,
-    playing,
-    undefined,
-    audioOptions ? audioSide : undefined,
-  );
   /** Ends the press as a hold: the card settles and the release opens nothing. */
   function hold() {
     clearTimeout(holding.current);
@@ -204,7 +193,7 @@ export function SwipeCard({
         dragged.current = false;
         const pressed = event.target as HTMLElement;
         // A zoomable picture is itself a button, and swipes like any other media.
-        const control = pressed.closest("button, a");
+        const control = pressed.closest("button, a, input");
         if (
           (control &&
             !(control.closest("[data-zoom-mode]") && !control.closest("[data-zoom-controls]"))) ||
@@ -286,29 +275,12 @@ export function SwipeCard({
       }}
     >
       {children}
-      {(view || playing) && (
-        <Group
-          className={view ? classes.cardControls : classes.videoAudio}
-          gap="xs"
-          wrap="nowrap"
-          onPointerDown={(event) => event.stopPropagation()}
-        >
+      {view && (
+        <Group className={classes.cardControls} onPointerDown={(event) => event.stopPropagation()}>
           {view}
-          {audioOptions && (
-            <SegmentedControl
-              aria-label="Comparison Audio"
-              size="xs"
-              value={audioSide}
-              onChange={setAudioSide}
-              data={Array.from({ length: audioOptions }, (_, index) => ({
-                label: `Audio ${letter(index)}`,
-                value: String(index),
-              }))}
-            />
-          )}
-          {controls}
         </Group>
       )}
+      {video && <div className={classes.videoAudio}>{video}</div>}
       {play && <VideoPlayButton play={play} />}
       {!depth &&
         (Object.entries(hints) as [Direction, string][]).map(([direction, hint]) => (

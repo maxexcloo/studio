@@ -86,6 +86,7 @@
    blurred, dimmed copy of itself. */
 .fit {
   position: relative;
+  isolation: isolate;
   width: 100%;
   height: 100%;
   overflow: hidden;
@@ -99,6 +100,9 @@
   object-fit: contain;
   pointer-events: none;
   -webkit-user-drag: none;
+}
+.fit > video {
+  z-index: 1;
 }
 .fit[data-cover] > img,
 .fit[data-cover] > video {
@@ -382,6 +386,16 @@
   overflow-y: auto;
   background: rgb(0 0 0 / 0.85);
 }
+:where(:root[data-phone="sideways"]) .card:not([data-full]) .overlay[data-video] {
+  display: flex;
+  flex-direction: column;
+}
+:where(:root[data-phone="sideways"]) .card:not([data-full]) .overlay[data-video] > :first-child {
+  margin-top: auto;
+}
+:where(:root[data-phone="sideways"]) .card[data-pair] > .videoAudio {
+  inset-inline-end: calc(var(--card-caption-width) + var(--mantine-spacing-sm));
+}
 /* The header, fitted preview and verdict bar take their own rows. */
 .previewContent.previewContent[data-full-screen] {
   padding: 0;
@@ -442,8 +456,12 @@
 }
 .videoAudio {
   position: absolute;
-  top: calc(env(safe-area-inset-top) + var(--mantine-spacing-xl) + 1.5rem);
-  inset-inline-end: calc(env(safe-area-inset-right) + var(--mantine-spacing-sm));
+  inset: auto var(--mantine-spacing-sm) var(--mantine-spacing-sm);
+  display: grid;
+  gap: var(--mantine-spacing-xs);
+  padding: var(--mantine-spacing-xs);
+  border-radius: var(--mantine-radius-default);
+  background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
   z-index: 1;
 }
 /* A segment keeps the width of its name with a two-digit count, so it stays put as the count loads
@@ -459,4 +477,19 @@
 .count::before {
   content: attr(data-label);
   visibility: hidden;
+}
+
+.progressRow {
+  padding-inline: var(--mantine-spacing-md);
+}
+.videoProgress {
+  display: block;
+  width: 100%;
+  margin: 0;
+  accent-color: var(--mantine-primary-color-filled);
+  cursor: pointer;
+  touch-action: none;
+}
+.videoProgress:disabled {
+  opacity: 0.5;
 }

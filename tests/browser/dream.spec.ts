@@ -937,7 +937,9 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
     const cardBox = (await card.boundingBox())!;
     expect(media.y).toBeLessThan(header.y + header.height);
     expect(media.x).toBeGreaterThanOrEqual(header.x + header.width);
-    expect(sound.x).toBeGreaterThanOrEqual(preview.x + preview.width);
+    expect(preview.y).toBeLessThan(sound.y);
+    expect(sound.x + sound.width).toBeGreaterThan(cardBox.x + cardBox.width * 0.75);
+    expect(sound.y + sound.height).toBeGreaterThan(cardBox.y + cardBox.height * 0.75);
     expect((await actions.boundingBox())!.y).toBeGreaterThanOrEqual(cardBox.y + cardBox.height);
   }
   await actions.getByRole("button", { name: "Accept", exact: true }).click();
@@ -2457,11 +2459,13 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   await pair.getByRole("button", { name: "Mute", exact: true }).click();
   await expect(playerB).toHaveJSProperty("muted", true);
 
+  await playerB.evaluate((video) => (video.dataset.playerIdentity = "comparison-b"));
   await pair.getByRole("button", { name: "View B · Later", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Preview" });
   await expect(page.locator("video")).toHaveCount(1);
   const player = viewer.locator("video");
   await expect(player).toHaveAttribute("aria-label", "Dream prompt video-b");
+  await expect(player).toHaveAttribute("data-player-identity", "comparison-b");
   await expect(player).toHaveJSProperty("muted", true);
   const unmute = viewer.getByRole("button", { name: "Unmute", exact: true });
   const stage = (await player.boundingBox())!;
@@ -2470,7 +2474,86 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   expect(corner.y + corner.height).toBeGreaterThan(stage.y + stage.height * 0.75);
   await unmute.click();
   await expect(player).toHaveJSProperty("muted", false);
+  await viewer.getByRole("button", { name: "Close Preview", exact: true }).click();
+  await expect(playerB).toHaveAttribute("data-player-identity", "comparison-b");
+  await expect(playerA).toHaveJSProperty("muted", true);
+  await expect(playerB).toHaveJSProperty("muted", false);
 });
+
+for (const surface of ["Dream", "Gallery Review"] as const) {
+  test(`${surface} keeps the same player and playhead through fullscreen and Back`, async ({
+    page,
+  }, testInfo) => {
+    const state = await fixtures(page);
+    const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+    const clip = readFileSync(
+      new URL(`./media/dream-preview.${format}`, import.meta.url),
+      "base64",
+    );
+    const item = dreamItem("shared-player", {
+      type: "video",
+      url: `data:video/${format};base64,${clip}`,
+      width: 32,
+      height: 18,
+    });
+    if (surface === "Dream") {
+      await serveDream(page, { unseen: [item] });
+      await page.goto("/dream");
+      await showMedia(page, "Videos");
+    } else {
+      state.gallery.push({ ...item, dream: undefined });
+      await page.goto("/videos/review");
+    }
+
+    const card =
+      surface === "Dream"
+        ? current(page)
+        : page.getByRole("group", { name: "Current Gallery Video" });
+    const player = card.locator("video");
+    const controls = card.getByRole("group", { name: "Video Controls", exact: true });
+    const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
+    await expect(progress).toBeEnabled();
+    await expect(player).toHaveJSProperty("paused", false);
+    await controls.getByRole("button", { name: "Pause", exact: true }).click();
+    await expect(player).toHaveJSProperty("paused", true);
+    await progress.press("Home");
+    await progress.press("ArrowRight");
+    await expect
+      .poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime))
+      .toBeGreaterThan(0);
+    const pausedAt = await player.evaluate((video: HTMLVideoElement) => {
+      video.dataset.playerIdentity = "opened-in-deck";
+      video.addEventListener("loadstart", () => (video.dataset.reloaded = "true"));
+      return video.currentTime;
+    });
+
+    await card.getByRole("button", { name: "View", exact: true }).click();
+    const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+    const fullscreen = preview.locator("video");
+    await expect(fullscreen).toHaveAttribute("data-player-identity", "opened-in-deck");
+    await expect(fullscreen).toHaveJSProperty("paused", true);
+    expect(await fullscreen.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeCloseTo(
+      pausedAt,
+      2,
+    );
+    await expect(
+      preview.getByRole("slider", { name: "Video Progress", exact: true }),
+    ).toBeEnabled();
+    await preview
+      .getByRole("group", { name: "Video Controls", exact: true })
+      .getByRole("button", { name: "Play", exact: true })
+      .click();
+    await expect(fullscreen).toHaveJSProperty("paused", false);
+    await fullscreen.evaluate((video) =>
+      video.addEventListener("pause", () => (video.dataset.pausedOnClose = "true")),
+    );
+    await preview.getByRole("button", { name: "Close Preview", exact: true }).click();
+    await expect(player).toHaveAttribute("data-player-identity", "opened-in-deck");
+    await expect(player).toHaveJSProperty("paused", false);
+    await expect(player).not.toHaveAttribute("data-reloaded", "true");
+    await expect(player).not.toHaveAttribute("data-paused-on-close", "true");
+  });
+}
 
 test("Dream keeps Images and Videos separate through deck, preview, history and discards", async ({
   page,

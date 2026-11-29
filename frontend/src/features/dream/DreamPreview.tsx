@@ -46,8 +46,9 @@ import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
-import { DeckMedia, MediaBackdrop, useDreamPlayback } from "./DeckMedia";
+import { DeckMedia, MediaBackdrop } from "./DeckMedia";
 import { DreamSuggestions } from "./DreamSuggestions";
+import type { useDreamPlayback } from "./DreamVideo";
 import { DreamWhy } from "./DreamWhy";
 import { sideLabel } from "./PairCard";
 import type { DreamItem, SetOverride, SetOverrides } from "./queries";
@@ -144,6 +145,7 @@ export function CardText({
   title,
   full = false,
   controls,
+  progress,
   ref,
 }: {
   item: MediaItem;
@@ -152,6 +154,7 @@ export function CardText({
   full?: boolean;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
+  progress?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
   const caption = dreamt ? (
@@ -160,7 +163,7 @@ export function CardText({
     <LibraryCaption item={item} full={full} />
   );
   return (
-    <div ref={ref} className={classes.overlay}>
+    <div ref={ref} className={classes.overlay} data-video={Boolean(controls) || undefined}>
       {controls ? (
         <Group wrap="nowrap" align="flex-end" gap={0}>
           <Box flex={1} miw={0}>
@@ -173,6 +176,7 @@ export function CardText({
       ) : (
         caption
       )}
+      {progress && <div className={classes.progressRow}>{progress}</div>}
     </div>
   );
 }
@@ -234,7 +238,7 @@ function PreviewFace({ item, swipe, onTap, bare }: FaceProps) {
       {item.type === "image" ? (
         <PreviewImage item={item} swipe={swipe} onTap={onTap} bare={bare} />
       ) : (
-        <DeckMedia key={item.id} item={item} playing />
+        <DeckMedia key={item.id} item={item} videoSlot="preview" />
       )}
     </div>
   );
@@ -283,6 +287,7 @@ export function DreamPreview({
   act,
   undo,
   quickRating,
+  playback,
 }: {
   card: DeckCard;
   side: number;
@@ -296,6 +301,7 @@ export function DreamPreview({
   act: (choice: Choice["choice"], reason?: DreamPassReason) => void;
   undo: () => void;
   quickRating?: boolean;
+  playback: ReturnType<typeof useDreamPlayback>;
 }) {
   const id = useId();
   const closeIfTop = closeWhenTop(id, close);
@@ -332,11 +338,7 @@ export function DreamPreview({
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
-  const { play, controls } = useDreamPlayback(
-    stage,
-    !!playbackRoot && item.type === "video",
-    item.id,
-  );
+  const { play, controls, progress } = playback;
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
@@ -455,6 +457,7 @@ export function DreamPreview({
               <CardText
                 ref={overlay.ref}
                 controls={controls}
+                progress={progress}
                 item={item}
                 dreamt={!showingOriginal && card.kind !== "library"}
                 title={
