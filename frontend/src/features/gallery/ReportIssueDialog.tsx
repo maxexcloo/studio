@@ -2,7 +2,7 @@ import { Alert, Button, Chip, Group, Modal, Stack, Text } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import type { ImageInspection } from "../../../../shared/suggestions";
+import { type ImageInspection, reportPromptRequest } from "../../../../shared/suggestions";
 import { failure } from "../../api";
 import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -42,12 +42,9 @@ export function useReportIssue(
     mutationFn: async (issue: string) => {
       const queued = client.getQueryData<{ issue: string; jobId: string }>(replacementKey);
       if (queued?.issue !== issue) {
-        const { answer } = await askItemChange(
-          client,
-          item,
-          `Rewrite the prompt to fix this issue, keeping everything else: ${issue}`,
-          ["recreate"],
-        );
+        const { answer } = await askItemChange(client, item, reportPromptRequest(issue), [
+          "recreate",
+        ]);
         const [change] = answer.suggestions;
         if (!change) throw new Error(answer.reason || "The assistant couldn't suggest a fix.");
         const jobId = await iterate(item, {

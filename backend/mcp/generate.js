@@ -1593,7 +1593,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps seed. animate or extend with prompt or theme. reference returns an image or frame asset. Set refs take only, add and swap. runs_on only if asked.",
+    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps seed. animate and extend take prompt or theme. reference returns an asset. Set refs take only, add, swap. runs_on only if asked.",
     {
       ...output,
       job_id: z

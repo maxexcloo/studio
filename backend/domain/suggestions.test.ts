@@ -1586,7 +1586,17 @@ test("Report Issue inspects only the selected owned image and distinguishes clea
   assert.equal(items["alice:job-a"].nextSteps, undefined);
 
   reply = '{"issue":""}';
-  assert.deepEqual(await suggestions.inspect("alice", image), { status: "clear" });
+  Object.assign(items["alice:job-a"], {
+    upscaleActive: true,
+    upscale: { url: "/upscaled.png" },
+  });
+  assert.deepEqual(
+    await suggestions.inspect("alice", { jobId: image.jobId, itemId: image.itemId }),
+    { status: "clear" },
+  );
+  assert.equal(renditions.at(-1), true);
+  await suggestions.inspect("alice", { ...image, upscaled: false });
+  assert.equal(renditions.at(-1), false);
   reply = "invalid reply";
   assert.equal((await suggestions.inspect("alice", image)).status, "unavailable");
   const noVision = fixture();

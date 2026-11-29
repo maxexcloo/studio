@@ -44,3 +44,6 @@ export type ImageInspection =
   | { status: "issue"; issue: string }
   | { status: "clear" }
   | { status: "unavailable"; reason: string };
+
+export const reportPromptRequest = (issue: string) =>
+  `Rewrite the prompt to fix this issue, keeping everything else: ${issue}`;

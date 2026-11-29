@@ -11,6 +11,7 @@ import {
   Switch,
   Text,
   Tooltip,
+  useMenuContext,
 } from "@mantine/core";
 import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 import {
@@ -231,12 +232,15 @@ function MenuRows({
   uid,
   drill,
   onSelected,
+  visible = true,
 }: {
   groups: ActionGroups;
   uid: string;
   drill?: (id: string, keyboard: boolean) => void;
   onSelected?: () => void;
+  visible?: boolean;
 }) {
+  const { opened: isOpen } = useMenuContext();
   const [expanded, setExpanded] = useState<string | null>(null);
   const selectionTrigger = useRef<HTMLButtonElement>(null);
   const closeSelection = () => {
@@ -333,6 +337,7 @@ function MenuRows({
                       groups={action.menu}
                       uid={`${childUid}-${id}`}
                       onSelected={radioMenu ? closeSelection : undefined}
+                      visible={visible && open}
                     />
                   </div>
                 </Menu.Sub.Dropdown>
@@ -413,7 +418,9 @@ function MenuRows({
     </Fragment>
   ));
   return [
-    <Fragment key="visible-options">{groups.flat().map(({ whenShown }) => whenShown)}</Fragment>,
+    <Fragment key="visible-options">
+      {isOpen && visible && groups.flat().map(({ whenShown }) => whenShown)}
+    </Fragment>,
     ...rows,
   ];
 }
