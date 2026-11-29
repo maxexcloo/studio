@@ -768,6 +768,7 @@ export function createAssistant(
       max_tokens: maxTokens,
       stream,
       ...(effort ? { reasoning_effort: effort } : {}),
+      ...(call === "enrich" && { response_format: { type: "json_object" } }),
     };
     let response;
     try {
