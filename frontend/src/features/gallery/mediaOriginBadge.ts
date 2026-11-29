@@ -24,7 +24,7 @@ export function mediaOriginBadge(item: DreamItem, inComparison: boolean) {
   if (item.dream?.arm === "remaster") return badges.remaster;
   if (item.dream?.projectId) return badges.project;
   const origin = galleryOrigin(item);
-  if (origin) return badges[origin];
+  if (origin !== "other") return badges[origin];
   if (item.resultSet?.source) return badges.mcp;
   if (item.parentItemId || item.parentJobId) return badges.edit;
 }

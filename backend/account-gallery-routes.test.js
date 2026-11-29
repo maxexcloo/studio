@@ -1006,6 +1006,11 @@ test("origin filters retain ownership, other filters and stable cursors as match
   assert.equal(all.items.length, 5);
   assert.ok(ids(all).includes("origin-chat-0"));
   assert.deepEqual(ids(await read({ origin: "chat", limit: "500" })), ["origin-chat-0"]);
+  assert.deepEqual(ids(await read({ origin: "other", limit: "500" })), ["origin-unknown-0"]);
+  assert.deepEqual(ids(await read({ origin: ["chat", "other"], limit: "500" })).sort(), [
+    "origin-chat-0",
+    "origin-unknown-0",
+  ]);
   const disliked = await read({ rating: "disliked", limit: "500" });
   assert.deepEqual(ids(disliked), ["origin-discarded-0"]);
 });

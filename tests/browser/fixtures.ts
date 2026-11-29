@@ -14,6 +14,7 @@ import {
   dreamTimingSettings,
   dreamUnseenOffKey,
 } from "../../shared/dream";
+import { galleryOrigin } from "../../shared/gallery-origin";
 import type { QueueRetryResponse } from "../../shared/queue";
 import { workSettings } from "../../shared/work-defaults";
 
@@ -783,6 +784,7 @@ export async function fixtures(page: Page) {
       const rating = url.searchParams.get("rating");
       const sort = url.searchParams.get("sort");
       const similar = url.searchParams.get("similar");
+      const origins = url.searchParams.getAll("origin");
       const unrated = url.searchParams.get("unrated") === "1";
       const unreviewed = url.searchParams.get("unreviewed") === "1";
       const viewed = url.searchParams.get("viewed");
@@ -795,6 +797,7 @@ export async function fixtures(page: Page) {
           (!finished || i.status === "done") &&
           (!unrated || !i.rating) &&
           (!unreviewed || !i.libraryReviewedAt) &&
+          (!origins.length || origins.includes(galleryOrigin(i))) &&
           (!viewed ||
             (viewed === "viewed") ===
               Boolean(
