@@ -7,6 +7,7 @@ import {
   comparisonTitle,
   letter,
 } from "../../shared/compare.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
@@ -544,11 +545,16 @@ export function registerCompareRoutes(
         };
         const checked = await options.validate(input, account ?? undefined);
         if (checked.status >= 400) return checked;
+        const loras = checked.payload.loras ?? input.loras;
         planned.push({
           label: String(variant.label).trim(),
           prompt: input.prompt,
           profileId: input.profileId,
+          ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
           ...(input.seed ? { seed: input.seed } : {}),
+          loras: Array.isArray(loras)
+            ? loras.filter(activeLora).map(({ name, strength }) => ({ name, strength }))
+            : [],
         });
       }
       return { status: 200, payload: { preview: true, axis, variants: planned } };
@@ -679,7 +685,7 @@ export function registerCompareRoutes(
     if (repeated.status < 400) repeated.payload.skipped = variants.length - ready.length;
     return repeated;
   });
-  // Variants of one result: its recorded run and seed, each variant with its own prompt, lettered
+  // Variants of one result: its recorded run and seed, with prompt or LoRA changes, lettered
   // A, B, C… in the run's session as versions of it.
   directRoute(app, "POST", "/api/comparisons/variants", async (account, { body }) => {
     const items = galleryFor(account, {
@@ -695,9 +701,26 @@ export function registerCompareRoutes(
       return { status: 404, payload: { ok: false, error: "That image is unavailable." } };
     if (
       !Array.isArray(variants) ||
-      variants.some((variant) => typeof variant?.prompt !== "string" || !variant.prompt.trim())
+      variants.some(
+        (variant) =>
+          !object(variant) ||
+          (variant.prompt === undefined && !String(variant.label || "").trim()) ||
+          (variant.prompt !== undefined &&
+            (typeof variant.prompt !== "string" || !variant.prompt.trim())) ||
+          (variant.loras !== undefined &&
+            (!Array.isArray(variant.loras) ||
+              variant.loras.some(
+                (lora) =>
+                  typeof lora?.name !== "string" ||
+                  !lora.name.trim() ||
+                  !Number.isFinite(lora.strength),
+              ))),
+      )
     )
-      return { status: 400, payload: { ok: false, error: "Give each variant a prompt." } };
+      return {
+        status: 400,
+        payload: { ok: false, error: "Check each variant's label, prompt and LoRA stack." },
+      };
     const {
       clientJobId: _id,
       writing: _writing,
@@ -706,11 +729,23 @@ export function registerCompareRoutes(
       resultSet: _set,
       ...input
     } = job.input;
-    const seed = (source.settings as GenerationInput | undefined)?.seed ?? input.seed;
+    const settings = source.settings ?? {};
+    const seed = settings.seed ?? input.seed;
+    const prompt = settings.typedPrompt || input.prompt || source.prompt;
+    const savedLoras = settings.loras ?? input.loras;
     return run(account, items, {
       variants: variants.map((variant, index) => ({
         label: [letter(index), String(variant.label || "").trim()].filter(Boolean).join(" · "),
-        input: { ...input, ...(chat ? { chat } : {}), prompt: variant.prompt.trim(), seed },
+        input: {
+          ...input,
+          ...(chat ? { chat } : {}),
+          prompt: variant.prompt?.trim() ?? prompt,
+          profileBackend: settings.profileBackend ?? input.profileBackend,
+          loras: (variant.loras ?? (Array.isArray(savedLoras) ? savedLoras : [])).filter(
+            activeLora,
+          ),
+          seed,
+        },
       })),
       sessionId: job.sessionId,
       parentJobId: job.id,

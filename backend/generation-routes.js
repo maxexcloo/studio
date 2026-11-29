@@ -702,7 +702,14 @@ export function createGenerationSubmission({
         Object.assign(input, { width: prepared.body.width, height: prepared.body.height });
       return prepared.payload
         ? prepared
-        : { status: 200, payload: { ok: true, backend: routed.backend } };
+        : {
+            status: 200,
+            payload: {
+              ok: true,
+              backend: routed.backend,
+              ...(Array.isArray(input.loras) ? { loras: prepared.body.loras } : {}),
+            },
+          };
     },
   };
 }

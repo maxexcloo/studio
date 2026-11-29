@@ -5978,10 +5978,11 @@ test("variants offers lettered options of a result, records the pick and takes l
       return res.json({
         preview: true,
         axis: req.body.axis,
-        variants: req.body.variants.map(({ label, prompt }, index) => ({
+        variants: req.body.variants.map(({ label, prompt, loras }, index) => ({
           label: `${letter(index)} · ${label}`,
-          prompt,
+          prompt: prompt ?? "A fox at noon",
           seed: "7",
+          loras: loras ?? [],
         })),
       });
     runs.push(req.body);
@@ -6021,6 +6022,32 @@ test("variants offers lettered options of a result, records the pick and takes l
       ["B · Golden Dusk", "A fox at golden dusk"],
     ],
   );
+  assert.equal(f.jobs.size, 1);
+  const mix = {
+    result: "#1",
+    axis: "LoRA Mix",
+    preview: true,
+    options: [
+      { label: "No LoRAs", loras: { "fixture-effect": 0 } },
+      { label: "Mixed", loras: { "fixture-effect": 0.4, "fixture-unknown.safetensors": 0.6 } },
+    ],
+  };
+  const mixed = data(await call(client, "variants", mix));
+  assert.deepEqual(
+    mixed.variants.map(({ loras }) => loras),
+    [
+      [],
+      [
+        { name: "fixture-effect.safetensors", strength: 0.4 },
+        { name: "fixture-unknown.safetensors", strength: 0.6 },
+      ],
+    ],
+  );
+  await failure(client, "variants", {
+    ...mix,
+    preview: false,
+    options: [mix.options[0], { label: "Wrong family", loras: { "fixture-other": 0.4 } }],
+  });
   assert.equal(f.jobs.size, 1);
   await failure(client, "variants", { comparison_id: "fox-options", again: true, preview: true });
   const offered = await call(client, "variants", options);

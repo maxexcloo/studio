@@ -617,4 +617,45 @@ test("compare runs queue one seeded set, read back per owner and record the star
     (await request("/variants", { ...offer, variants: [...options, options[0]] })).status,
     400,
   );
+
+  const enabled = { name: "grain.safetensors", strength: 0.5 };
+  gallery.find((item) => item.id === "w-0")!.settings = {
+    loras: [
+      enabled,
+      { name: "disabled", strength: 1, enabled: false },
+      { name: "zero", strength: 0 },
+    ],
+  };
+  const mix = [
+    { ...enabled, strength: 0.25 },
+    { name: "paper.safetensors", strength: 0.75 },
+  ];
+  const stackOptions = {
+    itemId: "w-0",
+    axis: "LoRA Mix",
+    variants: [
+      { label: "Source Stack" },
+      { label: "No LoRAs", loras: [] },
+      { label: "Mixed Strengths", loras: mix },
+    ],
+  };
+  const stacks = [[enabled], [], mix];
+  const stackPreview = await request("/variants", { ...stackOptions, preview: true });
+  assert.equal(stackPreview.status, 200);
+  assert.deepEqual(
+    stackPreview.body.variants.map(({ prompt, seed, loras }: Record<string, unknown>) => [
+      prompt,
+      seed,
+      loras,
+    ]),
+    stacks.map((loras) => ["a fox", run.body.seed, loras]),
+  );
+  const stackRun = await request("/variants", stackOptions);
+  assert.equal(stackRun.status, 201);
+  assert.deepEqual(
+    stackRun.body.variants.map(
+      ({ jobId }: { jobId: string }) => store.job("alice", jobId)?.input.loras,
+    ),
+    stacks,
+  );
 });
