@@ -341,7 +341,9 @@ test("composer ideas use the selected guide and the owner's references without n
     draftReferences: async (owner, ids) => {
       assert.equal(owner, "carol");
       return ids.map((id) =>
-        id === "first" ? { caption: "A scarf on a railing." } : { image: { data: "AAAA" } },
+        id === "first"
+          ? { caption: "A scarf on a railing." }
+          : { image: { data: "AAAA" }, caption: "The scarf is pinned under a buckle." },
       );
     },
   });
@@ -358,7 +360,10 @@ test("composer ideas use the selected guide and the owner's references without n
   assert.match(system.content, /Video Model.*Put the motion in one paragraph/);
   assert.match(system.content, /Preserve identifying traits/);
   assert.match(system.content, /The generation model cannot read the chat or earlier prompts/);
-  assert.match(user.content, /Reference 1: A scarf on a railing\.\nReference 2: Attached image 1/);
+  assert.match(
+    user.content,
+    /Reference 1: A scarf on a railing\.\nReference 2: Attached image 1 — The scarf is pinned under a buckle\./,
+  );
   assert.equal(user.images, 1);
   await suggestions.suggest("carol", { ...request, referenceIds: [second, "first"] });
   assert.equal(calls.length, 2);
@@ -468,14 +473,15 @@ test("a result without a job or prompt is suggested and changed from its picture
   assert.equal(change.calls[0][1].images, 1);
 });
 
-test("video next steps suggest concrete variations using the clip's saved prompt", async () => {
+test("video next steps use the opening frame for visible details and the prompt for later action", async () => {
   const { calls, suggestions } = fixture({ image: true });
   const result = await suggestions.suggest("alice", { surface: "viewer", jobId: "job-video" });
   assert.equal(result.suggestions.length, 2);
   assert.match(calls[0][0].content, /clip.s subject, props, setting or action/);
+  assert.match(calls[0][0].content, /opening frame shows only the start/);
   assert.doesNotMatch(calls[0][0].content, /distinct medium/);
   assert.match(calls[0][1].content, /The video:\nModel: unknown\nPrompt: Waves/);
-  assert.equal(calls[0][1].images, 0);
+  assert.equal(calls[0][1].images, 1);
 });
 
 test("viewer next steps read the image itself where the text model can", async () => {
@@ -701,6 +707,86 @@ test("different labels cannot offer the same change twice", async () => {
     result.suggestions.map((idea) => (idea as { label: string }).label),
     ["Warmer Light", "Close Crop"],
   );
+});
+
+test("a refresh keeps new requests and drops a previous request with a different label", async () => {
+  const first = { label: "Lantern Reflection", request: "Reflect the bow lantern in the water." };
+  const newStep = { label: "Slack Mooring", request: "Let the mooring line sink below the bow." };
+  for (const surface of ["draft", "viewer", "animate"]) {
+    let run = 0;
+    const { suggestions } = fixture({
+      reply: () =>
+        JSON.stringify({
+          steps: run++
+            ? [
+                { label: "Water Lantern", request: "Reflect the bow lantern in the water!" },
+                newStep,
+              ]
+            : [first],
+        }),
+    });
+    const body =
+      surface === "draft"
+        ? { surface, kind: "image", prompt: "A fishing boat tied to a wharf" }
+        : { surface, jobId: "job-a" };
+    const before = await suggestions.suggest("alice", body);
+    assert.equal(before.suggestions[0]?.label, first.label);
+    const after = await suggestions.suggest("alice", { ...body, fresh: true });
+    assert.deepEqual(
+      after.suggestions.map(({ label }) => label),
+      [newStep.label],
+    );
+  }
+});
+
+test("result suggestions and their writer receive the selected shot and its own series notes", async () => {
+  const { calls, suggestions, items, pictures } = fixture({
+    image: true,
+    reply: (system) =>
+      system.includes('"steps"')
+        ? replies(system)
+        : JSON.stringify({
+            action: "edit",
+            label: "Light the Bow",
+            prompt: "Light the bow lantern. Keep the fog and moorings unchanged.",
+          }),
+  });
+  const source = items["alice:job-a"];
+  source.resultSet = {
+    title: "Before the Crossing",
+    variation: "At the Mooring",
+    caption: "The harbour is closed by fog.",
+    context: {
+      series: "Coastal Crossing",
+      notes: "The crew signals readiness with the bow lantern.",
+    },
+  };
+  items["bob:job-b"].resultSet = { context: { notes: "Bob's private backstory" } };
+  const result = { jobId: "job-a", itemId: "result-a" };
+  const draft = "A red fishing boat waiting for first light";
+  await suggestions.suggest("alice", { ...result, surface: "viewer", prompt: draft });
+  await suggestions.suggest("alice", { ...result, surface: "animate" });
+  await suggestions.suggest("alice", {
+    ...result,
+    surface: "change",
+    prompt: draft,
+    request: "Light the bow lantern.",
+    actions: ["edit"],
+  });
+  for (const [, user] of calls) {
+    assert.match(user.content, /Shot: At the Mooring/);
+    assert.match(user.content, /Set note: The harbour is closed by fog\./);
+    assert.match(user.content, /series Coastal Crossing.*crew signals readiness/);
+    assert.doesNotMatch(user.content, /Bob's private backstory|A lighthouse in fog/);
+  }
+  assert.match(calls[0][1].content, /Prompt: A red fishing boat waiting for first light/);
+  assert.match(calls[1][0].content, /Vary the cause and payoff/);
+  assert.equal(calls[1][1].images, 1);
+  assert.deepEqual(
+    pictures.map((picture) => (picture as typeof source).id),
+    Array(3).fill(source.id),
+  );
+  assert.match(suggestions.enrichTask(source).context, /series Coastal Crossing/);
 });
 
 test("viewer ideas and chosen changes use current wording without changing saved prompts or lineage", async () => {
