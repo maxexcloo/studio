@@ -95,6 +95,7 @@ export const ComposerDock = memo(function ComposerDock({
     }
   }
   const controlsId = useId();
+  const leavingSource = useRef(false);
   // Phones type in the Generate sheet instead, so the dock stays put there. On other touch screens
   // (a phone held sideways, a tablet) only typing in the dock lifts it above the keyboard, and the
   // open panel fits the room left above it (`--dock-room`); a desktop keeps its own scroll.
@@ -111,6 +112,7 @@ export const ComposerDock = memo(function ComposerDock({
   // when it is already open; phones bring up the sheet and leave the keyboard down.
   useEffect(() => {
     if (!opening) return;
+    leavingSource.current = false;
     focusIntent.current = "[data-expanded-prompt]";
     open();
     if (phone) return;
@@ -135,8 +137,12 @@ export const ComposerDock = memo(function ComposerDock({
     setExpanded(false);
     if (compose) onDropState("compose");
   }
-  const leave = () => {
-    collapse(!onBack);
+  const leave = (restoreFocus = true) => {
+    if (onBack) {
+      if (leavingSource.current) return;
+      leavingSource.current = true;
+    }
+    collapse(restoreFocus && !onBack);
     onBack?.();
   };
   const submitted = (jobId: string) => {
@@ -144,7 +150,12 @@ export const ComposerDock = memo(function ComposerDock({
     else collapse();
   };
   const back = onBack && (
-    <Button size="xs" variant="subtle" leftSection={<ArrowLeft size={16} />} onClick={leave}>
+    <Button
+      size="xs"
+      variant="subtle"
+      leftSection={<ArrowLeft size={16} />}
+      onClick={() => leave()}
+    >
       Back to Source
     </Button>
   );
@@ -166,7 +177,7 @@ export const ComposerDock = memo(function ComposerDock({
       // A layer over the composer, such as Compare or a confirmation, takes the press itself.
       if (closingPopup() || inLayer(event.target as HTMLElement) || layerAbove(dock.current))
         return;
-      collapse(false);
+      leave(false);
       // The click that closes the composer does nothing else, such as opening what lies under it.
       const swallow = (click: Event) => {
         click.preventDefault();
@@ -211,8 +222,8 @@ export const ComposerDock = memo(function ComposerDock({
           const keyboardDeparture = tabbing.current;
           tabbing.current = false;
           if (next instanceof Element) {
-            if (!event.currentTarget.contains(next) && !inLayer(next)) collapse(false);
-          } else if (keyboardDeparture) collapse(false);
+            if (!event.currentTarget.contains(next) && !inLayer(next)) leave(false);
+          } else if (keyboardDeparture) leave(false);
         }}
         onKeyUp={(event) => {
           if (event.key === "Tab") tabbing.current = false;

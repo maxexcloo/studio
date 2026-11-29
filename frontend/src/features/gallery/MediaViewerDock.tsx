@@ -245,16 +245,17 @@ function ResultStrip({
         {entries.map(({ key, item: result, jobId, depth, label }) => {
           const shown = result?.id === current.id;
           return (
-            <Thumbnail
-              key={key}
-              result={result}
-              job={active.get(jobId ?? result?.jobId ?? "")}
-              shown={shown}
-              entering={entering?.(key)}
-              depth={depths ? depth : undefined}
-              label={label}
-              onClick={() => result && !shown && choose?.(result)}
-            />
+            <div key={key} role="listitem">
+              <Thumbnail
+                result={result}
+                job={active.get(jobId ?? result?.jobId ?? "")}
+                shown={shown}
+                entering={entering?.(key)}
+                depth={depths ? depth : undefined}
+                label={label}
+                onClick={() => result && !shown && choose?.(result)}
+              />
+            </div>
           );
         })}
       </Group>
@@ -284,7 +285,6 @@ function Thumbnail({
   const status = job && [jobStatus(job), jobReason(job)].filter(Boolean).join(" · ");
   return (
     <UnstyledButton
-      role="listitem"
       className={classes.variation}
       data-current={shown || undefined}
       data-entering={entering || undefined}

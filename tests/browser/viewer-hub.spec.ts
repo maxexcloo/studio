@@ -856,10 +856,11 @@ test("Recreating in the composer returns to the source viewer on close and submi
   const strip = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(strip.getByRole("listitem")).toHaveCount(2);
   // Newest first: the new version leads.
-  await strip.getByRole("listitem").first().click();
-  await expect(
-    strip.getByRole("listitem", { name: "Show Version 2", exact: true }),
-  ).toHaveAttribute("aria-current", "true");
+  await strip.getByRole("button").first().click();
+  await expect(strip.getByRole("button", { name: "Show Version 2", exact: true })).toHaveAttribute(
+    "aria-current",
+    "true",
+  );
   const source = page.url();
   const openComposer = async () => {
     await viewerAction(page, "Recreate", "Recreate in Composer");
@@ -874,6 +875,15 @@ test("Recreating in the composer returns to the source viewer on close and submi
     .click();
   await expect(page).toHaveURL(source);
   await expect(viewer).toBeVisible();
+  if (!isMobile) {
+    await openComposer();
+    await page
+      .getByRole("navigation", { name: "Creative Modes", exact: true })
+      .getByRole("link", { name: "Videos", exact: true })
+      .click();
+    await expect(page).toHaveURL(source);
+    await expect(viewer).toBeVisible();
+  }
   await openComposer();
   await pressGenerate(page, "Generate Images");
   await expect.poll(() => state.jobs.length).toBe(3);
@@ -936,7 +946,7 @@ test("A regenerated result has its own tile and remains linked in the viewer", a
   await expect(tiles).toHaveCount(2);
   await page.locator('[data-media-id="hub"]').click();
   await showViewerThumbnails(viewer);
-  await viewer.getByRole("listitem", { name: "Show Version 2", exact: true }).click();
+  await viewer.getByRole("button", { name: "Show Version 2", exact: true }).click();
   await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
   await expect(tiles.and(page.locator(':not([data-media-id="hub"])'))).toBeFocused();
 });
@@ -953,9 +963,9 @@ test("The strip holds the item's versions, not the other results of its run", as
   await showViewerThumbnails(viewer);
   const strip = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(strip.getByRole("listitem")).toHaveCount(2);
-  await expect(strip.getByRole("listitem").last()).toHaveAttribute("aria-current", "true");
-  await strip.getByRole("listitem", { name: "Show Version 2", exact: true }).click();
-  await expect(strip.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await expect(strip.getByRole("button").last()).toHaveAttribute("aria-current", "true");
+  await strip.getByRole("button", { name: "Show Version 2", exact: true }).click();
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
 });
 
 test("A set and the shown result's versions have separate strips", async ({ page }) => {
@@ -985,13 +995,13 @@ test("A set and the shown result's versions have separate strips", async ({ page
   const versions = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(versions.getByRole("listitem")).toHaveCount(2);
   expect(
-    await strip.getByRole("listitem").evaluateAll((all) => all.map((entry) => entry.ariaLabel)),
+    await strip.getByRole("button").evaluateAll((all) => all.map((entry) => entry.ariaLabel)),
   ).toEqual(["Show Grey Heron (1 of 2)", "Show Amber Bird (2 of 2)"]);
-  await expect(strip.getByRole("listitem").last()).toHaveAttribute("aria-current", "true");
+  await expect(strip.getByRole("button").last()).toHaveAttribute("aria-current", "true");
   // A version outside the set shows its versions alone.
-  await versions.getByRole("listitem", { name: "Show Version 2", exact: true }).click();
+  await versions.getByRole("button", { name: "Show Version 2", exact: true }).click();
   await expect(strip).toHaveCount(0);
-  await expect(versions.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await expect(versions.getByRole("button").first()).toHaveAttribute("aria-current", "true");
 });
 
 test("Details shows the source, exact set, original chat and applied reference", async ({
@@ -1088,13 +1098,13 @@ test("A version keeps its strip once the runs have left the queue, and runs from
   await showViewerThumbnails(viewer);
   const strip = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(strip.getByRole("listitem")).toHaveCount(2);
-  await expect(strip.getByRole("listitem").last()).toHaveAttribute("aria-current", "true");
-  await strip.getByRole("listitem", { name: "Show Version 2", exact: true }).click();
+  await expect(strip.getByRole("button").last()).toHaveAttribute("aria-current", "true");
+  await strip.getByRole("button", { name: "Show Version 2", exact: true }).click();
 
   await expect(viewer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "An amber bird at night",
   );
-  await expect(strip.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
   // Its source's run is gone, so a run from it starts a session and still records where it came from.
   await newSeed(page);
   await expect.poll(() => state.jobs.length).toBe(1);
@@ -1126,21 +1136,24 @@ test("The strip shows iterations of iterations as a tree, newest first and the o
   // Each branch stays together; a version away from its source names it.
   await expect(strip).toMatchAriaSnapshot(`
     - list "Versions":
-      - listitem "Show Version 5, from Version 3"
-      - listitem "Show Version 4"
-      - listitem "Show Version 3, from Version 1"
-      - listitem "Show Version 2"
-      - listitem "Show Version 1"
+      - listitem:
+        - button "Show Version 5, from Version 3"
+      - listitem:
+        - button "Show Version 4"
+      - listitem:
+        - button "Show Version 3, from Version 1"
+      - listitem:
+        - button "Show Version 2"
+      - listitem:
+        - button "Show Version 1"
   `);
-  await expect(strip.getByRole("listitem").last()).toHaveAttribute("aria-current", "true");
-  await strip
-    .getByRole("listitem", { name: "Show Version 5, from Version 3", exact: true })
-    .click();
+  await expect(strip.getByRole("button").last()).toHaveAttribute("aria-current", "true");
+  await strip.getByRole("button", { name: "Show Version 5, from Version 3", exact: true }).click();
 
   await expect(viewer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "An amber bird in deep snow",
   );
-  await expect(strip.getByRole("listitem").first()).toHaveAttribute("aria-current", "true");
+  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
 });
 
 test("AI › More Like This Set asks for new variations of a result's set", async ({ page }) => {
@@ -2248,7 +2261,7 @@ test("A double click or tap zooms while desktop keeps the viewer controls visibl
     await expect(prompt).toBeFocused();
     await page.mouse.click(x, y);
     await expect(prompt).not.toBeFocused();
-    await expect(strip.getByRole("listitem", { name: "Show Amber Bird" })).toHaveAttribute(
+    await expect(strip.getByRole("button", { name: "Show Amber Bird" })).toHaveAttribute(
       "aria-current",
       "true",
     );
@@ -2265,7 +2278,7 @@ test("A double click or tap zooms while desktop keeps the viewer controls visibl
     await picture.click();
     await expect(actions.getByRole("button", { name: "Generate", exact: true })).toBeVisible();
     await expect(strip).toBeVisible();
-    await strip.getByRole("listitem", { name: "Show Blue Bird" }).click();
+    await strip.getByRole("button", { name: "Show Blue Bird" }).click();
     await expect(viewer.getByRole("img", { name: "A blue bird", exact: true })).toBeVisible();
     return;
   }
@@ -2633,16 +2646,13 @@ test("Fullscreen viewer preserves media interaction and closes on the surroundin
   await expect(download).toHaveAttribute("download", "studio-viewer.png");
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
-  // Phones swipe instead of showing the arrows.
   const next = dialog.getByRole("button", { name: "Next Generation", exact: true });
-  if (phone) await expect(next).toHaveCount(0);
-  else await next.click();
-  if (phone) await page.keyboard.press("ArrowRight");
+  await next.click();
   await expect(dialog.getByRole("img", { name: "Next Viewer Study", exact: true })).toBeVisible();
   // Navigation stops at the ends instead of wrapping round.
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("img", { name: "Next Viewer Study", exact: true })).toBeVisible();
-  if (!phone) await expect(next).toHaveAttribute("aria-disabled", "true");
+  await expect(next).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(dialog.getByRole("img", { name: "Viewer Study", exact: true })).toBeVisible();
   if (testInfo.project.use.browserName !== "webkit") {
