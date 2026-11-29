@@ -3,7 +3,10 @@ import { randomInt } from "node:crypto";
 import {
   activeCharacterViewCandidates,
   cardKinds,
+  characterProfiles,
   characterViews,
+  editsReferences,
+  identitySlot,
   referenceCandidates,
   referencePrompt,
   reservedCharacterViews,
@@ -20,6 +23,30 @@ import {
 } from "./cards.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { storedChatRecord } from "./gallery/records.js";
+import { referenceExistsForAccount } from "./references.js";
+import { validateReferenceSlots } from "./validation.js";
+
+function fits(profile, references) {
+  if (!references.length && profile.capabilities?.startImageRequired) return false;
+  try {
+    validateReferenceSlots(references, profile);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function viewReference(profile, assetId) {
+  const identity = identitySlot(profile);
+  const plain = editsReferences(profile)
+    ? (profile.mediaInputs || []).filter((slot) => !slot.role || slot.role === "reference")
+    : [];
+  for (const slot of [identity, ...plain.map((slot) => slot.id)]) {
+    if (!slot) continue;
+    const references = [{ assetId, slot }];
+    if (fits(profile, references)) return references;
+  }
+}
 
 /**
  * Generate References: a card's candidates drawn from its name and description (shared/characters.ts
@@ -52,10 +79,31 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
           referenceIds.length + reservedCharacterViews(views, pending) + Number(!view) > images.max
         )
           throw new CardError("Leave an image slot open for each view awaiting approval.");
-        const profile = (await profiles(account)).find(
-          (each) => each.id === body?.profileId && each.kind === "image" && each.ready !== false,
+        const ready = (await profiles(account)).filter(
+          (each) => each.kind === "image" && each.ready !== false,
         );
-        if (!profile) throw new CardError("Choose a ready image model.");
+        const preferred = ready.find((each) => each.id === body?.profileId);
+        if (!preferred) throw new CardError("Choose a ready image model.");
+        const anchor =
+          view &&
+          ["portrait", view, ...characterViews]
+            .map((role) => previous?.views?.[role])
+            .find((id) => referenceIds.includes(id) && referenceExistsForAccount(account, id));
+        const anchored = anchor
+          ? [preferred, ...characterProfiles(ready.filter((each) => each !== preferred))]
+              .map((profile) => ({ profile, references: viewReference(profile, anchor) }))
+              .find(({ references }) => references)
+          : undefined;
+        const profile =
+          anchored?.profile ||
+          (view ? [preferred, ...ready].find((each) => fits(each, [])) : preferred);
+        if (!profile)
+          throw new CardError(
+            anchor
+              ? "No ready image model accepts this character reference on its own."
+              : "A first view needs a ready image model that can run without a reference.",
+          );
+        const referenceAssets = anchored?.references || [];
         const chat = storedChatRecord(body?.chat);
         const input = {
           ...profile.defaults,
@@ -65,18 +113,22 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
           model: profile.model,
           workflow: profile.workflow,
           loras: [],
-          referenceAssets: [],
-          prompt: referencePrompt(kind, description, view),
+          referenceAssets,
+          prompt: referencePrompt(kind, description, view, Boolean(anchored)),
           negative: "",
           count: 1,
           ...(chat ? { chat } : {}),
         };
-        const queued = await queue(account, {
-          variants: Array.from({ length: referenceCandidates }, () => {
-            const seed = String(randomInt(2 ** 32));
-            return { label: `Seed ${seed}`, input: { ...input, seed } };
-          }),
-        });
+        const queued = await queue(
+          account,
+          {
+            variants: Array.from({ length: referenceCandidates }, () => {
+              const seed = String(randomInt(2 ** 32));
+              return { label: `Seed ${seed}`, input: { ...input, seed } };
+            }),
+          },
+          Boolean(anchored),
+        );
         if (queued.status >= 400) return queued;
         const comparison = queued.payload;
         const card = id

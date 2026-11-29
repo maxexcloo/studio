@@ -85,15 +85,25 @@ export const referenceCandidates = 4;
  * character standing plainly against a plain background, so its face, hair and build read clearly;
  * an outfit on a mannequin, so no face comes with it; a scene empty of people.
  */
-export function referencePrompt(kind: CardKind, description: string, view?: CharacterView) {
+export function referencePrompt(
+  kind: CardKind,
+  description: string,
+  view?: CharacterView,
+  fromImage = false,
+) {
   const text = description.trim().replace(/[\s.,;:]+$/, "");
   if (kind === "characters") {
-    const studio = "plain light gray studio background, soft even lighting, sharp focus.";
+    const subject = fromImage ? `the same person shown in the reference image, ${text}` : text;
+    const studio =
+      "plain light gray studio background, soft even lighting, sharp focus." +
+      (fromImage
+        ? " Preserve the person's facial features, hair and build. Set the camera angle and framing to match this description."
+        : "");
     if (view === "portrait")
-      return `Head-and-shoulders reference photo of ${text}, facing the camera with a neutral expression, ${studio}`;
+      return `Head-and-shoulders reference photo of ${subject}, facing the camera with a neutral expression, ${studio}`;
     if (view === "threeQuarter")
-      return `Waist-up reference photo of ${text}, in simple fitted plain clothes, face and torso turned 45 degrees toward the camera with a neutral expression, ${studio}`;
-    return `Full-body reference photo of ${text}, in simple fitted plain clothes, standing upright facing the camera with arms relaxed at the sides and a neutral expression, ${studio}`;
+      return `Waist-up reference photo of ${subject}, in simple fitted plain clothes, face and torso turned 45 degrees from straight-on to the camera with a neutral expression, ${studio}`;
+    return `Full-body reference photo of ${subject}, in simple fitted plain clothes, standing upright facing the camera with arms relaxed at the sides and a neutral expression, ${studio}`;
   }
   if (kind === "outfits")
     return `Full-length product photo of an outfit on a mannequin: ${text}. The whole outfit in view, footwear included, plain light gray studio background, soft even lighting, sharp focus.`;

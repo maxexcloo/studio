@@ -737,12 +737,18 @@ test("A legacy card can label and replace approved views individually", async ({
   await page.goto("/library#characters");
   const editor = await edit();
   const views = editor.getByRole("region", { name: "Approved Views" });
-  const portrait = views.getByLabel("Neutral Portrait", { exact: true });
-  const angle = views.getByLabel("Three-Quarter View", { exact: true });
+  const portrait = views.getByRole("combobox", { name: "Neutral Portrait", exact: true });
+  const angle = views.getByRole("combobox", { name: "Three-Quarter View", exact: true });
   await portrait.click();
-  await views.getByRole("option", { name: "Reference 1", exact: true }).click();
+  await views
+    .getByRole("listbox", { name: "Neutral Portrait", exact: true })
+    .getByRole("option", { name: "Reference 1", exact: true })
+    .click();
   await angle.click();
-  await views.getByRole("option", { name: "Reference 2", exact: true }).click();
+  await views
+    .getByRole("listbox", { name: "Three-Quarter View", exact: true })
+    .getByRole("option", { name: "Reference 2", exact: true })
+    .click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
   expect(state.characters[0]).toMatchObject({

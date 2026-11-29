@@ -399,7 +399,7 @@ export function createGenerationSubmission({
     // A character's sheet: the view the prompt names and the card's other images, or the whole
     // sheet for a video model that animates subjects (character-sheets.js); never in the run that
     // makes the sheet.
-    if (body.referenceAssets?.length && input.writing?.kind !== "sheet") {
+    if (body.referenceAssets?.length && !job.exactReferences && input.writing?.kind !== "sheet") {
       const ownerId = body.ownerId || "";
       const cards = listCards("characters", ownerId);
       body.referenceAssets = sheetReferences({

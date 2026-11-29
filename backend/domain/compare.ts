@@ -466,7 +466,12 @@ export function registerCompareRoutes(
   });
   // The variants run as one queue set, sharing the first numeric seed (else a random one) unless
   // they carry their own, as a comparison of seeds does; a refused variant cancels the rest.
-  async function run(account: RouteAccount, items: GalleryItem[], body: Record<string, any>) {
+  async function run(
+    account: RouteAccount,
+    items: GalleryItem[],
+    body: Record<string, any>,
+    exactReferences = false,
+  ) {
     const { variants, sessionId, parentJobId, parentItemId, axis, projectId } = body || {};
     if (
       !Array.isArray(variants) ||
@@ -532,7 +537,7 @@ export function registerCompareRoutes(
           parentJobId: parentJobId as string | undefined,
           parentItemId: parentItemId as string | undefined,
         },
-        { queueSet: id },
+        { queueSet: id, ...(exactReferences ? { exactReferences: true } : {}) },
       );
       if (result.status >= 400) {
         await Promise.all(
@@ -557,13 +562,13 @@ export function registerCompareRoutes(
     return { status: 201, payload: { ...show(record, items), sessionId: session } };
   }
   /** Queues a comparison as `/api/comparisons/run` does, for other routes such as Generate References. */
-  async function queue(account: RouteAccount, body: Record<string, any>) {
+  async function queue(account: RouteAccount, body: Record<string, any>, exactReferences = false) {
     const source = body?.parentItemId;
     const items = galleryFor(
       account,
       typeof source === "string" ? { itemIds: [source], unseenSourceId: source } : {},
     );
-    return items ? run(account, items, body || {}) : galleryOff;
+    return items ? run(account, items, body || {}, exactReferences) : galleryOff;
   }
   directRoute(app, "POST", "/api/comparisons/run", (account, { body }) => queue(account, body));
   // Variants of one result: its recorded run and seed, each variant with its own prompt, lettered

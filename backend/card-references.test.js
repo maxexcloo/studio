@@ -173,3 +173,94 @@ test("a legacy character can approve and replace individual views using only its
   assert.deepEqual(read().views, manual.views);
   assert.deepEqual(read().referenceIds, manual.referenceIds);
 });
+
+test("individual views use the approved portrait in a compatible authorised model's exact slot", async () => {
+  const app = {};
+  const queued = [];
+  const text = { id: "text", kind: "image" };
+  const incompatible = {
+    id: "two-images",
+    kind: "image",
+    editReferences: true,
+    mediaInputs: [{ id: "pair", min: 2 }],
+  };
+  const edit = {
+    id: "edit",
+    kind: "image",
+    mediaInputs: [
+      { id: "style", role: "style" },
+      { id: "face", role: "identity", required: true },
+    ],
+  };
+  registerCardRoutes(app);
+  registerCardReferenceRoutes(app, {
+    profiles: async ({ userId }) =>
+      userId === "anchor-artist" ? [text, incompatible, edit] : [text, incompatible],
+    queue: async (_account, body, exactReferences) => {
+      queued.push({ ...body, exactReferences });
+      return { status: 201, payload: { id: `anchor-${queued.length}` } };
+    },
+  });
+  const run = (method, path, body, params = {}, userId = "anchor-artist") =>
+    findDirectRoute(app, method, path).run(
+      { userId, authenticated: true, features: { characters: true } },
+      { params, query: {}, body },
+    );
+  for (const [id, ownerId] of [
+    ["approved-face", "anchor-artist"],
+    ["foreign-face", "other-artist"],
+  ]) {
+    addGalleryItems([
+      {
+        id,
+        ownerId,
+        url: `/view?filename=${id}.png&type=output`,
+        type: "image",
+        status: "done",
+        createdAt: new Date().toISOString(),
+      },
+    ]);
+  }
+  const fields = { name: "Ivo", description: "a tall smith", referenceIds: ["approved-face"] };
+  const legacy = (await run("POST", "/api/characters", fields)).payload.character;
+  const draw = (body, userId) =>
+    run(
+      "POST",
+      "/api/characters/references",
+      {
+        ...fields,
+        id: legacy.id,
+        view: "threeQuarter",
+        profileId: "edit",
+        ...body,
+      },
+      {},
+      userId,
+    );
+  assert.equal((await draw({})).status, 201);
+  assert.equal(queued[0].variants[0].input.profileId, "text");
+  assert.deepEqual(queued[0].variants[0].input.referenceAssets, []);
+  assert.equal(queued[0].exactReferences, false);
+  const views = { portrait: "approved-face" };
+  assert.equal(
+    (await run("PUT", "/api/characters/:id", { ...fields, views }, { id: legacy.id })).status,
+    200,
+  );
+  assert.equal((await draw({ profileId: "two-images" })).status, 201);
+  assert.equal(queued[1].exactReferences, true);
+  for (const { input } of queued[1].variants) {
+    assert.equal(input.profileId, "edit");
+    assert.deepEqual(input.referenceAssets, [{ assetId: "approved-face", slot: "face" }]);
+    assert.match(input.prompt, /same person shown in the reference image.*45 degrees.*Preserve/s);
+  }
+  assert.equal((await draw({ profileId: "text" }, "other-artist")).status, 404);
+  assert.equal((await draw({ profileId: "no-grant" })).status, 400);
+  assert.equal(
+    (await draw({ referenceIds: ["foreign-face"], views: { portrait: "foreign-face" } })).status,
+    400,
+  );
+  assert.equal(queued.length, 2);
+  assert.equal((await draw({ id: undefined, referenceIds: [] })).status, 201);
+  assert.equal(queued[2].variants[0].input.profileId, "text");
+  assert.deepEqual(queued[2].variants[0].input.referenceAssets, []);
+});
