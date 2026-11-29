@@ -6,6 +6,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import sharp from "sharp";
 
+import { workerReachable } from "../comfy/backends.js";
 import { isTransientComfyError } from "../comfy/queue.js";
 import { writeBytesFileAsync } from "../json-store.js";
 import { mediaFile, mediaParams, mediaPath, mediaSubfolder, mediaUrls } from "../media-paths.js";
@@ -13,11 +14,24 @@ import { nodePacks } from "../node-packs.js";
 import { referenceImageBytes } from "../references.js";
 import { probeVideo } from "../video-previews.js";
 import { installedWorkerFiles, refreshWorkerModels } from "../worker-models.js";
-import { workerById, workerTokenHeader } from "../workers.js";
+import {
+  isSeedVR2Worker,
+  listWorkers,
+  pickWorker,
+  workerById,
+  workerTokenHeader,
+} from "../workers.js";
 
 const route = "/studio/worker/upscale";
 const vaeFile = "ema_vae_fp16.safetensors";
 const videoExtensions = [".mp4", ".webm", ".mov", ".mkv", ".m4v"];
+
+export function standaloneUpscaleWorker() {
+  return pickWorker("upscale", {
+    workers: listWorkers().filter(isSeedVR2Worker),
+    online: workerReachable,
+  });
+}
 
 async function request(id, endpoint = "", options = {}) {
   const worker = workerById(id);

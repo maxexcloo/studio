@@ -8,128 +8,217 @@ import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../persistence/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 
-test(
-  "Gallery Upscale saves a standalone result and reconnects without submitting twice",
-  { timeout: 20000 },
-  async (t) => {
-    const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-standalone-upscale-"));
-    const png = fs.readFileSync(new URL("../fixtures/images/workflow-only.png", import.meta.url));
-    fs.mkdirSync(path.join(scratch, "media", "studio"), { recursive: true });
-    fs.writeFileSync(path.join(scratch, "media", "studio", "source.png"), png);
-    writeGalleryRows(runtimeDatabase(scratch), [
-      {
+for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
+  const smart = mode !== "Gallery";
+  const replay = mode === "Smart after saving was interrupted";
+  test(
+    `${mode} Upscale saves a standalone result and reconnects without submitting twice`,
+    { timeout: 20000 },
+    async (t) => {
+      const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-standalone-upscale-"));
+      const png = fs.readFileSync(new URL("../fixtures/images/workflow-only.png", import.meta.url));
+      fs.mkdirSync(path.join(scratch, "media", "studio"), { recursive: true });
+      fs.writeFileSync(path.join(scratch, "media", "studio", "source.png"), png);
+      const db = runtimeDatabase(scratch);
+      const source = {
         id: "source",
         url: "/comfy/view?filename=source.png&subfolder=studio&type=media",
         type: "image",
         status: "done",
         createdAt: new Date().toISOString(),
-      },
-    ]);
-    closeRuntimeDatabase(scratch);
-    const credential = randomUUID();
-    let sent;
-    let done = false;
-    let submissions = 0;
-    const route = "/studio/worker/upscale";
-    const worker = http.createServer(async (req, res) => {
-      const url = new URL(req.url, "http://localhost");
-      const send = (value) => {
-        res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify(value));
       };
-      if (req.headers["x-studio-worker-token"] !== credential) {
-        res.writeHead(403).end();
-      } else if (url.pathname === route) {
-        send({ weights: ["seedvr2_ema_3b_fp8_e4m3fn.safetensors"] });
-      } else if (req.method === "PUT") {
-        submissions++;
-        for await (const _ of req) {
-          // Drain the transfer before acknowledging it.
-        }
-        sent = url;
-        res.writeHead(202).end();
-      } else if (req.method === "DELETE") {
-        res.writeHead(204).end();
-      } else if (url.searchParams.get("result")) {
-        res.setHeader("content-type", "image/png");
-        res.end(png);
-      } else {
-        send({ status: done ? "done" : "running" });
+      let recorded;
+      if (replay) {
+        const store = new Store(db);
+        const session = store.createSession("");
+        const parent = store.enqueue(
+          "",
+          session.id,
+          { kind: "image", autoUpscale: { quality: "fast" } },
+          "image",
+          undefined,
+          "worker:radiance",
+        );
+        store.save({
+          ...parent,
+          status: "saving",
+          smartUpscale: { worker: "standalone", quality: "fast" },
+        });
+        const child = store.enqueue(
+          "",
+          session.id,
+          { galleryItemId: source.id, upscaleBody: { quality: "fast" } },
+          "upscale",
+          parent.id,
+          "worker:standalone",
+        );
+        recorded = { parent, child };
       }
-    });
-    await new Promise((resolve) => worker.listen(0, "127.0.0.1", resolve));
-    let studio;
-    async function stop() {
-      if (!studio || studio.exitCode !== null || studio.signalCode !== null) return;
-      const exited = new Promise((resolve) => studio.once("exit", resolve));
-      studio.kill("SIGTERM");
-      await exited;
-    }
-    t.after(async () => {
+      writeGalleryRows(db, [{ ...source, ...(recorded && { jobId: recorded.parent.id }) }]);
+      closeRuntimeDatabase(scratch);
+      if (smart) {
+        const workflowFolder = path.join(scratch, "workflows");
+        fs.mkdirSync(workflowFolder, { recursive: true });
+        fs.copyFileSync(
+          new URL("../../config/profiles/radiance-qwen-image.json", import.meta.url),
+          path.join(workflowFolder, "radiance-qwen-image.json"),
+        );
+      }
+      const credential = randomUUID();
+      let sent;
+      let done = false;
+      let submissions = 0;
+      const route = "/studio/worker/upscale";
+      const worker = http.createServer(async (req, res) => {
+        const url = new URL(req.url, "http://localhost");
+        const send = (value) => {
+          res.setHeader("content-type", "application/json");
+          res.end(JSON.stringify(value));
+        };
+        if (url.pathname === "/v1/models") {
+          send({ data: [{ id: "qwen-image-2.1-iq8r", state: "resident" }] });
+        } else if (url.pathname === "/v1/images/generations") {
+          for await (const _ of req) {
+            // Drain the request before handing back the fixture.
+          }
+          send({ data: [{ b64_json: png.toString("base64") }] });
+        } else if (req.headers["x-studio-worker-token"] !== credential) {
+          res.writeHead(403).end();
+        } else if (url.pathname === route) {
+          send({ weights: ["seedvr2_ema_3b_fp8_e4m3fn.safetensors"] });
+        } else if (req.method === "PUT") {
+          submissions++;
+          for await (const _ of req) {
+            // Drain the transfer before acknowledging it.
+          }
+          sent = url;
+          res.writeHead(202).end();
+        } else if (req.method === "DELETE") {
+          res.writeHead(204).end();
+        } else if (url.searchParams.get("result")) {
+          res.setHeader("content-type", "image/png");
+          res.end(png);
+        } else {
+          send({ status: done ? "done" : "running" });
+        }
+      });
+      await new Promise((resolve) => worker.listen(0, "127.0.0.1", resolve));
+      let studio;
+      async function stop() {
+        if (!studio || studio.exitCode !== null || studio.signalCode !== null) return;
+        const exited = new Promise((resolve) => studio.once("exit", resolve));
+        studio.kill("SIGTERM");
+        await exited;
+      }
+      t.after(async () => {
+        await stop();
+        await new Promise((resolve) => worker.close(resolve));
+        fs.rmSync(scratch, { recursive: true, force: true });
+      });
+      async function start() {
+        studio = fork(new URL("../index.js", import.meta.url), {
+          env: {
+            ...process.env,
+            HOST: "127.0.0.1",
+            PORT: "0",
+            STUDIO_DATA_DIR: scratch,
+            STUDIO_WORKER_TOKEN: credential,
+            STUDIO_WORKERS: JSON.stringify([
+              {
+                id: "standalone",
+                url: "http://127.0.0.1:" + worker.address().port,
+                backend: "seedvr2",
+                capabilities: ["upscale"],
+              },
+              ...(smart
+                ? [
+                    {
+                      id: "radiance",
+                      url: "http://127.0.0.1:" + worker.address().port,
+                      backend: "radiance",
+                      capabilities: ["image"],
+                    },
+                  ]
+                : []),
+            ]),
+          },
+          stdio: ["ignore", "ignore", "ignore", "ipc"],
+        });
+        const ready = await new Promise((resolve, reject) => {
+          studio.once("message", resolve);
+          studio.once("exit", (code) => reject(new Error("Studio exited " + code)));
+        });
+        return ready.url.replace("localhost", "127.0.0.1");
+      }
+
+      const base = await start();
+      const status = await (await fetch(base + "/api/upscale/status?quality=fast")).json();
+      assert.equal(status.ready, true);
+      assert.equal(status.faceDetail.nodesInstalled, false);
+      const profile = "custom:radiance-qwen-image";
+      const input = smart
+        ? {
+            kind: "image",
+            profileId: profile,
+            model: profile,
+            workflow: profile,
+            seed: 7,
+            prompt: "A lighthouse in fog",
+            autoUpscale: { quality: "fast" },
+          }
+        : { galleryItemId: "source", quality: "fast" };
+      const result = recorded
+        ? { jobId: recorded.parent.id }
+        : await (
+            await fetch(base + (smart ? "/api/generate" : "/api/upscale"), {
+              method: "POST",
+              headers: { "content-type": "application/json" },
+              body: JSON.stringify(input),
+            })
+          ).json();
+      assert.ok(result.jobId, JSON.stringify(result));
+      let child = { id: result.jobId };
+      if (smart) {
+        for (let attempts = 0; attempts < 100; attempts++) {
+          const { jobs } = await (await fetch(base + "/api/queue")).json();
+          child = jobs?.find((item) => item.parentJobId === result.jobId);
+          if (child) {
+            assert.equal(jobs.find((item) => item.id === result.jobId).status, "completed");
+            break;
+          }
+          await delay(25);
+        }
+        assert.equal(child?.operation, "upscale");
+        if (recorded) assert.equal(child.id, recorded.child.id);
+      }
+      for (let attempts = 0; !sent && attempts < 100; attempts++) await delay(25);
+      assert.equal(sent?.pathname, route + "/" + child.id);
+      assert.equal(sent.searchParams.get("model"), "seedvr2_ema_3b_fp8_e4m3fn.safetensors");
+
       await stop();
-      await new Promise((resolve) => worker.close(resolve));
-      fs.rmSync(scratch, { recursive: true, force: true });
-    });
-    async function start() {
-      studio = fork(new URL("../index.js", import.meta.url), {
-        env: {
-          ...process.env,
-          HOST: "127.0.0.1",
-          PORT: "0",
-          STUDIO_DATA_DIR: scratch,
-          STUDIO_WORKER_TOKEN: credential,
-          STUDIO_WORKERS: JSON.stringify([
-            {
-              id: "standalone",
-              url: "http://127.0.0.1:" + worker.address().port,
-              backend: "seedvr2",
-              capabilities: ["upscale"],
-            },
-          ]),
-        },
-        stdio: ["ignore", "ignore", "ignore", "ipc"],
-      });
-      const ready = await new Promise((resolve, reject) => {
-        studio.once("message", resolve);
-        studio.once("exit", (code) => reject(new Error("Studio exited " + code)));
-      });
-      return ready.url.replace("localhost", "127.0.0.1");
-    }
-
-    const base = await start();
-    const status = await (await fetch(base + "/api/upscale/status?quality=fast")).json();
-    assert.equal(status.ready, true);
-    assert.equal(status.faceDetail.nodesInstalled, false);
-    const result = await (
-      await fetch(base + "/api/upscale", {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ galleryItemId: "source", quality: "fast" }),
-      })
-    ).json();
-    assert.equal(result.ok, true, JSON.stringify(result));
-    for (let attempts = 0; !sent && attempts < 100; attempts++) await delay(25);
-    assert.equal(sent?.pathname, route + "/" + result.jobId);
-    assert.equal(sent.searchParams.get("model"), "seedvr2_ema_3b_fp8_e4m3fn.safetensors");
-
-    await stop();
-    done = true;
-    const restarted = await start();
-    let job;
-    for (let attempts = 0; attempts < 100; attempts++) {
-      const { jobs } = await (await fetch(restarted + "/api/queue")).json();
-      job = jobs?.find((item) => item.id === result.jobId);
-      if (job?.status === "completed") break;
-      await delay(25);
-    }
-    assert.equal(job?.status, "completed", JSON.stringify(job));
-    assert.equal(submissions, 1);
-    assert.equal(job.items[0].url.includes("type=media"), true);
-    assert.ok(
-      fs.existsSync(path.join(scratch, "media", "studio", "upscale-" + result.jobId + ".png")),
-    );
-  },
-);
+      done = true;
+      const restarted = await start();
+      let job;
+      for (let attempts = 0; attempts < 100; attempts++) {
+        const { jobs } = await (await fetch(restarted + "/api/queue")).json();
+        job = jobs?.find((item) => item.id === child.id);
+        if (job?.status === "completed") break;
+        await delay(25);
+      }
+      assert.equal(job?.status, "completed", JSON.stringify(job));
+      assert.equal(submissions, 1);
+      if (smart) {
+        const { jobs } = await (await fetch(restarted + "/api/queue")).json();
+        assert.equal(jobs.filter((item) => item.parentJobId === result.jobId).length, 1);
+      }
+      assert.equal(job.items[0].url.includes("type=media"), true);
+      assert.ok(
+        fs.existsSync(path.join(scratch, "media", "studio", "upscale-" + child.id + ".png")),
+      );
+    },
+  );
+}

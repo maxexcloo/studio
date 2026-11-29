@@ -20,7 +20,7 @@ import {
   upscaleTargets,
 } from "./graph.js";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
-import { standaloneInfo } from "./standalone.js";
+import { standaloneInfo, standaloneUpscaleWorker } from "./standalone.js";
 
 /**
  * Smart upscale: its status, queuing an upscale of a gallery item and switching the view between
@@ -28,13 +28,13 @@ import { standaloneInfo } from "./standalone.js";
  */
 export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, controller }) {
   function upscaleWorker(faceDetail = false) {
-    const workers = listWorkers().filter(
-      (worker) => worker.backend === (faceDetail ? "comfyui" : "seedvr2"),
-    );
+    const standalone = !faceDetail && standaloneUpscaleWorker();
     return (
-      pickWorker("upscale", { workers, online: workerReachable }) ||
-      (!faceDetail && upscaleWorker(true)) ||
-      null
+      standalone ||
+      pickWorker("upscale", {
+        workers: listWorkers().filter((worker) => worker.backend === "comfyui"),
+        online: workerReachable,
+      })
     );
   }
   /**

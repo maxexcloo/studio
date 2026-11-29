@@ -37,6 +37,7 @@ import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/ra
 import { referenceExistsForAccount, stageReferenceAssetsForAccount } from "./references.js";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleTargets } from "./upscale/graph.js";
+import { standaloneUpscaleWorker } from "./upscale/standalone.js";
 import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {
   capabilityForProfile,
@@ -360,21 +361,6 @@ export function createGenerationSubmission({
     // A Dream job's results stay out of the gallery until kept (domain/dream.ts); only its queue record sets this.
     if (job.dream) body.dream = { state: "unseen", ...job.dream };
     else delete body.dream;
-    // Smart upscale: the run's images upscale at this effort as part of the run itself (smartUpscalePrepare).
-    const autoUpscale = input.autoUpscale;
-    // Only a worker with Upscale runs it as part of the run; elsewhere the run goes ahead at its own size.
-    body.autoUpscale =
-      body.kind === "image" &&
-      upscaleQualities.includes(autoUpscale?.quality) &&
-      workerHas(body.comfyBackend, "upscale")
-        ? {
-            quality: autoUpscale.quality,
-            faceDetail: Boolean(autoUpscale.faceDetail),
-            ...(upscaleTargets.includes(Number(autoUpscale.target))
-              ? { target: Number(autoUpscale.target) }
-              : {}),
-          }
-        : null;
     try {
       recordPrompt(body.prompt, "positive", body.ownerId);
       recordPrompt(body.negative, "negative", body.ownerId);
@@ -502,16 +488,26 @@ export function createGenerationSubmission({
         Object.assign(body, framed);
       }
     }
-    if (
-      body.autoUpscale &&
-      dropsAutoUpscale({
+    const autoUpscale = input.autoUpscale;
+    const upscale =
+      body.kind === "image" &&
+      upscaleQualities.includes(autoUpscale?.quality) &&
+      !dropsAutoUpscale({
         inpaint: body.inpaint,
         referencesFamily: inputFamily?.references,
         hasReference: Boolean(startSize),
         referenceRole: body.referenceRole,
       })
-    )
-      body.autoUpscale = null;
+        ? {
+            quality: autoUpscale.quality,
+            faceDetail: Boolean(autoUpscale.faceDetail),
+            ...(upscaleTargets.includes(Number(autoUpscale.target))
+              ? { target: Number(autoUpscale.target) }
+              : {}),
+          }
+        : null;
+    const standalone = upscale && !upscale.faceDetail && standaloneUpscaleWorker();
+    body.autoUpscale = !standalone && workerHas(backend, "upscale") ? upscale : null;
     // Every image this run handed ComfyUI.
     const staged = (body.referenceAssets || []).filter((item) => item.comfyName);
     body.stagedInputNames = [
@@ -537,6 +533,19 @@ export function createGenerationSubmission({
         store.hasOpenOwnWork(body.kind !== "video")
       )
         return deferResident();
+    }
+    // Record the separate upscale before the provider can deliver originals. Saving the run
+    // can then enqueue it after a restart without depending on the current worker configuration.
+    if (standalone || job.smartUpscale) {
+      const latest = store.job(job.ownerId, id);
+      if (latest) {
+        store.save({
+          ...latest,
+          smartUpscale: standalone
+            ? { worker: standalone.id, quality: upscale.quality, target: upscale.target }
+            : undefined,
+        });
+      }
     }
     const items = makePendingItems(id, body);
     markWorkflowUsed(body.profileId || body.model || body.workflow || "");
