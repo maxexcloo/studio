@@ -1064,6 +1064,7 @@ test("media and administrator credentials discover only their own friendly tools
   assert.deepEqual(reuse.inputSchema.properties.mode.enum, [
     "again",
     "animate",
+    "compare",
     "extend",
     "reference",
     "upscale",
@@ -6730,6 +6731,49 @@ test("Review waits for a result due within the wait, and says plainly when one i
   assert.deepEqual(mixed.structuredContent.waiting, [
     { job_id: queued, ref: "#2", status: "queued", jobs_ahead: 3 },
   ]);
+});
+
+test("Reuse compare queues one linked recreation at the source's seed and returns the saved comparison", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const original = f.jobs.get(jobId(await generate(client, { seed: 37 })));
+  finish(f);
+  original.outputs = [0, 1].map((index) => ({ url: `/comfy/view?filename=study-${index}.png` }));
+  const source = `#${f.numbered(original, 1)}`;
+  let queued;
+  f.app.post("/api/comparisons/recreate", (req, res) => {
+    queued = req.body;
+    const id = queued.input.clientJobId;
+    const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [] };
+    f.jobs.set(id, job);
+    res.status(201).json({
+      id: "recreated-study",
+      variants: [
+        { jobId: original.id },
+        { jobId: id, item: { jobId: id, number: f.numbered(job) } },
+      ],
+    });
+  });
+  await failure(client, "reuse", { job_id: source, mode: "compare", count: 2 });
+  assert.equal(queued, undefined);
+  const reply = await call(client, "reuse", {
+    job_id: source,
+    mode: "compare",
+    prompt: "A landscape under morning mist",
+  });
+  assert.equal(data(reply).compare, "https://studio.example.test/compare/recreated-study");
+  assert.match(texts(reply), /\[Compare Side by Side\]/);
+  assert.equal(data(reply).accepted, 1);
+  assert.equal(data(reply).jobs[0].job_id, queued.input.clientJobId);
+  assert.equal(queued.itemId, `${original.id}-1`);
+  assert.equal(queued.input.seed, "37");
+  assert.equal(queued.input.prompt, "A landscape under morning mist");
+  assert.equal(queued.input.count, 1);
+  assert.equal(
+    f.submitted.length,
+    1,
+    "the recreation dispatches only through the comparison route",
+  );
 });
 
 test("Reuse preserves the seed for a requested revision only, and refuses an unknown seed or changed profile", async (t) => {

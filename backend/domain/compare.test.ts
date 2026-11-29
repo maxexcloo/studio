@@ -11,7 +11,7 @@ import { createGenerationAdmission } from "./admission.ts";
 import { type ComparisonRecord, registerCompareRoutes } from "./compare.ts";
 import { findDirectRoute } from "./direct-route.ts";
 import type { GenerationQueue } from "./queue.ts";
-import { Store } from "./store.ts";
+import { Store, queuePriority } from "./store.ts";
 
 test("compare runs queue one seeded set, read back per owner and record the starred winner", async (t) => {
   const store = new Store(openDatabase(":memory:"));
@@ -394,6 +394,20 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(job.input.count, 1);
   assert.equal(job.input.profileId, "replacement");
   assert.equal(replacement.body.variants[0].item.id, "w-1");
+  assert.equal(job.priority, queuePriority.manual);
+
+  const recreate = findDirectRoute(app, "POST", "/api/comparisons/recreate")!;
+  const input = {
+    params: recreate.params,
+    query: {},
+    body: { ...body, input: { profileId: "replacement", clientJobId: "mcp-recreate-1" } },
+  };
+  const mcp = { userId: "alice", role: "user", credential: "mcp-token" };
+  assert.equal((await recreate.run(mcp, input)).status, 201);
+  assert.equal((await recreate.run(mcp, input)).status, 409);
+  assert.equal(store.job("alice", "mcp-recreate-1")!.priority, queuePriority.mcp);
+  assert.equal(store.job("alice", "mcp-recreate-1")!.parentItemId, "w-1");
+  assert.equal(records.filter(({ jobIds }) => jobIds.includes("mcp-recreate-1")).length, 1);
 
   // Variants with seeds of their own keep them, and no shared seed is recorded.
   const seeded = await request("/run", {
