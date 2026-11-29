@@ -68,7 +68,13 @@ test("each profile shape gets its guide's format, with sound where supported", (
   assert.match(silent, /never add subjects or objects/);
   assert.match(silent, /Don't make it any more sexual/);
   assert.match(silent, /Keep the source lighting and mood consistent/);
-  assert.match(silent, /The frame determines what is present and where it is/);
+  assert.match(silent, /The frame defines the opening pose, arrangement and visible details/);
+  assert.match(silent, /In the opening beat, name the subject and any outfit, prop or setting/);
+  assert.match(silent, /Name the requested camera behavior/);
+  assert.match(
+    silent,
+    /American spellings in your narration even if the source uses other spellings/,
+  );
   assert.match(
     silent,
     /the video model receives an opening image even when you only have its caption/,
@@ -149,7 +155,10 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
   for (const [system] of requests) {
     assert.match(system.content, /one achievable sequence/);
     assert.match(system.content, /A held pose or quiet reaction can be a beat/);
-    assert.match(system.content, /or a static camera where that best serves/);
+    assert.match(
+      system.content,
+      /choose one static or moving viewpoint that keeps the action readable/,
+    );
     assert.match(system.content, /without making every person speak/);
     assert.match(system.content, /Assign each line to one established speaker/);
     assert.match(system.content, /shortening it for physical action and pauses/);
@@ -157,7 +166,7 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
   }
   assert.match(requests[0][0].content, /activity already under way carry two linked steps/);
   assert.match(requests[1][0].content, /listener's glance, nod or reply only when time permits/);
-  assert.match(requests[2][0].content, /Preserve requested filmmaking and camera moves/);
+  assert.match(requests[2][0].content, /Name the requested camera behavior/);
   assert.ok(requests[2][1].content.includes(`Instruction: ${instruction}`));
   assert.match(
     requests[3][0].content,

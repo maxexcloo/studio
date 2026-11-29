@@ -230,8 +230,14 @@ export function scoreAnimate(item, output) {
       soundWords.some((word) => lower(text).includes(word)),
       "No sound cue",
     );
-  if (expect.dialogue)
-    check(`preserves dialogue "${expect.dialogue}"`, spoken.includes(expect.dialogue), "Missing");
+  if (expect.dialogue) {
+    const count = spoken.filter((line) => line === expect.dialogue).length;
+    check(
+      `preserves dialogue "${expect.dialogue}"`,
+      expect.dialogueCount === undefined ? count > 0 : count === expect.dialogueCount,
+      count ? `Spoken ${count} times` : "Missing",
+    );
+  }
   if (expect.sequence?.length) {
     let remaining = lower(text);
     for (const beat of expect.sequence) {

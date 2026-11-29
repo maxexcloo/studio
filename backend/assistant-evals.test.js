@@ -141,6 +141,13 @@ test("the animate scorer catches labels on a wrapped profile, missing sections, 
     failing({ dialogue: "Morning." }, `${body} She says <d>[English] Morning.</d>`),
     [],
   );
+  assert.deepEqual(
+    failing(
+      { dialogue: "Morning.", dialogueCount: 1 },
+      `${body} She says "Morning." twice: "Morning."`,
+    ),
+    ['preserves dialogue "Morning."'],
+  );
   assert.deepEqual(failing({ sequence: ["steam", "her face"] }, body), []);
   assert.deepEqual(failing({ sequence: ["steam", ["her eyes", "her face"]] }, body), []);
   const oneBeat = body.split(".")[0];

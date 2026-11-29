@@ -65,7 +65,8 @@
       "expect": {
         "keep": ["umbrella", "coat"],
         "sections": [],
-        "dialogue": "He's not coming."
+        "dialogue": "He's not coming.",
+        "dialogueCount": 1
       },
       "recorded": "Live-action, night street in heavy rain. The woman in the red wool coat stands still under her clear umbrella as rain drums on its canopy and spatters off its rim in thin silver threads. The camera begins in a wide shot and pushes in at slow speed along the wet pavement, puddles rippling under each drop and the pink and blue neon reflections breaking apart and re-forming. She tilts the umbrella back, rain sheeting off its edge with a soft rush, and lifts her eyes to a sign that buzzes and flickers from blue to amber above her, the new light sliding across her cheek. A taxi hisses past behind her, its headlights sweeping across her coat and throwing spray against the kerb; the hem of the coat lifts in its draught. By the end the camera holds a close-up of her face, rain beading on the umbrella above, and (S1) says quietly, almost to herself: <d>[English] He's not coming.</d> Her breath clouds in the cold air as distant traffic hums on."
     },
@@ -180,7 +181,14 @@
         "avoid": ["comes alongside"],
         "noDialogue": true,
         "sequence": [
-          ["wedges", "jams", "blade under", "blade flat under", "drives the sword tip"],
+          [
+            "wedges",
+            "jams",
+            "blade under",
+            "blade flat under",
+            "drives the sword tip",
+            "driving the sword point"
+          ],
           [
             "rolls free",
             "breaks free",
@@ -212,15 +220,38 @@
       },
       "writing": {
         "theme": "custom",
-        "instruction": "the cat knocks the cup off the table",
+        "instruction": "The cat knocks the cup off the table. Tilt down to follow the cup until it hits the floor. No speech.",
         "source": "A ginger cat sitting on a kitchen table next to a white coffee cup, morning light through the window."
       },
       "seconds": 6,
       "expect": {
         "keep": ["cat", "cup"],
-        "sections": []
+        "sections": [],
+        "camera": ["tilt down", "tilts down", "tilting down", "downward tilt"],
+        "noDialogue": true,
+        "sequence": [
+          [
+            "knocks",
+            "swats",
+            "pushes",
+            "catches the rim",
+            "hits the cup",
+            "hooks it over",
+            "taps the white cup"
+          ],
+          [
+            "hits the floor",
+            "shatters",
+            "breaks on the floor",
+            "lands on the tiles",
+            "hits the tiles",
+            "strikes the floor",
+            "strikes the tiles",
+            "lands on the floor"
+          ]
+        ]
       },
-      "recorded": "The ginger cat stares at the white coffee cup, tail flicking once against the tabletop with a soft thump. It reaches out a paw and taps the cup, which slides an inch across the wood with a dry scrape; coffee sloshes against the rim. The camera pushes in slowly from a medium shot to a close-up on the cat's face as it holds eye contact with the lens, then gives one more deliberate shove. The cup tips off the edge and shatters on the tiles below with a sharp crash, coffee splashing across the floor. The cat flattens its ears, then sits up and licks its paw, unbothered, whiskers twitching in the warm morning light while a fridge hums in the background."
+      "recorded": "Opening on the ginger cat beside the white coffee cup on the kitchen table in the morning light, the cat shifts its weight and lifts one front paw, hooks it over the cup's rim and pushes. The cup tips, coffee sloshing over the edge, and the camera tilts down in one steady motion to follow it as it drops past the table edge, spinning once. It hits the floor with a hard clatter and bounces, coffee splashing out across the tiles in a dark spread. The camera settles low on the cup rocking on its side. Above, the cat's head dips into frame over the table edge, ears forward, watching. Sound: a soft paw scuff, a ceramic clink, the cup's fall and crack against the floor, liquid splashing, and quiet morning room tone."
     }
   ]
 }
