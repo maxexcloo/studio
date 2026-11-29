@@ -211,6 +211,7 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
     const item = galleryRows().find((item) => item.id === "civitai:42");
     assert.equal(item.type, "video");
     assert.equal(item.width, 64);
+    assert.equal(item.playbackDurationMs, 1000);
     assert.match(store.importedImageFile(item), /42\.mp4$/);
     const media = await fetch(base + item.url, { headers: { range: "bytes=0-31" } });
     assert.equal(media.status, 206);

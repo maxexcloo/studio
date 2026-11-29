@@ -108,14 +108,23 @@ test(
     const joined = recorded("legacy-joined.mp4", { width: 32, height: 18, rating: "liked" });
     const missingSize = recorded("legacy-size.mp4", { playbackDurationMs: 1000 });
     const complete = recorded("complete.mp4", { width: 32, height: 18, playbackDurationMs: 1000 });
+    const imported = recorded("imported.mp4", {
+      id: "civitai:42",
+      url: "/api/presets/42/media",
+      width: 32,
+      height: 18,
+    });
     const fixture = new URL("../../tests/browser/media/dream-preview.mp4", import.meta.url);
-    for (const { id } of [joined, missingSize]) {
-      const file = mediaPath(id, "studio");
+    for (const file of [
+      mediaPath(joined.id, "studio"),
+      mediaPath(missingSize.id, "studio"),
+      store.importedImageFile(imported),
+    ]) {
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.copyFileSync(fixture, file);
     }
-    setGallery([joined, missingSize, complete]);
-    assert.equal(await fillVideoMetadata(), 2);
+    setGallery([joined, missingSize, complete, imported]);
+    assert.equal(await fillVideoMetadata(), 3);
     const savedJoin = store.galleryItem(joined.id);
     assert.equal(savedJoin.playbackDurationMs, 1000);
     assert.equal(savedJoin.rating, "liked");
@@ -126,6 +135,7 @@ test(
       [32, 18, 1000],
     );
     assert.equal(store.galleryItem(complete.id).playbackDurationMs, 1000);
+    assert.equal(store.galleryItem(imported.id).playbackDurationMs, 1000);
     assert.equal(await fillVideoMetadata(), 0);
   },
 );

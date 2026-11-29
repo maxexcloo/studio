@@ -100,6 +100,13 @@ export async function downloadPresetImage(
   const item = importedGalleryItem(matched, galleryItem(`civitai:${preset.id}`));
   const file = importedImageFile(item);
   if (item.type === "video") {
+    const readVideo = async (filename) => {
+      const info = await probeVideo(filename);
+      if (!info) throw new Error("The source video could not be read.");
+      item.width = info.width;
+      item.height = info.height;
+      if (info.durationMs > 0) item.playbackDurationMs = info.durationMs;
+    };
     if (!fs.existsSync(file)) {
       if (!preset.previewUrl) throw new Error("This video has no downloadable link.");
       const response = await imageRequest(
@@ -114,14 +121,9 @@ export async function downloadPresetImage(
       const data = await limitedBody(response, 512 * 1024 * 1024);
       await writeBytesFileAsync(file, data, {
         mode: 0o600,
-        validate: async (temporary) => {
-          const info = await probeVideo(temporary);
-          if (!info) throw new Error("The source video could not be read.");
-          item.width = info.width;
-          item.height = info.height;
-        },
+        validate: readVideo,
       });
-    }
+    } else if (!(item.playbackDurationMs > 0)) await readVideo(file);
   } else {
     let data;
     if (!fs.existsSync(file)) {
