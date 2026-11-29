@@ -316,7 +316,7 @@ export function registerResultTools({
     server,
     "review",
     "review image",
-    "Inspect images only when asked to judge, compare or improve. compare_to shows a second image; also or set refs review several.",
+    "Judge, compare or improve images on request. compare_to adds one; also or set refs add several.",
     {
       ...output,
       compare_to: z.string().min(1).max(200).optional(),
