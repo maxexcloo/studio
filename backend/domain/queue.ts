@@ -325,14 +325,11 @@ export class GenerationQueue {
   private updateModelIdle(jobs: Iterable<OwnedJob>) {
     const held = this.held();
     for (const job of jobs) {
-      if (terminalStatuses.has(job.status)) continue;
+      if (terminalStatuses.has(job.status) || tier(job) === queuePriority.dream) continue;
       const accepted = this.acceptedIds.has(job.id) || started(job);
-      // Dream jobs waiting for this quiet period, and work a paused queue holds, keep nothing busy.
       if (!accepted && held(job)) continue;
-      if (tier(job) !== queuePriority.dream || accepted) {
-        this.modelIdleSince = undefined;
-        return;
-      }
+      this.modelIdleSince = undefined;
+      return;
     }
     this.modelIdleSince ??= this.now();
   }
@@ -663,7 +660,9 @@ export class GenerationQueue {
       all.filter((job) => job.queueSet && isStarted(job)).map((job) => job.queueSet),
     );
     const rank = (job: OwnedJob) =>
-      mediaRank(job) - (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0);
+      mediaRank(job) -
+      (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0) -
+      (tier(job) === queuePriority.dream && localVideo(job) ? 1 : 0);
     this.rebalance(all, occupied, rank, held);
     const waitingNow = (item: OwnedJob) =>
       ["queued", "waiting"].includes(item.status) && !this.acceptedIds.has(item.id) && !held(item);
@@ -696,7 +695,8 @@ export class GenerationQueue {
     for (const [resource, jobs] of heldBack)
       if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
     if (!waiting.size) return;
-    // Higher tiers go first, with photos ahead of videos within each tier.
+    // User work goes first, with images ahead of videos. A Dream video gets the next Dream turn on
+    // its worker when foreground work allows it.
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
     // reorders after each start, so its slots share a model rather than load another beside it.
@@ -820,7 +820,7 @@ export class GenerationQueue {
             // Persist starting before crossing the provider boundary so recovery can check it.
             this.positions.delete(job.id);
             this.acceptedIds.add(job.id);
-            this.modelIdleSince = undefined;
+            if (tier(job) !== queuePriority.dream) this.modelIdleSince = undefined;
             const previousLoad = this.loaded.get(resource);
             this.loaded.set(resource, job);
             this.submitting.add(job.id);

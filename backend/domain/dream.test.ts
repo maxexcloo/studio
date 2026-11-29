@@ -789,7 +789,7 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   liked("b", "qwen");
   liked("d", "qwen");
   taste.record("alice", [tasteSignal("discard", "c", { profileId: "flux" })]);
-  await dream.save("alice", { enabled: true, uncensored: true });
+  await dream.save("alice", { enabled: true, videos: false, uncensored: true });
   const job = await dreamOnce();
   assert.equal(job?.input.profileId, "qwen");
   assert.equal(job?.dream?.arm, "exploit");
@@ -1006,7 +1006,7 @@ test("Fresh concepts rotate inspirations without overriding a model experiment",
     { prompt: "a clockmaker repairing a mechanical bird", profileId: "flux", loras: [] },
     { prompt: "a lighthouse in a storm", profileId: "flux", loras: [] },
   ];
-  await dream.save("alice", { enabled: true });
+  await dream.save("alice", { enabled: true, videos: false });
   const seen: string[] = [];
   for (let index = 0; index < 13; index++) {
     state.rolls = [99, 0];
@@ -2131,7 +2131,7 @@ test("Three independent likes, in the gallery or Super Likes, seed a concept and
 
 test("Verdicts set the share of fresh concepts, down to 45%", async (t) => {
   const { dream, state, dreamOnce } = fixture(t);
-  await dream.save("alice", { enabled: true });
+  await dream.save("alice", { enabled: true, videos: false });
   // A small share remains available for familiar work.
   state.rolls = [4];
   assert.equal((await dreamOnce())?.dream?.arm, "exploit");
@@ -3116,7 +3116,7 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
     prompt: "a fox in snow",
     settings: { profileId: "flux" },
   });
-  await dream.save("alice", { enabled: true, dailyImages: 10 });
+  await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
   // After one new idea, the deck wants a comparison.
   assert.ok(await dreamOnce());
   await dream.tick();
@@ -3360,7 +3360,7 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     createdAt: "",
     updatedAt: "",
   });
-  await dream.save("alice", { enabled: true, dailyImages: 10 });
+  await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
   state.ideas = {
     projects: [
       { name: "Rooftops", description: "Mara on rooftops", styles: "neon", results: [1, 2, 3] },
@@ -4090,6 +4090,16 @@ test("Dream reports today's finished images alongside the video refusal", async 
   });
   state.clock += 86_400_000;
   assert.equal(dream.status("alice").reason, state.videoRefusal);
+});
+
+test("Dream gives an eligible video a turn while its image allowance is still open", async (t) => {
+  const { dream, dreamOnce, state } = fixture(t, profiles);
+  t.mock.timers.enable({ apis: ["Date"], now: state.clock });
+  await dream.save("alice", { enabled: true, dailyImages: 10, videos: true, dailyVideos: 10 });
+  for (let index = 0; index < 5; index++) assert.equal((await dreamOnce())?.input.kind, "image");
+  dream.keep("alice", String(dream.unseen("alice")[0].id));
+  assert.equal((await dreamOnce())?.input.kind, "video");
+  assert.equal((await dreamOnce())?.input.kind, "image");
 });
 
 test("A Dream video skips a source that left the gallery and animates the next", async (t) => {

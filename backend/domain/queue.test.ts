@@ -860,6 +860,38 @@ test("Dream reuses a loaded model but waits for an empty queue before loading an
   assert.deepEqual(submitted, [manual.id, warm.id, interveningRequest.id, cold.id]);
 });
 
+test("Warm Dream images do not restart the foreground idle window for a video", async (t) => {
+  const { store, queue, submitted, observations } = fixture();
+  t.after(() => store.close());
+  let now = 0;
+  queue.now = () => now;
+  const session = store.createSession("alice").id;
+  const enqueue = (kind: "image" | "video", model: string, priority: number) =>
+    store.enqueue(
+      "alice",
+      session,
+      { kind, model },
+      kind === "video" ? "animate" : "image",
+      undefined,
+      "worker:gpu",
+      undefined,
+      { priority },
+    );
+  const manual = enqueue("image", "warm", queuePriority.manual);
+  await queue.tick();
+  const image = enqueue("image", "warm", queuePriority.dream);
+  const video = enqueue("video", "h3", queuePriority.dream);
+  observations.set(manual.id, { status: "completed" });
+  await queue.tick();
+  assert.deepEqual(submitted, [manual.id, image.id]);
+  assert.match(queue.dreamModelWait(video) || "", /loading another model/);
+
+  now += 180_000;
+  observations.set(image.id, { status: "completed" });
+  await queue.tick();
+  assert.deepEqual(submitted, [manual.id, image.id, video.id]);
+});
+
 test("Dream can reuse a loaded photo setup immediately but waits the shared switch delay for changed LoRAs", async (t) => {
   const { store, queue, adapter, submitted, observations } = fixture();
   t.after(() => store.close());
