@@ -879,6 +879,7 @@ export function createDream(options: {
   catalogue(
     ownerId: string,
     account?: GenerationAccount,
+    readyOnly?: boolean,
   ): Promise<{
     profiles: DreamProfile[];
     defaults?: { imageModel?: string; videoModel?: string };
@@ -967,6 +968,7 @@ export function createDream(options: {
       width: number;
       height: number;
       extend?: string;
+      extendBackend?: string;
       backend: "local" | "cloud";
       /** Seconds per clip; 0 is Auto. */
       seconds: number;
@@ -3603,7 +3605,8 @@ export function createDream(options: {
     if (allowsUncensored(job.ownerId)) return;
     const access = options.access(job.ownerId);
     if (!access) return "This account is unavailable.";
-    const { profiles } = await options.catalogue(job.ownerId, access.account);
+    const pinnedExtension = job.dream?.arm === "extend" && Boolean(job.input.profileBackend);
+    const { profiles } = await options.catalogue(job.ownerId, access.account, !pinnedExtension);
     const profile = profiles.find((item) => item.id === job.input.profileId);
     if (!profile) return "The model is no longer ready.";
     return dreamProfileIssue(job, profile, allowsUncensored(job.ownerId));
@@ -3791,6 +3794,8 @@ export function createDream(options: {
       return reason;
     };
     let choice: Awaited<ReturnType<typeof options.videoProfile>>;
+    const recordedBackend = item.settings?.profileBackend;
+    const extendBackend = extend && typeof recordedBackend === "string" ? recordedBackend : "";
     try {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
@@ -3799,6 +3804,7 @@ export function createDream(options: {
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
         ...(extend ? { extend: String(item.settings?.profileId || "") } : {}),
+        ...(extendBackend ? { extendBackend } : {}),
         unavailable: failingProfiles(ownerId, 1),
         choose: (profiles) => {
           const weigh = videoWeights(ownerId);
@@ -3813,7 +3819,7 @@ export function createDream(options: {
       return miss("The source video's model isn't ready.");
     if (isCloudProfile(profile) !== (record.settings.videoBackend === "cloud"))
       return miss("No video model is ready.");
-    const slot = dreamVideoSlot(profile);
+    const slot = dreamVideoSlot(profile, extend);
     if (!slot) return miss("No video model is ready for this source frame.");
     const selectedTheme =
       project?.animationTheme && animateTheme(project.animationTheme, options.dataDir);
@@ -3842,7 +3848,8 @@ export function createDream(options: {
       why && `Dream made it for: ${why}`,
       brief && `Keep the action consistent with this project brief: ${brief}`,
       avoid && `The project asks to avoid: ${avoid}`,
-      recent.length &&
+      !extend &&
+        recent.length &&
         `Recent clips. Choose a different action, camera path or spoken line when the frame allows:
 ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     ]
@@ -3850,10 +3857,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       .join("\n");
     const writing = {
       kind: "animate",
-      theme: theme?.id || "custom",
-      instruction: theme
-        ? context
-        : motionInstruction(Boolean(uncensored), recentClips.length, context),
+      theme: (!extend && theme?.id) || "custom",
+      instruction: extend
+        ? [
+            "Continue one beat from the last frame. Keep recognizable faces, body proportions, clothing, subject scale and framing. Continue the existing camera movement.",
+            context,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : theme
+          ? context
+          : motionInstruction(Boolean(uncensored), recentClips.length, context),
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(extend ? { extend: true } : {}),
     };
@@ -3876,6 +3890,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,
+        ...(extendBackend ? { profileBackend: extendBackend } : {}),
         ...(profile.model ? { model: profile.model } : {}),
         ...(profile.workflow ? { workflow: profile.workflow } : {}),
         count: 1,
@@ -3901,6 +3916,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       { sessionId: session(ownerId, record), operation: "animate", parentItemId: String(item.id) },
       {
         priority: queuePriority.dream,
+        ...(extend ? { exactReferences: true as const } : {}),
         dream: {
           prompt: "",
           why: "",

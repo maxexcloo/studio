@@ -1089,9 +1089,14 @@ const dream = createDream({
     if (ownerId && !mayUseFeature(account, "dream")) return null;
     return { account, uncensored: !account || mayUseFeature(account, "uncensoredModels") };
   },
-  catalogue: async (_ownerId, account) => {
+  catalogue: async (_ownerId, account, readyOnly = true) => {
     const models = modelsForAccount((await mediaModels(false)).models, { studioAccount: account });
-    return { ...dreamCatalogue(models), preferred: defaultSides(models.profiles) };
+    const catalogue = dreamCatalogue(models);
+    return {
+      ...catalogue,
+      profiles: readyOnly ? catalogue.profiles : models.profiles,
+      preferred: defaultSides(models.profiles),
+    };
   },
   cloudHeld: cloudLocalOnly,
   returnsAfterSwap: (resource) => {
@@ -1228,7 +1233,8 @@ const dream = createDream({
   },
   videoProfile: async (_ownerId, account, choice) => {
     const models = modelsForAccount((await mediaModels(false)).models, { studioAccount: account });
-    return dreamVideoProfile(dreamCatalogue(models).profiles, {
+    const profiles = choice.extendBackend ? models.profiles : dreamCatalogue(models).profiles;
+    return dreamVideoProfile(profiles, {
       ...choice,
       defaultId: defaultSides(models.profiles).video[choice.backend] || models.defaults?.videoModel,
       localRunning: models.backends?.video?.available !== false,
