@@ -835,7 +835,7 @@ test("result suggestions and their writer receive the selected shot and its own 
     assert.match(user.content, /series Coastal Crossing.*crew signals readiness/);
     assert.doesNotMatch(user.content, /Bob's private backstory|A lighthouse in fog/);
   }
-  assert.match(calls[0][1].content, /Prompt: A red fishing boat waiting for first light/);
+  assert.match(calls[0][1].content, /The draft prompt: A red fishing boat waiting for first light/);
   assert.match(calls[1][0].content, /Vary the cause and payoff/);
   assert.equal(calls[1][1].images, 1);
   assert.deepEqual(
@@ -898,7 +898,13 @@ test("viewer ideas and chosen changes use current wording without changing saved
   const saved = structuredClone(source);
   const prompt = "A brindle greyhound with a white chest.\n\nIt lies on a blue boat.";
   await suggestions.suggest("alice", { surface: "viewer", jobId: "job-a", prompt });
-  assert.match(calls[1][1].content, /Prompt: A brindle greyhound with a white chest/);
+  const [system, user] = calls[1];
+  assert.match(system.content, /Preserve every explicit inclusion, exclusion and constraint/);
+  assert.match(
+    user.content,
+    /^The draft prompt: A brindle greyhound[\s\S]*Source image:[\s\S]*Fishing boats moored in pale fog/,
+  );
+  assert.doesNotMatch(user.content, /A harbour at dawn/);
   assert.equal(calls[1][1].images, 1);
   assert.match(calls[1][0].content, /Write requests only/);
   assert.deepEqual(source, saved, "draft ideas never replace a result's saved steps or prompt");
@@ -1472,6 +1478,7 @@ test("a draft without a request gets change ideas for its prompt, explicit where
   assert.equal((result.suggestions[0] as { request: string }).request, "make the light warmer");
   const [system, user] = calls[0];
   assert.match(system.content, /draft prompt of an image[\s\S]*"steps"/);
+  assert.match(system.content, /Preserve every explicit inclusion, exclusion and constraint/);
   assert.doesNotMatch(system.content, /Explicit content is allowed/);
   assert.match(user.content, /The draft prompt: A harbour at dawn/);
   await ask("bob", "A sultry portrait");
