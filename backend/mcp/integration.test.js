@@ -7956,10 +7956,18 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       item: { number: 17, resultMetadata: { title: req.body.title, notes: "Earlier notes." } },
     })),
   );
-  f.app.get(
-    "/api/gallery/items/:id",
-    record("metadata", { item: { number: 17, resultMetadata: { notes: "Earlier notes." } } }),
-  );
+  let sourceAvailable = true;
+  f.app.get("/api/gallery/items/:id", (req, res) => {
+    if (req.params.id === `${id}-0` && !sourceAvailable) return res.sendStatus(404);
+    return record("metadata", {
+      item:
+        req.params.id === `${id}-1`
+          ? { id: `${id}-1`, parentItemId: `${id}-0`, resultSet: { id: "set-a", title: "Study" } }
+          : req.params.id === `${id}-0`
+            ? { id: `${id}-0`, jobId: id, index: 0, number: 1, title: "First Study" }
+            : { number: 17, resultMetadata: { notes: "Earlier notes." } },
+    })(req, res);
+  });
   f.app.post("/api/upscale", record("upscale", { ok: true, jobId: "upscale-1", plan: {} }));
   f.app.post(
     "/api/upscale/toggle",
@@ -8035,6 +8043,19 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/gallery/items//comfy/view?filename=b.png/metadata",
   );
   assert.deepEqual(seen.at(-1).body, { title: "New Study" });
+  const lineage = data(await call(mine, "gallery", { action: "lineage", results }));
+  assert.equal(lineage.result, "#2");
+  assert.equal(lineage.relationship, "version");
+  assert.deepEqual(lineage.set, { id: "set-a", title: "Study" });
+  assert.equal(lineage.source.ref, "#1");
+  assert.equal(lineage.source.title, "First Study");
+  assert.match(lineage.source.link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  sourceAvailable = false;
+  assert.equal(
+    data(await call(mine, "gallery", { action: "lineage", results })).source_unavailable,
+    true,
+  );
   assert.equal(
     data(await call(mine, "gallery", { action: "delete", results: ["#1"], output_index: 1 }))
       .deleted,
@@ -8145,6 +8166,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ["gallery", { action: "delete", results: [id] }],
     ["gallery", { action: "like", results: [id] }],
     ["gallery", { action: "metadata", results: [id], title: "Other title" }],
+    ["gallery", { action: "lineage", results: [id], output_index: 1 }],
     ["gallery", { action: "show_upscale", results: [id], output_index: 1 }],
     ["queue", { action: "retry", job_id: id }],
     ["reuse", { job_id: id, mode: "upscale" }],

@@ -342,7 +342,9 @@ export class McpMedia {
         : answer.status >= 502
           ? `Studio is restarting or unavailable (HTTP ${answer.status}). Wait a minute and try again.`
           : `Studio refused the request (HTTP ${answer.status}).`;
-    throw new Error(reason ? `Studio refused the request: ${reason}` : fallback);
+    throw Object.assign(new Error(reason ? `Studio refused the request: ${reason}` : fallback), {
+      status: answer.status,
+    });
   }
   /** A route's JSON answer, the caller's own copy. */
   async request(method, route, body, owner = "", options = {}) {
