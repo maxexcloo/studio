@@ -792,6 +792,7 @@ registerLinkImportRoute(app, {
 registerDeploymentRoutes(app, { assistantEngine, mediaModels, unavailableModels, workloadModels });
 
 const generationRoutes = createGenerationSubmission({
+  controller: runtime?.controller,
   store,
   loadComfyContext,
   mediaModels,

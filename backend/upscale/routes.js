@@ -10,7 +10,6 @@ import { getCustomWorkflow } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";
 import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.js";
-import { parkedWorkers } from "../runtime/services.ts";
 import {
   isStandaloneUpscaleWorker,
   listWorkers,
@@ -25,7 +24,7 @@ import {
   upscaleTargets,
 } from "./graph.js";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
-import { standaloneInfo, standaloneUpscaleWorker } from "./standalone.js";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
 
 /**
  * Smart upscale: its status, queuing an upscale of a gallery item and switching the view between
@@ -49,6 +48,10 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       .filter((engine) => supportsUpscale(kind, engine) && upscaleWorker(engine))
       .sort((a, b) => upscaleEngines[a].label.localeCompare(upscaleEngines[b].label));
   }
+  const alreadyUpscaling = {
+    status: 409,
+    payload: { ok: false, error: "This result is already being upscaled." },
+  };
   const noUpscaleWorker = () => ({
     status: 503,
     payload: {
@@ -63,12 +66,11 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
   async function upscaleInfo(worker, { force = false } = {}) {
     try {
       const target = workerById(worker);
-      if (
-        isStandaloneUpscaleWorker(target) &&
-        (await parkedWorkers(controller, [target])).has(worker)
-      )
-        return { info: await standaloneInfo(worker, { parked: true }) };
-      return { info: (await loadComfyContext(worker, { force })).info };
+      const options = { force };
+      const info = isStandaloneUpscaleWorker(target)
+        ? await standaloneWorkerInfo(target, loadComfyContext, controller, options)
+        : (await loadComfyContext(worker, options)).info;
+      return { info };
     } catch {
       return {
         failure: {
@@ -100,6 +102,25 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     };
   }
 
+  async function selectedWorker(engine, quality, { faceDetail = false, force = false } = {}) {
+    const worker = upscaleWorker(engine, faceDetail)?.id;
+    if (!worker) return { failure: noUpscaleWorker() };
+    const primary = await upscaleInfo(worker, { force });
+    if (
+      engine === "seedvr2" &&
+      isStandaloneUpscaleWorker(workerById(worker)) &&
+      !engineStatus(engine, primary.info, quality).ready
+    ) {
+      const incumbent = upscaleWorker(engine, true)?.id;
+      if (incumbent) {
+        const fallback = await upscaleInfo(incumbent, { force });
+        if (engineStatus(engine, fallback.info, quality).ready)
+          return { worker: incumbent, ...fallback };
+      }
+    }
+    return { worker, ...primary };
+  }
+
   app.get("/api/upscale/status", async (req, res) => {
     const kind = req.query.kind === "video" ? "video" : "image";
     const engines = offeredEngines(kind);
@@ -113,8 +134,9 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       const { status, payload } = noUpscaleWorker();
       return res.status(status).json(payload);
     }
-    const worker = upscaleWorker(engine).id;
-    const { info, failure } = await upscaleInfo(worker, { force: req.query.fresh === "1" });
+    const { worker, info, failure } = await selectedWorker(engine, req.query.quality, {
+      force: req.query.fresh === "1",
+    });
     if (failure && engines.length === 1) return res.status(failure.status).json(failure.payload);
     const status = {
       ...engineStatus(engine, info || {}, req.query.quality),
@@ -175,11 +197,9 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     const faceDetail = Boolean(request.faceDetail) && item?.type === "image";
     if (faceDetail && engine !== "seedvr2")
       return { status: 400, payload: { ok: false, error: "Face Detail requires SeedVR2." } };
-    const worker = upscaleWorker(engine, faceDetail)?.id;
-    if (!worker) return noUpscaleWorker();
-    const standalone = isStandaloneUpscaleWorker(workerById(worker));
-    const { info, failure } = await upscaleInfo(worker);
+    const { worker, info, failure } = await selectedWorker(engine, quality, { faceDetail });
     if (failure) return failure;
+    const standalone = isStandaloneUpscaleWorker(workerById(worker));
     const status = engineStatus(engine, info, quality);
     if (!status.ready)
       return {
@@ -230,11 +250,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
           error: "This image is still rendering. Upscale it when it's done.",
         },
       };
-    if (["queued", "running"].includes(item.upscale?.status))
-      return {
-        status: 409,
-        payload: { ok: false, error: "This image is already being upscaled." },
-      };
+    if (["queued", "running"].includes(item.upscale?.status)) return alreadyUpscaling;
     let imageName = "";
     let upscaleItem = item;
     try {
@@ -291,8 +307,19 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       info,
       customWorkflow,
     });
+    const latest = findUpscaleTarget(item.id);
+    if (!latest || !recordBelongsToAccount(latest, account))
+      return {
+        status: 404,
+        payload: {
+          ok: false,
+          reason: "missing",
+          error: "This result is no longer in the gallery.",
+        },
+      };
+    if (["queued", "running"].includes(latest.upscale?.status)) return alreadyUpscaling;
     const ownerId = account?.userId || "";
-    const parent = item.jobId && store.job(ownerId, item.jobId);
+    const parent = latest.jobId && store.job(ownerId, latest.jobId);
     const [queued] = store.enqueueAll(
       ownerId,
       () => (parent ? parent.sessionId : store.createSession(ownerId, "Upscale").id),
@@ -311,7 +338,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       ],
     );
     updateGalleryJob(item.id, {
-      upscale: { ...item.upscale, status: "queued", jobId: queued.id, progress: null, error: "" },
+      upscale: { ...latest.upscale, status: "queued", jobId: queued.id, progress: null, error: "" },
     });
     void queue.tick();
     return {

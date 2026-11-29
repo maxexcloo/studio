@@ -208,15 +208,19 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
             autoUpscale: { quality: "fast" },
           }
         : { galleryItemId: "source", quality: "fast", engine };
-      const result = recorded
-        ? { jobId: recorded.parent.id }
-        : await (
-            await fetch(base + (smart ? "/api/generate" : "/api/upscale"), {
-              method: "POST",
-              headers: { "content-type": "application/json" },
-              body: JSON.stringify(input),
-            })
-          ).json();
+      const submit = () =>
+        fetch(base + (smart ? "/api/generate" : "/api/upscale"), {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(input),
+        });
+      let result;
+      if (recorded) result = { jobId: recorded.parent.id };
+      else if (!smart && engine === "seedvr2") {
+        const responses = await Promise.all([submit(), submit()]);
+        assert.deepEqual(responses.map((response) => response.status).sort(), [200, 409]);
+        result = await responses.find((response) => response.ok).json();
+      } else result = await (await submit()).json();
       assert.ok(result.jobId, JSON.stringify(result));
       let child = { id: result.jobId };
       if (smart) {

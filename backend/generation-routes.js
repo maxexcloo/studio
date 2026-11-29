@@ -36,8 +36,8 @@ import { recordPrompt } from "./prompt-history.js";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import { referenceExistsForAccount, stageReferenceAssetsForAccount } from "./references.js";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
-import { upscaleTargets } from "./upscale/graph.js";
-import { standaloneUpscaleWorker } from "./upscale/standalone.js";
+import { upscaleStatus, upscaleTargets } from "./upscale/graph.js";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
 import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {
   capabilityForProfile,
@@ -51,6 +51,7 @@ import { markWorkflowUsed } from "./workflow-catalogue.js";
 import { resolveImageMode, runProfile } from "./workflow-modes.js";
 
 export function createGenerationSubmission({
+  controller,
   loadComfyContext,
   mediaModels,
   comfyDownMessage,
@@ -506,8 +507,18 @@ export function createGenerationSubmission({
               : {}),
           }
         : null;
-    const standalone = upscale && !upscale.faceDetail && standaloneUpscaleWorker();
-    body.autoUpscale = !standalone && workerHas(backend, "upscale") ? upscale : null;
+    const upsizesOnGenerator = upscale && workerHas(backend, "upscale");
+    let standalone = upscale && !upscale.faceDetail && standaloneUpscaleWorker();
+    if (standalone && upsizesOnGenerator) {
+      const info = await standaloneWorkerInfo(standalone, loadComfyContext, controller).catch(
+        () => null,
+      );
+      if (!info?.upscaleReady && !upscaleStatus(info || {}, upscale.quality).ready) {
+        const incumbent = await loadComfyContext(backend).catch(() => null);
+        if (incumbent && upscaleStatus(incumbent.info, upscale.quality).ready) standalone = null;
+      }
+    }
+    body.autoUpscale = !standalone && upsizesOnGenerator ? upscale : null;
     // Every image this run handed ComfyUI.
     const staged = (body.referenceAssets || []).filter((item) => item.comfyName);
     body.stagedInputNames = [

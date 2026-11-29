@@ -12,6 +12,7 @@ import { writeBytesFileAsync } from "../json-store.js";
 import { mediaFile, mediaParams, mediaPath, mediaSubfolder, mediaUrls } from "../media-paths.js";
 import { nodePacks } from "../node-packs.js";
 import { referenceImageBytes } from "../references.js";
+import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.js";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.js";
 
@@ -62,6 +63,12 @@ export async function standaloneInfo(id, { parked } = {}) {
   info.SeedVR2LoadDiTModel = { input: { required: { model: [dit] } } };
   info.SeedVR2LoadVAEModel = { input: { required: { model: [vae] } } };
   return info;
+}
+
+export async function standaloneWorkerInfo(worker, loadComfyContext, controller, options) {
+  if ((await parkedWorkers(controller, [worker])).has(worker.id))
+    return standaloneInfo(worker.id, { parked: true });
+  return (await loadComfyContext(worker.id, options)).info;
 }
 
 export async function standaloneSource(item) {

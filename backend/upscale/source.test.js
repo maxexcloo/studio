@@ -11,6 +11,7 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
+import { writeTestWorkflows } from "../fixtures/test-workflows.js";
 import { writeGalleryRows } from "../persistence/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { modelFiles } from "./weights.js";
@@ -26,6 +27,7 @@ test(
     const modelDir = path.join(temporary, "models");
     fs.mkdirSync(dataDir);
     fs.mkdirSync(modelDir);
+    writeTestWorkflows(dataDir);
     const { upscalePlan } = await import("./graph.js");
     for (const name of ["seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"]) {
       const fd = fs.openSync(path.join(modelDir, name), "w");
@@ -33,6 +35,7 @@ test(
       fs.closeSync(fd);
     }
     const info = fixtureObjectInfo();
+    info.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["sd_xl_base_1.0.safetensors"];
     const combo = (values) => ["COMBO", { options: values }];
     info.SeedVR2LoadDiTModel = {
       input: {
@@ -183,8 +186,10 @@ test(
           HOST: "127.0.0.1",
           STUDIO_WORKERS: JSON.stringify([
             { id: "primary", url: comfyUrl, capabilities: ["image", "video", "upscale", "models"] },
+            { id: "seedvr2", url: comfyUrl, backend: "seedvr2", capabilities: ["upscale"] },
           ]),
           STUDIO_DATA_DIR: dataDir,
+          STUDIO_WORKER_TOKEN: "fixture-upscale-worker",
         },
         stdio: ["ignore", "ignore", "pipe", "ipc"],
       });
@@ -217,6 +222,7 @@ test(
     try {
       let base = await start();
       const status = await (await fetch(base + "/api/upscale/status?quality=fast")).json();
+      assert.equal(status.ready, true, "Unavailable standalone leaves incumbent upscale usable");
       assert.deepEqual(status.qualities, ["fast", "balanced", "high"]);
       assert.deepEqual(status.targets, [2048, 4096]);
       const chooseVersion = (galleryItemId, active) =>
@@ -342,6 +348,33 @@ test(
       assert.equal(
         active.upscale.url,
         "/comfy/view?filename=active.png&type=output&worker=primary",
+      );
+      const { profiles } = await (await fetch(base + "/api/models")).json();
+      const profile = profiles.find((candidate) => candidate.id === "custom:test-image");
+      assert.ok(profile);
+      const smart = await fetch(base + "/api/generate", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          ...profile.defaults,
+          kind: profile.kind,
+          profileId: profile.id,
+          model: profile.model,
+          workflow: profile.workflow,
+          prompt: "A lighthouse in fog",
+          seed: "42",
+          autoUpscale: { quality: "fast" },
+        }),
+      });
+      const smartResult = await smart.json();
+      assert.equal(smart.status, 200, JSON.stringify(smartResult));
+      const smartRun = await waitFor(
+        base,
+        (job) => job.id === smartResult.jobId && job.providerJobId,
+      );
+      const smartGraph = fake.prompts.find((prompt) => prompt.client_id === smartRun.id).prompt;
+      assert.ok(
+        Object.values(smartGraph).some((node) => node.class_type === "SeedVR2VideoUpscaler"),
       );
     } finally {
       await stop();

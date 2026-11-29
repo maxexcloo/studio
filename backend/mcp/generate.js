@@ -460,7 +460,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxSplitJobs} images per call. preview queues nothing. See models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
+    `Queue at most ${maxSplitJobs} images per call. preview queues nothing. See models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
