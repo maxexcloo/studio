@@ -3,10 +3,20 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import sharp from "sharp";
+
 import { temporaryFolder } from "./fixtures/temporary.js";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-thumbs-");
-const { sweepThumbnails } = await import("./thumbnails.js");
+process.env.STUDIO_WORKERS = JSON.stringify(
+  ["primary", "secondary"].map((id) => ({
+    id,
+    name: id,
+    url: `http://${id}.test`,
+    capabilities: ["image"],
+  })),
+);
+const { getThumbnail, sweepThumbnails, warmThumbnail } = await import("./thumbnails.js");
 
 const dir = temporaryFolder("studio-thumb-cache-");
 
@@ -57,4 +67,33 @@ test("a cache under its cap, or none at all, is left alone", async () => {
     "only thumbnails count, and these are in use",
   );
   assert.equal(fs.existsSync(path.join(dir, "notes.txt")), true);
+});
+
+test("remote thumbnails share builds only when the worker and file match", async (context) => {
+  const source = (width) =>
+    sharp({ create: { width, height: 20, channels: 3, background: "#abc" } })
+      .png()
+      .toBuffer();
+  const images = {
+    "primary.test": await source(21),
+    "secondary.test": await source(22),
+  };
+  const fetches = context.mock.method(globalThis, "fetch", async (url) => {
+    const address = new URL(url);
+    assert.equal(address.searchParams.get("filename"), "same.png");
+    return new Response(images[address.hostname]);
+  });
+  const get = (worker) => getThumbnail("same.png", "studio", "output", "thumb", worker);
+  const warmed = warmThumbnail("same.png", "studio", "output", "thumb", "primary");
+  const [primary, secondary] = await Promise.all([get("primary"), get("secondary")]);
+  assert.equal((await warmed).etag, primary.etag);
+  assert.equal(fetches.mock.callCount(), 2);
+  assert.equal((await sharp(primary.file).metadata()).width, 21);
+  assert.equal((await sharp(secondary.file).metadata()).width, 22);
+
+  images["primary.test"] = await source(23);
+  const replaced = await get("primary");
+  assert.equal((await sharp(replaced.file).metadata()).width, 23);
+  assert.equal(fs.existsSync(primary.file), false);
+  assert.equal(fs.existsSync(secondary.file), true);
 });

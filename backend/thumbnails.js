@@ -27,6 +27,7 @@ const thumbnailDir = path.join(dataDir, ".thumbnails");
  */
 const RENDITIONS = {
   thumb: { longestEdge: 512, quality: 72 },
+  preset: { longestEdge: 768, quality: 80 },
   display: { longestEdge: displayEdge, quality: 80 },
 };
 const renditionOf = (size) => RENDITIONS[size] || RENDITIONS.thumb;
@@ -198,12 +199,13 @@ setTimeout(maybeSweep, 60_000).unref?.();
 
 // Folding the resize settings into the key means changing longestEdge/quality
 // naturally starts a fresh cache generation instead of serving stale-sized files.
-function cacheKey(filename, subfolder, type, size = "thumb") {
-  const rendition = renditionOf(size);
-  return crypto
-    .createHash("sha1")
-    .update(`${type}:${subfolder}:${filename}:${rendition.longestEdge}:${rendition.quality}`)
-    .digest("hex");
+function cacheKey(filename, subfolder, type, size, worker = "") {
+  const { longestEdge, quality } = renditionOf(size);
+  const address =
+    type === mediaType
+      ? `${type}:${subfolder}:${filename}:${longestEdge}:${quality}`
+      : JSON.stringify([type, worker, subfolder, filename, longestEdge, quality]);
+  return crypto.createHash("sha1").update(address).digest("hex");
 }
 
 function cachePath(key, sourceHash) {
@@ -213,30 +215,7 @@ function cachePath(key, sourceHash) {
 // The ETag names the rendition as well as the source, so a browser holding another size refetches.
 const cached = (file) => ({ file, etag: `"${path.basename(file, ".webp")}"` });
 
-/** The newest thumbnail already made for this output, whatever its source hash. */
-function cachedThumbnail(key) {
-  let found = null;
-  for (const name of [...(indexed().get(key) || [])]) {
-    const file = path.join(thumbnailDir, name);
-    let time;
-    // Gone from the folder behind this server's back (cleared by hand): forget it.
-    try {
-      time = fs.statSync(file).mtimeMs;
-    } catch {
-      indexRemove(name);
-      continue;
-    }
-    if (!found || time > found.time) found = { file, time };
-  }
-  return found ? cached(found.file) : null;
-}
-
-/** The original's bytes: Studio media from its folder, anything else from `worker`'s ComfyUI. */
-async function sourceBytes(filename, subfolder, type, worker) {
-  if (type === mediaType) {
-    const file = localOutputFile(filename, subfolder, type);
-    return file ? fs.promises.readFile(file) : null;
-  }
+async function remoteBytes(filename, subfolder, type, worker) {
   try {
     const response = await fetch(comfyFileUrl({ filename, subfolder, type, worker }), {
       signal: AbortSignal.timeout(15000),
@@ -249,51 +228,23 @@ async function sourceBytes(filename, subfolder, type, worker) {
   }
 }
 
-/**
- * An output that is on this computer is identified by its size and modified
- * time, so a cached thumbnail is found with one stat instead of downloading
- * and hashing the full image on every request. A reused filename changes both.
- */
-async function localSource(filename, subfolder, type) {
-  const file = localOutputFile(filename, subfolder, type);
-  if (!file) return null;
-  try {
-    const stat = fs.statSync(file);
-    const sourceHash = crypto
-      .createHash("sha256")
-      .update(`local:${stat.size}:${stat.mtimeMs}`)
-      .digest("hex");
-    return { file, sourceHash };
-  } catch {
-    return null;
-  }
+async function buildLocal(key, source, size) {
+  if (!source) return null;
+  const stat = await fs.promises.stat(source).catch((error) => {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  });
+  if (!stat) return null;
+  const sourceHash = digest(`local:${stat.size}:${stat.mtimeMs}`);
+  const file = cachePath(key, sourceHash);
+  if (fs.existsSync(file)) return cached(file);
+  return inSlot(() => writeThumbnail(key, sourceHash, source, size));
 }
 
-async function build(filename, subfolder, type, size, worker) {
-  const key = cacheKey(filename, subfolder, type, size);
-  const local = await localSource(filename, subfolder, type);
-  if (local) {
-    const file = cachePath(key, local.sourceHash);
-    if (fs.existsSync(file)) return cached(file);
-    const made = await inSlot(async () => {
-      if (fs.existsSync(file)) return cached(file);
-      // sharp reads the file itself, off the main thread, instead of it being
-      // read here into a buffer first. Unreadable: try ComfyUI below.
-      try {
-        return await writeThumbnail(key, local.sourceHash, local.file, size);
-      } catch {
-        return null;
-      }
-    });
-    if (made) return made;
-  }
-  // Not on this computer (a remote ComfyUI, or an input/temp file). ComfyUI
-  // installations do not consistently provide a useful ETag, and a reused
-  // filename could otherwise receive an unrelated old preview, so hash the bytes.
+function buildRemote(key, filename, subfolder, type, size, worker) {
+  // ComfyUI does not consistently provide an ETag. Hash the bytes to detect reused filenames.
   return inSlot(async () => {
-    const source = await sourceBytes(filename, subfolder, type, worker);
-    // ComfyUI is down and the file is not on this computer: an earlier thumbnail still beats nothing.
-    if (source === undefined) return cachedThumbnail(key);
+    const source = await remoteBytes(filename, subfolder, type, worker);
     if (!source) return null;
     const sourceHash = digest(source);
     const file = cachePath(key, sourceHash);
@@ -333,12 +284,25 @@ async function writeThumbnail(key, sourceHash, source, size = "thumb") {
   return cached(file);
 }
 
-// Concurrent requests for the same not-yet-cached image share one build instead of
-// each downloading and resizing the source independently.
-// `size` is a rendition: "thumb" for the grid, "display" for the viewer; `worker` holds a ComfyUI file.
+// Use the on-disk identity for concurrent builds so they cannot disagree about which
+// source to read or delete as an older version.
+function findOrBuild(key, build) {
+  if (pending.has(key)) return pending.get(key);
+  const promise = build().finally(() => pending.delete(key));
+  pending.set(key, promise);
+  return promise;
+}
+
 export async function getThumbnail(filename, subfolder, type, size = "thumb", worker = "") {
-  const result = await findOrBuild(filename, subfolder, type, size, worker);
-  if (result?.file) noteUsed(result.file);
+  const result = await warmThumbnail(filename, subfolder, type, size, worker);
+  if (result) noteUsed(result.file);
+  return result;
+}
+
+export async function getFileThumbnail(source, size) {
+  const key = cacheKey(source, "", "file", size);
+  const result = await findOrBuild(key, () => buildLocal(key, source, size));
+  if (result) noteUsed(result.file);
   return result;
 }
 
@@ -350,18 +314,12 @@ export function warmThumbnail(
   size = "thumb",
   worker = "",
 ) {
-  return findOrBuild(filename, subfolder, type, size, worker);
-}
-
-async function findOrBuild(filename, subfolder, type, size = "thumb", worker = "") {
-  if (!RENDITIONS[size]) size = "thumb";
-  const dedupeKey = `${size}:${type}:${subfolder}:${filename}`;
-  if (pending.has(dedupeKey)) return pending.get(dedupeKey);
-  const promise = build(filename, subfolder, type, size, worker).finally(() =>
-    pending.delete(dedupeKey),
+  const key = cacheKey(filename, subfolder, type, size, worker);
+  return findOrBuild(key, () =>
+    type === mediaType
+      ? buildLocal(key, localOutputFile(filename, subfolder, type), size)
+      : buildRemote(key, filename, subfolder, type, size, worker),
   );
-  pending.set(dedupeKey, promise);
-  return promise;
 }
 
 /** The filename, subfolder, type and worker a /comfy/view or /comfy/thumb URL names, or null. */

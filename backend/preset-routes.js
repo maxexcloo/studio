@@ -14,12 +14,12 @@ import {
   importedImageFile,
   visibleGallery,
 } from "./gallery/store.js";
-import { writeBytesFileAsync } from "./json-store.js";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
 import { stripMetadata } from "./metadata-strip.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { requireLocal } from "./route-access.js";
+import { getFileThumbnail } from "./thumbnails.js";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
 
 const previewsDir = path.join(dataDir, "preset-previews");
@@ -39,23 +39,6 @@ function summary(preset) {
     thumbnailUrl: picture ? `/api/presets/${preset.id}/thumbnail` : "",
     ...(Array.isArray(preset.resources) ? { grade: presetGrade(preset) } : {}),
   };
-}
-
-const thumbnailsDir = path.join(previewsDir, "thumbnails");
-/** A saved image's 768 px WebP, made once per version of its file and kept beside the previews. */
-async function cachedThumbnail(id, source) {
-  const stat = fs.statSync(source);
-  const file = path.join(thumbnailsDir, `${id}-${Math.round(stat.mtimeMs)}.webp`);
-  if (fs.existsSync(file)) return file;
-  const buffer = await sharp(source)
-    .resize({ width: 768, height: 768, fit: "inside", withoutEnlargement: true })
-    .webp({ quality: 80 })
-    .toBuffer();
-  fs.mkdirSync(thumbnailsDir, { recursive: true });
-  for (const old of fs.readdirSync(thumbnailsDir))
-    if (old.startsWith(`${id}-`)) fs.rmSync(path.join(thumbnailsDir, old), { force: true });
-  await writeBytesFileAsync(file, buffer, { durable: false });
-  return file;
 }
 
 export function registerPresetRoutes(
@@ -202,9 +185,13 @@ export function registerPresetRoutes(
           res.type("jpeg").sendFile(await getFileVideoPoster(local), { dotfiles: "allow" });
           return;
         }
-        res
-          .type("webp")
-          .sendFile(await cachedThumbnail(req.params.id, local), { dotfiles: "allow" });
+        const thumbnail = await getFileThumbnail(local, "preset");
+        if (!thumbnail) {
+          res.sendStatus(404);
+          return;
+        }
+        res.setHeader("ETag", thumbnail.etag);
+        res.type("webp").sendFile(thumbnail.file, { dotfiles: "allow" });
         return;
       }
       if (presets.some((entry) => entry.id === req.params.id) && fs.existsSync(file) && !item) {
