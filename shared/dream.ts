@@ -43,7 +43,7 @@ function normaliseDreamMix(settings: DreamSettings): DreamSettings {
   return mix;
 }
 /** The clip lengths Dream offers; 0 is Auto. Each model clamps to its own frame limits. */
-export const dreamVideoSeconds = [0, 5, 8, 10] as const;
+export const dreamVideoSeconds = [0, 5, 8, 10, 15] as const;
 export const maxDreamIdleMinutes = 120;
 export const dreamTimingSettings = {
   imageIdleMinutes: { key: "STUDIO_DREAM_IMAGE_IDLE_MINUTES", defaultValue: 0 },
@@ -170,7 +170,7 @@ export function dreamSettingError(
   if (key === "videoSeconds")
     return (dreamVideoSeconds as readonly unknown[]).includes(value)
       ? ""
-      : "Choose Auto, 5, 8 or 10 seconds for videoSeconds.";
+      : `Choose Auto or one of these lengths in seconds: ${dreamVideoSeconds.slice(1).join(", ")}.`;
   if (key in dreamLimitSettings) {
     const max = limits[key as DreamLimit];
     const min = key === "pauseAfterUnseen" && !limits.unseenOff ? 1 : 0;

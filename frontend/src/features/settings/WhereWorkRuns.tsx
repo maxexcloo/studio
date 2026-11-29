@@ -1,6 +1,7 @@
-import { SegmentedControl, Stack } from "@mantine/core";
+import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
+import { workSettings } from "../../../../shared/work-defaults";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
@@ -71,7 +72,34 @@ export function WhereWorkRuns() {
   return (
     <Stack gap="lg">
       <SettingGroup title="Images">{modelRow("image", defaults.image)}</SettingGroup>
-      <SettingGroup title="Videos">{modelRow("video", defaults.video)}</SettingGroup>
+      <SettingGroup title="Videos">
+        {modelRow("video", defaults.video)}
+        <SettingRow
+          wide
+          label="Starting Clip Length"
+          description={`Sets a target length for new drafts and Dream. The selected model may have a shorter limit.${lockedNote(work.videoSeconds)}`}
+        >
+          <Select
+            aria-label="Starting Clip Length"
+            allowDeselect={false}
+            data={[
+              { value: "auto", label: "Auto" },
+              ...workSettings.videoSeconds.choices.map((seconds) => ({
+                value: String(seconds),
+                label: `${seconds} seconds`,
+              })),
+            ]}
+            value={String(work.videoSeconds.value ?? "auto")}
+            disabled={work.videoSeconds.locked}
+            onChange={(value) =>
+              save.mutate({
+                key: work.videoSeconds.key,
+                value: value === "auto" ? null : Number(value),
+              })
+            }
+          />
+        </SettingRow>
+      </SettingGroup>
       <SettingGroup title="Dream">
         {dreamRow("dreamImageBackend", "Images")}
         {dreamRow("dreamVideoBackend", "Videos")}

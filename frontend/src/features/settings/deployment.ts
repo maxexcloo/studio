@@ -19,6 +19,7 @@ export type Flag = Source & { key: string; label: string; description: string; v
 interface WorkValues {
   dreamImageBackend: "local" | "cloud";
   dreamVideoBackend: "local" | "cloud";
+  videoSeconds: number | null;
 }
 export interface Deployment {
   defaults: {
