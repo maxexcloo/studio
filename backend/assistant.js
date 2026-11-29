@@ -741,7 +741,11 @@ export function createAssistant(
     const { endpoint, key } = settings();
     const started = now();
     const stream = typeof onDelta === "function" || typeof onThinking === "function";
-    const shown = typeof onDelta === "function" ? onDelta : () => {};
+    let firstTextMs;
+    const shown = (text) => {
+      if (stream) firstTextMs ??= now() - started;
+      if (typeof onDelta === "function") onDelta(text);
+    };
     let reasoning = "";
     let source = "";
     // Reasoning from `reasoning_content` and from `<think>` blocks reads as separate paragraphs.
@@ -789,6 +793,7 @@ export function createAssistant(
     }
     let raw = "";
     let finish = "";
+    let usage;
     // The model the gateway ran, which an alias such as `cloud/deepseek-flash` leaves to it.
     let served = "";
     try {
@@ -802,6 +807,7 @@ export function createAssistant(
           if (event?.error)
             throw new AssistantError(one(event.error.message || "stream error", 120));
           served ||= String(event?.model || "");
+          if (event?.usage) usage = event.usage;
           const choice = event?.choices?.[0];
           if (choice?.finish_reason) finish = choice.finish_reason;
           const part = choice?.delta || choice?.message;
@@ -817,6 +823,7 @@ export function createAssistant(
         if (rest) shown(rest);
       } else {
         const reply = await response.json();
+        usage = reply?.usage;
         served = String(reply?.model || "");
         const choice = reply?.choices?.[0];
         const message = choice?.message;
@@ -846,6 +853,8 @@ export function createAssistant(
       model,
       served,
       ms: now() - started,
+      usage,
+      firstTextMs,
     };
   }
 
@@ -856,7 +865,22 @@ export function createAssistant(
     try {
       const reply = await request(options);
       const by = reply.served && reply.served !== options.model ? ` (${reply.served})` : "";
-      log.info?.(`${what}${by} in ${reply.ms} ms`);
+      const usage = reply.usage;
+      const details = usage?.prompt_tokens_details;
+      const metrics = Object.entries({
+        inputTokens: usage?.prompt_tokens,
+        outputTokens: usage?.completion_tokens,
+        cacheReadTokens:
+          details?.cached_tokens ??
+          usage?.prompt_cache_hit_tokens ??
+          usage?.cache_read_input_tokens,
+        cacheWriteTokens: details?.cached_write_tokens ?? usage?.cache_creation_input_tokens,
+        firstTextMs: reply.firstTextMs,
+      })
+        .filter(([, value]) => Number.isFinite(value))
+        .map(([field, value]) => ` ${field}=${value}`)
+        .join("");
+      log.info?.(`${what}${by} in ${reply.ms} ms${metrics}`);
       return reply;
     } catch (error) {
       if (error.reason !== "cancelled")

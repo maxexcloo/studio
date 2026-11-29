@@ -268,7 +268,7 @@ test("a rewrite streams visible text, returns the cleaned prompt, and logs no pr
   assert.match(body.messages[0].content, /including any supplied age and ethnicity/);
   assert.match(body.messages[0].content, /Do not infer age or ethnicity from appearance/);
   assert.equal(body.messages[1].content, "secret cabin");
-  assert.match(lines[0], /^Prompt assistant rewrite with cloud\/auto in \d+ ms$/);
+  assert.match(lines[0], /^Prompt assistant rewrite with cloud\/auto in \d+ ms\b/);
   assert.doesNotMatch(lines.join("\n"), /secret/);
 });
 
@@ -318,6 +318,39 @@ test("chat streams reasoning_content and <think> blocks as thinking, apart from 
   });
   const answer = await whole.chat({ model: "cloud/auto", messages: [] });
   assert.deepEqual([answer.text, answer.thinking], ["Done.", "Plan.\n\nMore."]);
+});
+
+test("chat logs reported provider token counts for both JSON and a final usage-only stream event", async () => {
+  const usage = {
+    prompt_tokens: 2000,
+    completion_tokens: 8,
+    prompt_tokens_details: { cached_tokens: 1400, cached_write_tokens: 0 },
+  };
+  const response = {
+    model: "served/model",
+    choices: [{ message: { content: "Private." } }],
+    usage,
+  };
+  const lines = [];
+  const engine = createAssistant(gateway(), {
+    fetchImpl: fakeGateway(({ stream }) =>
+      stream
+        ? sse([event("Private."), `data: ${JSON.stringify({ ...response, choices: [] })}\n\n`])
+        : Response.json(response),
+    ).fetchImpl,
+    log: { info: (line) => lines.push(line) },
+  });
+  const request = { call: "rewrite", model: "cloud/auto", messages: [] };
+  await engine.chat(request);
+  await engine.chat({ ...request, onDelta() {} });
+  assert.equal(lines.length, 2);
+  for (const line of lines) {
+    assert.match(line, /served\/model/);
+    assert.match(line, /inputTokens=2000 outputTokens=8 cacheReadTokens=1400 cacheWriteTokens=0/);
+    assert.doesNotMatch(line, /Private/);
+  }
+  assert.doesNotMatch(lines[0], /firstTextMs/);
+  assert.match(lines[1], /firstTextMs=\d+/);
 });
 
 test("failures fall back to the original prompt with the reason, and a timeout aborts the call", async () => {
