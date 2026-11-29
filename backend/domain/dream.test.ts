@@ -4053,8 +4053,15 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
     { assetId: "last-frame-clip", source: "gallery", slot: "start" },
   ]);
   assert.equal(extension?.dream?.arm, "extend");
-  const { extend, source } = extension!.input.writing as { extend?: boolean; source?: string };
+  assert.equal(extension?.exactReferences, true);
+  const { extend, source, instruction } = extension!.input.writing as {
+    extend?: boolean;
+    source?: string;
+    instruction?: string;
+  };
   assert.deepEqual([extend, source], [true, "a clip"]);
+  assert.match(instruction!, /body proportions, clothing, subject scale and framing/);
+  assert.doesNotMatch(instruction!, /choose a different action, camera path/i);
   assert.equal(await dreamOnce(), undefined);
 
   // Dream's videos wait for the local video worker.

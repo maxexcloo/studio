@@ -7,8 +7,12 @@ import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tier
  * The video's size from its first frame: the image's proportions at the profile's default pixel
  * count and within its limits. Grok takes the first frame's aspect directly.
  */
-export function frameSize(profile, width, height) {
+export function frameSize(profile, width, height, { preserve = false } = {}) {
   const mode = { ...profile, ...profile.imageModes?.reference };
+  if (preserve)
+    return isCloudProfile(profile)
+      ? { width, height }
+      : referenceImageSize(mode, { width, height }, { resize: false });
   const budget = profileImageSize(mode);
   const scale = Math.sqrt((budget.width * budget.height) / (width * height));
   const scaled = { width: width * scale, height: height * scale };
@@ -22,14 +26,14 @@ export function frameSize(profile, width, height) {
  * staged start frame. Null where the run keeps its asked size: an image, a profile with manual
  * framing, no sized start frame, or a frame that only guides (`referenceRole` "reference").
  */
-export function startFrameSize(profile, body) {
+export function startFrameSize(profile, body, options) {
   if (body.kind !== "video" || profile?.aspectPolicy !== "reference") return null;
   if (body.referenceRole === "reference") return null;
   const slot =
     profile.mediaInputs?.find((item) => item.role === "start") || profile.mediaInputs?.[0];
   const frame = body.referenceAssets?.find((asset) => asset.slot === slot?.id);
   return frame?.width > 0 && frame?.height > 0
-    ? frameSize(profile, frame.width, frame.height)
+    ? frameSize(profile, frame.width, frame.height, options)
     : null;
 }
 
@@ -200,7 +204,7 @@ export function dreamVideoProfile(profiles, options) {
     eligible.find((item) => item.id === defaultId) ||
     eligible[0];
   const { input } = fitting.find((entry) => entry.profile === profile).length;
-  return withSize({ profile, length: input }, width, height);
+  return withSize({ profile, length: input }, width, height, { preserve: Boolean(extend) });
 }
 
 /**
@@ -240,8 +244,10 @@ function dreamVideoLength(profile, seconds) {
     seconds: fps > 0 ? (frames ?? Number(run.defaults?.frames ?? 0)) / fps : 0,
   };
 }
-const withSize = (choice, width, height) =>
-  width > 0 && height > 0 ? { ...choice, size: frameSize(choice.profile, width, height) } : choice;
+const withSize = (choice, width, height, options) =>
+  width > 0 && height > 0
+    ? { ...choice, size: frameSize(choice.profile, width, height, options) }
+    : choice;
 
 /** An unpinned run may pick any of the combined profile's backends. */
 export function uncensoredDreamProfile(profile) {

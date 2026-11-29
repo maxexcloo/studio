@@ -3802,7 +3802,8 @@ export function createDream(options: {
       why && `Dream made it for: ${why}`,
       brief && `Keep the action consistent with this project brief: ${brief}`,
       avoid && `The project asks to avoid: ${avoid}`,
-      recent.length &&
+      !extend &&
+        recent.length &&
         `Recent clips. Choose a different action, camera path or spoken line when the frame allows:
 ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     ]
@@ -3810,10 +3811,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       .join("\n");
     const writing = {
       kind: "animate",
-      theme: theme?.id || "custom",
-      instruction: theme
-        ? context
-        : motionInstruction(Boolean(uncensored), recentClips.length, context),
+      theme: (!extend && theme?.id) || "custom",
+      instruction: extend
+        ? [
+            "Continue one beat from the last frame. Keep recognizable faces, body proportions, clothing, subject scale and framing. Continue the existing camera movement.",
+            context,
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : theme
+          ? context
+          : motionInstruction(Boolean(uncensored), recentClips.length, context),
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(extend ? { extend: true } : {}),
     };
@@ -3861,6 +3869,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       { sessionId: session(ownerId, record), operation: "animate", parentItemId: String(item.id) },
       {
         priority: queuePriority.dream,
+        ...(extend ? { exactReferences: true as const } : {}),
         dream: {
           prompt: "",
           why: "",

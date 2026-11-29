@@ -144,6 +144,13 @@ test("A video framed by its start frame draws at the frame's proportions unless 
     ...extra,
   });
   assert.deepEqual(startFrameSize(framed, run()), { width: 832, height: 1248 });
+  const portrait = { width: 640, height: 896 };
+  assert.deepEqual(
+    startFrameSize(framed, run({ referenceAssets: [{ slot: "reference", ...portrait }] }), {
+      preserve: true,
+    }),
+    portrait,
+  );
   assert.equal(startFrameSize(framed, run({ referenceRole: "reference" })), null);
   assert.equal(
     startFrameSize(framed, run({ referenceAssets: [{ slot: "end", width: 683, height: 1024 }] })),
@@ -174,6 +181,10 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
   assert.equal(chosen.profile.id, "fl-fast");
   assert.equal(dream({ unavailable: new Set(["fl-quality"]) }).profile.id, "fl-fast");
   assert.equal(dream({ extend: "fl-fast", choose: () => profiles[1] }).profile.id, "fl-fast");
+  assert.deepEqual(dream({ extend: "fl-fast", width: 640, height: 896 }).size, {
+    width: 640,
+    height: 896,
+  });
   assert.equal(dream({ backend: "cloud", localRunning: false }).profile.id, "grok-video");
   assert.throws(() => dream({ extend: "grok-video" }), {
     message: "The source video's model isn't ready.",

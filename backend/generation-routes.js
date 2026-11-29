@@ -496,7 +496,9 @@ export function createGenerationSubmission({
       const profile = (await mediaModels().catch(() => null))?.models?.profiles?.find(
         (item) => item.id === body.profileId,
       );
-      const framed = startFrameSize(profile, body);
+      const framed = startFrameSize(runProfile(profile, body.profileBackend), body, {
+        preserve: job.dream?.arm === "extend",
+      });
       if (framed) {
         body.requestedSize = { width: body.width, height: body.height };
         Object.assign(body, framed);
