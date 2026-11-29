@@ -675,6 +675,7 @@ test("Details opens the exact comparison variant and keeps the result set access
 }) => {
   const state = await fixtures(page);
   const resultSet = { id: "owl-comparison", title: "Owl Studies" };
+  const checkpoint = "owltextureportraitdocumentarystudyexperimentcheckpointbf16";
   const items = ["A tin owl", "A glass owl"].map((prompt, index) => ({
     id: `owl-${index}`,
     jobId: `owl-job-${index}`,
@@ -690,7 +691,7 @@ test("Details opens the exact comparison variant and keeps the result set access
     settings: {
       profileId: "image:test",
       profileBackend: index === 0 ? "radiance" : "comfyui",
-      modelName: index === 0 ? "owl-iq8r" : "models/owl-bf16.safetensors",
+      modelName: index === 0 ? "owl-iq8r" : `models/${checkpoint}.safetensors`,
     },
   }));
   state.gallery.push(...items);
@@ -703,9 +704,12 @@ test("Details opens the exact comparison variant and keeps the result set access
   });
   await page.goto("/compare/owl-comparison");
   const radiance = page.getByText("Backend: Radiance · Checkpoint: owl-iq8r", { exact: true });
-  const comfyui = page.getByText("Backend: ComfyUI · Checkpoint: owl-bf16", { exact: true });
+  const comfyui = page.getByText(`Backend: ComfyUI · Checkpoint: ${checkpoint}`, { exact: true });
   await expect(radiance).toBeVisible();
   await expect(comfyui).toBeVisible();
+  expect(await comfyui.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
+    true,
+  );
   await page.getByText("Split", { exact: true }).click();
   await expect(radiance).toBeVisible();
   await expect(comfyui).toBeVisible();
