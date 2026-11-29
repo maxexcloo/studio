@@ -1747,9 +1747,13 @@ test("The open item is in the URL: Back closes the viewer and a link opens it", 
   await page.goto("/images?item=browse-0");
   await expect(viewer.getByRole("img", { name: "Browse Result 0", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/images\/41$/);
+});
+
+test("A link to a missing result explains why the viewer could not open", async ({ page }) => {
+  await fixtures(page);
   await page.goto("/images/999999999");
   await expect(page.getByText("That item is no longer in the gallery.")).toBeVisible();
-  await expect(viewer).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
 });
 
 test("Desktop gallery controls stay available while scrolling and rating changes preserve search", async ({
