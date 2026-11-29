@@ -17,38 +17,37 @@ function videoFileOf(item) {
 }
 
 let filling = null;
+const missingSize = (item) => !(Number(item.width) > 0 && Number(item.height) > 0);
+const missingDuration = (item) => !(Number(item.playbackDurationMs) > 0);
 
-/**
- * Videos added before their size was read from the file (and any other video
- * without one): read it now, in the background, and pass it on in batches,
- * so their tiles take their real shape and the details stop saying ?×?.
- */
-export function fillVideoSizes() {
+/** Read missing playback metadata from saved videos one file at a time. */
+export function fillVideoMetadata() {
   if (filling) return filling;
   filling = (async () => {
     const missing = galleryItems({ type: "video", status: "done" }).filter(
-      (item) => !(Number(item.width) > 0 && Number(item.height) > 0),
+      (item) => missingSize(item) || missingDuration(item),
     );
     let filled = 0;
     let batch = new Map();
     const flush = () => {
       if (!batch.size) return;
-      const sizes = batch;
+      const metadata = batch;
       batch = new Map();
-      putGalleryItems(
-        galleryItems({ named: [...sizes.keys()] }).map((item) => ({
-          ...item,
-          ...sizes.get(galleryKey(item)),
-        })),
-      );
+      const updated = galleryItems({ named: [...metadata.keys()] }).flatMap((item) => {
+        const info = metadata.get(galleryKey(item));
+        if (!info) return [];
+        const size = missingSize(item) && { width: info.width, height: info.height };
+        const duration = info.durationMs > 0 &&
+          missingDuration(item) && { playbackDurationMs: info.durationMs };
+        return size || duration ? [{ ...item, ...size, ...duration }] : [];
+      });
+      putGalleryItems(updated);
+      filled += updated.length;
     };
     for (const item of missing) {
       const file = videoFileOf(item);
       const info = file ? await probeVideo(file) : null;
-      if (info) {
-        batch.set(galleryKey(item), { width: info.width, height: info.height });
-        filled += 1;
-      }
+      if (info) batch.set(galleryKey(item), info);
       if (batch.size >= 25) flush();
       await yieldToServer();
     }

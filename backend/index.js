@@ -162,7 +162,7 @@ import { registerJobRoutes } from "./job-routes.js";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
-import { fillVideoSizes } from "./library/library.js";
+import { fillVideoMetadata } from "./library/library.js";
 import { registerLibraryRoutes } from "./library/routes.js";
 import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import {
@@ -1607,8 +1607,7 @@ server.listen(Number(port), host, () => {
     () =>
       recoverGalleryFromHistory()
         .catch(() => null)
-        // Videos imported before their size was read get it now.
-        .then(() => fillVideoSizes())
+        .then(() => fillVideoMetadata())
         .catch(() => null),
     1200,
   ).unref();
