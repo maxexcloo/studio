@@ -43,6 +43,10 @@ test("Gallery continues near the bottom and retains loaded results when the next
 }) => {
   await fixtures(page);
   const items = results(61);
+  items[60].thumbnailUrl = "/fixture-unavailable-thumbnail.png";
+  await page.route("**/fixture-unavailable-thumbnail.png", (route) =>
+    route.fulfill({ status: 503 }),
+  );
   let failed = false;
   let recovered = false;
   await page.route("**/api/gallery?**", async (route) => {
@@ -70,9 +74,14 @@ test("Gallery continues near the bottom and retains loaded results when the next
   ).toBeVisible();
   recovered = true;
   await retry.click();
-  await expect(
-    page.getByRole("button", { name: "Open image: Browse Result 60", exact: true }),
-  ).toBeVisible();
+  const last = page.getByRole("button", { name: "Open image: Browse Result 60", exact: true });
+  await expect(last).toBeVisible();
+  // A failed preview conversion doesn't leave an empty tile if the saved picture is readable.
+  const preview = last.locator("img");
+  await expect(preview).toHaveAttribute("src", image);
+  await expect
+    .poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
   await expect(retry).toBeHidden();
 });
 

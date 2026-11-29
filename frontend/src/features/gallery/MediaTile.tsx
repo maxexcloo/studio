@@ -1,7 +1,14 @@
 import { Button, Checkbox, Loader, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { CircleAlert } from "lucide-react";
-import { type CSSProperties, type KeyboardEvent, type ReactNode, useState } from "react";
+import {
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { finishedItemStatuses, terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem } from "../../types";
@@ -227,9 +234,18 @@ export function MediaTile({
     (large && !video && media.displayUrl !== media.url ? media.displayUrl : media.thumbnailUrl) ||
     item.preview ||
     (video ? undefined : media.url);
-  // A failed load (Studio restarting, say) tries again a few times, waiting longer each time.
+  // The smaller thumbnail can be cached when the larger rendition is unavailable.
+  const renditions = [source, ...(video ? [] : [media.thumbnailUrl, media.url])].filter(
+    (url, index, all): url is string => Boolean(url) && all.indexOf(url) === index,
+  );
   const [retry, setRetry] = useState({ source, count: 0 });
   const attempt = retry.source === source ? retry.count : 0;
+  const lastRendition = renditions.length - 1;
+  const preview = renditions[Math.min(attempt, lastRendition)];
+  const retries = Math.max(0, attempt - lastRendition);
+  const previewFailed = retries > 5;
+  const retryTimer = useRef(0);
+  useLayoutEffect(() => () => window.clearTimeout(retryTimer.current), [source, preview]);
   const title = mediaTitle(item);
   const markOrigin = galleryTile && item.status === "done";
   const timestamp = markOrigin ? mediaTimestamp(item) : undefined;
@@ -329,15 +345,15 @@ export function MediaTile({
             }}
           />
         )}
-        {source && (
+        {preview && !previewFailed && (
           <img
-            key={`${source}#${attempt}`}
+            key={`${preview}#${attempt}`}
             ref={(element) => {
               // Cached images are complete before paint, so they never fade in again.
               if (element?.complete && element.naturalWidth) element.dataset.loaded = "";
             }}
             className={classes.media}
-            src={source}
+            src={preview}
             alt=""
             width={media.width || 1024}
             height={media.height || 1024}
@@ -348,10 +364,11 @@ export function MediaTile({
             onLoad={(event) => {
               event.currentTarget.dataset.loaded = "";
             }}
-            onError={(event) => {
-              if (attempt < 5)
-                setTimeout(() => setRetry({ source, count: attempt + 1 }), 1000 * 2 ** attempt);
-              else event.currentTarget.dataset.failed = "";
+            onError={() => {
+              const next = { source, count: attempt + 1 };
+              if (attempt < lastRendition || retries >= 5) setRetry(next);
+              else
+                retryTimer.current = window.setTimeout(() => setRetry(next), 1000 * 2 ** retries);
             }}
           />
         )}
@@ -397,6 +414,17 @@ export function MediaTile({
           </span>
         )}
       </UnstyledButton>
+      {previewFailed && item.status === "done" && !selecting && (
+        <Button
+          className={classes.previewRetry}
+          size="compact-xs"
+          variant="default"
+          aria-label={`Retry Preview: ${title}`}
+          onClick={() => setRetry({ source, count: 0 })}
+        >
+          Retry
+        </Button>
+      )}
       {item.status !== "done" && <TileStatus item={item} onTryAgain={onTryAgain} />}
       {upscaleShown && <TileUpscale item={item} />}
       {rated && (
