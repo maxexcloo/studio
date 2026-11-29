@@ -120,10 +120,12 @@ export function registerManageTools({
             const found = media.setOutputs(owner, refs, value) || [
               await resolveOutput(value, signal),
             ];
+            if (!found.length) throw new Error(`No available gallery output for "${value}".`);
             for (const { jobId } of found) media.own(owner, jobId);
             return found.map(({ jobId, index }) => ({
               jobId,
               index: index ?? output_index,
+              value,
             }));
           }),
         )
@@ -137,28 +139,30 @@ export function registerManageTools({
             undefined,
             signal,
           );
-          const wanted = picks.filter((pick) => pick.jobId === id).map((pick) => pick.index);
-          return items.filter(
-            (item) =>
-              item.url && (wanted.includes(undefined) || wanted.includes(outputIndex(item))),
+          const wanted = picks.filter((pick) => pick.jobId === id);
+          const available = items.filter(
+            (item) => item.url && (action !== "export" || item.status === "done"),
           );
+          const matches = (item, index) => index === undefined || outputIndex(item) === index;
+          const missing = wanted.find(
+            ({ index }) => !available.some((item) => matches(item, index)),
+          );
+          if (missing) throw new Error(`No available gallery output for "${missing.value}".`);
+          return available.filter((item) => wanted.some(({ index }) => matches(item, index)));
         }),
       );
       const items = [...new Map(found.flat().map((item) => [item.url, item])).values()];
       const urls = items.map(({ url }) => url);
-      if (!urls.length) throw new Error("None of these results has that output in the gallery.");
       media.noteNumbers(items);
       const changed = items.map((item) => media.refOf(item.jobId, outputIndex(item)) || item.jobId);
       if (action === "export") {
-        const ready = items.filter((item) => item.status === "done");
-        if (!ready.length) throw new Error("Choose finished results to export.");
         const { href } = await api(
           "POST",
           "/api/gallery/export",
-          { ids: ready.map(({ id }) => id) },
+          { ids: items.map(({ id }) => id) },
           signal,
         );
-        return mcpJson({ link: new URL(href, media.publicUrl).href, count: ready.length });
+        return mcpJson({ link: new URL(href, media.publicUrl).href, count: items.length });
       }
       if (["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)) {
         if (items.length !== 1 || items[0].status !== "done")
@@ -221,7 +225,11 @@ export function registerManageTools({
       }
       if (action === "delete") {
         const { removed = [] } = await api("POST", "/api/gallery/delete", { ids: urls }, signal);
-        return mcpJson({ deleted: removed.length, results: changed });
+        const deleted = new Set(removed);
+        return mcpJson({
+          deleted: removed.length,
+          results: changed.filter((_, index) => deleted.has(urls[index])),
+        });
       }
       await api(
         "POST",

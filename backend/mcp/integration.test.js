@@ -7824,10 +7824,11 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     });
     res.json(typeof reply === "function" ? reply(req) : reply);
   };
+  let removedCount;
   f.app.post("/api/gallery/favorite", record("favorite", { ok: true, items: [] }));
   f.app.post(
     "/api/gallery/delete",
-    record("delete", (req) => ({ ok: true, removed: req.body.ids })),
+    record("delete", (req) => ({ ok: true, removed: req.body.ids.slice(0, removedCount) })),
   );
   f.app.post("/api/gallery/errors/clear", record("clear", { ok: true, cleared: 2 }));
   f.app.post(
@@ -7902,6 +7903,19 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ids: ["/comfy/view?filename=a.png", "/comfy/view?filename=b.png"],
     rating: "liked",
   });
+  const beforeMissing = seen.length;
+  for (const action of ["delete", "like", "export"]) {
+    const rejected = await call(mine, "gallery", { action, results: ["#1", "#1c"] });
+    assert.equal(rejected.isError, true);
+    assert.match(texts(rejected), /#1c/);
+  }
+  assert.equal(seen.length, beforeMissing);
+  removedCount = 1;
+  assert.deepEqual(data(await call(mine, "gallery", { action: "delete", results: [id] })), {
+    deleted: 1,
+    results: ["#1"],
+  });
+  removedCount = undefined;
   assert.equal(data(await call(mine, "gallery", { action: "delete", results: [id] })).deleted, 2);
   assert.deepEqual(data(await call(mine, "gallery", { action: "clear_failed" })), { cleared: 2 });
   const exported = data(await call(mine, "gallery", { action: "export", results: ["#1b"] }));
