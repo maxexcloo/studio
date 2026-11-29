@@ -173,6 +173,7 @@ export function suggested(
     loading,
     answered,
     failure,
+    notice,
     disabled,
     onRefresh,
   }: {
@@ -180,6 +181,7 @@ export function suggested(
     /** An answer or failure arrived, so an empty list has a reason to show. */
     answered: boolean;
     failure?: string;
+    notice?: string;
     disabled?: boolean;
     onRefresh: () => void;
   },
@@ -201,6 +203,7 @@ export function suggested(
     refresh: {
       id: "refresh",
       label: "Refresh",
+      description: loading ? undefined : notice,
       icon: icons.refresh,
       keepOpen: true,
       disabled: disabled || loading,
@@ -244,6 +247,7 @@ export function useChangeSuggestions<K extends QueryKey>({
     loading: refresh.isPending || steps.isFetching,
     answered: Boolean(steps.data || steps.error || refresh.error),
     failure: refresh.error?.message || steps.error?.message || steps.data?.reason,
+    notice: steps.data?.notice,
     disabled,
     onRefresh: () => refresh.mutate({ key: query.queryKey, fetch: fresh }),
   });

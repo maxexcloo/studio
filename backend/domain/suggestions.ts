@@ -505,24 +505,21 @@ export function createSuggestions({
     string,
     { until: number; value: Promise<Suggestions<PromptIdea | NextStep>>; signal?: AbortSignal }
   >();
-  /** The latest ideas per owner and menu (composer kind, Animate's image or the draft), newest first. */
-  const shown = new Map<string, (PromptIdea | NextStep)[]>();
+  type Choice = PromptIdea | NextStep;
+  const shown = new Map<string, { current: Choice[]; recent: Choice[] }>();
   function sourceItem(ownerId: string, jobId?: string, itemId?: string) {
     const source = item(ownerId, jobId, itemId);
     // A job-only request has no selected output.
     return !itemId && source?.resultMetadata ? { ...source, resultMetadata: undefined } : source;
   }
-  function rememberShown(menu: string, choices: (PromptIdea | NextStep)[]) {
-    const latest = shown.get(menu) ?? [];
-    shown.delete(menu);
-    if (shown.size >= cacheLimit) shown.delete(shown.keys().next().value!);
-    shown.set(menu, [...choices, ...latest].slice(0, shownIdeas));
-  }
-  function differentChoices<T extends PromptIdea | NextStep>(
+  function finishChoices(
     menu: string,
-    choices: T[],
-    latest: (PromptIdea | NextStep)[],
-  ) {
+    choices: Choice[],
+    saved: Choice[],
+    refreshing: boolean,
+  ): { suggestions: Choice[]; notice?: string } {
+    const seen = shown.get(menu);
+    const latest = seen?.recent ?? saved;
     const content = (idea: PromptIdea | NextStep) =>
       sameLabel("request" in idea ? idea.request : idea.prompt);
     const previousLabels = new Set(latest.map((idea) => sameLabel(idea.label)));
@@ -530,8 +527,16 @@ export function createSuggestions({
     const fresh = choices.filter(
       (idea) => !previousLabels.has(sameLabel(idea.label)) && !previousContent.has(content(idea)),
     );
-    if (fresh.length) rememberShown(menu, fresh);
-    return fresh.length ? fresh : choices;
+    if (refreshing && latest.length && !fresh.length)
+      return {
+        suggestions: seen?.current ?? saved,
+        notice: "No new suggestions. Previous choices kept.",
+      };
+    const suggestions = fresh.length ? fresh : choices;
+    shown.delete(menu);
+    if (shown.size >= cacheLimit) shown.delete(shown.keys().next().value!);
+    shown.set(menu, { current: suggestions, recent: [...fresh, ...latest].slice(0, shownIdeas) });
+    return { suggestions };
   }
   function remember(
     key: string,
@@ -794,7 +799,9 @@ export function createSuggestions({
       image?: ModelImage | null;
       save?: boolean;
       action?: ImageChange;
-    } = {},
+      previous: Choice[];
+      refreshing: boolean;
+    },
   ): Promise<Suggestions<PromptIdea | NextStep>> {
     const kind = source.type === "video" ? "video" : "image";
     const uncensored = explicit(ownerId);
@@ -808,13 +815,10 @@ export function createSuggestions({
       sourceMetadata,
       uncensored,
       options.action,
+      guidance.key,
     ]);
     const field = options.action ? (`${options.action}Steps` as const) : "nextSteps";
-    const saved = source[field];
-    const latest =
-      shown.get(menu) ??
-      (saved?.sourceMetadata === sourceMetadata ? saved?.steps : undefined) ??
-      [];
+    const latest = shown.get(menu)?.recent ?? options.previous;
     const context = [
       `The ${kind}:`,
       describeItem(source),
@@ -832,9 +836,10 @@ export function createSuggestions({
       exclusions: guidance.exclusions,
     });
     if (answer.reason || options.signal?.aborted) return answer;
-    const suggestions = differentChoices(menu, answer.suggestions, latest);
-    if (options.save !== false) saveSteps(source, field, suggestions, uncensored, guidance.key);
-    return { suggestions };
+    const result = finishChoices(menu, answer.suggestions, options.previous, options.refreshing);
+    if (options.save !== false && !result.notice)
+      saveSteps(source, field, result.suggestions, uncensored, guidance.key);
+    return result;
   }
 
   /**
@@ -1293,21 +1298,17 @@ export function createSuggestions({
       const { exclusions, preferences, key: tasteKey } = guidance;
       if (edited)
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
-      if (
-        saved?.steps.length &&
-        (saved.count ?? 0) >= maxSuggestions &&
-        saved.revision === savedRevision(field, source) &&
+      const savedChoices =
+        saved?.revision === savedRevision(field, source) &&
         saved.tasteKey === tasteKey &&
-        !fresh &&
         Boolean(saved.uncensored) === uncensored
-      ) {
-        const distinct = unlike(fixed(surface === "animate" ? "animate" : "change"));
-        const suggestions = saved.steps
-          .filter(distinct)
-          .filter(allowedIdea(exclusions))
-          .slice(0, maxSuggestions);
-        if (suggestions.length) return { suggestions };
-      }
+          ? saved.steps
+              .filter(unlike(fixed(surface === "animate" ? "animate" : "change")))
+              .filter(allowedIdea(exclusions))
+              .slice(0, maxSuggestions)
+          : [];
+      if (!fresh && (saved?.count ?? 0) >= maxSuggestions && savedChoices.length)
+        return { suggestions: savedChoices };
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
       if (surface === "draft" && !prompt) return empty("Write a prompt to change first.");
@@ -1379,6 +1380,8 @@ export function createSuggestions({
             save: !edited,
             signal,
             action,
+            previous: savedChoices,
+            refreshing: fresh,
           });
         const notes = referenceNotes(draftContext);
         const context = source
@@ -1411,8 +1414,9 @@ export function createSuggestions({
           uncensored,
           profileId ?? "",
           referenceIds,
+          tasteKey,
         ]);
-        const latest = shown.get(menu) ?? saved?.steps ?? [];
+        const latest = shown.get(menu)?.recent ?? savedChoices;
         const ideas = await write(
           model,
           ownerId,
@@ -1433,14 +1437,18 @@ export function createSuggestions({
           },
         );
         if (ideas.reason || signal?.aborted) return ideas;
-        const choices = differentChoices(menu, ideas.suggestions, latest);
-        if (source && surface === "animate" && !signal?.aborted)
-          saveSteps(source, "motionIdeas", choices, uncensored, tasteKey);
+        const result = finishChoices(menu, ideas.suggestions, savedChoices, fresh);
+        if (source && surface === "animate" && !result.notice)
+          saveSteps(source, "motionIdeas", result.suggestions, uncensored, tasteKey);
         return {
+          ...result,
           suggestions:
             cardDraft === undefined
-              ? choices
-              : choices.map((idea) => ({ ...idea, prompt: `${cardDraft}\n\n${idea.prompt}` })),
+              ? result.suggestions
+              : result.suggestions.map((idea) => ({
+                  ...idea,
+                  prompt: `${cardDraft}\n\n${idea.prompt}`,
+                })),
         };
       })();
       remember(key, answer, signal);

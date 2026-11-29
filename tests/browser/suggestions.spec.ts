@@ -223,7 +223,12 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
     if (body.surface !== "viewer" || body.action !== "edit") return route.fallback();
     asked.push(body);
     await held[body.fresh ? 1 : 0];
-    return route.fulfill({ json: { suggestions: body.fresh ? others : steps } });
+    return route.fulfill({
+      json: {
+        suggestions: body.fresh ? others : steps,
+        ...(asked.length === 3 && { notice: "No new suggestions. Previous choices kept." }),
+      },
+    });
   });
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
@@ -272,6 +277,11 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
     fresh: true,
     itemId: "hub",
   });
+  await backToActionMenu(menu);
+  await refresh.click();
+  await expect(refresh).toHaveAccessibleDescription("No new suggestions. Previous choices kept.");
+  await expandAssistantMenu(menu, "Suggestions");
+  await expect(menu.getByRole("menuitem", { name: "Snowfall", exact: true })).toBeVisible();
   // Custom… asks for the change in a box of its own, leaving the prompt as it was.
   await backToActionMenu(menu);
   await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();

@@ -754,6 +754,41 @@ test("a refresh keeps new requests and drops a previous request with a different
   }
 });
 
+test("a refresh of only repeated choices keeps the current batch and reports no change", async () => {
+  const first = { label: "Bow Lantern", request: "Light the bow lantern." };
+  const second = { label: "Slack Mooring", request: "Let the mooring line sink." };
+  for (const surface of ["composer", "draft", "viewer", "animate"]) {
+    const options = [[first], [second], [{ ...first, label: "Lantern Glow" }]];
+    let call = 0;
+    const { items, suggestions } = fixture({
+      reply: () => {
+        const steps = options[call++];
+        return JSON.stringify({
+          steps,
+          ideas: steps.map(({ label, request }) => ({ label, prompt: request })),
+        });
+      },
+    });
+    const body =
+      surface === "composer" || surface === "draft"
+        ? { surface, kind: "image", prompt: "A fishing boat tied to a wharf" }
+        : { surface, jobId: "job-a" };
+    await suggestions.suggest("alice", body);
+    const current = await suggestions.suggest("alice", { ...body, fresh: true });
+    assert.equal(current.suggestions[0]?.label, second.label);
+    const source = items["alice:job-a"];
+    const savedField = surface === "viewer" ? "nextSteps" : "motionIdeas";
+    const saved = source[savedField];
+    assert.deepEqual(await suggestions.suggest("alice", { ...body, fresh: true }), {
+      ...current,
+      notice: "No new suggestions. Previous choices kept.",
+    });
+    assert.equal(source[savedField], saved);
+    assert.deepEqual((await suggestions.suggest("alice", body)).suggestions, current.suggestions);
+    assert.equal(call, 3);
+  }
+});
+
 test("result suggestions and their writer receive the selected shot and its own series notes", async () => {
   const { calls, suggestions, items, pictures } = fixture({
     image: true,
