@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { compareVariants, comparisonTitle, letter } from "../../shared/compare.ts";
+import { prepareLoras } from "./controls.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
 const comparisonPath = "/api/comparisons";
@@ -92,7 +93,16 @@ export function registerVariantsTool({
         .optional(),
       axis: z.string().trim().min(1).max(40).optional(),
       options: z
-        .array(z.object({ label: z.string().trim().min(1), prompt: z.string().trim().min(1) }))
+        .array(
+          z.object({
+            label: z.string().trim().min(1),
+            prompt: z.string().trim().min(1).optional(),
+            loras: z
+              .record(z.string().min(1), z.number().finite())
+              .optional()
+              .describe("Name to strength. Omit to inherit. {} clears."),
+          }),
+        )
         .min(compareVariants.min)
         .max(compareVariants.max)
         .optional(),
@@ -214,6 +224,37 @@ export function registerVariantsTool({
         throw new Error("Pass result, axis and options to offer variants, or pick.");
       const found = await resolveOutput(result, signal);
       const item = await media.source(owner, found.jobId, found.index || 0);
+      let variants = options.map(({ loras, ...option }) =>
+        loras === undefined
+          ? option
+          : {
+              ...option,
+              loras: Object.entries(loras).flatMap(([name, strength]) =>
+                strength === 0 ? [] : [{ name, strength }],
+              ),
+            },
+      );
+      if (variants.some((option) => option.loras?.length)) {
+        const [profiles, infos] = await Promise.all([
+          media.profiles("image", owner),
+          media.loraInfos(owner),
+        ]);
+        const { profileId, profileBackend, referenceAssets } = item.settings;
+        const base = profiles.find(({ id }) => id === profileId);
+        if (!base) throw new Error("The image's model is unavailable.");
+        const references = Boolean(referenceAssets?.length);
+        const run = media.runProfile(base, { backend: profileBackend, references, loras: true });
+        const profile = references ? { ...run, ...run.imageModes?.reference } : run;
+        variants = variants.map((option) => {
+          if (!option.loras?.length) return option;
+          const notes = [];
+          const stack = prepareLoras(profile, infos, option.loras, notes);
+          if (notes.length) throw new Error(`${option.label}: ${notes.join(" ")}`);
+          if (stack.length !== option.loras.length)
+            throw new Error(`Choose different LoRAs for "${option.label}".`);
+          return { ...option, loras: stack.map(({ name, strength }) => ({ name, strength })) };
+        });
+      }
       const project =
         chat && !preview
           ? await media
@@ -231,7 +272,7 @@ export function registerVariantsTool({
           axis,
           ...(project ? { projectId: project.id } : {}),
           ...(chat ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } } : {}),
-          variants: options,
+          variants,
           ...(preview ? { preview } : {}),
         },
         owner,

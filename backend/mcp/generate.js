@@ -134,7 +134,7 @@ const chatContext = z
     series: z.string().optional().describe("The user's theme, shared across sets."),
     notes: z.string().max(maxContextNotes).optional(),
   })
-  .describe("Who and what it shows; notes: direction and background, kept for Dream.");
+  .describe("Subject and context for Dream.");
 const promptList = z.array(z.string().trim().min(1)).min(1).max(maxSplitJobs);
 /** A JSON array sent as one string, or a single prompt. */
 const promptListText = z.string().transform((text) => {
@@ -460,7 +460,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue images or videos, at most ${maxSplitJobs} images per call. preview queues nothing. Use models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
+    `Queue at most ${maxSplitJobs} images per call. preview queues nothing. See models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -473,7 +473,7 @@ export function registerGenerateTools({
       prompts: z
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
-        .describe("One prompt per creative result."),
+        .describe("One per result."),
       base: z
         .string()
         .trim()
@@ -486,7 +486,7 @@ export function registerGenerateTools({
         .min(1)
         .max(40)
         .optional()
-        .describe("Vary prompts, profile_ids or strengths at one seed, one image each."),
+        .describe("Compare prompts, profile_ids or strengths at one seed."),
       strengths: z
         .union([
           z.literal("sweep"),
@@ -528,9 +528,7 @@ export function registerGenerateTools({
           message: `Pass at most ${maxLoras} enabled LoRAs.`,
         })
         .optional()
-        .describe(
-          `Up to ${maxLoras} requested LoRAs. Only give requested strengths. Zero disables.`,
-        ),
+        .describe(`Up to ${maxLoras} enabled. Zero disables.`),
       reference_asset_ids: z
         .array(z.string().min(1))
         .max(16)
@@ -558,7 +556,7 @@ export function registerGenerateTools({
         .min(1)
         .max(maxJobsPerCall)
         .optional(),
-      aspect: z.string().optional().describe("Requested shape or ratio."),
+      aspect: z.string().optional(),
       resolution: z.enum(resolutions).optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
