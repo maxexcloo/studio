@@ -132,6 +132,7 @@ function storedContext(value) {
  * in every list.
  */
 export function listedRecord({
+  cardSuggestions: _cards,
   editSteps: _edit,
   motionIdeas: _motions,
   nextSteps: _steps,

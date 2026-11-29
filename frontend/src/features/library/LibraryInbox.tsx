@@ -44,6 +44,11 @@ function ReviewSuggestion({
 
   return (
     <CardForm onSubmit={() => review.mutate("accept")}>
+      {suggestion.provenance === "inferred" && (
+        <Text size="sm" c="dimmed">
+          Inferred from the source image. {suggestion.evidence}
+        </Text>
+      )}
       <TextInput
         label="Name"
         value={name}
@@ -112,6 +117,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
                   <div>
                     <Text size="xs" c="dimmed" tt="capitalize">
                       {cardKinds[suggestion.kind].name}
+                      {suggestion.provenance === "inferred" && " · Inferred"}
                     </Text>
                     <Text fw={600}>{suggestion.name}</Text>
                     <Text size="sm">{suggestion.description}</Text>
