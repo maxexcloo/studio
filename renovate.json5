@@ -21,6 +21,8 @@
       ],
     },
   ],
+  // Each main commit releases and deploys, so refresh lockfiles weekly rather than every run.
+  lockFileMaintenance: { schedule: ["* 0-5 * * 1"] },
   packageRules: [
     {
       description: "Update worker extensions together weekly, so each commit doesn't run CI on its own",
