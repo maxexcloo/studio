@@ -1519,7 +1519,7 @@ test("a lower-tier video cannot take the next slot when the running clip finishe
         "alice",
         session,
         { model, kind },
-        kind,
+        kind === "video" ? "animate" : "image",
         undefined,
         "worker:radiance",
         undefined,
