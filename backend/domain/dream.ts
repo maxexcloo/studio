@@ -3030,8 +3030,16 @@ export function createDream(options: {
           : null;
       const likedSeed = familiar && !project ? existing : null;
       const seed = chatSeed ?? likedSeed;
-      const varied = Object.keys(continueAxes);
-      const vary = seed ? varied[made("continue:") % varied.length] : "";
+      let vary = "";
+      if (seed) {
+        const axes = Object.keys(continueAxes);
+        const turn = made("continue:") % axes.length;
+        const pending = new Set(store.openDreamJobs(ownerId).map(({ arm }) => arm));
+        vary =
+          [...axes.slice(turn), ...axes.slice(0, turn)].find(
+            (axis) => !pending.has(`continue:${axis}`),
+          ) ?? axes[turn];
+      }
       let note = "";
       // Why the idea runs on its model and LoRAs, for its Details.
       let modelWhy = steer?.profileId
