@@ -254,6 +254,7 @@ export class GenerationQueue {
     this.store = store;
     this.adapter = adapter;
     this.writer = writer;
+    this.modelIdleSince = store.lastForegroundEnd();
     for (const job of store.openJobs()) {
       if (started(job) || job.providerJobId) this.acceptedIds.add(job.id);
     }
