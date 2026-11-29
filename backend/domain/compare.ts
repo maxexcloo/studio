@@ -614,7 +614,7 @@ export function registerCompareRoutes(
     const sources: { item: GalleryItem; job: OwnedJob }[] = [];
     const chat = storedChatRecord(body?.chat);
     const reruns = [];
-    for (const { item, label } of ready) {
+    for (const [index, { item, label }] of ready.entries()) {
       const job = item?.jobId && store.job(ownerId, item.jobId);
       if (!item || !job || !job.input.profileId || job.operation === "upscale")
         return {
@@ -629,9 +629,12 @@ export function registerCompareRoutes(
         ...input
       } = job.input;
       const settings = item.settings ?? {};
+      const choice = letter(index);
       sources.push({ job, item });
       reruns.push({
-        label,
+        label: label
+          .replace(/^Variant [A-Z]$/, `Variant ${choice}`)
+          .replace(/^[A-Z] · /, `${choice} · `),
         input: {
           ...input,
           ...(chat ? { chat } : {}),

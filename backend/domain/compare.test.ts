@@ -387,8 +387,8 @@ test("compare runs queue one seeded set, read back per owner and record the star
       label,
     ]),
     [
-      ["w-1", "8", "flux", queuePriority.mcp, "Variant B"],
-      ["w-0", run.body.seed, "flux", queuePriority.mcp, "Variant A"],
+      ["w-1", "8", "flux", queuePriority.mcp, "Variant A"],
+      ["w-0", run.body.seed, "flux", queuePriority.mcp, "Variant B"],
     ],
   );
   assert.ok(repeats.every(([job]) => job.exactReferences && job.queueSet === saved.id));
