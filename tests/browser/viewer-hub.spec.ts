@@ -502,6 +502,45 @@ test("Edit offers the image's next steps as changes, and picking one asks at onc
   await expect(field).toHaveValue("An amber bird");
 });
 
+test("Viewer navigation warms the next result while an abandoned preload is unanswered", async ({
+  page,
+}) => {
+  let release!: () => void;
+  const hold = new Promise<void>((resolve) => (release = resolve));
+  const warming = (id: string) =>
+    page.waitForRequest((request) => {
+      if (!request.url().endsWith("/api/suggestions") || request.method() !== "POST") return false;
+      const body = request.postDataJSON();
+      return body.itemId === id && body.surface === "viewer" && body.action === "recreate";
+    });
+  const first = warming("hub");
+  try {
+    const { viewer } = await seed(page, {}, async (page, state) => {
+      state.gallery.push({
+        ...state.gallery[0],
+        id: "neighbour",
+        jobId: "job-neighbour",
+        prompt: "An ivory fox",
+        createdAt: "2026-01-01T00:00:00.000Z",
+      });
+      await page.route("**/api/suggestions", async (route) => {
+        if (route.request().postDataJSON()?.itemId === "hub") await hold;
+        await route.fulfill({ json: { suggestions: [] } }).catch(() => {});
+      });
+    });
+    await first;
+    const next = warming("neighbour");
+    await viewer.getByRole("button", { name: "Close Generation", exact: true }).focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(viewer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+      "An ivory fox",
+    );
+    await next;
+  } finally {
+    release();
+  }
+});
+
 test("The viewer restores drafts per result and keeps an edit when a run fails", async ({
   page,
   isMobile,
