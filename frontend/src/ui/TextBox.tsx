@@ -661,6 +661,7 @@ export function TextBox({
           opened={editing}
           onClose={close}
           fullScreen
+          zIndex={getDefaultZIndex("overlay")}
           closeOnEscape={false}
           returnFocus={false}
           onExitTransitionEnd={() => {
