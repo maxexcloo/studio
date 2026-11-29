@@ -226,8 +226,8 @@ import {
   animatedPhoto,
   bytesForReferenceAccount,
   galleryStill,
-  publicGalleryBuffer,
   referenceAssetForAccount,
+  smallImage,
 } from "./references.js";
 import { hostAllowed, requestGuard } from "./request-guard.js";
 import { registerResultSetRoutes, setPrompts } from "./result-sets.js";
@@ -1282,26 +1282,6 @@ function promptAssistantOwner(ownerId) {
 function promptWriterOwner(ownerId) {
   if (!multiUserEnabled) return true;
   return Boolean(ownerId && mayUseFeature(accountAccessForId(ownerId), "promptAssistant"));
-}
-/** A small (≤512 px) JPEG of a gallery image (a video's first frame) for the text model. */
-async function smallImage(item, upscaled = false) {
-  const version = upscaled ? item.upscale : undefined;
-  if (upscaled && (version?.status !== "done" || !version.url)) return null;
-  const buffer = version
-    ? (
-        await publicGalleryBuffer({
-          id: version.url,
-          url: version.url,
-          outputName: version.outputName,
-        })
-      ).buffer
-    : await galleryStill(item);
-  const data = await sharp(buffer)
-    .rotate()
-    .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
-    .jpeg({ quality: 80 })
-    .toBuffer();
-  return { mime: "image/jpeg", data: data.toString("base64") };
 }
 // The gallery as idle work walks it (domain/idle-work.ts).
 const idleItems = (since, after, ownerId) =>

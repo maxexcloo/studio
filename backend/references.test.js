@@ -75,6 +75,29 @@ test("uploaded images and byte reads are limited to their account owner", async 
   );
 });
 
+test("text tools share a prepared still for the same result, account and rendition", async () => {
+  const save = async (background) => {
+    const buffer = await sharp({ create: { width: 750, height: 500, channels: 3, background } })
+      .png()
+      .toBuffer();
+    return (await referenceAssets.saveUpload({ buffer, name: "still.png", mime: "image/png" }))
+      .item;
+  };
+  const item = await save("#4b5382");
+  const upscale = await save("#a06424");
+  const withUpscale = { ...item, upscale: { ...upscale, status: "done" } };
+  const original = referenceAssets.smallImage(item);
+  assert.equal(referenceAssets.smallImage({ ...item }), original);
+  assert.notEqual(referenceAssets.smallImage({ ...item, ownerId: "other" }), original);
+  assert.equal(await referenceAssets.smallImage(item, true), null);
+  const image = await original;
+  const variant = await referenceAssets.smallImage(withUpscale, true);
+  assert.equal(image.mime, "image/jpeg");
+  assert.equal((await sharp(Buffer.from(image.data, "base64")).metadata()).width, 512);
+  assert.notEqual(variant.data, image.data);
+  assert.equal(await referenceAssets.smallImage(withUpscale), image);
+});
+
 test("an unseen Dream result is its owner's reference, as Dream animates it", async () => {
   const buffer = await sharp({
     create: { width: 12, height: 12, channels: 3, background: "#abcdef" },
