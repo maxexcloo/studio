@@ -53,9 +53,9 @@ function directAddress(value: string, path: string) {
 }
 
 /**
- * The local text route while a workload serving text is scaled up: STUDIO_LOCAL_TEXT_MODEL, such
- * as `local/auto`, and whether it reads images (every running one sets `vision: true`). Null when
- * none runs or the cluster can't be asked. Cached briefly, so a switch shows soon.
+ * The configured STUDIO_LOCAL_TEXT_MODEL while a workload serving text is scaled up, and whether
+ * it reads images (every running one sets `vision: true`). Returns null when no worker runs or the
+ * cluster can't be reached. Cached briefly, so a switch shows soon.
  */
 export function createLocalText({
   controller,
