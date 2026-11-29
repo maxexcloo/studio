@@ -490,6 +490,7 @@ test("The installed iOS app keeps its header solid and opens the viewer without 
 }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "standalone", { value: true });
+    sessionStorage.setItem("studio-history", "[");
   });
   await fixtures(page);
   await page.route("**/api/gallery?**", (route) =>

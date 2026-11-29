@@ -11,12 +11,32 @@ const kept = 50;
  */
 export function singleEntry(
   history: HistoryRouterProps["history"],
-  storage: Pick<Storage, "getItem" | "setItem">,
+  storage?: Pick<Storage, "getItem" | "setItem">,
 ) {
-  const behind: Location[] = JSON.parse(storage.getItem(key) ?? "[]");
+  let behind: Location[] = [];
+  try {
+    storage ??= window.sessionStorage;
+    const saved: unknown = JSON.parse(storage.getItem(key) ?? "[]");
+    if (
+      Array.isArray(saved) &&
+      saved.every(
+        (entry) =>
+          entry &&
+          typeof entry.pathname === "string" &&
+          entry.pathname.startsWith("/") &&
+          !entry.pathname.startsWith("//") &&
+          typeof entry.search === "string" &&
+          typeof entry.hash === "string" &&
+          typeof entry.key === "string",
+      )
+    )
+      behind = saved.slice(-kept);
+  } catch {
+    /* Back still works for locations visited in this session. */
+  }
   const save = () => {
     try {
-      storage.setItem(key, JSON.stringify(behind));
+      storage?.setItem(key, JSON.stringify(behind));
     } catch {
       /* A full storage only shortens Back after a reload. */
     }

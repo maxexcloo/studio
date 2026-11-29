@@ -42,3 +42,22 @@ test("a single-entry history keeps the last 50 locations and survives full stora
   history.go(-1);
   assert.equal(history.location.pathname, "/10");
 });
+
+test("a single-entry history opens after malformed or inaccessible session storage", () => {
+  for (const getItem of [
+    () => "[",
+    () => JSON.stringify([{ pathname: 42 }]),
+    () => {
+      throw new DOMException("Unavailable", "SecurityError");
+    },
+  ]) {
+    const history = UNSAFE_createMemoryHistory({ initialEntries: ["/images"], v5Compat: true });
+    singleEntry(history, { getItem, setItem: () => {} });
+    history.go(-1);
+    assert.equal(history.location.pathname, "/images");
+    history.push("/images/1", { viewer: true });
+    history.go(-1);
+    assert.equal(history.location.pathname, "/images");
+    assert.equal(history.index, 0);
+  }
+});
