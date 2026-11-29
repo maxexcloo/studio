@@ -892,6 +892,41 @@ test("Warm Dream images do not restart the foreground idle window for a video", 
   assert.deepEqual(submitted, [manual.id, image.id, video.id]);
 });
 
+test("Dream keeps the elapsed foreground idle time across queue restarts", async (t) => {
+  const { store, adapter, submitted } = fixture();
+  t.after(() => store.close());
+  adapter.dreamImageSwitchMinutes = () => 2;
+  const session = store.createSession("alice").id;
+  const enqueue = (model: string, priority: number) =>
+    store.enqueue(
+      "alice",
+      session,
+      { kind: "image", model },
+      "image",
+      undefined,
+      "worker:gpu",
+      undefined,
+      { priority },
+    );
+  const foreground = store.save({
+    ...enqueue("foreground", queuePriority.manual),
+    status: "completed",
+  });
+  const waiting = enqueue("dream", queuePriority.dream);
+  const endedAt = Date.parse(foreground.updatedAt);
+
+  const beforeGrace = new GenerationQueue(store, adapter);
+  beforeGrace.now = () => endedAt + 119_000;
+  await beforeGrace.tick();
+  assert.match(store.job("alice", waiting.id)?.reason || "", /idle for 2 minutes/);
+  assert.deepEqual(submitted, []);
+
+  const afterGrace = new GenerationQueue(store, adapter);
+  afterGrace.now = () => endedAt + 120_000;
+  await afterGrace.tick();
+  assert.deepEqual(submitted, [waiting.id]);
+});
+
 test("Dream can reuse a loaded photo setup immediately but waits the shared switch delay for changed LoRAs", async (t) => {
   const { store, queue, adapter, submitted, observations } = fixture();
   t.after(() => store.close());

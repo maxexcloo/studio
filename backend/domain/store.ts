@@ -479,6 +479,18 @@ export class Store {
     );
   }
 
+  /** The last recorded end of foreground work, for the model-switch grace after a restart. */
+  lastForegroundEnd(): number | undefined {
+    const { ended } = this.db
+      .prepare(
+        `SELECT max(json_extract(record, '$.updatedAt')) AS ended
+         FROM studio_queue INDEXED BY studio_queue_priority
+         WHERE status IN (${placeholders(terminalStatuses)}) AND ${jobPriority} IS NOT ${queuePriority.dream}`,
+      )
+      .get(...terminalStatuses)!;
+    return typeof ended === "string" ? Date.parse(ended) : undefined;
+  }
+
   /** An admitted generation the account requested after the cutoff, including finished work. */
   hasRecentGenerationRequest(ownerId: string, cutoff: string): boolean {
     return Boolean(
