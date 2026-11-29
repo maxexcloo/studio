@@ -65,9 +65,11 @@ test("A shared style clause is no part of an idea's likeness", () => {
   assert.equal(freshConceptProblem(recent, recent, [])(fresh, "", [], []), "");
 });
 
-test("Words recurring across motif labels cool, as whole labels do", () => {
-  const motifs = [["amber glow"], ["amber lamp"], ["amber dress"], ["window light"], ["red light"]];
+test("Motif cooldown applies to repeated labels across otherwise different ideas", () => {
+  const motifs = [["amber glow"], ["amber lamp"], ["amber dress"], ["amber glow"]];
   const cooled = cooledMotifs({ motifs });
-  assert.ok(cooled.includes("amber"));
-  assert.ok(!cooled.includes("light"));
+  assert.deepEqual(cooled, ["amber glow"]);
+  const check = freshConceptProblem([], [], []);
+  assert.equal(check("A botanist studies amber fossils", "", ["amber fossils"], cooled), "");
+  assert.match(check("A misty harbour has an amber glow", "", [], cooled), /amber glow/);
 });

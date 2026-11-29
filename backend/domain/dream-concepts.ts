@@ -9,14 +9,6 @@ export const diversity = { results: 20, floor: 0.2, alike: 0.9 };
 export const motifWindow = 12;
 export const recentPromptCharacters = 1000;
 const motifFrequency = 2;
-/** A word shared by this many recent ideas' motif labels recurs, as a whole label does at two. */
-const motifWordFrequency = 3;
-/** Words too general to cool on their own, though labels holding them still count whole. */
-const generalMotifWords = new Set(
-  "background clothing color colors colour light lighting outfit palette photo photograph portrait scene shot style tone tones wear".split(
-    " ",
-  ),
-);
 /** Words in at least this share of the recent prompts are a fixed style clause, not the idea. */
 const boilerplateShare = 0.5;
 
@@ -195,23 +187,12 @@ export function ideaMotifs(value: unknown, prompt = "") {
   return [...new Set(labels)];
 }
 
-/** Labels in at least two ideas, and their words in at least three (as "amber" in "amber glow"). */
+/** Motif labels repeated across recent ideas. */
 function recurringMotifs(history: string[][]) {
   const counts = new Map<string, number>();
-  const words = new Map<string, number>();
-  for (const idea of history) {
-    const motifs = ideaMotifs(idea);
-    for (const motif of motifs) counts.set(motif, (counts.get(motif) || 0) + 1);
-    for (const word of new Set(motifs.flatMap((motif) => [...contentWords(motif)])))
-      if (word.length > 2 && !generalMotifWords.has(word))
-        words.set(word, (words.get(word) || 0) + 1);
-  }
-  return [
-    ...new Set([
-      ...[...counts].filter(([, count]) => count >= motifFrequency).map(([motif]) => motif),
-      ...[...words].filter(([, count]) => count >= motifWordFrequency).map(([word]) => word),
-    ]),
-  ];
+  for (const idea of history)
+    for (const motif of ideaMotifs(idea)) counts.set(motif, (counts.get(motif) || 0) + 1);
+  return [...counts].filter(([, count]) => count >= motifFrequency).map(([motif]) => motif);
 }
 
 /**
