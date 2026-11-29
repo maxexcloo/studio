@@ -261,7 +261,10 @@ for (const path of ["/", "/library#outfits"]) {
     );
     await page.route("**/api/accounts/oidc/start", (route) => {
       signedIn = true;
-      return route.fulfill({ status: 302, headers: { location: "/" } });
+      return route.fulfill({
+        contentType: "text/html",
+        body: '<script>location.replace("/")</script>',
+      });
     });
 
     await page.goto(path);
