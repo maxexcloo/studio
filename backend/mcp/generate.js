@@ -463,27 +463,25 @@ export function registerGenerateTools({
         .min(1)
         .max(4000)
         .optional()
-        .describe("Latest user message and total; required in chat."),
+        .describe("Chat requires the user's latest message and total."),
       // Models sometimes send the list as one string; clients reject what the published schema doesn't allow.
       prompts: z
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
-        .describe("One finished prompt per creative result."),
+        .describe("One prompt per creative result."),
       base: z
         .string()
         .trim()
         .min(1)
         .optional()
-        .describe("Template; prompts are deltas put at its {} or after it."),
+        .describe("Template with prompts at {} or appended."),
       axis: z
         .string()
         .trim()
         .min(1)
         .max(40)
         .optional()
-        .describe(
-          "Vary only this at one seed, one image each: values are prompts, profile_ids or strengths.",
-        ),
+        .describe("Vary prompts, profile_ids or strengths at one seed, one image each."),
       strengths: z
         .union([
           z.literal("sweep"),
@@ -507,7 +505,7 @@ export function registerGenerateTools({
       count: jobCount
         .optional()
         .describe(
-          `Repeats per prompt with new seeds (default ${mcpGenerationCount}, or the account's default for one prompt).`,
+          `New seeds per prompt (default ${mcpGenerationCount}, or the account's default for one prompt).`,
         ),
       kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
@@ -526,7 +524,7 @@ export function registerGenerateTools({
         })
         .optional()
         .describe(
-          `Up to ${maxLoras} enabled LoRAs the user asks for. Pass strength only when given. Zero leaves the LoRA off.`,
+          `Up to ${maxLoras} requested LoRAs. Only give requested strengths. Zero disables.`,
         ),
       reference_asset_ids: z
         .array(z.string().min(1))
@@ -555,11 +553,8 @@ export function registerGenerateTools({
         .min(1)
         .max(maxJobsPerCall)
         .optional(),
-      aspect: z
-        .string()
-        .optional()
-        .describe("Only if the user asks: their word (portrait, landscape, square) or ratio."),
-      resolution: z.enum(resolutions).optional().describe("Only if the user asks for a size."),
+      aspect: z.string().optional().describe("Requested shape or ratio."),
+      resolution: z.enum(resolutions).optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
         .number()

@@ -1384,14 +1384,27 @@ export class McpMedia {
   async pick(owner, scope, found, signal) {
     const key = scope || this.referenceScope(owner);
     const offer = this.rows.offer(key);
-    const comparison = offer?.jobs.includes(found.jobId)
+    const offered = offer?.jobs.includes(found.jobId);
+    const comparison = offered
       ? offer.comparison
-      : (await this.comparisons(owner, [found.jobId], { scope, signal }))[0]?.id;
+      : (await this.comparisons(owner, [found.jobId], { scope, signal })).find(({ variants }) =>
+          variants.some(
+            ({ job_id, output_index }) =>
+              job_id === found.jobId && (found.index === undefined || output_index === found.index),
+          ),
+        )?.id;
     if (!comparison) throw new Error("That result is not among any options; nothing to pick.");
+    let choice = { jobId: found.jobId };
+    if (!offered && found.index !== undefined) {
+      const gallery = await this.galleryJob(found.jobId, owner, { signal });
+      const itemId = gallery.outputs?.[found.index]?.galleryItemId;
+      if (!itemId) throw new Error("Choose a finished, available variant.");
+      choice = { itemId };
+    }
     return this.request(
       "PUT",
       `/api/comparisons/${safeId(comparison)}/vote`,
-      { jobId: found.jobId, by: "chat" },
+      { ...choice, by: "chat" },
       owner,
       { signal },
     );

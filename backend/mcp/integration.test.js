@@ -239,7 +239,9 @@ async function fixture(
     const ids = String(req.query.jobIds || "").split(",");
     res.json({
       comparisons: comparisons.filter((comparison) =>
-        comparison.variants.some(({ jobId }) => ids.includes(jobId)),
+        req.query.jobIds
+          ? comparison.variants.some(({ jobId }) => ids.includes(jobId))
+          : comparison.variants.every(({ jobId }) => jobs.get(jobId)?.owner === uploader(req)),
       ),
     });
   });
@@ -6597,6 +6599,83 @@ test("comparison metadata cannot adopt another MCP account's winner", async (t) 
   ]);
   assert.equal(data(await call(alice, "status", { job_id: first })).comparisons, undefined);
   await failure(alice, "reuse", { job_id: second });
+});
+
+test("MCP reopens an owned comparison, picks an exact batch output and rates or clears it", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const alice = await f.client("", userToken);
+  const current = await f.client("", userToken);
+  const bob = await f.client("", adminToken);
+  const job = f.jobs.get(jobId(await generate(alice)));
+  finish(f);
+  job.outputs = [0, 1, 2].map((index) => ({ url: `/comfy/view?filename=batch-${index}.png` }));
+  const comparison = {
+    id: "clip-study",
+    axis: "Lighting",
+    rating: null,
+    vote: null,
+    winnerItemId: null,
+    variants: [1, 2].map((index) => ({
+      jobId: job.id,
+      label: `Light ${index}`,
+      item: {
+        id: `${job.id}-${index}`,
+        jobId: job.id,
+        index,
+        number: f.numbered(job, index),
+        status: "done",
+        type: "image",
+      },
+    })),
+  };
+  f.comparisons([comparison]);
+  const owns = (req, res, next) => {
+    if (f.owner(req) === job.owner && req.params.id === comparison.id) return next();
+    res.status(404).json({ error: "That comparison is unavailable." });
+  };
+  f.app.get("/api/comparisons/:id", owns, (_req, res) => res.json(comparison));
+  const votes = [];
+  f.app.put("/api/comparisons/:id/vote", owns, (req, res) => {
+    votes.push(req.body.itemId);
+    comparison.winnerItemId = req.body.itemId;
+    comparison.vote = req.body.itemId ? job.id : null;
+    res.json(comparison);
+  });
+  f.app.put("/api/comparisons/:id/rating", owns, (req, res) => {
+    comparison.rating = req.body.rating;
+    res.json({ id: comparison.id, rating: comparison.rating });
+  });
+  const comparison_id = comparison.id;
+  const actions = async (args) => data(await call(current, "variants", args));
+  assert.deepEqual(
+    (await actions({})).comparisons.map(({ id }) => id),
+    [comparison_id],
+  );
+  assert.deepEqual(await actions({ cursor: 1 }), { comparisons: [] });
+  assert.deepEqual(data(await call(bob, "variants", {})), { comparisons: [] });
+  await failure(bob, "variants", { comparison_id });
+  await failure(bob, "variants", { comparison_id, rating: "liked" });
+  const { variants } = await actions({ comparison_id });
+  assert.deepEqual(
+    variants.map(({ choice, ref, output_index }) => [choice, ref, output_index]),
+    [
+      ["A", "#2", 1],
+      ["B", "#3", 2],
+    ],
+  );
+  assert.match(variants[1].link, /\/mcp\/results\//);
+  assert.deepEqual(await actions({ comparison_id, pick: "B" }), { picked: "Light 2" });
+  assert.equal((await actions({ comparison_id })).variants[1].winner, true);
+  assert.deepEqual(await actions({ pick: "#2" }), { picked: "Light 1" });
+  assert.deepEqual(await actions({ comparison_id, pick: null }), { picked: null });
+  assert.deepEqual(votes, [`${job.id}-2`, `${job.id}-1`, null]);
+  assert.equal((await actions({ comparison_id, rating: "liked" })).rating, "liked");
+  assert.equal((await actions({ comparison_id, rating: null })).rating, null);
 });
 
 test("Review waits for a result due within the wait, and says plainly when one isn't ready", async (t) => {

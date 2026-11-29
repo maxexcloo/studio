@@ -439,6 +439,11 @@ test("compare runs queue one seeded set, read back per owner and record the star
 
   // A kept Dream comparison retains its winning side when the comparison itself is rated.
   const dream = await request("/dream-kept");
+  const directDream = findDirectRoute(app, "GET", "/api/comparisons/dream-kept")!;
+  const readDream = (userId: string) =>
+    directDream.run({ userId, role: "user" }, { params: directDream.params, query: {} });
+  assert.deepEqual(await readDream("alice"), { status: 200, payload: dream.body });
+  assert.equal((await readDream("bob")).status, 404);
   assert.deepEqual(
     [dream.body.dream, dream.body.seed, dream.body.vote, dream.body.winnerItemId],
     [{ question: "Which Steps?" }, "5", "kept-job-1", "kept-1"],

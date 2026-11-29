@@ -1,8 +1,11 @@
 // Lettered options: one result varied in one thing, side by side (domain/compare.ts), and the user's pick.
 import { z } from "zod";
 
-import { compareVariants, letter } from "../../shared/compare.ts";
-import { mcpJson, scopeMarkdown } from "./media.js";
+import { compareVariants, comparisonTitle, letter } from "../../shared/compare.ts";
+import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
+
+const comparisonPath = "/api/comparisons";
+const pageSize = 20;
 
 /** Registers variants: offer lettered options of a result, or record which one the user picked. */
 export function registerVariantsTool({
@@ -15,11 +18,46 @@ export function registerVariantsTool({
   turn,
   resolveOutput,
 }) {
+  const api = (method, path, body, signal) => media.request(method, path, body, owner, { signal });
+  const link = (id) => `${media.publicUrl}/compare/${encodeURIComponent(id)}`;
+  const summary = ({
+    id,
+    createdAt,
+    axis,
+    prompt,
+    dream,
+    card,
+    rating,
+    variants,
+    vote,
+    winnerItemId,
+  }) => ({
+    id,
+    link: link(id),
+    title: dream?.question || card?.name || comparisonTitle(prompt, axis),
+    created_at: createdAt,
+    rating,
+    variants: variants.length,
+    has_winner: Boolean(winnerItemId || vote),
+  });
+  const pickInfo = (voted) => {
+    const winner = voted.variants.find(({ jobId, item }) =>
+      voted.winnerItemId ? item?.id === voted.winnerItemId : jobId === voted.vote,
+    );
+    return {
+      picked: winner?.label ?? null,
+      ...(voted.proposal
+        ? {
+            note: `Tell the user Dream now proposes this ${voted.axis} for ${voted.proposal.name}'s brief; they can accept it in Studio's Dream › Projects Inbox.`,
+          }
+        : {}),
+    };
+  };
   tool(
     server,
     "variants",
     "offer variants",
-    "Compare prompts that vary one axis at the result's seed. pick records the user's letter or number for taste.",
+    "List comparisons or open by comparison_id. Pick a letter, rate the set, or clear with null. Vary one axis at a result's seed.",
     {
       result: z.string().min(1).optional(),
       axis: z.string().trim().min(1).max(40).optional(),
@@ -28,19 +66,69 @@ export function registerVariantsTool({
         .min(compareVariants.min)
         .max(compareVariants.max)
         .optional(),
-      pick: z.string().min(1).optional(),
+      pick: z.string().min(1).nullable().optional(),
+      comparison_id: z.string().trim().min(1).optional(),
+      cursor: z.number().int().nonnegative().optional(),
+      rating: z.enum(["liked", "disliked"]).nullable().optional(),
     },
-    async ({ result, axis, options, pick }, signal) => {
-      if (pick) {
-        const voted = await media.pick(owner, refs, await resolveOutput(pick, signal), signal);
-        const winner = voted.variants.find(({ jobId }) => jobId === voted.vote);
+    async ({ result, axis, options, pick, comparison_id, cursor, rating }, signal) => {
+      if (comparison_id) {
+        if (
+          result ||
+          axis ||
+          options ||
+          cursor !== undefined ||
+          (pick !== undefined && rating !== undefined)
+        )
+          throw new Error("Choose one saved comparison action.");
+        const path = `${comparisonPath}/${encodeURIComponent(comparison_id)}`;
+        if (rating !== undefined)
+          return mcpJson(await api("PUT", `${path}/rating`, { rating }, signal));
+        if (pick === null)
+          return mcpJson(pickInfo(await api("PUT", `${path}/vote`, { itemId: null }, signal)));
+        const comparison = await api("GET", path, undefined, signal);
+        if (pick) {
+          const choice = pick.trim().toUpperCase();
+          const item = comparison.variants.find((_, index) => letter(index) === choice)?.item;
+          if (item?.status !== "done") throw new Error("Pick the letter of a finished variant.");
+          return mcpJson(
+            pickInfo(await api("PUT", `${path}/vote`, { itemId: item.id, by: "chat" }, signal)),
+          );
+        }
+        const items = comparison.variants.map(({ item }) => item).filter(Boolean);
+        media.noteNumbers(items);
+        media.adopt(owner, refs, { jobs: items.map(({ jobId }) => jobId).filter(Boolean) });
+        const variants = comparison.variants.map(({ jobId, label, item }, index) => {
+          const output = outputIndex(item ?? {});
+          return {
+            choice: letter(index),
+            label,
+            status: item?.status ?? "unavailable",
+            type: item?.type,
+            winner: Boolean(item && item.id === comparison.winnerItemId),
+            ...(item &&
+              jobId && {
+                job_id: jobId,
+                output_index: output,
+                ref: media.refOf(jobId, output),
+                link: media.pageUrl(owner, jobId, output),
+              }),
+          };
+        });
+        return mcpJson({ ...summary(comparison), variants });
+      }
+      if (pick === null || rating !== undefined) throw new Error("Pass comparison_id.");
+      if (pick)
+        return mcpJson(
+          pickInfo(await media.pick(owner, refs, await resolveOutput(pick, signal), signal)),
+        );
+      if (!result && !axis && !options) {
+        const { comparisons } = await api("GET", comparisonPath, undefined, signal);
+        const start = cursor ?? 0;
+        const end = start + pageSize;
         return mcpJson({
-          picked: winner?.label,
-          ...(voted.proposal
-            ? {
-                note: `Tell the user Dream now proposes this ${voted.axis} for ${voted.proposal.name}'s brief; they can accept it in Studio's Dream › Projects Inbox.`,
-              }
-            : {}),
+          comparisons: comparisons.slice(start, end).map(summary),
+          ...(end < comparisons.length && { next_cursor: end }),
         });
       }
       if (!result || !axis || !options)
@@ -57,7 +145,7 @@ export function registerVariantsTool({
         : null;
       const made = await media.request(
         "POST",
-        "/api/comparisons/variants",
+        `${comparisonPath}/variants`,
         {
           itemId: item.id,
           axis,
@@ -79,7 +167,7 @@ export function registerVariantsTool({
           ...(chat ? { chat } : {}),
           ...(turn ? { turn } : {}),
         });
-      const compare = `${media.publicUrl}/compare/${encodeURIComponent(made.id)}`;
+      const compare = link(made.id);
       const links = media.scopeLinks(owner, "image", jobs, chat);
       media.offer(owner, refs, made.id, jobs);
       const source = media.refOf(found.jobId) || "the result";
