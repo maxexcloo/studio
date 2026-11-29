@@ -196,9 +196,7 @@ async function serve(t: TestContext, suggestions: ReturnType<typeof fixture>["su
     if (user) Object.assign(req, { studioAccount: { userId: user, role: "user" } });
     next();
   });
-  registerSuggestionRoutes(app as unknown as Parameters<typeof registerSuggestionRoutes>[0], {
-    suggestions,
-  });
+  registerSuggestionRoutes(app, { suggestions });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => {
