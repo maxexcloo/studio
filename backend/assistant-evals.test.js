@@ -142,7 +142,12 @@ test("the animate scorer catches labels on a wrapped profile, missing sections, 
     [],
   );
   assert.deepEqual(failing({ sequence: ["steam", "her face"] }, body), []);
+  assert.deepEqual(failing({ sequence: ["steam", ["her eyes", "her face"]] }, body), []);
   const oneBeat = body.split(".")[0];
+  assert.deepEqual(
+    failing({ sequence: ["her face", ["raises the cup", "lifts the cup"]], minWords: 1 }, oneBeat),
+    ['shows "raises the cup" in order'],
+  );
   assert.deepEqual(failing({ sequence: ["soft hiss", "lifts the cup"], minWords: 1 }, oneBeat), [
     'shows "lifts the cup" in order',
   ]);

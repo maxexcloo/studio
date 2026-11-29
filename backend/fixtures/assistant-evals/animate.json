@@ -18,7 +18,8 @@
       },
       "writing": {
         "theme": "cinematic",
-        "source": "Lighthouse keeper on a rocky headland at dusk, storm clouds, moody."
+        "source": "Lighthouse keeper on a rocky headland at dusk, storm clouds, moody.",
+        "instruction": "Keep the lighthouse visible behind him through the camera move."
       },
       "caption": "A wide photo of an older man in a yellow oilskin coat standing on dark rocks below a white lighthouse at dusk. Waves break against the rocks to the left; heavy grey clouds fill the sky, with a thin band of orange light on the horizon. He faces the sea, his back three-quarters to the camera, holding a lantern at his side.",
       "seconds": 5,
@@ -58,7 +59,7 @@
       "writing": {
         "theme": "cinematic",
         "source": "A woman in a red wool coat stands on a rain-soaked Tokyo street at night, neon signs reflecting in puddles, holding a clear umbrella.",
-        "instruction": "Have her say \"He's not coming.\" quietly, exactly once."
+        "instruction": "Keep the red wool coat and clear umbrella. Have her say \"He's not coming.\" quietly, exactly once."
       },
       "seconds": 8,
       "expect": {
@@ -178,7 +179,17 @@
         "sections": [],
         "avoid": ["comes alongside"],
         "noDialogue": true,
-        "sequence": ["wedges", "rolls free"]
+        "sequence": [
+          ["wedges", "jams", "blade under", "blade flat under", "drives the sword tip"],
+          [
+            "rolls free",
+            "breaks free",
+            "breaks loose",
+            "spins clear",
+            "rolls clear",
+            "rolls out of the rut"
+          ]
+        ]
       },
       "recorded": "The knight wedges the flat of his sword under the stuck wagon wheel and presses down with both hands, keeping one foot braced against the mud. The camera tracks alongside the wagon at walking speed. Rain ticks on his armor as the blade presses into the grit and the wheel climbs the lip of the rut. The wheel rolls free with a wet scrape. The knight pulls his sword clear, and the camera slows beside him as the wagon starts rolling again. Rain patters on the wagon boards, and a low rattle follows the wheel as it makes its first full turn."
     },

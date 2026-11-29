@@ -235,9 +235,13 @@ export function scoreAnimate(item, output) {
   if (expect.sequence?.length) {
     let remaining = lower(text);
     for (const beat of expect.sequence) {
-      const index = remaining.indexOf(lower(beat));
-      check(`shows "${beat}" in order`, index >= 0, "Missing or out of order");
-      if (index >= 0) remaining = remaining.slice(index + beat.length);
+      const phrases = [beat].flat().map(lower);
+      const [match] = phrases
+        .map((phrase) => ({ at: remaining.indexOf(phrase), length: phrase.length }))
+        .filter(({ at }) => at >= 0)
+        .sort((a, b) => a.at - b.at);
+      check(`shows "${phrases[0]}" in order`, match, "Missing or out of order");
+      if (match) remaining = remaining.slice(match.at + match.length);
     }
   }
   const filler = animateFiller.filter((word) => hasPhrase(text, word));

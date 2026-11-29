@@ -7,14 +7,18 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 
-import { evalsDir, loadEvals, runEvals } from "../assistant-evals.js";
-import { gatewaySettings } from "../assistant.js";
-import { seedUncensoredStyles } from "../fixtures/uncensored-styles.js";
-
 // Isolated from the real data folder, with a synthetic Uncensored preset so the eval set's
 // "uncensored-couple" case resolves: the live deployment's own uncensored wording is not test data.
-process.env.STUDIO_DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), "studio-assistant-eval-"));
-seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
+const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-assistant-eval-"));
+process.env.STUDIO_DATA_DIR = directory;
+process.on("exit", () => fs.rmSync(directory, { recursive: true, force: true }));
+const [{ evalsDir, loadEvals, runEvals }, { gatewaySettings }, { seedUncensoredStyles }] =
+  await Promise.all([
+    import("../assistant-evals.js"),
+    import("../assistant.js"),
+    import("../fixtures/uncensored-styles.js"),
+  ]);
+seedUncensoredStyles(directory);
 
 const record = process.argv.includes("--record");
 let settings;

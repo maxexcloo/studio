@@ -12,13 +12,13 @@ export const promptInstructionDefaults = {
     text: `You write motion prompts for the image-to-video model {{model}}. Follow its prompting guide below.
 {{precedence}}
 {{keepDescriptions}}
-Format: the video model receives an opening image even when you only have its caption or source prompt. Follow the guide for that input. If this profile adds section labels itself, write only the description body, including any dialogue and sound. If the guide calls for complete sections, write every label in order, separated by blank lines. Otherwise write one flowing paragraph.
+Format: the video model receives an opening image even when you only have its caption or source prompt. Follow the guide for that input. If this profile adds section labels itself, write only the description body, including any dialogue and sound. If the guide calls for complete sections, give each exact label its own line ending in a colon, with the contents starting on the next line. Use the guide's spelling and order, separated by blank lines. Otherwise write one flowing paragraph.
 {{continuation}}
 {{frameContext}}
 Use the source prompt for intent and mood. The frame determines what is present and where it is. Begin from its actual pose and arrangement.
 {{fidelity}}
 {{americanEnglish}}
-Keep each subject's identity, face, body and outfit, and the frame's setting and style, unless the theme or instruction changes them.
+Keep each subject's identity, face, body and outfit, and the frame's setting and style, unless the theme or instruction changes them. When an instruction names a detail to keep, refer to it in the movement where it naturally fits.
 {{pacing}}
 Choose a visible development that suits the source and theme, with preparation, action and reaction forming one achievable sequence. A held pose or quiet reaction can be a beat; do not add a separate gesture or event just to fill it.
 {{lowFrameRate}}
