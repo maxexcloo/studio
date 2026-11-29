@@ -18,9 +18,12 @@ import {
   type Suggestions,
   maxSuggestions,
 } from "../../../../shared/suggestions";
+import type { SuggestionUsageSurface } from "../../../../shared/usage-statistics";
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { recordUsage } from "../usage/recordUsage";
+import { SuggestionImpression } from "../usage/SuggestionImpression";
 import { changeSummary } from "./changeSummary";
 import {
   type AssistantChangeOption,
@@ -175,6 +178,7 @@ export function suggested(
     failure,
     disabled,
     onRefresh,
+    surface,
   }: {
     loading: boolean;
     /** An answer or failure arrived, so an empty list has a reason to show. */
@@ -182,6 +186,7 @@ export function suggested(
     failure?: string;
     disabled?: boolean;
     onRefresh: () => void;
+    surface?: SuggestionUsageSurface;
   },
 ): { action: Action; refresh: Action } {
   // Until options arrive the list holds one greyed line: loading, or why there are none.
@@ -190,13 +195,26 @@ export function suggested(
     label: answered && !loading ? failure || "No suggestions." : "Loading…",
     disabled: true,
   };
+  const options = list.length ? [...list] : [waiting];
+  if (surface && !disabled) {
+    options[0] = {
+      ...options[0],
+      whenShown: (
+        <SuggestionImpression
+          key={surface}
+          surface={surface}
+          outcome={list.length ? "ready" : answered && !loading ? "unavailable" : undefined}
+        />
+      ),
+    };
+  }
   return {
     action: {
       id: "suggestions",
       label: "Suggestions",
       icon: icons.assistant,
       disabled,
-      menu: [list.length ? list : [waiting]],
+      menu: [options],
     },
     refresh: {
       id: "refresh",
@@ -215,12 +233,14 @@ export function suggested(
 export function useChangeSuggestions<K extends QueryKey>({
   query,
   fresh,
+  surface,
   enabled,
   disabled,
   onPick,
 }: {
   query: UseQueryOptions<Suggestions<NextStep>, Error, Suggestions<NextStep>, K>;
   fresh: () => Promise<Suggestions<NextStep>>;
+  surface: SuggestionUsageSurface;
   enabled: boolean;
   disabled?: boolean;
   onPick: (request: string) => void;
@@ -238,9 +258,18 @@ export function useChangeSuggestions<K extends QueryKey>({
       id: `step:${step.label}`,
       label: step.label,
       description: step.brief,
-      onClick: () => onPick(step.request),
+      onClick: () => {
+        recordUsage(client, {
+          action: "suggestion-picked",
+          surface,
+          outcome: "selected",
+          wait: "none",
+        });
+        onPick(step.request);
+      },
     }));
   const { action, refresh: again } = suggested(options, {
+    surface,
     loading: refresh.isPending || steps.isFetching,
     answered: Boolean(steps.data || steps.error || refresh.error),
     failure: refresh.error?.message || steps.error?.message || steps.data?.reason,

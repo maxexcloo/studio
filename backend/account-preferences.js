@@ -24,6 +24,7 @@ const preferenceDefaults = Object.freeze({
   loras: true,
   tileCaptions: false,
   uncensoredModels: true,
+  usageStatistics: false,
 });
 /** Preferences that take one of a few values rather than on or off; they have no default. */
 const preferenceChoices = Object.freeze({

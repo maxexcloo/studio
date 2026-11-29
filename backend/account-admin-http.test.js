@@ -20,7 +20,11 @@ async function call(route, { method = "GET", body, cookie = "" } = {}) {
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   });
   const next = response.headers.getSetCookie().find((value) => value.startsWith("studio_account="));
-  return { status: response.status, body: await response.json(), cookie: next?.split(";")[0] };
+  return {
+    status: response.status,
+    body: response.status === 204 ? null : await response.json(),
+    cookie: next?.split(";")[0],
+  };
 }
 const signIn = async (username, password) =>
   (await call("/api/accounts/sign-in", { method: "POST", body: { username, password } })).cookie;
@@ -225,3 +229,48 @@ test(
     );
   },
 );
+
+test("only opted-in accounts contribute usage counts and only administrators can read or clear them", async () => {
+  const { cookie } = await member("sharing");
+  const other = await member("private");
+  const route = "/api/usage-statistics";
+  const event = {
+    action: "suggestions-opened",
+    surface: "viewer",
+    outcome: "ready",
+    wait: "under-1s",
+  };
+  const record = (body = event, memberCookie = cookie) =>
+    call(route, { method: "POST", cookie: memberCookie, body });
+  const share = async (usageStatistics) => {
+    const result = await call("/api/preferences", {
+      method: "PATCH",
+      cookie,
+      body: { usageStatistics },
+    });
+    assert.equal(result.body.preferences.usageStatistics, usageStatistics);
+  };
+  const totals = async () => (await call(route, { cookie: admin })).body.totals;
+
+  assert.equal(
+    (await call("/api/preferences", { cookie })).body.preferences.usageStatistics,
+    false,
+  );
+  assert.equal((await record()).status, 204);
+  assert.deepEqual(await totals(), []);
+
+  await share(true);
+  assert.equal((await record({ ...event, prompt: "Must not be stored." })).status, 400);
+  assert.equal((await record({ ...event, surface: "unknown" })).status, 400);
+  assert.equal((await record()).status, 204);
+  assert.equal((await record()).status, 204);
+  assert.equal((await record(event, other.cookie)).status, 204);
+  assert.equal((await call(route, { cookie })).status, 403);
+  assert.equal((await call(route, { method: "DELETE", cookie })).status, 403);
+  await share(false);
+  assert.equal((await record()).status, 204);
+  assert.deepEqual(await totals(), [{ ...event, count: 2 }]);
+
+  assert.equal((await call(route, { method: "DELETE", cookie: admin })).status, 200);
+  assert.deepEqual(await totals(), []);
+});

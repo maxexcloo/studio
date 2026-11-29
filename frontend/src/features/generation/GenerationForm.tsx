@@ -14,12 +14,14 @@ import {
 } from "react";
 
 import type { StudioSession } from "../../../../shared/queue";
+import { usageWait } from "../../../../shared/usage-statistics";
 import { post } from "../../api";
 import type { GenerationInput, MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
+import { recordUsage, sharesUsageStatistics } from "../usage/recordUsage";
 import {
   GenerationEditor,
   blockedProps,
@@ -56,6 +58,17 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
+    onMutate: () => (sharesUsageStatistics(client) ? performance.now() : undefined),
+    onSettled: (_jobId, error, staged, started) => {
+      if (started === undefined) return;
+      const next = staged ?? draft;
+      recordUsage(client, {
+        action: "composer-submitted",
+        surface: next.parentJobId || next.parentItemId ? "iteration" : "composer",
+        outcome: error ? "failed" : "accepted",
+        wait: usageWait(performance.now() - started),
+      });
+    },
     mutationFn: async (staged?: Draft) => {
       const next = staged ?? draft;
       const { input, references, operation, parentJobId, parentItemId } = next;

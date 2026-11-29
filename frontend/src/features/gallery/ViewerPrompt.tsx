@@ -120,6 +120,7 @@ export function useViewerPrompt(
   const imageAction = item.type === "image" ? customAction?.action : undefined;
   const templates = item.type === "image" ? (assistant?.changes ?? []) : [];
   const customSuggestions = useChangeSuggestions({
+    surface: "viewer",
     query: nextStepsQuery(item, suggestionPrompt, imageAction),
     fresh: () => askNextSteps(item, true, suggestionPrompt, imageAction),
     enabled: ask.available && Boolean(customAction),
@@ -226,6 +227,7 @@ export function ViewerPrompt({
   const pick = (request: string) => state.pick(mode, request, editProfileId, undefined, true);
   const imageAction = item.type === "image" ? mode : undefined;
   const suggestions = useChangeSuggestions({
+    surface: "viewer",
     query: nextStepsQuery(item, base, imageAction),
     fresh: () => askNextSteps(item, true, base, imageAction),
     enabled: ask.available && Boolean(queried),

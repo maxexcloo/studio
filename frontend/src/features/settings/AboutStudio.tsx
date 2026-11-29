@@ -139,9 +139,12 @@ export function AboutStudio() {
         <StudioLogo order={2} />
         <Text size="sm" c="dimmed" ta="center">
           An image and video studio for your own models.
-          {outputs ? ` ${plural(outputs, "result")} made here · no telemetry.` : ""}
+          {outputs ? ` ${plural(outputs, "result")} made here.` : ""}
         </Text>
       </Stack>
+      <Text size="sm" c="dimmed" ta="center">
+        Optional usage statistics stay on this Studio server.
+      </Text>
       <SettingGroup title="Credits">
         {credits.map((credit) => (
           <SettingRow key={credit.name} label={credit.name} description={credit.what}>

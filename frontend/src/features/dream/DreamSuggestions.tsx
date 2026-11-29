@@ -102,6 +102,7 @@ function ItemSuggestions({
     else iteration.mutate({ kind: "animate", ...choice });
   };
   const suggestions = useChangeSuggestions({
+    surface: "dream",
     query: nextStepsQuery(item),
     fresh: () => askNextSteps(item, true),
     enabled: (opened || custom) && change.available,

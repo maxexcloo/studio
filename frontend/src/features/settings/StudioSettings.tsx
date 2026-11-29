@@ -9,6 +9,7 @@ import { useAccount } from "../auth/AccountGate";
 import { DeleteFailedItems } from "./DeleteFailedItems";
 import { type Flag, deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
 import { GalleryPass } from "./GalleryPass";
+import { ClearUsageStatistics, UsageStatistics } from "./UsageStatistics";
 
 /** Background features with a catch-up pass over the gallery, each a row in Catch Up. */
 const passes: Record<string, Omit<ComponentProps<typeof GalleryPass>, "label">> = {
@@ -66,7 +67,9 @@ export function StudioSettings() {
     <Stack gap="lg">
       <SettingGroup title="Background AI">{catalogue.map(flagRow)}</SettingGroup>
       {passRows.length > 0 && <SettingGroup title="Catch Up">{passRows}</SettingGroup>}
+      <UsageStatistics />
       <SettingGroup danger>
+        <ClearUsageStatistics />
         <DeleteFailedItems />
       </SettingGroup>
     </Stack>

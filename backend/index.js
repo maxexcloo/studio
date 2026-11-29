@@ -239,6 +239,7 @@ import { createLocalText, createServicesObserver, parkedWorkers } from "./runtim
 import { installShutdown } from "./shutdown.js";
 import { registerStatusRoutes } from "./status-routes.js";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
+import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { defaultSides, dreamWorkSettings } from "./work-defaults.js";
 import {
   dedicatedModelLibrary,
@@ -764,6 +765,16 @@ registerGalleryHistoryRoutes(app, {
 });
 
 registerPreferenceRoutes(app);
+const usageStatistics = createUsageStatistics(runtimeDatabase(dataDir));
+usageStatistics.prune();
+setInterval(() => {
+  try {
+    usageStatistics.prune();
+  } catch (error) {
+    logWarning(`Couldn't prune expired usage statistics: ${error.message}`);
+  }
+}, 60 * 60_000).unref();
+registerUsageStatisticsRoutes(app, usageStatistics);
 registerPromptHistoryRoutes(app);
 
 // An upload is searchable at once, like a finished generation.

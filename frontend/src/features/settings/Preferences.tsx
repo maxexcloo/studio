@@ -117,6 +117,19 @@ export function Preferences() {
           />
         </SettingRow>
       </SettingGroup>
+      <SettingGroup title="Usage Statistics">
+        <SettingRow
+          label="Share Usage Statistics"
+          description="Share counts of supported actions and how long they take with this Studio's administrators. Studio saves combined totals locally without account names, prompts or media."
+        >
+          <Switch
+            aria-label="Share Usage Statistics"
+            checked={data?.preferences.usageStatistics ?? false}
+            disabled={!isSuccess}
+            onChange={(event) => save.mutate({ usageStatistics: event.currentTarget.checked })}
+          />
+        </SettingRow>
+      </SettingGroup>
     </Stack>
   );
 }

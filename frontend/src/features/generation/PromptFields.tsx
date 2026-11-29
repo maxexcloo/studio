@@ -171,6 +171,7 @@ export function PromptFields({
   }>();
   const steps = draftStepsQuery(requested?.context ?? context, requested?.prompt ?? "");
   const draftSuggestions = useChangeSuggestions({
+    surface: "draft",
     query: steps,
     fresh: () => askDraftSteps(requested?.context ?? context, requested?.prompt ?? "", true),
     enabled: false,
