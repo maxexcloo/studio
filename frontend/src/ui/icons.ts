@@ -45,6 +45,7 @@ import {
   ImageUp,
   ImageUpscale,
   Import,
+  Inbox,
   Info,
   KeyRound,
   Layers,
@@ -203,6 +204,7 @@ export const icons = {
   image: Image,
   /** Bringing something in from elsewhere: Library › Imports and the gallery's Import ▾. */
   import: Import,
+  inbox: Inbox,
   /** Keeping something: Dream's Accept. */
   keep: CircleCheck,
   /** Keeping every side of a comparison: its Accept Both or All. */

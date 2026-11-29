@@ -36,6 +36,12 @@ export const librarySections = {
     icon: icons.character,
     group: "Personal",
   },
+  inbox: {
+    label: "Inbox",
+    description: "Review suggested characters, outfits and scenes from your generated images.",
+    icon: icons.inbox,
+    group: "Personal",
+  },
   outfits: {
     label: "Outfits",
     description: "Reuse outfits across generations.",
@@ -123,7 +129,7 @@ export function useLibraryNavigation() {
     options: visibleSections(
       librarySections,
       admin,
-      (key) => !Object.hasOwn(cardKinds, key) || characters,
+      (key) => characters || (key !== "inbox" && !Object.hasOwn(cardKinds, key)),
     ),
   };
 }

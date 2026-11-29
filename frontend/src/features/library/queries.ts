@@ -1,9 +1,24 @@
 import { queryOptions } from "@tanstack/react-query";
 
+import type { CardKind } from "../../../../shared/characters";
 import type { ImageChangeAction } from "../../../../shared/suggestions";
 import { api } from "../../api";
 import type { LibraryItem } from "./LibraryCatalogueTable";
 import type { ImportRecord, ImportVision } from "./LibraryImportReview";
+
+export interface CardSuggestion {
+  id: string;
+  kind: CardKind;
+  name: string;
+  description: string;
+  source: { id: string; thumbnailUrl: string };
+}
+
+export const cardInboxQuery = queryOptions({
+  queryKey: ["card-inbox"],
+  queryFn: async () =>
+    (await api<{ suggestions: CardSuggestion[] }>("/api/card-inbox")).suggestions,
+});
 
 /** The Library's model and LoRA catalogue, with the update check. */
 export const catalogueQuery = queryOptions({
