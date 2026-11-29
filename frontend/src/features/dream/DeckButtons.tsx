@@ -1,9 +1,10 @@
 import { ActionIcon, type MantineColor, Menu, Popover, Text, Tooltip } from "@mantine/core";
 import { Check, X } from "lucide-react";
-import { Fragment, type ReactNode, useState } from "react";
+import { Fragment, type ReactNode, useId, useRef, useState } from "react";
 
 import type { DreamPassReason } from "../../../../shared/dream";
 import { likeColour, menuWidth } from "../../theme";
+import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { type Choice, dreamChoices } from "./choices";
@@ -62,54 +63,62 @@ function PassButton({
   description: string;
   act: (choice: Choice["choice"], reason?: DreamPassReason) => void;
 }) {
-  const [openedFor, setOpenedFor] = useState<string>();
-  const opened = openedFor === cardKey;
-  const { consumeClick, ...hold } = useHold(cardKey, () => setOpenedFor(cardKey));
+  const idBase = useId();
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [press, setPress] = useState<{ key: string; x: number; y: number }>();
+  const opened = press?.key === cardKey;
+  const bounds = useActionMenuBounds(opened, false);
+  const { consumeClick, ...hold } = useHold(cardKey, ({ x, y }) => {
+    const rect = anchor.current!.getBoundingClientRect();
+    setPress({ key: cardKey, x: x - rect.left, y: y - rect.top });
+  });
   return (
     <Menu
+      {...bounds}
+      id={idBase}
       opened={opened}
       onChange={(next) => {
-        if (!next) setOpenedFor(undefined);
+        if (!next) setPress(undefined);
       }}
-      position="top"
+      position="bottom-start"
       width={menuWidth}
       withinPortal
     >
-      <Popover.Target popupType="menu">
-        <span style={{ display: "inline-flex" }}>
-          <Tooltip label={description} disabled={opened}>
-            <ActionIcon
-              className={classes.answer}
-              data-touch-target
-              variant="light"
-              color={looks[id].color}
-              radius="50%"
-              aria-label={title}
-              aria-description={description}
-              aria-keyshortcuts="Shift+F10"
-              aria-haspopup="menu"
-              aria-expanded={opened}
-              data-pass
-              {...hold}
-              onClick={(event) => {
-                if (!consumeClick(event)) act(choice);
-              }}
-            >
-              {looks[id].glyph}
-            </ActionIcon>
-          </Tooltip>
-        </span>
-      </Popover.Target>
+      <span className={classes.passAnchor} ref={anchor}>
+        <Tooltip label={description} disabled={opened}>
+          <ActionIcon
+            className={classes.answer}
+            data-touch-target
+            variant="light"
+            color={looks[id].color}
+            radius="50%"
+            aria-label={title}
+            aria-description={description}
+            aria-keyshortcuts="Shift+F10"
+            aria-haspopup="menu"
+            aria-expanded={opened}
+            aria-controls={opened ? `${idBase}-dropdown` : undefined}
+            data-pass
+            {...hold}
+            onClick={(event) => {
+              if (!consumeClick(event)) act(choice);
+            }}
+          >
+            {looks[id].glyph}
+          </ActionIcon>
+        </Tooltip>
+        <Popover.Target popupType="menu">
+          <span
+            aria-hidden
+            className={classes.passPoint}
+            style={{ left: press?.x, top: press?.y }}
+          />
+        </Popover.Target>
+      </span>
       <Menu.Dropdown aria-label="Pass Reason" aria-labelledby="">
         <Menu.Label>Pass Reason</Menu.Label>
         {passReasons.map((reason) => (
-          <Menu.Item
-            key={reason}
-            onClick={() => {
-              setOpenedFor(undefined);
-              act(choice, reason);
-            }}
-          >
+          <Menu.Item key={reason} onClick={() => act(choice, reason)}>
             {passReasonLabels[reason]}
           </Menu.Item>
         ))}

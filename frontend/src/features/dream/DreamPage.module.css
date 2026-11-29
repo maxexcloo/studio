@@ -233,6 +233,13 @@
   -webkit-touch-callout: none;
   user-select: none;
 }
+.passAnchor {
+  position: relative;
+  display: inline-flex;
+}
+.passPoint {
+  position: absolute;
+}
 .answer[data-size="large"] {
   --answer-size: 66px;
 }
