@@ -25,7 +25,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
-import { api, post } from "../../api";
+import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -68,6 +68,19 @@ export function ComparePage() {
   const location = useLocation();
   const navigate = useNavigate();
   const { comparisonSearch, fromResult } = (location.state as ComparisonLocationState | null) || {};
+  const leaveForSource = (event: React.MouseEvent) => {
+    if (
+      !fromResult ||
+      event.button ||
+      event.metaKey ||
+      event.ctrlKey ||
+      event.shiftKey ||
+      event.altKey
+    )
+      return;
+    event.preventDefault();
+    void navigate(-1);
+  };
   const comparison = useQuery(comparisonQuery(id));
   const client = useQueryClient();
   const stage = useStageComparison();
@@ -93,18 +106,16 @@ export function ComparePage() {
   const rate = useRate();
   const tryAgain = useTryAgain(items);
   const choose = useMutation({
-    mutationFn: async (item: MediaItem) => {
-      const winner = comparison.data?.winnerItemId === item.id;
-      const result = await api<Comparison>(`/api/comparisons/${encodeURIComponent(id)}/vote`, {
+    mutationFn: (item: MediaItem) =>
+      api<Comparison>(`/api/comparisons/${encodeURIComponent(id)}/vote`, {
         method: "PUT",
-        body: JSON.stringify({ itemId: winner ? null : item.id }),
-      });
-      if (!winner && item.rating !== "liked")
-        await post("/api/gallery/favorite", { ids: [item.id], rating: "liked" });
-      return result;
-    },
-    onSuccess: ({ proposal, ...result }) => {
+        body: JSON.stringify({
+          itemId: comparison.data?.winnerItemId === item.id ? null : item.id,
+        }),
+      }),
+    onSuccess: ({ proposal, ...result }, item) => {
       client.setQueryData(comparisonQuery(id).queryKey, result);
+      if (result.winnerItemId === item.id && item.rating !== "liked") rate(item, "liked");
       if (!proposal) return;
       void client.invalidateQueries({ queryKey: inboxQuery.queryKey });
       notifications.show({ message: `Proposed for ${proposal.name}'s brief in Dream Suggestions` });
@@ -155,19 +166,34 @@ export function ComparePage() {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   if (comparison.isPending) return <LoadingState fill label="Loading Comparison" />;
-  if (comparison.error)
+  if (!comparison.data)
     return (
       <Alert color="red" title="Couldn't Load the Comparison">
         <Stack gap="sm" align="flex-start">
-          {comparison.error.message}
-          <Button
-            size="compact-sm"
-            variant="default"
-            disabled={comparison.isFetching}
-            onClick={() => void comparison.refetch()}
-          >
-            Retry
-          </Button>
+          {comparison.error?.message}
+          <Group gap="xs">
+            <Button
+              component={Link}
+              to={
+                fromResult?.path ??
+                `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`
+              }
+              size="compact-sm"
+              variant="subtle"
+              onClick={leaveForSource}
+              replace
+            >
+              {fromResult ? "Back to Result" : "Back to Comparisons"}
+            </Button>
+            <Button
+              size="compact-sm"
+              variant="default"
+              disabled={comparison.isFetching}
+              onClick={() => void comparison.refetch()}
+            >
+              Retry
+            </Button>
+          </Group>
         </Stack>
       </Alert>
     );
@@ -216,19 +242,7 @@ export function ComparePage() {
             : `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`)
         }
         state={!fromResult && gallerySet ? ({ set: gallerySet } satisfies GalleryState) : undefined}
-        onClick={(event) => {
-          if (
-            !fromResult ||
-            event.button ||
-            event.metaKey ||
-            event.ctrlKey ||
-            event.shiftKey ||
-            event.altKey
-          )
-            return;
-          event.preventDefault();
-          void navigate(-1);
-        }}
+        onClick={leaveForSource}
         variant="subtle"
         color="gray"
         aria-label={backLabel}

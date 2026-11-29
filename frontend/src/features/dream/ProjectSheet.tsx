@@ -115,7 +115,22 @@ function Results({ projectId }: { projectId: string }) {
   const [viewing, setViewing] = useState<string | null>(null);
   const judge = useJudge(() => undefined);
   if (results.isPending) return <LoadingState label="Loading Results" />;
-  if (results.isError) return <Alert color="red">{results.error.message}</Alert>;
+  if (!results.data)
+    return (
+      <Alert color="red" title="Couldn't Load Results">
+        <Stack gap="sm" align="flex-start">
+          {results.error?.message}
+          <Button
+            size="compact-sm"
+            variant="default"
+            disabled={results.isFetching}
+            onClick={() => void results.refetch()}
+          >
+            Retry
+          </Button>
+        </Stack>
+      </Alert>
+    );
   const items = results.data.pages.flatMap((page) => page.items);
   if (!items.length) return <EmptyState fill>No Results</EmptyState>;
   const current = viewing ? items.find((item) => item.id === viewing) : undefined;
@@ -144,12 +159,17 @@ function Results({ projectId }: { projectId: string }) {
           </UnstyledButton>
         ))}
       </SimpleGrid>
+      {results.isFetchNextPageError && (
+        <Alert color="red" title="Couldn't Load More Results">
+          {results.error?.message}
+        </Alert>
+      )}
       {results.hasNextPage && (
         <Center>
           <Button
             variant="default"
             size="compact-sm"
-            loading={results.isFetchingNextPage}
+            disabled={results.isFetchingNextPage}
             onClick={() => void results.fetchNextPage()}
           >
             {results.isFetchNextPageError ? "Retry Loading" : "Load More"}

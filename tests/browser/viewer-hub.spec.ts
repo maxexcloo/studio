@@ -342,6 +342,35 @@ test("Report's reasons fix the image as a new version and dislike the original",
   await expect.poll(() => state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
 
+test("Retrying a report records the issue without queuing another accepted replacement", async ({
+  page,
+}) => {
+  const asked: unknown[] = [];
+  const { state } = await seedFix(page, asked);
+  const reason = "The rating could not be saved.";
+  let refuse = true;
+  await page.route("**/api/gallery/favorite", (route) =>
+    refuse ? route.fulfill({ status: 409, json: { error: reason } }) : route.fallback(),
+  );
+  const report = page.getByRole("dialog", { name: "Report Issue", exact: true });
+  const send = async () => {
+    await viewerAction(page, "Report", "Other Issue…");
+    await report.getByText("Hands", { exact: true }).click();
+    await report.getByRole("button", { name: "Fix & Recreate", exact: true }).click();
+  };
+  await send();
+  await expect(report.getByText(reason, { exact: true })).toBeVisible();
+  expect(state.jobs).toHaveLength(2);
+  await report.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(report).toBeHidden();
+  refuse = false;
+  await send();
+  await expect(report).toBeHidden();
+  expect(asked).toHaveLength(1);
+  expect(state.jobs).toHaveLength(2);
+  expect(state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
+});
+
 test("Report can inspect the displayed image before sending a reviewed fix", async ({ page }) => {
   const asked: any[] = [];
   const { state } = await seedFix(page, asked);

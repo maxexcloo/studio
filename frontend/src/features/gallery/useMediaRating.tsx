@@ -67,10 +67,11 @@ interface RatingChange {
  * refuses. It removes items from rating filters or lists that hide dislikes as needed, then
  * refreshes listings whose membership or order can change.
  */
-export function useRatings() {
+export function useRatings(inlineError = false) {
   const cache = useQueryClient();
   return useMutation({
     mutationKey: ratingsKey,
+    meta: { inlineError },
     mutationFn: async ({ ids, rating, issue }: RatingChange) => {
       let restores = false;
       for (let offset = 0; offset < ids.length; offset += 500) {
