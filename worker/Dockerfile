@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/stilldeadcode/radiance:2.3.0 AS radiance
+FROM docker.io/stilldeadcode/radiance:2.4.0 AS radiance
 
 FROM python:3.15.2-slim-trixie AS model-library
 
