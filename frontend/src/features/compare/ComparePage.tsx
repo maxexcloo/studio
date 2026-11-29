@@ -242,7 +242,7 @@ export function ComparePage() {
   const runs = variantRuns(variants);
   const runDetails = (index: number) =>
     runs[index] && (
-      <Text size="xs" c="dimmed">
+      <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
         {runs[index]}
       </Text>
     );
