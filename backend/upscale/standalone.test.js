@@ -182,9 +182,9 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
       ).json();
       assert.equal(status.ready, true);
       assert.deepEqual(status.engines, [engine]);
+      const otherKind = video ? "image" : "video";
+      assert.equal((await fetch(base + `/api/upscale/status?kind=${otherKind}`)).status, 503);
       if (engine !== "seedvr2") {
-        const otherKind = video ? "image" : "video";
-        assert.equal((await fetch(base + `/api/upscale/status?kind=${otherKind}`)).status, 503);
         const wrongEngine = await fetch(base + "/api/upscale", {
           method: "POST",
           headers: { "content-type": "application/json" },

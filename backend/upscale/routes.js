@@ -31,21 +31,23 @@ import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
  * the upscale and the original.
  */
 export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, controller }) {
-  function upscaleWorker(engine = "seedvr2", faceDetail = false) {
-    const standalone = !faceDetail && standaloneUpscaleWorker(engine);
-    return (
-      standalone ||
-      (engine === "seedvr2" &&
-        pickWorker("upscale", {
-          workers: listWorkers().filter((worker) => worker.backend === "comfyui"),
-          online: workerReachable,
-        }))
-    );
+  function comfyUpscaleWorker() {
+    return pickWorker("upscale", {
+      workers: listWorkers().filter((worker) => worker.backend === "comfyui"),
+      online: workerReachable,
+    });
+  }
+
+  function upscaleWorker(kind, engine, faceDetail = false) {
+    // Standalone SeedVR2 has only passed live image verification.
+    const standalone =
+      !faceDetail && (kind === "image" || engine !== "seedvr2") && standaloneUpscaleWorker(engine);
+    return standalone || (engine === "seedvr2" && comfyUpscaleWorker());
   }
 
   function offeredEngines(kind) {
     return Object.keys(upscaleEngines)
-      .filter((engine) => supportsUpscale(kind, engine) && upscaleWorker(engine))
+      .filter((engine) => supportsUpscale(kind, engine) && upscaleWorker(kind, engine))
       .sort((a, b) => upscaleEngines[a].label.localeCompare(upscaleEngines[b].label));
   }
   const alreadyUpscaling = {
@@ -102,8 +104,8 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     };
   }
 
-  async function selectedWorker(engine, quality, { faceDetail = false, force = false } = {}) {
-    const worker = upscaleWorker(engine, faceDetail)?.id;
+  async function selectedWorker(kind, engine, quality, { faceDetail = false, force = false } = {}) {
+    const worker = upscaleWorker(kind, engine, faceDetail)?.id;
     if (!worker) return { failure: noUpscaleWorker() };
     const primary = await upscaleInfo(worker, { force });
     if (
@@ -111,7 +113,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       isStandaloneUpscaleWorker(workerById(worker)) &&
       !engineStatus(engine, primary.info, quality).ready
     ) {
-      const incumbent = upscaleWorker(engine, true)?.id;
+      const incumbent = comfyUpscaleWorker()?.id;
       if (incumbent) {
         const fallback = await upscaleInfo(incumbent, { force });
         if (engineStatus(engine, fallback.info, quality).ready)
@@ -134,7 +136,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       const { status, payload } = noUpscaleWorker();
       return res.status(status).json(payload);
     }
-    const { worker, info, failure } = await selectedWorker(engine, req.query.quality, {
+    const { worker, info, failure } = await selectedWorker(kind, engine, req.query.quality, {
       force: req.query.fresh === "1",
     });
     if (failure && engines.length === 1) return res.status(failure.status).json(failure.payload);
@@ -147,7 +149,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       targets: upscaleTargets,
     };
     if (engine === "seedvr2" && isStandaloneUpscaleWorker(workerById(worker))) {
-      const detail = upscaleWorker(engine, true);
+      const detail = comfyUpscaleWorker();
       if (detail) {
         const detailInfo = await loadComfyContext(detail.id).catch(() => null);
         if (detailInfo) status.faceDetail = upscaleStatus(detailInfo.info).faceDetail;
@@ -182,14 +184,12 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
         payload: { ok: false, reason: "missing", error: "This image is no longer in the gallery." },
       };
     const item = ownedItem || findUpscaleTarget(itemId);
-    const defaultEngine = offeredEngines(item?.type === "video" ? "video" : "image");
+    const kind = item?.type === "video" ? "video" : "image";
+    const defaultEngine = offeredEngines(kind);
     const engine =
       request.engine ??
       (defaultEngine.includes("seedvr2") ? "seedvr2" : defaultEngine[0] || "seedvr2");
-    if (
-      !isUpscaleEngine(engine) ||
-      !supportsUpscale(item?.type === "video" ? "video" : "image", engine)
-    )
+    if (!isUpscaleEngine(engine) || !supportsUpscale(kind, engine))
       return {
         status: 400,
         payload: { ok: false, error: "Choose an upscaler for this media type." },
@@ -197,7 +197,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     const faceDetail = Boolean(request.faceDetail) && item?.type === "image";
     if (faceDetail && engine !== "seedvr2")
       return { status: 400, payload: { ok: false, error: "Face Detail requires SeedVR2." } };
-    const { worker, info, failure } = await selectedWorker(engine, quality, { faceDetail });
+    const { worker, info, failure } = await selectedWorker(kind, engine, quality, { faceDetail });
     if (failure) return failure;
     const standalone = isStandaloneUpscaleWorker(workerById(worker));
     const status = engineStatus(engine, info, quality);
