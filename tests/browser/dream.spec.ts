@@ -521,6 +521,28 @@ test("Keep & Vary accepts a Dream card and stages four variations of one thing t
   expect(state.jobs.map((job) => job.input.prompt)).toEqual(poses.map(({ prompt }) => prompt));
 });
 
+test("A video shows its recorded playback duration in Gallery and Dream", async ({ page }) => {
+  const state = await fixtures(page);
+  const video = dreamItem("duration-video", {
+    type: "video",
+    url: "/test-media/clip.mp4",
+    prompt: "A joined clockmaker video",
+    settings: { profileId: "video:test", duration: 5 },
+    playbackDurationMs: 10460,
+  });
+  state.gallery.push({ ...video, dream: undefined });
+  await serveDream(page, { unseen: [video] });
+  await page.goto("/videos");
+  const tile = page.getByRole("button", {
+    name: "Open video: Joined Clockmaker Video",
+    exact: true,
+  });
+  await expect(tile.getByText("10.5 s", { exact: true })).toBeVisible();
+  await page.goto("/dream");
+  await showMedia(page, "Videos");
+  await expect(page.getByText("10.5 s", { exact: true })).toBeVisible();
+});
+
 test("Dream video Suggestions can stage an extension from the current clip", async ({ page }) => {
   const state = await fixtures(page);
   const dream = await serveDream(page, {

@@ -2,6 +2,8 @@ import { Text, UnstyledButton } from "@mantine/core";
 
 import { letter } from "../../../../shared/compare";
 import { useSideways } from "../../ui/usePhone";
+import { videoDuration } from "../gallery/mediaLabels";
+import { VideoDurationBadge } from "../gallery/VideoPlayButton";
 import type { PairDeckCard } from "./deck";
 import { DeckMedia } from "./DeckMedia";
 import { besideFits, useBoxShape } from "./mediaFit";
@@ -71,6 +73,10 @@ export function PairContent({
                   }}
                 >
                   <DeckMedia item={item} playing={playing} />
+                  <VideoDurationBadge
+                    className={classes.pairDuration}
+                    duration={videoDuration(item)}
+                  />
                 </div>
                 <UnstyledButton
                   className={classes.side}

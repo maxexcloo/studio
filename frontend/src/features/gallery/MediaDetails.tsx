@@ -41,7 +41,7 @@ import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";
 import { enabledLoras } from "./editProfile";
-import { mediaProfileName, mediaTitle, modelSummary } from "./mediaLabels";
+import { mediaProfileName, mediaTitle, modelSummary, videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
 import { ResultMetadataDialog } from "./ResultMetadataDialog";
@@ -262,7 +262,7 @@ function generationDetails(
       ["Original Size", shown.upscaled && item.width ? `${item.width} × ${item.height}` : ""],
       // A stopped upscale leaves the picture at the size it was made.
       ["Upscale", item.upscale?.status === "cancelled" ? "Cancelled" : ""],
-      ["Duration", video && settings.duration ? `${settings.duration}s` : ""],
+      ["Duration", videoDuration(item)],
       ["Frames", video ? settings.frames : ""],
       ["FPS", video ? settings.fps : ""],
       ["File", item.outputName || item.filename],

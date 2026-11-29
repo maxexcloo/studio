@@ -227,6 +227,7 @@ export interface MediaItem {
   /** Made from `parentItemId` but changed too much to be one of its versions (`isVersion`). */
   derived?: true;
   durationMs?: number;
+  playbackDurationMs?: number;
   timing?: {
     runMs?: number;
     queueMs?: number;

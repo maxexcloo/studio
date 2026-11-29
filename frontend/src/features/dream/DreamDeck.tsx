@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Box, Button, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Box, Button, Group, Text, Tooltip } from "@mantine/core";
 import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
   type Dispatch,
@@ -18,9 +18,11 @@ import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useSideways, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
+import { videoDuration } from "../gallery/mediaLabels";
 import { galleryKey } from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
+import { VideoDurationBadge } from "../gallery/VideoPlayButton";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
 import { queueQuery } from "../generation/Queue";
@@ -448,6 +450,8 @@ export function DreamDeck({
     const isTop = card === top;
     const playing = isTop && !viewing;
     const verdicts = verdictLabels(card, quickRating);
+    const duration = card.kind === "pair" ? "" : videoDuration(card.item);
+    const ratingLabel = card.kind === "library" && isTop && !quickRating;
     return (
       <SwipeCard
         key={card.key}
@@ -512,10 +516,11 @@ export function DreamDeck({
           <>
             <div className={classes.media}>
               <DeckMedia item={card.item} playing={playing} />
-              {card.kind === "library" && !quickRating && (
-                <Badge className={classes.label} variant="default">
-                  Rate Your Library
-                </Badge>
+              {(duration || ratingLabel) && (
+                <Group className={classes.label} gap="xs" wrap="nowrap">
+                  <VideoDurationBadge duration={duration} />
+                  {ratingLabel && <Badge variant="default">Rate Your Library</Badge>}
+                </Group>
               )}
             </div>
             <CardText

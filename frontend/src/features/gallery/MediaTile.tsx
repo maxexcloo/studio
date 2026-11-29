@@ -10,12 +10,13 @@ import { useTouch } from "../../ui/usePhone";
 import { JobProgressBar, jobReason, jobStatus, statusLabels } from "../generation/JobProgress";
 import { queueQuery, useQueueAction, withQueuePosition } from "../generation/Queue";
 import { galleryReferenceType } from "../generation/references";
-import { comparisonVariant, mediaTimestamp, mediaTitle } from "./mediaLabels";
+import { comparisonVariant, mediaTimestamp, mediaTitle, videoDuration } from "./mediaLabels";
 import { mediaOriginBadge } from "./mediaOriginBadge";
 import { mediaSource } from "./mediaSource";
 import { upscaling, useStopUpscale } from "./UpscaleControls";
 import type { useHoldToSelect } from "./useGalleryLayout";
 import type { SelectionActions } from "./useGallerySelection";
+import { VideoDurationBadge } from "./VideoPlayButton";
 
 import classes from "./MediaTile.module.css";
 
@@ -232,6 +233,7 @@ export function MediaTile({
   const title = mediaTitle(item);
   const markOrigin = galleryTile && item.status === "done";
   const timestamp = markOrigin ? mediaTimestamp(item) : undefined;
+  const duration = item.status === "done" ? videoDuration(item) : "";
   const badge = markOrigin ? mediaOriginBadge(item, inComparison) : undefined;
   const drifted = !selecting && item.identity?.drifted;
   const faceMark = "Face Check: Face Differs";
@@ -368,10 +370,11 @@ export function MediaTile({
               </div>
             )
           : null}
-        {(timestamp || badge || drifted) && (
+        {(duration || timestamp || badge || drifted) && (
           <span className={classes.marks}>
-            {(timestamp || badge) && (
+            {(duration || timestamp || badge) && (
               <span className={classes.metadata}>
+                <VideoDurationBadge duration={duration} />
                 {badge && (
                   <span className={classes.sourceBadge} title={badge.label} aria-hidden>
                     <badge.icon size={12} />
