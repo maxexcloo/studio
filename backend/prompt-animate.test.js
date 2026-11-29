@@ -239,6 +239,10 @@ test("the writing stage streams the motion prompt and its thinking with room to 
     guide: () => null,
     frame: async () => assert.fail("a text-only model is never shown the frame"),
     dream: () => ({ text: () => undefined, allowsUncensored: () => false }),
+    resultItem: (ownerId, itemId) =>
+      ownerId === "" && itemId === "source-bird"
+        ? { resultMetadata: { title: "Amber Bird", notes: "Avoid camera movement." } }
+        : undefined,
     taste: () => ({
       on: true,
       guidance: "Keep the camera calm.",
@@ -250,11 +254,17 @@ test("the writing stage streams the motion prompt and its thinking with room to 
   const written = await stage(
     {
       ownerId: "",
+      parentItemId: "source-bird",
       input: {
         profileId: video.id,
         frames: 120,
         fps: 24,
-        writing: { kind: "animate", theme: "cinematic", source: "An amber bird" },
+        writing: {
+          kind: "animate",
+          theme: "cinematic",
+          source: "An amber bird",
+          instruction: "Track the bird as it takes off.",
+        },
         resultSet: {
           id: "set-1",
           title: "Birds",
@@ -284,6 +294,10 @@ test("the writing stage streams the motion prompt and its thinking with room to 
   assert.match(
     calls[0].messages[1].content,
     /Story context.*series Aviary; notes: The bird was rescued from a storm\.[\s\S]*Their guidance: Keep the camera calm\.\nNever include these or anything equivalent: smoking/,
+  );
+  assert.match(
+    calls[0].messages[1].content,
+    /Editorial context.*"title":"Amber Bird","notes":"Avoid camera movement\."[\s\S]*\nInstruction: Track the bird as it takes off\.$/,
   );
   // Dream's own clips keep only the Exclusions, which apply everywhere.
   await stage(

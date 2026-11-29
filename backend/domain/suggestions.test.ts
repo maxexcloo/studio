@@ -789,6 +789,51 @@ test("result suggestions and their writer receive the selected shot and its own 
   assert.match(suggestions.enrichTask(source).context, /series Coastal Crossing/);
 });
 
+test("an editorial change refreshes only the selected result's writer context", async () => {
+  const request = "Light the bow lantern.";
+  const { calls, suggestions, items } = fixture({
+    reply: (system) =>
+      system.includes('"steps"')
+        ? replies(system)
+        : JSON.stringify({ action: "recreate", label: "Lit Lantern", prompt: request }),
+  });
+  const source = items["alice:job-a"];
+  source.resultSet = { title: "Coastal Crossing", context: { notes: "Early morning fog." } };
+  items["alice:sibling"] = {
+    ...source,
+    id: "result-b",
+    resultMetadata: { title: "", notes: "Second output only." },
+  };
+  const result = { jobId: "job-a", itemId: "result-a" };
+  await suggestions.suggest("alice", { ...result, surface: "viewer" });
+  source.resultMetadata = { title: "First Crossing", notes: "Leave every lantern unlit." };
+  await suggestions.suggest("alice", { ...result, surface: "viewer" });
+  await suggestions.suggest("alice", { ...result, surface: "animate" });
+  const changed = await suggestions.suggest("alice", {
+    ...result,
+    surface: "change",
+    request,
+    actions: ["recreate"],
+  });
+  assert.equal(calls.length, 4);
+  assert.doesNotMatch(calls[0][1].content, /Editorial context/);
+  for (const [system, user] of calls.slice(1)) {
+    assert.doesNotMatch(system.content, /Leave every lantern unlit/);
+    assert.match(user.content, /Early morning fog/);
+    assert.match(user.content, /Editorial context.*Follow the current request first/);
+    assert.match(user.content, /"title":"First Crossing","notes":"Leave every lantern unlit\."/);
+    assert.doesNotMatch(user.content, /Second output only/);
+  }
+  assert.ok(calls[3][1].content.endsWith(`Request: ${request}`));
+  assert.equal((changed.suggestions[0] as Change).request, request);
+
+  await suggestions.suggest("alice", { jobId: "job-a", surface: "animate" });
+  assert.doesNotMatch(calls[4][1].content, /Editorial context/);
+  await assert.rejects(suggestions.suggest("bob", { ...result, surface: "animate" }), {
+    status: 404,
+  });
+});
+
 test("viewer ideas and chosen changes use current wording without changing saved prompts or lineage", async () => {
   const { calls, suggestions, items } = fixture({ image: true });
   const source = items["alice:job-a"];

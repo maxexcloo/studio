@@ -9,6 +9,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
+import { resultSuggestionsKey } from "../taste/suggestions";
 import { mediaTitle } from "./mediaLabels";
 import { type GalleryResultsPage, galleryItemQuery, galleryKey, viewerItemQuery } from "./queries";
 
@@ -60,6 +61,7 @@ export function ResultMetadataDialog({
           : data,
       );
       void client.invalidateQueries({ queryKey: galleryKey });
+      void client.invalidateQueries({ queryKey: resultSuggestionsKey(result.id) });
       close();
     },
   });

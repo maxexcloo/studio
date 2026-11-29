@@ -206,8 +206,8 @@ export function clipName(reply) {
  * Writes the motion prompt for `profile` and a `clip` ({ seconds, fps }), streaming through
  * `onThinking` and `onDelta`. `frame()` loads the frame the clip starts from ({ mime, data },
  * downscaled) and is asked only when the text model reads images; otherwise `caption()` says what
- * it shows in words. `explicit`: the account holds Uncensored Models. `story`: the chat's story
- * (writing-standard.ts storyContext), if any. `taste`: what Prompt Writing receives of the account's
+ * it shows in words. `explicit`: the account holds Uncensored Models. `story`: the chat's story and
+ * the selected result's editorial context, if any. `taste`: what Prompt Writing receives of the account's
  * taste (domain/taste.ts `tasteLines`). `writer`: its prompt writer
  * (assistant.js `writerModel`). `named` also asks for the clip's title and why (Dream's cards).
  */
@@ -253,9 +253,9 @@ export async function writeAnimatePrompt({
           [
             `${writing.extend ? "The clip so far was made from" : "The first frame was made from"}: ${writing.source || "(no prompt recorded)"}`,
             description ? `What the frame shows: ${description}` : "",
-            writing.instruction ? `Instruction: ${writing.instruction}` : "",
             story,
             ...taste,
+            writing.instruction ? `Instruction: ${writing.instruction}` : "",
           ]
             .filter(Boolean)
             .join("\n"),
