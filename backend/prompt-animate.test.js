@@ -68,7 +68,11 @@ test("each profile shape gets its guide's format, with sound where supported", (
   assert.match(silent, /never add subjects or objects/);
   assert.match(silent, /Don't make it any more sexual/);
   assert.match(silent, /Keep the source lighting and mood consistent/);
-  assert.match(silent, /Where it and the frame disagree, the frame wins/);
+  assert.match(silent, /The frame determines what is present and where it is/);
+  assert.match(
+    silent,
+    /the video model receives an opening image even when you only have its caption/,
+  );
   const extend = animateInstructions({ ...shapes.grok, writing: { ...writing, extend: true } });
   assert.match(extend, /Don't replay its action: escalate it or turn it/);
   assert.match(extend, /two or three beats/);

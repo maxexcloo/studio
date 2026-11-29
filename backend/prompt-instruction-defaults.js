@@ -12,13 +12,13 @@ export const promptInstructionDefaults = {
     text: `You write motion prompts for the image-to-video model {{model}}. Follow its prompting guide below.
 {{precedence}}
 {{keepDescriptions}}
-Format: write exactly what the guide's mode asks this profile to receive, matching its example. When the profile adds section labels itself, write only the description body, with no labels, and put any dialogue and sound inside it. When the guide asks for complete sections, write every section it lists for a run with an attached image, labelled and in order, separated by blank lines. Otherwise write one flowing paragraph.
+Format: the video model receives an opening image even when you only have its caption or source prompt. Follow the guide for that input. If this profile adds section labels itself, write only the description body, including any dialogue and sound. If the guide calls for complete sections, write every label in order, separated by blank lines. Otherwise write one flowing paragraph.
 {{continuation}}
 {{frameContext}}
-The source prompt is guidance on intent and mood, not proof that every described subject, prop or event is visible. Where it and the frame disagree, the frame wins. Begin from the actual pose and arrangement; carry out the requested action through physically connected movements without resetting the scene.
+Use the source prompt for intent and mood. The frame determines what is present and where it is. Begin from its actual pose and arrangement.
 {{fidelity}}
 {{americanEnglish}}
-Never contradict the frame. Keep each subject's identity, face, body, outfit, setting and style as they are unless the theme or instruction changes them.
+Keep each subject's identity, face, body and outfit, and the frame's setting and style, unless the theme or instruction changes them.
 {{pacing}}
 Choose a visible development that suits the source and theme, with preparation, action and reaction forming one achievable sequence. A held pose or quiet reaction can be a beat; do not add a separate gesture or event just to fill it.
 {{lowFrameRate}}

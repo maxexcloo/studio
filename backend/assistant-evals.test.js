@@ -1,20 +1,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  loadEvals,
-  runEvals,
-  scoreAnimate,
-  scoreLoras,
-  scoreNegative,
-  scoreRewrite,
-} from "./assistant-evals.js";
 import { temporaryFolder } from "./fixtures/temporary.js";
-import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
 
 // Isolated from the real data folder, with a synthetic Uncensored preset so the eval set's
 // "uncensored-couple" case resolves: the live deployment's own uncensored wording is not test data.
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-assistant-evals-");
+const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
+const { loadEvals, runEvals, scoreAnimate, scoreLoras, scoreNegative, scoreRewrite } =
+  await import("./assistant-evals.js");
 seedUncensoredStyles(process.env.STUDIO_DATA_DIR);
 
 test("the eval set has 22 rewrite, 15 LoRA, 5 negative and 6 animate cases with unique ids", () => {
@@ -140,4 +134,16 @@ test("the animate scorer catches labels on a wrapped profile, missing sections, 
   assert.deepEqual(failing({}, `${body} Smooth, cinematic.`), ["no filler"]);
   assert.deepEqual(failing({ avoid: ["lifts the cup"] }, body), ['moves on from "lifts the cup"']);
   assert.deepEqual(failing({ silent: true }, `${body} She says, "Morning."`), ["no dialogue"]);
+  assert.deepEqual(failing({ noDialogue: true }, `${body} She says <d>[English] Morning.</d>`), [
+    "no dialogue",
+  ]);
+  assert.deepEqual(
+    failing({ dialogue: "Morning." }, `${body} She says <d>[English] Morning.</d>`),
+    [],
+  );
+  assert.deepEqual(failing({ sequence: ["steam", "her face"] }, body), []);
+  const oneBeat = body.split(".")[0];
+  assert.deepEqual(failing({ sequence: ["soft hiss", "lifts the cup"], minWords: 1 }, oneBeat), [
+    'shows "lifts the cup" in order',
+  ]);
 });

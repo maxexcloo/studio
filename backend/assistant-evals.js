@@ -219,19 +219,27 @@ export function scoreAnimate(item, output) {
     camera.some((word) => lower(text).includes(word)),
     `None of ${camera.join(", ")}`,
   );
-  if (expect.silent) check("no dialogue", !quotedText(text).length, "A quoted line");
-  else
+  const spoken = [
+    ...quotedText(text),
+    ...Array.from(text.matchAll(/<d>(?:\[[^\]]+\]\s*)?([^<]+)<\/d>/g), ([, line]) => line.trim()),
+  ];
+  if (expect.silent || expect.noDialogue) check("no dialogue", !spoken.length, "A spoken line");
+  if (!expect.silent)
     check(
       "sound",
       soundWords.some((word) => lower(text).includes(word)),
       "No sound cue",
     );
   if (expect.dialogue)
-    check(
-      "dialogue",
-      quotedText(text).length || /<d>[^<]+<\/d>/.test(text),
-      "No quoted or <d> line",
-    );
+    check(`preserves dialogue "${expect.dialogue}"`, spoken.includes(expect.dialogue), "Missing");
+  if (expect.sequence?.length) {
+    let remaining = lower(text);
+    for (const beat of expect.sequence) {
+      const index = remaining.indexOf(lower(beat));
+      check(`shows "${beat}" in order`, index >= 0, "Missing or out of order");
+      if (index >= 0) remaining = remaining.slice(index + beat.length);
+    }
+  }
   const filler = animateFiller.filter((word) => hasPhrase(text, word));
   check("no filler", !filler.length, filler.join(", "));
   check("American spelling", !spelling(text).length, spelling(text).join(", "));
