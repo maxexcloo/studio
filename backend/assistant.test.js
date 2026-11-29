@@ -26,6 +26,7 @@ const gateway = (extra = {}) => ({
   STUDIO_ASSISTANT_URL: "http://bifrost.invalid:4000",
   STUDIO_ASSISTANT_KEY: "fixture-key",
   STUDIO_ASSISTANT_CLOUD_MODEL: "cloud/auto",
+  STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL: "cloud/uncensored",
   ...extra,
 });
 const quiet = { info: () => {}, warn: () => {} };
@@ -97,7 +98,12 @@ test("settings read the gateway, whose model is the cloud model", async () => {
   local = null;
   assert.equal(await engine.model("rewrite", true), "cloud/uncensored");
   environment.STUDIO_ASSISTANT_CLOUD_MODEL = "cloud/vision";
+  delete environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL;
   assert.equal(await engine.model("rewrite", true), "cloud/vision");
+  environment.STUDIO_ASSISTANT_CLOUD_MODEL = "cloud/deepseek-flash";
+  environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL = "cloud/deepseek-flash-uncensored";
+  assert.equal(await engine.model("rewrite", true), "cloud/deepseek-flash-uncensored");
+  assert.equal(await engine.model("rewrite", false), "cloud/deepseek-flash");
   assert.equal(createAssistant({}), null);
 });
 

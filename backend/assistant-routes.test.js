@@ -24,6 +24,7 @@ const environment = {
   STUDIO_ASSISTANT_URL: "http://bifrost.invalid:4000",
   STUDIO_ASSISTANT_KEY: "fixture-key",
   STUDIO_ASSISTANT_CLOUD_MODEL: "cloud/auto",
+  STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL: "cloud/uncensored",
 };
 const plain = { id: "custom:plain", label: "Plain Image", kind: "image", family: "krea2" };
 const uncensored = {

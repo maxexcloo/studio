@@ -46,7 +46,7 @@ import {
  * Local is available while a workload serves text. Studio's default profile applies on its side,
  * behind account choices, with the running local model and STUDIO_ASSISTANT_CLOUD_MODEL as
  * fallbacks. A local text call makes a shared GPU worker swap out its current image model.
- * For an account with uncensored access a base `…/auto` alias becomes `…/uncensored`.
+ * For an account with uncensored access, the default cloud model can have an uncensored counterpart.
  * Structured calls turn reasoning off with `reasoning_effort` (`reasoningEfforts`).
  * Settings are read on every call, so a model picked in Settings applies at once.
  *
@@ -162,7 +162,7 @@ export class AssistantError extends Error {
 }
 
 /**
- * The gateway endpoint, key and cloud model (STUDIO_ASSISTANT_CLOUD_MODEL, such as `cloud/auto`), or
+ * The gateway endpoint, key and cloud model (STUDIO_ASSISTANT_CLOUD_MODEL, such as `cloud/deepseek-flash`), or
  * null when unset; a partial setting fails by name.
  */
 export function gatewaySettings(environment = process.env) {
@@ -179,6 +179,7 @@ export function gatewaySettings(environment = process.env) {
     ...gatewayAddress(values.STUDIO_ASSISTANT_URL, "STUDIO_ASSISTANT_URL"),
     key: values.STUDIO_ASSISTANT_KEY,
     cloud: values.STUDIO_ASSISTANT_CLOUD_MODEL,
+    uncensoredCloud: environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL?.trim(),
   };
 }
 
@@ -571,13 +572,7 @@ function rewriteInstructions({
   });
 }
 
-// Bifrost's cloud/ router defines both `auto` and `uncensored`; local/auto is uncensored itself, and
-// any other model is kept.
-function uncensoredAlias(model, explicit) {
-  return explicit && model === "cloud/auto" ? "cloud/uncensored" : model;
-}
-
-/** Whether a gateway text model is uncensored, as its name says (`cloud/uncensored`, `local/qwen3.8-27b-uncensored`). */
+/** Whether a gateway text model is uncensored, as its name says (such as `local/qwen3.8-27b-uncensored`). */
 export const uncensoredText = (model) => /uncensored/i.test(model);
 
 /**
@@ -632,7 +627,11 @@ export function createAssistant(
         : local
           ? local.model
           : settings().cloud;
-    return uncensoredAlias(fallback, explicit || Boolean(writer?.uncensored));
+    if (explicit || writer?.uncensored) {
+      const { cloud, uncensoredCloud } = settings();
+      if (fallback === cloud && uncensoredCloud) return uncensoredCloud;
+    }
+    return fallback;
   }
 
   /** Whether the model calls take reads images: a local one as its workload says, any other always. */
@@ -790,7 +789,7 @@ export function createAssistant(
     }
     let raw = "";
     let finish = "";
-    // The model the gateway ran, which an alias such as `cloud/auto` leaves to it.
+    // The model the gateway ran, which an alias such as `cloud/deepseek-flash` leaves to it.
     let served = "";
     try {
       if (
