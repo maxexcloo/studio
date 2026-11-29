@@ -26,6 +26,7 @@ import {
 
 import type { DreamPassReason } from "../../../../shared/dream";
 import { loraName } from "../../../../shared/profiles";
+import { promptDescription, promptWords } from "../../../../shared/titles";
 import { likeColour } from "../../theme";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
@@ -56,19 +57,27 @@ import classes from "./DreamPage.module.css";
 /** Why Dream made a result and the LoRAs it tried, each rated here. */
 function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
   const info = useQuery(loraInfoQuery);
+  const video = item.type === "video";
+  const label = (text?: string) => (video ? promptDescription(text) : text);
+  const resultTitle = label(item.title) || (video ? promptWords(item.prompt) : "");
+  const savedWhy = video
+    ? item.dream?.why?.split(" · ").map(promptDescription).filter(Boolean).join(" · ")
+    : item.dream?.why;
   // Clips written before Dream named them say how they were made, over their gallery title.
   const why =
-    item.dream?.why ||
-    (item.type === "video"
-      ? [item.dream?.arm === "extend" ? "Extended" : "Animated", item.title]
+    savedWhy ||
+    (video
+      ? [item.dream?.arm === "extend" ? "Extended" : "Animated", resultTitle]
           .filter(Boolean)
           .join(" · ")
       : "");
   const [direction, ...details] = why.split(" · ");
   // How a clip was made heads nothing when the subject can: it belongs in the reason.
   const made = /^(?:Extended|Animated) with /.test(direction);
-  const heading = title || (made ? "" : direction) || item.resultSet?.variation || item.title;
-  const reason = title || made ? why : details.join(" · ");
+  const customTitle = label(title);
+  const heading =
+    customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
+  const reason = customTitle || made ? why : details.join(" · ");
   // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
   const loras = (Array.isArray(item.settings?.loras) ? item.settings.loras : [])
     .filter((lora) => lora?.name && lora.enabled !== false)
@@ -114,7 +123,7 @@ function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?
 
 function LibraryCaption({ item, full }: { item: MediaItem; full: boolean }) {
   const title = mediaTitle(item);
-  const prompt = item.prompt?.trim();
+  const prompt = item.type === "video" ? promptDescription(item.prompt) : item.prompt?.trim();
   return (
     <div className={classes.caption}>
       <ViewerTitle item={item} title={title} lineClamp={full ? undefined : 2} />

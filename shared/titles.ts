@@ -11,6 +11,17 @@ const minor =
 const boundary =
   /^(a|an|and|as|at|but|by|for|from|in|into|nor|of|on|onto|or|per|the|to|via|vs|with|above|across|after|against|along|among|around|before|behind|below|beneath|beside|between|beyond|during|holding|inside|near|outside|over|through|under|underneath|while|wearing|within|without)$/i;
 
+const videoPromptWrapper =
+  /^(?:(?:integrated[ _]*multimodal[ _]*description)\b\s*:?\s*(?:(?:\[shot\s*\d+\]|shot\s+\d+\b)\s*)?|\[shot\s*\d+\]\s*)?(?:live-action,\s*)?/i;
+
+/** The description in a prompt, without the technical header some video models expect. */
+export function promptDescription(prompt: unknown) {
+  return String(prompt || "")
+    .trim()
+    .replace(videoPromptWrapper, "")
+    .trim();
+}
+
 /** Title Case: each word capitalised, minor words lower case except first and last. */
 export function titleCase(text: string) {
   const words = text.trim().split(/\s+/).filter(Boolean);
@@ -46,7 +57,7 @@ function shorten(words: string[], max: number) {
 
 /** A prompt's first clause, without weights, tags or request wording, as a title; empty for an empty prompt. */
 export function promptWords(prompt: unknown) {
-  const text = String(prompt || "")
+  const text = promptDescription(prompt)
     .replace(/<[^>]*>/g, " ")
     .replace(/[()[\]{}]/g, "")
     .replace(/:\s*-?\d+(\.\d+)?/g, "")
@@ -70,10 +81,12 @@ export function shortTitle(text: string, max = 5) {
 /** A model's reply as a title: its first line, at most five words, without quotes or a label. */
 export function replyTitle(reply: unknown) {
   return shortTitle(
-    String(reply || "")
-      .trim()
+    promptDescription(
+      String(reply || "")
+        .trim()
+        .replace(/^title:\s*/i, ""),
+    )
       .split("\n")[0]
-      .replace(/^title:\s*/i, "")
       .replace(/["'“”‘’*_`#]/g, "")
       .replace(/[\s.,;:!?-]+$/, ""),
   );

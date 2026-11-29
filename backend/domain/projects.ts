@@ -30,6 +30,7 @@ interface ProjectsRecord {
 /** What a create or update may carry: any part of a project's content. */
 interface ProjectPatch {
   name?: string;
+  animationTheme?: string;
   brief?: Partial<ProjectContent["brief"]>;
   /** A null switch clears it, allowing either. */
   constraints?: Partial<
@@ -110,10 +111,8 @@ function rangesOf(value: unknown) {
 
 /** A patch from a request body, checked field by field; unknown fields are refused. */
 export function projectPatch(body: unknown): ProjectPatch {
-  const { name, brief, constraints, cards, paused, favoured, ...rest } = (body || {}) as Record<
-    string,
-    any
-  >;
+  const { name, brief, constraints, cards, paused, favoured, animationTheme, ...rest } = (body ||
+    {}) as Record<string, any>;
   if (Object.keys(rest).length) throw failure(`Unknown field ${Object.keys(rest)[0]}.`, 400);
   const patch: ProjectPatch = {};
   for (const [key, value] of Object.entries({ paused, favoured }))
@@ -125,6 +124,8 @@ export function projectPatch(body: unknown): ProjectPatch {
     patch.name = text(name, "name", maxProjectName);
     if (!patch.name) throw failure("Name the project.", 400);
   }
+  if (animationTheme !== undefined)
+    patch.animationTheme = text(animationTheme, "animation theme", 100);
   if (brief !== undefined) {
     const { loras, ...texts } = brief || {};
     const other = Object.keys(texts).find(
@@ -225,7 +226,15 @@ export function createProjects({
     if (!project) throw failure("That project no longer exists.", 404);
     return project;
   };
-  const content = ({ name, brief, constraints, cards, paused, favoured }: ProjectContent) =>
+  const content = ({
+    name,
+    brief,
+    constraints,
+    cards,
+    paused,
+    favoured,
+    animationTheme,
+  }: ProjectContent) =>
     structuredClone({
       name,
       brief,
@@ -233,6 +242,7 @@ export function createProjects({
       ...(cards && Object.keys(cards).length ? { cards } : {}),
       ...(paused ? { paused } : {}),
       ...(favoured ? { favoured } : {}),
+      ...(animationTheme ? { animationTheme } : {}),
     }) as ProjectContent;
   const merged = (base: ProjectContent, patch: ProjectPatch) =>
     content({
@@ -242,6 +252,7 @@ export function createProjects({
       cards: patch.cards ?? base.cards,
       paused: patch.paused ?? base.paused,
       favoured: patch.favoured ?? base.favoured,
+      animationTheme: patch.animationTheme ?? base.animationTheme,
     });
   /** What differs between two versions of a project: "name", brief fields and so on. */
   const changed = (before: ProjectContent, after: ProjectContent) => {
@@ -252,13 +263,14 @@ export function createProjects({
       ...briefKeys.filter(
         (key) => !same(before.brief[key as "styles"], after.brief[key as "styles"]),
       ),
-      ...(["constraints", "cards", "paused", "favoured"] as const).filter(
+      ...(["constraints", "cards", "paused", "favoured", "animationTheme"] as const).filter(
         (key) => !same(before[key], after[key]),
       ),
     ];
   };
   /** Replaces a project's content, dropping flags the new content leaves unset. */
   const assign = (project: Project, next: ProjectContent) => {
+    delete project.animationTheme;
     delete project.cards;
     delete project.paused;
     delete project.favoured;

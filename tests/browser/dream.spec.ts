@@ -1874,6 +1874,8 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   }
   await expect(avoid).toHaveValue("people");
   await useLoras(editor, false);
+  await editor.getByRole("combobox", { name: "Animation Theme", exact: true }).click();
+  await editor.getByRole("option", { name: "Cinematic Camera", exact: true }).click();
   await create.click();
   await expect(editor).toBeHidden();
   const harbour = page.getByRole("region", { name: "Harbour", exact: true });
@@ -1881,13 +1883,21 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   expect(dream.requests.at(-1)).toMatchObject({
     method: "POST",
     path: "/api/dream/projects",
-    body: { name: "Harbour", brief: { avoid: "people" }, constraints: { loras: "none" } },
+    body: {
+      name: "Harbour",
+      brief: { avoid: "people" },
+      constraints: { loras: "none" },
+      animationTheme: "cinematic",
+    },
   });
 
   await harbour.getByRole("button", { name: "Actions for Harbour", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Project", exact: true });
   await expect(edit.getByRole("textbox", { name: "Avoid", exact: true })).toHaveValue("people");
+  await expect(edit.getByRole("combobox", { name: "Animation Theme", exact: true })).toHaveValue(
+    "Cinematic Camera",
+  );
   await useLoras(edit, true);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();

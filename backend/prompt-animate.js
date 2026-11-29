@@ -32,8 +32,8 @@ import { promptInstruction } from "./prompt-instructions.js";
 import { promptStyleStore } from "./prompt-styles.js";
 
 /** An enabled Animate theme (Library › Templates) or Custom, by id; null for a modifier or unknown id. */
-const animateTheme = (id) => {
-  const found = promptStyleStore().style("animate", id);
+export const animateTheme = (id, dataDir) => {
+  const found = promptStyleStore({ dataDir }).style("animate", id);
   return found && !found.modifier ? found : null;
 };
 

@@ -1,5 +1,5 @@
 import { isComparisonSet } from "./compare.ts";
-import { promptWords, titleCase } from "./titles.ts";
+import { promptDescription, promptWords, titleCase } from "./titles.ts";
 
 interface QueueLabelInput {
   kind?: unknown;
@@ -22,22 +22,11 @@ export interface QueueLabelJob {
   items?: readonly unknown[];
 }
 
-const promptBoilerplate =
-  /^(?:integrated_multimodal_description:\s*)?(?:\[shot\s*\d+\]\s*)?(?:live-action,\s*)?/i;
-
-/** Strips technical video prompt wrappers so queue rows show the actual subject. */
-export function cleanQueuePrompt(prompt: unknown) {
-  const raw = String(prompt || "").trim();
-  if (!raw) return "";
-  const stripped = raw.replace(promptBoilerplate, "").trim();
-  return stripped || raw;
-}
-
 /** A clear label for a single queue row (never bare "Generation" when we know the action). */
 export function queueJobTitle(job: QueueLabelJob) {
   const input = job.input ?? {};
   const set = input.resultSet;
-  const prompt = cleanQueuePrompt(input.prompt);
+  const prompt = promptDescription(input.prompt);
   if (set?.variation && !isComparisonSet(set)) return set.variation;
   const firstItem = job.items?.[0];
   const titled =
@@ -47,14 +36,15 @@ export function queueJobTitle(job: QueueLabelJob) {
     typeof firstItem.title === "string"
       ? firstItem.title.trim()
       : "";
-  if (titled) return titled;
+  const title = promptDescription(titled);
+  if (title) return title;
   if (prompt) return prompt;
   const writing = input.writing;
   if (writing?.kind === "animate") {
     const verb = writing.extend ? "Extend Video" : "Animate";
     if (writing.theme && writing.theme !== "custom")
       return `${verb} · ${titleCase(writing.theme.replace(/[-_]+/g, " "))}`;
-    const instruction = cleanQueuePrompt(writing.instruction);
+    const instruction = promptDescription(writing.instruction);
     if (instruction) return `${verb} · ${instruction.slice(0, 60)}`;
     return verb;
   }
@@ -89,7 +79,7 @@ export function queueSetTitle(members: QueueLabelJob[]) {
   const set = first.input?.resultSet;
   if (set?.title) {
     if (set.title === "Comparison") {
-      const subject = promptWords(cleanQueuePrompt(first.input?.prompt));
+      const subject = promptWords(first.input?.prompt);
       return subject ? `Compare: ${subject}` : "Comparison";
     }
     return set.title;
