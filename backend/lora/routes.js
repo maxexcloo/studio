@@ -37,7 +37,7 @@ export function registerLoraRoutes(app, { installedLoras }) {
   directRoute(app, "GET", "/api/loras/info", async (account) => {
     if (!accountMayUseLoras({ studioAccount: account }))
       return { status: 200, payload: { ok: true, loras: {} } };
-    const names = installedLoras().filter(loraAllowed(account));
+    const names = (await installedLoras()).filter(loraAllowed(account));
     return {
       status: 200,
       payload: { ok: true, loras: await loraInfos(defaultWorkerId(), names) },

@@ -14,6 +14,10 @@ const server = http.createServer((req, res) => {
   res.setHeader("content-type", "application/json");
   if (req.url === "/v1/models")
     res.end(JSON.stringify({ data: [{ id: "krea-2-turbo-bf16", state: modelState }] }));
+  else if (req.url === "/library/studio/worker/models")
+    res.end(
+      JSON.stringify({ ok: true, files: [{ path: "loras/styles/shared.safetensors", size: 1 }] }),
+    );
   else {
     res.statusCode = 404;
     res.end("{}");
@@ -157,6 +161,37 @@ test("LoRA info lists the library's last LoRAs while its ComfyUI is parked at a 
   const { info } = await catalogue.loadComfyContext("radiance");
   assert.deepEqual(info.LoraLoader.input.required.lora_name[0], [name]);
   assert.ok(!requests.some((request) => request.startsWith("/comfy")));
+});
+
+test("parked generation workers keep the dedicated model library's LoRAs in their profiles", async (t) => {
+  const settings = ["STUDIO_MODEL_LIBRARY_URL", "STUDIO_WORKER_TOKEN"];
+  const previous = settings.map((key) => process.env[key]);
+  process.env.STUDIO_MODEL_LIBRARY_URL = `${url}/library`;
+  process.env.STUDIO_WORKER_TOKEN = "fixture";
+  t.after(() => {
+    settings.forEach((key, index) => {
+      if (previous[index] === undefined) delete process.env[key];
+      else process.env[key] = previous[index];
+    });
+  });
+  const store = { workerModels: () => undefined };
+  const runtime = {
+    controller: {
+      workloads: [
+        { id: "comfy", url: `${url}/comfy` },
+        { id: "radiance", url },
+      ],
+      parked: async () => new Set(["comfy", "radiance"]),
+    },
+  };
+  const catalogue = createModelCatalogue({ store, runtime });
+  const before = requests.length;
+  const { profiles } = await catalogue.catalogueModels();
+  const model = profiles.find(({ id }) => id === "custom:radiance-inventory");
+  assert.equal(model.availability, "parked");
+  assert.deepEqual(model.options.loras, ["styles/shared.safetensors"]);
+  assert.deepEqual(await catalogue.installedLoras(), model.options.loras);
+  assert.deepEqual(requests.slice(before), ["/library/studio/worker/models"]);
 });
 
 test("explicit LoKr deferral survives catalogue metadata and rejects enabled stacks without disabling plain adapters", async () => {

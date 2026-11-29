@@ -297,7 +297,12 @@ export function profileWithBackendOptions(profile, backendOptions) {
 export function inferModels(
   info,
   stats = {},
-  { configuredOnly = false, includeUnavailableBackends = false, profileBackends = {} } = {},
+  {
+    configuredOnly = false,
+    includeUnavailableBackends = false,
+    loras = optionsFor(info, "LoraLoader", "lora_name"),
+    profileBackends = {},
+  } = {},
 ) {
   const missingCoreImageNodes = missingNodes(info, [
     "KSampler",
@@ -319,7 +324,6 @@ export function inferModels(
   const samplers = optionsFor(info, "KSampler", "sampler_name");
   const schedulers = optionsFor(info, "KSampler", "scheduler");
   const weightDtypes = optionsFor(info, "UNETLoader", "weight_dtype");
-  const loras = optionsFor(info, "LoraLoader", "lora_name");
   const textMeta = textRange(info, "CLIPTextEncode", "text");
   const samplerRange = {
     steps: nodeRange(info, "KSampler", "steps", { default: 20, min: 1, max: 10000, step: 1 }),
