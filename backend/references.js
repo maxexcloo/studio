@@ -351,6 +351,43 @@ export async function galleryStill(item) {
   );
 }
 
+const smallStills = new Map();
+function dropSmallStill(key) {
+  clearTimeout(smallStills.get(key)?.expiry);
+  smallStills.delete(key);
+}
+
+/** A ≤512 px JPEG, shared by nearby requests for the same account's image and rendition. */
+export function smallImage(item, upscaled = false) {
+  const version = upscaled ? item.upscale : undefined;
+  if (upscaled && (version?.status !== "done" || !version.url)) return Promise.resolve(null);
+  const key = JSON.stringify([item.ownerId, galleryKey(item), item.type, version?.url]);
+  const cached = smallStills.get(key);
+  if (cached) return cached.image;
+
+  const original = version
+    ? publicGalleryBuffer({
+        id: version.url,
+        url: version.url,
+        outputName: version.outputName,
+      }).then(({ buffer }) => buffer)
+    : galleryStill(item);
+  const image = original.then(async (buffer) => {
+    const jpeg = await sharp(buffer)
+      .rotate()
+      .resize({ width: 512, height: 512, fit: "inside", withoutEnlargement: true })
+      .jpeg({ quality: 80 })
+      .toBuffer();
+    return { mime: "image/jpeg", data: jpeg.toString("base64") };
+  });
+  if (smallStills.size >= 24) dropSmallStill(smallStills.keys().next().value);
+  smallStills.set(key, { image, expiry: setTimeout(() => dropSmallStill(key), 60_000).unref() });
+  void image.catch(() => {
+    if (smallStills.get(key)?.image === image) dropSmallStill(key);
+  });
+  return image;
+}
+
 function decodeGalleryReference(id = "") {
   if (!String(id).startsWith("gallery:")) return "";
   try {
