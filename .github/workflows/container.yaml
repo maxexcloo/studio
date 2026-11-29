@@ -411,7 +411,13 @@ jobs:
             case "$(gh pr view "$pr" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
               MERGED*) exit 0 ;;
               CLOSED*) echo "::error::$pr was closed."; exit 1 ;;
-              *BEHIND) gh pr update-branch "$pr" ;;
+              *BEHIND)
+                if ! gh pr update-branch "$pr"; then
+                  # Auto-merge can finish between the state check and the branch update.
+                  [ "$(gh pr view "$pr" --json state --jq .state)" = MERGED ] && exit 0
+                  exit 1
+                fi
+                ;;
             esac
             sleep 15
           done
