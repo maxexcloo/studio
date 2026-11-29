@@ -82,6 +82,7 @@ export interface Draft {
   parentJobId?: string;
   /** The result in `parentJobId` this draft makes a version of. */
   parentItemId?: string;
+  sourceComparisonId?: string;
   presetId?: string;
   presetTitle?: string;
   /**

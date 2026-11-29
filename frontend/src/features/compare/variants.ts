@@ -191,6 +191,7 @@ export function useCompareRun(onQueued: (comparisonId: string) => void) {
       if (blockedReason) throw new Error(blockedReason);
       return post<Comparison>("/api/comparisons/run", {
         axis: next.compare?.axis,
+        sourceComparisonId: next.sourceComparisonId,
         ...(next.sessionId ? { sessionId: next.sessionId } : {}),
         ...(next.parentJobId ? { parentJobId: next.parentJobId } : {}),
         ...(next.parentItemId ? { parentItemId: next.parentItemId } : {}),
@@ -263,9 +264,13 @@ export function useStageComparison() {
         { returnToSource: true },
       );
     },
-    again: async (items: MediaItem[], options?: { returnToSource?: boolean }) => {
+    again: async (
+      items: MediaItem[],
+      sourceComparisonId?: string,
+      options?: { returnToSource?: boolean },
+    ) => {
       const drafts = await Promise.all(items.map((item) => exactDraft(item, client)));
-      open(setVariants(drafts[0], drafts), options);
+      open(setVariants({ ...drafts[0], sourceComparisonId }, drafts), options);
     },
     useThis: async (item: MediaItem) =>
       open(await exactDraft(item, client), { returnToSource: true }),

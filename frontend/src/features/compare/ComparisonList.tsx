@@ -184,7 +184,9 @@ function ComparisonActions({
   const bounds = useActionMenuBounds(opened);
   const rate = useRateComparison(comparison);
   const stage = useStageComparison();
-  const again = useMutation({ mutationFn: () => stage.again(againItems(comparison)) });
+  const again = useMutation({
+    mutationFn: () => stage.again(againItems(comparison), comparison.id),
+  });
   const rating = (id: "like" | "dislike") => {
     const value = id === "like" ? "liked" : "disliked";
     const pressed = comparison.rating === value;
