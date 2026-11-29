@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -37,7 +38,7 @@ const bytes = Buffer.from("model");
 const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
 let online = true;
 const image = await sharp({
-  create: { width: 128, height: 192, channels: 3, background: "#527b8f" },
+  create: { width: 640, height: 960, channels: 3, background: "#527b8f" },
 })
   .png()
   .toBuffer();
@@ -114,8 +115,8 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   const item = galleryRows().find((item) => item.id === "civitai:42");
   assert.equal(item.prompt, "a landscape");
   assert.equal(item.settings.seed, "0");
-  assert.equal(item.width, 128);
-  assert.equal(item.height, 192);
+  assert.equal(item.width, 640);
+  assert.equal(item.height, 960);
   assert.deepEqual(item.settings.loras, [
     { name: "style.safetensors", strength: 0.6, enabled: true },
   ]);
@@ -123,7 +124,22 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
   const media = await fetch(base + item.url);
   assert.equal(media.status, 200);
   const full = Buffer.from(await media.arrayBuffer());
-  assert.equal((await sharp(full).metadata()).height, 192);
+  assert.equal((await sharp(full).metadata()).height, 960);
+  const thumbnailUrl = base + item.thumbnailUrl;
+  const thumbnail = await fetch(thumbnailUrl);
+  assert.equal(thumbnail.status, 200);
+  assert.equal(thumbnail.headers.get("cache-control"), "private, no-cache");
+  const webp = await sharp(Buffer.from(await thumbnail.arrayBuffer())).metadata();
+  assert.deepEqual([webp.format, webp.width, webp.height], ["webp", 512, 768]);
+  const status = await new Promise((resolve, reject) => {
+    http
+      .get(thumbnailUrl, { headers: { "if-none-match": thumbnail.headers.get("etag") } }, (res) => {
+        res.resume();
+        resolve(res.statusCode);
+      })
+      .on("error", reject);
+  });
+  assert.equal(status, 304);
   assert.match(
     JSON.stringify(readImageMetadata(fs.readFileSync(store.importedImageFile(item))).text),
     /a landscape/,
