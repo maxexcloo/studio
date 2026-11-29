@@ -639,13 +639,11 @@ test("Radiance short of host memory restarts once idle and quiet, then queues th
   const { kube, controller, advance, radianceBusy } = fixture(["radiance"], {
     withRadiance: true,
   });
-  let waiting = 1;
-  let reason: string | undefined =
-    "Radiance: tables placed in host memory cannot be pinned: 39.20 GiB available, the fleet keeps 8.00 GiB free";
+  let reason: string | undefined;
   const retried: string[] = [];
   controller.useQueue({
     waitingTier: () => Infinity,
-    load: () => ({ radiance: { jobs: [], queued: waiting } }),
+    load: () => ({ radiance: { jobs: [], queued: 1 } }),
     memoryFailure: () => reason,
     retryMemoryFailures: () => {
       assert.deepEqual(kube.log, ["scale radiance/radiance 0", "gone radiance/radiance"]);
@@ -657,13 +655,13 @@ test("Radiance short of host memory restarts once idle and quiet, then queues th
     end: async () => {},
   });
   const failed = await controller.acquire("radiance");
-  failed.release();
-  // Work waits on Radiance, then has only just finished: no restart yet.
-  advance(120_000);
+  reason =
+    "Radiance: tables placed in host memory cannot be pinned: 39.20 GiB available, the fleet keeps 8.00 GiB free";
+  await assert.rejects(controller.acquire("radiance"), /waiting for Radiance to free host memory/i);
   await controller.restartWhenIdle();
-  waiting = 0;
-  const next = await controller.acquire("radiance");
-  next.release();
+  assert.deepEqual([kube.log, retried], [[], []]);
+  failed.release();
+  // Accepted work only just finished. Queued work waits behind the recovery.
   await controller.restartWhenIdle();
   assert.deepEqual([kube.log, retried], [[], []]);
   advance(60_000);

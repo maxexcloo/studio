@@ -708,7 +708,11 @@ export class RuntimeController {
             swapTier !== undefined &&
             priority < swapTier)),
     );
-    if (ready) return this.retain(ready.id);
+    if (ready) {
+      if (isRadiance(ready) && this.queue?.memoryFailure?.(ready.id))
+        throw new RuntimeUnavailable(`Waiting for ${ready.label} to free host memory.`);
+      return this.retain(ready.id);
+    }
     if (readyOnly) throw new RuntimeUnavailable("Waiting for the selected worker to be ready.");
     const leaving = choices.find((workload) => this.stopping.has(workload.id));
     if (leaving)
@@ -907,7 +911,6 @@ export class RuntimeController {
         const load = this.queue?.load([id])[id];
         return (
           this.active.get(id) ||
-          load?.queued ||
           load?.jobs.some((job) => job.status === "writing") ||
           this.now() - (this.usedAt.get(id) ?? 0) < quietMs
         );

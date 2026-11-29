@@ -437,7 +437,7 @@ async function runRadiance(
       return;
     }
     const failure = describeFailure({ message: error.message });
-    if (/cannot be pinned/i.test(failure.summary))
+    if (/cannot be pinned|startup failed with out of memory/i.test(failure.summary))
       store?.rememberMemoryFailure(ownerId, id, failure.summary);
     publishFailure(id, failure);
   } finally {

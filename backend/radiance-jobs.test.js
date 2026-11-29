@@ -459,7 +459,7 @@ test("a recorded Radiance pinning failure survives process loss and retries once
   const original = db.enqueue(owner, session, body, "image", undefined, resource, id);
   db.save({ ...original, status: "starting" });
   const historical = db.enqueue(owner, session, body, "image", undefined, resource);
-  const refusal = "Radiance: Tables placed in host memory cannot be pinned.";
+  const refusal = "Radiance: startup failed with out of memory (see the log)";
   db.save({ ...historical, status: "failed", reason: refusal });
   pending(id, body);
   const pinFailure = {
