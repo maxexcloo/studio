@@ -43,6 +43,10 @@ test("Gallery continues near the bottom and retains loaded results when the next
 }) => {
   await fixtures(page);
   const items = results(61);
+  items[60].thumbnailUrl = "/fixture-unavailable-thumbnail.png";
+  await page.route("**/fixture-unavailable-thumbnail.png", (route) =>
+    route.fulfill({ status: 503 }),
+  );
   let failed = false;
   let recovered = false;
   await page.route("**/api/gallery?**", async (route) => {
@@ -70,9 +74,14 @@ test("Gallery continues near the bottom and retains loaded results when the next
   ).toBeVisible();
   recovered = true;
   await retry.click();
-  await expect(
-    page.getByRole("button", { name: "Open image: Browse Result 60", exact: true }),
-  ).toBeVisible();
+  const last = page.getByRole("button", { name: "Open image: Browse Result 60", exact: true });
+  await expect(last).toBeVisible();
+  // A failed preview conversion doesn't leave an empty tile if the saved picture is readable.
+  const preview = last.locator("img");
+  await expect(preview).toHaveAttribute("src", image);
+  await expect
+    .poll(() => preview.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBeGreaterThan(0);
   await expect(retry).toBeHidden();
 });
 
@@ -2203,6 +2212,7 @@ test("Returning after more than a page of incoming results leaves no gap before 
 
 test("Viewer navigation keeps decoded media visible while the next image loads and advances once", async ({
   page,
+  isMobile,
 }) => {
   const state = await fixtures(page);
   const nextUrl = "/sample-media/delayed-next.svg";
@@ -2230,7 +2240,34 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
   await expect(previous).toBeVisible();
   await previous.evaluate((node: HTMLImageElement) => node.decode());
   try {
-    await page.keyboard.press("ArrowRight");
+    if (isMobile) {
+      const stayedVisible = await previous.evaluate(async (node) => {
+        const initial = node.getBoundingClientRect();
+        const clientX = initial.left + initial.width / 2;
+        const clientY = initial.top + initial.height / 2;
+        for (const [type, x] of [
+          ["pointerdown", clientX],
+          ["pointerup", clientX - 150],
+        ] as const)
+          node.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 1,
+              pointerType: "touch",
+              clientX: x,
+              clientY,
+              bubbles: true,
+            }),
+          );
+        let visible = true;
+        while (location.pathname.endsWith("/browse-0")) {
+          await new Promise(requestAnimationFrame);
+          const bounds = node.getBoundingClientRect();
+          visible &&= bounds.left <= clientX && bounds.right >= clientX;
+        }
+        return visible;
+      });
+      expect(stayedVisible).toBe(true);
+    } else await page.keyboard.press("ArrowRight");
     await expect(page).toHaveURL(/\/images\/browse-1$/);
     await expect.poll(() => requested).toBe(true);
     await expect(previous).toBeVisible();
@@ -2248,6 +2285,38 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
   await expect(page).toHaveURL(/\/images\/third$/);
   await page.keyboard.press("ArrowLeft");
   await expect(page).toHaveURL(/\/images\/browse-1$/);
+});
+
+test("Gallery can retry the next page without closing its viewer", async ({ page }) => {
+  const state = await fixtures(page);
+  const items = results(3);
+  state.gallery.push(...items);
+  let offline = true;
+  await page.route("**/api/gallery?**", (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor && offline)
+      return route.fulfill({ status: 503, json: { error: "Next page is offline" } });
+    return route.fulfill({
+      json: {
+        items: cursor ? items.slice(2) : items.slice(0, 2),
+        hasMore: !cursor,
+        nextCursor: cursor ? "" : "next",
+        totalApprox: items.length,
+      },
+    });
+  });
+  await page.goto("/images/browse-1");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const current = viewer.getByRole("img", { name: "Browse Result 1", exact: true });
+  const retry = viewer.getByRole("button", { name: "Retry Loading Next Generation", exact: true });
+  await expect(current).toBeVisible();
+  await expect(retry).toBeVisible();
+  offline = false;
+  await retry.click();
+  await expect(current).toBeVisible();
+  await viewer.getByRole("button", { name: "Next Generation", exact: true }).click();
+  await expect(viewer.getByRole("img", { name: "Browse Result 2", exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/\/images\/browse-2$/);
 });
 
 test("A pending output becomes saved media without losing the viewer or its return focus", async ({

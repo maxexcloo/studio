@@ -27,6 +27,7 @@ import {
   forgetGalleryItems,
   galleryChangeCount,
   galleryChatSets,
+  galleryCollections,
   galleryCountsByOwner,
   galleryFilter,
   galleryItem,
@@ -445,6 +446,28 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     };
   }
   directRoute(app, "GET", "/api/gallery", readGallery);
+  directRoute(app, "GET", "/api/gallery/collections", (account, { query }) => {
+    const { type, group } = query;
+    const offset = Number(query.offset ?? 0);
+    if (
+      !["image", "video"].includes(type) ||
+      !["chats", "sets"].includes(group) ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      return { status: 400, payload: { error: "Choose a collection and media type." } };
+    const payload = ownedQuery(account)
+      ? galleryCollections(
+          ownerIdForRequest({ studioAccount: account }),
+          type,
+          group,
+          one(query.q).trim(),
+          offset,
+          24,
+        )
+      : { collections: [], nextOffset: null };
+    return { status: 200, payload };
+  });
   directRoute(app, "GET", "/api/gallery/chat-sets", (account, { query }) => {
     const scope = storedChatRecord({ conversationId: query.chat, turnId: query.turn });
     if (!["image", "video"].includes(query.type) || !scope || (query.turn && !scope.turnId))

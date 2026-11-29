@@ -21,6 +21,7 @@
   height: 100%;
   max-width: none;
   max-height: none;
+  object-fit: contain;
   user-select: none;
 }
 .picture:focus-visible {

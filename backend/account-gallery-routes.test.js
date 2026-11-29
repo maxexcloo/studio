@@ -1027,3 +1027,80 @@ test("queued work leads the first page, but a retry waits in its original's plac
   );
   for (const job of [waiting, retry]) queue.save({ ...job, status: "cancelled" });
 });
+
+test("Collections page finished account-owned chats and sets with a recent cover", async () => {
+  const owner = "account-a";
+  const other = "account-b";
+  const result = (id, fields = {}) => ({ ...item(owner, id), ...fields });
+  setGallery([
+    result("first-study", {
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "study", title: "Coastal Study", index: 0 },
+    }),
+    result("second-study", {
+      createdAt: "2026-10-20T00:00:00Z",
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "study", title: "Coastal Study", index: 1 },
+      upscaleActive: true,
+      upscale: { url: "/files/upscaled.png", thumbnailUrl: "/files/upscaled-thumb.png" },
+    }),
+    result("solo", {
+      chat: { conversationId: "chat-two" },
+      resultMetadata: { title: "Creek Walk" },
+    }),
+    result("video", {
+      type: "video",
+      chat: { conversationId: "chat-one" },
+      title: "Coastal Motion",
+    }),
+    result("missing", { url: "", chat: { conversationId: "chat-one" } }),
+    result("unseen", { dream: { state: "unseen" }, chat: { conversationId: "chat-one" } }),
+    result("disliked", { rating: "disliked", chat: { conversationId: "chat-one" } }),
+    result("upload", { uploaded: true, chat: { conversationId: "chat-one" } }),
+    result("pending", { status: "pending", chat: { conversationId: "chat-two" } }),
+    result("foreign", {
+      ownerId: other,
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "study", title: "Private", index: 0 },
+    }),
+    ...Array.from({ length: 24 }, (_, i) =>
+      result(`older-${i}`, {
+        createdAt: "2026-10-01T00:00:00Z",
+        chat: { conversationId: `chat-older-${i}` },
+      }),
+    ),
+  ]);
+  galleryStore.setGalleryResultMetadata(galleryStore.galleryItem("solo-0", owner), {
+    title: "Creek Walk",
+  });
+  const read = (userId, query = {}) =>
+    call(routes["/api/gallery/collections"], {
+      studioAccount: userId ? { userId } : undefined,
+      query: { type: "image", group: "chats", ...query },
+    });
+  const first = await read(owner);
+  assert.equal(first.collections.length, 24);
+  assert.equal(first.nextOffset, 24);
+  assert.deepEqual(
+    first.collections.slice(0, 2).map(({ id, title, count }) => ({ id, title, count })),
+    [
+      { id: "chat-one", title: "Coastal Study", count: 2 },
+      { id: "chat-two", title: "Creek Walk", count: 1 },
+    ],
+  );
+  assert.equal(first.collections[0].thumbnailUrl, "/files/upscaled-thumb.png");
+  const second = await read(owner, { offset: "24" });
+  assert.equal(second.collections.length, 2);
+  assert.equal(second.nextOffset, null);
+  assert.equal(new Set([...first.collections, ...second.collections].map(({ id }) => id)).size, 26);
+  assert.equal((await read(owner, { group: "sets", q: "coastal" })).collections[0].count, 2);
+  assert.deepEqual(
+    (await read(owner, { type: "video" })).collections.map(({ title }) => title),
+    ["Coastal Motion"],
+  );
+  assert.deepEqual(
+    (await read(other)).collections.map(({ title }) => title),
+    ["Private"],
+  );
+  assert.deepEqual((await read(undefined)).collections, []);
+});

@@ -8,7 +8,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ArrowUp } from "lucide-react";
+import { ArrowLeft, ArrowUp } from "lucide-react";
 import {
   Suspense,
   useCallback,
@@ -48,6 +48,7 @@ import type { OpenComposerState } from "../generation/openComposer";
 import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { ChatSetPicker } from "./ChatSetPicker";
+import { type CollectionReturn, GalleryCollections } from "./GalleryCollections";
 import {
   type GalleryFilterValues,
   ShowToggles,
@@ -64,6 +65,7 @@ import { MediaTileActions } from "./MediaTileActions";
 import { MediaViewer } from "./MediaViewer";
 import { MorePages } from "./MorePages";
 import {
+  type CollectionGroup,
   type GalleryDate,
   type GalleryPageParam,
   type GalleryResultsPage,
@@ -90,6 +92,7 @@ import { useGallerySelection } from "./useGallerySelection";
 import { usePendingRating, useRate } from "./useMediaRating";
 import { useTryAgain } from "./useTryAgain";
 import {
+  type GalleryRouteView,
   type GalleryState,
   galleryKind,
   galleryPath,
@@ -113,7 +116,7 @@ type PageState = GalleryState &
     viewFrom?: string;
   };
 /** A built-in view, or a saved one (`saved:` and its ID). */
-type GalleryView = "gallery" | "uploads" | "comparisons" | "review" | `saved:${string}`;
+type GalleryView = "gallery" | "uploads" | GalleryRouteView | `saved:${string}`;
 const [GalleryReview, loadReview] = lazyLoaded(() =>
   import("./GalleryReview").then((module) => module.GalleryReview),
 );
@@ -158,9 +161,14 @@ export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
 function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const state = location.state as PageState | null;
-  // Review and Comparisons have their own address and leave the gallery's listing idle.
+  // The other views have their own addresses and leave the results listing idle.
   const routeView = galleryRouteView(location.pathname);
   const review = routeView === "review";
+  const collection = state?.collection;
+  const [collectionGroup, setCollectionGroup] = useState<CollectionGroup>("chats");
+  const [collectionQuery, setCollectionQuery] = useState("");
+  const [collectionReturn, setCollectionReturn] = useState<CollectionReturn>();
+  const restoreCollection = useCallback(() => setCollectionReturn(undefined), []);
   const initialQuery = review ? (state?.reviewQuery ?? "") : "";
   const [queryText, setQueryText] = useState(initialQuery);
   const [searchText, setSearch] = useState(initialQuery);
@@ -199,8 +207,14 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const phone = usePhone();
   const preferences = useQuery(preferencesQuery).data?.preferences;
   const captions = preferences?.tileCaptions ?? false;
-  const [savedFilters, setFilters] = useRemembered("gallery-filters", emptyGalleryFilters);
-  const filters = enteringHome ? emptyGalleryFilters : savedFilters;
+  const [savedFilters, setSavedFilters] = useRemembered("gallery-filters", emptyGalleryFilters);
+  const [collectionFilters, setCollectionFilters] = useState(emptyGalleryFilters);
+  const setFilters = collection ? setCollectionFilters : setSavedFilters;
+  const filters = enteringHome
+    ? emptyGalleryFilters
+    : collection
+      ? collectionFilters
+      : savedFilters;
   const [sort, setSort] = useRemembered<GallerySort>("gallery-sort", "newest");
   useLayoutEffect(() => {
     if (!enteringHome) return;
@@ -657,9 +671,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const openItem = useCallback(
     (item: MediaItem) => {
       setFocusItem(null);
-      const { chat, set, show, similar, turn } = latest.current.state || {};
+      const { chat, collection, set, show, similar, turn } = latest.current.state || {};
       void routerNavigate(viewerPath(item), {
-        state: { chat, set, show, similar, turn, viewer: true } satisfies PageState,
+        state: { chat, collection, set, show, similar, turn, viewer: true } satisfies PageState,
       });
     },
     [routerNavigate],
@@ -667,11 +681,20 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   // The composer's output toggle switches the gallery; the route restores that output's draft.
   const switchKind = useCallback(
     (next: MediaKind) => {
-      const { chat, compose, returnToSource, set, show, similar, turn } =
+      const { chat, collection, compose, returnToSource, set, show, similar, turn } =
         latest.current.state || {};
       void routerNavigate(galleryPath(next), {
-        replace: Boolean(returnToSource),
-        state: { chat, compose, returnToSource, set, show, similar, turn } satisfies PageState,
+        replace: Boolean(returnToSource || collection),
+        state: {
+          chat,
+          collection,
+          compose,
+          returnToSource,
+          set,
+          show,
+          similar,
+          turn,
+        } satisfies PageState,
       });
     },
     [routerNavigate],
@@ -776,7 +799,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   }, [routeView]);
   useLayoutEffect(() => {
     if (routeView) {
-      window.scrollTo({ top: 0, behavior: "instant" });
+      if (routeView !== "collections" || !collectionReturn)
+        window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
     const previous = viewScroll.current;
@@ -813,8 +837,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       else if (similar) removeSimilar();
       return;
     }
-    if (next === "review" || next === "comparisons") {
-      // Switching between Review and Comparisons keeps the gallery entry that Back returns to.
+    if (next === "review" || next === "comparisons" || next === "collections") {
+      // Switching views keeps the gallery entry that Back returns to.
       if (!routeView) viewScroll.current = { key: location.key, top: window.scrollY };
       void routerNavigate(galleryViewPath(kind, next), {
         replace: Boolean(routeView),
@@ -822,6 +846,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           ? state
           : ({
               chat,
+              collection,
               set: setId,
               show: state?.show,
               similar,
@@ -893,6 +918,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           { value: "uploads", label: "Uploads", count: counts?.uploads },
         ],
         [
+          { value: "collections", label: "Collections" },
           { value: "comparisons", label: "Comparisons", count: comparisons?.length },
           {
             value: "review",
@@ -946,6 +972,27 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       </Suspense>
     );
   }
+  if (routeView === "collections") {
+    return (
+      <GalleryCollections
+        kind={kind}
+        group={collectionGroup}
+        onGroupChange={setCollectionGroup}
+        query={collectionQuery}
+        onQueryChange={setCollectionQuery}
+        view={view}
+        returning={collectionReturn}
+        onRestore={restoreCollection}
+        onOpen={({ id, title }, scope) => {
+          setCollectionReturn({ id, top: window.scrollY });
+          setCollectionFilters(emptyGalleryFilters);
+          setQuery("");
+          window.scrollTo({ top: 0, behavior: "instant" });
+          void routerNavigate(base, { state: { ...scope, collection: title } satisfies PageState });
+        }}
+      />
+    );
+  }
   if (routeView === "comparisons") return <ComparisonList view={view} />;
   return (
     <Stack
@@ -988,6 +1035,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           selection.selecting || Boolean(query || setId || chat) || hasFilters || undefined
         }
       >
+        {collection && (
+          <Button
+            variant="subtle"
+            color="gray"
+            size="compact-sm"
+            leftSection={<ArrowLeft size={14} />}
+            onClick={() => void routerNavigate(-1)}
+          >
+            Back to Collections
+          </Button>
+        )}
         <GalleryToolbar
           view={view}
           query={query}
@@ -1049,7 +1107,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
               ? [
                   {
                     key: "chat",
-                    label: turn ? "This Turn" : "This Chat",
+                    label: turn
+                      ? "This Turn"
+                      : collection && !setId
+                        ? `Chat: ${collection}`
+                        : "This Chat",
                     remove: () => {
                       dropState("show");
                       dropState("turn");
@@ -1219,6 +1281,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           related={loaded}
           total={order?.total}
           navigate={showItem}
+          pageRetry={{
+            loading: isFetching,
+            ...(hasPreviousPage &&
+              isFetchPreviousPageError && {
+                previous: () => void fetchPreviousPage({ cancelRefetch: false }),
+              }),
+            ...(hasNextPage &&
+              isFetchNextPageError && {
+                next: () => void fetchNextPage({ cancelRefetch: false }),
+              }),
+          }}
           follow={openItem}
           onReturnFocus={(item) => {
             const visible = new Set(loaded.map((candidate) => candidate.id));

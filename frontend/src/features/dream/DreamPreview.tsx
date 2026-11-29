@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Badge,
   Box,
+  Button,
   Group,
   Modal,
   SegmentedControl,
@@ -24,12 +25,13 @@ import {
   useState,
 } from "react";
 
-import type { DreamPassReason } from "../../../../shared/dream";
+import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
 import { loraName } from "../../../../shared/profiles";
 import { promptDescription, promptWords } from "../../../../shared/titles";
 import { likeColour } from "../../theme";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
+import { ChosenMark } from "../../ui/NameWithFlags";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
 import { enabledLoras } from "../gallery/editProfile";
@@ -46,19 +48,17 @@ import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
-import { DeckMedia, MediaBackdrop, useDreamPlayback } from "./DeckMedia";
+import { DeckMedia, useDreamPlayback } from "./DeckMedia";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamWhy } from "./DreamWhy";
 import { sideLabel } from "./PairCard";
-import type { DreamItem, SetOverride, SetOverrides } from "./queries";
+import { type DreamItem, type SetOverride, type SetOverrides, comparisonVotes } from "./queries";
 import { type Fly, SwipeCard } from "./SwipeCard";
 
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
-/** Why Dream made a result and the LoRAs it tried, each rated here. */
-function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
-  const info = useQuery(loraInfoQuery);
+function dreamCaption(item: DreamItem, title?: string) {
   const video = item.type === "video";
   const label = (text?: string) => (video ? promptDescription(text) : text);
   const resultTitle = label(item.title) || (video ? promptWords(item.prompt) : "");
@@ -80,6 +80,13 @@ function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?
   const heading =
     customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
   const reason = customTitle || made ? why : details.join(" · ");
+  return { heading, reason };
+}
+
+/** Why Dream made a result and the LoRAs it tried, each rated here. */
+function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
+  const info = useQuery(loraInfoQuery);
+  const { heading, reason } = dreamCaption(item, title);
   // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
   const loras = (enabledLoras(item.settings) ?? []).map((lora) => String(lora.name));
   const project = item.dream?.inputs?.project;
@@ -143,6 +150,8 @@ export function CardText({
   dreamt,
   title,
   full = false,
+  hideText,
+  leading,
   controls,
   ref,
 }: {
@@ -150,19 +159,26 @@ export function CardText({
   dreamt: boolean;
   title?: string;
   full?: boolean;
+  hideText?: boolean;
+  leading?: ReactNode;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const caption = dreamt ? (
+  const caption = hideText ? null : dreamt ? (
     <Caption item={item as DreamItem} full={full} title={title} />
   ) : (
     <LibraryCaption item={item} full={full} />
   );
   return (
-    <div ref={ref} className={classes.overlay}>
+    <div
+      className={classes.overlay}
+      role={ref && !hideText ? "group" : undefined}
+      aria-label={ref && !hideText ? "Result Caption" : undefined}
+    >
+      {leading}
       {controls ? (
-        <Group wrap="nowrap" align="flex-end" gap={0}>
+        <Group ref={ref} wrap="nowrap" align="flex-end" gap={0}>
           <Box flex={1} miw={0}>
             {caption}
           </Box>
@@ -170,6 +186,8 @@ export function CardText({
             {controls}
           </Box>
         </Group>
+      ) : ref ? (
+        <div ref={ref}>{caption}</div>
       ) : (
         caption
       )}
@@ -189,8 +207,6 @@ function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
   const source = mediaSource(item);
   return (
     <div className={classes.fit}>
-      {/* The deck card's own picture, already loaded, so the fill is there from the first frame. */}
-      <MediaBackdrop src={source.displayUrl} />
       <Suspense fallback={<DeckMedia item={item} />}>
         <ZoomImage
           mediaId={item.id}
@@ -274,6 +290,8 @@ export function DreamPreview({
   card,
   side,
   setSide,
+  marked,
+  toggleMarked,
   overrides,
   toggleOverride,
   canUndo,
@@ -287,6 +305,8 @@ export function DreamPreview({
   card: DeckCard;
   side: number;
   setSide: (side: number) => void;
+  marked?: DreamPairSide[];
+  toggleMarked: (side: DreamPairSide) => void;
   overrides?: SetOverrides;
   toggleOverride: (id: string, value: SetOverride) => void;
   canUndo: boolean;
@@ -332,11 +352,17 @@ export function DreamPreview({
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
+  const captionTitle =
+    card.kind === "set" ? card.title : card.kind === "pair" ? card.question : undefined;
+  const showCaption = card.kind !== "library";
+  const dreamt = showCaption && !showingOriginal;
+  const caption = dreamCaption(item, captionTitle);
   const { play, controls } = useDreamPlayback(
     stage,
     !!playbackRoot && item.type === "video",
     item.id,
   );
+  const showOverlay = !bare && (showCaption || controls);
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
@@ -352,6 +378,7 @@ export function DreamPreview({
   }
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
   useLayoutEffect(() => strip.arrived(), [item.id]);
+  const isMarked = (index: number) => marked?.includes(comparisonVotes[index]) ?? false;
   const selectorCount = items?.length;
   useLayoutEffect(() => {
     const row = choices.current;
@@ -363,6 +390,49 @@ export function DreamPreview({
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
   }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
+  const comparisonChoices = card.kind === "pair" && (
+    <Group
+      gap="xs"
+      wrap="nowrap"
+      justify="center"
+      className={classes.previewComparison}
+      data-actions-hidden={(phone && details) || undefined}
+      inert={phone && details}
+    >
+      <Group ref={choices} wrap="nowrap" miw={0} className={classes.previewChoices}>
+        <SegmentedControl
+          aria-label="Comparison Results"
+          flex="none"
+          styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
+          value={String(side)}
+          onChange={(value) => setSide(Number(value))}
+          data={card.items.map((_, index) => ({
+            value: String(index),
+            label: (
+              <Group component="span" gap={4} wrap="nowrap" className={classes.previewChoiceLabel}>
+                <Text span size="sm" truncate title={sideLabel(card, index)}>
+                  {sideLabel(card, index)}
+                </Text>
+                <ChosenMark chosen={isMarked(index)} />
+                {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
+              </Group>
+            ),
+          }))}
+        />
+      </Group>
+      <Button
+        flex="none"
+        size="xs"
+        variant={isMarked(side) ? "light" : "default"}
+        aria-label="Mark This Variant"
+        aria-pressed={isMarked(side)}
+        leftSection={<icons.select size={16} />}
+        onClick={() => toggleMarked(comparisonVotes[side])}
+      >
+        Mark
+      </Button>
+    </Group>
+  );
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
     if (
@@ -409,13 +479,17 @@ export function DreamPreview({
           <div
             ref={stageRef}
             tabIndex={-1}
+            data-comparison={card.kind === "pair" || undefined}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
-              bare
-                ? undefined
-                : ({
-                    "--overlay-space": items || sourceId ? "7rem" : `${overlay.height}px`,
+              showOverlay
+                ? ({
+                    "--overlay-space":
+                      showCaption && (items || sourceId)
+                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-comparison-inset, 0px))"
+                        : `${overlay.height}px`,
                   } as CSSProperties)
+                : undefined
             }
             onClick={(event) => {
               if (
@@ -451,19 +525,15 @@ export function DreamPreview({
                 <Neighbour item={next} side="next" />
               </div>
             </SwipeCard>
-            {!bare && (
+            {showOverlay && (
               <CardText
                 ref={overlay.ref}
+                hideText={!showCaption}
+                leading={comparisonChoices}
                 controls={controls}
                 item={item}
-                dreamt={!showingOriginal && card.kind !== "library"}
-                title={
-                  card.kind === "set"
-                    ? card.title
-                    : card.kind === "pair"
-                      ? card.question
-                      : undefined
-                }
+                dreamt={dreamt}
+                title={captionTitle}
               />
             )}
             {play && <VideoPlayButton play={play} />}
@@ -471,6 +541,7 @@ export function DreamPreview({
           <ViewerChrome
             item={item}
             hidden={bare}
+            hideInfo={showCaption && (!dreamt || Boolean(caption.heading || caption.reason))}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
             closeLabel="Close Preview"
@@ -498,7 +569,7 @@ export function DreamPreview({
                 />
               </Group>
             )}
-            {items && (
+            {card.kind === "set" && (
               <Group
                 ref={choices}
                 gap="xs"
@@ -507,60 +578,44 @@ export function DreamPreview({
                 className={classes.previewChoices}
               >
                 <SegmentedControl
-                  aria-label={card.kind === "pair" ? "Comparison Results" : "Set Results"}
-                  mih={card.kind === "pair" ? "2.5rem" : undefined}
+                  aria-label="Set Results"
                   flex="none"
-                  styles={
-                    card.kind === "pair"
-                      ? { label: { paddingInline: "var(--mantine-spacing-xs)" } }
-                      : undefined
-                  }
                   value={String(side)}
                   onChange={(value) => setSide(Number(value))}
-                  data={items.map((_, index) => {
-                    const label = card.kind === "pair" ? sideLabel(card, index) : undefined;
-                    return {
-                      value: String(index),
-                      label: label ? (
-                        <Text span size="sm">
-                          {label}
-                        </Text>
-                      ) : (
-                        String(index + 1)
-                      ),
-                    };
-                  })}
+                  data={card.items.map((_, index) => ({
+                    value: String(index),
+                    label: String(index + 1),
+                  }))}
                 />
-                {card.kind === "set" &&
-                  (
-                    [
-                      {
-                        value: "like",
-                        label: "Like This Image",
-                        icon: icons.like,
-                        colour: likeColour,
-                      },
-                      {
-                        value: "discard",
-                        label: "Deny This Image",
-                        icon: icons.dislike,
-                        colour: "red",
-                      },
-                    ] as const
-                  ).map(({ value, label, icon: Icon, colour }) => (
-                    <Tooltip key={value} label={label}>
-                      <ActionIcon
-                        size="md"
-                        color={colour}
-                        variant={overrides?.[item.id] === value ? "light" : "default"}
-                        aria-label={label}
-                        aria-pressed={overrides?.[item.id] === value}
-                        onClick={() => toggleOverride(item.id, value)}
-                      >
-                        <Icon size={16} />
-                      </ActionIcon>
-                    </Tooltip>
-                  ))}
+                {(
+                  [
+                    {
+                      value: "like",
+                      label: "Like This Image",
+                      icon: icons.like,
+                      colour: likeColour,
+                    },
+                    {
+                      value: "discard",
+                      label: "Deny This Image",
+                      icon: icons.dislike,
+                      colour: "red",
+                    },
+                  ] as const
+                ).map(({ value, label, icon: Icon, colour }) => (
+                  <Tooltip key={value} label={label}>
+                    <ActionIcon
+                      size="md"
+                      color={colour}
+                      variant={overrides?.[item.id] === value ? "light" : "default"}
+                      aria-label={label}
+                      aria-pressed={overrides?.[item.id] === value}
+                      onClick={() => toggleOverride(item.id, value)}
+                    >
+                      <Icon size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                ))}
               </Group>
             )}
             <DeckButtons
@@ -570,6 +625,7 @@ export function DreamPreview({
               hidden={showingOriginal}
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
+              marked={Boolean(marked?.length)}
               trailing={
                 <DreamSuggestions
                   card={card}

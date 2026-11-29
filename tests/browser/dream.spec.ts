@@ -615,12 +615,15 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await card.getByRole("button", { name: "View", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
+  const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
   await expect(header.getByText("Library Result 0", { exact: true })).toBeVisible();
   await expect(header.getByText(/^Archipelago( · |$)/)).toBeVisible();
   await expect(header.locator("time")).toHaveAttribute("datetime", stamp);
+  await expect(caption).toHaveCount(0);
   await preview.getByRole("button", { name: "Accept", exact: true }).click();
 
   await expect(header.getByText("Library Result 1", { exact: true })).toBeVisible();
+  await expect(caption).toHaveCount(0);
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
   await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
   await expect(
@@ -1624,9 +1627,7 @@ test("A recreated Dream image can swipe back to its liked original", async ({
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
 });
 
-test("The fullscreen comparison keeps the active result in its bottom selector", async ({
-  page,
-}) => {
+test("The fullscreen comparison keeps the active result in its selector", async ({ page }) => {
   await fixtures(page);
   const labels = [
     "Low strength with soft portrait lighting",
@@ -1672,9 +1673,18 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   browserName,
 }) => {
   await fixtures(page);
+  const portrait =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="1200"><rect width="420" height="1200" fill="#335"/></svg>',
+    );
   const side = (id: string, index: 0 | 1, label: string) =>
     dreamItem(id, {
       prompt: `Side ${label}`,
+      url: portrait,
+      thumbnailUrl: portrait,
+      width: 420,
+      height: 1200,
       dream: {
         prompt: "Dream prompt fox",
         why: "",
@@ -1695,7 +1705,21 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
   // The top names the shown side, and arrow keys switch sides as swipes do.
   await expect(viewer.getByRole("region", { name: "A · 20 Steps", exact: true })).toBeVisible();
-  await expect(viewer.getByRole("img", { name: "Side 20 Steps" })).toBeInViewport();
+  const first = viewer.getByRole("img", { name: "Side 20 Steps" });
+  await expect(first).toBeInViewport();
+  const selector = viewer.getByRole("radiogroup", { name: "Comparison Results" });
+  const caption = viewer
+    .getByRole("group", { name: "Result Caption", exact: true })
+    .getByText("Which Steps?", { exact: true });
+  await expect
+    .poll(async () => {
+      const tabs = (await selector.boundingBox())!;
+      const text = (await caption.boundingBox())!;
+      const picture = (await first.boundingBox())!;
+      const gap = tabs.y - (picture.y + picture.height);
+      return tabs.y < text.y && gap >= -2 && gap < 32;
+    })
+    .toBe(true);
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByRole("region", { name: "B · 40 Steps", exact: true })).toBeVisible();
   await expect(viewer.getByRole("img", { name: "Side 40 Steps" })).toBeInViewport();
@@ -1735,6 +1759,56 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   expect(verdicts(dream)).toEqual(["POST /api/dream/pairs/steps/answer"]);
   expect(dream.requests[0].body).toEqual({ answer: "b", like: true });
   await expect.poll(() => dream.known.get("sb")?.rating).toBe("liked");
+});
+
+test("Dream comparison marks follow variants and Undo brings them back", async ({ page }) => {
+  await fixtures(page);
+  const names = ["Soft", "Midday", "Warm"];
+  const dream = await serveDream(page, {
+    unseen: names.map((label, side) =>
+      dreamItem(`marked-${side}`, {
+        dream: {
+          state: "unseen",
+          pair: { id: "marked", size: 3, side, question: "Which Lighting?", label },
+        },
+      }),
+    ),
+  });
+  await page.goto("/dream");
+  const comparison = page.getByRole("group", { name: "Which Lighting?", exact: true });
+  const first = comparison.getByRole("button", { name: "View A · Soft", exact: true });
+  await first.click();
+  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const mark = viewer.getByRole("button", { name: "Mark This Variant", exact: true });
+  await mark.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await mark.click();
+  await mark.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("ArrowRight");
+  await mark.click();
+  await viewer.getByRole("button", { name: "Close Preview" }).click();
+  await expect(viewer).toBeHidden();
+  await first.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await expect(viewer.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
+  await viewer.getByRole("button", { name: "Super Like Marked", exact: true }).click();
+  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  const ratings = () => names.map((_, side) => dream.known.get(`marked-${side}`)?.rating);
+  await expect.poll(ratings).toEqual(["liked", "disliked", "liked"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await first.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await viewer.getByRole("button", { name: "Accept Marked", exact: true }).click();
+  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect.poll(ratings).toEqual([undefined, "disliked", undefined]);
+  expect(
+    dream.requests.filter(({ path }) => path.endsWith("/answer")).map(({ body }) => body),
+  ).toEqual([{ answer: "ac", like: true }, { answer: "ac" }]);
 });
 
 test("Preview uses viewer gestures and its buttons judge and undo", async ({

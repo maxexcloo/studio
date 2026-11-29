@@ -137,6 +137,7 @@ export function DeckButtons({
   hidden,
   expanded,
   singleImageComparison = false,
+  marked = false,
   leading,
   trailing,
   quickRating = false,
@@ -147,12 +148,13 @@ export function DeckButtons({
   hidden: boolean;
   expanded?: boolean;
   singleImageComparison?: boolean;
+  marked?: boolean;
   leading?: ReactNode;
   trailing?: ReactNode;
   quickRating?: boolean;
 }) {
-  const comparison = card.kind === "pair" && !singleImageComparison;
-  const answers = dreamChoices(card, singleImageComparison, quickRating).at(-1)!;
+  const comparison = card.kind === "pair" && !singleImageComparison && !marked;
+  const answers = dreamChoices(card, singleImageComparison, quickRating, marked).at(-1)!;
   const rate = expanded ? "Rate This Image & Keep Set" : "Rate Cover & Keep Set";
   return (
     <div
@@ -173,13 +175,17 @@ export function DeckButtons({
           !quickRating && (id === "neither" || (id === "discard" && card.kind !== "set"));
         const description = pass
           ? "Hold to Add a Reason"
-          : id === "like" && card.kind === "set"
-            ? rate
-            : !quickRating && id === "like"
-              ? "Keep, Like and Teach Dream"
-              : !quickRating && (id === "keep" || id === "both")
-                ? "Keep Unrated and Teach Dream"
-                : undefined;
+          : marked
+            ? id === "like"
+              ? "Like Marked & Pass the Rest"
+              : "Keep Marked & Pass the Rest"
+            : id === "like" && card.kind === "set"
+              ? rate
+              : !quickRating && id === "like"
+                ? "Keep, Like and Teach Dream"
+                : !quickRating && (id === "keep" || id === "both")
+                  ? "Keep Unrated and Teach Dream"
+                  : undefined;
         if (pass)
           return (
             <PassButton

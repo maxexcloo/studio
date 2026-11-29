@@ -66,9 +66,10 @@
   opacity: 0;
 }
 
-/* A failed thumbnail leaves the tile's surface, never a broken-image icon. */
-.media[data-failed] {
-  visibility: hidden;
+.previewRetry {
+  position: absolute;
+  inset: 50% auto auto 50%;
+  transform: translate(-50%, -50%);
 }
 
 .videoPreview {

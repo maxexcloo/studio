@@ -9,7 +9,8 @@ export const isResultNumber = (id: string) => /^[1-9]\d{0,8}$/.test(id);
 export const galleryPath = (kind: MediaKind) => (kind === "video" ? "/videos" : "/images");
 
 /** The gallery's views with their own address. Comparisons hold images only. */
-type GalleryRouteView = "comparisons" | "review";
+const galleryRouteViews = ["collections", "comparisons", "review"] as const;
+export type GalleryRouteView = (typeof galleryRouteViews)[number];
 export const galleryViewPath = (kind: MediaKind, view: GalleryRouteView) =>
   `${galleryPath(view === "comparisons" ? "image" : kind)}/${view}`;
 
@@ -24,9 +25,7 @@ export const galleryKind = (pathname: string): MediaKind | undefined =>
 export const galleryRouteView = (pathname: string) => {
   const kind = galleryKind(pathname);
   const path = pathname.replace(/\/$/, "");
-  return kind
-    ? (["comparisons", "review"] as const).find((view) => path === galleryViewPath(kind, view))
-    : undefined;
+  return kind ? galleryRouteViews.find((view) => path === galleryViewPath(kind, view)) : undefined;
 };
 
 /**
@@ -60,6 +59,7 @@ export const viewerPath = (item: { id: string; number?: number; type: MediaKind 
  */
 export interface GalleryState {
   chat?: string;
+  collection?: string;
   q?: string;
   set?: string;
   shared?: string;
