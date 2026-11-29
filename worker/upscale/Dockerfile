@@ -1,5 +1,6 @@
 # syntax=docker/dockerfile:1
-FROM docker.io/rocm/pytorch:rocm7.2.4_ubuntu24.04_py3.12_pytorch_release_2.9.1
+ARG ROCM_BASE=docker.io/rocm/pytorch:rocm7.2.4_ubuntu24.04_py3.12_pytorch_release_2.9.1
+FROM ${ROCM_BASE}
 
 ENV HSA_TOOLS_DISABLE_REGISTER=1 \
     PYTORCH_CUDA_ALLOC_CONF=backend:native

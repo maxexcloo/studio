@@ -45,15 +45,41 @@ jobs:
           tools: python ruff
       - name: Check Upscale Engines
         run: "mise run check:python ::: test:python:upscale"
+      - name: Resolve Upscale Build Inputs
+        id: inputs
+        run: |
+          base="$(sed -n 's/^ARG ROCM_BASE=//p' worker/upscale/Dockerfile)"
+          digest="$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -er .digest)"
+          context="$(
+            {
+              printf '%s\n' "$digest"
+              git ls-tree -r HEAD -- .github/workflows/upscale-worker.yaml .dockerignore LICENSE NOTICE worker/sources.json worker/upscale
+            } | git hash-object --stdin
+          )"
+          echo "base=$base@$digest" >> "$GITHUB_OUTPUT"
+          echo "context=$context" >> "$GITHUB_OUTPUT"
+          # PRs verify and publish the context. Main may then retag that same attested index.
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF" == refs/heads/main ]]; then
+            cached="$(docker buildx imagetools inspect "$UPSCALE_IMAGE:context-$context" \
+              --format '{{json .Manifest}}' 2>/dev/null |
+              jq -er 'select(any(.manifests[]?; .annotations["vnd.docker.reference.type"] == "attestation-manifest")) | .digest')" || cached=
+            if [[ -n "$cached" ]]; then
+              echo "cached=$UPSCALE_IMAGE@$cached" >> "$GITHUB_OUTPUT"
+            fi
+          fi
       - name: Free Runner Disk
+        if: ${{ !steps.inputs.outputs.cached }}
         run: |
           sudo rm -rf /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/lib/android \
             /usr/local/share/boost /usr/local/share/powershell /usr/share/dotnet /usr/local/swift
           docker image prune --all --force
       - uses: docker/setup-buildx-action@v4
+        if: ${{ !steps.inputs.outputs.cached }}
       - name: Build Upscale Worker For Verification
+        if: ${{ !steps.inputs.outputs.cached }}
         uses: docker/build-push-action@v7
         with:
+          build-args: ROCM_BASE=${{ steps.inputs.outputs.base }}
           cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
           context: .
           file: worker/upscale/Dockerfile
@@ -66,10 +92,16 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
           registry: ghcr.io
           username: ${{ github.actor }}
+      - name: Retag Verified Upscale Worker
+        if: steps.inputs.outputs.cached
+        env:
+          VERIFIED_IMAGE: ${{ steps.inputs.outputs.cached }}
+        run: docker buildx imagetools create --tag "$UPSCALE_IMAGE:sha-$UPSCALE_REVISION" "$VERIFIED_IMAGE"
       - name: Publish Verified Upscale Worker
-        if: env.PUBLISH_UPSCALE == 'true'
+        if: env.PUBLISH_UPSCALE == 'true' && !steps.inputs.outputs.cached
         uses: docker/build-push-action@v7
         with:
+          build-args: ROCM_BASE=${{ steps.inputs.outputs.base }}
           cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
           cache-to: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache,mode=max,ignore-error=true
           context: .
@@ -79,4 +111,6 @@ jobs:
           provenance: mode=max
           push: true
           sbom: true
-          tags: ${{ env.UPSCALE_IMAGE }}:sha-${{ env.UPSCALE_REVISION }}
+          tags: |
+            ${{ env.UPSCALE_IMAGE }}:sha-${{ env.UPSCALE_REVISION }}
+            ${{ env.UPSCALE_IMAGE }}:context-${{ steps.inputs.outputs.context }}
