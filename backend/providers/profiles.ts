@@ -1,5 +1,6 @@
 import sharp from "sharp";
 
+import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput } from "../../shared/queue.ts";
 import {
   grokPinnedResolutions,
@@ -173,8 +174,7 @@ export function studioCloudProfiles(options: ProfileOptions) {
     if (lastFrameId && !takesLastFrame(model))
       throw new Error("Only Grok Imagine Video 1.5 pins a last frame.");
     if (input.inpaint) throw new Error("This cloud model does not support masking.");
-    if (input.loras?.some((item: Value) => item.enabled !== false))
-      throw new Error("This cloud model does not support LoRAs.");
+    if (input.loras?.some(activeLora)) throw new Error("This cloud model does not support LoRAs.");
     if (input.autoUpscale) throw new Error("Run Upscale after this cloud generation finishes.");
     const prompt = String(input.prompt || "").trim();
     if (!prompt) throw new Error("Enter a prompt.");

@@ -3,6 +3,7 @@ import { isDeepStrictEqual } from "node:util";
 
 import type { ResultContext } from "../../shared/characters.ts";
 import { type DreamInputs, dreamTimingSettings } from "../../shared/dream.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import {
   type GenerationInput,
   type PromptWriting,
@@ -179,7 +180,7 @@ const loadKey = ({ input }: Pick<OwnedJob, "input">) =>
   JSON.stringify([
     modelOf(input),
     (Array.isArray(input.loras) ? input.loras : [])
-      .filter((lora) => lora && lora.enabled !== false)
+      .filter(activeLora)
       .map((lora) => `${lora.name}@${lora.strength ?? ""}`)
       .sort(),
   ]);
@@ -300,7 +301,7 @@ export class GenerationQueue {
       job.status !== "completed" ||
       !job.input.profileId ||
       !job.resource.startsWith("worker:") ||
-      (Array.isArray(job.input.loras) && job.input.loras.some((lora) => lora?.enabled !== false))
+      (Array.isArray(job.input.loras) && job.input.loras.some(activeLora))
     )
       return;
     let profiles = this.observedProfiles.get(job.resource);
