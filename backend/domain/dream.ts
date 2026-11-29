@@ -1915,9 +1915,14 @@ export function createDream(options: {
   /**
    * Three independent likes (in the gallery or Super Likes) on the same concept can seed an
    * automatic variant: from the newest likes and a sample of each age, spread by use and age
-   * (like-spread.ts).
+   * (like-spread.ts). A recreation-heavy deck can also vary a single liked image directly.
    */
-  async function seedPick(ownerId: string, record: DreamRecord, profiles: DreamProfile[]) {
+  async function seedPick(
+    ownerId: string,
+    record: DreamRecord,
+    profiles: DreamProfile[],
+    allowOneOff = false,
+  ) {
     const query = { type: "image", status: "done", rating: "liked" as const };
     const strong = [
       ...(await readyGenerations(ownerId, { ...query, limit: recentSeeds })),
@@ -1925,9 +1930,10 @@ export function createDream(options: {
         readyGenerations(ownerId, { ...query, ...range, sample: seedSample }),
       )),
     ].filter(tasteVerdicts(ownerId));
-    if (strong.length < 3) return null;
+    if (!allowOneOff && strong.length < 3) return null;
     const recent = cooled(ownerId, record);
     const motifs = seedMotifs(ownerId, record);
+    let oneOff: ReturnType<typeof seedOf> = null;
     for (const item of likeUses.order(ownerId, "seed", strong, random)) {
       if (repeats(item, recent)) continue;
       const group = [item];
@@ -1936,11 +1942,13 @@ export function createDream(options: {
         group.push(other);
         if (group.length === 3) break;
       }
-      if (group.length < 3) continue;
+      if (group.length < 3 && (!allowOneOff || oneOff)) continue;
       const seed = seedOf(ownerId, item, profiles);
-      if (seed && !repeatedMotif(seed.prompt, motifs)) return seed;
+      if (!seed || repeatedMotif(seed.prompt, motifs)) continue;
+      if (group.length === 3) return { ...seed, oneOff: false };
+      oneOff = seed;
     }
-    return null;
+    return oneOff && { ...oneOff, oneOff: true };
   }
   /** Notes a seed as Dream's latest, and its use. */
   const seeded = (ownerId: string, record: DreamRecord, itemId: string) => {
@@ -2964,7 +2972,7 @@ export function createDream(options: {
         const recreated = () =>
           recreate(ownerId, record, access, catalogue.profiles, deck!.recreated);
         if (recreateFirst && (await recreated())) return { status: "generating" };
-        existing = await seedPick(ownerId, record, catalogue.profiles);
+        existing = await seedPick(ownerId, record, catalogue.profiles, !recreateFirst);
         familiar =
           Boolean(existing) || projects.some((project) => !project.cards && handedOff(project));
         if (familiar) break;
@@ -3045,7 +3053,7 @@ export function createDream(options: {
           references = Array.isArray(seed.input.referenceAssets) ? seed.input.referenceAssets : [];
         }
         note = likedSeed
-          ? `Varying a Super Liked concept: new ${vary}`
+          ? `Varying a liked ${likedSeed.oneOff ? "image" : "concept"}: new ${vary}`
           : `Continuing ${project!.name}: new ${vary}`;
       } else if (axis === "profile") {
         ({ profile, note } = otherProfile!);
