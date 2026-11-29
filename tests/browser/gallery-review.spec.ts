@@ -321,8 +321,7 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
   await expect(card.getByText("Review Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
   await deck.getByRole("button", { name: "Suggestions", exact: true }).click();
-  const menu = page.getByRole("menu").first();
-  await expandAssistantMenu(menu, "Suggestions");
+  const menu = page.getByRole("menu", { name: "Suggestions", exact: true });
   const chosen = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
