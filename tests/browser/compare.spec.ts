@@ -648,6 +648,11 @@ test("Details opens the exact comparison variant and keeps the result set access
     height: 1024,
     createdAt: stamp,
     resultSet: { ...resultSet, index },
+    settings: {
+      profileId: "image:test",
+      profileBackend: index === 0 ? "radiance" : "comfyui",
+      modelName: index === 0 ? "owl-iq8r" : "models/owl-bf16.safetensors",
+    },
   }));
   state.gallery.push(...items);
   state.comparisons.push({
@@ -658,6 +663,13 @@ test("Details opens the exact comparison variant and keeps the result set access
     vote: null,
   });
   await page.goto("/compare/owl-comparison");
+  const radiance = page.getByText("Backend: Radiance · Checkpoint: owl-iq8r", { exact: true });
+  const comfyui = page.getByText("Backend: ComfyUI · Checkpoint: owl-bf16", { exact: true });
+  await expect(radiance).toBeVisible();
+  await expect(comfyui).toBeVisible();
+  await page.getByText("Split", { exact: true }).click();
+  await expect(radiance).toBeVisible();
+  await expect(comfyui).toBeVisible();
   await page.getByText("Scroll", { exact: true }).click();
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Glass Owl", exact: true }).click();
@@ -668,6 +680,7 @@ test("Details opens the exact comparison variant and keeps the result set access
   await expect(page.getByRole("link", { name: "Owl Studies", exact: true })).toBeVisible();
   await page.getByRole("link", { name: "Open Comparison", exact: true }).click();
   await expect(page.getByText("Image 2 of 2", { exact: true })).toBeVisible();
+  await expect(comfyui).toBeVisible();
   await expect(page.getByRole("link", { name: "Show in Gallery", exact: true })).toBeVisible();
 
   const tile = page.getByRole("button", { name: "Open Variant B", exact: true });

@@ -43,7 +43,7 @@ export function mediaTimestamp(item: Pick<MediaItem, "createdAt" | "galleryAt">,
   return { value, time, day, label: `${time}, ${day}` };
 }
 
-const modelFile = (value: unknown) =>
+export const modelFile = (value: unknown) =>
   String(value || "")
     .split(/[\\/]/)
     .at(-1)!
