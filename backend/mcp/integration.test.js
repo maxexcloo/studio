@@ -8464,6 +8464,24 @@ test("axis varies one thing at one seed, one image each, as a lettered side-by-s
     ]),
     [0, 0.6, 0.8, 1].map((strength) => [recipe.prompts[0], "0", 1, strength, 0.6]),
   );
+  await f.profiles([{ ...imageProfile, maxLoras: 1 }]);
+  const oversized = await call(client, "generate", { ...recipe, strengths: [0, 0.8] });
+  assert.equal(oversized.isError, true);
+  assert.match(texts(oversized), /takes at most 1 enabled LoRAs/);
+  assert.equal(f.submitted.length, 0);
+  const neutral = await call(client, "generate", {
+    profile_id: imageProfile.id,
+    prompts: ["A cat beside a lamp"],
+    loras: [
+      { name: "fixture-effect", strength: 0.8 },
+      ...Array.from({ length: 8 }, () => ({ name: "fixture-unknown", strength: 0 })),
+    ],
+  });
+  assert.equal(neutral.isError, undefined);
+  assert.deepEqual(
+    f.submitted.splice(0).map(({ loras }) => loras.map(({ name }) => name)),
+    [["fixture-effect.safetensors"]],
+  );
   const comparisonProfiles = [
     imageProfile,
     ...Array.from({ length: 10 }, (_, index) => ({
