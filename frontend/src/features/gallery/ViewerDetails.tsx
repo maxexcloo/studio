@@ -1,4 +1,5 @@
 import { Drawer, FocusTrap, ScrollArea, Stack } from "@mantine/core";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId } from "react";
 
 import type { MediaItem } from "../../types";
@@ -7,6 +8,7 @@ import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { useSwipeClose } from "../../ui/useSwipeClose";
 import { MediaDetails } from "./MediaDetails";
 import { mediaTitle } from "./mediaLabels";
+import { galleryItemQuery } from "./queries";
 import { ViewerMetadata, ViewerTitle } from "./ViewerChrome";
 
 import classes from "./MediaViewer.module.css";
@@ -24,7 +26,6 @@ export function dismissViewer(
 
 export function ViewerDetails({
   item,
-  title = mediaTitle(item),
   related,
   follow,
   opened,
@@ -35,7 +36,6 @@ export function ViewerDetails({
   children,
 }: {
   item: MediaItem;
-  title?: string;
   related?: MediaItem[];
   follow?: (item: MediaItem) => void;
   opened: boolean;
@@ -48,12 +48,21 @@ export function ViewerDetails({
   const id = useId();
   const closeSheet = closeWhenTop(id, close);
   const swipe = useSwipeClose("down", closeSheet);
+  const saved = useQuery({
+    ...galleryItemQuery(item.id),
+    enabled: opened && item.status === "done" && Boolean(item.url),
+  }).data?.item;
+  const current =
+    saved && saved.resultMetadata !== item.resultMetadata
+      ? { ...item, resultMetadata: saved.resultMetadata }
+      : item;
+  const heading = mediaTitle(current);
   // The desktop panel stays mounted, so it loads an item's details only while it shows them.
-  const shown = useLastWhileClosing(opened ? item : null);
+  const shown = useLastWhileClosing(opened ? current : null);
   const details = (of: MediaItem) => (
     <>
       {children}
-      <MediaDetails item={of} related={related} open={follow} />
+      <MediaDetails key={of.id} item={of} related={related} open={follow} zIndex={zIndex} />
     </>
   );
   if (phone)
@@ -81,11 +90,11 @@ export function ViewerDetails({
       >
         <Drawer.Overlay />
         {/* Named by its title alone, not the time beside it. */}
-        <Drawer.Content {...swipe} aria-label={title}>
+        <Drawer.Content {...swipe} aria-label={heading}>
           <FocusTrap.InitialFocus />
           <Drawer.Header>
             <Stack gap={4}>
-              <ViewerTitle component="h2" item={item} title={title} />
+              <ViewerTitle component="h2" item={item} title={heading} />
               <ViewerMetadata item={item} full />
             </Stack>
             <Drawer.CloseButton aria-label="Close Details" />
@@ -96,7 +105,7 @@ export function ViewerDetails({
               pt="md"
               pb="max(var(--mantine-spacing-md), env(safe-area-inset-bottom))"
             >
-              {details(item)}
+              {details(current)}
             </Stack>
           </Drawer.Body>
         </Drawer.Content>
@@ -118,7 +127,7 @@ export function ViewerDetails({
         <ScrollArea key={item.id} h="100%" overscrollBehavior="none">
           <Stack gap="lg" p="md" pt="lg">
             <Stack gap={4}>
-              <ViewerTitle item={item} title={title} />
+              <ViewerTitle item={item} title={heading} />
               <ViewerMetadata item={item} full />
             </Stack>
             {shown && details(shown)}

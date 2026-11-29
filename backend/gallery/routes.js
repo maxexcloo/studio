@@ -3,6 +3,7 @@ import fs from "node:fs";
 
 import { gallerySortLabels } from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
+import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
   ownedQuery,
   ownerIdForRequest,
@@ -42,6 +43,7 @@ import {
   resultNumbers,
   searchWords,
   setGalleryRatings,
+  setGalleryResultMetadata,
   setLibraryReviewed,
   visibleGallery,
 } from "./store.js";
@@ -507,6 +509,31 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
 
 /** `rated` hears which of the caller's items changed, and any issue reported, for the taste profile. */
 export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
+  directRoute(app, "PATCH", "/api/gallery/items/:id/metadata", (account, { params, body }) => {
+    const owned = ownedQuery(account);
+    const item = owned && galleryItem(params.id, owned.ownerId);
+    if (!item || item.status !== "done" || !item.url || !hasGalleryMedia(item))
+      return { status: 404, payload: { error: "That result is unavailable." } };
+
+    const { title, notes } = body ?? {};
+    if (
+      typeof title !== "string" ||
+      title.length > resultMetadataLimits.title ||
+      /[\r\n]/.test(title.trim()) ||
+      typeof notes !== "string" ||
+      notes.length > resultMetadataLimits.notes
+    )
+      return {
+        status: 400,
+        payload: {
+          error: `Use a single-line title of up to ${resultMetadataLimits.title} characters and notes of up to ${resultMetadataLimits.notes} characters.`,
+        },
+      };
+
+    const updated = setGalleryResultMetadata(item, { title: title.trim(), notes: notes.trim() });
+    return { status: 200, payload: { item: resultNumbers.numbered([updated])[0] } };
+  });
+
   directRoute(app, "POST", "/api/gallery/library-review/:id", (account, { params, body }) => {
     if (typeof body?.reviewed !== "boolean")
       return { status: 400, payload: { error: "Specify whether the item was reviewed." } };

@@ -9,15 +9,17 @@ export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =
   isComparisonSet(resultSet) ? resultSet?.variation : undefined;
 
 /**
- * An item's title, for every place one shows (tiles, runs, the viewer, accessible names): the title
- * a chat gave it in its result set, else the text model's, else the prompt's first clause until
- * that is written; an upload without one shows its file name. A compare variant's label is not a
- * title (`comparisonVariant`).
+ * An item's user-edited, chat or generated title, then a prompt or upload name as a fallback.
+ * Comparison variant labels have their own place (`comparisonVariant`).
  */
 export function mediaTitle(
-  item: Pick<MediaItem, "prompt" | "title" | "resultSet" | "uploaded" | "filename">,
+  item: Pick<
+    MediaItem,
+    "prompt" | "title" | "resultMetadata" | "resultSet" | "uploaded" | "filename"
+  >,
 ) {
   return (
+    item.resultMetadata?.title ||
     (comparisonVariant(item) ? undefined : item.resultSet?.variation) ||
     promptDescription(item.title) ||
     promptWords(item.prompt) ||

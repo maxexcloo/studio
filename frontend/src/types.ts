@@ -3,6 +3,7 @@ import type { LoraBase } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
 import type { Resolution, VideoPreference } from "../../shared/resolution";
+import type { ResultMetadata } from "../../shared/result-metadata";
 import type { UpscaleQuality } from "../../shared/upscale";
 export type MediaKind = "image" | "video";
 export interface Profile {
@@ -173,6 +174,7 @@ export interface MediaItem {
   writing?: { kind: string; model?: string; thinking?: string };
   /** A few words the text model summarised from the prompt; show it with mediaTitle. */
   title?: string;
+  resultMetadata?: ResultMetadata;
   /** What the image shows, from Gallery Captions; older captions have no tags. */
   caption?: { text: string; tags?: string[]; model?: string; at?: string };
   /** Face Check's comparison with the character whose image made it (backend/domain/face-check.ts). */

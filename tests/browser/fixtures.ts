@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { type Locator, type Page, expect } from "@playwright/test";
 
+import { referencePrompt } from "../../shared/characters";
 import {
   type KeepRates,
   defaultDreamLimits,
@@ -673,13 +674,22 @@ export async function fixtures(page: Page) {
           (card: any) => card.id === comparison.card.id,
         );
       if (waiting && winner && !waiting.referenceIds.includes(winner.id)) {
-        waiting.referenceIds.push(winner.id);
-        waiting.references.push({
+        const view = comparison.card.view;
+        const slot = waiting.referenceIds.indexOf(waiting.views?.[view]);
+        const asset = {
           id: winner.id,
           name: "Reference",
           thumbnailUrl: image,
           url: image,
-        });
+        };
+        if (slot === -1) {
+          waiting.referenceIds.push(winner.id);
+          waiting.references.push(asset);
+        } else {
+          waiting.referenceIds[slot] = winner.id;
+          waiting.references[slot] = asset;
+        }
+        if (view) waiting.views = { ...waiting.views, [view]: winner.id };
       }
       return respond(showComparison(comparison));
     }
@@ -718,6 +728,16 @@ export async function fixtures(page: Page) {
         ? respond({ item })
         : respond({ error: "That item is no longer in the gallery." }, 404);
     }
+    const metadata = path.match(/^\/api\/gallery\/items\/([^/]+)\/metadata$/);
+    if (metadata && method === "PATCH") {
+      const item = gallery.find((entry) => entry.id === decodeURIComponent(metadata[1]));
+      if (!item || item.status !== "done")
+        return respond({ error: "That result is unavailable." }, 404);
+      const resultMetadata = { title: body.title.trim(), notes: body.notes.trim() };
+      if (resultMetadata.title || resultMetadata.notes) item.resultMetadata = resultMetadata;
+      else delete item.resultMetadata;
+      return respond({ item });
+    }
     if (path.startsWith("/api/gallery/items/")) {
       const item = gallery.find((i) => i.id === decodeURIComponent(path.split("/")[4]));
       return item
@@ -752,6 +772,7 @@ export async function fixtures(page: Page) {
       const unreviewed = url.searchParams.get("unreviewed") === "1";
       const finished = unrated || unreviewed || url.searchParams.get("finished") === "1";
       const since = url.searchParams.get("since");
+      const search = url.searchParams.get("q") || "";
       const items = gallery.filter(
         (i) =>
           (url.searchParams.get("select") !== "failed" || i.status === "failed") &&
@@ -759,7 +780,10 @@ export async function fixtures(page: Page) {
           (!unrated || !i.rating) &&
           (!unreviewed || !i.libraryReviewedAt) &&
           (!since || Date.parse(i.createdAt) >= Date.parse(since)) &&
-          (!url.searchParams.get("q") || i.prompt.includes(url.searchParams.get("q"))) &&
+          (!search ||
+            i.prompt?.includes(search) ||
+            i.resultMetadata?.title.includes(search) ||
+            i.resultMetadata?.notes.includes(search)) &&
           (!url.searchParams.get("type") || i.type === url.searchParams.get("type")) &&
           Boolean(i.uploaded) === (url.searchParams.get("uploads") === "1") &&
           (rating
@@ -820,9 +844,13 @@ export async function fixtures(page: Page) {
       // Generate References: the card saved waiting on a comparison of its candidates.
       if (path.endsWith("/references")) {
         const comparisonId = `compare-${comparisons.length + 1}`;
+        const previous = list.find((item) => item.id === body.id);
         const saved = {
+          ...previous,
           ...card(body, body.id || `${noun}-${list.length + 1}`),
-          candidates: comparisonId,
+          ...(body.view
+            ? { viewCandidates: { ...previous?.viewCandidates, [body.view]: comparisonId } }
+            : { candidates: comparisonId }),
         };
         if (body.id) list[list.findIndex((item) => item.id === body.id)] = saved;
         else list.push(saved);
@@ -831,7 +859,7 @@ export async function fixtures(page: Page) {
           input: {
             kind: "image",
             profileId: body.profileId,
-            prompt: `A reference of ${body.description}`,
+            prompt: referencePrompt(cardKind, body.description, body.view),
           },
         }));
         const comparison = {
@@ -839,7 +867,7 @@ export async function fixtures(page: Page) {
           seed: "",
           requests,
           labels,
-          card: { kind: cardKind, id: saved.id, name: saved.name },
+          card: { kind: cardKind, id: saved.id, name: saved.name, view: body.view },
           jobIds: requests.map(
             ({ input }, index) =>
               recordGeneration(
@@ -867,7 +895,7 @@ export async function fixtures(page: Page) {
         return respond({ ok: true, [noun]: list.at(-1) }, 201);
       }
       if (method === "PUT") {
-        list[index] = { ...card(body, id), rating: list[index].rating };
+        list[index] = { ...list[index], ...card(body, id), rating: list[index].rating };
         return respond({ ok: true, [noun]: list[index] });
       }
       if (method === "PATCH") {

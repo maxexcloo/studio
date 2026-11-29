@@ -726,6 +726,64 @@ test("Make Sheet follows the card's sheet until its views show on the card", asy
   await expect(sheet.getByRole("status")).toHaveText("Making Sheet…");
 });
 
+test("A legacy card can label and replace approved views individually", async ({ page }) => {
+  const state = await fixtures(page);
+  state.characters.push(structuredClone(mara));
+  const edit = async () => {
+    await page.getByRole("button", { name: "Actions for Mara", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+    return page.getByRole("dialog", { name: "Edit Character", exact: true });
+  };
+  await page.goto("/library#characters");
+  const editor = await edit();
+  const views = editor.getByRole("region", { name: "Approved Views" });
+  const portrait = views.getByRole("combobox", { name: "Neutral Portrait", exact: true });
+  const angle = views.getByRole("combobox", { name: "Three-Quarter View", exact: true });
+  await portrait.click();
+  await views
+    .getByRole("listbox", { name: "Neutral Portrait", exact: true })
+    .getByRole("option", { name: "Reference 1", exact: true })
+    .click();
+  await angle.click();
+  await views
+    .getByRole("listbox", { name: "Three-Quarter View", exact: true })
+    .getByRole("option", { name: "Reference 2", exact: true })
+    .click();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
+  expect(state.characters[0]).toMatchObject({
+    referenceIds: mara.referenceIds,
+    views: { portrait: "asset-front", threeQuarter: "asset-side" },
+  });
+
+  await edit();
+  await expect(portrait).toHaveValue("Reference 1");
+  await views.getByRole("button", { name: "Generate Neutral Portrait", exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/compare-1$/);
+  await expect(
+    page.getByText("Picking a winner approves it as Mara's Neutral Portrait in Library."),
+  ).toBeVisible();
+  expect(state.characters[0].views.portrait).toBe("asset-front");
+  await page.getByRole("button", { name: "Pick Seed 2 as Winner", exact: true }).click();
+  await expect(
+    page.getByRole("button", { name: "Clear Winner Seed 2", exact: true }),
+  ).toBeVisible();
+  const winner = state.comparisons[0].winnerItemId;
+  expect(state.characters[0]).toMatchObject({
+    referenceIds: [winner, "asset-side"],
+    views: { portrait: winner, threeQuarter: "asset-side" },
+  });
+
+  await page.goto("/images");
+  await create(page);
+  const references = await openCharacters(page);
+  await expect(references.getByText("Reference: Neutral Portrait", { exact: true })).toBeVisible();
+  await references.getByRole("button", { name: "Use character: Mara", exact: true }).click();
+  await expect(
+    references.getByRole("button", { name: "Remove character: Mara", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+});
+
 test("Picking and removing outfits preserves handwritten text even when it matches a saved card", async ({
   page,
 }) => {

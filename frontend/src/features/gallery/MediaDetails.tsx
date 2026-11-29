@@ -44,6 +44,7 @@ import { enabledLoras } from "./editProfile";
 import { mediaProfileName, mediaTitle, modelSummary } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
+import { ResultMetadataDialog } from "./ResultMetadataDialog";
 import { derivations } from "./versions";
 import { type GalleryState, followed, galleryPath, viewerPath, viewerPathId } from "./viewerLink";
 
@@ -373,11 +374,13 @@ function useMediaSize(url: string) {
 function DetailSection({
   title,
   copy,
+  action,
   after,
   children,
 }: {
   title: string;
   copy?: string;
+  action?: React.ReactNode;
   after?: React.ReactNode;
   children: React.ReactNode;
 }) {
@@ -386,6 +389,7 @@ function DetailSection({
       <Group justify="space-between" wrap="nowrap">
         <Title order={6}>{title}</Title>
         {copy !== undefined && <CopyDetail title={title} text={copy} />}
+        {action}
       </Group>
       {children}
       {after}
@@ -471,13 +475,10 @@ function CaptionText({ text }: { text: string }) {
   );
 }
 
-/** The gallery caption, its searchable tags and any notes saved with the run. */
+/** The gallery caption and its searchable tags. */
 function Caption({ item }: { item: MediaItem }) {
   const caption = item.caption;
-  const notes = Array.from(
-    new Set([item.resultSet?.context?.notes?.trim(), item.resultSet?.caption?.trim()]),
-  ).filter((note): note is string => Boolean(note));
-  if (!caption?.text && !caption?.tags?.length && !notes.length) return null;
+  if (!caption?.text && !caption?.tags?.length) return null;
   const tags = [...(caption?.tags || [])].sort(compareNames);
   return (
     <DetailSection title="Caption">
@@ -501,16 +502,56 @@ function Caption({ item }: { item: MediaItem }) {
           ))}
         </Group>
       )}
-      {notes.length > 0 && (
+    </DetailSection>
+  );
+}
+
+function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
+  const [editing, setEditing] = useState(false);
+  const canEdit = item.status === "done" && Boolean(item.url);
+  const notes = item.resultMetadata?.notes;
+  const chatNotes = Array.from(
+    new Set([item.resultSet?.context?.notes?.trim(), item.resultSet?.caption?.trim()]),
+  ).filter((note): note is string => Boolean(note));
+  if (!canEdit && !notes && !chatNotes.length) return null;
+  return (
+    <DetailSection
+      title="Title & Notes"
+      action={
+        canEdit && (
+          <Button
+            size="xs"
+            variant="subtle"
+            aria-label="Edit Title & Notes"
+            onClick={() => setEditing(true)}
+          >
+            Edit
+          </Button>
+        )
+      }
+    >
+      {notes && (
         <Stack gap={2}>
           <Group justify="space-between" wrap="nowrap">
-            <PartLabel>Notes</PartLabel>
-            <CopyDetail title="Notes" text={notes.join("\n\n")} />
+            <PartLabel>Result Notes</PartLabel>
+            <CopyDetail title="Result Notes" text={notes} />
           </Group>
-          {notes.map((note) => (
+          <DetailText>{notes}</DetailText>
+        </Stack>
+      )}
+      {chatNotes.length > 0 && (
+        <Stack gap={2}>
+          <Group justify="space-between" wrap="nowrap">
+            <PartLabel>Chat Notes</PartLabel>
+            <CopyDetail title="Chat Notes" text={chatNotes.join("\n\n")} />
+          </Group>
+          {chatNotes.map((note) => (
             <DetailText key={note}>{note}</DetailText>
           ))}
         </Stack>
+      )}
+      {editing && (
+        <ResultMetadataDialog item={item} close={() => setEditing(false)} zIndex={zIndex} />
       )}
     </DetailSection>
   );
@@ -871,10 +912,12 @@ export function MediaDetails({
   item,
   related: loaded,
   open,
+  zIndex,
 }: {
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
+  zIndex?: number;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);
@@ -1001,6 +1044,7 @@ export function MediaDetails({
   const faceCheck = Boolean(item.identity || item.faceRedo);
   return (
     <Stack gap="lg" fz="sm">
+      <ResultNotes item={item} zIndex={zIndex} />
       <Caption item={item} />
       {(flow || lineage.length > 0) && (
         <DetailSection title="Lineage">

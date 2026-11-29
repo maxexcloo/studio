@@ -789,8 +789,8 @@ const generationRoutes = createGenerationSubmission({
 });
 
 const resultItem = (ownerId, id) => {
-  const item = galleryItem(id);
-  return item && (item.ownerId || "") === ownerId && !isGalleryHidden(item) ? item : undefined;
+  const item = galleryItem(id, ownerId);
+  return item && !isGalleryHidden(item) ? item : undefined;
 };
 
 // The queue's writing stage (prompt-stage.js): prompts the assistant writes for a generation.
@@ -959,7 +959,9 @@ const comparisons = registerCompareRoutes(app, {
     inbox.picked(ownerId, projectId, axis, choice, by),
   card: (ownerId, comparisonId) => {
     const found = cardOf(ownerId, comparisonId);
-    return found ? { kind: found.kind, id: found.card.id, name: found.card.name } : null;
+    if (!found) return null;
+    const { kind, card, view } = found;
+    return { kind, id: card.id, name: card.name, ...(view ? { view } : {}) };
   },
   pickedReference: (ownerId, comparisonId, itemId) => {
     try {

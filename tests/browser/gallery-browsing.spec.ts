@@ -811,12 +811,12 @@ test("MCP set results appear individually and the viewer can jump along the set 
   await showViewerThumbnails(viewer);
   const strip = viewer.getByRole("list", { name: "Set: Variety Test", exact: true });
   await expect(strip.getByRole("listitem")).toHaveCount(3);
-  await strip.getByRole("listitem", { name: "Show Fox Wizard (3 of 3)", exact: true }).click();
+  await strip.getByRole("button", { name: "Show Fox Wizard (3 of 3)", exact: true }).click();
   await expect(current).toHaveText(place("Fox Wizard", 3));
   await expect(
     viewer.getByRole("img", { name: "Set prompt 0, detailed", exact: true }),
   ).toBeVisible();
-  await strip.getByRole("listitem", { name: `Show ${untitled} (2 of 3)`, exact: true }).click();
+  await strip.getByRole("button", { name: `Show ${untitled} (2 of 3)`, exact: true }).click();
   await expect(current).toHaveText(place(untitled, 2));
 });
 
@@ -1652,7 +1652,7 @@ test("The viewer's set strip shows only its own set", async ({ page }) => {
   await showViewerThumbnails(viewer);
   const strip = viewer.getByRole("list", { name: "Set: Set A", exact: true });
   await expect(strip.getByRole("listitem")).toHaveCount(2);
-  await strip.getByRole("listitem", { name: "Show Prompt a-0 (2 of 2)", exact: true }).click();
+  await strip.getByRole("button", { name: "Show Prompt a-0 (2 of 2)", exact: true }).click();
   await expect(viewer.getByRole("img", { name: "Prompt a-0", exact: true })).toBeVisible();
 });
 
@@ -2294,7 +2294,6 @@ for (const navigation of ["arrows", "keyboard", "swipe"] as const)
     page,
   }, testInfo) => {
     const phone = testInfo.project.use.isMobile === true;
-    test.skip(navigation === "arrows" && phone, "Phones use swipes instead of arrow buttons");
     test.skip(navigation === "swipe" && !phone, "Phone touch navigation");
     const state = await fixtures(page);
     state.gallery.push(...results(3));

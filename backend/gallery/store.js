@@ -479,20 +479,52 @@ export const galleryJobItems = (jobId, ownerId) =>
  */
 export function putGalleryItems(items, { enriched = false } = {}) {
   if (!items.length) return;
+  // Re-saving a result keeps its edited metadata. A new result may have been built from a
+  // copy of another one (e.g. a video edit) or reused its filename.
   const upsert = statement(
-    "INSERT INTO studio_gallery (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    `INSERT INTO studio_gallery (key, value) VALUES (?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = CASE
+       WHEN studio_gallery.owner_id = excluded.owner_id
+        AND studio_gallery.item_id IS excluded.item_id
+        AND studio_gallery.job_id IS excluded.job_id
+        AND studio_gallery.item_index = excluded.item_index
+        AND json_type(studio_gallery.value, '$.resultMetadata') = 'object'
+       THEN json_set(excluded.value, '$.resultMetadata',
+                     json_extract(studio_gallery.value, '$.resultMetadata'))
+       ELSE excluded.value
+     END`,
   );
   runtimeTransaction(dataDir, () => {
     for (const item of items) {
       const key = galleryKey(item);
       if (!key) continue;
-      const { preview, ...saved } = item;
+      const { preview, resultMetadata: _metadata, ...saved } = item;
       upsert.run(key, JSON.stringify(saved));
       if (preview && item.status === "pending") live.set(key, { preview });
       else live.delete(key);
     }
   });
   changed({ enriched, items });
+}
+
+/** Changes only the account's title and notes on an already resolved result. */
+export function setGalleryResultMetadata(item, metadata) {
+  const previous = item.resultMetadata;
+  if ((previous?.title ?? "") === metadata.title && (previous?.notes ?? "") === metadata.notes)
+    return item;
+  const { resultMetadata: _previous, ...rest } = item;
+  const hasMetadata = metadata.title || metadata.notes;
+  const key = galleryKey(item);
+  if (hasMetadata)
+    statement(
+      "UPDATE studio_gallery SET value = json_set(value, '$.resultMetadata', json(?)) WHERE key = ?",
+    ).run(JSON.stringify(metadata), key);
+  else
+    statement(
+      "UPDATE studio_gallery SET value = json_remove(value, '$.resultMetadata') WHERE key = ?",
+    ).run(key);
+  changed({ items: [item] });
+  return hasMetadata ? { ...rest, resultMetadata: metadata } : rest;
 }
 
 /** Deletes items' records only: no files and no delete markers (removeGalleryItems does those). */
@@ -712,12 +744,14 @@ export function* galleryRuns(since, size = 200) {
 
 /* ---------------------------------------------------------------- Search */
 
-/** What a gallery search looks through: the title (domain/titles.ts), its MCP result set's title, its own title there, its character and the names its chat gave it, the prompts (an upload's suggested one too), an import's source title, the caption (domain/captions.ts), the model and LoRAs, and the file's name. */
+/** Searchable names, notes, prompts, captions, models and filenames on a result. */
 function gallerySearchText(item) {
   if (!item || typeof item !== "object") return "";
   const settings = item.settings || {};
   const loras = Array.isArray(settings.loras) ? settings.loras.map((lora) => lora?.name || "") : [];
   return [
+    item.resultMetadata?.title,
+    item.resultMetadata?.notes,
     item.title,
     item.resultSet?.title,
     item.resultSet?.variation,
@@ -727,6 +761,7 @@ function gallerySearchText(item) {
     item.resultSet?.context?.outfit?.name,
     item.resultSet?.context?.scene?.name,
     item.resultSet?.context?.series,
+    item.resultSet?.context?.notes,
     item.prompt,
     item.suggestedPrompt,
     item.source?.title,

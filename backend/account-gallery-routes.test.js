@@ -65,6 +65,103 @@ const item = (ownerId, jobId) => ({
   filename: `${jobId}.png`,
 });
 
+test("Result metadata updates only the saved output and is searchable by its owner", async () => {
+  const owner = { userId: "account-a" };
+  const other = { userId: "account-b" };
+  const original = {
+    ...item(owner.userId, "metadata"),
+    title: "Generated Title",
+    parentItemId: "source-output",
+    settings: { seed: "42", profileId: "image:test" },
+    chat: { conversationId: "chat-a", turnId: "turn-a" },
+    resultSet: {
+      id: "set-a",
+      title: "Chat Study",
+      index: 0,
+      variation: "Original Variation",
+      context: { notes: "original chat note" },
+    },
+  };
+  const sibling = { ...original, id: "metadata-1", url: "/files/sibling.png", index: 1 };
+  const pending = { ...item(owner.userId, "still-working"), status: "pending", url: "" };
+  setGallery([original, sibling, pending, item(other.userId, "other-output")]);
+  let patch;
+  registerGalleryHistoryRoutes({
+    patch: (_path, handler) => {
+      patch = handler;
+    },
+    get() {},
+    post() {},
+  });
+  const write = async (studioAccount, body, id = original.id) => {
+    const result = {
+      status(code) {
+        this.code = code;
+        return this;
+      },
+      json(payload) {
+        return { status: this.code, payload };
+      },
+    };
+    return patch({ studioAccount, params: { id }, body }, result);
+  };
+  const search = (studioAccount, q) =>
+    call(routes["/api/gallery"], { studioAccount, query: { q, type: "image", finished: "1" } });
+  const body = { title: "  Moonlit Jetty  ", notes: "  Keep the framing.\nTry warmer lighting. " };
+  const before = await call(routes["/api/gallery/items/:id"], {
+    studioAccount: owner,
+    params: { id: original.id },
+  });
+  assert.equal((await write(other, body)).status, 404);
+  assert.equal((await write(undefined, body)).status, 404);
+  assert.equal((await write(owner, body, pending.id)).status, 404);
+  assert.equal((await write(owner, { ...body, title: "Two\nLines" })).status, 400);
+  assert.equal((await write(owner, { ...body, notes: "x".repeat(2001) })).status, 400);
+  assert.deepEqual(galleryStore.galleryItem(original.id, owner.userId), original);
+  assert.equal((await search(owner, "Moonlit Jetty")).totalApprox, 0);
+
+  const saved = await write(owner, { ...body, settings: {}, resultSet: {}, ownerId: other.userId });
+  assert.equal(saved.status, 200);
+  const resultMetadata = {
+    title: "Moonlit Jetty",
+    notes: "Keep the framing.\nTry warmer lighting.",
+  };
+  assert.deepEqual(saved.payload.item, { ...before.item, resultMetadata });
+  assert.deepEqual(galleryStore.galleryItem(sibling.id, owner.userId), sibling);
+  const { id: _id, number: _number, ...clone } = saved.payload.item;
+  galleryStore.putGalleryItems([
+    original,
+    {
+      ...clone,
+      id: "new-version",
+      url: "/files/version.png",
+      jobId: "version",
+      resultSet: undefined,
+    },
+  ]);
+  assert.deepEqual(
+    galleryStore.galleryItem(original.id, owner.userId).resultMetadata,
+    resultMetadata,
+  );
+  assert.equal(galleryStore.galleryItem("new-version", owner.userId).resultMetadata, undefined);
+  for (const q of ["Moonlit Jetty", "framing warmer", "original chat note"]) {
+    const { items } = await search(owner, q);
+    assert.deepEqual(
+      items.map(({ id }) => id).sort(),
+      q === "original chat note" ? [original.id, sibling.id].sort() : [original.id],
+    );
+  }
+  assert.equal((await search(other, "Moonlit Jetty")).totalApprox, 0);
+  const linked = await call(routes["/api/gallery/results/:number"], {
+    studioAccount: owner,
+    params: { number: String(before.item.number) },
+  });
+  assert.deepEqual(linked, saved.payload);
+  const cleared = await write(owner, { title: "", notes: "" });
+  assert.deepEqual(cleared.payload, before);
+  assert.equal((await search(owner, "Moonlit Jetty")).totalApprox, 0);
+});
+
 test("Gallery reads repair only the requested account's pending work", async (t) => {
   const ownerId = "account-a";
   const working = queue.enqueue(

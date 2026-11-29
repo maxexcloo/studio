@@ -33,7 +33,6 @@ import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { MediaJobStatus } from "./MediaJobStatus";
-import { mediaTitle } from "./mediaLabels";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
@@ -452,7 +451,6 @@ export function MediaViewer({
   const detailsSurface = (
     <ViewerDetails
       item={displayed}
-      title={mediaTitle(item)}
       related={related}
       follow={
         follow &&
@@ -491,6 +489,28 @@ export function MediaViewer({
   const previous = canNavigate ? viewable[currentIndex - 1] : undefined;
   const next = canNavigate ? viewable[currentIndex + 1] : undefined;
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
+  const moveButton = (direction: -1 | 1) => {
+    const backwards = direction === -1;
+    const label = `${backwards ? "Previous" : "Next"} ${noun}`;
+    const disabled = backwards ? !previous : !next;
+    const Icon = backwards ? icons.previous : icons.next;
+    return (
+      <Tooltip label={phone ? label : `${label} (${backwards ? "←" : "→"})`}>
+        <ActionIcon
+          aria-label={label}
+          variant="default"
+          data-disabled={disabled || undefined}
+          aria-disabled={disabled || undefined}
+          onClick={(event) => {
+            event.stopPropagation();
+            move(direction);
+          }}
+        >
+          <Icon size={phone ? 16 : 20} />
+        </ActionIcon>
+      </Tooltip>
+    );
+  };
   useLayoutEffect(() => strip.arrived(), [item.id]);
   useStageRecenter(stageNode, strip.ref);
   const onRetried = (job: string) => {
@@ -648,6 +668,16 @@ export function MediaViewer({
           >
             <ViewerChrome
               item={displayed}
+              actions={
+                phone &&
+                canNavigate &&
+                !showTogether && (
+                  <Group gap={2} wrap="nowrap">
+                    {moveButton(-1)}
+                    {moveButton(1)}
+                  </Group>
+                )
+              }
               label={
                 position && (
                   <VisuallyHidden role="status" aria-label="Current Result">
@@ -708,7 +738,6 @@ export function MediaViewer({
                 </div>
               ) : (
                 <>
-                  {/* Phones swipe between items instead. */}
                   {canNavigate && !phone && !immersive && (
                     <Group
                       className={classes.navigation}
@@ -716,35 +745,8 @@ export function MediaViewer({
                       justify="space-between"
                       wrap="nowrap"
                     >
-                      <Tooltip label={`Previous ${noun} (←)`}>
-                        <ActionIcon
-                          aria-label={`Previous ${noun}`}
-                          variant="default"
-                          // Stays focusable at an end, so arrow keys keep working.
-                          data-disabled={currentIndex === 0 || undefined}
-                          aria-disabled={currentIndex === 0 || undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            move(-1);
-                          }}
-                        >
-                          <icons.previous size={20} />
-                        </ActionIcon>
-                      </Tooltip>
-                      <Tooltip label={`Next ${noun} (→)`}>
-                        <ActionIcon
-                          aria-label={`Next ${noun}`}
-                          variant="default"
-                          data-disabled={currentIndex === viewable.length - 1 || undefined}
-                          aria-disabled={currentIndex === viewable.length - 1 || undefined}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            move(1);
-                          }}
-                        >
-                          <icons.next size={20} />
-                        </ActionIcon>
-                      </Tooltip>
+                      {moveButton(-1)}
+                      {moveButton(1)}
                     </Group>
                   )}
                   <div ref={strip.ref} className={classes.mediaStrip}>

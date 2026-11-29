@@ -25,6 +25,7 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
+import { characterViewLabels } from "../../../../shared/characters";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
@@ -392,7 +393,9 @@ export function ComparePage() {
       )}
       {card && (
         <Text size="sm" c="dimmed">
-          {`The winner joins ${card.name}'s images in Library.`}
+          {card.view
+            ? `Picking a winner approves it as ${card.name}'s ${characterViewLabels[card.view]} in Library.`
+            : `The winner joins ${card.name}'s images in Library.`}
         </Text>
       )}
       <Variants
