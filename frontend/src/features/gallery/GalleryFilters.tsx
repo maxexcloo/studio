@@ -410,15 +410,22 @@ function FilterToggle({
 export function ShowToggles({
   value,
   onChange,
+  label = "Show",
   originalsOnly = false,
   onOriginalsOnly,
 }: Omit<FilterProps, "kind"> & {
+  label?: string;
   originalsOnly?: boolean;
   onOriginalsOnly?: (on: boolean) => void;
 }) {
   return (
-    <Input.Wrapper label="Show">
-      <Group gap={6} mt={4} role="group" aria-label="Show">
+    <Input.Wrapper label={label} labelElement="div">
+      <Group gap={6} mt={4} role="group" aria-label={label}>
+        <FilterToggle
+          label="All Origins"
+          on={!value.origin.length}
+          onToggle={() => onChange({ ...value, origin: [] })}
+        />
         {galleryOrigins.map(({ value: origin, label }) => (
           <FilterToggle
             key={origin}

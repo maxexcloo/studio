@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
 import {
@@ -22,6 +22,18 @@ const result = (id: string, title: string, createdAt = stamp) => ({
   height: 1024,
   createdAt,
 });
+
+async function reviewFilters(page: Page, ...filters: [string, string][]) {
+  const trigger = page.getByRole("button", { name: "Review Filters", exact: true });
+  await trigger.click();
+  for (const [label, option] of filters)
+    await page
+      .getByRole("radiogroup", { name: label, exact: true })
+      .getByText(option, { exact: true })
+      .click();
+  await page.keyboard.press("Escape");
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+}
 
 test("A phone tap opens the tile at once", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Phone touch gesture");
@@ -59,8 +71,7 @@ test("Returning to Gallery shows what arrived while away, with no jump when it i
   await showGalleryView(page, "Review");
   await expect(page).toHaveURL(/\/images\/review$/);
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await deck.getByRole("button", { name: "Time", exact: true }).click();
-  await page.getByRole("menuitem", { name: "New Since Last Visit", exact: true }).click();
+  await reviewFilters(page, ["Time", "New Since Last Visit"]);
   await expect(deck.getByText("New Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Old Bird", { exact: true })).toBeHidden();
 });
@@ -108,16 +119,44 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await deck.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
   await expect(deck.getByText("No Unrated Results")).toBeVisible();
-  await deck.getByRole("button", { name: "Rating", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Liked", exact: true }).click();
-  await deck.getByRole("button", { name: "Time", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Today", exact: true }).click();
+  await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
   await showGalleryView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(deck).toBeHidden();
   await expect(search).toHaveValue("Bird");
+});
+
+test("Gallery and Review filter for Chat, Dream and neither source", async ({ page }) => {
+  const { gallery } = await fixtures(page);
+  gallery.push(
+    { ...result("chat", "Chat Bird"), chat: { conversationId: "chat-1" } },
+    { ...result("dream", "Dream Bird"), dream: { state: "kept" } },
+    result("other", "Other Bird"),
+  );
+  await page.goto("/images");
+  const galleryFilters = page.getByRole("button", { name: "Gallery Filters", exact: true });
+  await galleryFilters.click();
+  await page
+    .getByRole("group", { name: "Show", exact: true })
+    .getByRole("button", { name: "Neither" })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(galleryFilters).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByRole("button", { name: "Open image: Other Bird" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Open image: Dream Bird" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Open image: Chat Bird" })).toHaveCount(0);
+
+  await showGalleryView(page, "Review");
+  const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
+  await expect(card.getByText("Other Bird", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Review Filters", exact: true }).click();
+  const origin = page.getByRole("group", { name: "Origin", exact: true });
+  await origin.getByRole("button", { name: "Neither", exact: true }).click();
+  await origin.getByRole("button", { name: "Chat", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
 });
 
 test("Gallery Review sorts results and Undo restores a card after changing sort", async ({
@@ -158,15 +197,11 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   expect(state.gallery[0].rating).toBeUndefined();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
-  const viewed = deck.getByRole("button", { name: "Viewed Status" });
-  await viewed.click();
-  await page.getByRole("menuitem", { name: "Unviewed", exact: true }).click();
+  await reviewFilters(page, ["Viewed Status", "Unviewed"]);
   await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
-  await viewed.click();
-  await page.getByRole("menuitem", { name: "Viewed", exact: true }).click();
+  await reviewFilters(page, ["Viewed Status", "Viewed"]);
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
-  await viewed.click();
-  await page.getByRole("menuitem", { name: "All", exact: true }).click();
+  await reviewFilters(page, ["Viewed Status", "All"]);
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
