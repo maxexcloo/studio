@@ -325,14 +325,11 @@ export class GenerationQueue {
   private updateModelIdle(jobs: Iterable<OwnedJob>) {
     const held = this.held();
     for (const job of jobs) {
-      if (terminalStatuses.has(job.status)) continue;
+      if (terminalStatuses.has(job.status) || tier(job) === queuePriority.dream) continue;
       const accepted = this.acceptedIds.has(job.id) || started(job);
-      // Dream jobs waiting for this quiet period, and work a paused queue holds, keep nothing busy.
       if (!accepted && held(job)) continue;
-      if (tier(job) !== queuePriority.dream || accepted) {
-        this.modelIdleSince = undefined;
-        return;
-      }
+      this.modelIdleSince = undefined;
+      return;
     }
     this.modelIdleSince ??= this.now();
   }
@@ -698,8 +695,8 @@ export class GenerationQueue {
     for (const [resource, jobs] of heldBack)
       if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
     if (!waiting.size) return;
-    // User work goes first, with photos ahead of videos. A Dream video takes its turn ahead of
-    // Dream images on its worker so a stream of warm image jobs cannot prevent its model switch.
+    // User work goes first, with images ahead of videos. A Dream video gets the next Dream turn on
+    // its worker when foreground work allows it.
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
     // reorders after each start, so its slots share a model rather than load another beside it.
@@ -738,20 +735,10 @@ export class GenerationQueue {
         if (this.scheduling.has(resource)) return;
         // Resource groups run independently. A slow cloud request or offline worker cannot hold the scheduler.
         this.scheduling.add(resource);
-        let waitingForDreamVideo = false;
         let room = free(resource);
         try {
           while (!this.stopped && next.length) {
             let job = next.shift()!;
-            if (
-              waitingForDreamVideo &&
-              tier(job) === queuePriority.dream &&
-              job.input.kind === "image"
-            ) {
-              wait(job, "Waiting for Dream's video turn.");
-              skipped.push(job);
-              continue;
-            }
             // While a local video runs, a worker's other slots take only work for its model.
             const videos = (running.get(resource) ?? []).filter(localVideo);
             if (
@@ -762,8 +749,7 @@ export class GenerationQueue {
               skipped.push(job);
               continue;
             }
-            const ownerDelay = this.dreamDelay(job);
-            const delay = ownerDelay || this.dreamModelWait(job);
+            const delay = this.dreamDelay(job) || this.dreamModelWait(job);
             const residentModel = delay && (await this.adapter.dreamResidentModel?.(job));
             const notReady = !residentModel && delay;
             if (this.stopped) return;
@@ -771,8 +757,6 @@ export class GenerationQueue {
             if (!current || !waitingNow(current) || this.held()(current)) continue;
             job = current;
             if (notReady) {
-              if (!ownerDelay && localVideo(job) && !this.videoRunning(job.id))
-                waitingForDreamVideo = true;
               wait(job, notReady);
               skipped.push(job);
               continue;
@@ -836,7 +820,7 @@ export class GenerationQueue {
             // Persist starting before crossing the provider boundary so recovery can check it.
             this.positions.delete(job.id);
             this.acceptedIds.add(job.id);
-            this.modelIdleSince = undefined;
+            if (tier(job) !== queuePriority.dream) this.modelIdleSince = undefined;
             const previousLoad = this.loaded.get(resource);
             this.loaded.set(resource, job);
             this.submitting.add(job.id);
