@@ -31,7 +31,7 @@ export type RouteRun = (
 interface Request extends RouteInput {
   studioAccount?: RouteAccount;
 }
-interface Response {
+interface Response extends Pick<ServerResponse, "once" | "writableFinished"> {
   set(headers: Record<string, string>): unknown;
   status(code: number): {
     json(value: unknown): unknown;
@@ -53,7 +53,13 @@ const tables = new WeakMap<object, DirectRoute[]>();
  * handler only sends that answer, and MCP calls `run` in process (mcp/studio-requests.js) after the
  * same access checks the request would have met.
  */
-export function directRoute(app: object, method: string, path: string, run: RouteRun) {
+export function directRoute(
+  app: object,
+  method: string,
+  path: string,
+  run: RouteRun,
+  { stopOnDisconnect = false } = {},
+) {
   const names: string[] = [];
   const pattern = new RegExp(
     `^${path.replace(/:(\w+)/g, (_, name: string) => (names.push(name), "([^/]+)"))}$`,
@@ -62,7 +68,12 @@ export function directRoute(app: object, method: string, path: string, run: Rout
   tables.set(app, table);
   table.push({ method, pattern, names, run });
   (app as Record<string, Register | undefined>)[method.toLowerCase()]?.(path, async (req, res) => {
-    const answer = await run(req.studioAccount, req);
+    const stop = stopOnDisconnect ? disconnectSignal(res) : undefined;
+    const answer = await run(
+      req.studioAccount,
+      stop ? { params: req.params, query: req.query, body: req.body, stop } : req,
+    );
+    if (stop?.aborted) return;
     if ("content" in answer) {
       if (answer.headers) res.set(answer.headers);
       return res.status(answer.status).type(answer.mime).send(answer.content);

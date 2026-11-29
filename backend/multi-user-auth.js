@@ -82,6 +82,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],
+  ["POST", /^\/api\/suggestions(?:\/inspect)?$/],
   ["GET", /^\/api\/assistant$/],
   // generate's finish estimate.
   ["GET", /^\/api\/estimate$/],

@@ -1062,10 +1062,8 @@ const suggestions = createSuggestions({
 });
 registerSuggestionRoutes(app, {
   suggestions,
-  refusal: (req) =>
-    req.studioAccount && !mayUseFeature(req.studioAccount, "promptAssistant")
-      ? promptAssistantOff
-      : "",
+  refusal: (account) =>
+    account && !mayUseFeature(account, "promptAssistant") ? promptAssistantOff : "",
 });
 // Dream (domain/dream.ts): idle-time results from each account's taste and resolved settings.
 // It only queues work; it never places GPU workloads.

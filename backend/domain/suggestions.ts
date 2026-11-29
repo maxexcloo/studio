@@ -21,7 +21,7 @@ import {
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
-import { disconnectSignal } from "./direct-route.ts";
+import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
 import { type ModelImage, userContent } from "./model-content.ts";
@@ -102,18 +102,6 @@ interface Draft {
   prompt: string;
 }
 type DraftReference = { image?: ModelImage; caption?: string };
-interface Request {
-  studioAccount?: { userId: string };
-  body?: Record<string, unknown>;
-}
-type Response = Parameters<typeof disconnectSignal>[0] & {
-  status(code: number): Response;
-  json(value: unknown): unknown;
-};
-interface Router {
-  post(path: string, handler: (req: Request, res: Response) => unknown): unknown;
-}
-
 const surfaces = new Set<SuggestionSurface>(["composer", "viewer", "animate", "change", "draft"]);
 const cacheMs = 10 * 60_000;
 const cacheLimit = 500;
@@ -1531,33 +1519,37 @@ export function createNextStepWork(options: {
  * `refusal` gives (the group's Prompt Assistant feature off).
  */
 export function registerSuggestionRoutes(
-  app: Router,
+  app: object,
   {
     suggestions,
     refusal = () => "",
-  }: { suggestions: SuggestionService; refusal?: (req: Request) => string },
+  }: { suggestions: SuggestionService; refusal?: (account: RouteAccount) => string },
 ) {
   const register = (
     path: string,
     run: (
       ownerId: string,
       body: Record<string, unknown>,
-      options: { signal: AbortSignal },
-    ) => Promise<unknown>,
+      options: { signal?: AbortSignal },
+    ) => Promise<Record<string, unknown>>,
   ) => {
-    app.post(path, async (req, res) => {
-      const refused = refusal(req);
-      if (refused) return res.status(403).json({ ok: false, error: refused });
-      const signal = disconnectSignal(res);
-      try {
-        const answer = await run(req.studioAccount?.userId || "", req.body || {}, { signal });
-        if (!signal.aborted) return res.json(answer);
-      } catch (error) {
-        if (signal.aborted) return;
-        const { status = 500, message } = error as Error & { status?: number };
-        return res.status(status).json({ ok: false, error: message });
-      }
-    });
+    directRoute(
+      app,
+      "POST",
+      path,
+      async (account, { body, stop }) => {
+        const refused = refusal(account);
+        if (refused) return { status: 403, payload: { ok: false, error: refused } };
+        try {
+          const answer = await run(account?.userId || "", body || {}, { signal: stop });
+          return { status: 200, payload: answer };
+        } catch (error) {
+          const { status = 500, message } = error as Error & { status?: number };
+          return { status, payload: { ok: false, error: message } };
+        }
+      },
+      { stopOnDisconnect: true },
+    );
   };
   register("/api/suggestions", suggestions.suggest);
   register("/api/suggestions/inspect", suggestions.inspect);

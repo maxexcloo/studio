@@ -694,6 +694,7 @@ test("behind the proxy, one client's wrong passwords lock out only that client",
 test("MCP's in-process calls meet the gate a request with the same credential meets", async () => {
   const { listAccounts, rotateAccountMcpToken } = await import("./account-store.js");
   const { directRoute } = await import("./domain/direct-route.ts");
+  const { registerSuggestionRoutes } = await import("./domain/suggestions.ts");
   const { createMcpDomainRequest } = await import("./mcp/studio-requests.js");
   const artist = listAccounts().find((account) => account.username === "artist");
   const token = rotateAccountMcpToken(artist.id).token;
@@ -739,6 +740,18 @@ test("MCP's in-process calls meet the gate a request with the same credential me
       status: 200,
       payload: { owner: account.userId, params, query: { ...query }, body },
     }));
+  let assistantOn = true;
+  const assistantCalls = [];
+  const answer =
+    (action) =>
+    async (owner, body, { signal }) => {
+      assistantCalls.push({ action, owner, body, signal });
+      return { action, owner };
+    };
+  registerSuggestionRoutes(app, {
+    suggestions: { inspect: answer("inspect"), suggest: answer("suggest") },
+    refusal: () => (assistantOn ? "" : "The prompt assistant is off for this account."),
+  });
   const generated = [];
   const call = createMcpDomainRequest({
     app,
@@ -774,6 +787,28 @@ test("MCP's in-process calls meet the gate a request with the same credential me
       assert.equal(answer.payload.owner, artist.id);
     }
   }
+  const body = { jobId: "job-1", itemId: "item-2" };
+  const signal = new AbortController().signal;
+  for (const [action, suffix] of [
+    ["suggest", ""],
+    ["inspect", "/inspect"],
+  ]) {
+    const route = `/api/suggestions${suffix}`;
+    assert.equal((await call("POST", route, body, artist.id)).status, 401);
+    for (const credential of [{ token }, { internal: true }]) {
+      assert.deepEqual(await call("POST", route, body, artist.id, credential, signal), {
+        status: 200,
+        payload: { action, owner: artist.id },
+      });
+      assert.deepEqual(assistantCalls.at(-1), { action, owner: artist.id, body, signal });
+    }
+  }
+  assistantOn = false;
+  assert.equal(
+    (await call("POST", "/api/suggestions/inspect", body, artist.id, { token })).status,
+    403,
+  );
+  assert.equal(assistantCalls.length, 4);
   // An administrator's route, or no credential at all, is refused as a request would be.
   assert.equal(
     (await call("POST", "/api/maintenance/unfinished", {}, artist.id, { token })).status,
