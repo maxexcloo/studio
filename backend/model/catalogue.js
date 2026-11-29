@@ -26,6 +26,7 @@ import {
   dedicatedModelLibrary,
   installedWorkerFiles,
   refreshWorkerModels,
+  workerInventory,
 } from "../worker-models.js";
 import {
   defaultWorkerId,
@@ -43,11 +44,12 @@ import { inferModels, offlineModelResult, profileWithBackendOptions } from "./mo
 // default profiles); `none` stands for no worker.
 const none = {};
 const inferredModels = new WeakMap();
-function inferred(info = none, stats = none, { configuredOnly = false } = {}) {
+function inferred(info = none, stats = none, { configuredOnly = false, loras } = {}) {
   const revision = [
     customWorkflowsRevision(),
     process.env[mediaDefaultProfileKeys.image],
     process.env[mediaDefaultProfileKeys.video],
+    JSON.stringify(loras),
   ].join("|");
   const entries = inferredModels.get(info) || new Map();
   inferredModels.set(info, entries);
@@ -55,6 +57,7 @@ function inferred(info = none, stats = none, { configuredOnly = false } = {}) {
   if (kept?.revision === revision && kept.stats === stats) return kept.models;
   const models = inferModels(info, stats, {
     configuredOnly,
+    loras,
     includeUnavailableBackends: !configuredOnly && info !== none,
   });
   entries.set(configuredOnly, { revision, stats, models });
@@ -128,9 +131,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
   /** A Radiance worker's context: its two nodes, listing the models it serves, and their states. */
   async function fetchRadianceContext(worker, signal) {
     let models;
-    const library = dedicatedModelLibrary()
-      ? refreshWorkerModels({ signal: AbortSignal.timeout(2000) }).catch(() => null)
-      : null;
+    const library = installedLoras();
     try {
       models = await new RadianceClient(worker.url).models(signal);
       noteComfyReachable(worker.id);
@@ -141,12 +142,8 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     }
     contextFailures.delete(worker.id);
     // Radiance's native per-model inventory endpoint would load a cold model.
-    const inventory = await library;
     const result = {
-      info: radianceInfo(
-        models,
-        inventory ? installedWorkerFiles(inventory).loras || [] : installedLoras(),
-      ),
+      info: radianceInfo(models, await library),
       stats: { radiance: models },
       fetchedAt: Date.now(),
     };
@@ -170,7 +167,17 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     if (refresh && !current) loadComfyContext(library.id).catch(() => null);
     return { info: cached.info || store.workerModels(library.id)?.info || null, current };
   }
-  const installedLoras = () => optionsFor(libraryInventory().info, "LoraLoader", "lora_name");
+  const shareInventory = sharedRequests();
+  const installedLoras = () => {
+    if (!dedicatedModelLibrary())
+      return Promise.resolve(optionsFor(libraryInventory().info, "LoraLoader", "lora_name"));
+    return shareInventory("loras", async () => {
+      const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(2000) }).catch(
+        workerInventory,
+      );
+      return installedWorkerFiles(inventory).loras || [];
+    });
+  };
 
   /** What to say when worker `backend`'s ComfyUI does not answer. */
   function comfyDownMessage(backend, detail = "") {
@@ -228,6 +235,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     if (!workers.length && !direct.length)
       throw Object.assign(new Error(noWorkerMessage("image")), { noWorker: true });
     const stopped = await step("models: parked", () => parkedWorkers(runtime?.controller, workers));
+    const library = installedLoras();
     // A stopped worker has no pod to answer, so it isn't asked (or logged as not answering).
     const settled = await step("models: read workers", () =>
       Promise.allSettled(
@@ -246,7 +254,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
         result: settled[index].status === "fulfilled" ? settled[index].value : null,
       }))
       .filter((entry) => entry.result);
-    const configured = inferred(none, none, { configuredOnly: true });
+    const configured = inferred(none, none, { configuredOnly: true, loras: await library });
     const catalogues = workers
       .map((worker) => {
         const online = answered.find((entry) => entry.worker.id === worker.id);
