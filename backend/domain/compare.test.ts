@@ -6,6 +6,7 @@ import test from "node:test";
 import express from "express";
 
 import { type ComparisonRating, compareVariants } from "../../shared/compare.ts";
+import type { GenerationInput } from "../../shared/queue.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { type ComparisonRecord, registerCompareRoutes } from "./compare.ts";
@@ -52,13 +53,14 @@ test("compare runs queue one seeded set, read back per owner and record the star
     side("foreign", 0, "kept", "bob"),
     side("foreign", 1, "discarded", "bob"),
   ];
+  const validate = async (input: GenerationInput) =>
+    input.profileId === "broken"
+      ? { status: 400, payload: { ok: false, error: "That profile is unavailable." } }
+      : { status: 200, payload: { ok: true } };
   const admit = createGenerationAdmission({
     store,
     queue: { tick: async () => undefined } as unknown as GenerationQueue,
-    validate: async (input) =>
-      input.profileId === "broken"
-        ? { status: 400, payload: { ok: false, error: "That profile is unavailable." } }
-        : { status: 200, payload: { ok: true } },
+    validate,
     resourceFor: async () => "local-media",
     pendingItems: (id, input) => [
       { id: `${id}-0`, jobId: id, type: "image", status: "pending", prompt: input.prompt },
@@ -77,6 +79,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
   registerCompareRoutes(app as unknown as Parameters<typeof registerCompareRoutes>[0], {
     store,
     admit,
+    validate,
     cancel: async (ownerId, id) => store.save({ ...store.job(ownerId, id)!, status: "cancelled" }),
     read: () => structuredClone(records),
     write: (next) => {
@@ -211,14 +214,46 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.deepEqual(votes, [["alice", "w-0", "o-0", "foxes"]]);
 
   // Variants of a result rerun its job with its seed, one prompt each, lettered, as its versions.
-  const offered = await request("/variants", {
+  const lighting = {
     itemId: "w-0",
     axis: "lighting",
     variants: [
       { label: "Blue Hour", prompt: "a fox at blue hour" },
       { label: "Golden Dusk", prompt: "a fox at golden dusk" },
     ],
-  });
+  };
+  const jobsBefore = store.jobs("alice").length;
+  const comparisonsBefore = records.length;
+  const preview = await request("/variants", { ...lighting, preview: true });
+  assert.equal(preview.status, 200);
+  assert.equal(preview.body.preview, true);
+  assert.deepEqual(
+    preview.body.variants.map(({ label, prompt, seed }: Record<string, unknown>) => [
+      label,
+      prompt,
+      seed,
+    ]),
+    [
+      ["A · Blue Hour", "a fox at blue hour", run.body.seed],
+      ["B · Golden Dusk", "a fox at golden dusk", run.body.seed],
+    ],
+  );
+  assert.equal(
+    (await request("/variants", { ...lighting, preview: true }, "POST", "bob")).status,
+    404,
+  );
+  assert.equal(
+    (
+      await request("/run", {
+        preview: true,
+        variants: [variant("One"), variant("Two", { profileId: "broken" })],
+      })
+    ).status,
+    400,
+  );
+  assert.equal(store.jobs("alice").length, jobsBefore);
+  assert.equal(records.length, comparisonsBefore);
+  const offered = await request("/variants", lighting);
   assert.equal(offered.status, 201);
   assert.deepEqual(
     offered.body.variants.map((entry: { label: string }) => entry.label),

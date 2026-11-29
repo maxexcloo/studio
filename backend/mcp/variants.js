@@ -82,7 +82,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Compare results. Open by comparison_id. again reruns; pick votes; rating rates. Null clears. Vary one axis at the source seed.",
+    "Compare results at source seed. preview reviews new options. again reruns; pick votes; rating rates.",
     {
       result: z.string().min(1).optional(),
       results: z
@@ -101,11 +101,25 @@ export function registerVariantsTool({
       cursor: z.number().int().nonnegative().optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       again: z.boolean().optional(),
+      preview: z.boolean().optional(),
     },
     async (
-      { result, results, axis, options, pick, comparison_id, cursor, rating, again },
+      { result, results, axis, options, pick, comparison_id, cursor, rating, again, preview },
       signal,
     ) => {
+      if (
+        preview &&
+        (!result ||
+          !axis ||
+          !options ||
+          results ||
+          comparison_id ||
+          pick !== undefined ||
+          cursor !== undefined ||
+          rating !== undefined ||
+          again)
+      )
+        throw new Error("Preview takes a source result, axis and options.");
       if (comparison_id) {
         if (
           result ||
@@ -200,14 +214,15 @@ export function registerVariantsTool({
         throw new Error("Pass result, axis and options to offer variants, or pick.");
       const found = await resolveOutput(result, signal);
       const item = await media.source(owner, found.jobId, found.index || 0);
-      const project = chat
-        ? await media
-            .request("POST", "/api/dream/projects/activity", { chat }, owner, { signal })
-            .then(
-              (answer) => answer.project,
-              () => null,
-            )
-        : null;
+      const project =
+        chat && !preview
+          ? await media
+              .request("POST", "/api/dream/projects/activity", { chat }, owner, { signal })
+              .then(
+                (answer) => answer.project,
+                () => null,
+              )
+          : null;
       const made = await media.request(
         "POST",
         `${comparisonPath}/variants`,
@@ -217,10 +232,16 @@ export function registerVariantsTool({
           ...(project ? { projectId: project.id } : {}),
           ...(chat ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } } : {}),
           variants: options,
+          ...(preview ? { preview } : {}),
         },
         owner,
         { signal },
       );
+      if (preview)
+        return mcpJson({
+          ...made,
+          note: "Review these options. Call variants without preview to queue them.",
+        });
       const jobs = made.variants.map(({ jobId }) => jobId);
       media.adopt(owner, refs, { jobs });
       media.noteNumbers(made.variants.map((variant) => variant.item).filter(Boolean));

@@ -914,6 +914,7 @@ registerMigrationRoutes(app, {
 const comparisons = registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
+  validate: validateGenerationInput,
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
   read: () => readRuntimeDocument(dataDir, "comparisons") ?? [],
   write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),
