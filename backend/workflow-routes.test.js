@@ -2,18 +2,22 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { temporaryFolder } from "./fixtures/temporary.js";
 import { radianceInfo } from "./providers/radiance.ts";
-import { registerWorkflowRoutes } from "./workflow-routes.js";
+const temporary = temporaryFolder("studio-profile-import-");
+process.env.STUDIO_DATA_DIR = temporary;
+const { getCustomWorkflow } = await import("./custom-workflows.js");
+const { registerWorkflowRoutes } = await import("./workflow-routes.js");
 
-function previewRoute(context) {
+function importRoutes(context) {
   const routes = new Map();
   registerWorkflowRoutes(
     { get() {}, post: (path, handler) => routes.set(path, handler), delete() {} },
     context,
   );
-  return async (workflow) => {
+  return async (path, workflow) => {
     let result;
-    await routes.get("/api/workflows/import/preview")(
+    await routes.get(path)(
       {
         body: { workflow },
         studioAccount: { role: "administrator" },
@@ -21,7 +25,7 @@ function previewRoute(context) {
       },
       { json: (payload) => (result = payload) },
     );
-    return result.preview;
+    return result;
   };
 }
 
@@ -32,13 +36,15 @@ test("Studio profile import checks the served Radiance model without ComfyUI", a
       "utf8",
     ),
   );
-  const preview = previewRoute({
+  const request = importRoutes({
     loadComfyContext: async () => assert.fail("No ComfyUI worker serves this profile"),
     profileObjectInfo: async (kind) => {
       assert.equal(kind, "image");
       return radianceInfo([{ id: profile.graph["1"].inputs.model }]);
     },
   });
+  const preview = async (workflow) =>
+    (await request("/api/workflows/import/preview", workflow)).preview;
   assert.deepEqual((await preview(profile)).validation, { ok: true, issues: [], warnings: [] });
 
   const unavailable = structuredClone(profile);
@@ -48,16 +54,36 @@ test("Studio profile import checks the served Radiance model without ComfyUI", a
   ]);
 });
 
-test("visual ComfyUI imports still use the worker's ordered widget inputs", async () => {
-  const preview = previewRoute({
-    loadComfyContext: async () => ({
-      info: { CLIPTextEncode: { input: { required: { text: ["STRING"] } } } },
-    }),
-    profileObjectInfo: async () => assert.fail("Visual imports need ComfyUI input names"),
+test("Studio profiles with inline ComfyUI nodes can still be imported", async () => {
+  const profile = {
+    studio: {
+      id: "comfy-model",
+      name: "Comfy Model",
+      kind: "image",
+      controls: { prompt: { node: "1", input: "text" } },
+    },
+    1: { class_type: "CLIPTextEncode", inputs: { text: "" } },
+  };
+  const request = importRoutes({
+    loadComfyContext: async () => assert.fail("Use the profile context"),
+    profileObjectInfo: async () => ({ CLIPTextEncode: {} }),
   });
-  const result = await preview({
-    links: [],
-    nodes: [{ id: 1, type: "CLIPTextEncode", widgets_values: ["a lighthouse"] }],
+  const { preview } = await request("/api/workflows/import/preview", profile);
+  assert.deepEqual(preview.validation, { ok: true, issues: [], warnings: [] });
+
+  const { workflow } = await request("/api/workflows/import", profile);
+  assert.equal(workflow.profileId, "custom:comfy-model");
+  assert.deepEqual(getCustomWorkflow(workflow.profileId).graph, { 1: profile[1] });
+});
+
+test("raw API and visual workflow files cannot be previewed or saved as profiles", async () => {
+  const graph = { 1: { class_type: "CLIPTextEncode", inputs: { text: "" } } };
+  const request = importRoutes({
+    loadComfyContext: async () => assert.fail("Raw imports require no worker"),
+    profileObjectInfo: async () => assert.fail("Raw imports require no worker"),
   });
-  assert.equal(result.graph["1"].inputs.text, "a lighthouse");
+  for (const workflow of [graph, { prompt: graph }, { nodes: [], links: [] }]) {
+    for (const route of ["/api/workflows/import/preview", "/api/workflows/import"])
+      await assert.rejects(request(route, workflow), /Choose a Studio model profile JSON file/);
+  }
 });

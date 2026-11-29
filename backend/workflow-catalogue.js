@@ -4,7 +4,6 @@ import { catalogueDownloadsForFile } from "./catalogue-downloads.js";
 import {
   allCustomWorkflowRecords,
   backendIdsOf,
-  detectWorkflowFormat,
   detectWorkflowMetadata,
   graphFromJson,
   profileOnBackend,
@@ -303,76 +302,29 @@ export function workflowSummaries({
 }
 
 export function previewWorkflowImport(raw, filename = "", info = {}) {
-  const format = detectWorkflowFormat(raw);
-  if (format === "unsupported")
-    throw new Error(
-      "Use a Studio profile or a workflow saved from ComfyUI in regular or API format.",
-    );
-  const native = format === "studio-profile";
-  const source = native
-    ? profileOnBackend(raw).raw
-    : format === "comfyui-api-wrapper"
-      ? raw.prompt
-      : raw;
-  const graph = graphFromJson(format === "comfyui-visual" ? { ...raw } : source, info);
-  // A wrapper ({ prompt: graph }) or a visual file can carry the studio block beside the graph.
-  const declared = raw?.studio || null;
+  const source = profileOnBackend(raw).raw;
+  const graph = graphFromJson(source);
   const detected = detectWorkflowMetadata(
-    { ...(declared ? { studio: declared } : {}), ...source, graph },
+    { ...source, graph },
     path.basename(filename || "", path.extname(filename || "")),
-    info,
   );
-  if (native) {
-    const validation = validateProfileText(detected.id, JSON.stringify(raw), { info });
-    const backends = backendIdsOf(raw);
-    const graphs = (backends.length ? backends : [""]).flatMap((backend) => {
-      const view = profileOnBackend(raw, backend).raw;
-      return [
-        graphFromJson(view),
-        ...Object.values(view.studio?.imageModes || {}).map((mode) => mode?.graph),
-      ];
-    });
-    return {
-      filename,
-      graph,
-      declared,
-      detected,
-      format,
-      hasStudioBlock: true,
-      validation: { ok: validation.ok, issues: validation.errors, warnings: validation.warnings },
-      risks: graphs.flatMap(workflowRisks),
-    };
-  }
-  const validation = validateWorkflow(
-    {
-      id: detected.id,
-      profileId: `custom:${detected.id}`,
-      name: detected.name,
-      description: detected.description,
-      kind: detected.kind,
-      family: detected.family,
-      graph,
-      controls: detected.controls,
-      requiredNodes: [
-        ...new Set(
-          Object.values(graph || {})
-            .map((node) => node?.class_type)
-            .filter(Boolean),
-        ),
-      ],
-      capabilities: detected.capabilities,
-    },
-    info,
-  );
+  const validation = validateProfileText(detected.id, JSON.stringify(raw), { info });
+  const backends = backendIdsOf(raw);
+  const graphs = (backends.length ? backends : [""]).flatMap((backend) => {
+    const view = profileOnBackend(raw, backend).raw;
+    return [
+      graphFromJson(view),
+      ...Object.values(view.studio?.imageModes || {}).map((mode) => mode?.graph),
+    ];
+  });
   return {
     filename,
     graph,
-    declared,
+    declared: raw.studio,
     detected,
-    format,
-    hasStudioBlock: Boolean(declared),
-    validation,
-    // Nodes that run code, touch files elsewhere or go online: the review says so before saving.
-    risks: workflowRisks(graph),
+    format: "studio-profile",
+    hasStudioBlock: true,
+    validation: { ok: validation.ok, issues: validation.errors, warnings: validation.warnings },
+    risks: graphs.flatMap(workflowRisks),
   };
 }

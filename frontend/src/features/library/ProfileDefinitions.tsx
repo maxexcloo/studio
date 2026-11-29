@@ -304,23 +304,13 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
       const workflow = JSON.parse(await file.text());
       const result = await post<{
         preview: {
-          format: string;
-          graph: unknown;
-          detected: Record<string, unknown>;
-          declared?: Record<string, unknown>;
           validation?: { issues?: string[]; warnings?: string[] };
           risks?: { reason: string; detail?: string }[];
         };
       }>("/api/workflows/import/preview", { workflow, filename: file.name });
-      const { format, graph, detected, declared, validation, risks } = result.preview;
-      const { nodes: _nodes, guessed: _guessed, ...detectedMetadata } = detected;
-      const metadata = { ...declared, ...detectedMetadata };
+      const { validation, risks } = result.preview;
       return {
-        text: JSON.stringify(
-          format === "studio-profile" ? workflow : { studio: metadata, graph },
-          null,
-          2,
-        ),
+        text: JSON.stringify(workflow, null, 2),
         hash: "",
         warnings: [
           ...(validation?.issues || []),

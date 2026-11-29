@@ -146,79 +146,24 @@ function promptCompositionConfig(meta = {}) {
   };
 }
 
-export function graphFromJson(raw, info = {}) {
+export function graphFromJson(raw) {
   if (raw?.graph && typeof raw.graph === "object") return raw.graph;
-  if (Array.isArray(raw?.nodes) && Array.isArray(raw?.links)) return visualWorkflowToApi(raw, info);
   const copy = { ...raw };
   delete copy.studio;
   delete copy.metadata;
   return copy;
 }
 
-function schemaInputNames(info, classType) {
-  const schema = info?.[classType]?.input || {};
-  return [...Object.keys(schema.required || {}), ...Object.keys(schema.optional || {})].filter(
-    (name) => !["unique_id", "control_after_generate"].includes(name),
+export function isStudioProfile(raw) {
+  return (
+    isObject(raw?.studio) &&
+    (isObject(raw.graph) ||
+      backendIdsOf(raw).length > 0 ||
+      Object.values(raw).some((node) => node?.class_type))
   );
 }
 
-function visualWorkflowToApi(raw, info = {}) {
-  const links = new Map(
-    (raw.links || []).map((link) => [String(link[0]), [String(link[1]), Number(link[2] || 0)]]),
-  );
-  const graph = {};
-  // These nodes exist only for canvas organization and are not part of the API prompt.
-  const uiOnly = new Set(["Note", "Reroute", "PrimitiveNode", "NoteNode"]);
-  for (const node of raw.nodes) {
-    const id = String(node.id);
-    const classType = node.type || node.class_type;
-    if (!classType) throw new Error(`Visual workflow node ${id} is missing a type.`);
-    if (uiOnly.has(classType)) continue;
-    const inputs = {};
-    for (const input of node.inputs || []) {
-      if (input?.link != null && links.has(String(input.link)))
-        inputs[input.name] = links.get(String(input.link));
-    }
-    const names = schemaInputNames(info, classType);
-    const linked = new Set(Object.keys(inputs));
-    const widgetNames = names.filter((name) => !linked.has(name));
-    const namedWidgets =
-      node.widgets_values_named && typeof node.widgets_values_named === "object"
-        ? node.widgets_values_named
-        : null;
-    if (namedWidgets) {
-      for (const name of widgetNames) {
-        if (Object.prototype.hasOwnProperty.call(namedWidgets, name))
-          inputs[name] = namedWidgets[name];
-      }
-    } else {
-      const widgets = Array.isArray(node.widgets_values) ? node.widgets_values : [];
-      if (widgets.length > widgetNames.length)
-        throw new Error(
-          `Node ${id} (${classType}) has more widget values than ComfyUI expects. Export the workflow again, or reconnect ComfyUI, then import it.`,
-        );
-      widgets.forEach((value, index) => {
-        inputs[widgetNames[index]] = value;
-      });
-    }
-    // The canvas title ("Positive", "Refiner") is how people know a node; keep it for the import review.
-    const meta = node._meta || (node.title ? { title: String(node.title) } : null);
-    graph[id] = { class_type: classType, inputs, ...(meta ? { _meta: meta } : {}) };
-  }
-  return graph;
-}
-
-export function detectWorkflowFormat(raw) {
-  if (isObject(raw?.studio) && (isObject(raw.graph) || backendIdsOf(raw).length))
-    return "studio-profile";
-  if (Array.isArray(raw?.nodes) && Array.isArray(raw?.links)) return "comfyui-visual";
-  if (raw?.prompt && typeof raw.prompt === "object") return "comfyui-api-wrapper";
-  if (raw && typeof raw === "object" && Object.values(raw).some((node) => node?.class_type))
-    return "comfyui-api";
-  return "unsupported";
-}
-
-/** A combined profile's backend ids, in file order; empty for a profile with one graph. */
+/** A combined profile's backend IDs, in file order. */
 export const backendIdsOf = (raw) =>
   isObject(raw?.studio?.backends) ? Object.keys(raw.studio.backends) : [];
 

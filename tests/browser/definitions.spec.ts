@@ -391,7 +391,7 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
   await expect(download).toHaveAttribute("download", "");
 });
 
-test("Import opens a workflow, and a row's Duplicate copies its profile under a new ID", async ({
+test("Import opens a model profile, and a row's Duplicate copies it under a new ID", async ({
   page,
 }) => {
   await fixtures(page);
@@ -429,9 +429,9 @@ test("Import opens a workflow, and a row's Duplicate copies its profile under a 
   await (
     await chooser
   ).setFiles({
-    name: "workflow.json",
+    name: "owned.json",
     mimeType: "application/json",
-    buffer: Buffer.from(JSON.stringify({ prompt: original.graph })),
+    buffer: Buffer.from(JSON.stringify(original)),
   });
   await expect(editor.getByRole("textbox", { name: "Definition ID", exact: true })).toHaveValue("");
   await editor.getByRole("button", { name: "Cancel", exact: true }).click();
