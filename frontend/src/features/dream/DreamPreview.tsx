@@ -283,7 +283,6 @@ export function DreamPreview({
   act,
   undo,
   quickRating,
-  onSuggestionApplied,
 }: {
   card: DeckCard;
   side: number;
@@ -297,7 +296,6 @@ export function DreamPreview({
   act: (choice: Choice["choice"], reason?: DreamPassReason) => void;
   undo: () => void;
   quickRating?: boolean;
-  onSuggestionApplied?: () => void;
 }) {
   const id = useId();
   const closeIfTop = closeWhenTop(id, close);
@@ -578,7 +576,7 @@ export function DreamPreview({
                   side={side}
                   onMore={() => act("more")}
                   onKeep={() => act("keep")}
-                  onApplied={onSuggestionApplied ?? close}
+                  onApplied={close}
                 />
               }
               leading={<DeckUndo disabled={!canUndo} onClick={undo} />}

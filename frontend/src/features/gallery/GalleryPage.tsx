@@ -143,7 +143,7 @@ function cleanLocation(location: Location) {
   };
 }
 
-export function GalleryPage() {
+export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const comparisonRating =
     galleryRouteView(location.pathname) === "comparisons" &&
@@ -152,10 +152,10 @@ export function GalleryPage() {
     const { pathname, state } = cleanLocation(location);
     return <Navigate to={pathname} state={state} replace />;
   }
-  return <Gallery />;
+  return <Gallery activeRouteKey={activeRouteKey} />;
 }
 
-function Gallery() {
+function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const state = location.state as PageState | null;
   // Review and Comparisons have their own address and leave the gallery's listing idle.
@@ -229,8 +229,14 @@ function Gallery() {
   const [strictness, setStrictness] = useSimilarStrictness();
   // Stable, so the views' memoised tiles and the composer render only when their own state
   // changes: the location changes with every step through the viewer.
-  const latest = useRef({ location, state });
-  latest.current = { location, state };
+  const latest = useRef({ location, state, activeRouteKey });
+  latest.current = { location, state, activeRouteKey };
+  useLayoutEffect(
+    () => () => {
+      latest.current.activeRouteKey = "";
+    },
+    [],
+  );
   const dropState = useCallback(
     (name: keyof PageState, replace = true) => {
       // Drops in one commit (the share target's `openComposer` and `shared`) build on each other.
@@ -677,8 +683,9 @@ function Gallery() {
   const source = state?.returnToSource;
   const backToSource = useCallback(() => {
     // A run may finish after the person has already left its composer.
-    if (window.history.state?.usr?.returnToSource !== source) return;
-    void routerNavigate(-1);
+    const current = latest.current;
+    if (current.location.key === current.activeRouteKey && current.state?.returnToSource === source)
+      void routerNavigate(-1);
   }, [routerNavigate, source]);
   const showItem = useCallback(
     (item: MediaItem) => {
@@ -690,17 +697,10 @@ function Gallery() {
     [routerNavigate, state],
   );
   const closeViewer = useCallback(() => {
-    if (state?.viewer) {
-      // Closing goes back to the entry the viewer opened from, unless the action that closed it
-      // has already gone elsewhere (Similar, Use as Character, Recreate in Composer).
-      const entry = window.history.state?.key;
-      setTimeout(() => {
-        if (window.history.state?.key === entry) void routerNavigate(-1);
-      });
-      return;
-    }
-    void routerNavigate(base, { replace: true, state });
-  }, [state, base, routerNavigate]);
+    if (latest.current.activeRouteKey !== location.key) return;
+    if (state?.viewer) void routerNavigate(-1);
+    else void routerNavigate(base, { replace: true, state });
+  }, [location.key, state, base, routerNavigate]);
   const detail = useCallback((item: MediaItem) => mediaProfileName(item, profiles), [profiles]);
   // Phones without captions hold a tile for its menu instead of showing More.
   const hideMore = phone && !captions;
@@ -757,7 +757,12 @@ function Gallery() {
   const toolbar = useRef<HTMLDivElement>(null);
   const viewButton = useRef<HTMLButtonElement>(null);
   const [countsWanted, setCountsWanted] = useState(false);
-  const viewScroll = useRef<{ key: string; top: number; keepFilters?: boolean } | null>(null);
+  const viewScroll = useRef<{
+    key: string;
+    top: number;
+    keepFilters?: boolean;
+    clearSimilar?: boolean;
+  } | null>(null);
   useLayoutEffect(() => {
     const host = page.current;
     const controls = toolbar.current;
@@ -781,21 +786,17 @@ function Gallery() {
     const frame = requestAnimationFrame(() => {
       window.scrollTo({ top: previous.top, behavior: "instant" });
       viewButton.current?.focus({ preventScroll: true });
+      if (previous.clearSimilar) dropState("similar");
     });
     return () => cancelAnimationFrame(frame);
-  }, [location.key, routeView, setFilters]);
-  const leaveView = (keepFilters = false) => {
-    if (viewScroll.current) viewScroll.current.keepFilters = keepFilters;
-    const entry = window.history.state?.key;
-    // An action that stages work in the composer can navigate while leaving Review.
-    setTimeout(() => {
-      if (window.history.state?.key !== entry) return;
-      if (state?.viewFrom) void routerNavigate(-1);
-      else {
-        if (!keepFilters) setFilters(emptyGalleryFilters);
-        void routerNavigate(base, { replace: true });
-      }
-    });
+  }, [location.key, routeView, setFilters, dropState]);
+  const leaveView = (keepFilters = false, clearSimilar = false) => {
+    if (viewScroll.current) Object.assign(viewScroll.current, { keepFilters, clearSimilar });
+    if (state?.viewFrom) void routerNavigate(-1);
+    else {
+      if (!keepFilters) setFilters(emptyGalleryFilters);
+      void routerNavigate(base, { replace: true });
+    }
   };
   const saved = useSavedViews(kind, { search: query, filters, sort }, countsWanted);
   function showView(next: GalleryView) {
@@ -808,8 +809,8 @@ function Gallery() {
       setSearch(view.search);
       setFilters({ ...emptyGalleryFilters, ...view.filters });
       setSort(view.sort);
-      if (similar) removeSimilar();
-      if (routeView) leaveView(true);
+      if (routeView) leaveView(true, Boolean(similar));
+      else if (similar) removeSimilar();
       return;
     }
     if (next === "review" || next === "comparisons") {
@@ -940,7 +941,6 @@ function Gallery() {
           key={kind}
           listing={{ ...listing, search: query, filters: { ...listing.filters, uploads: false } }}
           leftAt={leftAt}
-          close={() => leaveView()}
           view={view}
         />
       </Suspense>
@@ -1213,6 +1213,7 @@ function Gallery() {
       {selected && (
         <MediaViewer
           quiet
+          routeBacked
           item={shown || selected}
           items={viewerItems}
           related={loaded}

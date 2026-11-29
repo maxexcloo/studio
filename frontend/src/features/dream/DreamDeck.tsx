@@ -215,7 +215,6 @@ export function DreamDeck({
   media,
   empty,
   quickRating = false,
-  onSuggestionApplied,
 }: {
   items: DreamItem[];
   setDecided: Dispatch<SetStateAction<Set<string>>>;
@@ -228,7 +227,6 @@ export function DreamDeck({
   empty: ReactNode;
   /** Gallery Review uses Dislike as its left verdict. */
   quickRating?: boolean;
-  onSuggestionApplied?: () => void;
 }) {
   const phone = usePhone();
   const stage = useRef<HTMLDivElement>(null);
@@ -581,7 +579,6 @@ export function DreamDeck({
               side={shown}
               onMore={() => void act("more")}
               onKeep={() => void act("keep")}
-              onApplied={onSuggestionApplied}
             />
           )
         }
@@ -597,7 +594,6 @@ export function DreamDeck({
         <DreamPreview
           card={top}
           quickRating={quickRating}
-          onSuggestionApplied={onSuggestionApplied}
           side={shown}
           setSide={(side) => open(top, side)}
           overrides={setDraft?.key === top.key ? setDraft?.overrides : undefined}

@@ -280,6 +280,7 @@ export function MediaViewer({
   sideBySide = false,
   bare = false,
   quiet = false,
+  routeBacked = false,
 }: {
   item: MediaItem;
   close: () => void;
@@ -300,6 +301,7 @@ export function MediaViewer({
   sideBySide?: boolean;
   /** Only the media and its navigation, over any dialog: no details, actions or item keys. */
   bare?: boolean;
+  routeBacked?: boolean;
   /** On phones the gallery opens with its actions and leaves thumbnails collapsed. */
   quiet?: boolean;
 }) {
@@ -888,7 +890,7 @@ export function MediaViewer({
                         shortcuts={shortcutActions}
                         onApplied={(destination) => {
                           restoreFocus.current = false;
-                          if (destination !== "composer") close();
+                          if (!destination || (destination === "route" && !routeBacked)) close();
                         }}
                       />
                     )

@@ -16,13 +16,10 @@ import filterClasses from "./GalleryFilters.module.css";
 export function GalleryReview({
   listing,
   leftAt,
-  close,
   view,
 }: {
   listing: GalleryListing;
   leftAt: number;
-  /** Leaves Review for the gallery it opened from. */
-  close: () => void;
   view: ReactNode;
 }) {
   const id = useId();
@@ -57,7 +54,6 @@ export function GalleryReview({
         listing={listing}
         rating={rating}
         since={since}
-        close={close}
       />
     </section>
   );
@@ -67,12 +63,10 @@ function GalleryReviewDeck({
   listing,
   rating,
   since,
-  close,
 }: {
   listing: GalleryListing;
   rating: GalleryReviewRating;
   since: number;
-  close: () => void;
 }) {
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
   const [history, setHistory] = useState<Judgement[]>([]);
@@ -95,7 +89,6 @@ function GalleryReviewDeck({
   return (
     <DreamDeck
       quickRating
-      onSuggestionApplied={close}
       items={[]}
       setDecided={setDecided}
       history={history}
