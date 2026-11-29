@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { activeLora } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
-import { upscaleQualities } from "../shared/upscale.ts";
+import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
 import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
@@ -36,7 +36,7 @@ import { recordPrompt } from "./prompt-history.js";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import { referenceExistsForAccount, stageReferenceAssetsForAccount } from "./references.js";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
-import { upscaleStatus, upscaleTargets } from "./upscale/graph.js";
+import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
 import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {

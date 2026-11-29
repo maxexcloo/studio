@@ -34,7 +34,7 @@ import {
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions } from "../../shared/resolution.ts";
 import { promptWords } from "../../shared/titles.ts";
-import { upscaleQualities } from "../../shared/upscale.ts";
+import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { logWarning } from "../crash-log.js";
 import { maxResultCaption } from "../gallery/records.js";
 import { profileAspectSize } from "../generation-defaults.js";
@@ -468,53 +468,41 @@ export function registerGenerateTools({
         .min(1)
         .max(4000)
         .optional()
-        .describe("Chat requires the user's latest message and total."),
+        .describe("Latest user message and total."),
       // Models sometimes send the list as one string; clients reject what the published schema doesn't allow.
-      prompts: z
-        .union([promptList, promptListText.pipe(promptList)])
-        .optional()
-        .describe("One per result."),
-      base: z
-        .string()
-        .trim()
-        .min(1)
-        .optional()
-        .describe("Template with prompts at {} or appended."),
+      prompts: z.union([promptList, promptListText.pipe(promptList)]).optional(),
+      base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
       axis: z
         .string()
         .trim()
         .min(1)
         .max(40)
         .optional()
-        .describe("Compare prompts, profile_ids or strengths at one seed."),
+        .describe("Compare prompts, models or strengths at one seed."),
       strengths: z
         .union([
           z.literal("sweep"),
           z.array(z.number().finite()).min(compareVariants.min).max(compareVariants.max),
         ])
         .optional()
-        .describe('Test first LoRA. "sweep" uses Library defaults. 0 omits it.'),
+        .describe("First LoRA. sweep uses Library defaults. 0 omits."),
       title: setTitle.optional().describe("2-5 words, Title Case."),
-      titles: z
-        .array(setTitle)
-        .max(maxSplitJobs)
-        .optional()
-        .describe("One per prompt; Title Case."),
+      titles: z.array(setTitle).max(maxSplitJobs).optional().describe("Per prompt, Title Case."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxSplitJobs)
         .optional()
-        .describe("One per prompt or LoRA strength."),
+        .describe("Per prompt or strength."),
       context: chatContext.optional(),
       preview: z.boolean().optional(),
       count: jobCount
         .optional()
         .describe(
-          `New seeds per prompt (default ${mcpGenerationCount}, or the account's default for one prompt).`,
+          `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
         ),
       kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
-      profile_id: z.string().min(1).optional().describe("Model id, label or matching words."),
+      profile_id: z.string().min(1).optional().describe("ID, label or words."),
       profile_ids: z
         .array(z.string().min(1))
         .min(1)
@@ -533,7 +521,7 @@ export function registerGenerateTools({
         .array(z.string().min(1))
         .max(16)
         .optional()
-        .describe("Asset IDs, result #numbers or letters."),
+        .describe("Asset ID, #number or letter."),
       reference_role: z.enum(["edit", "reference"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
@@ -1593,7 +1581,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps seed. animate and extend take prompt or theme. reference returns an asset. Set refs take only, add, swap. runs_on only if asked.",
+    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. reference returns asset. Sets: only, add, swap. runs_on only if asked.",
     {
       ...output,
       job_id: z
@@ -1609,7 +1597,7 @@ export function registerGenerateTools({
         .int()
         .nonnegative()
         .optional()
-        .describe("Video reference in ms, default last frame."),
+        .describe("Video frame in ms. Default last."),
       request: z.string().trim().min(1).max(2000).optional(),
       prompt: z.string().trim().min(1).optional(),
       tier: tier.optional(),
@@ -1619,7 +1607,10 @@ export function registerGenerateTools({
       theme: theme.optional(),
       length: z.number().optional(),
       runs_on: z.enum(["local", "cloud"]).optional(),
+      upscale_engine: z.enum(Object.keys(upscaleEngines)).optional(),
       upscale_quality: z.enum(upscaleQualities).optional(),
+      upscale_target: z.literal([0, ...upscaleTargets]).optional(),
+      face_detail: z.boolean().optional(),
       title: setTitle.optional(),
       only: z.enum(["failed", "disliked"]).optional(),
       add: z.string().trim().optional(),
@@ -1635,7 +1626,10 @@ export function registerGenerateTools({
         output_index: chosenIndex,
         mode,
         frame_ms,
+        upscale_engine,
         upscale_quality,
+        upscale_target,
+        face_detail,
         tier: wanted,
         profile_id,
         preserve_seed,
@@ -1648,6 +1642,10 @@ export function registerGenerateTools({
       },
       signal,
     ) => {
+      const upscaleChoices = { upscale_engine, upscale_quality, upscale_target, face_detail };
+      const chosenUpscale = Object.keys(upscaleChoices).filter(
+        (key) => upscaleChoices[key] !== undefined,
+      );
       if (frame_ms !== undefined && mode !== "reference")
         throw new Error("frame_ms is for mode reference.");
       const whole = media.chatSet(owner, refs, job_id);
@@ -1657,7 +1655,6 @@ export function registerGenerateTools({
           theme,
           length,
           runs_on,
-          upscale_quality,
           profile_id,
           tier: wanted,
           preserve_seed,
@@ -1666,6 +1663,7 @@ export function registerGenerateTools({
         })
           .filter(([, value]) => value)
           .map(([name]) => name);
+        others.push(...chosenUpscale);
         if (others.length)
           throw new Error(
             `A set reruns as it ran, taking only only, add, swap, request and title; leave out ${others.join(", ")}.`,
@@ -1693,11 +1691,11 @@ export function registerGenerateTools({
           theme,
           length,
           runs_on,
-          upscale_quality,
           title,
         })
           .filter(([, value]) => value)
           .map(([name]) => name);
+        ignored.push(...chosenUpscale);
         const reference = await media.resultReference(
           owner,
           id,
@@ -1723,8 +1721,8 @@ export function registerGenerateTools({
         throw new Error("runs_on is for mode animate or extend. Call reuse again.");
       if (theme === "custom" && !request)
         throw new Error("theme custom needs request: what should happen. Call reuse again.");
-      if (upscale_quality && mode !== "upscale")
-        throw new Error("upscale_quality is for mode upscale. Call reuse again.");
+      if (chosenUpscale.length && mode !== "upscale")
+        throw new Error(`${chosenUpscale.join(", ")} requires mode upscale. Call reuse again.`);
       if (mode === "upscale") {
         if (
           wanted ||
@@ -1737,7 +1735,7 @@ export function registerGenerateTools({
           title
         )
           throw new Error(
-            "mode upscale takes only job_id, output_index and upscale_quality. Call reuse again.",
+            "mode upscale takes a result and its upscale options only. Call reuse again.",
           );
         media.own(owner, id);
         const { items = [] } = await media.request(
@@ -1751,11 +1749,18 @@ export function registerGenerateTools({
           (entry) => (entry.index ?? 0) === output_index && entry.status === "done",
         );
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
+        if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         const quality = upscale_quality || "balanced";
         const { plan } = await media.request(
           "POST",
           "/api/upscale",
-          { galleryItemId: item.id, quality },
+          {
+            galleryItemId: item.id,
+            quality,
+            engine: upscale_engine,
+            target: upscale_target,
+            faceDetail: face_detail,
+          },
           owner,
           { signal },
         );

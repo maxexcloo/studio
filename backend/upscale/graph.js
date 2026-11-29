@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { upscaleQualities } from "../../shared/upscale.ts";
+import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.js";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../data-names.js";
@@ -180,9 +180,6 @@ export function upscaleStatus(info = {}, quality = "balanced") {
 function roundTo(value, step = 16) {
   return Math.max(step, Math.round(value / step) * step);
 }
-
-/** Explicit long-edge targets for Upscale. */
-export const upscaleTargets = [2048, 4096];
 
 /**
  * Works from whatever the source happens to be: the short side sets the target,

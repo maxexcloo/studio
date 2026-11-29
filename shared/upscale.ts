@@ -18,7 +18,8 @@ export function supportsUpscale(kind: UpscaleKind, engine: UpscaleEngine) {
 
 export const upscaleQualities = ["fast", "balanced", "high"] as const;
 export type UpscaleQuality = (typeof upscaleQualities)[number];
-type UpscaleTarget = 2048 | 4096;
+export const upscaleTargets = [2048, 4096] as const;
+type UpscaleTarget = (typeof upscaleTargets)[number];
 
 export interface UpscaleRequest {
   galleryItemId: string;
