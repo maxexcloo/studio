@@ -1530,6 +1530,7 @@ test("a lower-tier video cannot take the next slot when the running clip finishe
     const next = enqueue("h3", "video", queuePriority.manual);
     const probe = enqueue("ltx", "image", queuePriority.mcp);
     enqueue("ltx", "video", queuePriority.mcp);
+    const cancelled = enqueue("ltx", "video", queuePriority.mcp);
     queue.adapter.eligible = async (job) => {
       if (job.id !== probe) return undefined;
       checked.resolve();
@@ -1538,11 +1539,13 @@ test("a lower-tier video cannot take the next slot when the running clip finishe
     };
     const pass = queue.tick();
     await checked.promise;
+    await queue.cancel("alice", cancelled);
     observations.set(running, { status: "completed", outputs: [] });
     await queue.tick();
     release.resolve();
     await pass;
     assert.deepEqual(submitted, [running]);
+    assert.equal(store.job("alice", cancelled)?.status, "cancelled");
     await queue.tick();
     assert.deepEqual(submitted, [running, next]);
   } finally {
