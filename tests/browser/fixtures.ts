@@ -1924,7 +1924,7 @@ export async function serveDream(
     const answered = /^\/api\/dream\/pairs\/([^/]+)\/answer$/.exec(path);
     if (answered) {
       const pairId = decodeURIComponent(answered[1]);
-      const kept = body.marked ?? (body.answer === "both" ? ["a", "b", "c"] : [body.answer]);
+      const kept = body.answer === "both" ? "abc" : body.answer === "neither" ? "" : body.answer;
       for (const item of state.unseen) {
         if (item.dream?.pair?.id !== pairId) continue;
         const keep = kept.includes(["a", "b", "c"][item.dream.pair.side]);

@@ -14,13 +14,12 @@ import {
   type DreamCounts,
   type DreamInputs,
   type DreamLimits,
-  type DreamPairSide,
   type DreamPassReason,
   type DreamResultSet,
   type DreamSettings,
   type KeepCount,
   type KeepRates,
-  type PairAnswer,
+  type PairVerdict,
   defaultDreamLimits,
   dreamCardCounts,
   dreamDefaults,
@@ -4507,17 +4506,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       });
     },
     /** Keeps the chosen sides and passes the rest. */
-    answer(ownerId: string, pairId: string, answer: PairAnswer | DreamPairSide[], like = false) {
+    answer(ownerId: string, pairId: string, answer: PairVerdict, like = false) {
       const sides = orderedSides(unseen(ownerId).filter((item) => item.dream?.pair?.id === pairId));
       if (!completeComparison(sides)) throw failure("That comparison is unavailable.", 404);
       const selected = dreamPairSides.slice(0, sides.length);
-      const marked = Array.isArray(answer)
-        ? answer
-        : answer === "both"
+      const marked =
+        answer === "both"
           ? selected
           : answer === "neither"
             ? []
-            : [answer];
+            : dreamPairSides.filter((side) => answer.includes(side));
       if (marked.some((side) => !selected.includes(side)))
         throw failure("That side is unavailable.", 400);
       const kept = selected.map((side) => marked.includes(side));
@@ -4555,7 +4553,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             [
               pairSignal(
                 sides[0].dream!.pair!,
-                answer,
+                answer === "neither" ? answer : marked,
                 pairSide(sides[0]),
                 pairSide(sides[1]),
                 sides[2] && pairSide(sides[2]),

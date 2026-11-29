@@ -3275,8 +3275,8 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
   assert.equal(taste.read("alice").signals.length, 0);
 
   const ids = items.map((item) => item.id);
-  const marked = { marked: ["c", "a"] };
-  assert.equal((await request(answer, { marked: ["a", "a"] })).status, 400);
+  const marked = { answer: "ac" };
+  assert.equal((await request(answer, { answer: "aa" })).status, 400);
   assert.equal((await request(answer, marked, "POST", "bob")).status, 404);
   assert.equal((await request(answer, { ...marked, like: true })).status, 200);
   assert.deepEqual(
@@ -3310,6 +3310,9 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
     items.map((item) => item.rating),
     [undefined, "disliked", undefined],
   );
+  assert.equal((await request("/undo", { ids })).status, 200);
+  assert.equal((await request(answer, { answer: "abc", like: true })).status, 200);
+  assert.ok(items.every((item) => item.dream?.state === "kept" && item.rating === "liked"));
   assert.equal((await request("/undo", { ids })).status, 200);
 
   assert.equal((await request("/pass", { ids: ids.slice(0, 2), reason: "glitch" })).status, 409);

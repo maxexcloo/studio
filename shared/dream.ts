@@ -89,8 +89,17 @@ export const dreamPassReasons = ["taste", "similar", "glitch", "skip"] as const;
 export type DreamPassReason = (typeof dreamPassReasons)[number];
 export const dreamPairSides = ["a", "b", "c"] as const;
 export type DreamPairSide = (typeof dreamPairSides)[number];
-export const dreamPairAnswers = [...dreamPairSides, "both", "neither"] as const;
-export type PairAnswer = (typeof dreamPairAnswers)[number];
+export type PairAnswer = DreamPairSide | "both" | "neither";
+export const dreamPairVerdicts = [
+  ...dreamPairSides,
+  "both",
+  "neither",
+  "ab",
+  "ac",
+  "bc",
+  "abc",
+] as const;
+export type PairVerdict = (typeof dreamPairVerdicts)[number];
 
 export type DreamResultSet = { id: string; source?: string; title: string; index: number };
 

@@ -8456,10 +8456,10 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await call(mine, "dream", {
     action: "answer",
     pair_id: "pair-1",
-    marked: ["a", "c"],
+    answer: "ac",
     like: true,
   });
-  assert.deepEqual(seen.at(-1).body, { marked: ["a", "c"], like: true });
+  assert.deepEqual(seen.at(-1).body, { answer: "ac", like: true });
   assert.deepEqual(
     data(await call(mine, "dream", { action: "super_like", item_id: "dream-item" })),
     { item_id: "dream-item", super_like: true },

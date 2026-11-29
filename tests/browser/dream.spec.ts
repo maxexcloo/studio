@@ -1761,7 +1761,7 @@ test("Dream comparison marks follow variants and Undo brings them back", async (
   await expect.poll(ratings).toEqual([undefined, "disliked", undefined]);
   expect(
     dream.requests.filter(({ path }) => path.endsWith("/answer")).map(({ body }) => body),
-  ).toEqual([{ marked: ["a", "c"], like: true }, { marked: ["a", "c"] }]);
+  ).toEqual([{ answer: "ac", like: true }, { answer: "ac" }]);
 });
 
 test("Preview uses viewer gestures and its buttons judge and undo", async ({

@@ -10,7 +10,7 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
+import type { DreamPairSide, DreamPassReason, PairVerdict } from "../../../../shared/dream";
 import { failure, post } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
@@ -79,7 +79,7 @@ const keyDirections: Record<string, Direction> = {
 };
 export type Judgement = (
   | { card: SingleCard; verdict: Verdict; likedId?: string; overrides?: SetOverrides }
-  | { card: PairDeckCard; verdict: PairAnswer | "marked"; marked?: DreamPairSide[] }
+  | { card: PairDeckCard; verdict: PairVerdict; marked?: DreamPairSide[] }
 ) & { passReason?: DreamPassReason; superLike?: true };
 
 /**
@@ -100,9 +100,7 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
         });
       if (judgement.card.kind === "pair") {
         return post(pairAnswerPath(judgement.card.pairId), {
-          ...(judgement.verdict === "marked" && "marked" in judgement
-            ? { marked: judgement.marked }
-            : { answer: judgement.verdict }),
+          answer: judgement.verdict,
           ...(judgement.superLike && { like: true }),
         });
       }
@@ -366,7 +364,9 @@ export function DreamDeck({
           await leave(directions[choice]);
           return commit({
             card: top,
-            verdict: "marked",
+            verdict: comparisonVotes
+              .filter((side) => marked.includes(side))
+              .join("") as PairVerdict,
             ...(choice === "like" && { superLike: true }),
           });
         }
