@@ -2,6 +2,7 @@ import { Alert, Button, FocusTrap, Modal, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
+import { activeLora } from "../../../../shared/profiles";
 import {
   type Change,
   type Suggestions,
@@ -118,7 +119,7 @@ export function VariationDialog({
         profile,
         draft.input.profileBackend,
         draft.references.length > 0,
-        draft.input.loras.some((lora) => lora.enabled !== false),
+        draft.input.loras.some(activeLora),
       );
       const base = { ...draft, input: { ...draft.input, prompt } };
       const variants = variationVariants(base, runProfile, seed, item, cards, answer.suggestions);

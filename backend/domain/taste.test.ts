@@ -42,6 +42,7 @@ test("signals snapshot the whole result, newest first, capped per account", (t) 
       loras: [
         { name: "film.safetensors", strength: 0.7 },
         { name: "off", enabled: false },
+        { name: "zero-strength", strength: 0 },
         "grain",
       ],
       steps: 20,

@@ -32,6 +32,7 @@ import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
+import { enabledLoras } from "../gallery/editProfile";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery } from "../gallery/queries";
@@ -80,9 +81,7 @@ function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?
     customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
   const reason = customTitle || made ? why : details.join(" · ");
   // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
-  const loras = (Array.isArray(item.settings?.loras) ? item.settings.loras : [])
-    .filter((lora) => lora?.name && lora.enabled !== false)
-    .map((lora) => String(lora.name));
+  const loras = (enabledLoras(item.settings) ?? []).map((lora) => String(lora.name));
   const project = item.dream?.inputs?.project;
   return (
     <div className={classes.caption}>

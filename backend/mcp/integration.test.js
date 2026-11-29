@@ -4899,7 +4899,10 @@ test("Search finds the account's own finished work through the gallery search, a
       prompt: "Red waves rolling in",
       profileId: videoProfile.id,
       modelName: "fixture-video.safetensors",
-      loras: [{ name: "styles/fixture-effect.safetensors", strength: 0.8 }],
+      loras: [
+        { name: "styles/fixture-effect.safetensors", strength: 0.8 },
+        { name: "zero-strength.safetensors", strength: 0 },
+      ],
     },
   });
   f.jobs.set("studio-kite", { id: "studio-kite", status: "running", kind: "image", outputs: [] });
@@ -6582,6 +6585,7 @@ test("Review returns real image content and saved settings without generating or
     }),
   );
   finish(f);
+  f.jobs.get(id).settings.loras.push({ name: "zero-strength.safetensors", strength: "0" });
   const result = await call(client, "review", { job_id: "#1" });
   assert.equal(result.isError, undefined);
   assert.equal(f.submitted.length, 1);

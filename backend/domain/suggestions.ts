@@ -1,6 +1,7 @@
 import { createHash, randomInt } from "node:crypto";
 
 import { type Card, type CardKind, cardKinds, maxCards } from "../../shared/characters.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import {
@@ -329,7 +330,7 @@ function resultNotes(item: SuggestionItem) {
 }
 const itemLoras = (settings: Record<string, unknown>) =>
   (Array.isArray(settings.loras) ? settings.loras : [])
-    .filter((lora) => lora && (typeof lora === "string" || lora.enabled !== false))
+    .filter((lora) => typeof lora === "string" || activeLora(lora))
     .map((lora) => clean(typeof lora === "string" ? lora : lora.name, 80))
     .filter(Boolean);
 /**
