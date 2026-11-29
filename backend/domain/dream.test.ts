@@ -216,7 +216,7 @@ function fixture(t: TestContext, catalogue = profiles) {
             [query.dreamArm].flat().some((arm) => item.dream?.arm?.startsWith(arm))) &&
           (query.notDreamArm === undefined || item.dream?.arm !== query.notDreamArm) &&
           (!query.notDream || !item.dream) &&
-          (query.dreamPair !== false || !item.dream?.pair) &&
+          (query.dreamPair === undefined || Boolean(item.dream?.pair) === query.dreamPair) &&
           (!query.dreamPassReason || item.dream?.passReason === query.dreamPassReason) &&
           (!query.dreamDecidedSince || (item.dream?.decidedAt || "") >= query.dreamDecidedSince) &&
           (query.dreamProject === undefined || item.dream?.projectId === query.dreamProject) &&

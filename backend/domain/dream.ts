@@ -214,7 +214,7 @@ type DreamQuery = {
   notDreamArm?: string;
   /** Leaves out every Dream result. */
   notDream?: true;
-  dreamPair?: false;
+  dreamPair?: boolean;
   dreamPassReason?: DreamPassReason;
   dreamDecidedSince?: string;
   liked?: boolean;
@@ -3996,7 +3996,7 @@ export function createDream(options: {
         type: "image",
         limit: diversity.results,
       }))
-        for (const { name } of requestedLoras(item.settings || {}))
+        for (const { name } of requestedLoras(item.settings || {}).filter(activeLora))
           tested.set(name, (tested.get(name) || 0) + 1);
       const trialOrder = (candidates: DreamLora[]) =>
         shuffled(candidates).sort((a, b) => (tested.get(a.name) || 0) - (tested.get(b.name) || 0));
