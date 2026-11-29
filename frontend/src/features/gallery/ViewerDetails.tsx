@@ -115,7 +115,7 @@ export function ViewerDetails({
         aria-label="Generation Details"
         onClick={(event) => event.stopPropagation()}
       >
-        <ScrollArea h="100%" overscrollBehavior="none">
+        <ScrollArea key={item.id} h="100%" overscrollBehavior="none">
           <Stack gap="lg" p="md" pt="lg">
             <Stack gap={4}>
               <ViewerTitle item={item} title={title} />

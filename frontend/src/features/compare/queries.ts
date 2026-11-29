@@ -7,6 +7,11 @@ import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { finished } from "../gallery/MediaTile";
 
+export interface ComparisonLocationState {
+  comparisonSearch?: string;
+  fromResult?: { id: string; path: string };
+}
+
 export interface Comparison {
   id: string;
   createdAt: string;

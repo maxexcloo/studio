@@ -14,8 +14,16 @@ import {
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
-import { type CSSProperties, type ReactNode, Suspense, useEffect, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router";
+import {
+  type CSSProperties,
+  type ReactNode,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { api, post } from "../../api";
 import type { MediaItem } from "../../types";
@@ -35,10 +43,11 @@ import { galleryKey } from "../gallery/queries";
 import { useGalleryColumns, useHoldToSelect } from "../gallery/useGalleryLayout";
 import { useRate } from "../gallery/useMediaRating";
 import { useTryAgain } from "../gallery/useTryAgain";
-import { type GalleryState, galleryViewPath } from "../gallery/viewerLink";
+import { type GalleryState, galleryPath, galleryViewPath } from "../gallery/viewerLink";
 import { ComparisonRatingButtons } from "./ComparisonRatingButtons";
 import {
   type Comparison,
+  type ComparisonLocationState,
   againItems,
   comparisonQuery,
   comparisonTitle,
@@ -57,14 +66,25 @@ type SplitImage = ComparisonImage & { value: string; width?: number; height?: nu
 export function ComparePage() {
   const id = useParams().id!;
   const location = useLocation();
-  const comparisonSearch = (location.state as { comparisonSearch?: string } | null)
-    ?.comparisonSearch;
+  const navigate = useNavigate();
+  const { comparisonSearch, fromResult } = (location.state as ComparisonLocationState | null) || {};
   const comparison = useQuery(comparisonQuery(id));
   const client = useQueryClient();
   const stage = useStageComparison();
   const phone = usePhone();
   const [savedLayout, setLayout] = useRemembered<Layout | null>("compare-layout", null);
-  const [open, setOpen] = useState<MediaItem | null>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const [preview, setPreview] = useState<{ entry: string; item: MediaItem; opener: string }>();
+  const activePreview = preview?.entry === location.key ? preview : undefined;
+  const openItem = (item: MediaItem) => setPreview({ entry: location.key, item, opener: item.id });
+  const restoreTileFocus = (item: MediaItem) => {
+    const tileFor = (id: string) =>
+      page.current?.querySelector<HTMLElement>(`[data-media-id="${CSS.escape(id)}"]`);
+    const tile = tileFor(item.id) ?? (activePreview && tileFor(activePreview.opener));
+    if (!tile) return;
+    tile.scrollIntoView({ block: "nearest", inline: "nearest" });
+    tile.focus({ preventScroll: true });
+  };
   const items = (comparison.data?.variants || []).flatMap((variant) =>
     variant.item ? [variant.item] : [],
   );
@@ -153,7 +173,16 @@ export function ComparePage() {
     );
   const { variants, seed, prompt, negative, set, axis, dream, card } = comparison.data;
   const gallerySet = comparisonSearch === undefined ? set : undefined;
-  const backLabel = gallerySet ? "Show in Gallery" : "Back to Comparisons";
+  const kind = items[0]?.type ?? "image";
+  const backLabel = fromResult
+    ? "Back to Result"
+    : gallerySet
+      ? "Show in Gallery"
+      : "Back to Comparisons";
+  const start = Math.max(
+    0,
+    variants.findIndex(({ item }) => item?.id === fromResult?.id),
+  );
   const splitImages = variants.flatMap(({ label, item }) => {
     if (item?.type !== "image" || item.status !== "done" || !item.url) return [];
     const source = mediaSource(item);
@@ -181,16 +210,44 @@ export function ComparePage() {
       <ActionIcon
         component={Link}
         to={
-          gallerySet
-            ? "/images"
-            : `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`
+          fromResult?.path ??
+          (gallerySet
+            ? galleryPath(kind)
+            : `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`)
         }
-        state={gallerySet ? ({ set: gallerySet } satisfies GalleryState) : undefined}
+        state={!fromResult && gallerySet ? ({ set: gallerySet } satisfies GalleryState) : undefined}
+        onClick={(event) => {
+          if (
+            !fromResult ||
+            event.button ||
+            event.metaKey ||
+            event.ctrlKey ||
+            event.shiftKey ||
+            event.altKey
+          )
+            return;
+          event.preventDefault();
+          void navigate(-1);
+        }}
         variant="subtle"
         color="gray"
         aria-label={backLabel}
       >
         <ArrowLeft size={18} />
+      </ActionIcon>
+    </Tooltip>
+  );
+  const galleryButton = fromResult && gallerySet && (
+    <Tooltip label="Show in Gallery">
+      <ActionIcon
+        component={Link}
+        to={galleryPath(kind)}
+        state={{ set: gallerySet } satisfies GalleryState}
+        variant="subtle"
+        color="gray"
+        aria-label="Show in Gallery"
+      >
+        {kind === "video" ? <icons.video size={18} /> : <icons.image size={18} />}
       </ActionIcon>
     </Tooltip>
   );
@@ -286,13 +343,14 @@ export function ComparePage() {
     );
   };
   return (
-    <Stack gap="md" className={classes.page} {...hold.handlers}>
+    <Stack ref={page} gap="md" className={classes.page} {...hold.handlers}>
       {phone ? (
         // Phones: back, title and summary beside the actions, then the layout switch full width.
         <Stack gap="xs">
           <Group justify="space-between" wrap="nowrap" gap="xs">
             <Group gap="xs" wrap="nowrap" miw={0}>
               {backButton}
+              {galleryButton}
               <Stack gap={0} miw={0}>
                 {heading}
                 <Text size="xs" c="dimmed" truncate>
@@ -308,6 +366,7 @@ export function ComparePage() {
         <div className={classes.header}>
           <Group gap="xs" wrap="nowrap" miw={0}>
             {backButton}
+            {galleryButton}
             {heading}
             {layoutSwitch}
           </Group>
@@ -323,12 +382,18 @@ export function ComparePage() {
         </Text>
       )}
       <Variants
-        key={`${id}:${layout}`}
+        key={`${location.key}:${layout}`}
         layout={layout}
         count={variants.length}
         medium={items.length && items.every(({ type }) => type === "video") ? "Video" : "Image"}
         aspect={aspect}
         splitImages={splitImages}
+        start={start}
+        firstId={fromResult?.id}
+        openVariant={(id) => {
+          const item = items.find((candidate) => candidate.id === id);
+          if (item) openItem(item);
+        }}
         scrollFooter={scrollFooter}
       >
         {variants.map(({ jobId, label, item }, index) => {
@@ -348,7 +413,7 @@ export function ComparePage() {
                   caption="none"
                   label={`Open ${label}`}
                   className={classes.tile}
-                  onOpen={() => item.status === "done" && setOpen(item)}
+                  onOpen={() => item.status === "done" && openItem(item)}
                   onTryAgain={(failed) => tryAgain([failed.jobId || ""]).then(() => undefined)}
                   onMenu={() => setMenuItem(item.id)}
                   actions={
@@ -414,12 +479,15 @@ export function ComparePage() {
           )}
         </Stack>
       )}
-      {open && (
+      {activePreview && (
         <MediaViewer
-          item={items.find((candidate) => candidate.id === open.id) || open}
+          item={
+            items.find((candidate) => candidate.id === activePreview.item.id) || activePreview.item
+          }
           items={items}
-          navigate={setOpen}
-          close={() => setOpen(null)}
+          navigate={(item) => setPreview({ ...activePreview, item })}
+          close={() => setPreview(undefined)}
+          onReturnFocus={restoreTileFocus}
         />
       )}
     </Stack>
@@ -433,8 +501,16 @@ const variantAspect = (item: MediaItem | null) =>
     "--variant-aspect": item?.width && item.height ? item.width / item.height : 1,
   }) as CSSProperties;
 
-function SplitVariants({ images }: { images: SplitImage[] }) {
-  const [firstId, setFirst] = useState<string>();
+function SplitVariants({
+  images,
+  initialFirst,
+  openVariant,
+}: {
+  images: SplitImage[];
+  initialFirst?: string;
+  openVariant: (id: string) => void;
+}) {
+  const [firstId, setFirst] = useState(initialFirst);
   const [secondId, setSecond] = useState<string>();
   const first = images.find(({ value }) => value === firstId) ?? images[0];
   const others = images.filter(({ value }) => value !== first.value);
@@ -483,6 +559,20 @@ function SplitVariants({ images }: { images: SplitImage[] }) {
           <VariantHeading label={second.label} />
         </SimpleGrid>
       )}
+      <SimpleGrid cols={2} spacing="xs">
+        {[first, second].map(({ value, label }) => (
+          <Button
+            key={value}
+            data-media-id={value}
+            variant="default"
+            size="xs"
+            aria-label={`Open ${label}`}
+            onClick={() => openVariant(value)}
+          >
+            Open
+          </Button>
+        ))}
+      </SimpleGrid>
     </Stack>
   );
 }
@@ -496,6 +586,9 @@ function Variants({
   medium,
   aspect,
   splitImages,
+  start,
+  firstId,
+  openVariant,
   scrollFooter,
   children,
 }: {
@@ -504,12 +597,19 @@ function Variants({
   medium: "Image" | "Video";
   aspect: number;
   splitImages: SplitImage[];
+  start: number;
+  firstId?: string;
+  openVariant: (id: string) => void;
   scrollFooter: (index: number, navigation: ReactNode) => ReactNode;
   children: ReactNode;
 }) {
   const { columns: gallery } = useGalleryColumns();
   const track = useRef<HTMLDivElement>(null);
-  const [shown, setShown] = useState(0);
+  const [shown, setShown] = useState(start);
+  useLayoutEffect(() => {
+    const element = track.current;
+    if (element) element.scrollTo({ left: start * element.clientWidth, behavior: "instant" });
+  }, [start]);
   const columns = Math.min(count, gallery);
   const move = (step: number) => {
     const element = track.current!;
@@ -520,7 +620,7 @@ function Variants({
   return (
     <Stack gap="xs">
       {layout === "split" ? (
-        <SplitVariants images={splitImages} />
+        <SplitVariants images={splitImages} initialFirst={firstId} openVariant={openVariant} />
       ) : layout === "side" ? (
         <SimpleGrid
           cols={columns}
