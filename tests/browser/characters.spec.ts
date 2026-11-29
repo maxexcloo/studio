@@ -305,7 +305,8 @@ test("New Character saves a name, description and gallery images from the Refere
   });
   await create(page);
   const references = await openCharacters(page);
-  await references.getByRole("button", { name: "New Character", exact: true }).click();
+  const newCharacter = references.getByRole("button", { name: "New Character", exact: true });
+  await newCharacter.press("Enter");
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara");
   const description = editor.getByRole("textbox", { name: "Description", exact: true });
@@ -331,18 +332,17 @@ test("New Character saves a name, description and gallery images from the Refere
   await dislikes.fill("Noise");
   await dislikes.press("Enter");
   // Add Images opens the gallery choices in a popup of their own.
-  await editor.getByRole("button", { name: "Add Images", exact: true }).click();
+  const addImages = editor.getByRole("button", { name: "Add Images", exact: true });
+  await addImages.press("Enter");
   const picker = page.getByRole("dialog", { name: "Add Images", exact: true });
   // Escape closes only the popup, leaving the card under it.
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await expect(editor).toBeVisible();
-  await expect
-    .poll(() => editor.evaluate((element) => element.contains(document.activeElement)))
-    .toBe(true);
+  await expect(addImages).toBeFocused();
   await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Mara");
-  await editor.getByRole("button", { name: "Add Images", exact: true }).click();
+  await addImages.click();
   // Upload is the Uploads tab's first tile, as in References, rather than a toolbar button.
   await expect(picker.getByRole("button", { name: "Upload Image", exact: true })).toHaveCount(0);
   await pickerTab(page, "Images", "Uploads");
@@ -388,6 +388,7 @@ test("New Character saves a name, description and gallery images from the Refere
   await expect(likes).not.toHaveAttribute("aria-invalid", "true");
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
+  await expect(newCharacter).toBeFocused();
   expect(
     state.characters.map(({ name, description, referenceIds, likes, dislikes }) => [
       name,
