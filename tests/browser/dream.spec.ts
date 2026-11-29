@@ -1586,9 +1586,7 @@ test("A recreated Dream image can swipe back to its liked original", async ({
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
 });
 
-test("The fullscreen comparison keeps the active result in its bottom selector", async ({
-  page,
-}) => {
+test("The fullscreen comparison keeps the active result in its selector", async ({ page }) => {
   await fixtures(page);
   const labels = [
     "Low strength with soft portrait lighting",
@@ -1668,15 +1666,19 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect(viewer.getByRole("region", { name: "A · 20 Steps", exact: true })).toBeVisible();
   const first = viewer.getByRole("img", { name: "Side 20 Steps" });
   await expect(first).toBeInViewport();
+  const selector = viewer.getByRole("radiogroup", { name: "Comparison Results" });
+  const caption = viewer
+    .getByRole("group", { name: "Result Caption", exact: true })
+    .getByText("Which Steps?", { exact: true });
   await expect
     .poll(async () => {
-      const side = (await viewer
-        .getByRole("region", { name: "A · 20 Steps", exact: true })
-        .boundingBox())!;
+      const tabs = (await selector.boundingBox())!;
+      const text = (await caption.boundingBox())!;
       const picture = (await first.boundingBox())!;
-      return side.y + side.height - (picture.y + picture.height);
+      const gap = tabs.y - (picture.y + picture.height);
+      return tabs.y < text.y && gap >= -2 && gap < 32;
     })
-    .toBeLessThan(60);
+    .toBe(true);
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByRole("region", { name: "B · 40 Steps", exact: true })).toBeVisible();
   await expect(viewer.getByRole("img", { name: "Side 40 Steps" })).toBeInViewport();
@@ -1710,6 +1712,56 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   expect(verdicts(dream)).toEqual(["POST /api/dream/pairs/steps/answer"]);
   expect(dream.requests[0].body).toEqual({ answer: "b", like: true });
   await expect.poll(() => dream.known.get("sb")?.rating).toBe("liked");
+});
+
+test("Dream comparison marks follow variants and Undo brings them back", async ({ page }) => {
+  await fixtures(page);
+  const names = ["Soft", "Midday", "Warm"];
+  const dream = await serveDream(page, {
+    unseen: names.map((label, side) =>
+      dreamItem(`marked-${side}`, {
+        dream: {
+          state: "unseen",
+          pair: { id: "marked", size: 3, side, question: "Which Lighting?", label },
+        },
+      }),
+    ),
+  });
+  await page.goto("/dream");
+  const comparison = page.getByRole("group", { name: "Which Lighting?", exact: true });
+  const first = comparison.getByRole("button", { name: "View A · Soft", exact: true });
+  await first.click();
+  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const mark = viewer.getByRole("button", { name: "Mark This Variant", exact: true });
+  await mark.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await mark.click();
+  await mark.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await page.keyboard.press("ArrowRight");
+  await mark.click();
+  await viewer.getByRole("button", { name: "Close Preview" }).click();
+  await expect(viewer).toBeHidden();
+  await first.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await expect(viewer.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
+  await viewer.getByRole("button", { name: "Super Like Marked", exact: true }).click();
+  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  const ratings = () => names.map((_, side) => dream.known.get(`marked-${side}`)?.rating);
+  await expect.poll(ratings).toEqual(["liked", "disliked", "liked"]);
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await first.click();
+  await expect(mark).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(mark).toHaveAttribute("aria-pressed", "false");
+  await viewer.getByRole("button", { name: "Accept Marked", exact: true }).click();
+  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect.poll(ratings).toEqual([undefined, "disliked", undefined]);
+  expect(
+    dream.requests.filter(({ path }) => path.endsWith("/answer")).map(({ body }) => body),
+  ).toEqual([{ answer: "ac", like: true }, { answer: "ac" }]);
 });
 
 test("Preview uses viewer gestures and its buttons judge and undo", async ({

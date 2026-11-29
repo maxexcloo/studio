@@ -3275,6 +3275,46 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
   assert.equal(taste.read("alice").signals.length, 0);
 
   const ids = items.map((item) => item.id);
+  const marked = { answer: "ac" };
+  assert.equal((await request(answer, { answer: "aa" })).status, 400);
+  assert.equal((await request(answer, marked, "POST", "bob")).status, 404);
+  assert.equal((await request(answer, { ...marked, like: true })).status, 200);
+  assert.deepEqual(
+    items.map((item) => item.dream?.state),
+    ["kept", "discarded", "kept"],
+  );
+  assert.deepEqual(
+    items.map((item) => item.rating),
+    ["liked", "disliked", "liked"],
+  );
+  assert.deepEqual(
+    items.map((item) => item.dream?.comparison?.delta),
+    [8, -16, 8],
+  );
+  const multi = taste.read("alice");
+  const [preference] = multi.signals.filter((signal) => signal.kind === "preferred");
+  assert.deepEqual(
+    [preference.jobId, preference.also?.jobId, preference.over?.jobId],
+    [jobs[0].id, jobs[2].id, jobs[1].id],
+  );
+  const [left, passed, right] = jobs.map(
+    (job) => multi.scores.get(`profile:${job.input.profileId}`)!.score,
+  );
+  assert.ok(left > 0 && right === left && passed === -2 * left);
+  assert.equal((await request("/undo", { ids })).status, 200);
+  assert.ok(items.every((item) => item.dream?.state === "unseen" && !item.rating));
+  assert.deepEqual(dream.read("alice").ratings, {});
+  assert.equal(taste.read("alice").signals.length, 0);
+  assert.equal((await request(answer, marked)).status, 200);
+  assert.deepEqual(
+    items.map((item) => item.rating),
+    [undefined, "disliked", undefined],
+  );
+  assert.equal((await request("/undo", { ids })).status, 200);
+  assert.equal((await request(answer, { answer: "abc", like: true })).status, 200);
+  assert.ok(items.every((item) => item.dream?.state === "kept" && item.rating === "liked"));
+  assert.equal((await request("/undo", { ids })).status, 200);
+
   assert.equal((await request("/pass", { ids: ids.slice(0, 2), reason: "glitch" })).status, 409);
   assert.equal((await request("/pass", { ids, reason: "glitch" })).status, 200);
   assert.ok(items.every((item) => item.dream?.passReason === "glitch" && !item.rating));

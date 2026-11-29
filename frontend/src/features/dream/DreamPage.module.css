@@ -394,6 +394,25 @@
   min-height: 0;
   overflow: hidden;
 }
+.previewStage[data-comparison] {
+  --preview-comparison-controls: 2.5rem;
+  --preview-comparison-inset: calc(var(--preview-comparison-controls) + var(--mantine-spacing-xs));
+}
+.previewComparison {
+  min-block-size: var(--preview-comparison-controls);
+  padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
+    max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+}
+.previewComparison .previewChoices {
+  flex: 1;
+  container-type: inline-size;
+}
+.previewChoiceLabel {
+  max-inline-size: calc(100cqw - var(--mantine-spacing-xl));
+}
+.previewChoiceLabel svg {
+  flex-shrink: 0;
+}
 /* Focused only to keep shortcuts while the chrome is hidden. */
 .previewStage:focus {
   outline: none;
