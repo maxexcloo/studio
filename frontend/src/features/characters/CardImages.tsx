@@ -23,7 +23,9 @@ import { Link, useNavigate } from "react-router";
 
 import {
   type CardKind,
+  type CharacterView,
   cardKinds,
+  characterViewLabels,
   maxCardDescription,
   maxCardName,
 } from "../../../../shared/characters";
@@ -227,27 +229,37 @@ export function useReferenceAction(
   // Without an image model to draw them, Generate References greys out.
   const drawable = Boolean(defaultProfile(useQuery(modelsQuery).data, "image"));
   const navigate = useNavigate();
-  const { name, description, referenceIds } = fields();
+  const { name, description, referenceIds, views } = fields();
   const { max } = cardKinds[kind].images;
   // A full character has no room for the pick; a one-image card's pick replaces its image.
   const full = max > 1 && referenceIds.length >= max;
   return {
-    button: (
+    button: (view?: CharacterView, unavailable = false) => (
       <Button
         variant="default"
-        leftSection={<icons.compare size={16} />}
-        loading={generate.isPending}
-        disabled={!drawable || !name.trim() || !description.trim() || full}
+        leftSection={view ? undefined : <icons.compare size={16} />}
+        aria-label={view ? `Generate ${characterViewLabels[view]}` : undefined}
+        disabled={
+          generate.isPending ||
+          !drawable ||
+          !name.trim() ||
+          !description.trim() ||
+          unavailable ||
+          (full && (!view || !views?.[view]))
+        }
         onClick={() =>
-          generate.mutate(fields(), {
-            onSuccess: (comparison) => {
-              onDone();
-              void navigate(`/compare/${encodeURIComponent(comparison)}`);
+          generate.mutate(
+            { ...fields(), ...(view ? { view } : {}) },
+            {
+              onSuccess: (comparison) => {
+                onDone();
+                void navigate(`/compare/${encodeURIComponent(comparison)}`);
+              },
             },
-          })
+          )
         }
       >
-        Generate References
+        {view ? "Generate" : "Generate References"}
       </Button>
     ),
     error: generate.error,

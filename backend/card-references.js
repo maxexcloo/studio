@@ -1,6 +1,13 @@
 import { randomInt } from "node:crypto";
 
-import { cardKinds, referenceCandidates, referencePrompt } from "../shared/characters.ts";
+import {
+  activeCharacterViewCandidates,
+  cardKinds,
+  characterViews,
+  referenceCandidates,
+  referencePrompt,
+  reservedCharacterViews,
+} from "../shared/characters.ts";
 import {
   CardError,
   checkRoom,
@@ -22,18 +29,29 @@ import { storedChatRecord } from "./gallery/records.js";
  * `queue` is domain/compare.ts's.
  */
 export function registerCardReferenceRoutes(app, { profiles, queue }) {
-  for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
+  for (const [kind, { name: noun, images }] of Object.entries(cardKinds)) {
     directRoute(app, "POST", `/api/${kind}/references`, async (account, { body }) => {
       const refused = refusal(account);
       if (refused) return refused;
       const ownerId = account?.userId || "";
       const id = typeof body?.id === "string" ? body.id : "";
       try {
-        const { description } = cleanCard(kind, account, body, true);
-        if (!description) throw new CardError(`Describe the ${noun} to draw it.`);
-        if (id && !listCards(kind, ownerId).some((card) => card.id === id))
+        const view = body?.view;
+        if (view !== undefined && (kind !== "characters" || !characterViews.includes(view)))
+          throw new CardError("Choose a character view.");
+        const previous = id && listCards(kind, ownerId).find((card) => card.id === id);
+        if (id && !previous)
           return { status: 404, payload: { ok: false, error: `No such ${noun}.` } };
+        const { description, referenceIds, views } = cleanCard(kind, account, body, true, previous);
+        if (!description) throw new CardError(`Describe the ${noun} to draw it.`);
         if (!id) checkRoom(kind, ownerId);
+        const pending = activeCharacterViewCandidates(previous, views);
+        if (view) pending[view] = true;
+        if (
+          kind === "characters" &&
+          referenceIds.length + reservedCharacterViews(views, pending) + Number(!view) > images.max
+        )
+          throw new CardError("Leave an image slot open for each view awaiting approval.");
         const profile = (await profiles(account)).find(
           (each) => each.id === body?.profileId && each.kind === "image" && each.ready !== false,
         );
@@ -48,7 +66,7 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
           workflow: profile.workflow,
           loras: [],
           referenceAssets: [],
-          prompt: referencePrompt(kind, description),
+          prompt: referencePrompt(kind, description, view),
           negative: "",
           count: 1,
           ...(chat ? { chat } : {}),
@@ -62,8 +80,9 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
         if (queued.status >= 400) return queued;
         const comparison = queued.payload;
         const card = id
-          ? editCard(account, kind, id, body, comparison.id)
-          : createCard(account, kind, body, comparison.id);
+          ? editCard(account, kind, id, body, comparison.id, view)
+          : createCard(account, kind, body, comparison.id, view);
+        if (!card) return { status: 404, payload: { ok: false, error: `No such ${noun}.` } };
         return {
           status: 201,
           payload: { ok: true, [noun]: shownCard(account, card), comparison },

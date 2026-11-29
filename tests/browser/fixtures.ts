@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 
 import { type Locator, type Page, expect } from "@playwright/test";
 
+import { referencePrompt } from "../../shared/characters";
 import {
   type KeepRates,
   defaultDreamLimits,
@@ -673,13 +674,22 @@ export async function fixtures(page: Page) {
           (card: any) => card.id === comparison.card.id,
         );
       if (waiting && winner && !waiting.referenceIds.includes(winner.id)) {
-        waiting.referenceIds.push(winner.id);
-        waiting.references.push({
+        const view = comparison.card.view;
+        const slot = waiting.referenceIds.indexOf(waiting.views?.[view]);
+        const asset = {
           id: winner.id,
           name: "Reference",
           thumbnailUrl: image,
           url: image,
-        });
+        };
+        if (slot === -1) {
+          waiting.referenceIds.push(winner.id);
+          waiting.references.push(asset);
+        } else {
+          waiting.referenceIds[slot] = winner.id;
+          waiting.references[slot] = asset;
+        }
+        if (view) waiting.views = { ...waiting.views, [view]: winner.id };
       }
       return respond(showComparison(comparison));
     }
@@ -834,9 +844,13 @@ export async function fixtures(page: Page) {
       // Generate References: the card saved waiting on a comparison of its candidates.
       if (path.endsWith("/references")) {
         const comparisonId = `compare-${comparisons.length + 1}`;
+        const previous = list.find((item) => item.id === body.id);
         const saved = {
+          ...previous,
           ...card(body, body.id || `${noun}-${list.length + 1}`),
-          candidates: comparisonId,
+          ...(body.view
+            ? { viewCandidates: { ...previous?.viewCandidates, [body.view]: comparisonId } }
+            : { candidates: comparisonId }),
         };
         if (body.id) list[list.findIndex((item) => item.id === body.id)] = saved;
         else list.push(saved);
@@ -845,7 +859,7 @@ export async function fixtures(page: Page) {
           input: {
             kind: "image",
             profileId: body.profileId,
-            prompt: `A reference of ${body.description}`,
+            prompt: referencePrompt(cardKind, body.description, body.view),
           },
         }));
         const comparison = {
@@ -853,7 +867,7 @@ export async function fixtures(page: Page) {
           seed: "",
           requests,
           labels,
-          card: { kind: cardKind, id: saved.id, name: saved.name },
+          card: { kind: cardKind, id: saved.id, name: saved.name, view: body.view },
           jobIds: requests.map(
             ({ input }, index) =>
               recordGeneration(
@@ -881,7 +895,7 @@ export async function fixtures(page: Page) {
         return respond({ ok: true, [noun]: list.at(-1) }, 201);
       }
       if (method === "PUT") {
-        list[index] = { ...card(body, id), rating: list[index].rating };
+        list[index] = { ...list[index], ...card(body, id), rating: list[index].rating };
         return respond({ ok: true, [noun]: list[index] });
       }
       if (method === "PATCH") {

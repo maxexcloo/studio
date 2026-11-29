@@ -143,7 +143,7 @@ function PromptCardForm({
         onImages={setImages}
       />
       {error && <Alert color="red">{error.message}</Alert>}
-      <DialogFooter pending={save.isPending} onCancel={onClose} leading={generate.button}>
+      <DialogFooter pending={save.isPending} onCancel={onClose} leading={generate.button()}>
         <Button
           type="submit"
           loading={save.isPending}
