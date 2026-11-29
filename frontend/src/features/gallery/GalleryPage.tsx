@@ -700,7 +700,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (latest.current.activeRouteKey !== location.key) return;
     if (state?.viewer) void routerNavigate(-1);
     else void routerNavigate(base, { replace: true, state });
-  }, [location.key, state, base, routerNavigate]);
+    if (filters.viewed) void client.invalidateQueries({ queryKey: listingKey, exact: true });
+  }, [location.key, state, base, routerNavigate, filters.viewed, client, listingKey]);
   const detail = useCallback((item: MediaItem) => mediaProfileName(item, profiles), [profiles]);
   // Phones without captions hold a tile for its menu instead of showing More.
   const hideMore = phone && !captions;

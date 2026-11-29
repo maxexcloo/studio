@@ -115,6 +115,7 @@ export function registerResultTools({
       kind: z.enum(["image", "video"]).optional(),
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
+      viewed: z.enum(["viewed", "unviewed"]).optional(),
       model: z.string().trim().max(200).optional(),
       lora: z.string().trim().max(200).optional(),
       aspect: z.enum(["landscape", "portrait", "square"]).optional(),

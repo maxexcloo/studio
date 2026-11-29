@@ -129,6 +129,12 @@ const parse = (row) => withLive(JSON.parse(row.value));
 const list = (values) => JSON.stringify([...values].map(String));
 const libraryReviewCutoff = () => Date.now() - 30 * 24 * 60 * 60 * 1000;
 const unreviewedMedia = "coalesce(json_extract(value, '$.libraryReviewedAt'), 0) <= ?";
+const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
+  OR studio_gallery.rating IS NOT NULL
+  OR json_extract(studio_gallery.value, '$.libraryReviewedAt') IS NOT NULL
+  OR EXISTS (SELECT 1 FROM studio_gallery AS child
+    WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
+      AND child.status = 'done'))`;
 
 /**
  * The SQL for a gallery query: each field narrows the rows. `ownerId` is exact ("" is the
@@ -176,6 +182,7 @@ function where(query = {}) {
   if (query.rating) add("rating = ?", query.rating);
   if (query.unrated) add("rating IS NULL");
   if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());
+  if (query.viewed !== undefined) add(`${query.viewed ? "" : "NOT "}${viewedMedia}`);
   if (query.status !== undefined)
     add("status IN (SELECT value FROM json_each(?))", list([query.status].flat()));
   if (query.notStatus !== undefined)
@@ -479,8 +486,8 @@ export const galleryJobItems = (jobId, ownerId) =>
  */
 export function putGalleryItems(items, { enriched = false } = {}) {
   if (!items.length) return;
-  // Re-saving a result keeps its edited metadata. A new result may have been built from a
-  // copy of another one (e.g. a video edit) or reused its filename.
+  // Re-saving a result keeps its edited metadata and viewed state. A new result can be copied
+  // from an existing one (e.g. a video edit) or reuse its filename.
   const upsert = statement(
     `INSERT INTO studio_gallery (key, value) VALUES (?, ?)
      ON CONFLICT(key) DO UPDATE SET value = CASE
@@ -488,9 +495,12 @@ export function putGalleryItems(items, { enriched = false } = {}) {
         AND studio_gallery.item_id IS excluded.item_id
         AND studio_gallery.job_id IS excluded.job_id
         AND studio_gallery.item_index = excluded.item_index
-        AND json_type(studio_gallery.value, '$.resultMetadata') = 'object'
-       THEN json_set(excluded.value, '$.resultMetadata',
-                     json_extract(studio_gallery.value, '$.resultMetadata'))
+        AND (json_type(studio_gallery.value, '$.resultMetadata') = 'object'
+          OR json_extract(studio_gallery.value, '$.viewed') IS TRUE)
+       THEN json_patch(excluded.value, json_object(
+         'resultMetadata', json_extract(studio_gallery.value, '$.resultMetadata'),
+         'viewed', studio_gallery.value -> '$.viewed'
+       ))
        ELSE excluded.value
      END`,
   );
@@ -498,13 +508,40 @@ export function putGalleryItems(items, { enriched = false } = {}) {
     for (const item of items) {
       const key = galleryKey(item);
       if (!key) continue;
-      const { preview, resultMetadata: _metadata, ...saved } = item;
+      const { preview, resultMetadata: _metadata, viewed: _viewed, ...saved } = item;
       upsert.run(key, JSON.stringify(saved));
       if (preview && item.status === "pending") live.set(key, { preview });
       else live.delete(key);
     }
+    if (!enriched)
+      for (const item of items)
+        if (item.status === "done" && item.url && item.parentItemId)
+          markViewed(item.ownerId ?? "", item.parentItemId);
   });
   changed({ enriched, items });
+}
+
+function markViewed(ownerId, id) {
+  return statement(
+    `UPDATE studio_gallery SET value = json_set(value, '$.viewed', json('true'))
+      WHERE owner_id = ? AND item_id = ? AND status = 'done' AND type IN ('image', 'video')
+        AND json_extract(value, '$.url') <> '' AND json_extract(value, '$.viewed') IS NOT TRUE`,
+  ).run(ownerId, id).changes;
+}
+
+/** Marks an inspected result viewed, independently of review and rating. */
+export function setGalleryViewed(ownerId, id) {
+  const item = galleryItem(id, ownerId);
+  if (
+    item?.status !== "done" ||
+    !["image", "video"].includes(item.type) ||
+    !item.url ||
+    !hasGalleryMedia(item)
+  )
+    return false;
+  // Inspection may move a result between lists, but creates no work for the gallery enrichers.
+  if (markViewed(ownerId, id)) ownerChanged.set(ownerId, ++listVersion);
+  return true;
 }
 
 /** Changes only the account's title and notes on an already resolved result. */
@@ -836,12 +873,16 @@ export function setGalleryRatings(keys, rating, ownerId) {
   const changed = galleryItems({ named: wanted, ownerId }).filter(
     (item) => item.status === "done" && (item.rating || null) !== rating,
   );
-  putGalleryItems(
-    changed.map(({ rating: _rating, ...rest }) => (rating ? { ...rest, rating } : rest)),
-  );
+  runtimeTransaction(dataDir, () => {
+    for (const item of changed) markViewed(item.ownerId ?? "", item.id);
+    putGalleryItems(
+      changed.map(({ rating: _rating, ...rest }) => (rating ? { ...rest, rating } : rest)),
+    );
+  });
   return changed.map((item) => ({
     ...item,
     rating: rating || undefined,
+    ...(item.url && ["image", "video"].includes(item.type) && { viewed: true }),
     was: item.rating || null,
   }));
 }
@@ -886,7 +927,10 @@ export function setLibraryReviewed(ownerId, id, reviewed) {
     return false;
   const { libraryReviewedAt, ...item } = result;
   if (reviewed === libraryReviewedAt > libraryReviewCutoff()) return true;
-  putGalleryItems([reviewed ? { ...item, libraryReviewedAt: Date.now() } : item]);
+  runtimeTransaction(dataDir, () => {
+    markViewed(ownerId, id);
+    putGalleryItems([reviewed ? { ...item, libraryReviewedAt: Date.now() } : item]);
+  });
   return true;
 }
 

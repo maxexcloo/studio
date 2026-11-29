@@ -46,6 +46,7 @@ const ordinaryRoutes = [
     /^\/api\/gallery\/(delete|export|favorite|frame|import\/link|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
   ],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
+  ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],
   ["GET", /^\/api\/prompts$/],
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],

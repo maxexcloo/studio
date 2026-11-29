@@ -1,7 +1,14 @@
-import { type QueryClient, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import type { GalleryReviewSort, GallerySort } from "../../../../shared/gallery-sort";
-import { api } from "../../api";
+import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
 import {
   type GalleryFilterValues,
@@ -12,6 +19,31 @@ import { type GalleryState, isResultNumber } from "./viewerLink";
 
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */
 export const galleryKey = ["gallery"] as const;
+
+export function useRecordGalleryView(item: MediaItem | undefined) {
+  const viewed = useRef(new Set<string>());
+  const client = useQueryClient();
+  const { mutate } = useMutation({
+    mutationFn: (id: string) => post(`/api/gallery/items/${encodeURIComponent(id)}/viewed`),
+    onError: (_error, id) => {
+      viewed.current.delete(id);
+    },
+    onSuccess: () =>
+      client.invalidateQueries({
+        queryKey: galleryKey,
+        predicate: ({ queryKey }) =>
+          Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
+        refetchType: "none",
+      }),
+  });
+
+  const id = item?.status === "done" && item.url && !item.viewed ? item.id : undefined;
+  useEffect(() => {
+    if (!id || viewed.current.has(id)) return;
+    viewed.current.add(id);
+    mutate(id);
+  }, [id, mutate]);
+}
 interface GalleryChatSet {
   id: string;
   title: string | null;

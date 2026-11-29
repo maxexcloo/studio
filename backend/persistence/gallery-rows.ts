@@ -30,6 +30,7 @@ export const listedChatSet =
  */
 const galleryColumns: [string, string][] = [
   ["item_id", field("id")],
+  ["parent_item_id", field("parentItemId")],
   ["owner_id", `coalesce(${field("ownerId")}, '')`],
   ["job_id", field("jobId")],
   ["item_index", `coalesce(${field("index")}, 0)`],
@@ -77,6 +78,11 @@ const galleryIndexes: [name: string, keys: string, condition?: string][] = [
   ["studio_gallery_owner_rating", "owner_id, rating, unlisted, uploaded, type, status, job_id"],
   ["studio_gallery_job", "job_id"],
   ["studio_gallery_item", "item_id"],
+  [
+    "studio_gallery_parent",
+    "owner_id, parent_item_id",
+    "status = 'done' AND parent_item_id IS NOT NULL",
+  ],
   ["studio_gallery_set", "set_id"],
   [
     "studio_gallery_chat",

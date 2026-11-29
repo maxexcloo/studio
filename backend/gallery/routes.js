@@ -44,6 +44,7 @@ import {
   searchWords,
   setGalleryRatings,
   setGalleryResultMetadata,
+  setGalleryViewed,
   setLibraryReviewed,
   visibleGallery,
 } from "./store.js";
@@ -288,7 +289,8 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const includeFailed = query.includeFailed !== "0";
     const unrated = query.unrated === "1";
     const unreviewed = query.unreviewed === "1";
-    const finished = query.finished === "1" || unrated || unreviewed;
+    const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
+    const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
     const randomReview = unreviewed && requestedSort === "random";
     const reviewSeed = randomReview ? one(query.reviewSeed) : "";
@@ -361,6 +363,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(finished && { status: "done" }),
             ...(unrated && { unrated }),
             ...(unreviewed && { unreviewed }),
+            ...(viewed && { viewed: viewed === "viewed" }),
             ...(Number.isFinite(since) && since && { since }),
             ...(Number.isFinite(before) && { before }),
             ...(words.length && { contains: words, ...(looksLike && { orKeys: looksLike.keys }) }),
@@ -541,6 +544,13 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
     const updated = setGalleryResultMetadata(item, { title: title.trim(), notes: notes.trim() });
     return { status: 200, payload: { item: resultNumbers.numbered([updated])[0] } };
   });
+
+  directRoute(app, "POST", "/api/gallery/items/:id/viewed", (account, { params }) =>
+    ownedQuery(account) &&
+    setGalleryViewed(ownerIdForRequest({ studioAccount: account }), params.id)
+      ? { status: 200, payload: { ok: true } }
+      : { status: 404, payload: { error: "That result is unavailable." } },
+  );
 
   directRoute(app, "POST", "/api/gallery/library-review/:id", (account, { params, body }) => {
     if (typeof body?.reviewed !== "boolean")

@@ -7,7 +7,13 @@ import { EmptyState } from "../../ui/EmptyState";
 import { SortMenu } from "../../ui/SortMenu";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
-import { dateCutoff, galleryDates, ratingChoices } from "./GalleryFilters";
+import {
+  type GalleryViewed,
+  dateCutoff,
+  galleryDates,
+  ratingChoices,
+  viewedChoices,
+} from "./GalleryFilters";
 import { type GalleryListing, type GalleryReviewRating, galleryReviewQuery } from "./queries";
 import { reviewSuggestionCount } from "./usePrefetchResultSuggestions";
 
@@ -26,6 +32,7 @@ export function GalleryReview({
 }) {
   const id = useId();
   const [time, setTime] = useState("all");
+  const [viewed, setViewed] = useState<GalleryViewed>(listing.filters.viewed);
   const [sort, setSort] = useState<GalleryReviewSort>("newest");
   const [seed] = useState(() => crypto.randomUUID());
   const [rating, setRating] = useState<GalleryReviewRating>(listing.filters.rating || "unrated");
@@ -51,6 +58,12 @@ export function GalleryReview({
           <div className={filterClasses.chips} />
           <ViewMenu label="Time" value={time} groups={[times]} onChange={setTime} />
           <ViewMenu label="Rating" value={rating} groups={[ratingChoices]} onChange={setRating} />
+          <ViewMenu
+            label="Viewed Status"
+            value={viewed}
+            groups={[viewedChoices]}
+            onChange={setViewed}
+          />
           <SortMenu
             label="Sort Review"
             groups={[galleryReviewSortLabels]}
@@ -62,7 +75,7 @@ export function GalleryReview({
       </div>
       <GalleryReviewDeck
         key={`${rating}:${time}`}
-        listing={listing}
+        listing={{ ...listing, filters: { ...listing.filters, viewed } }}
         rating={rating}
         since={since}
         sort={sort}
@@ -105,7 +118,7 @@ function GalleryReviewDeck({
   }, [items.length, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
   return (
     <DreamDeck
-      key={sort}
+      key={`${sort}:${listing.filters.viewed}`}
       quickRating
       items={[]}
       setDecided={setDecided}
@@ -130,7 +143,9 @@ function GalleryReviewDeck({
           </Alert>
         ) : (
           <EmptyState fill>
-            {rating === "unrated" ? "No Unrated Results" : "No Results to Review"}
+            {rating === "unrated" && !listing.filters.viewed
+              ? "No Unrated Results"
+              : "No Results to Review"}
           </EmptyState>
         )
       }
