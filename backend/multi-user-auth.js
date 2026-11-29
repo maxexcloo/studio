@@ -119,7 +119,7 @@ const mcpBearerRoutes = [
   // UI calls them; each route scopes to the account and checks its group's features.
   [
     "POST",
-    /^\/api\/gallery\/(?:delete|export|favorite|frame|errors\/clear|library-review\/[^/]+)$/,
+    /^\/api\/gallery\/(?:delete|export|favorite|frame|video-edit|errors\/clear|library-review\/[^/]+)$/,
   ],
   ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/queue$/],

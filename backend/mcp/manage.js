@@ -27,6 +27,7 @@ import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { reportPromptRequest } from "../../shared/suggestions.ts";
+import { videoEditKinds } from "../video-previews.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
 const maxResults = 50;
@@ -84,7 +85,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Jobs select every output by default. Dislike hides and can record an issue. Delete removes files. inspect checks an image. fix_prompt previews a rewrite.",
+    "Jobs select all outputs. Dislike hides and can log issues. Delete removes files. inspect checks images. fix_prompt previews.",
     {
       action: z.enum([
         "like",
@@ -99,6 +100,7 @@ export function registerManageTools({
         "more_image",
         "more_set",
         "save_frame",
+        ...videoEditKinds,
         "review",
         "unreview",
       ]),
@@ -195,10 +197,25 @@ export function registerManageTools({
         );
         return mcpJson({ link: new URL(href, media.publicUrl).href, count: items.length });
       }
-      if (["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)) {
+      const videoEdit = videoEditKinds.includes(action);
+      if (
+        videoEdit ||
+        ["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)
+      ) {
         if (items.length !== 1 || items[0].status !== "done")
           throw new Error("Choose one finished result by its number.");
         const [item] = items;
+        if (videoEdit) {
+          if (item.type !== "video") throw new Error("Choose a video to edit.");
+          const { jobId } = await api(
+            "POST",
+            "/api/gallery/video-edit",
+            { galleryItemId: item.id, kind: action },
+            signal,
+          );
+          media.adopt(owner, refs, { jobs: [jobId] });
+          return mcpJson({ job_id: jobId, link: media.pageUrl(owner, jobId) });
+        }
         if (action === "save_frame") {
           if (item.type !== "video") throw new Error("Choose a video to save a frame.");
           const { asset, itemId } = await api(
