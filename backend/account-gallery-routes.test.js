@@ -336,6 +336,42 @@ test("library review pages only the owner's eligible media in a stable seeded or
   assert.equal(rest.nextCursor, "");
 });
 
+test("Gallery Review orders before paging and continues when its cursor is reviewed", async () => {
+  const ownerId = "account-a";
+  const candidates = Array.from({ length: 8 }, (_, index) => ({
+    ...item(ownerId, `review-${index}`),
+    createdAt: new Date(Date.UTC(2026, 0, index + 1)).toISOString(),
+  }));
+  setGallery([
+    ...candidates,
+    { ...item(ownerId, "liked"), rating: "liked" },
+    item("account-b", "other"),
+  ]);
+  const read = (query = {}) =>
+    call(routes["/api/gallery"], {
+      studioAccount: { userId: ownerId },
+      query: { unreviewed: "1", unrated: "1", ...query },
+    });
+  const ids = ({ items }) => items.map(({ id }) => id);
+  assert.deepEqual(
+    ids(await read({ sort: "oldest" })),
+    candidates.map(({ id }) => id),
+  );
+  assert.deepEqual(
+    ids(await read()),
+    candidates.toReversed().map(({ id }) => id),
+  );
+  assert.ok((await read({ sort: "random" })).error);
+
+  const random = { sort: "random", reviewSeed: "first" };
+  const shuffled = await read(random);
+  assert.notDeepEqual(ids(shuffled), ids(await read({ ...random, reviewSeed: "second" })));
+  const first = await read({ ...random, limit: "2" });
+  assert.equal(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true), true);
+  const rest = await read({ ...random, cursor: first.nextCursor });
+  assert.deepEqual([...ids(first), ...ids(rest)], ids(shuffled));
+});
+
 test("library Accept and gallery ratings undo through their own routes", async () => {
   const media = item("account-a", "review");
   setGallery([media]);

@@ -849,6 +849,9 @@ export function setGalleryRatings(keys, rating, ownerId) {
 const reviewable = `status = 'done' AND unlisted = 0 AND uploaded = 0
   AND type IN ('image', 'video') AND rating IS NULL AND json_extract(value, '$.url') <> ''`;
 
+const libraryReviewRank = (seed, key) =>
+  crypto.createHash("sha256").update(seed).update("\0").update(key).digest("hex");
+
 /** A seeded order across the whole library. The cursor survives ratings removing earlier rows. */
 export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
   const entries = statement(
@@ -861,7 +864,7 @@ export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
     .filter(({ key, createdAt }) => hasGalleryMedia({ url: key, createdAt }))
     .map(({ key }) => ({
       key,
-      rank: crypto.createHash("sha256").update(seed).update("\0").update(key).digest("hex"),
+      rank: libraryReviewRank(seed, key),
     }))
     .filter(({ rank }) => rank > cursor);
   const page = entries
@@ -959,32 +962,34 @@ const keptLists = 5;
 const listLifeMs = 60_000;
 
 /** The list `filter` (and `rank`) make of the query, with an order key for each item. */
-function keptList(query, filter, filterKey, rank, sort) {
-  const name = filterKey && JSON.stringify([query, filterKey, Boolean(rank), sort]);
+function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
+  const name = filterKey && JSON.stringify([query, filterKey, Boolean(rank), sort, reviewSeed]);
   const kept = name && lists.get(name);
   const version = listVersionFor(query);
   if (kept && kept.version === version && Date.now() - kept.at <= listLifeMs) return kept;
-  let entries = [];
+  const entries = [];
   const candidates = filter || rank ? visibleRows(query, filter) : sortableRows(query);
   for (const { row, item } of candidates) {
+    const score = rank?.(item);
+    if (rank && score === undefined) continue;
     const position = rowKey(row);
+    if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
     if (sort === "liked" || sort === "disliked") position[sort] = item.rating === sort;
     entries.push({
       key: row.key,
       position,
       failed: item.status === "failed",
-      ...(rank && { score: rank(item) }),
+      score,
     });
   }
-  if (rank)
-    entries = entries
-      .filter((entry) => entry.score !== undefined)
-      .sort((a, b) => b.score - a.score);
+  const ranked = Boolean(rank) && !query.unreviewed;
+  if (ranked) entries.sort((a, b) => b.score - a.score);
   else if (sort !== "newest")
     entries.sort((a, b) => compareGalleryKeys(a.position, b.position, sort));
   const list = {
     version,
     at: Date.now(),
+    ranked,
     entries,
     positions: new Map(entries.map((entry, index) => [entry.key, index])),
   };
@@ -1010,7 +1015,8 @@ const listCursorFor = ({ key, position }) =>
   `k|${encodeURIComponent(key)}|${encodeURIComponent(JSON.stringify(position))}`;
 
 /** A page cut from a kept list, on either side of its cursor. */
-function listPage(list, cursor, limit, ranked, sort, backwards, window) {
+function listPage(list, cursor, limit, sort, backwards, window) {
+  const { ranked } = list;
   let start = 0;
   if (ranked) start = Number(/^r\|(\d+)$/.exec(cursor)?.[1] || 0);
   else if (cursor) {
@@ -1064,7 +1070,8 @@ function galleryTimeline(list, dates) {
  * A page of the gallery; uploaded images (references.js) are listed only, and alone, with `uploads`.
  * `query` narrows it in SQL (galleryItems' fields) and `filter` tests each item in JS, with
  * `filterKey` naming everything `filter` depends on so its list is kept between pages. `rank`
- * (Find Similar) orders by its score instead, highest first, leaving out items it can't score.
+ * (Find Similar) leaves out unscored items and orders by likeness. Review uses its chosen order
+ * instead, with `reviewSeed` fixing the shuffle across pages.
  * `selection` reads all or only failed members of the same list in one request. `dates` indexes
  * a date-ordered list's days, and `window` pages in either direction from one of its cursors.
  */
@@ -1080,6 +1087,7 @@ export function pageGallery({
   filterKey = "",
   rank = null,
   sort = "newest",
+  reviewSeed = "",
   selection,
   dates = null,
   window = false,
@@ -1097,7 +1105,7 @@ export function pageGallery({
   };
   const list =
     filter || rank || sort !== "newest" || dates || window
-      ? keptList(sql, filter, filterKey, rank, sort)
+      ? keptList(sql, filter, filterKey, rank, sort, reviewSeed)
       : null;
   if (dates) return { days: galleryTimeline(list, dates) };
   if (selection) {
@@ -1120,7 +1128,6 @@ export function pageGallery({
       list,
       beforeCursor || cursor,
       safeLimit,
-      Boolean(rank),
       sort,
       Boolean(beforeCursor),
       window,

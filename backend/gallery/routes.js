@@ -175,11 +175,12 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
    */
   const one = (value) => String((Array.isArray(value) ? value[0] : value) ?? "").slice(0, 200);
 
+  const reviewSeedPattern = /^[-\w]{1,64}$/;
   directRoute(app, "GET", "/api/gallery/library-review", (account, { query }) => {
     const seed = one(query.seed);
     const cursor = one(query.cursor);
     const media = one(query.media);
-    if (!/^[-\w]{1,64}$/.test(seed) || (cursor && !/^[0-9a-f]{64}$/.test(cursor)))
+    if (!reviewSeedPattern.test(seed) || (cursor && !/^[0-9a-f]{64}$/.test(cursor)))
       return { status: 400, payload: { error: "Invalid library review seed or cursor." } };
     if (media && media !== "image" && media !== "video")
       return { status: 400, payload: { error: "Choose images or videos for library review." } };
@@ -289,7 +290,12 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const unreviewed = query.unreviewed === "1";
     const finished = query.finished === "1" || unrated || unreviewed;
     const requestedSort = one(query.sort);
-    const sort = Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
+    const randomReview = unreviewed && requestedSort === "random";
+    const reviewSeed = randomReview ? one(query.reviewSeed) : "";
+    if (randomReview && !reviewSeedPattern.test(reviewSeed))
+      return { status: 400, payload: { error: "Invalid library review seed." } };
+    const sort =
+      randomReview || Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
     if ((dates || window) && (query.similar || !["newest", "oldest"].includes(sort)))
       return {
         status: 400,
@@ -332,6 +338,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       ? pageGallery({
           rank: similarTo,
           sort,
+          reviewSeed,
           type,
           limit: limit || 200,
           cursor,
