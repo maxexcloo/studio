@@ -375,9 +375,10 @@ jobs:
             echo "::notice::KUBELAB_TOKEN isn't set, so Renovate deploys $VERSION."
             exit 0
           fi
-          gh repo clone maxexcloo/kubelab kubelab -- --depth 1 --quiet
-          cd kubelab
+          repo=maxexcloo/kubelab
           gh auth setup-git
+          git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
+          cd kubelab
           images=("$IMAGE_NAME")
           [ -z "$WORKER" ] || images+=("$IMAGE_NAME-worker")
           for image in "${images[@]}"; do
@@ -394,11 +395,15 @@ jobs:
           git switch --create studio-release --quiet
           git commit --all --message "Deploy Studio $VERSION" --quiet
           git push --force --quiet origin studio-release
-          pr="$(gh pr list --head studio-release --json url --jq '.[0].url')"
+          pr="$(gh api "repos/$repo/pulls" --method GET \
+            -f head="${repo%/*}:studio-release" --jq '.[0].number // empty')"
           if [ -n "$pr" ]; then
-            gh pr edit "$pr" --title "Deploy Studio $VERSION"
+            gh api "repos/$repo/pulls/$pr" --method PATCH -f title="Deploy Studio $VERSION" --silent
           else
-            pr="$(gh pr create --body "Studio's Release workflow verified and published $VERSION." --head studio-release --title "Deploy Studio $VERSION")"
+            pr="$(gh api "repos/$repo/pulls" \
+              -f title="Deploy Studio $VERSION" \
+              -f body="Studio's Release workflow verified and published $VERSION." \
+              -f head=studio-release -f base=main --jq .number)"
           fi
           gh pr merge "$pr" --auto --squash
           # kubelab requires an up-to-date branch, so keep this one current until it merges.
