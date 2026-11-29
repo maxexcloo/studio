@@ -385,8 +385,9 @@ test("viewed status keeps inspection, ratings and downstream evidence private to
   const pending = { ...item(owner, "pending"), status: "pending", url: "" };
   const child = { ...item(owner, "child"), parentItemId: source.id };
   setGallery([opened, rated, reviewed, source, otherSource, oldSource, untouched, pending]);
+  const oldChild = { ...item(owner, "old-child"), parentItemId: oldSource.id };
   writeGalleryRows(runtimeDatabase(temporary), [
-    { ...item(owner, "old-child"), parentItemId: oldSource.id },
+    oldChild,
     { ...item("account-b", "other-child"), parentItemId: otherSource.id },
   ]);
   const handlers = {};
@@ -425,6 +426,8 @@ test("viewed status keeps inspection, ratings and downstream evidence private to
     new Set([untouched.id, otherSource.id, "old-child-0"]),
   );
   assert.ok(ids(await gallery({ unreviewed: "1", unrated: "1" })).has(opened.id));
+  galleryStore.forgetGalleryItems([oldChild]);
+  assert.equal(galleryStore.galleryItem(oldSource.id, owner).viewed, true);
 });
 
 test("library Accept and gallery ratings undo through their own routes", async () => {

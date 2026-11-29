@@ -134,7 +134,7 @@ const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
   OR json_extract(studio_gallery.value, '$.libraryReviewedAt') IS NOT NULL
   OR EXISTS (SELECT 1 FROM studio_gallery AS child
     WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
-      AND child.status = 'done'))`;
+      AND child.status = 'done' AND json_extract(child.value, '$.url') <> ''))`;
 
 /**
  * The SQL for a gallery query: each field narrows the rows. `ownerId` is exact ("" is the
@@ -513,10 +513,7 @@ export function putGalleryItems(items, { enriched = false } = {}) {
       if (preview && item.status === "pending") live.set(key, { preview });
       else live.delete(key);
     }
-    if (!enriched)
-      for (const item of items)
-        if (item.status === "done" && item.url && item.parentItemId)
-          markViewed(item.ownerId ?? "", item.parentItemId);
+    if (!enriched) markSourcesViewed(items);
   });
   changed({ enriched, items });
 }
@@ -527,6 +524,12 @@ function markViewed(ownerId, id) {
       WHERE owner_id = ? AND item_id = ? AND status = 'done' AND type IN ('image', 'video')
         AND json_extract(value, '$.url') <> '' AND json_extract(value, '$.viewed') IS NOT TRUE`,
   ).run(ownerId, id).changes;
+}
+
+function markSourcesViewed(items) {
+  for (const item of items)
+    if (item.status === "done" && item.url && item.parentItemId)
+      markViewed(item.ownerId ?? "", item.parentItemId);
 }
 
 /** Marks an inspected result viewed, independently of review and rating. */
@@ -568,9 +571,13 @@ export function setGalleryResultMetadata(item, metadata) {
 export function forgetGalleryItems(items) {
   const keys = items.map(galleryKey).filter(Boolean);
   if (!keys.length) return;
-  statement("DELETE FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))").run(
-    list(keys),
-  );
+  runtimeTransaction(dataDir, () => {
+    // Historical children may be the only record of their sources being viewed.
+    markSourcesViewed(items);
+    statement("DELETE FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))").run(
+      list(keys),
+    );
+  });
   for (const key of keys) live.delete(key);
   changed({ items });
 }
