@@ -1,4 +1,5 @@
 import { reloadAccountPreferences } from "./account-preferences.js";
+import { migrateCivitaiPresets } from "./civitai/preset-migration.js";
 import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
 import { reloadDeploymentSettings } from "./deployment-settings.js";
@@ -58,6 +59,11 @@ const steps = [
       reloadDeploymentSettings();
       reloadAccountPreferences();
     },
+  },
+  {
+    name: "civitaiPresets",
+    run: migrateCivitaiPresets,
+    changes: (plan) => plan.presets.length,
   },
 ];
 

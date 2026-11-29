@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { closeRuntimeDatabase } from "./persistence/runtime.ts";
+import { closeRuntimeDatabase, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { registerMigrationRoutes } from "./runtime-migrations.js";
 
 test("the migrations route answers administrators with every step's plan, and logs each run", async (t) => {
@@ -32,6 +32,7 @@ test("the migrations route answers administrators with every step's plan, and lo
 
   assert.deepEqual(await post({ apply: true }, "user"), { code: 403, body: refusal.payload });
   const steps = (applied) => ({
+    civitaiPresets: { applied: false, presets: [], failed: [] },
     cloudModelsPreference: { applied, accounts: 0 },
     uncensoredNames: {
       applied,
@@ -59,7 +60,13 @@ test("the migrations route answers administrators with every step's plan, and lo
     body: { ok: true, apply: true, steps: steps(true) },
   });
   assert.deepEqual(lines, [
-    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do",
-    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do",
+    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; civitaiPresets: 0 nothing to do",
+    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; civitaiPresets: 0 nothing to do",
   ]);
+
+  writeRuntimeDocument(dataDir, "presets", [{ id: "43", previewUrl: "https://example.test/43" }]);
+  const online = await post({ apply: true });
+  assert.equal(online.code, 200);
+  assert.deepEqual(online.body.steps.civitaiPresets.presets, ["43"]);
+  assert.match(online.body.steps.civitaiPresets.refused, /Needs Studio stopped/);
 });

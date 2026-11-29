@@ -91,13 +91,9 @@ export function refreshImportedItem(preset) {
   if (JSON.stringify(item) !== JSON.stringify(previous)) addGalleryItems([item]);
 }
 
-export async function downloadPresetImage(
-  preset,
-  { models, imageRequest = civitaiFetch, download = startLibraryDownload } = {},
-) {
+export async function savePresetImage(preset, { imageRequest = civitaiFetch } = {}) {
   if (!/^[1-9]\d*$/.test(preset.id)) throw new Error("Choose a valid Civitai image.");
-  let matched = await matchResources(preset, await models());
-  const item = importedGalleryItem(matched, galleryItem(`civitai:${preset.id}`));
+  const item = importedGalleryItem(preset, galleryItem(`civitai:${preset.id}`));
   const file = importedImageFile(item);
   if (item.type === "video") {
     const readVideo = async (filename) => {
@@ -163,7 +159,7 @@ export async function downloadPresetImage(
       civitai: item.civitai,
     };
     const hashes = Object.fromEntries(
-      matched.resources
+      preset.resources
         .filter((resource) => resource.file && resource.sha256)
         .map((resource) => [resource.localName || resource.file, resource.sha256.slice(0, 10)]),
     );
@@ -176,6 +172,15 @@ export async function downloadPresetImage(
     await writeBytesFileAsync(file, buffer, { mode: 0o600 });
   }
   addGalleryItems([item]);
+  return item;
+}
+
+export async function downloadPresetImage(
+  preset,
+  { models, imageRequest = civitaiFetch, download = startLibraryDownload } = {},
+) {
+  const matched = await matchResources(preset, await models());
+  const item = await savePresetImage(matched, { imageRequest });
   const downloadWarnings = [];
   for (const resource of matched.resources.filter(
     (item) => item.status === "missing" && item.supported,
@@ -192,12 +197,11 @@ export async function downloadPresetImage(
     item.civitai.downloadWarnings = downloadWarnings;
     addGalleryItems([item]);
   }
-  matched = {
+  return {
     ...preset,
     galleryItemId: item.id,
     imageWidth: item.width,
     imageHeight: item.height,
     downloadWarnings,
   };
-  return matched;
 }

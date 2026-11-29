@@ -90,20 +90,6 @@ export function registerPresetRoutes(
     visibleGallery({ idPrefix: "civitai:" })
       .filter((item) => item.civitai && importedImageFile(item))
       .map(presetFromGallery);
-  let migration;
-  const migrate = () => {
-    if (migration) return;
-    migration = (async () => {
-      for (const preset of [...presets].filter((item) => !item.galleryItemId && item.previewUrl)) {
-        try {
-          await downloadPresetImage(preset, { models, imageRequest, download });
-          forgetLegacy(preset.id);
-        } catch {
-          /* Keep an unavailable saved recipe so its image can be retried. */
-        }
-      }
-    })();
-  };
   const lookup = (id) =>
     /^[1-9]\d*$/.test(id)
       ? images().find((item) => item.id === id) || presets.find((item) => item.id === id)
@@ -112,7 +98,6 @@ export function registerPresetRoutes(
   app.get(
     "/api/presets",
     route(async (_req, res) => {
-      migrate();
       const catalogue = await models();
       const saved = images();
       const ids = new Set(saved.map((image) => image.id));
