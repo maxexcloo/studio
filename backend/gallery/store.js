@@ -31,7 +31,7 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { galleryFiltersTest } from "./filters.js";
+import { galleryFiltersTest, galleryLoraNames } from "./filters.js";
 import { compareGalleryKeys } from "./order.js";
 import {
   generationSettings,
@@ -748,7 +748,6 @@ export function* galleryRuns(since, size = 200) {
 function gallerySearchText(item) {
   if (!item || typeof item !== "object") return "";
   const settings = item.settings || {};
-  const loras = Array.isArray(settings.loras) ? settings.loras.map((lora) => lora?.name || "") : [];
   return [
     item.resultMetadata?.title,
     item.resultMetadata?.notes,
@@ -774,7 +773,7 @@ function gallerySearchText(item) {
     settings.workflow,
     item.outputName,
     item.filename,
-    ...loras,
+    ...galleryLoraNames(settings.loras),
   ]
     .filter((value) => typeof value === "string" && value)
     .join("\n")

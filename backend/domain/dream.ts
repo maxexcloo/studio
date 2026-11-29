@@ -1280,12 +1280,12 @@ export function createDream(options: {
         item.dream?.passReason === "glitch"
       )
         continue;
-      const loras = Array.isArray(item.settings?.loras) ? item.settings.loras : [];
+      const loras = requestedLoras(item.settings ?? {});
       const tags = Array.isArray(item.caption?.tags) ? item.caption.tags : [];
       for (const key of new Set([
         `profile:${item.settings?.profileId}`,
         ...(loras.length ? [`loras:${item.settings?.profileId}`] : []),
-        ...loras.map((lora) => `lora:${(lora as { name?: string })?.name}`),
+        ...loras.map(({ name }) => `lora:${name}`),
         ...tags.map((tag) => `tag:${String(tag).trim().toLowerCase()}`),
       ])) {
         const entry = judged.get(key) ?? { kept: 0, total: 0 };

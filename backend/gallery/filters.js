@@ -4,6 +4,13 @@
  * that is on must match. `workflow` is a single value.
  */
 import { galleryOrigin } from "../../shared/gallery-origin.ts";
+import { activeLora } from "../../shared/profiles.ts";
+
+export function galleryLoraNames(loras) {
+  return (Array.isArray(loras) ? loras : [])
+    .filter((lora) => lora?.name && activeLora(lora))
+    .map((lora) => lora.name);
+}
 
 /** Long-edge size bands, without overlap: each upper bound is inclusive, the next band starts one pixel above. */
 export const gallerySizeBands = [
@@ -67,8 +74,7 @@ export function galleryFiltersTest(filters = {}) {
   if (!text.length && !sizes.length && !aspects.length && !tags.length && !origins.length)
     return null;
   const fields = {
-    lora: (settings) =>
-      (Array.isArray(settings.loras) ? settings.loras : []).map((lora) => lora?.name),
+    lora: (settings) => galleryLoraNames(settings.loras),
     model: (settings, item) => [item.model, settings.modelName],
     workflow: (settings) => [settings.workflow, settings.profileId],
   };
