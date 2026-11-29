@@ -212,8 +212,7 @@ async function serve(t: TestContext, suggestions: ReturnType<typeof fixture>["su
   };
 }
 
-test("each suggestion picker caps an oversized reply at ten distinct ideas", async () => {
-  assert.equal(maxSuggestions, 10);
+test("each suggestion picker caps an oversized reply at six distinct ideas", async () => {
   for (const surface of ["composer", "viewer", "animate", "draft"]) {
     const labels = [
       "Wind",
@@ -241,9 +240,9 @@ test("each suggestion picker caps an oversized reply at ten distinct ideas", asy
       jobId: "job-a",
       prompt: "A harbour",
     });
-    assert.equal(result.suggestions.length, 10, surface);
-    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 10);
-    assert.match(calls[0][0].content, /(?:Write|Suggest) 10 useful, distinct|Offer 10 distinct/);
+    assert.equal(result.suggestions.length, 6, surface);
+    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 6);
+    assert.match(calls[0][0].content, /(?:Write|Suggest) 6 useful, distinct|Offer 6 distinct/);
   }
 });
 

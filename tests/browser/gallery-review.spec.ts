@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 
+import { maxSuggestions } from "../../shared/suggestions";
 import {
   expandAssistantMenu,
   fixtures,
@@ -150,7 +151,7 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
     return route.fulfill({
       json: {
         suggestions: [
-          ...Array.from({ length: 9 }, (_, index) => ({
+          ...Array.from({ length: maxSuggestions - 1 }, (_, index) => ({
             label: `Idea ${index + 1}`,
             request: `try direction ${index + 1}`,
           })),
