@@ -7924,6 +7924,21 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   });
   await failure(mine, "gallery", { action: "save_frame", results: ["#1"] });
   await failure(other, "gallery", { action: "save_frame", results: [clip] });
+  await failure(other, "reuse", { job_id: clip, mode: "reference" });
+  await failure(mine, "reuse", { job_id: clip, mode: "extend", frame_ms: 0 });
+  await failure(mine, "reuse", { job_id: id, mode: "reference", frame_ms: 0 });
+  for (const [frame_ms, expected] of [
+    [0, 0],
+    [undefined, "last"],
+  ]) {
+    const { asset } = data(
+      await call(mine, "reuse", { job_id: clip, mode: "reference", frame_ms }),
+    );
+    assert.equal(asset.id, `fixture-frame-${clip}-0-${expected}`);
+    const submitted = f.submitted.length;
+    await generate(mine, { preview: true, reference_asset_ids: [asset.id] });
+    assert.equal(f.submitted.length, submitted);
+  }
   const frame = data(
     await call(mine, "gallery", { action: "save_frame", results: [clip], frame_ms: 0 }),
   );

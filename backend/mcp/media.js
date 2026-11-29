@@ -1373,19 +1373,22 @@ export class McpMedia {
       (pattern) => pattern.test(String(value)),
     );
   }
-  /** The gallery reference for this exact result's image. */
-  async resultReference(owner, jobId, index, signal) {
+  /** The gallery reference for this exact result, with an explicit frame choice for video. */
+  async resultReference(owner, jobId, index, signal, frame) {
     const job = await this.job(owner, jobId, 0, { signal });
     const { galleryItemId } = this.available(job, index);
-    if (job.kind !== "image") throw new Error("Only images can be reused as references.");
+    if (job.kind !== "image" && (job.kind !== "video" || frame === undefined))
+      throw new Error("Only images can be reused as references.");
+    if (job.kind === "image" && typeof frame === "number")
+      throw new Error("Choose a video to specify frame_ms.");
     const result = await this.request(
       "POST",
       "/api/reference-assets/from-gallery",
-      { galleryItemId },
+      { galleryItemId, ...(job.kind === "video" && { frame }) },
       owner,
       { signal },
     );
-    if (!result.asset?.id) throw new Error("Studio could not take this image as a reference.");
+    if (!result.asset?.id) throw new Error("Studio could not take this result as a reference.");
     this.adopt(owner, "", { assets: [result.asset.id] });
     return result;
   }

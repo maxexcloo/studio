@@ -1573,7 +1573,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result. again revises at a new seed unless preserve_seed; compare pairs original and revision at its seed. Set refs take only, add and swap. Animate or extend with prompt or theme and seconds. tier or profile_id picks model; runs_on only if asked. reference returns an asset id; upscale enlarges in place.",
+    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps seed. animate or extend with prompt or theme. reference returns an image or frame asset. Set refs take only, add and swap. runs_on only if asked.",
     {
       ...output,
       job_id: z
@@ -1584,6 +1584,12 @@ export function registerGenerateTools({
       mode: z
         .enum(["again", "animate", "compare", "extend", "reference", "upscale"])
         .default("again"),
+      frame_ms: z
+        .number()
+        .int()
+        .nonnegative()
+        .optional()
+        .describe("Video reference in ms, default last frame."),
       request: z.string().trim().min(1).max(2000).optional(),
       prompt: z.string().trim().min(1).optional(),
       tier: tier.optional(),
@@ -1608,6 +1614,7 @@ export function registerGenerateTools({
         title,
         output_index: chosenIndex,
         mode,
+        frame_ms,
         upscale_quality,
         tier: wanted,
         profile_id,
@@ -1621,6 +1628,8 @@ export function registerGenerateTools({
       },
       signal,
     ) => {
+      if (frame_ms !== undefined && mode !== "reference")
+        throw new Error("frame_ms is for mode reference.");
       const whole = media.chatSet(owner, refs, job_id);
       if (whole && !whole.item) {
         const others = Object.entries({
@@ -1652,8 +1661,7 @@ export function registerGenerateTools({
           `${job_id} already names one image; leave output_index out, or name the result's job with the image you want.`,
         );
       const output_index = found.index ?? chosenIndex ?? 0;
-      // A reference is the result's image as it is, so other arguments change nothing; they are
-      // named back rather than refused, and the chat carries on to generate.
+      // Other generation arguments don't affect the reference. Name them back and carry on to Generate.
       if (mode === "reference") {
         const ignored = Object.entries({
           tier: wanted,
@@ -1670,12 +1678,18 @@ export function registerGenerateTools({
         })
           .filter(([, value]) => value)
           .map(([name]) => name);
-        const reference = await media.resultReference(owner, id, output_index, signal);
+        const reference = await media.resultReference(
+          owner,
+          id,
+          output_index,
+          signal,
+          frame_ms ?? "last",
+        );
         return mcpJson(
           ignored.length
             ? {
                 ...reference,
-                note: `Ignored ${ignored.join(", ")}: mode reference takes only job_id and output_index. Pass the asset's id to generate as reference_asset_ids, with your prompts there.`,
+                note: `Ignored ${ignored.join(", ")}: mode reference takes only job_id and output_index, plus frame_ms for video. Pass the asset's id to generate as reference_asset_ids, with your prompts there.`,
               }
             : reference,
         );
