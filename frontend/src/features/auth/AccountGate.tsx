@@ -72,6 +72,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState("");
   const [query] = useState(() => new URLSearchParams(window.location.search));
+  const [requestedPath, setRequestedPath] = useState(() => sessionStorage.getItem(oidcAttempt));
   const [outcome] = useState(
     () =>
       ({
@@ -80,7 +81,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
         unavailable: "Single sign-on is unavailable right now.",
         "signed-out": "Signed out.",
       })[query.get("sign-in") || ("" as "refused")] ||
-      (sessionStorage.getItem(oidcAttempt) ? "Single sign-on did not sign you in." : undefined),
+      (requestedPath ? "Single sign-on did not sign you in." : undefined),
   );
   useEffect(() => {
     const signOut = () => {
@@ -101,24 +102,25 @@ export function AccountGate({ children }: { children: ReactNode }) {
     !bootstrap &&
     !outcome &&
     !query.has("password");
+  const restoring = Boolean(status.data?.signedIn && requestedPath !== null);
   useEffect(() => {
-    if (status.data?.signedIn) {
-      const path = sessionStorage.getItem(oidcAttempt);
+    if (restoring) {
       sessionStorage.removeItem(oidcAttempt);
-      if (path?.startsWith("/")) {
-        const destination = URL.canParse(path, window.location.origin)
-          ? new URL(path, window.location.origin)
+      if (requestedPath?.startsWith("/")) {
+        const destination = URL.canParse(requestedPath, window.location.origin)
+          ? new URL(requestedPath, window.location.origin)
           : undefined;
         if (destination?.origin === window.location.origin)
           void navigate(destination.pathname + destination.search + destination.hash, {
             replace: true,
           });
       }
+      setRequestedPath(null);
     }
     if (!toOidc) return;
     rememberSignInDestination();
     window.location.replace(oidcStart);
-  }, [navigate, toOidc, status.data?.signedIn]);
+  }, [navigate, requestedPath, restoring, toOidc]);
   const signIn = useMutation({
     meta: { inlineError: true },
     mutationFn: () =>
@@ -132,7 +134,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
       await status.refetch();
     },
   });
-  if (status.isPending || toOidc)
+  if (status.isPending || toOidc || restoring)
     return (
       <Center h="100dvh">
         <LoadingState fill label="Loading Studio" />

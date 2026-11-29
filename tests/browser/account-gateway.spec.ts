@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { fixtures, section, signIn, stamp } from "./fixtures";
+import { fixtures, image, section, signIn, stamp } from "./fixtures";
 
 async function accountFixture(page: Page) {
   const state = await fixtures(page);
@@ -233,33 +233,54 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   expect(starts).toBe(2);
 });
 
-test("Single sign-on returns the browser to the Studio page that requested it", async ({
-  page,
-}) => {
-  await fixtures(page);
-  let signedIn = false;
-  await page.route("**/api/accounts/status", (route) =>
-    route.fulfill({
-      json: {
-        mode: "multi-user",
-        signedIn,
-        oidc: { label: "Pocket ID" },
-        ...(signedIn && { account: { id: "admin", role: "administrator" } }),
-      },
-    }),
-  );
-  await page.route("**/api/accounts/oidc/start", (route) => {
-    signedIn = true;
-    return route.fulfill({
-      contentType: "text/html",
-      body: '<script>location.replace("/")</script>',
+for (const path of ["/", "/library#outfits"]) {
+  test(`Single sign-on opens Studio from ${path} without a reload`, async ({ page }) => {
+    const state = await fixtures(page);
+    if (path === "/")
+      state.gallery.push({
+        id: "sign-in-result",
+        type: "image",
+        status: "done",
+        prompt: "Saved Studio Result",
+        url: image,
+        thumbnailUrl: image,
+        width: 1024,
+        height: 1024,
+        createdAt: stamp,
+      });
+    let signedIn = false;
+    await page.route("**/api/accounts/status", (route) =>
+      route.fulfill({
+        json: {
+          mode: "multi-user",
+          signedIn,
+          oidc: { label: "Pocket ID" },
+          ...(signedIn && { account: { id: "admin", role: "administrator" } }),
+        },
+      }),
+    );
+    await page.route("**/api/accounts/oidc/start", (route) => {
+      signedIn = true;
+      return route.fulfill({ status: 302, headers: { location: "/" } });
     });
-  });
 
-  await page.goto("/library#outfits");
-  await expect(page).toHaveURL(/\/library#outfits$/);
-  await expect(page.getByRole("region", { name: "Library: Outfits", exact: true })).toBeVisible();
-});
+    await page.goto(path);
+    if (path === "/") {
+      await expect(page).toHaveURL(/\/images$/);
+      await expect(
+        page.getByRole("button", { name: "Gallery Filters", exact: true }),
+      ).toBeVisible();
+      await expect(
+        page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
+      ).toBeVisible();
+    } else {
+      await expect(page).toHaveURL(/\/library#outfits$/);
+      await expect(
+        page.getByRole("region", { name: "Library: Outfits", exact: true }),
+      ).toBeVisible();
+    }
+  });
+}
 
 test("A group without Dream hides it and leaves its route for Images", async ({ page }) => {
   await fixtures(page);
