@@ -1383,6 +1383,7 @@ export function createDream(options: {
     return null;
   }
   const capped = { status: "capped" as const, reason: "Dream has made today's share." };
+  const videoWaitingForWork = "Dream videos wait until other work finishes.";
   const capReason = (reason: string | undefined, imagesDone?: boolean) =>
     reason && imagesDone ? `Dream has made today's images. ${reason}` : reason;
 
@@ -2864,7 +2865,7 @@ export function createDream(options: {
           continue;
         }
         if (busy()) {
-          idle = "Dream videos wait until Studio is idle.";
+          idle = videoWaitingForWork;
           continue;
         }
         const key = [
@@ -4696,15 +4697,22 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       if (blocked) return blocked;
       const { due, imagesDone } = kinds(record.settings, counts ?? daily(ownerId, record));
       if (!due.length) return capped;
+      const onlyVideo = !due.includes("image");
+      if (onlyVideo ? busy() : pressed())
+        return {
+          status: "waiting",
+          reason: capReason(
+            onlyVideo ? videoWaitingForWork : "Dream is waiting for other work to finish.",
+            imagesDone,
+          ),
+        };
       const last = states.get(ownerId);
       if (last && ["unavailable", "waiting"].includes(last.status))
         return {
           status: last.status,
           reason: capReason(last.reason, imagesDone && last.imagesDone),
         };
-      return busy()
-        ? { status: "waiting", reason: "Waiting for other work to finish." }
-        : { status: "waiting" };
+      return { status: "waiting" };
     },
     daily,
     ceilingError(job: OwnedJob) {

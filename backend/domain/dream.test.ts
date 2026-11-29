@@ -4240,7 +4240,7 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
 });
 
 test("Dream reports today's finished images alongside the video refusal", async (t) => {
-  const { dream, state, dreamOnce } = fixture(t, profiles);
+  const { dream, state, store, dreamOnce } = fixture(t, profiles);
   await dream.save("alice", { enabled: true, dailyImages: 1, videos: true, dailyVideos: 1 });
   const image = await dreamOnce();
   assert.ok(image);
@@ -4252,6 +4252,22 @@ test("Dream reports today's finished images alongside the video refusal", async 
     status: "unavailable",
     reason: "Dream has made today's images. No video model can animate images.",
   });
+  const foreground = store.enqueue(
+    "bob",
+    store.createSession("bob").id,
+    { kind: "image" },
+    "image",
+    undefined,
+    "worker:image",
+  );
+  for (const status of ["waiting", "running"] as const) {
+    store.save({ ...foreground, status });
+    assert.deepEqual(dream.status("alice"), {
+      status: "waiting",
+      reason: "Dream has made today's images. Dream videos wait until other work finishes.",
+    });
+  }
+  store.save({ ...foreground, status: "completed" });
   state.clock += 86_400_000;
   assert.equal(dream.status("alice").reason, state.videoRefusal);
 });
