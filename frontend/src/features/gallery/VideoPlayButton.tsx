@@ -1,7 +1,21 @@
-import { ActionIcon, Button, Group, Tooltip } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Tooltip } from "@mantine/core";
 import type { ComponentProps } from "react";
 
 import { icons } from "../../ui/icons";
+
+export function VideoDurationBadge({
+  duration,
+  className,
+}: {
+  duration: string;
+  className?: string;
+}) {
+  return duration ? (
+    <Badge component="span" className={className} size="xs" color="dark" variant="filled">
+      {duration}
+    </Badge>
+  ) : null;
+}
 
 export function VideoPlayButton({
   play,

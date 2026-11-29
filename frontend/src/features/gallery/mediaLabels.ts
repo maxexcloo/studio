@@ -84,14 +84,16 @@ export function modelSummary(item: MediaItem, profiles: Profile[]) {
   return [model, stepLabel].filter(Boolean).join(" · ");
 }
 
-/** Its profile name and the duration for videos. */
-export function mediaDetail(item: MediaItem, profiles: Profile[]) {
+/** The saved clip's playback length, falling back to its generation settings. */
+export function videoDuration(item: MediaItem) {
+  if (item.type !== "video") return "";
   const settings = item.settings || {};
-  const name = mediaProfileName(item, profiles);
-  const seconds =
-    Number(settings.duration) || Number(settings.frames) / Number(settings.fps) || undefined;
-  const duration = item.type === "video" && seconds ? `${Math.round(seconds * 10) / 10} s` : "";
-  return [name, duration].filter(Boolean).join(" · ");
+  const seconds = [
+    Number(item.playbackDurationMs) / 1000,
+    Number(settings.duration),
+    Number(settings.frames) / Number(settings.fps),
+  ].find((value) => Number.isFinite(value) && value > 0);
+  return seconds ? `${Math.round(seconds * 10) / 10} s` : "";
 }
 
 /** The local day an item was made, as `YYYY-MM-DD`, or "" when it has no date. */

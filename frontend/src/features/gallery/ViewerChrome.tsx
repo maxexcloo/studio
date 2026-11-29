@@ -5,7 +5,13 @@ import type { ReactNode } from "react";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { useGenerationActions } from "../generation/GenerationProvider";
-import { comparisonVariant, mediaTimestamp, mediaTitle, modelSummary } from "./mediaLabels";
+import {
+  comparisonVariant,
+  mediaTimestamp,
+  mediaTitle,
+  modelSummary,
+  videoDuration,
+} from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 
 import classes from "./MediaViewer.module.css";
@@ -18,13 +24,11 @@ export function ViewerMetadata({ item, full }: { item: MediaItem; full?: boolean
   const { profiles } = useGenerationActions();
   const summary = modelSummary(item, profiles);
   const { width, height } = mediaSource(item);
-  const settings = item.settings || {};
-  const seconds = Number(settings.duration) || Number(settings.frames) / Number(settings.fps);
   const line = [
     comparisonVariant(item),
     summary,
     width && height ? `${width} × ${height}` : "",
-    item.type === "video" && seconds ? `${Math.round(seconds * 10) / 10}s` : "",
+    videoDuration(item),
   ]
     .filter(Boolean)
     .join(" · ");

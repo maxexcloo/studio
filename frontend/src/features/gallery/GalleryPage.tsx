@@ -58,7 +58,7 @@ import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryToolbar } from "./GalleryToolbar";
 import { MediaGrid } from "./MediaGrid";
-import { mediaDay, mediaDetail, mediaTitle } from "./mediaLabels";
+import { mediaDay, mediaProfileName, mediaTitle } from "./mediaLabels";
 import { currentMedia, mediaIdentity, reconcileViewerItems } from "./mediaSource";
 import { MediaTileActions } from "./MediaTileActions";
 import { MediaViewer } from "./MediaViewer";
@@ -701,7 +701,7 @@ function Gallery() {
     }
     void routerNavigate(base, { replace: true, state });
   }, [state, base, routerNavigate]);
-  const detail = useCallback((item: MediaItem) => mediaDetail(item, profiles), [profiles]);
+  const detail = useCallback((item: MediaItem) => mediaProfileName(item, profiles), [profiles]);
   // Phones without captions hold a tile for its menu instead of showing More.
   const hideMore = phone && !captions;
   const { toggle } = selection;

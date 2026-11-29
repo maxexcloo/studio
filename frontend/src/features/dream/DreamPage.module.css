@@ -153,6 +153,13 @@
   position: absolute;
   top: var(--mantine-spacing-sm);
   left: var(--mantine-spacing-sm);
+  pointer-events: none;
+}
+.pairDuration {
+  position: absolute;
+  right: var(--mantine-spacing-xs);
+  bottom: var(--mantine-spacing-xs);
+  pointer-events: none;
 }
 .hint {
   position: absolute;
