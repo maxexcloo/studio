@@ -374,6 +374,7 @@ export function MediaViewer({
   useLayoutEffect(() => {
     if (shownId.current !== item.id) {
       setReplacement(null);
+      setSheet(false);
       setVersion(null);
       if (document.activeElement === document.body && !layerAbove(stage.current))
         stage.current?.focus({ preventScroll: true });
