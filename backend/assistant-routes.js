@@ -247,15 +247,17 @@ export function registerAssistantRoutes(
     next();
   });
 
-  app.get("/api/assistant", async (req, res) => {
-    const account = req.studioAccount;
+  directRoute(app, "GET", "/api/assistant", async (account) => {
     // Without the feature the app hides every assistant control, as without a gateway.
     if (!engine || !allowed(account, "promptAssistant"))
-      return res.json({ ok: true, available: false, presets: [], themes: [], changes: [] });
+      return {
+        status: 200,
+        payload: { ok: true, available: false, presets: [], themes: [], changes: [] },
+      };
     try {
       const uncensored = allowed(account, "uncensoredModels");
       // Profiles whose guide says a negative does nothing: the composer hides its negative writer there.
-      const noNegative = (await profiles(req))
+      const noNegative = (await profiles({ studioAccount: account }))
         .filter((profile) => {
           try {
             return guide(profile)?.negative?.effect === "none";
@@ -270,7 +272,7 @@ export function registerAssistantRoutes(
       const models = (await textModels(engine, workloadModels())).filter(
         (model) => writer.uncensored || !uncensoredText(model),
       );
-      res.json({
+      const payload = {
         ok: true,
         available: true,
         vision: await engine.supportsVision(writer),
@@ -313,10 +315,10 @@ export function registerAssistantRoutes(
         uncensored,
         loras: allowed(account, "loras"),
         noNegative,
-      });
+      };
+      return { status: 200, payload };
     } catch (error) {
-      const { status, payload } = failure(error);
-      res.status(status).json(payload);
+      return failure(error);
     }
   });
 

@@ -15,6 +15,7 @@ const { registerAssistantRoutes, deploymentTextModel, assistantRecord, imageFrom
   await import("./assistant-routes.js");
 const { createAssistant } = await import("./assistant.js");
 const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.js");
+const { findDirectRoute } = await import("./domain/direct-route.ts");
 // A synthetic Uncensored preset/theme, so an account with Uncensored Models has one to see: the
 // live deployment's own uncensored wording is not test data.
 const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
@@ -157,6 +158,20 @@ const post = async (route, body, account, headers = {}) => {
 };
 const get = async (route, account) =>
   (await fetch(base + route, { headers: account ? { "x-test-account": account } : {} })).json();
+
+test("MCP discovers the same account-scoped animation themes as Studio", async () => {
+  const route = "/api/assistant";
+  const direct = findDirectRoute(app, "GET", route);
+  const themes = async (name) => {
+    const account = effectiveAccountAccess(accounts[name], profiles, [plain.id, uncensored.id]);
+    const { status, payload } = await direct.run(account, { params: direct.params, query: {} });
+    assert.equal(status, 200);
+    assert.deepEqual(payload.themes, (await get(route, name)).themes);
+    return payload.themes;
+  };
+  assert.ok((await themes("user")).every(({ uncensored }) => !uncensored));
+  assert.ok((await themes("uncensored")).some(({ uncensored }) => uncensored));
+});
 
 test("A project brief suggestion can fill an empty field and responds only with that text", async () => {
   const route = "/api/assistant/project-brief";
