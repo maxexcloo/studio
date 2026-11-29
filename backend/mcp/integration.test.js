@@ -3795,6 +3795,36 @@ test("parallel calls in one chat turn share its total and require the latest req
   assert.equal(f.submitted.length, 3);
 });
 
+test("a chat uses the model newly named in the request and remembers only accepted choices", async (t) => {
+  const f = await fixture(t);
+  await f.profiles(tieredCatalogue(), { defaults: { image: "qwen-quality" } });
+  const client = await chat(t, f, "alice", "model-choice");
+  const ask = (args = {}) =>
+    call(client, "generate", { prompts: ["A portrait by the window"], ...args });
+  assert.equal(data(await ask({ tier: "quality" })).profile.id, "qwen-quality");
+  const switched = await ask({ request: "Use fast Qwen" });
+  assert.equal(data(switched).profile.id, "qwen-fast");
+  assert.doesNotMatch(texts(switched), /Kept from earlier: quality/);
+  const followUp = await ask();
+  assert.equal(data(followUp).profile.id, "qwen-fast");
+  assert.match(texts(followUp), /Kept from earlier: Qwen-Image Turbo/);
+  f.failAfter(f.submitted.length);
+  assert.equal((await ask({ profile_id: "krea-turbo" })).isError, true);
+  f.failAfter(Infinity);
+  assert.equal(data(await ask()).profile.id, "qwen-fast");
+});
+
+test("a chat's prior cloud run does not choose cloud for a later generic request", async (t) => {
+  const f = await fixture(t);
+  const cloud = cloudVideo("grok-quality", "Grok Imagine · Quality");
+  await f.profiles([localFirstFrame, cloud], { defaults: { video: localFirstFrame.id } });
+  const client = await chat(t, f, "alice", "model-choice");
+  const ask = (args = {}) =>
+    call(client, "generate", { kind: "video", prompts: ["A boat crosses a quiet lake"], ...args });
+  assert.equal(data(await ask({ request: "Use Grok", profile_id: cloud.id })).profile.id, cloud.id);
+  assert.equal(data(await ask()).profile.id, localFirstFrame.id);
+});
+
 test("a chat picks a profile that takes its photo when the remembered profile can't", async (t) => {
   const f = await fixture(t);
   const textOnly = { ...imageProfile, id: "text-only", label: "Text Only", mediaInputs: [] };
