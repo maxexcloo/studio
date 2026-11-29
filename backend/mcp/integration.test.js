@@ -5974,6 +5974,16 @@ test("variants offers lettered options of a result, records the pick and takes l
   f.app.post("/api/dream/projects/activity", (_req, res) => res.json({ project }));
   // Like Studio's: the source's run once per option, lettered, each numbered as it queues.
   f.app.post("/api/comparisons/variants", (req, res) => {
+    if (req.body.preview)
+      return res.json({
+        preview: true,
+        axis: req.body.axis,
+        variants: req.body.variants.map(({ label, prompt }, index) => ({
+          label: `${letter(index)} · ${label}`,
+          prompt,
+          seed: "7",
+        })),
+      });
     runs.push(req.body);
     const variants = req.body.variants.map(({ label, prompt }, index) => {
       const id = `variant-${index + (runs.length - 1) * compareVariants.max}`;
@@ -5994,14 +6004,26 @@ test("variants offers lettered options of a result, records the pick and takes l
       proposal: { projectId: "foxes", name: "Foxes" },
     });
   });
-  const offered = await call(client, "variants", {
+  const options = {
     result: "#1",
     axis: "lighting",
     options: [
       { label: "Blue Hour", prompt: "A fox at blue hour" },
       { label: "Golden Dusk", prompt: "A fox at golden dusk" },
     ],
-  });
+  };
+  const preview = data(await call(client, "variants", { ...options, preview: true }));
+  assert.equal(preview.preview, true);
+  assert.deepEqual(
+    preview.variants.map(({ label, prompt }) => [label, prompt]),
+    [
+      ["A · Blue Hour", "A fox at blue hour"],
+      ["B · Golden Dusk", "A fox at golden dusk"],
+    ],
+  );
+  assert.equal(f.jobs.size, 1);
+  await failure(client, "variants", { comparison_id: "fox-options", again: true, preview: true });
+  const offered = await call(client, "variants", options);
   assert.deepEqual(runs, [
     {
       itemId: `${[...f.jobs.keys()][0]}-0`,

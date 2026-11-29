@@ -90,6 +90,7 @@ export function registerCompareRoutes(
       scope?: GenerationScope,
       origin?: QueueOrigin,
     ): Promise<DomainResponse>;
+    validate(input: GenerationInput, account?: GenerationAccount): Promise<DomainResponse>;
     cancel(ownerId: string, jobId: string): Promise<unknown>;
     read(): ComparisonRecord[];
     write(records: ComparisonRecord[]): void;
@@ -485,8 +486,8 @@ export function registerCompareRoutes(
     body: Record<string, any>,
     exactReferences = false,
     repeat?: { id: string; sources: { job: OwnedJob; item: GalleryItem }[] },
-  ) {
-    const { variants, sessionId, parentJobId, parentItemId, axis, projectId } = body || {};
+  ): Promise<DomainResponse> {
+    const { variants, sessionId, parentJobId, parentItemId, axis, projectId, preview } = body || {};
     if (
       !Array.isArray(variants) ||
       !sized(variants) ||
@@ -530,8 +531,28 @@ export function registerCompareRoutes(
       const requested = String(variant.input.seed ?? "");
       return /^\d+$/.test(requested) ? requested : undefined;
     });
-    const shared = own.find(Boolean) ?? String(randomInt(2 ** 32));
+    const shared = own.find(Boolean) ?? (preview === true ? "" : String(randomInt(2 ** 32)));
     const seeds = own.map((seed) => seed ?? shared);
+    if (preview === true) {
+      const planned = [];
+      for (const [index, variant] of variants.entries()) {
+        const input: GenerationInput = {
+          ...variant.input,
+          kind: "image",
+          seed: seeds[index],
+          count: 1,
+        };
+        const checked = await options.validate(input, account ?? undefined);
+        if (checked.status >= 400) return checked;
+        planned.push({
+          label: String(variant.label).trim(),
+          prompt: input.prompt,
+          profileId: input.profileId,
+          ...(input.seed ? { seed: input.seed } : {}),
+        });
+      }
+      return { status: 200, payload: { preview: true, axis, variants: planned } };
+    }
     const id = randomUUID();
     const setTitle = comparisonTitle(
       variants[0]?.input?.prompt,
@@ -665,7 +686,7 @@ export function registerCompareRoutes(
       itemIds: typeof body?.itemId === "string" ? [body.itemId] : [],
     });
     if (!items) return galleryOff;
-    const { itemId, axis, projectId, variants } = body || {};
+    const { itemId, axis, projectId, variants, preview } = body || {};
     const chat = storedChatRecord(body?.chat);
     const ownerId = account?.userId || "";
     const source = items.find((item) => item.id === itemId && item.status === "done");
@@ -696,6 +717,7 @@ export function registerCompareRoutes(
       parentItemId: source.id,
       axis,
       projectId,
+      preview,
     });
   });
   directRoute(app, "PUT", "/api/comparisons/:id/rating", (account, { params, body }) => {
