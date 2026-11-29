@@ -1012,7 +1012,8 @@ test("Dream Policy saves shared queue delays and hands an override back to each 
   await idle.press("Enter");
   const ceiling = page.getByRole("switch", { name: "Enforce Daily Ceilings", exact: true });
   await expect(ceiling).not.toBeChecked();
-  await ceiling.click();
+  await page.locator("label").filter({ has: ceiling }).click();
+  await expect(ceiling).toBeChecked();
   const uncensored = page.getByRole("radiogroup", { name: "Dream Uncensored" });
   const choice = (group: typeof uncensored, name: string) =>
     group.getByRole("radio", { name, exact: true });

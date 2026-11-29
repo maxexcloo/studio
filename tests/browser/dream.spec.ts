@@ -1837,7 +1837,10 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   await expect(changes.getByRole("button", { name: "Undo", exact: true })).toBeHidden();
   const taste = detail.getByRole("switch", { name: "Contribute to Taste", exact: true });
   await expect(taste).toBeChecked();
-  await taste.click();
+  await detail
+    .locator("label")
+    .filter({ has: page.getByRole("switch", { name: "Contribute to Taste", exact: true }) })
+    .click();
   await expect(taste).not.toBeChecked();
   await expect(changes).toContainText("You · Contribute to Taste");
   expect(dream.requests).toContainEqual({
