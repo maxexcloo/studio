@@ -452,7 +452,7 @@ function captionReply(parsed, raw = "") {
   return { text, tags };
 }
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
-const isSlider = ({ name, info }) =>
+export const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
 const loraKeywords = (name, info) =>
   new Set([

@@ -935,6 +935,14 @@ export function createDream(options: {
   loraStrengths(name: string, current: number): number[];
   /** A LoRA's readable name, as the Library shows it. */
   loraName(name: string): string;
+  loraSlider(name: string): boolean;
+  visibleSliders(
+    ownerId: string,
+    profile: DreamProfile,
+    caption: string,
+    negative: GenerationInput["negative"],
+    names: string[],
+  ): Promise<string[]>;
   /** The Library's imports and Inspiration images the account may see, none where it may not. */
   inspiration(account?: GenerationAccount): DreamInspiration[];
   /**
@@ -4144,6 +4152,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       sides: [Side, Side];
       third?: Side;
       wide?: boolean;
+      trials?: string[];
     }[] = [];
     const others = profiles.filter((entry) => kindOf(entry) === "image" && entry.id !== profile.id);
     if (others.length) {
@@ -4216,6 +4225,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           choices.push({
             question: "Which LoRA Mix?",
             axis: "lora",
+            trials: [first.name, second.name],
             sides: [
               same(`With ${firstName}`, first.name, {
                 loras: mix.filter(({ name }) => name !== second.name),
@@ -4237,6 +4247,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           choices.push({
             question: "Which LoRA?",
             axis: "lora",
+            trials: [first.name],
             sides: active.has(first.name) ? [single, baseline] : [baseline, single],
           });
         }
@@ -4268,6 +4279,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         choices.push({
           question: "Which LoRA Strength?",
           axis: "strength",
+          trials: [lora.name],
           sides: [
             same(`${options.loraName(lora.name)} ${lora.strength}`, lora.strength, {
               loras: stack,
@@ -4330,9 +4342,26 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const base = await pairBase(ownerId, record, profiles);
     if (!base) return null;
     const choices = pairOptions(ownerId, base, profiles);
-    const { question, axis, sides, third, wide } = drawn(
-      choices.map((choice) => [choice, pairWeights[choice.axis]]),
-    )!;
+    const draw = (offered: typeof choices) =>
+      drawn(offered.map((choice) => [choice, pairWeights[choice.axis]]))!;
+    let picked = draw(choices);
+    const sliders = (picked.trials ?? []).filter(options.loraSlider);
+    if (sliders.length) {
+      const caption = base.item.caption?.text?.trim();
+      const visible = caption
+        ? await options
+            .visibleSliders(ownerId, base.profile, caption, base.input.negative, sliders)
+            .catch(() => [])
+        : [];
+      if (sliders.some((name) => !visible.includes(name)))
+        picked = draw(
+          choices.filter(
+            (choice) =>
+              !choice.trials?.some((name) => options.loraSlider(name) && !visible.includes(name)),
+          ),
+        );
+    }
+    const { question, axis, sides, third, wide } = picked;
     const ordered =
       third && roomForThree && (wide || random(tripleEvery) === tripleEvery - 1)
         ? shuffled([...sides, third])

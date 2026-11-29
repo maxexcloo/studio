@@ -39,6 +39,7 @@ import { listenForAgentSignIn } from "./agent-sign-in.js";
 import { dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
+import { isSlider } from "./assistant.js";
 import { registerCardReferenceRoutes } from "./card-references.js";
 import {
   addPickedReference,
@@ -1165,6 +1166,19 @@ const dream = createDream({
         : [{ ...lora, strength }];
     }),
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
+  loraSlider: (name) => isSlider({ name, info: catalogueLoraInfo(name) }),
+  visibleSliders: async (ownerId, profile, caption, negative, names) =>
+    (
+      await assistantEngine?.matchLoras({
+        profile,
+        prompt: caption,
+        negative,
+        loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
+        limit: names.length,
+        writer: textWriter(ownerId),
+        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+      })
+    )?.loras.map(({ name }) => name) ?? [],
   // Library imports and their Inspiration are administration, shared across Studio, so only an
   // administrator's Dream, or single-user mode's, draws on them. A saved Civitai image is listed
   // once, by its gallery copy; files that are not installed drop out where Dream fits the LoRAs to
