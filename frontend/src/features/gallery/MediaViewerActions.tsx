@@ -47,7 +47,7 @@ interface ItemActionsProps {
   promptDrafts: Map<string, string>;
   /** The run being queued from this item. */
   pending?: Iteration;
-  onApplied: () => void;
+  onApplied: (destination?: "composer") => void;
   onCompare: () => void;
   onDelete: () => void;
   onReportQueued: (jobId: string) => void;

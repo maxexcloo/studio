@@ -906,9 +906,9 @@ export function MediaViewer({
                           if (shownId.current === id) setVersion({ id, active });
                         }}
                         shortcuts={shortcutActions}
-                        onApplied={() => {
+                        onApplied={(destination) => {
                           restoreFocus.current = false;
-                          close();
+                          if (destination !== "composer") close();
                         }}
                       />
                     )

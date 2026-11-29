@@ -16,15 +16,15 @@ import { inspectImage } from "../taste/suggestions";
 import { mediaSource } from "./mediaSource";
 import { askItemChange } from "./useItemChange";
 import { useItemMutation } from "./useItemMutation";
-import { type Iteration, useIterate } from "./useMediaAction";
+import { useIterate } from "./useMediaAction";
 import { showDisliked, useRatings } from "./useMediaRating";
 
 /** Report's preset issues: its menu's choices and the dialog's chips. */
 export const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /**
- * Reports what is wrong with a finished item. Studio asks the assistant for a fix, an edit of the
- * image for a local fault or a run on its seed with a fixed prompt. Once the replacement queues,
+ * Reports what is wrong with a finished item. Studio rewrites its prompt and runs it again on
+ * its original seed. Once the replacement queues,
  * the report dislikes the original with the issue and the viewer adds the run to its strip.
  */
 export function useReportIssue(
@@ -35,7 +35,6 @@ export function useReportIssue(
   const iterate = useIterate();
   const client = useQueryClient();
   const ratings = useRatings();
-  const video = item.type === "video";
   const queued = useRef<{ item: string; issue: string; job: string } | null>(null);
   return useItemMutation(item.id, "report", {
     meta: { inlineError },
@@ -45,22 +44,20 @@ export function useReportIssue(
           ? queued.current.job
           : undefined;
       if (!jobId) {
-        const { answer, profileId } = await askItemChange(
+        const { answer } = await askItemChange(
           client,
           item,
-          `Fix what is wrong, keeping everything else: ${issue}`,
-          video ? ["recreate"] : ["edit", "recreate"],
+          `Rewrite the prompt to fix this issue, keeping everything else: ${issue}`,
+          ["recreate"],
         );
         const [change] = answer.suggestions;
         if (!change) throw new Error(answer.reason || "The assistant couldn't suggest a fix.");
-        const next: Iteration = {
+        jobId = await iterate(item, {
           kind: "prompt",
           prompt: change.prompt,
-          operation: change.action === "edit" ? "refine" : video ? "animate" : "image",
-          sameSeed: change.action === "recreate",
-          ...(change.action === "edit" && { profileId, profileBackend: change.profileBackend }),
-        };
-        jobId = await iterate(item, next);
+          operation: "image",
+          sameSeed: true,
+        });
         queued.current = { item: item.id, issue, job: jobId };
       }
       const was = item.rating ?? null;

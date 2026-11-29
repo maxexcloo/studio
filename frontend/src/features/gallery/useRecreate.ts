@@ -12,7 +12,10 @@ import { useItemMutation } from "./useItemMutation";
  * a written suggestion or what it shows), and the run is one of the item's versions
  * (backend/gallery/recreate.js).
  */
-export function useRecreateAction(item: MediaItem, onApplied: () => void): Action {
+export function useRecreateAction(
+  item: MediaItem,
+  onApplied: (destination: "composer") => void,
+): Action {
   const { setDraft, changeKind } = useGenerationActions();
   const openComposer = useOpenComposer();
   const recreate = useItemMutation(item.id, "recreate", {
@@ -39,8 +42,8 @@ export function useRecreateAction(item: MediaItem, onApplied: () => void): Actio
           referenceDetails: [],
         },
       }));
-      onApplied();
-      openComposer(item.type);
+      onApplied("composer");
+      openComposer(item.type, { returnToSource: true });
     },
   });
   return {

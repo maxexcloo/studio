@@ -641,9 +641,11 @@ function Gallery() {
   // The composer's output toggle switches the gallery; the route restores that output's draft.
   const switchKind = useCallback(
     (next: MediaKind) => {
-      const { chat, set, show, similar, turn } = latest.current.state || {};
+      const { chat, compose, returnToSource, set, show, similar, turn } =
+        latest.current.state || {};
       void routerNavigate(galleryPath(next), {
-        state: { chat, set, show, similar, turn } satisfies PageState,
+        replace: Boolean(returnToSource),
+        state: { chat, compose, returnToSource, set, show, similar, turn } satisfies PageState,
       });
     },
     [routerNavigate],
@@ -652,6 +654,12 @@ function Gallery() {
     (id: string) => routerNavigate(`/compare/${id}`),
     [routerNavigate],
   );
+  const source = state?.returnToSource;
+  const backToSource = useCallback(() => {
+    // A run may finish after the person has already left its composer.
+    if (window.history.state?.usr?.returnToSource !== source) return;
+    void routerNavigate(-1);
+  }, [routerNavigate, source]);
   const showItem = useCallback(
     (item: MediaItem) => {
       void routerNavigate(viewerPath(item), {
@@ -1175,6 +1183,7 @@ function Gallery() {
           compose={!!state?.compose}
           shared={state?.shared || ""}
           opening={opening}
+          onBack={source ? backToSource : undefined}
           onDropState={dropState}
           onKindChange={switchKind}
           onCompared={showCompared}
