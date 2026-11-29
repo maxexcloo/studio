@@ -186,6 +186,14 @@ test(
     const joined = await previews.probeVideo(whole);
     assert.deepEqual([joined.width, joined.height, joined.fps], [320, 180, 24]);
     assert.ok(Math.abs(joined.durationMs - 1940) < 120, `got ${joined.durationMs} ms`);
+    const capped = await previews.joinClips(
+      source,
+      extension,
+      path.join(dir, "capped.mp4"),
+      "last",
+      1.5,
+    );
+    assert.equal((await previews.probeVideo(capped)).durationMs, 1500);
     const partial = await previews.joinClips(source, extension, path.join(dir, "partial.mp4"), 500);
     assert.ok(Math.abs((await previews.probeVideo(partial)).durationMs - 1440) < 120);
   },

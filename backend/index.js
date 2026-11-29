@@ -1188,6 +1188,13 @@ const dream = createDream({
   },
   reference: (account, itemId, frame) =>
     referenceAssetForAccount(account, itemId, frame ? { frame } : undefined),
+  videoDuration: async (item) => {
+    const media = mediaParams(item.url);
+    const file = media && mediaFile(media.filename, media.subfolder);
+    if (!file) return;
+    const { probeVideo } = await import("./video-previews.js");
+    return (await probeVideo(file))?.durationMs;
+  },
   videoProfile: async (_ownerId, account, choice) => {
     const models = modelsForAccount((await mediaModels(false)).models, { studioAccount: account });
     return dreamVideoProfile(dreamCatalogue(models).profiles, {

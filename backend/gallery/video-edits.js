@@ -57,6 +57,7 @@ export function registerVideoEditRoutes(app, { store }) {
       durationMs: _durationMs,
       rating: _rating,
       parentJobId: _parentJobId,
+      playbackDurationMs: _playbackDurationMs,
       timing: _timing,
       upscale: _upscale,
       upscaleActive: _upscaleActive,
@@ -73,6 +74,7 @@ export function registerVideoEditRoutes(app, { store }) {
       index: 0,
       width: size?.width || item.width,
       height: size?.height || item.height,
+      ...(size?.durationMs ? { playbackDurationMs: size.durationMs } : {}),
       createdAt: new Date().toISOString(),
     };
     addGalleryItems([version]);

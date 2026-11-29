@@ -253,6 +253,7 @@ export function createGenerationQueue({
           {
             ...job.input,
             galleryAt: job.galleryAt,
+            ...(job.dream && { dream: { state: "unseen", ...job.dream } }),
             kind: request.kind,
             ownerId: job.ownerId,
             model: job.input.model || job.input.profileId,

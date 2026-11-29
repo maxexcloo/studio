@@ -1488,7 +1488,8 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
             const name = `${path.parse(file).name}-joined.mp4`;
             const joined = mediaPath(name, subfolder);
             try {
-              if (!fs.existsSync(joined)) await joinClips(from.file, file, joined, from.at);
+              if (!fs.existsSync(joined))
+                await joinClips(from.file, file, joined, from.at, body.dream?.videoTotalSeconds);
             } catch (error) {
               await fs.promises.rm(joined, { force: true });
               throw extendFailure(error.message);
@@ -1517,6 +1518,9 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
         createdAt: existing[index]?.createdAt || new Date().toISOString(),
         ...(body.galleryAt ? { galleryAt: body.galleryAt } : {}),
         durationMs,
+        ...(item.type === "video" && size?.durationMs
+          ? { playbackDurationMs: size.durationMs }
+          : {}),
         // How long ComfyUI itself took, without waiting in its queue.
         ...(job.timing ? { timing: job.timing } : {}),
         // An inpaint result is the whole original picture, whatever size the crop sampled at.
