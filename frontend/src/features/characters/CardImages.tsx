@@ -73,8 +73,7 @@ export function CardDialog({
 }) {
   const phone = usePhone();
   const id = useId();
-  // Keep the opener when the stack pauses and reactivates this dialog's focus trap.
-  useFocusReturn({ opened });
+  const returnFocus = useFocusReturn({ opened, shouldReturnFocus: false });
   // Callers clear the card their contents read as they close.
   const shown = useLastWhileClosing(opened ? { title, children } : null);
   return (
@@ -87,6 +86,7 @@ export function CardDialog({
         title={shown?.title}
         fullScreen={phone}
         returnFocus={false}
+        onExitTransitionEnd={returnFocus}
         zIndex={phone ? undefined : getDefaultZIndex("overlay")}
       >
         <FocusTrap.InitialFocus data-card-initial-focus />

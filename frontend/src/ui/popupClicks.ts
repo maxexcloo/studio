@@ -117,16 +117,15 @@ window.addEventListener(
   "pointerdown",
   (event) => {
     const target = event.target as Element;
-    if (target.closest(".mantine-Notification-root")) {
-      closing = false;
-      managedPress = false;
-      return;
-    }
     // Sees dialogs before a press closes one, and excludes native popups as soon as they close.
     const layers = openLayers();
+    managedPress = layers.some((layer) => popups.has(layer));
+    if (target.closest(".mantine-Notification-root")) {
+      closing = false;
+      return;
+    }
     const top = layers.at(-1);
     const context = top && popups.get(top);
-    managedPress = layers.some((layer) => popups.has(layer));
     if (!top || !context) {
       closing = false;
       return;
