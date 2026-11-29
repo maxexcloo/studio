@@ -25,8 +25,9 @@ async function tileMenu(page: Page) {
   await expect(page.getByRole("menu")).toHaveCount(1);
 }
 
-async function galleryFixture(page: Page) {
+async function galleryFixture(page: Page, catalogue?: Parameters<typeof serveProfiles>[1]) {
   const state = await fixtures(page);
+  if (catalogue) await serveProfiles(page, catalogue);
   const input = {
     kind: "image",
     profileId: "image:test",
@@ -313,25 +314,27 @@ test("Use as Reference counts every backend of a combined profile", async ({ pag
   await expect(page.getByRole("img", { name: /^Reference 1/ })).toBeVisible();
 });
 
-test("Use as Reference moves to a model that takes references, or is disabled where none does", async ({
-  page,
-}) => {
-  const state = await galleryFixture(page);
+test("Use as Reference moves to a model that takes references", async ({ page }) => {
   const none = { ...profiles[0], mediaInputs: [] };
-  await serveProfiles(page, [none, ...profiles.slice(1)]);
-  await page.reload();
+  const state = await galleryFixture(page, [none, ...profiles.slice(1)]);
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  const reference = page.getByRole("menuitem", { name: "Use as Reference", exact: true });
-  await reference.click();
+  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
-  // With no image model that takes one, it stays disabled.
-  await serveProfiles(page, [none, profiles[1], { ...profiles[2], mediaInputs: [] }]);
-  await page.goto("/images");
+});
+
+test("Use as Reference is disabled when no image model takes references", async ({ page }) => {
+  await galleryFixture(page, [
+    { ...profiles[0], mediaInputs: [] },
+    profiles[1],
+    { ...profiles[2], mediaInputs: [] },
+  ]);
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await expect(reference).toBeDisabled();
+  await expect(
+    page.getByRole("menuitem", { name: "Use as Reference", exact: true }),
+  ).toBeDisabled();
 });
 
 test("A reference placed by hand applies the profile's reference-mode settings", async ({
