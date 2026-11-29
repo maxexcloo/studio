@@ -107,13 +107,14 @@ const action =
 export function viewerChoices(
   card: DeckCard,
   act: (choice: Choice["choice"]) => void,
+  pending: boolean,
 ): ViewerActions {
   const all = dreamChoices(card).flatMap((group) => group.map(action(act, true)));
   const pick = (...ids: string[]) => ids.flatMap((id) => all.filter((choice) => choice.id === id));
   const dream = pick("more-like-this", "variations");
   const groups: ActionGroups = [
     [
-      ...pick("animate", "edit"),
+      ...pick("animate", "edit").map((action) => ({ ...action, disabled: pending })),
       ...(dream.length
         ? [{ id: "recreate", label: "Recreate", icon: icons.recreate, menu: [dream] }]
         : []),

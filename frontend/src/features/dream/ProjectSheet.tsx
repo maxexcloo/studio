@@ -187,8 +187,10 @@ function Results({ projectId }: { projectId: string }) {
           close={() => setViewing(null)}
           actions={
             current.dream?.state === "unseen"
-              ? viewerChoices({ kind: "dream", key: current.id, item: current }, (choice) =>
-                  act(current, choice as Verdict),
+              ? viewerChoices(
+                  { kind: "dream", key: current.id, item: current },
+                  (choice) => act(current, choice as Verdict),
+                  judge.isPending,
                 )
               : undefined
           }
