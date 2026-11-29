@@ -237,7 +237,7 @@ test("chat sets separate identically titled runs within the owner's conversation
     });
   setGallery([
     image("first-a", "2026-01-01", "first", "turn-1"),
-    image("first-b", "2026-01-03", "first", "turn-1"),
+    image("first-b", "2026-01-03", "first", "turn-1", { title: "Rain on the Tramline" }),
     image("second", "2026-01-04", "second", "turn-1", {
       resultSet: { id: "second", title: "Lighting", caption: "Another Caption" },
     }),
@@ -255,6 +255,7 @@ test("chat sets separate identically titled runs within the owner's conversation
       {
         id: "second",
         title: "Lighting",
+        subject: null,
         series: null,
         count: 1,
         at: Date.parse("2026-01-04"),
@@ -263,6 +264,7 @@ test("chat sets separate identically titled runs within the owner's conversation
       {
         id: "first",
         title: "Lighting",
+        subject: "Rain on the Tramline",
         series: "Night Studies",
         count: 2,
         at: Date.parse("2026-01-03"),
