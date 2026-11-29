@@ -56,21 +56,26 @@ jobs:
             echo "verified=$IMAGE_NAME:tree-$tree" >> "$GITHUB_OUTPUT"
           fi
       - name: Set Up Shared Tools & Tasks
+        if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
           # Renovate requires Node 24 in addition to the application runtime.
           tools: actionlint ffmpeg node node@24 npm:renovate oxfmt
       - name: Install Dependencies
+        if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         run: mise run setup
       - name: Resolve Browser Image
+        if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         id: browser-image
         run: node -e 'require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, "image=mcr.microsoft.com/playwright:v" + require("@playwright/test/package.json").version + "-noble\n")'
       - name: Run Checks
-        if: ${{ !inputs.skip_checks }}
+        if: ${{ !inputs.skip_checks && (github.event_name != 'push' || !steps.tree.outputs.verified) }}
         run: mise run check:app
       - name: Build Frontend
+        if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         run: mise run build
       - name: Save Frontend
+        if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         uses: actions/upload-artifact@v7
         with:
           name: frontend
