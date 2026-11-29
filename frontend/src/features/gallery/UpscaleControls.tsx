@@ -10,10 +10,13 @@ import type { LucideIcon } from "lucide-react";
 
 import { titleCase } from "../../../../shared/titles";
 import {
+  type UpscaleEngine,
+  type UpscaleKind,
   type UpscaleQuality,
   type UpscaleRequest,
   type UpscaleResponse,
   type UpscaleStatus,
+  upscaleEngines,
   upscaleQualities,
 } from "../../../../shared/upscale";
 import { api, post } from "../../api";
@@ -30,10 +33,15 @@ import { itemAction } from "./itemActions";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";
 
-export const upscaleStatusQuery = (quality: UpscaleQuality) =>
+export const upscaleStatusQuery = (
+  quality: UpscaleQuality,
+  kind: UpscaleKind,
+  engine: UpscaleEngine,
+) =>
   queryOptions({
-    queryKey: ["upscale-status", quality],
-    queryFn: () => api<UpscaleStatus>(`/api/upscale/status?quality=${quality}`),
+    queryKey: ["upscale-status", quality, kind, engine],
+    queryFn: () =>
+      api<UpscaleStatus>(`/api/upscale/status?quality=${quality}&kind=${kind}&engine=${engine}`),
   });
 
 export const upscaling = (item: MediaItem) =>
@@ -63,6 +71,11 @@ type UpscaleTarget = NonNullable<UpscaleRequest["target"]>;
  * the worker can run it). `status` says whether the worker can run it at that quality.
  */
 function useQuickUpscale(item: MediaItem, enabled: boolean) {
+  const kind = item.type === "video" ? "video" : "image";
+  const [engineChoice, setEngineChoices] = useRemembered<Record<UpscaleKind, UpscaleEngine>>(
+    "upscale-engine",
+    { image: "seedvr2", video: "seedvr2" },
+  );
   const [quality, setQuality] = useRemembered<UpscaleQuality>("upscale-quality", "balanced");
   const [size, setSize] = useRemembered<UpscaleTarget>("upscale-size", 0);
   const [face, setFace] = useRemembered<boolean>("upscale-face-detail", false);
@@ -75,12 +88,17 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const workerAvailable = enabled && availability.data !== false;
   // The menu keeps its settings in place while another quality's status loads.
   const status = useQuery({
-    ...upscaleStatusQuery(quality),
+    ...upscaleStatusQuery(quality, kind, engineChoice[kind]),
     enabled: workerAvailable,
     placeholderData: keepPreviousData,
   });
-  const available = workerAvailable && status.isSuccess && status.data.ready;
-  const canQueue = available && !status.isPlaceholderData && !status.isFetching;
+  const engine = status.data?.engine;
+  const available =
+    workerAvailable &&
+    status.isSuccess &&
+    (status.data.ready || (status.data.engines?.length ?? 0) > 1);
+  const canQueue =
+    available && status.data?.ready && !status.isPlaceholderData && !status.isFetching;
   const target = status.data?.targets.includes(size as Exclude<UpscaleTarget, 0>) ? size : 0;
   const queue = useItemMutation(item.id, "upscale", {
     mutationFn: (request: Omit<UpscaleRequest, "galleryItemId">) =>
@@ -95,7 +113,9 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
   });
   const detector = status.data?.faceDetail;
   const faceAvailable =
-    item.type === "image" && Boolean(detector?.nodesInstalled && detector.detectors.length);
+    item.type === "image" &&
+    (engine ?? "seedvr2") === "seedvr2" &&
+    Boolean(detector?.nodesInstalled && detector.detectors.length);
   const faceDetail = face && faceAvailable;
   // An administrator can fetch the catalogue's face detector from here; Library › Imports shows it.
   const admin = useIsAdmin();
@@ -109,9 +129,19 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
     pending: faceDownload.isPending,
     run: () => faceDownload.mutate(download.id),
   };
+  const request = {
+    ...(engine && { engine }),
+    quality: status.data?.quality ?? quality,
+    target,
+    faceDetail,
+  };
   return {
     queue,
     status,
+    request,
+    engine: engine ?? "seedvr2",
+    setEngine: (next: UpscaleEngine) =>
+      setEngineChoices((previous) => ({ ...previous, [kind]: next })),
     available,
     canQueue,
     quality,
@@ -122,7 +152,7 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
     downloadFaceDetector,
     faceDetail,
     setFaceDetail: setFace,
-    run: () => queue.mutate({ quality, target, faceDetail }),
+    run: () => queue.mutate(request),
   };
 }
 /**
@@ -142,9 +172,7 @@ export function useUpscaleMany(items: MediaItem[]) {
         items.map((item) =>
           post<UpscaleResponse>("/api/upscale", {
             galleryItemId: item.id,
-            quality: quick.quality,
-            target: quick.target,
-            faceDetail: quick.faceDetail,
+            ...quick.request,
           } satisfies UpscaleRequest),
         ),
       );
@@ -167,20 +195,43 @@ export function useUpscaleMany(items: MediaItem[]) {
 /** Upscale's remembered settings as menu options: Quality, Size and Face Detail (images). */
 function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boolean): Action[] {
   const status = quick.status.data;
+  const engines = status?.engines || [];
   return [
-    {
-      id: "upscale-quality",
-      label: "Upscale Quality",
-      icon: icons.upscale,
-      choice: {
-        value: quick.quality,
-        options: (status?.qualities ?? upscaleQualities).map((value) => ({
-          value,
-          label: titleCase(value),
-        })),
-        onChange: (value: string) => quick.setQuality(value as typeof quick.quality),
-      },
-    },
+    ...(engines.length > 1
+      ? [
+          {
+            id: "upscale-engine",
+            label: "Upscale Engine",
+            icon: icons.upscale,
+            menu: [
+              engines.map((engine) => ({
+                id: engine,
+                label: upscaleEngines[engine].label,
+                icon: icons.upscale,
+                selected: quick.engine === engine,
+                onClick: () => quick.setEngine(engine),
+              })),
+            ],
+          },
+        ]
+      : []),
+    ...((status?.qualities ?? upscaleQualities).length > 1
+      ? [
+          {
+            id: "upscale-quality",
+            label: "Upscale Quality",
+            icon: icons.upscale,
+            choice: {
+              value: quick.quality,
+              options: (status?.qualities ?? upscaleQualities).map((value) => ({
+                value,
+                label: titleCase(value),
+              })),
+              onChange: (value: string) => quick.setQuality(value as typeof quick.quality),
+            },
+          },
+        ]
+      : []),
     ...(status?.targets.length
       ? [
           {
@@ -202,7 +253,7 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
         ]
       : []),
     // Face Detail joins every run from here once checked; disabled where the worker can't.
-    ...(image
+    ...(image && quick.engine === "seedvr2"
       ? [
           {
             id: "upscale-face",

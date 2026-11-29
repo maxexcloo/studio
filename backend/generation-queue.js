@@ -24,12 +24,14 @@ import { withPngText } from "./png-text.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";
 import { recoverRadianceJob } from "./radiance-jobs.js";
-import { runUpscaleJob } from "./upscale/jobs.js";
+import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
+import { stopStandalone } from "./upscale/standalone.js";
 import { resultSource } from "./version-sources.js";
 import {
   capabilityForProfile,
   defaultWorkerId,
   isRadianceWorker,
+  isStandaloneUpscaleWorker,
   listWorkers,
   workerById,
 } from "./workers.js";
@@ -278,14 +280,31 @@ export function createGenerationQueue({
       if (!job.providerJobId && job.ownerId && !account?.authenticated)
         throw new Error("This account can no longer upscale images.");
       const context = job.providerJobId ? {} : await loadComfyContext(job.backend);
+      if (isStandaloneUpscaleWorker(workerById(job.backend)))
+        return runStandaloneUpscale(
+          job,
+          galleryItem(job.input.galleryItemId, job.ownerId),
+          context.info,
+          callbacks,
+        );
       return runUpscaleJob(job.backend, job.id, job.input.upscaleBody, context, undefined, {
         ...callbacks,
         promptId: job.providerJobId,
         plan: job.input.upscalePlan,
       });
     },
-    cancelPrompt: (promptId, backend) => cancelPrompt(promptId, comfyOn(backend)),
-    eligible: queueAdapter.eligible,
+    cancelPrompt: (promptId, backend) =>
+      isStandaloneUpscaleWorker(workerById(backend))
+        ? Promise.resolve()
+        : cancelPrompt(promptId, comfyOn(backend)),
+    eligible: async (job, residentOnly) => {
+      if (
+        job.parentJobId &&
+        (store.unfinished(job.ownerId, job.parentJobId) || mediaLeases.has(job.parentJobId))
+      )
+        return "Waiting for the original generation to finish saving.";
+      return queueAdapter.eligible(job, residentOnly);
+    },
     settled: async (job) => {
       const item = galleryItem(job.input.galleryItemId, job.ownerId);
       if (item && item.upscale?.jobId === job.id && ["failed", "cancelled"].includes(job.status))
@@ -298,6 +317,8 @@ export function createGenerationQueue({
             progress: null,
           },
         });
+      if (job.providerJobId && isStandaloneUpscaleWorker(workerById(job.backend)))
+        await stopStandalone(job.backend, job.id, true).catch(() => {});
       await queueAdapter.settled(job);
     },
   });
@@ -327,6 +348,11 @@ export function createGenerationQueue({
           .catch(() => undefined);
       },
       releaseAdmission: (job) => releaseLease(job.id),
+      async saveOutputs(job) {
+        const saved = await generationAdapter.saveOutputs(job);
+        if (job.smartUpscale && saved?.status === "completed") queueSmartUpscales(store, job);
+        return saved;
+      },
       submit: async (job, residentModel) => {
         const refusal = job.dream && (await dream().queuedProfileIssue(job));
         return refusal
@@ -504,4 +530,44 @@ export function createGenerationQueue({
     return generationRoutes.validateInput(input, account);
   }
   return { dreamResource, generationQueue, queueResourceFor, validateGenerationInput };
+}
+
+/** Queue after saving originals but before completing their parent, so saving can be replayed. */
+function queueSmartUpscales(store, job) {
+  const items = galleryItems({ jobId: job.id, ownerId: job.ownerId, status: "done" }).filter(
+    (item) => item.type === "image" && item.url && !item.upscale,
+  );
+  if (!items.length) return;
+  const { worker, quality, target } = job.smartUpscale;
+  const children = new Map(
+    store
+      .jobs(job.ownerId, job.sessionId)
+      .filter((child) => child.parentJobId === job.id && child.operation === "upscale")
+      .map((child) => [child.input.galleryItemId, child]),
+  );
+  for (const item of items) {
+    let child = children.get(item.id);
+    if (!child) {
+      const { body, plan } = prepareUpscale({ item, quality, target });
+      child = store.enqueue(
+        job.ownerId,
+        job.sessionId,
+        {
+          prompt: item.prompt || "",
+          galleryItemId: item.id,
+          upscaleBody: body,
+          upscalePlan: plan,
+        },
+        "upscale",
+        job.id,
+        `worker:${worker}`,
+        undefined,
+        { priority: job.priority },
+      );
+    }
+    const status = ["cancelled", "failed"].includes(child.status) ? child.status : "queued";
+    updateGalleryJob(item.id, {
+      upscale: { quality, status, jobId: child.id, progress: null, error: child.reason },
+    });
+  }
 }

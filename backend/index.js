@@ -792,6 +792,7 @@ registerLinkImportRoute(app, {
 registerDeploymentRoutes(app, { assistantEngine, mediaModels, unavailableModels, workloadModels });
 
 const generationRoutes = createGenerationSubmission({
+  controller: runtime?.controller,
   store,
   loadComfyContext,
   mediaModels,
@@ -1502,6 +1503,7 @@ const backgroundWork = [
 ];
 
 registerUpscaleRoutes(app, {
+  controller: runtime?.controller,
   loadComfyContext,
   queue: generationQueue,
   store,

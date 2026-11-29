@@ -1531,7 +1531,7 @@ test("a full-body person turns face detail on only beside a requested upscale, a
   assert.match(texts(chosen), /Face detail on for the full-body person\. /);
   assert.match(
     (await client.listTools()).tools.find((item) => item.name === "generate").description,
-    /upscale_quality only when the user asks to upscale or enlarge \(it adds face detail for full-body people\)\./,
+    /upscale_quality only when the user asks to upscale or enlarge\./,
   );
   assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "high", faceDetail: true });
   // An explicit false wins, and other prompts are unchanged.
@@ -1550,6 +1550,26 @@ test("a full-body person turns face detail on only beside a requested upscale, a
   });
   assert.doesNotMatch(texts(portrait), /Face detail/);
   assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "fast", faceDetail: false });
+  // Radiance can use a separate upscaler without the generating model's Face Detail.
+  const radiance = {
+    ...imageProfile,
+    id: "custom:radiance-person",
+    backend: "radiance",
+    backendOptions: [],
+  };
+  await f.profiles([radiance, videoProfile]);
+  for (const face_detail of [undefined, true]) {
+    const upscaled = await call(client, "generate", {
+      profile_id: radiance.id,
+      prompts: [person],
+      upscale_quality: "fast",
+      face_detail,
+    });
+    assert.equal(upscaled.isError, undefined, texts(upscaled));
+    assert.doesNotMatch(texts(upscaled), /Face detail on for/);
+    if (face_detail) assert.match(texts(upscaled), /Face Detail requires a ComfyUI image model/);
+    assert.deepEqual(f.submitted.at(-1).autoUpscale, { quality: "fast", faceDetail: false });
+  }
   // Video has no face detail.
   const video = await call(client, "generate", { profile_id: videoProfile.id, prompts: [person] });
   assert.doesNotMatch(texts(video), /Face detail/);

@@ -587,8 +587,17 @@ export async function bytesForReferenceAccount(account, id) {
   const item = findGalleryItemForAccount(id, account);
   if (!item || item.type !== "image" || item.status !== "done")
     throw new Error("That image is no longer in the gallery.");
+  return referenceImageBytes(item);
+}
+
+export async function referenceImageBytes(item, { usePreviousUpscale = false } = {}) {
   const original = await publicGalleryBuffer(item);
-  if (!item.upscaleActive || item.upscale?.status !== "done" || !item.upscale.url) return original;
+  if (
+    !item.upscaleActive ||
+    !item.upscale?.url ||
+    (!usePreviousUpscale && item.upscale.status !== "done")
+  )
+    return original;
   const { url, outputName } = item.upscale;
   return preferUpscale(original, () =>
     publicGalleryBuffer({ id: url, url, outputName, type: "image" }),

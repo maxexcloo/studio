@@ -19,6 +19,7 @@ import { Link, useLocation, useMatch } from "react-router";
 
 import { guidingRoles } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
+import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
 import { formatBytes } from "../../ui/bytes";
 import { useCopy } from "../../ui/clipboard";
@@ -262,6 +263,10 @@ function generationDetails(
       ["Original Size", shown.upscaled && item.width ? `${item.width} × ${item.height}` : ""],
       // A stopped upscale leaves the picture at the size it was made.
       ["Upscale", item.upscale?.status === "cancelled" ? "Cancelled" : ""],
+      [
+        "Upscale Engine",
+        shown.upscaled && item.upscale?.engine && upscaleEngines[item.upscale.engine]?.label,
+      ],
       ["Duration", videoDuration(item)],
       ["Frames", video ? settings.frames : ""],
       ["FPS", video ? settings.fps : ""],

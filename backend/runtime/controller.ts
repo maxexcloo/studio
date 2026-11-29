@@ -122,7 +122,7 @@ const swapIdleMs = 2 * 60_000;
 /** How long automatic swaps wait after one to ComfyUI failed, and after Radiance returned. */
 const swapRetryMs = 5 * 60_000;
 const swapSettleMs = 60_000;
-const noSwapWork = "No ComfyUI work waits for the swap any more.";
+const noSwapWork = "No work is waiting for the GPU switch.";
 /** Waiting work asks for its workload every second; an older ask has moved or gone. */
 const wantedMs = 30_000;
 /** How long Radiance has had no work before Studio restarts it to free host memory. */
@@ -751,7 +751,7 @@ export class RuntimeController {
       }
       if (this.record.home)
         throw new RuntimeUnavailable(
-          `Waiting for ${workload.label} — Studio switches the GPUs back once the ComfyUI work finishes.`,
+          `Waiting for ${workload.label} — Studio switches the GPUs back once the other work finishes.`,
         );
     }
     throw new RuntimeUnavailable(
@@ -868,8 +868,8 @@ export class RuntimeController {
         "apply",
         this.plan(target, states),
         back
-          ? `automatic: back to ${names(home)} after ${minutes(swapIdleMs)} without ComfyUI work`
-          : `automatic: switching to ${names(target)} for waiting ComfyUI work`,
+          ? `automatic: back to ${names(home)} after ${minutes(swapIdleMs)} without waiting work`
+          : `automatic: switching to ${names(target)} for waiting work`,
       );
       // Swapping straight back after Radiance returns, or retrying a failed swap at once, only
       // churns the GPUs.

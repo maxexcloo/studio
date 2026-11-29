@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import type { UpscaleRequest } from "../../shared/upscale";
+import type { UpscaleEngine, UpscaleRequest } from "../../shared/upscale";
 import { fixtures, image, stamp, upscaleCapabilities, viewerAction } from "./fixtures";
 
 const source = {
@@ -62,6 +62,48 @@ test("Upscale's menu sets quality and Face Detail like Animate's settings and ru
   await viewerAction(page, "Upscale");
   await expect(quality.getByRole("radio", { name: "High", exact: true })).toBeChecked();
   await expect(face).toHaveAttribute("aria-checked", "true");
+});
+
+test("Upscale remembers the selected engine and sends it with the gallery request", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  state.gallery.push({ ...source });
+  const submitted: UpscaleRequest[] = [];
+  await page.route("**/api/upscale/status*", (route) => {
+    const choice = new URL(route.request().url()).searchParams.get("engine") as UpscaleEngine;
+    return route.fulfill({
+      json: {
+        ...upscaleCapabilities,
+        engines: ["kandinsky-image", "seedvr2"],
+        engine: choice,
+        qualities: choice === "seedvr2" ? upscaleCapabilities.qualities : [],
+      },
+    });
+  });
+  await page.route("**/api/upscale", (route) => {
+    submitted.push(route.request().postDataJSON());
+    return route.fulfill({
+      json: { ok: true, jobId: "upscale-engine-job", revision: 1, plan: {} },
+    });
+  });
+
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
+  await viewerAction(page, "Upscale");
+  await page.getByRole("menuitem", { name: "Upscale Engine" }).click();
+  await page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" }).click();
+  const run = page.getByRole("menuitem", { name: "Upscale", exact: true }).last();
+  await expect(run).toBeHidden();
+  await viewerAction(page, "Upscale");
+  await run.click();
+  await expect.poll(() => submitted[0]?.engine).toBe("kandinsky-image");
+  await viewerAction(page, "Upscale");
+  await page.getByRole("menuitem", { name: "Upscale Engine" }).click();
+  await expect(page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 });
 
 test("Upscale lists Face Detail, disabled and off when the worker can't run it", async ({

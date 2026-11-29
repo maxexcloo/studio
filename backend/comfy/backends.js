@@ -6,6 +6,7 @@ import {
   capabilityForProfile,
   defaultWorkerId,
   isRadianceWorker,
+  isStandaloneUpscaleWorker,
   listWorkers,
   noWorkerMessage,
   pickWorker,
@@ -15,7 +16,7 @@ import {
 /** The ComfyUI workers' ids; Radiance workers keep no queue or history to recover from. */
 export const configuredBackends = () =>
   listWorkers()
-    .filter((worker) => !isRadianceWorker(worker))
+    .filter((worker) => worker.backend === "comfyui")
     .map((worker) => worker.id);
 export const isDefaultBackend = (backend) => Boolean(backend) && backend === defaultWorkerId();
 
@@ -342,7 +343,10 @@ export function workerAvailability(
   return Object.fromEntries(
     ["image", "video", "upscale"].map((capability) => {
       const capable = workers.filter((worker) => worker.capabilities.includes(capability));
-      const available = capable.some((worker) => answered.has(worker.id));
+      const available = capable.some(
+        (worker) =>
+          answered.has(worker.id) || (isStandaloneUpscaleWorker(worker) && parked.has(worker.id)),
+      );
       return [
         capability,
         {

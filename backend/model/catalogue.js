@@ -21,6 +21,7 @@ import { RadianceClient, radianceInfo } from "../providers/radiance.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { sharedRequests } from "../shared-requests.js";
 import { profileStats, recentRuns } from "../stats.js";
+import { standaloneInfo } from "../upscale/standalone.js";
 import { workDefaults } from "../work-defaults.js";
 import {
   dedicatedModelLibrary,
@@ -31,6 +32,7 @@ import {
 import {
   defaultWorkerId,
   isRadianceWorker,
+  isStandaloneUpscaleWorker,
   listWorkers,
   modelLibraryWorker,
   noWorkerMessage,
@@ -102,6 +104,20 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     const signal = AbortSignal.timeout(catalogueReadTimeoutMs);
     const worker = workerById(backend);
     if (isRadianceWorker(worker)) return fetchRadianceContext(worker, signal);
+    if (isStandaloneUpscaleWorker(worker)) {
+      try {
+        const info = await standaloneInfo(backend);
+        noteComfyReachable(backend);
+        const result = { info, stats: {}, fetchedAt: Date.now() };
+        contextFailures.delete(backend);
+        contextCaches.set(backend, result);
+        return result;
+      } catch (error) {
+        contextFailures.set(backend, { error, at: Date.now() });
+        noteComfyFetchError(backend, error);
+        throw error;
+      }
+    }
     const [info, stats] = await Promise.all([
       // The node list is megabytes and may take seconds to cross between sites once it starts.
       comfy(backend, "/object_info", { answerWithin: catalogueReadTimeoutMs }),
@@ -203,6 +219,8 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       const known = !force && contextFor(backend).info ? contextFor(backend) : null;
       if (known && Date.now() - known.fetchedAt >= 30000) loadComfyContext(backend).catch(forget);
       const context = known || (await loadComfyContext(backend, { force }));
+      if (isStandaloneUpscaleWorker(workerById(backend)))
+        return { ...context, models: offlineModelResult() };
       const models = inferred(context.info, context.stats);
       // What this worker has, so a job for one of its profiles goes to it (routeJob).
       noteWorkerProfiles(backend, models.profiles || []);
@@ -288,8 +306,10 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
       stopped,
     );
     const primary = answered.find(({ worker }) => isDefaultBackend(worker.id))?.result ||
-      answered[0]?.result ||
-      catalogues[0]?.result || { models: offlineModelResult() };
+      answered.find(({ worker }) => !isStandaloneUpscaleWorker(worker))?.result ||
+      catalogues.find(({ worker }) => !isStandaloneUpscaleWorker(worker))?.result || {
+        models: offlineModelResult(),
+      };
     const models = {
       ...mergeWorkerModels(
         catalogues.map(({ worker, result }) => ({ worker, models: result.models })),

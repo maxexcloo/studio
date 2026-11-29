@@ -5,6 +5,7 @@ import type {
   ServicesStatus,
   WorkerStatus,
 } from "../../shared/services.ts";
+import { isUpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { type RuntimeController, servesText } from "./controller.ts";
 
 interface Worker {
@@ -112,8 +113,7 @@ export function createServicesObserver({
 }: Options) {
   const cache = new Map<string, { until: number; result: Promise<Probe> }>();
   const managed = controller?.workloads ?? [];
-  /** `radiance`: a Radiance worker, which answers /health as text runtimes do. */
-  function probe(endpoint: string, kind: ServiceKind, radiance = false): Promise<Probe> {
+  function probe(endpoint: string, kind: ServiceKind, backend?: string): Promise<Probe> {
     for (const [key, entry] of cache) if (entry.until <= now()) cache.delete(key);
     // A worker that runs images and videos answers one health check for both.
     const key = kind === "text" ? `text:${endpoint}` : endpoint;
@@ -122,7 +122,7 @@ export function createServicesObserver({
     const result = (async (): Promise<Probe> => {
       const checkedAt = new Date(now()).toISOString();
       // Radiance takes the fleet's key; ComfyUI workers take none.
-      const credential = radiance ? environment.STUDIO_RADIANCE_KEY : undefined;
+      const credential = backend === "radiance" ? environment.STUDIO_RADIANCE_KEY : undefined;
       try {
         const response = await fetchImpl(endpoint, {
           method: "GET",
@@ -141,11 +141,11 @@ export function createServicesObserver({
             checkedAt,
           };
         }
-        if (kind === "text" || radiance) {
+        if (kind === "text" || backend === "radiance" || isUpscaleEngine(backend)) {
           await response.body?.cancel();
           return {
             state: "healthy",
-            reason: `The direct ${radiance ? "Radiance" : "text runtime"} health endpoint is ready.`,
+            reason: `The direct ${backend === "radiance" ? "Radiance" : isUpscaleEngine(backend) ? upscaleEngines[backend].label : "text runtime"} health endpoint is ready.`,
             checkedAt,
           };
         }
@@ -206,15 +206,22 @@ export function createServicesObserver({
     const observe = async (
       {
         url,
-        radiance,
+        backend,
         ...target
-      }: { id: string; label: string; url: string; workloads?: string[]; radiance?: boolean },
+      }: { id: string; label: string; url: string; workloads?: string[]; backend?: string },
       kind: ServiceKind,
     ): Promise<ServiceEndpoint> => {
       let endpoint: string | undefined;
       try {
         endpoint = url
-          ? directAddress(url, kind === "text" || radiance ? "health" : "system_stats")
+          ? directAddress(
+              url,
+              isUpscaleEngine(backend)
+                ? "studio/worker"
+                : kind === "text" || backend === "radiance"
+                  ? "health"
+                  : "system_stats",
+            )
           : undefined;
         const gateway = environment.STUDIO_ASSISTANT_URL;
         if (
@@ -235,7 +242,7 @@ export function createServicesObserver({
             checkedAt: new Date(now()).toISOString(),
           }
         : endpoint
-          ? { ...(await probe(endpoint, kind, radiance)) }
+          ? { ...(await probe(endpoint, kind, backend)) }
           : {
               state: "unknown",
               reason: "No direct runtime health endpoint is configured for this workload.",
@@ -262,7 +269,7 @@ export function createServicesObserver({
         id: worker.id,
         label: worker.name,
         url: worker.url,
-        ...(worker.backend === "radiance" ? { radiance: true } : {}),
+        backend: worker.backend,
         ...(matches.length ? { workloads: matches.map((item) => item.id) } : {}),
       };
     };
@@ -276,7 +283,7 @@ export function createServicesObserver({
                 label: workload.label,
                 url: workload.url,
                 workloads: [workload.id],
-                ...(workload.backend === "radiance" ? { radiance: true } : {}),
+                backend: workload.backend,
               }))
             : workers()
                 .filter((worker) => worker.capabilities.includes(kind))

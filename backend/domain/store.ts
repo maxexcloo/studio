@@ -13,6 +13,7 @@ import {
   pendingStatuses,
   terminalStatuses,
 } from "../../shared/queue.ts";
+import type { UpscaleQuality, UpscaleRequest } from "../../shared/upscale.ts";
 import type { DreamOrigin } from "./dream.ts";
 
 /** Persisted queue tiers on one resource, lower first. */
@@ -55,6 +56,8 @@ export type OwnedJob = Omit<QueueJob, "dream"> &
     /** When the scheduler admitted the job and when Studio first began saving its results. */
     admittedAt?: number;
     savingAt?: number;
+    /** Where to queue the requested upscale once this run's originals are durable. */
+    smartUpscale?: { worker: string; quality: UpscaleQuality; target?: UpscaleRequest["target"] };
   };
 /** One job of a request, as `Store.enqueueAll` queues it. */
 export interface QueuedCopy {
@@ -957,6 +960,7 @@ export function publicJob({
   permanent: _permanent,
   admittedAt: _admittedAt,
   savingAt: _savingAt,
+  smartUpscale: _smartUpscale,
   priority,
   dream: _dream,
   faceRedo: _faceRedo,

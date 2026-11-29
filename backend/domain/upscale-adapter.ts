@@ -9,7 +9,7 @@ interface UpscaleOptions {
   itemFor(ownerId: string, itemId: string): RecordValue | undefined;
   execute(
     job: OwnedJob,
-    callbacks: { onSubmitting(): void; onAccepted(promptId: string): void },
+    callbacks: { onSubmitting(): void; onAccepted(promptId: string, plan?: RecordValue): void },
   ): Promise<void>;
   cancelPrompt(promptId: string, backend?: string): Promise<unknown>;
   eligible?: QueueAdapter["eligible"];
@@ -77,9 +77,13 @@ export function createUpscaleQueueAdapter(options: UpscaleOptions): QueueAdapter
         onSubmitting() {
           options.store.saveProviderRecord(job.ownerId, job.id, { submitting: true });
         },
-        onAccepted(promptId) {
+        onAccepted(promptId, plan) {
           const latest = options.store.job(job.ownerId, job.id)!;
-          options.store.save({ ...latest, providerJobId: promptId });
+          options.store.save({
+            ...latest,
+            providerJobId: promptId,
+            ...(plan && { input: { ...latest.input, upscalePlan: plan } }),
+          });
           if (latest.cancelRequested)
             options.jobs.set(job.id, { ...liveJob(job), status: "cancelling", promptId });
         },

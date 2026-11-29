@@ -145,9 +145,10 @@ export function mcpControls(profile) {
       options: upscaleQualities,
       note: "Only when the user asks to upscale or enlarge.",
     };
-    controls.face_detail = {
-      note: "Requires upscale_quality. With upscale_quality set, it turns on by itself for a full-body person.",
-    };
+    if (profile.backend !== "radiance")
+      controls.face_detail = {
+        note: "Requires upscale_quality. With upscale_quality set, it turns on by itself for a full-body person.",
+      };
   }
   return controls;
 }
@@ -222,6 +223,8 @@ export function assertAdjustable(profile, request) {
     delete args[field];
     notes.push(`${field} was left out:${reason}`);
   };
+  if (args.face_detail && !controls.face_detail)
+    leaveOut("face_detail", " Face Detail requires a ComfyUI image model.");
   const adjustable = Object.keys(controls).join(", ");
   for (const field of [
     "seed",

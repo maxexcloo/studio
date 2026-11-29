@@ -42,7 +42,7 @@ Administrators choose the running workloads in **Settings › Workers**.
 
 ## Workers
 
-Studio connects directly to ComfyUI and Radiance workers. It saves outputs to `STUDIO_MEDIA_DIR` (`<STUDIO_DATA_DIR>/media` by default) without a shared worker mount. For the packaged ComfyUI worker, set the same `STUDIO_WORKER_TOKEN` on Studio and the worker. See [Studio Worker](worker/README.md).
+Studio connects directly to ComfyUI, Radiance and standalone upscale workers. It saves outputs to `STUDIO_MEDIA_DIR` (`<STUDIO_DATA_DIR>/media` by default) without a shared worker mount. For the packaged ComfyUI worker, set the same `STUDIO_WORKER_TOKEN` on Studio and the worker. See [Studio Worker](worker/README.md).
 
 Studio discovers image and video workers when [Runtime Control](#runtime-control) is enabled and `STUDIO_WORKERS` is unset. To supply worker addresses directly, use a JSON array on one line in `STUDIO_WORKERS`. The [environment example](config/studio.env.example) has one worker. Add an object for each worker reachable from Studio, or use `[]` to run with no workers.
 
@@ -63,7 +63,7 @@ Administrators set each kind's default model (which decides whether it runs loca
 
 3. In **Library › Models**, open **Qwen Image 2.1** or use **Import** to open the [Radiance image sample](config/profiles/radiance-qwen-image.json) if the profile is missing. In **Advanced JSON**, set `graph["1"].inputs.model` to the model ID Radiance returns from `/v1/models`. Choose **Create** or **Save**, then select the profile in Generate. Add the `video` capability only when the worker serves a video model and you have a matching Studio video profile.
 
-This path uses Radiance's own media API. Install the [ComfyUI worker](worker/README.md) separately if you need ComfyUI workflows, model downloads or conversions.
+This path uses Radiance's own media API. To upscale without ComfyUI, add a [standalone upscale worker](worker/README.md#standalone-upscale). ComfyUI remains available for profiles that use its models and for Face Detail.
 
 ## Cloud Models
 
