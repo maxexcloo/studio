@@ -1608,7 +1608,9 @@ test("The fullscreen comparison keeps the active result in its bottom selector",
   await page.getByRole("button", { name: `View A · ${labels[0]}`, exact: true }).click();
   const viewer = page.getByRole("dialog");
   const options = viewer.getByRole("radiogroup", { name: "Comparison Results", exact: true });
+  await expect(viewer.getByRole("button", { name: "Close Preview", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowRight");
+  await expect(options.getByRole("radio", { name: `B · ${labels[1]}`, exact: true })).toBeChecked();
   await page.keyboard.press("ArrowRight");
   const final = options.getByRole("radio", { name: `C · ${labels[2]}`, exact: true });
   await expect(final).toBeChecked();
