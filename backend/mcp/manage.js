@@ -393,6 +393,7 @@ export function registerManageTools({
             ...(named[job.id] ? { ref: named[job.id] } : {}),
             job_id: job.id,
             status: job.status,
+            ...(job.operation ? { operation: job.operation } : {}),
             ...(job.reason ? { reason: short(job.reason, 200) } : {}),
             kind: job.input?.kind || "image",
             ...(job.input?.prompt ? { prompt: short(job.input.prompt) } : {}),

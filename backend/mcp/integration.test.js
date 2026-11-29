@@ -8172,7 +8172,10 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     upscale_target: 4096,
     face_detail: true,
   });
-  assert.equal(data(exactUpscale).upscaling, true);
+  const queuedUpscale = data(exactUpscale);
+  assert.equal(queuedUpscale.upscaling, true);
+  assert.equal(queuedUpscale.job_id, "upscale-1");
+  assert.equal(queuedUpscale.link, outputs[1].link);
   assert.deepEqual(seen.at(-1).body, {
     galleryItemId: `${id}-1`,
     quality: "balanced",
@@ -8195,6 +8198,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     target: 0,
     faceDetail: false,
   });
+  const upscaleJob = { id: queuedUpscale.job_id, status: "queued" };
+  f.jobs.set(upscaleJob.id, upscaleJob);
+  await failure(other, "cancel", { job_id: upscaleJob.id });
+  assert.equal(upscaleJob.status, "queued");
+  assert.equal(data(await call(mine, "cancel", { job_id: upscaleJob.id })).ok, true);
+  assert.equal(upscaleJob.status, "cancelled");
+  assert.equal(f.jobs.get(id).status, "done");
+
   const beforeInvalidUpscale = seen.length;
   await failure(mine, "reuse", { job_id: id, mode: "again", upscale_quality: "high" });
   await failure(mine, "reuse", { job_id: id, mode: "again", upscale_target: 0 });
@@ -8242,8 +8253,16 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       {
         id: "composer-job",
         status: "queued",
+        operation: "image",
         input: { kind: "image", prompt: "From the composer" },
         createdAt: "2026-11-04T00:01:00.000Z",
+      },
+      {
+        id: "pending-upscale",
+        status: "queued",
+        operation: "upscale",
+        input: { kind: "image" },
+        createdAt: "2026-11-04T00:02:00.000Z",
       },
       { id: "finished-job", status: "completed", input: {}, createdAt: "" },
     ],
@@ -8273,8 +8292,11 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       ["#1", id, "failed"],
       // Studio numbers a job from the composer once it shows; until then its id names it.
       [undefined, "composer-job", "queued"],
+      [undefined, "pending-upscale", "queued"],
     ],
   );
+  assert.equal(listed.jobs[1].operation, "image");
+  assert.equal(listed.jobs[2].operation, "upscale");
   await call(mine, "queue", { action: "move", job_id: "composer-job", position: 0 });
   assert.deepEqual(
     [seen.at(-1).path, seen.at(-1).body],

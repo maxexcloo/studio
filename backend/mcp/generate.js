@@ -1751,7 +1751,7 @@ export function registerGenerateTools({
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         const quality = upscale_quality || "balanced";
-        const { plan } = await media.request(
+        const { jobId, plan } = await media.request(
           "POST",
           "/api/upscale",
           {
@@ -1764,13 +1764,15 @@ export function registerGenerateTools({
           owner,
           { signal },
         );
+        media.adopt(owner, refs, { jobs: [jobId] });
         return mcpJson({
           upscaling: true,
+          job_id: jobId,
           quality,
           ...(plan?.estimatedWidth
             ? { size: `${plan.estimatedWidth}×${plan.estimatedHeight}` }
             : {}),
-          link: media.pageUrl(owner, id),
+          link: media.pageUrl(owner, id, output_index),
           note: "Queued. The upscale shows on this result in the gallery when it finishes; share the link and end your turn.",
         });
       }
