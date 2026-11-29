@@ -50,6 +50,7 @@ function failedReason(job) {
 const finished = new Set(["done", "completed", "succeeded"]);
 const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
 const safeId = (id) => encodeURIComponent(id);
+const jobUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const escapeHtml = (value) =>
   String(value).replace(
     /[&<>"']/g,
@@ -1316,7 +1317,13 @@ export class McpMedia {
       return { jobId, index: 0 };
     }
     const number = Number(numberPattern.exec(String(value || ""))?.[1]);
-    if (!number) return { jobId: value };
+    if (!number) {
+      if (jobUuid.test(value) && this.rows.jobOwner(value) === undefined) {
+        const gallery = await this.galleryJob(value, owner, { signal });
+        if (gallery.status === "done") this.adopt(owner, scope, { jobs: [value] });
+      }
+      return { jobId: value };
+    }
     const known = this.rows.numbered(owner, number);
     if (known) {
       this.adopt(owner, scope, { jobs: [known.jobId] });

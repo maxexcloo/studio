@@ -321,6 +321,7 @@ async function fixture(
   });
   app.get("/api/gallery/jobs/:id", (req, res) => {
     const job = jobs.get(req.params.id);
+    if (job?.owner && job.owner !== uploader(req)) return res.json({ items: [] });
     // Like the studio's gallery record: the prompt and generation settings only on request.
     const body = job?.settings || {};
     const recorded =
@@ -7920,6 +7921,38 @@ test("an older gallery record without an output index still counts as a finished
   assert.notEqual(result.isError, true);
   // Both outputs count, shown on one contact sheet.
   assert.match(texts(result), /#1 \(2 images\)/);
+});
+
+test("MCP resolves a finished browser job by UUID through the caller's Gallery", async (t) => {
+  const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
+  const otherAccount = { ...plainAccount, userId: "stable-other" };
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === otherToken ? otherAccount : null,
+  });
+  const jobId = crypto.randomUUID();
+  f.jobs.set(jobId, {
+    id: jobId,
+    owner: `Bearer ${userToken}`,
+    kind: "image",
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=owned-browser-image.png" }],
+  });
+  const mine = await f.client("", userToken);
+  const other = await f.client("", otherToken);
+  await failure(other, "status", { job_id: jobId });
+  assert.equal(ownership(f.dataDir).jobOwner(jobId), undefined);
+  const status = data(await call(mine, "status", { job_id: jobId }));
+  assert.equal(status.job_id, jobId);
+  assert.equal(status.outputs.length, 1);
+  assert.equal(status.ref, "#1");
+
+  const unseenId = crypto.randomUUID();
+  f.jobs.set(unseenId, { ...f.jobs.get(jobId), id: unseenId, gallery: [] });
+  await failure(mine, "status", { job_id: unseenId });
+  assert.equal(ownership(f.dataDir).jobOwner(unseenId), undefined);
 });
 
 test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own work through the UI's routes, never another account's", async (t) => {
