@@ -1017,7 +1017,7 @@ const accountCards = (ownerId) => {
   if (cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined)) return null;
   return Object.fromEntries(Object.keys(cardKinds).map((kind) => [kind, listCards(kind, ownerId)]));
 };
-// Suggestions (domain/suggestions.ts): composer ideas and viewer next steps from taste.
+// Suggestions (domain/suggestions.ts): composer ideas from taste and next steps from each result.
 const suggestions = createSuggestions({
   taste,
   writer: tasteWriter,
@@ -1448,7 +1448,7 @@ const nextSteps = createNextStepWork({
       ? Boolean(item.url && hasGalleryMedia(item))
       : filterVisibleGallery([item]).length > 0,
 });
-// Enrich (domain/enrich.ts): one image read for the caption, title, review, next steps and
+// Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
 // suggested prompt a result still needs; each task's own work above is the backfill.
 const enricher = createEnricher({
   writer: assistantEngine,

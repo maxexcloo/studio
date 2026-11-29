@@ -221,6 +221,7 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   await page.route("**/api/suggestions", async (route) => {
     const body = route.request().postDataJSON();
     if (body.surface !== "viewer" || body.action !== "edit") return route.fallback();
+    if (body.savedOnly) return route.fulfill({ json: { suggestions: [] } });
     asked.push(body);
     await held[body.fresh ? 1 : 0];
     return route.fulfill({
@@ -495,7 +496,14 @@ test("Custom Animation suggests what could happen from the image, filling the in
     .click();
   const menu = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
   await menu.getByRole("menuitem", { name: "Wings Unfold", exact: true }).click();
-  expect(asked).toEqual([{ surface: "animate", jobId: "job-hub", fresh: false, itemId: "hub" }]);
+  expect(asked.length).toBeGreaterThan(0);
+  for (const body of asked)
+    expect(body).toMatchObject({
+      surface: "animate",
+      jobId: "job-hub",
+      fresh: false,
+      itemId: "hub",
+    });
   await expect(page.getByRole("textbox", { name: "Instruction", exact: true }).last()).toHaveValue(
     "The bird spreads its wings and takes off.",
   );
@@ -575,7 +583,13 @@ test("Animate offers motions written for the image, then its templates and Custo
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
-  const warmed = { surface: "animate", jobId: "job-hub", fresh: false, itemId: "hub" };
+  const warmed = {
+    surface: "animate",
+    jobId: "job-hub",
+    fresh: false,
+    itemId: "hub",
+    savedOnly: true,
+  };
   await expect.poll(() => asked).toEqual([warmed]);
   await viewerAction(page, "Animate");
   const menu = page.getByRole("menu").first();

@@ -781,7 +781,7 @@ Candidates: {{candidates}}`,
     label: "Animate Suggestions",
     area: "Gallery",
     suggestions: true,
-    text: `You suggest what could happen when a person's image becomes a short video. Treat {{availableImages}} as the opening frame. Use taste for tone only.
+    text: `You suggest what could happen when a person's image becomes a short video. Treat {{availableImages}} as the opening frame.
 Offer {{maxSuggestions}} distinct ideas. Anchor each in an existing subject, object or visible relationship. Give it a plausible trigger or first motion and a visible end state. Think in one short shot that can begin from this frame, with one main action and at most one supporting motion.
 {{contentRule}}
 {{suggestionChoices}}
@@ -809,7 +809,7 @@ Reply with JSON only: {"projects": [{"name": "<name>", "description": "<descript
     label: "Result Change Suggestions",
     area: "Gallery",
     suggestions: true,
-    text: `You suggest changes to a finished {{kind}} a person made in a media studio, drawn from {{availableImages}}its prompt and settings and their taste profile.
+    text: `You suggest changes to a finished {{kind}} a person made in a media studio, drawn from {{availableImages}}its prompt and settings.
 {{directions}}
 {{contentRule}}
 {{suggestionChoices}}

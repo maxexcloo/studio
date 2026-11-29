@@ -43,8 +43,10 @@ const steps = (wants: () => boolean, held: Set<string>) => ({
   ...task(wants, held),
   task: () => ({
     instructions: "Suggest changes.",
-    context: "Taste profile: barns",
-    keep: (reply: unknown) => (reply ? { steps: reply } : undefined),
+    context: "A red barn.",
+    shape: "{}",
+    keep: (reply: unknown) =>
+      reply ? { nextSteps: { steps: [{ label: "Snow", request: "add snow" }], at: "" } } : {},
   }),
 });
 
@@ -103,7 +105,7 @@ test("a finished image is read once for its caption, title, review and next step
       true,
       "Subjects: the sea",
       false,
-      { instructions: "Suggest changes.", context: "Taste profile: barns" },
+      { instructions: "Suggest changes.", context: "A red barn.", shape: "{}" },
     ],
   );
   const caption = {
@@ -119,7 +121,7 @@ test("a finished image is read once for its caption, title, review and next step
   assert.deepEqual(rest, {
     caption,
     title: "Red Barn",
-    nextSteps: { steps: [{ label: "Snow", request: "add snow" }] },
+    nextSteps: { steps: [{ label: "Snow", request: "add snow" }], at: "" },
   });
   assert.deepEqual(
     [review?.score, review?.miss, review?.model, review?.at],

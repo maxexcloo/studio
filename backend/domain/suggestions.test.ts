@@ -269,19 +269,22 @@ test("older saved suggestions refresh on access, and a new short answer stays ca
   assert.equal(calls.length, 1);
 });
 
-test("taste changes renew saved viewer and cached composer suggestions", async () => {
+test("taste changes refresh blank composer ideas while saved result suggestions stay put", async () => {
   const { calls, records, suggestions } = fixture();
   const viewer = { surface: "viewer", jobId: "job-a" };
   const composer = { surface: "composer", kind: "image" };
-  for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
+  const saved = await suggestions.suggest("alice", viewer);
+  await suggestions.suggest("alice", composer);
 
   records.alice.learnt = "Likes sunlit courtyards.";
-  for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
-  assert.equal(calls.length, 4);
-  for (const call of calls.slice(2)) assert.match(call[1].content, /sunlit courtyards/);
+  assert.deepEqual(await suggestions.suggest("alice", viewer), saved);
+  await suggestions.suggest("alice", composer);
+  assert.equal(calls.length, 3);
+  assert.match(calls[2][1].content, /sunlit courtyards/);
+  assert.doesNotMatch(calls[0][1].content, /Loves misty harbours/);
 
   for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
 });
 
 test("updated account exclusions discard matching composer ideas", async () => {
@@ -1217,31 +1220,37 @@ test("background work saves exact result changes, leaving motion ideas to Animat
   assert.equal(calls.length, 3);
 });
 
-test("next steps kept from an image's enrich read open without a model call, and Refresh asks anew", async () => {
+test("one image enrichment fills the saved menus, while a preload miss never writes", async () => {
   const { calls, items, suggestions } = fixture({ fixed: { change: ["Closer Crop"] } });
   const source = { ...items["alice:job-a"], ownerId: "alice", caption: undefined };
   items["alice:job-a"] = source;
   const task = suggestions.enrichTask(source);
   assert.match(task.instructions, /"steps"/);
-  assert.match(task.context, /Their taste, as Studio learnt it: Loves misty harbours/);
+  assert.doesNotMatch(task.context, /Loves misty harbours/);
   assert.match(task.context, /The menu already offers.*Closer Crop/);
   assert.doesNotMatch(task.context, /Prompt:/, "the read already sends the prompt");
-  const kept = task.keep(JSON.parse(replies('"steps"').replace(/^[^{]*/, "")));
-  assert.ok(kept);
   const body = { surface: "viewer", jobId: "job-a", itemId: "result-a" };
-  const legacy = kept.steps.map(({ brief: _brief, ...step }) => step);
-  Object.assign(source, { nextSteps: { ...kept, steps: legacy } });
-  assert.deepEqual((await suggestions.suggest("alice", body)).suggestions, legacy);
-  Object.assign(source, { nextSteps: kept });
+  assert.deepEqual(await suggestions.suggest("alice", { ...body, savedOnly: true }), {
+    suggestions: [],
+  });
+  assert.equal(calls.length, 0);
+  const { steps } = JSON.parse(replies('"steps"').replace(/^[^{]*/, ""));
+  const kept = task.keep({
+    edit: steps,
+    recreate: [{ label: "Night Crossing", request: "Set the scene at night." }],
+    motion: [{ label: "Water Rises", request: "The harbour water rises around the pier." }],
+  });
+  Object.assign(source, kept);
   const opened = await suggestions.suggest("alice", body);
-  assert.deepEqual(opened.suggestions, [
-    {
-      label: "Warmer Light Please Now",
-      brief: "Golden light across the water",
-      request: "make the light warmer",
-      prompt: "A harbour at dawn, warm golden light",
-    },
-  ]);
+  assert.deepEqual(opened.suggestions, kept.nextSteps?.steps);
+  for (const action of ["edit", "recreate"] as const) {
+    const answer = await suggestions.suggest("alice", { ...body, action, savedOnly: true });
+    assert.deepEqual(answer.suggestions, kept[`${action}Steps`]?.steps);
+    assert.ok(answer.suggestions.length);
+  }
+  const motion = await suggestions.suggest("alice", { ...body, surface: "animate" });
+  assert.deepEqual(motion.suggestions, kept.motionIdeas?.steps);
+  assert.equal(motion.suggestions[0].prompt, motion.suggestions[0].request);
   assert.equal(calls.length, 0);
   await suggestions.suggest("alice", { ...body, fresh: true });
   assert.equal(calls.length, 1);

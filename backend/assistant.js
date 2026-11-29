@@ -1346,7 +1346,7 @@ Prompt: ${context}`
         describeInstructions({ vision: true, explicit }),
         '{"prompt": "...", "negative": "", "profile": "", "loras": []}',
       ],
-      steps && ["steps", steps.instructions, '{"steps": [{"label": "...", "request": "..."}]}'],
+      steps && ["steps", steps.instructions, steps.shape],
     ].filter(Boolean);
     const model = await modelFor("enrich", explicit && Boolean(brief || describe), writer);
     const context = one(prompt, maxPromptCharacters);
