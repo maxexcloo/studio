@@ -1743,7 +1743,20 @@ test("Opted-out project verdicts retain member, comparison and project ratings w
     ["unseen", "unseen"],
   );
   assert.equal(state.ratingTeaches.at(-1), false, "undo uses the original verdict's policy");
-  const publicItem = item("public", {}, publicProject.id);
+  const publicItem = item(
+    "public",
+    {
+      settings: {
+        profileId: "flux",
+        loras: [
+          { name: "active", strength: -0.5 },
+          { name: "disabled", strength: 1, enabled: false },
+          { name: "zero", strength: 0 },
+        ],
+      },
+    },
+    publicProject.id,
+  );
   assert.equal((await request("/pass", { ids: [publicItem.id], reason: "taste" })).status, 200);
   assert.deepEqual(
     taste
@@ -1753,6 +1766,7 @@ test("Opted-out project verdicts retain member, comparison and project ratings w
     ["legacy", "public"],
   );
   assert.deepEqual(dream.keepRates("alice").profiles.flux, { kept: 1, total: 2 });
+  assert.deepEqual(dream.keepRates("alice").loras, { active: { kept: 0, total: 1 } });
 });
 
 test("Dream history exposes only the owner's retained Dream activity and available result links", async (t) => {

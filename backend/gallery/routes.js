@@ -18,7 +18,7 @@ import { galleryKey } from "../persistence/gallery-rows.ts";
 import { adminRefusal } from "../route-access.js";
 import { galleryStats } from "../stats.js";
 import { exportFilename, sendGalleryExport } from "./export.js";
-import { galleryAspects, gallerySizeBands, topCaptionTags } from "./filters.js";
+import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.js";
 import { compareGalleryItems } from "./order.js";
 import { listedRecord, makePendingItems, storedChatRecord } from "./records.js";
 import {
@@ -220,7 +220,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       for (const row of rows) {
         models.add(row.model);
         names.push(row.modelName);
-        for (const lora of Array.isArray(row.loras) ? row.loras : []) loras.push(lora?.name);
+        loras.push(...galleryLoraNames(row.loras));
         if (row.tags) tagged.push({ caption: { tags: row.tags } });
       }
       return {
@@ -250,11 +250,10 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       const uses = {};
       for (const row of rows) {
         const time = Date.parse(row.createdAt || "") || 0;
-        for (const lora of Array.isArray(row.loras) ? row.loras : []) {
-          if (!lora?.name || lora.enabled === false) continue;
-          uses[lora.name] = (uses[lora.name] || 0) + 1;
-          if (row.thumbnailUrl && !(newest[lora.name]?.time >= time))
-            newest[lora.name] = { time, url: row.thumbnailUrl };
+        for (const name of galleryLoraNames(row.loras)) {
+          uses[name] = (uses[name] || 0) + 1;
+          if (row.thumbnailUrl && !(newest[name]?.time >= time))
+            newest[name] = { time, url: row.thumbnailUrl };
         }
       }
       const previews = Object.entries(newest).map(([name, { url }]) => [name, url]);

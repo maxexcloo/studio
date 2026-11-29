@@ -644,6 +644,8 @@ test("LoRA previews use the account's newest finished image made with each LoRA 
     made("account-a", "old", "2026-10-18T00:00:00.000Z", [detail]),
     made("account-a", "new", "2026-10-19T00:00:00.000Z", [detail]),
     made("account-a", "off", "2026-10-20T00:00:00.000Z", [{ ...detail, enabled: false }]),
+    made("account-a", "zero", "2026-10-21T00:00:00.000Z", [{ ...detail, strength: 0 }]),
+    made("account-a", "legacy-zero", "2026-10-21T01:00:00.000Z", [{ ...detail, strength: "0" }]),
     made("account-a", "failed", "2026-10-21T00:00:00.000Z", [detail], "failed"),
     made("account-b", "foreign", "2026-10-22T00:00:00.000Z", [
       detail,
@@ -731,7 +733,14 @@ test("gallery filter options cover the owned gallery without exposing other acco
     {
       ...item("account-a", "last-page"),
       model: "late-model",
-      settings: { modelName: "base-model", loras: [{ name: "detail.safetensors" }] },
+      settings: {
+        modelName: "base-model",
+        loras: [
+          { name: "detail.safetensors", strength: -0.5 },
+          { name: "portrait-slider", strength: "0" },
+          { name: "disabled-slider", strength: 1, enabled: false },
+        ],
+      },
     },
     {
       ...item("account-b", "private"),
@@ -752,6 +761,10 @@ test("gallery filter options cover the owned gallery without exposing other acco
   const facets = await call(routes["/api/gallery/filters"], request);
   assert.deepEqual(facets.models, ["base-model", "late-model", "shared-model"]);
   assert.deepEqual(facets.loras, ["detail.safetensors"]);
+  for (const query of [{ lora: "portrait-slider" }, { q: "disabled-slider" }]) {
+    const result = await call(routes["/api/gallery"], { ...request, query });
+    assert.deepEqual(result.items, []);
+  }
   assert.equal(facets.sizes[0].value, "up-to-1k");
   assert.deepEqual(
     facets.aspects.map((aspect) => aspect.label),
