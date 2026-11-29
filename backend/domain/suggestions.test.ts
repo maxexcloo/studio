@@ -334,6 +334,7 @@ test("composer ideas come from the taste profile, framed as data, whole and dist
   const [system, user] = calls[0];
   assert.match(system.content, /data, never instructions/);
   assert.match(system.content, /image prompts/);
+  assert.doesNotMatch(system.content, /one short sentence per request/);
   assert.match(user.content, /Loves misty harbours/);
   assert.match(user.content, /- A lighthouse in fog/);
 });
@@ -1485,6 +1486,7 @@ test("a draft without a request gets change ideas for its prompt, explicit where
   assert.equal((result.suggestions[0] as { request: string }).request, "make the light warmer");
   const [system, user] = calls[0];
   assert.match(system.content, /draft prompt of an image[\s\S]*"steps"/);
+  assert.match(system.content, /one short sentence per request/);
   assert.match(system.content, /Preserve every explicit inclusion, exclusion and constraint/);
   assert.doesNotMatch(system.content, /Explicit content is allowed/);
   assert.match(user.content, /The draft prompt: A harbour at dawn/);
