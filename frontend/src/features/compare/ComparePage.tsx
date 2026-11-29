@@ -36,6 +36,7 @@ import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
 import type { ComparisonImage } from "../gallery/MediaComparison";
+import { modelFile } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { MediaTileActions } from "../gallery/MediaTileActions";
@@ -45,6 +46,7 @@ import { useGalleryColumns, useHoldToSelect } from "../gallery/useGalleryLayout"
 import { useRate } from "../gallery/useMediaRating";
 import { useTryAgain } from "../gallery/useTryAgain";
 import { type GalleryState, galleryPath, galleryViewPath } from "../gallery/viewerLink";
+import { backendLabel } from "../generation/payload";
 import { ComparisonRatingButtons } from "./ComparisonRatingButtons";
 import {
   type Comparison,
@@ -58,7 +60,34 @@ import { useStageComparison } from "./variants";
 
 import classes from "./ComparePage.module.css";
 
-type SplitImage = ComparisonImage & { value: string; width?: number; height?: number };
+type SplitImage = ComparisonImage & {
+  value: string;
+  width?: number;
+  height?: number;
+  run?: ReactNode;
+};
+
+function variantRuns(variants: Comparison["variants"]) {
+  const runs = variants.map(({ item }) => {
+    const settings = item?.status === "done" ? item.settings : undefined;
+    return {
+      backend: typeof settings?.profileBackend === "string" ? settings.profileBackend : "",
+      checkpoint: modelFile(settings?.modelName),
+    };
+  });
+  const varies = (field: keyof (typeof runs)[number]) =>
+    new Set(runs.map((run) => run[field]).filter(Boolean)).size > 1;
+  const backendVaries = varies("backend");
+  const checkpointVaries = varies("checkpoint");
+  return runs.map(({ backend, checkpoint }) =>
+    [
+      backendVaries && backend && `Backend: ${backendLabel(backend)}`,
+      checkpointVaries && checkpoint && `Checkpoint: ${checkpoint}`,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+}
 
 /**
  * A compare set side by side, labelled by what sets each variant apart: pick the winner (liking it), take one
@@ -210,7 +239,14 @@ export function ComparePage() {
     0,
     variants.findIndex(({ item }) => item?.id === fromResult?.id),
   );
-  const splitImages = variants.flatMap(({ label, item }) => {
+  const runs = variantRuns(variants);
+  const runDetails = (index: number) =>
+    runs[index] && (
+      <Text size="xs" c="dimmed">
+        {runs[index]}
+      </Text>
+    );
+  const splitImages = variants.flatMap(({ label, item }, index) => {
     if (item?.type !== "image" || item.status !== "done" || !item.url) return [];
     const source = mediaSource(item);
     return [
@@ -220,6 +256,7 @@ export function ComparePage() {
         src: source.displayUrl || source.url,
         width: source.width,
         height: source.height,
+        run: runDetails(index),
       },
     ];
   });
@@ -332,6 +369,7 @@ export function ComparePage() {
     return (
       <Stack gap={4}>
         <VariantHeading label={label} />
+        {runDetails(index)}
         {!prompt && item?.prompt && (
           <Text size="xs" c="dimmed" lineClamp={3}>
             {item.prompt}
@@ -570,10 +608,14 @@ function SplitVariants({
           />
         </SimpleGrid>
       )}
-      {images.length === 2 && (
+      {(images.length === 2 || first.run || second.run) && (
         <SimpleGrid cols={2} spacing="xs">
-          <VariantHeading label={first.label} />
-          <VariantHeading label={second.label} />
+          {[first, second].map(({ value, label, run }) => (
+            <Stack gap={4} key={value}>
+              {images.length === 2 && <VariantHeading label={label} />}
+              {run}
+            </Stack>
+          ))}
         </SimpleGrid>
       )}
       <SimpleGrid cols={2} spacing="xs">

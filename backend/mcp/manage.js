@@ -10,13 +10,20 @@ import { z } from "zod";
 import {
   cardKinds,
   characterTraits,
+  characterViews,
   maxCardDescription,
   maxCardName,
   maxCharacterImages,
   maxContextNotes,
 } from "../../shared/characters.ts";
 import { letter } from "../../shared/compare.ts";
-import { dreamPairAnswers } from "../../shared/dream.ts";
+import {
+  dreamPairAnswers,
+  dreamPassReasons,
+  dreamSeriesLength,
+  dreamSet,
+} from "../../shared/dream.ts";
+import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
@@ -24,6 +31,7 @@ import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 const maxResults = 50;
 const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
+const dreamItemId = z.string().trim().min(1).max(400);
 const short = (value, max = 120) => {
   const flat = String(value || "")
     .replace(/\s+/g, " ")
@@ -75,15 +83,31 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Manage owned gallery results. Dislike hides. Delete removes files. Metadata reads or updates one result's title and notes. Empty text clears a field. A job selects all outputs unless given output_index.",
+    "Dislike hides; delete removes files. Jobs select all outputs unless output_index is set. save_frame defaults to last.",
     {
-      action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed", "metadata"]),
+      action: z.enum([
+        "like",
+        "dislike",
+        "clear_rating",
+        "delete",
+        "clear_failed",
+        "metadata",
+        "export",
+        "more_image",
+        "more_set",
+        "save_frame",
+        "review",
+        "unreview",
+      ]),
       results: z.array(result).min(1).max(maxResults).optional(),
       output_index: z.number().int().min(0).max(999).optional(),
+      frame_ms: z.number().int().nonnegative().optional(),
       title: z.string().max(resultMetadataLimits.title).optional(),
       notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index, title, notes }, signal) => {
+    async ({ action, results, output_index, frame_ms, title, notes }, signal) => {
+      if (frame_ms !== undefined && action !== "save_frame")
+        throw new Error("frame_ms is for save_frame.");
       if (action === "clear_failed") {
         if (results) throw new Error("clear_failed takes no results.");
         const { cleared = 0 } = await api("POST", "/api/gallery/errors/clear", {}, signal);
@@ -105,25 +129,83 @@ export function registerManageTools({
         )
       ).flat();
       const ids = [...new Set(picks.map((pick) => pick.jobId))];
-      const urls = [];
-      for (const id of ids) {
-        const { items = [] } = await api(
-          "GET",
-          `/api/gallery/jobs/${encodeURIComponent(id)}`,
-          undefined,
+      const found = await Promise.all(
+        ids.map(async (id) => {
+          const { items = [] } = await api(
+            "GET",
+            `/api/gallery/jobs/${encodeURIComponent(id)}`,
+            undefined,
+            signal,
+          );
+          const wanted = picks.filter((pick) => pick.jobId === id).map((pick) => pick.index);
+          return items.filter(
+            (item) =>
+              item.url && (wanted.includes(undefined) || wanted.includes(outputIndex(item))),
+          );
+        }),
+      );
+      const items = [...new Map(found.flat().map((item) => [item.url, item])).values()];
+      const urls = items.map(({ url }) => url);
+      if (!urls.length) throw new Error("None of these results has that output in the gallery.");
+      media.noteNumbers(items);
+      const changed = items.map((item) => media.refOf(item.jobId, outputIndex(item)) || item.jobId);
+      if (action === "export") {
+        const ready = items.filter((item) => item.status === "done");
+        if (!ready.length) throw new Error("Choose finished results to export.");
+        const { href } = await api(
+          "POST",
+          "/api/gallery/export",
+          { ids: ready.map(({ id }) => id) },
           signal,
         );
-        const wanted = picks.filter((pick) => pick.jobId === id).map((pick) => pick.index);
-        for (const item of items)
-          if (
-            item.url &&
-            (wanted.includes(undefined) || wanted.includes(outputIndex(item))) &&
-            !urls.includes(item.url)
-          )
-            urls.push(item.url);
+        return mcpJson({ link: new URL(href, media.publicUrl).href, count: ready.length });
       }
-      if (!urls.length) throw new Error("None of these results has that output in the gallery.");
-      const changed = ids.map((id) => media.refOf(id) || id);
+      if (["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)) {
+        if (items.length !== 1 || items[0].status !== "done")
+          throw new Error("Choose one finished result by its number.");
+        const [item] = items;
+        if (action === "save_frame") {
+          if (item.type !== "video") throw new Error("Choose a video to save a frame.");
+          const { asset, itemId } = await api(
+            "POST",
+            "/api/gallery/frame",
+            {
+              galleryItemId: item.id,
+              frame: frame_ms ?? "last",
+            },
+            signal,
+          );
+          media.adopt(owner, refs, { assets: [asset.id] });
+          return mcpJson({
+            reference_asset_id: asset.id,
+            link: `${media.publicUrl}/images/${encodeURIComponent(itemId)}`,
+          });
+        }
+        if (action === "review" || action === "unreview") {
+          const reviewed = action === "review";
+          await api(
+            "POST",
+            `/api/gallery/library-review/${encodeURIComponent(item.id)}`,
+            { reviewed },
+            signal,
+          );
+          return mcpJson({ reviewed, result: changed[0] });
+        }
+        const { jobIds } = await api(
+          "POST",
+          "/api/result-sets/more",
+          {
+            itemId: item.id,
+            scope: action === "more_image" ? "image" : "set",
+          },
+          signal,
+        );
+        media.adopt(owner, refs, { jobs: jobIds });
+        return mcpJson({
+          jobs: jobIds.map((job_id) => ({ job_id, link: media.pageUrl(owner, job_id) })),
+          note: "Queued. Share the links and end the turn.",
+        });
+      }
       if (action === "metadata") {
         if (urls.length !== 1) throw new Error("Choose one result for its title or notes.");
         const path = `/api/gallery/items/${encodeURIComponent(urls[0])}`;
@@ -159,7 +241,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Manage queued work. Pause holds new work. cancel_all applies to this chat unless the user asks for account scope. Retry, clear and move take job_id. Move to position 0 goes next.",
+    "Pause holds new work. cancel_all defaults to this chat. Position 0 goes next.",
     {
       action: z.enum([
         "list",
@@ -249,56 +331,153 @@ export function registerManageTools({
     { destructiveHint: true },
   );
 
-  const dreamItem = (item, named) => ({
-    item_id: item.id,
-    ...(named[item.jobId] ? { ref: named[item.jobId] } : {}),
-    type: item.type,
-    ...(item.prompt || item.dream?.prompt
-      ? { prompt: short(item.prompt || item.dream.prompt) }
-      : {}),
-    ...(item.dream?.pair
-      ? {
-          pair_id: item.dream.pair.id,
-          side: item.dream.pair.side,
-          label: item.dream.pair.label,
-          ...(item.dream.pair.size && { pair_size: item.dream.pair.size }),
-        }
-      : {}),
-    ...(item.jobId ? { link: media.url(owner, item.jobId, item.index || 0) } : {}),
-  });
+  const dreamItem = (item, named) => {
+    const set = dreamSet(item);
+    return {
+      item_id: item.id,
+      ...(named[item.jobId] ? { ref: named[item.jobId] } : {}),
+      type: item.type,
+      ...(item.rating ? { rating: item.rating } : {}),
+      ...(item.prompt || item.dream?.prompt
+        ? { prompt: short(item.prompt || item.dream.prompt) }
+        : {}),
+      ...(item.dream?.pair
+        ? {
+            pair_id: item.dream.pair.id,
+            side: item.dream.pair.side,
+            label: item.dream.pair.label,
+            ...(item.dream.pair.size && { pair_size: item.dream.pair.size }),
+          }
+        : {}),
+      ...(set ? { set_id: set.id, set_index: set.index } : {}),
+      ...(item.jobId ? { link: media.url(owner, item.jobId, item.index || 0) } : {}),
+    };
+  };
   const dreamItems = (items) => {
-    const pairs = new Set(items.slice(0, maxListed).flatMap((item) => item.dream?.pair?.id ?? []));
-    const shown = items.filter(
-      (item, index) => index < maxListed || pairs.has(item.dream?.pair?.id),
-    );
+    const group = (item) => {
+      const pair = item.dream?.pair?.id;
+      const set = dreamSet(item);
+      return pair ? `pair:${pair}` : set ? `set:${set.id}` : undefined;
+    };
+    const groups = new Set(items.slice(0, maxListed).map(group).filter(Boolean));
+    const shown = items.filter((item, index) => index < maxListed || groups.has(group(item)));
     media.noteNumbers(shown);
     const named = handles([...new Set(shown.map((item) => item.jobId))]);
     return shown.map((item) => dreamItem(item, named));
+  };
+  const showInbox = ({ proposals = [], savedCards, accepted }) => ({
+    proposals: proposals.map(({ id, kind, title, why, projectId, change, evidence, drafts }) => ({
+      id,
+      kind,
+      title,
+      why,
+      ...(projectId ? { project_id: projectId } : {}),
+      change,
+      evidence: dreamItems(evidence ?? []),
+      ...(drafts?.length ? { drafts: dreamItems(drafts) } : {}),
+    })),
+    ...(savedCards?.length ? { saved_cards: savedCards } : {}),
+    ...(accepted ? { accepted } : {}),
+  });
+  const proposalActions = {
+    accept_proposal: "accept",
+    dismiss_proposal: "dismiss",
+    undo_proposal: "undo",
   };
   tool(
     server,
     "dream",
     "dream",
-    "Review and configure Dream. Status shows settings, counts and unseen results. Keep, discard, more and variations take item_id. More keeps and steers. Answer takes pair_id and a, b, c, both or neither.",
+    "Review Dream and Inbox. Status gives IDs. Pass or undo all comparison sides. Use set_id or proposal_id.",
     {
       action: z.enum([
         "status",
         "keep",
         "discard",
+        "super_like",
+        "pass",
+        "undo",
         "more",
         "variations",
         "answer",
+        "answer_set",
         "settings",
         "discarded",
+        "inbox",
+        "accept_proposal",
+        "dismiss_proposal",
+        "undo_proposal",
+        "clear_inbox",
       ]),
-      item_id: z.string().trim().min(1).max(400).optional(),
-      pair_id: z.string().trim().min(1).max(200).optional(),
+      item_id: dreamItemId.optional(),
+      item_ids: z.array(dreamItemId).min(1).max(dreamSeriesLength).optional(),
+      pair_id: result.optional(),
       answer: z.enum(dreamPairAnswers).optional(),
+      like: z.boolean().optional(),
+      set_id: result.optional(),
+      verdict: z.enum(["keep", "discard", "like"]).optional(),
+      liked_item_id: dreamItemId.optional(),
+      overrides: z.record(dreamItemId, z.enum(["like", "discard"])).optional(),
+      previous_rating: z
+        .enum(["liked", "disliked"])
+        .nullable()
+        .optional()
+        .describe("Rating to restore on single-result undo."),
       count: z.number().int().min(1).max(8).default(4),
       // Dream's settings route checks each name and range.
       settings: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
+      proposal_id: result.optional(),
+      change: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("Edited proposal fields on accept."),
+      reason: z
+        .string()
+        .max(maxDismissReason)
+        .optional()
+        .describe("Pass: taste, similar, glitch, skip. Dismiss: explanation."),
     },
-    async ({ action, item_id, pair_id, answer, count, settings }, signal) => {
+    async (
+      {
+        action,
+        item_id,
+        item_ids,
+        pair_id,
+        answer,
+        like,
+        set_id,
+        verdict,
+        liked_item_id,
+        overrides,
+        previous_rating,
+        count,
+        settings,
+        proposal_id,
+        change,
+        reason,
+      },
+      signal,
+    ) => {
+      const inbox = "/api/dream/inbox";
+      if (action === "inbox") return mcpJson(showInbox(await api("GET", inbox, undefined, signal)));
+      if (action === "clear_inbox")
+        return mcpJson(showInbox(await api("POST", `${inbox}/clear`, { reason }, signal)));
+      const operation = proposalActions[action];
+      if (operation) {
+        if (!proposal_id) throw new Error(`Pass proposal_id from dream inbox to ${action}.`);
+        const body =
+          operation === "accept" ? { change } : operation === "dismiss" ? { reason } : {};
+        return mcpJson(
+          showInbox(
+            await api(
+              "POST",
+              `${inbox}/${encodeURIComponent(proposal_id)}/${operation}`,
+              body,
+              signal,
+            ),
+          ),
+        );
+      }
       const show = (dream) => ({
         status: dream.status,
         ...(dream.reason ? { reason: dream.reason } : {}),
@@ -326,15 +505,44 @@ export function registerManageTools({
         const { items = [] } = await api(
           "POST",
           `/api/dream/pairs/${encodeURIComponent(pair_id)}/answer`,
-          { answer },
+          { answer, like },
           signal,
         );
         return mcpJson({
           kept: items.filter((item) => item.dream?.state === "kept").map((item) => item.id),
         });
       }
+      if (action === "pass" || action === "undo" || action === "answer_set") {
+        const ids = item_ids ?? (item_id ? [item_id] : []);
+        if (!ids.length) throw new Error(`Pass item_ids from dream status to ${action}.`);
+        if (action === "pass") {
+          const choice = reason ?? "skip";
+          if (!dreamPassReasons.includes(choice))
+            throw new Error(`Choose a Pass reason: ${dreamPassReasons.join(", ")}.`);
+          return mcpJson(await api("POST", "/api/dream/pass", { ids, reason: choice }, signal));
+        }
+        if (action === "undo")
+          return mcpJson(
+            await api(
+              "POST",
+              "/api/dream/undo",
+              { ids, setId: set_id, rating: previous_rating },
+              signal,
+            ),
+          );
+        if (!set_id || !verdict)
+          throw new Error("Pass set_id and a verdict (keep, discard or like).");
+        return mcpJson(
+          await api(
+            "POST",
+            `/api/dream/sets/${encodeURIComponent(set_id)}/answer`,
+            { ids, verdict, likedId: liked_item_id, overrides },
+            signal,
+          ),
+        );
+      }
       if (!item_id) throw new Error(`Pass item_id from dream status to ${action}.`);
-      const route = `/api/dream/${encodeURIComponent(item_id)}/${action}`;
+      const route = `/api/dream/${encodeURIComponent(item_id)}/${action === "super_like" ? "super-like" : action}`;
       const done = await api("POST", route, action === "variations" ? { count } : {}, signal);
       if (action !== "variations")
         return mcpJson({ item_id, [action === "more" ? "kept" : action]: true });
@@ -361,6 +569,18 @@ export function registerManageTools({
     ...(card.description ? { description: card.description } : {}),
     ...story(card),
     image_ids: imageIds(card),
+    ...(card.rating !== undefined ? { rating: card.rating } : {}),
+    ...(card.views ? { views: card.views } : {}),
+    ...(card.viewCandidates
+      ? {
+          view_candidates: Object.fromEntries(
+            Object.entries(card.viewCandidates).map(([view, id]) => [
+              view,
+              `${media.publicUrl}/compare/${encodeURIComponent(id)}`,
+            ]),
+          ),
+        }
+      : {}),
     ...(card.portrait ? { portrait: card.portrait.status } : {}),
     ...(card.candidates ? { candidates: `${media.publicUrl}/compare/${card.candidates}` } : {}),
   });
@@ -368,26 +588,106 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "The user's character, outfit and scene cards. list (one with id); create/update (id or name): name, description, image_ids (asset ids or result numbers, clearest first; character 1–4, else 0–1), age, story. describe: from an image; improve: rewrite description; rate: 1–5. references: queue lettered candidates; variants pick adds one.",
+    "Library cards and Inbox. Review with id and source_id. image_ids uses assets or result numbers. views uses card asset IDs.",
     {
-      action: z.enum(["list", "create", "update", "describe", "improve", "rate", "references"]),
-      kind: z.enum(Object.keys(cardKinds)),
+      action: z.enum([
+        "list",
+        "create",
+        "update",
+        "describe",
+        "improve",
+        "rate",
+        "references",
+        "inbox",
+        "accept",
+        "dismiss",
+        "set_rating",
+        "delete",
+      ]),
+      kind: z.enum(Object.keys(cardKinds)).optional(),
       id: z.string().trim().min(1).max(200).optional(),
+      source_id: z.string().min(1).optional(),
       name: z.string().trim().min(1).max(maxCardName).optional(),
       description: z.string().trim().max(maxCardDescription).optional(),
       image_ids: z.array(z.string().trim().min(1).max(200)).max(maxCharacterImages).optional(),
+      rating: z.enum(["liked", "disliked"]).nullable().optional(),
+      view: z.enum(characterViews).optional(),
+      views: z.record(z.string(), z.string()).optional(),
       // A character's own; lengths and the age's range are checked where it is saved (cards.js).
       age: z.number().int().optional(),
       ...Object.fromEntries(characterTraits.map((key) => [key, z.string().optional()])),
     },
-    async ({ action, kind, id, name, description, image_ids: named, ...traits }, signal) => {
+    async (
+      {
+        action,
+        kind,
+        id,
+        source_id,
+        name,
+        description,
+        image_ids: named,
+        rating,
+        view,
+        views,
+        ...traits
+      },
+      signal,
+    ) => {
+      if (action === "inbox" || action === "accept" || action === "dismiss") {
+        const path = "/api/card-inbox";
+        if (action === "inbox") {
+          const { suggestions } = await api("GET", path, undefined, signal);
+          const matches = kind ? suggestions.filter((entry) => entry.kind === kind) : suggestions;
+          return mcpJson({
+            suggestions: matches.map(({ source, ...entry }) => ({
+              ...entry,
+              source_id: source.id,
+              source: `${media.publicUrl}/images/${encodeURIComponent(source.id)}`,
+            })),
+          });
+        }
+        if (!id || !source_id) throw new Error("Pass id and source_id from cards inbox.");
+        return mcpJson(
+          await api(
+            "POST",
+            `${path}/${encodeURIComponent(id)}/${action}`,
+            { sourceId: source_id, ...(action === "accept" ? { name, description } : {}) },
+            signal,
+          ),
+        );
+      }
+      if (!kind) throw new Error("Choose characters, outfits or scenes.");
+      if (rating !== undefined && action !== "set_rating")
+        throw new Error("Use set_rating to rate a saved card.");
+      if (
+        (view !== undefined && (action !== "references" || kind !== "characters")) ||
+        (views !== undefined &&
+          (kind !== "characters" || !["create", "update", "references"].includes(action)))
+      )
+        throw new Error("Choose views when editing a character or generating its references.");
       const noun = cardKinds[kind].name;
       const list = async () => (await api("GET", `/api/${kind}`, undefined, signal))[kind] || [];
       if (action === "list") {
-        if (!id) return mcpJson({ [kind]: (await list()).map(shownCard) });
+        const cards = await list();
+        const card = id ? findCard(cards, id) : undefined;
+        if (id && !card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
+        const visible = card ? [card] : cards;
+        const assets = visible.flatMap(imageIds);
+        if (assets.length) media.adopt(owner, refs, { assets });
+        return mcpJson(card ? { [noun]: shownCard(card) } : { [kind]: visible.map(shownCard) });
+      }
+      if (action === "set_rating" || action === "delete") {
+        if (!id) throw new Error(`Pass the ${noun}'s id or name from cards list.`);
         const card = findCard(await list(), id);
         if (!card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
-        return mcpJson({ [noun]: shownCard(card) });
+        const path = `/api/${kind}/${encodeURIComponent(card.id)}`;
+        if (action === "delete") {
+          await api("DELETE", path, undefined, signal);
+          return mcpJson({ deleted: card.name });
+        }
+        if (rating === undefined) throw new Error("Pass liked, disliked or null to clear.");
+        const saved = await api("PATCH", path, { rating }, signal);
+        return mcpJson({ [noun]: shownCard(saved[noun]) });
       }
       if (action === "improve") {
         const card = id ? findCard(await list(), id) : null;
@@ -436,6 +736,7 @@ export function registerManageTools({
         ...(current ? story(current) : {}),
         ...(kind === "characters" ? traits : {}),
         referenceIds: image_ids ?? (current ? imageIds(current) : []),
+        ...(views !== undefined ? { views } : {}),
       };
       if (action === "references") {
         const { profile } = await media.choose(owner, { kind: "image" });
@@ -445,6 +746,7 @@ export function registerManageTools({
           {
             ...fields,
             ...(current ? { id: current.id } : {}),
+            ...(view ? { view } : {}),
             profileId: profile.id,
             ...(chat ? { chat: { conversationId: chat } } : {}),
           },
@@ -478,13 +780,14 @@ export function registerManageTools({
       );
       return mcpJson({ [noun]: shownCard(saved[noun]) });
     },
+    { destructiveHint: true },
   );
 
   tool(
     server,
     "taste",
     "taste & lora ratings",
-    "Read exclusions, relearn taste from ratings or rate a LoRA. Reset keeps preferences and exclusions. Save a Dream note with optional results. Use list_notes, then delete_note with note_id.",
+    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Dream notes can link results.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])

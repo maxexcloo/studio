@@ -109,7 +109,7 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Find gallery results by words, file name or look. Filter by rating, model, LoRA, aspect or date. Cursor pages. summary: what matches share. uploads: true lists recent uploads as reference_asset_ids. For a chat attachment, omit query unless its filename is known.",
+    "Search the gallery by words, filename or look. uploads: true returns reference_asset_ids; omit query for unnamed attachments.",
     {
       query: z.string().trim().max(200).default(""),
       kind: z.enum(["image", "video"]).optional(),
@@ -267,7 +267,7 @@ export function registerResultTools({
     server,
     "handover",
     "copy chat summary",
-    "A copy-paste summary for a new chat, when asked or when the host reports about 90% context used. Pass decisions and unfinished work as summary.",
+    "Handover on request or near 90% context. Include decisions and unfinished work.",
     {
       summary: z.string().trim().min(1).max(12000),
     },
@@ -315,7 +315,7 @@ export function registerResultTools({
     server,
     "review",
     "review image",
-    "Inspect images only when asked to judge, compare or improve; compare_to sets one beside it; also reviews more; a set ref reviews its images.",
+    "Inspect images only when asked to judge, compare or improve. compare_to shows a second image; also or set refs review several.",
     {
       ...output,
       compare_to: z.string().min(1).max(200).optional(),
@@ -492,7 +492,7 @@ export function registerResultTools({
     server,
     "upload_link",
     "upload link",
-    "One-time image upload link and reference_asset_id. Use if the requested photo cannot be identified in recent uploads. Wait for the user to upload before generating.",
+    "One-time image upload link and reference_asset_id for photos missing from recent uploads. Wait for the upload.",
     {},
     async () => {
       const { url, expires, reference } = media.uploads.link(owner);

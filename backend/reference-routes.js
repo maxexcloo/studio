@@ -9,7 +9,7 @@ import {
   referenceAssetMetadataForAccount,
   saveUpload,
 } from "./references.js";
-import { localRefusal, requireLocal } from "./route-access.js";
+import { localRefusal } from "./route-access.js";
 
 /** `uploaded(item)` hears of each new upload's gallery item, for image search. */
 export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
@@ -55,25 +55,22 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
   });
 
   // A video's frame (milliseconds in, or "last") kept as an image of its own, listed under Uploads.
-  app.post("/api/gallery/frame", async (req, res) => {
-    if (!req.studioAccount && !requireLocal(req, res)) return;
-    const frame = req.body?.frame;
+  directRoute(app, "POST", "/api/gallery/frame", async (account, { body }) => {
+    const refusal = !account && localRefusal(account);
+    if (refusal) return refusal;
+    const frame = body?.frame;
     try {
-      const reference = referenceAssetForAccount(
-        req.studioAccount,
-        String(req.body?.galleryItemId || ""),
-        {
-          frame: Number.isInteger(frame) && frame >= 0 ? frame : "last",
-        },
-      );
+      const reference = referenceAssetForAccount(account, String(body?.galleryItemId || ""), {
+        frame: Number.isInteger(frame) && frame >= 0 ? frame : "last",
+      });
       const { item, asset } = await saveUpload(
-        await bytesForReferenceAccount(req.studioAccount, reference.id),
-        ownerIdForRequest(req),
+        await bytesForReferenceAccount(account, reference.id),
+        account?.userId || "",
       );
       uploaded(item);
-      res.status(201).json({ ok: true, asset });
+      return { status: 201, payload: { ok: true, asset, itemId: item.id } };
     } catch (error) {
-      res.status(404).json({ ok: false, error: error.message });
+      return { status: 404, payload: { ok: false, error: error.message } };
     }
   });
 

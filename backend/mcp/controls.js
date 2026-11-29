@@ -1,4 +1,5 @@
 import {
+  activeLora,
   guidingRoles,
   isCloudVideoProfile,
   loraCompatibility,
@@ -613,10 +614,9 @@ export function prepareLoras(profile, infos = {}, loras = [], notes = []) {
     throw new Error(`${label} takes no LoRAs; leave loras out or choose another model.`);
   const candidates = loraCandidates(profile, infos);
   const short = shortNames(profile);
-  // Refused, not trimmed: generate's own check keeps only the first ones, which would drop the caller's picks silently.
   const max = Math.max(1, Math.min(maxLoras, Number(profile.maxLoras) || maxLoras));
-  if (loras.length > max)
-    throw new Error(`${label} takes at most ${max} LoRAs; pass ${max} or fewer.`);
+  if (loras.filter(activeLora).length > max)
+    throw new Error(`${label} takes at most ${max} enabled LoRAs; pass ${max} or fewer.`);
   const stack = [];
   for (const { name: value, strength, triggers } of loras) {
     const name = resolveLoraName(profile, value);

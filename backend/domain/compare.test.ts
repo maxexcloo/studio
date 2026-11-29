@@ -11,7 +11,7 @@ import { createGenerationAdmission } from "./admission.ts";
 import { type ComparisonRecord, registerCompareRoutes } from "./compare.ts";
 import { findDirectRoute } from "./direct-route.ts";
 import type { GenerationQueue } from "./queue.ts";
-import { Store } from "./store.ts";
+import { Store, queuePriority } from "./store.ts";
 
 test("compare runs queue one seeded set, read back per owner and record the starred winner", async (t) => {
   const store = new Store(openDatabase(":memory:"));
@@ -355,6 +355,44 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(batchVote.body.vote, winner.jobId);
   assert.equal(batchVote.body.winnerItemId, "w-1");
   assert.deepEqual(votes.at(-1), ["alice", "w-1", "w-0"]);
+  const replay = findDirectRoute(app, "POST", `/api/comparisons/${batch.body.id}/again`)!;
+  const replayRequest = (userId: string) =>
+    replay.run(
+      { userId, role: "user", credential: "mcp-token" },
+      {
+        params: replay.params,
+        query: {},
+        body: { chat: { conversationId: "comparison-chat", turnId: "repeat" } },
+      },
+    );
+  assert.equal((await replayRequest("bob")).status, 404);
+  const again = await replayRequest("alice");
+  assert.equal(again.status, 201);
+  assert.ok("payload" in again);
+  const saved = again.payload as {
+    id: string;
+    sourceComparisonId: string;
+    variants: { jobId: string; label: string }[];
+  };
+  assert.equal(saved.sourceComparisonId, batch.body.id);
+  const repeats = saved.variants.map(
+    ({ jobId, label }) => [store.job("alice", jobId)!, label] as const,
+  );
+  assert.deepEqual(
+    repeats.map(([job, label]) => [
+      job.parentItemId,
+      job.input.seed,
+      job.input.profileId,
+      job.priority,
+      label,
+    ]),
+    [
+      ["w-1", "8", "flux", queuePriority.mcp, "Variant A"],
+      ["w-0", run.body.seed, "flux", queuePriority.mcp, "Variant B"],
+    ],
+  );
+  assert.ok(repeats.every(([job]) => job.exactReferences && job.queueSet === saved.id));
+  assert.equal((await request(`/${importComparison.body.id}/again`, {})).status, 400);
   const changedVote = await request(`/${batch.body.id}/vote`, { itemId: "w-0" }, "PUT");
   assert.equal(changedVote.body.winnerItemId, "w-0");
   const clearedVote = await request(`/${batch.body.id}/vote`, { itemId: null }, "PUT");
@@ -394,6 +432,20 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(job.input.count, 1);
   assert.equal(job.input.profileId, "replacement");
   assert.equal(replacement.body.variants[0].item.id, "w-1");
+  assert.equal(job.priority, queuePriority.manual);
+
+  const recreate = findDirectRoute(app, "POST", "/api/comparisons/recreate")!;
+  const input = {
+    params: recreate.params,
+    query: {},
+    body: { ...body, input: { profileId: "replacement", clientJobId: "mcp-recreate-1" } },
+  };
+  const mcp = { userId: "alice", role: "user", credential: "mcp-token" };
+  assert.equal((await recreate.run(mcp, input)).status, 201);
+  assert.equal((await recreate.run(mcp, input)).status, 409);
+  assert.equal(store.job("alice", "mcp-recreate-1")!.priority, queuePriority.mcp);
+  assert.equal(store.job("alice", "mcp-recreate-1")!.parentItemId, "w-1");
+  assert.equal(records.filter(({ jobIds }) => jobIds.includes("mcp-recreate-1")).length, 1);
 
   // Variants with seeds of their own keep them, and no shared seed is recorded.
   const seeded = await request("/run", {
@@ -439,6 +491,11 @@ test("compare runs queue one seeded set, read back per owner and record the star
 
   // A kept Dream comparison retains its winning side when the comparison itself is rated.
   const dream = await request("/dream-kept");
+  const directDream = findDirectRoute(app, "GET", "/api/comparisons/dream-kept")!;
+  const readDream = (userId: string) =>
+    directDream.run({ userId, role: "user" }, { params: directDream.params, query: {} });
+  assert.deepEqual(await readDream("alice"), { status: 200, payload: dream.body });
+  assert.equal((await readDream("bob")).status, 404);
   assert.deepEqual(
     [dream.body.dream, dream.body.seed, dream.body.vote, dream.body.winnerItemId],
     [{ question: "Which Steps?" }, "5", "kept-job-1", "kept-1"],

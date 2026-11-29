@@ -232,14 +232,17 @@ async function fixture(
     }
     res.status(404).json({ error: `There is no result #${req.params.number}.` });
   });
-  app.post("/api/comparisons", (req, res) =>
-    res.status(201).json({ id: `fixture-comparison-${req.body.jobIds.join("-")}` }),
-  );
+  app.post("/api/comparisons", (req, res, next) => {
+    if (req.body.itemIds) return next();
+    return res.status(201).json({ id: `fixture-comparison-${req.body.jobIds.join("-")}` });
+  });
   app.get("/api/comparisons", (req, res) => {
     const ids = String(req.query.jobIds || "").split(",");
     res.json({
       comparisons: comparisons.filter((comparison) =>
-        comparison.variants.some(({ jobId }) => ids.includes(jobId)),
+        req.query.jobIds
+          ? comparison.variants.some(({ jobId }) => ids.includes(jobId))
+          : comparison.variants.every(({ jobId }) => jobs.get(jobId)?.owner === uploader(req)),
       ),
     });
   });
@@ -1061,6 +1064,7 @@ test("media and administrator credentials discover only their own friendly tools
   assert.deepEqual(reuse.inputSchema.properties.mode.enum, [
     "again",
     "animate",
+    "compare",
     "extend",
     "reference",
     "upscale",
@@ -1889,6 +1893,78 @@ test("cards updates a card named by name, keeping the fields and images left out
   assert.equal(created.length, 1);
   assert.match(created[0].referenceIds[0], /\S/);
   assert.notEqual(created[0].referenceIds[0], "#1");
+  const copy = { action: "create", kind: "characters", name: "Nora", image_ids: ["kept"] };
+  await failure(await f.client("bob"), "cards", copy);
+  await call(client, "cards", copy);
+  assert.deepEqual(created[1].referenceIds, ["kept"]);
+  const assets = { portrait: "kept" };
+  const approved = data(await call(client, "cards", { ...args, views: assets }));
+  assert.deepEqual(approved.character.views, assets);
+  assert.deepEqual(saved.at(-1)[1].views, assets);
+  f.app.patch("/api/characters/:id", (req, res) =>
+    res.json({ character: { ...f.characters[0], rating: req.body.rating } }),
+  );
+  const rate = (rating) =>
+    call(client, "cards", { action: "set_rating", kind: "characters", id: "Mara", rating });
+  assert.equal(data(await rate("liked")).character.rating, "liked");
+  assert.equal(data(await rate(null)).character.rating, null);
+  f.app.delete("/api/characters/:id", (req, res) => {
+    assert.equal(req.params.id, "chr-mara");
+    res.json({ ok: true });
+  });
+  const remove = { action: "delete", kind: "characters" };
+  await failure(client, "cards", remove);
+  assert.deepEqual(data(await call(client, "cards", { ...remove, id: "chr-mara" })), {
+    deleted: "Mara",
+  });
+});
+
+test("cards reviews owned Library Inbox suggestions with their exact sources", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const source = { id: "source-4", thumbnailUrl: "/thumbnail" };
+  const suggestion = {
+    id: "outfit-suggestion",
+    kind: "outfits",
+    name: "Workshop Coat",
+    description: "Grey canvas coat.",
+    provenance: "inferred",
+  };
+  const owns = (req, res, next) =>
+    req.headers.authorization === `Bearer ${userToken}`
+      ? next()
+      : res.status(404).json({ error: "That suggestion is no longer available." });
+  f.app.get("/api/card-inbox", owns, (_req, res) =>
+    res.json({ suggestions: [{ ...suggestion, source }] }),
+  );
+  const actions = [];
+  f.app.post("/api/card-inbox/:id/:review", owns, (req, res) => {
+    actions.push([req.params.id, req.params.review, req.body]);
+    res.json({ ok: true });
+  });
+  const mine = await f.client("", userToken);
+  const other = await f.client("", adminToken);
+  const inbox = { action: "inbox" };
+  assert.deepEqual(data(await call(mine, "cards", inbox)).suggestions, [
+    { ...suggestion, source_id: source.id, source: "https://studio.example.test/images/source-4" },
+  ]);
+  assert.deepEqual(data(await call(mine, "cards", { ...inbox, kind: "scenes" })).suggestions, []);
+  const selected = { id: suggestion.id, source_id: source.id };
+  await failure(other, "cards", { ...selected, action: "accept" });
+  await failure(mine, "cards", { id: suggestion.id, action: "dismiss" });
+  assert.equal(data(await call(mine, "cards", { ...selected, action: "dismiss" })).ok, true);
+  assert.equal(
+    data(await call(mine, "cards", { ...selected, action: "accept", name: "Canvas Coat" })).ok,
+    true,
+  );
+  assert.deepEqual(actions, [
+    [suggestion.id, "dismiss", { sourceId: source.id }],
+    [suggestion.id, "accept", { sourceId: source.id, name: "Canvas Coat" }],
+  ]);
 });
 
 test("cards improves a typed description, then saves a new card with lettered reference candidates the chat picks from", async (t) => {
@@ -1924,7 +2000,14 @@ test("cards improves a typed description, then saves a new card with lettered re
     });
     res.status(201).json({
       ok: true,
-      character: { id: "chr-mara", ...req.body, references: [], candidates: "mara-candidates" },
+      character: {
+        id: "chr-mara",
+        ...req.body,
+        references: [],
+        ...(req.body.view
+          ? { viewCandidates: { [req.body.view]: "mara-candidates" } }
+          : { candidates: "mara-candidates" }),
+      },
       comparison: { id: "mara-candidates", variants },
     });
   });
@@ -1954,6 +2037,17 @@ test("cards improves a typed description, then saves a new card with lettered re
   // The user's letter picks a candidate, which Studio adds to the card's images.
   data(await call(client, "variants", { pick: "C" }));
   assert.deepEqual(votes, [["mara-candidates", { jobId: "candidate-2", by: "chat" }]]);
+  const portrait = data(
+    await call(client, "cards", {
+      action: "references",
+      kind: "characters",
+      name: "Mara",
+      description: "red-haired woman in her thirties",
+      view: "portrait",
+    }),
+  );
+  assert.equal(made.at(-1).view, "portrait");
+  assert.match(portrait.character.view_candidates.portrait, /\/compare\/mara-candidates$/);
 });
 
 test("create_characters saves each card with its story and queues its portrait, refusing a name in use before queueing", async (t) => {
@@ -6599,6 +6693,123 @@ test("comparison metadata cannot adopt another MCP account's winner", async (t) 
   await failure(alice, "reuse", { job_id: second });
 });
 
+test("MCP compares owned batch outputs, reopens the comparison and records exact picks and ratings", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const alice = await f.client("", userToken);
+  const current = await f.client("", userToken);
+  const bob = await f.client("", adminToken);
+  const job = f.jobs.get(jobId(await generate(alice)));
+  finish(f);
+  job.outputs = [0, 1, 2].map((index) => ({ url: `/comfy/view?filename=batch-${index}.png` }));
+  const comparison = {
+    id: "clip-study",
+    axis: "Lighting",
+    rating: null,
+    vote: null,
+    winnerItemId: null,
+    variants: [1, 2].map((index) => ({
+      jobId: job.id,
+      label: `Light ${index}`,
+      item: {
+        id: `${job.id}-${index}`,
+        jobId: job.id,
+        index,
+        number: f.numbered(job, index),
+        status: "done",
+        type: "image",
+      },
+    })),
+  };
+  f.app.post("/api/comparisons", (req, res) => {
+    assert.equal(f.owner(req), job.owner);
+    assert.deepEqual(req.body, {
+      jobIds: [job.id, job.id],
+      itemIds: [`${job.id}-1`, `${job.id}-2`],
+      axis: "Lighting",
+    });
+    f.comparisons([comparison]);
+    res.status(201).json(comparison);
+  });
+  const owns = (req, res, next) => {
+    if (f.owner(req) === job.owner && req.params.id === comparison.id) return next();
+    res.status(404).json({ error: "That comparison is unavailable." });
+  };
+  f.app.get("/api/comparisons/:id", owns, (_req, res) => res.json(comparison));
+  f.app.post("/api/comparisons/:id/again", owns, (_req, res) => {
+    const repeated = {
+      ...comparison,
+      id: "clip-study-repeated",
+      sourceComparisonId: comparison.id,
+      variants: comparison.variants.map(({ label }, index) => {
+        const jobId = `repeated-${index}`;
+        f.jobs.set(jobId, { id: jobId, owner: job.owner, status: "running", kind: "image" });
+        return { jobId, label, item: { id: `${jobId}-0`, jobId, status: "pending" } };
+      }),
+    };
+    res.status(201).json(repeated);
+  });
+  const votes = [];
+  f.app.put("/api/comparisons/:id/vote", owns, (req, res) => {
+    votes.push(req.body.itemId);
+    comparison.winnerItemId = req.body.itemId;
+    comparison.vote = req.body.itemId ? job.id : null;
+    res.json(comparison);
+  });
+  f.app.put("/api/comparisons/:id/rating", owns, (req, res) => {
+    comparison.rating = req.body.rating;
+    res.json({ id: comparison.id, rating: comparison.rating });
+  });
+  const comparison_id = comparison.id;
+  const actions = async (args) => data(await call(current, "variants", args));
+  await failure(bob, "variants", { results: [job.id, job.id] });
+  assert.match(
+    texts(await call(current, "variants", { results: ["#2", "#2"] })),
+    /Choose different images/,
+  );
+  const created = await actions({ results: ["#2", "#3"], axis: "Lighting" });
+  assert.equal(created.id, comparison_id);
+  assert.equal(f.submitted.length, 1, "comparing finished images doesn't queue another generation");
+  assert.deepEqual(
+    (await actions({})).comparisons.map(({ id }) => id),
+    [comparison_id],
+  );
+  assert.deepEqual(await actions({ cursor: 1 }), { comparisons: [] });
+  assert.deepEqual(data(await call(bob, "variants", {})), { comparisons: [] });
+  await failure(bob, "variants", { comparison_id });
+  await failure(bob, "variants", { comparison_id, rating: "liked" });
+  const { variants } = await actions({ comparison_id });
+  assert.deepEqual(variants, created.variants);
+  assert.deepEqual(
+    variants.map(({ choice, ref, output_index }) => [choice, ref, output_index]),
+    [
+      ["A", "#2", 1],
+      ["B", "#3", 2],
+    ],
+  );
+  assert.match(variants[1].link, /\/mcp\/results\//);
+  assert.deepEqual(await actions({ comparison_id, pick: "B" }), { picked: "Light 2" });
+  assert.equal((await actions({ comparison_id })).variants[1].winner, true);
+  assert.deepEqual(await actions({ pick: "#2" }), { picked: "Light 1" });
+  assert.deepEqual(await actions({ comparison_id, pick: null }), { picked: null });
+  assert.deepEqual(votes, [`${job.id}-2`, `${job.id}-1`, null]);
+  assert.equal((await actions({ comparison_id, rating: "liked" })).rating, "liked");
+  assert.equal((await actions({ comparison_id, rating: null })).rating, null);
+  await failure(bob, "variants", { comparison_id, again: true });
+  await failure(current, "variants", { comparison_id, again: true, pick: "A" });
+  const repeated = await actions({ comparison_id, again: true });
+  assert.equal(repeated.id, "clip-study-repeated");
+  assert.equal(repeated.source_comparison, `https://studio.example.test/compare/${comparison_id}`);
+  assert.deepEqual(
+    repeated.variants.map(({ status }) => status),
+    ["pending", "pending"],
+  );
+});
+
 test("Review waits for a result due within the wait, and says plainly when one isn't ready", async (t) => {
   const f = await fixture(t, { reviewWaitSeconds: 30, jobEtaMs: 5 * 60_000 });
   const client = await f.client();
@@ -6632,6 +6843,49 @@ test("Review waits for a result due within the wait, and says plainly when one i
   assert.deepEqual(mixed.structuredContent.waiting, [
     { job_id: queued, ref: "#2", status: "queued", jobs_ahead: 3 },
   ]);
+});
+
+test("Reuse compare queues one linked recreation at the source's seed and returns the saved comparison", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const original = f.jobs.get(jobId(await generate(client, { seed: 37 })));
+  finish(f);
+  original.outputs = [0, 1].map((index) => ({ url: `/comfy/view?filename=study-${index}.png` }));
+  const source = `#${f.numbered(original, 1)}`;
+  let queued;
+  f.app.post("/api/comparisons/recreate", (req, res) => {
+    queued = req.body;
+    const id = queued.input.clientJobId;
+    const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [] };
+    f.jobs.set(id, job);
+    res.status(201).json({
+      id: "recreated-study",
+      variants: [
+        { jobId: original.id },
+        { jobId: id, item: { jobId: id, number: f.numbered(job) } },
+      ],
+    });
+  });
+  await failure(client, "reuse", { job_id: source, mode: "compare", count: 2 });
+  assert.equal(queued, undefined);
+  const reply = await call(client, "reuse", {
+    job_id: source,
+    mode: "compare",
+    prompt: "A landscape under morning mist",
+  });
+  assert.equal(data(reply).compare, "https://studio.example.test/compare/recreated-study");
+  assert.match(texts(reply), /\[Compare Side by Side\]/);
+  assert.equal(data(reply).accepted, 1);
+  assert.equal(data(reply).jobs[0].job_id, queued.input.clientJobId);
+  assert.equal(queued.itemId, `${original.id}-1`);
+  assert.equal(queued.input.seed, "37");
+  assert.equal(queued.input.prompt, "A landscape under morning mist");
+  assert.equal(queued.input.count, 1);
+  assert.equal(
+    f.submitted.length,
+    1,
+    "the recreation dispatches only through the comparison route",
+  );
 });
 
 test("Reuse preserves the seed for a requested revision only, and refuses an unknown seed or changed profile", async (t) => {
@@ -7576,6 +7830,16 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     record("delete", (req) => ({ ok: true, removed: req.body.ids })),
   );
   f.app.post("/api/gallery/errors/clear", record("clear", { ok: true, cleared: 2 }));
+  f.app.post(
+    "/api/gallery/export",
+    record("export", { href: "/api/gallery/export?selection=test" }),
+  );
+  f.app.post(
+    "/api/gallery/frame",
+    record("frame", { asset: { id: "frame-asset" }, itemId: "frame-item" }),
+  );
+  f.app.post("/api/gallery/library-review/:id", record("review", { ok: true }));
+  f.app.post("/api/result-sets/more", record("more", { jobIds: ["related-result"] }));
   f.app.patch(
     "/api/gallery/items/:id/metadata",
     record("metadata", (req) => ({
@@ -7598,7 +7862,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // Gallery: like one output, dislike it, delete both, clear failed items; each with the caller's own credential.
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "like", results: [id], output_index: 1 })),
-    { liked: 1, results: ["#1"] },
+    { liked: 1, results: ["#2"] },
   );
   assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "liked" });
   const { outputs } = data(await call(mine, "status", { job_id: id }));
@@ -7632,7 +7896,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // A pick such as "1b" names one output by its letter, beside another ref's.
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "like", results: ["#1b", "result 1 a"] })),
-    { liked: 2, results: ["#1"] },
+    { liked: 2, results: ["#1", "#2"] },
   );
   assert.deepEqual(seen.at(-1).body, {
     ids: ["/comfy/view?filename=a.png", "/comfy/view?filename=b.png"],
@@ -7640,6 +7904,36 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   });
   assert.equal(data(await call(mine, "gallery", { action: "delete", results: [id] })).deleted, 2);
   assert.deepEqual(data(await call(mine, "gallery", { action: "clear_failed" })), { cleared: 2 });
+  const exported = data(await call(mine, "gallery", { action: "export", results: ["#1b"] }));
+  assert.equal(exported.link, "https://studio.example.test/api/gallery/export?selection=test");
+  assert.deepEqual(seen.at(-1).body, { ids: [`${id}-1`] });
+  for (const action of ["review", "unreview"]) {
+    await call(mine, "gallery", { action, results: ["#1b"] });
+    assert.equal(seen.at(-1).path, `/api/gallery/library-review/${id}-1`);
+    assert.deepEqual(seen.at(-1).body, { reviewed: action === "review" });
+  }
+  for (const scope of ["image", "set"]) {
+    const more = data(await call(mine, "gallery", { action: `more_${scope}`, results: ["#1b"] }));
+    assert.equal(more.jobs[0].job_id, "related-result");
+    assert.deepEqual(seen.at(-1).body, { itemId: `${id}-1`, scope });
+  }
+  const clip = jobId(await generate(mine, { kind: "video", profile_id: videoProfile.id }));
+  Object.assign(f.jobs.get(clip), {
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=loop.mp4" }],
+  });
+  await failure(mine, "gallery", { action: "save_frame", results: ["#1"] });
+  await failure(other, "gallery", { action: "save_frame", results: [clip] });
+  const frame = data(
+    await call(mine, "gallery", { action: "save_frame", results: [clip], frame_ms: 0 }),
+  );
+  assert.deepEqual(frame, {
+    reference_asset_id: "frame-asset",
+    link: "https://studio.example.test/images/frame-item",
+  });
+  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: 0 });
+  await call(mine, "gallery", { action: "save_frame", results: [clip] });
+  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: "last" });
   // Reuse upscale enlarges a finished output by its gallery item.
   const upscaled = data(
     await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "high" }),
@@ -7753,6 +8047,17 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
               prompt: "Warm light",
               dream: { state: "unseen", pair: { id: "pair-1", side: 0, label: "Warm" } },
             },
+            ...Array.from({ length: 22 }, (_, i) => ({
+              id: `filler-${i}`,
+              type: "image",
+              dream: { state: "unseen" },
+            })),
+            ...[0, 1].map((index) => ({
+              id: `series-${index}`,
+              type: "image",
+              dream: { state: "unseen" },
+              resultSet: { id: "series-1", source: "dream", index },
+            })),
           ],
         }),
   );
@@ -7764,6 +8069,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/dream/pairs/:pair/answer",
     record("dream-answer", { items: [{ id: "pair-item", dream: { state: "kept" } }] }),
   );
+  f.app.post("/api/dream/pass", record("dream-pass", { ok: true }));
+  f.app.post("/api/dream/undo", record("dream-undo", { ok: true }));
+  f.app.post("/api/dream/sets/:set/answer", record("dream-set", { ok: true }));
   f.app.post(
     "/api/dream/:item/:verdict",
     record("dream-verdict", (req) =>
@@ -7772,10 +8080,17 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   const dream = data(await call(mine, "dream", { action: "status" }));
   assert.deepEqual(
-    dream.items.map((item) => [item.item_id, item.ref, item.pair_id]),
+    dream.items.slice(0, 2).map((item) => [item.item_id, item.ref, item.pair_id]),
     [
       ["dream-item", "#4", undefined],
       ["pair-item", "#5", "pair-1"],
+    ],
+  );
+  assert.deepEqual(
+    dream.items.slice(-2).map((item) => [item.item_id, item.set_id, item.set_index]),
+    [
+      ["series-0", "series-1", 0],
+      ["series-1", "series-1", 1],
     ],
   );
   assert.match(dream.items[0].link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
@@ -7786,10 +8101,36 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await call(mine, "dream", { action: "keep", item_id: "dream-item" });
   assert.equal(seen.at(-1).path, "/api/dream/dream-item/keep");
   assert.deepEqual(
-    data(await call(mine, "dream", { action: "answer", pair_id: "pair-1", answer: "a" })),
+    data(
+      await call(mine, "dream", { action: "answer", pair_id: "pair-1", answer: "a", like: true }),
+    ),
     { kept: ["pair-item"] },
   );
-  assert.deepEqual(seen.at(-1).body, { answer: "a" });
+  assert.deepEqual(seen.at(-1).body, { answer: "a", like: true });
+  assert.deepEqual(
+    data(await call(mine, "dream", { action: "super_like", item_id: "dream-item" })),
+    { item_id: "dream-item", super_like: true },
+  );
+  assert.equal(seen.at(-1).path, "/api/dream/dream-item/super-like");
+  await call(mine, "dream", { action: "pass", item_ids: ["pair-item"], reason: "similar" });
+  assert.deepEqual(seen.at(-1).body, { ids: ["pair-item"], reason: "similar" });
+  const item_ids = ["series-0", "series-1"];
+  await call(mine, "dream", {
+    action: "answer_set",
+    set_id: "series-1",
+    item_ids,
+    verdict: "like",
+    liked_item_id: "series-1",
+    overrides: { "series-0": "discard" },
+  });
+  assert.deepEqual(seen.at(-1).body, {
+    ids: item_ids,
+    verdict: "like",
+    likedId: "series-1",
+    overrides: { "series-0": "discard" },
+  });
+  await call(mine, "dream", { action: "undo", set_id: "series-1", item_ids });
+  assert.deepEqual(seen.at(-1).body, { ids: item_ids, setId: "series-1" });
   const varied = data(
     await call(mine, "dream", { action: "variations", item_id: "dream-item", count: 2 }),
   );
@@ -7869,6 +8210,66 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     notes: 0,
   });
   assert.ok(seen.every((entry) => entry.authorization.startsWith("Bearer ")));
+});
+
+test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo proposals", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const proposal = {
+    id: "brief-1",
+    kind: "brief",
+    title: "Vary the Viewpoint",
+    why: "Recent shots use the same camera angle.",
+    projectId: "orchard",
+    change: { brief: { description: "See the orchard from several angles." } },
+    evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
+  };
+  const inbox = { proposals: [proposal], savedCards: [{ id: "saved-1", title: "The Orchard" }] };
+  const needsOwner = (req, res, next) =>
+    req.headers.authorization === `Bearer ${userToken}`
+      ? next()
+      : res.status(403).json({ error: "Dream is off for this account." });
+  f.app.get("/api/dream/inbox", needsOwner, (_req, res) => res.json(inbox));
+  f.app.post("/api/dream/inbox/clear", needsOwner, (_req, res) => res.json({ proposals: [] }));
+  f.app.post("/api/dream/inbox/:id/:action", needsOwner, (req, res) =>
+    res.json(
+      req.params.action === "undo"
+        ? inbox
+        : {
+            proposals: [],
+            ...(req.params.action === "accept" ? { accepted: { id: req.params.id } } : {}),
+          },
+    ),
+  );
+  const mine = await f.client("", userToken);
+  const other = await f.client("", adminToken);
+  const listed = data(await call(mine, "dream", { action: "inbox" }));
+  assert.deepEqual(listed.proposals[0].change, proposal.change);
+  assert.equal(listed.proposals[0].project_id, proposal.projectId);
+  assert.equal(listed.proposals[0].evidence[0].ref, "#7");
+  assert.equal(listed.saved_cards[0].id, "saved-1");
+  const change = { brief: { description: "Show the orchard from the hill." } };
+  const apply = { action: "accept_proposal", proposal_id: proposal.id, change };
+  assert.match(texts(await call(other, "dream", apply)), /Dream is off for this account/);
+  assert.equal(f.requests.at(-1).authorization, `Bearer ${adminToken}`);
+  assert.deepEqual(data(await call(mine, "dream", apply)).accepted, { id: proposal.id });
+  assert.deepEqual(f.requests.at(-1).body, { change });
+  const reason = "Keep the established camera for now.";
+  await call(mine, "dream", { action: "dismiss_proposal", proposal_id: proposal.id, reason });
+  assert.equal(f.requests.at(-1).path, "/dream/inbox/brief-1/dismiss");
+  assert.deepEqual(f.requests.at(-1).body, { reason });
+  const undone = data(
+    await call(mine, "dream", { action: "undo_proposal", proposal_id: proposal.id }),
+  );
+  assert.equal(undone.proposals[0].id, proposal.id);
+  assert.deepEqual(data(await call(mine, "dream", { action: "clear_inbox", reason })), {
+    proposals: [],
+  });
+  assert.equal(f.requests.at(-1).path, "/dream/inbox/clear");
 });
 
 test("admin tools chain a Library search, a one-call install and a named update check, and Maintenance stays with administrators", async (t) => {
@@ -8463,6 +8864,24 @@ test("axis varies one thing at one seed, one image each, as a lettered side-by-s
       body.loras.find(({ name }) => name === "fixture-unknown.safetensors")?.strength,
     ]),
     [0, 0.6, 0.8, 1].map((strength) => [recipe.prompts[0], "0", 1, strength, 0.6]),
+  );
+  await f.profiles([{ ...imageProfile, maxLoras: 1 }]);
+  const oversized = await call(client, "generate", { ...recipe, strengths: [0, 0.8] });
+  assert.equal(oversized.isError, true);
+  assert.match(texts(oversized), /takes at most 1 enabled LoRAs/);
+  assert.equal(f.submitted.length, 0);
+  const neutral = await call(client, "generate", {
+    profile_id: imageProfile.id,
+    prompts: ["A cat beside a lamp"],
+    loras: [
+      { name: "fixture-effect", strength: 0.8 },
+      ...Array.from({ length: 8 }, () => ({ name: "fixture-unknown", strength: 0 })),
+    ],
+  });
+  assert.equal(neutral.isError, undefined);
+  assert.deepEqual(
+    f.submitted.splice(0).map(({ loras }) => loras.map(({ name }) => name)),
+    [["fixture-effect.safetensors"]],
   );
   const comparisonProfiles = [
     imageProfile,

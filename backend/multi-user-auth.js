@@ -75,9 +75,14 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/(?:characters|outfits|scenes)$/],
   ["POST", /^\/api\/(?:characters|outfits|scenes)\/references$/],
   ["PUT", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["PATCH", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["DELETE", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["GET", /^\/api\/card-inbox$/],
+  ["POST", /^\/api\/card-inbox\/[\w-]+\/(?:accept|dismiss)$/],
   ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],
+  ["GET", /^\/api\/assistant$/],
   // generate's finish estimate.
   ["GET", /^\/api\/estimate$/],
   // The account's LoRA likes and dislikes, which order every LoRA list MCP shows.
@@ -99,10 +104,11 @@ const mcpBearerRoutes = [
   // A multi-model run's side-by-side page, of the account's own image jobs.
   ["POST", /^\/api\/comparisons$/],
   // status and results read the comparisons their jobs are in.
-  ["GET", /^\/api\/comparisons$/],
+  ["GET", /^\/api\/comparisons(?:\/[\w-]+)?$/],
   // The variants tool's lettered options and the user's pick.
-  ["POST", /^\/api\/comparisons\/variants$/],
-  ["PUT", /^\/api\/comparisons\/[\w-]+\/vote$/],
+  ["POST", /^\/api\/comparisons\/(?:recreate|variants)$/],
+  ["POST", /^\/api\/comparisons\/[\w-]+\/again$/],
+  ["PUT", /^\/api\/comparisons\/[\w-]+\/(?:rating|vote)$/],
   // A result the chat names by its number ("#12").
   ["GET", /^\/api\/results\/\d+$/],
   // An uploaded reference's own pixels (owner-scoped): rewrite_prompt's vision references and import's upload_id.
@@ -110,19 +116,26 @@ const mcpBearerRoutes = [
   ["GET", /^\/comfy\/view$/],
   // The account's own gallery, queue, Dream and taste (mcp/manage.js) and reuse's upscale, as the
   // UI calls them; each route scopes to the account and checks its group's features.
-  ["POST", /^\/api\/gallery\/(?:delete|favorite|errors\/clear)$/],
+  [
+    "POST",
+    /^\/api\/gallery\/(?:delete|export|favorite|frame|errors\/clear|library-review\/[^/]+)$/,
+  ],
+  ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/queue$/],
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
-  ["GET", /^\/api\/dream(?:\/discarded)?$/],
+  ["GET", /^\/api\/dream(?:\/discarded|\/inbox|\/notes)?$/],
   ["PUT", /^\/api\/dream\/settings$/],
-  ["GET", /^\/api\/dream\/notes$/],
   ["POST", /^\/api\/dream\/notes$/],
   ["DELETE", /^\/api\/dream\/notes\/[\w-]+$/],
-  ["POST", /^\/api\/dream\/(?:[^/]+\/(?:keep|discard|more|variations)|pairs\/[^/]+\/answer)$/],
+  [
+    "POST",
+    /^\/api\/dream\/(?:pass|undo|[^/]+\/(?:keep|discard|super-like|more|variations)|(?:pairs|sets)\/[^/]+\/answer|inbox\/(?:clear|[\w-]+\/(?:accept|dismiss|undo)))$/,
+  ],
   // The chat's project (mcp/project.js), which generate keeps to.
-  ["GET", /^\/api\/dream\/projects$/],
-  ["POST", /^\/api\/dream\/projects(?:\/attach|\/activity)?$/],
+  ["GET", /^\/api\/dream\/projects(?:\/[\w-]+\/results)?$/],
+  ["POST", /^\/api\/dream\/projects(?:\/attach|\/activity|\/[\w-]+\/undo)?$/],
   ["PUT", /^\/api\/dream\/projects\/[\w-]+$/],
+  ["DELETE", /^\/api\/dream\/projects\/[\w-]+$/],
   ["GET", /^\/api\/taste$/],
   ["POST", /^\/api\/taste\/reset$/],
   ["POST", /^\/api\/loras\/library\/ops$/],

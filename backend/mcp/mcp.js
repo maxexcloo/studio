@@ -369,7 +369,7 @@ export function registerMcpRoutes(
         // Said here, so a preview catches it rather than the queue refusing it later.
         if (!media.rows.assetOwners(id).includes(owner))
           throw new Error(
-            `Reference "${value}" isn't an image Studio knows for this chat: use an id from search with uploads: true, a result's #number, or give the user an upload_link.`,
+            `Reference "${value}" isn't an image Studio knows for this chat: use an image id from cards list or search with uploads: true, a result's #number, or give the user an upload_link.`,
           );
         return id;
       }
@@ -434,7 +434,15 @@ export function registerMcpRoutes(
         resolveOutput,
         referenceAsset,
       });
-      registerProjectTool({ tool, server, media, owner, chat: actor.conversation, namedInTier });
+      registerProjectTool({
+        tool,
+        server,
+        media,
+        owner,
+        refs,
+        chat: actor.conversation,
+        namedInTier,
+      });
       registerVariantsTool({
         tool,
         server,

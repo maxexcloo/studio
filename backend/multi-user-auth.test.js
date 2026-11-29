@@ -359,7 +359,9 @@ test("gateway identities map to accounts only through administrator links, and S
   // status, generate's estimate, the prompt assistant, the cards tool, variants and result numbers.
   for (const [method, routePath] of [
     ["GET", "/api/comparisons"],
+    ["GET", "/api/comparisons/cmp-1"],
     ["POST", "/api/comparisons/variants"],
+    ["PUT", "/api/comparisons/cmp-1/rating"],
     ["PUT", "/api/comparisons/cmp-1/vote"],
     ["GET", "/api/results/12"],
     ["GET", "/api/estimate"],
@@ -368,7 +370,7 @@ test("gateway identities map to accounts only through administrator links, and S
     ["PUT", "/api/outfits/out-1"],
   ])
     assert.equal(internal(method, routePath)?.userId, artist.id, `${method} ${routePath}`);
-  assert.equal(internal("DELETE", "/api/characters/chr-1"), null);
+  assert.equal(internal("DELETE", "/api/characters"), null);
   assert.equal(internal("GET", "/api/accounts/admin"), null);
   assert.equal(mcpAccount(artist.id, undefined, "POST", "/api/generate"), null);
 
@@ -696,6 +698,32 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const artist = listAccounts().find((account) => account.username === "artist");
   const token = rotateAccountMcpToken(artist.id).token;
   const app = {};
+  const reviewedRoutes = [
+    ["GET", "/api/assistant"],
+    ["GET", "/api/card-inbox"],
+    ["POST", "/api/card-inbox/:id/accept"],
+    ["POST", "/api/card-inbox/:id/dismiss"],
+    ["PATCH", "/api/characters/:id"],
+    ["DELETE", "/api/outfits/:id"],
+    ["GET", "/api/comparisons/:id"],
+    ["PUT", "/api/comparisons/:id/rating"],
+    ["POST", "/api/comparisons/recreate"],
+    ["POST", "/api/comparisons/:id/again"],
+    ["POST", "/api/gallery/export"],
+    ["POST", "/api/gallery/frame"],
+    ["POST", "/api/gallery/library-review/:id"],
+    ["POST", "/api/result-sets/more"],
+    ["GET", "/api/dream/inbox"],
+    ["POST", "/api/dream/inbox/clear"],
+    ...["accept", "dismiss", "undo"].map((action) => ["POST", `/api/dream/inbox/:id/${action}`]),
+    ["POST", "/api/dream/pass"],
+    ["POST", "/api/dream/undo"],
+    ["POST", "/api/dream/:id/super-like"],
+    ["POST", "/api/dream/sets/:id/answer"],
+    ["GET", "/api/dream/projects/:id/results"],
+    ["POST", "/api/dream/projects/:id/undo"],
+    ["DELETE", "/api/dream/projects/:id"],
+  ];
   for (const [method, route] of [
     ["POST", "/api/queue/:id/move"],
     ["POST", "/api/maintenance/unfinished"],
@@ -705,6 +733,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["PATCH", "/api/gallery/items/:id/metadata"],
     ["POST", "/api/characters/references"],
     ["POST", "/api/assistant/cards/improve"],
+    ...reviewedRoutes,
   ])
     directRoute(app, method, route, (account, { params, query, body }) => ({
       status: 200,
@@ -737,6 +766,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["PATCH", "/api/gallery/items/output-2/metadata"],
     ["POST", "/api/characters/references"],
     ["POST", "/api/assistant/cards/improve"],
+    ...reviewedRoutes.map(([method, route]) => [method, route.replace(":id", "test-1")]),
   ]) {
     for (const credential of [{ token }, { internal: true }]) {
       const answer = await call(method, route, { title: "Study" }, artist.id, credential);
