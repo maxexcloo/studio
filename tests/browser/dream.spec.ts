@@ -2453,7 +2453,8 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   await pair.getByRole("button", { name: "Unmute", exact: true }).click();
   await expect(playerA).toHaveJSProperty("muted", false);
 
-  await pair.getByRole("radio", { name: "Audio B", exact: true }).press("Space");
+  await pair.getByText("Audio B", { exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toHaveCount(0);
   await expect(playerA).toHaveJSProperty("muted", true);
   await expect(playerB).toHaveJSProperty("muted", false);
   await pair.getByRole("button", { name: "Mute", exact: true }).click();

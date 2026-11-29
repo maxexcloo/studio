@@ -280,7 +280,11 @@ export function SwipeCard({
           {view}
         </Group>
       )}
-      {video && <div className={classes.videoAudio}>{video}</div>}
+      {video && (
+        <div className={classes.videoAudio} onPointerDown={(event) => event.stopPropagation()}>
+          {video}
+        </div>
+      )}
       {play && <VideoPlayButton play={play} />}
       {!depth &&
         (Object.entries(hints) as [Direction, string][]).map(([direction, hint]) => (
