@@ -225,14 +225,35 @@ function projectTool(t, chat = "chat-a") {
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
   const projects = createProjects({ dataDir: dataDir(t), now: () => clock.now });
   const owner = "alice";
+  const adopted = [];
   const media = {
     profiles: async () => [turbo, quality, video],
-    async request(method, route, body) {
+    noteNumbers() {},
+    adopt: (account, scope, work) => adopted.push([account, scope, work.jobs]),
+    refOf: (_id, index) => `#${index + 7}`,
+    pageUrl: (_account, id, index) => `https://studio.test/results/${id}/${index}`,
+    async request(method, route, body, account) {
+      assert.equal(account, owner);
       const [, id, action] = /^\/api\/dream\/projects(?:\/([^/?]+))?(?:\/(\w+))?/.exec(route);
       if (id === "attach") return { project: projects.attach(owner, body.chat, body.projectId) };
       if (id === "activity") return { project: projects.activity(owner, body.chat) };
       if (method === "GET") {
-        const asking = new URLSearchParams(route.split("?")[1]).get("chat");
+        const query = new URLSearchParams(route.split("?")[1]);
+        if (action === "results") {
+          assert.equal(query.get("cursor"), "40");
+          return {
+            items: [
+              {
+                jobId: "coast-job",
+                type: "image",
+                index: 1,
+                resultMetadata: { title: "Rock Shelf" },
+              },
+            ],
+            nextCursor: "80",
+          };
+        }
+        const asking = query.get("chat");
         return {
           projects: projects.list(owner),
           ...(asking !== null && { project: projects.chatProject(owner, asking) }),
@@ -243,6 +264,8 @@ function projectTool(t, chat = "chat-a") {
         return {
           project: projects.update(owner, id, projectPatch(body), "chat"),
         };
+      if (method === "POST" && action === "undo") return { project: projects.undo(owner, id) };
+      if (method === "DELETE") return { ok: Boolean(projects.remove(owner, id)) };
       throw new Error(`Unexpected ${method} ${route} ${action}`);
     },
   };
@@ -252,13 +275,14 @@ function projectTool(t, chat = "chat-a") {
     server: {},
     media,
     owner,
+    refs: "project-fixture",
     chat,
     namedInTier: (all, value) => ({
       profile: all.find((profile) => profile.label === value),
     }),
   });
   const call = async (args) => JSON.parse((await run(args)).content[0].text);
-  return { call, projects, owner, clock };
+  return { call, projects, owner, clock, adopted };
 }
 
 test("the project tool creates, attaches, updates and shows a chat's project", async (t) => {
@@ -320,7 +344,33 @@ test("project names stay unique per account, in any case", (t) => {
   assert.equal(projects.create("bob", { name: "Coast" }).name, "Coast");
 });
 
-test("the project tool needs a conversation id to hold a project", async (t) => {
-  const { call } = projectTool(t, "");
-  await assert.rejects(call({ action: "create", name: "Coast" }), /no conversation id/);
+test("the project tool manages named work without changing the current chat or accepting another account's project", async (t) => {
+  const { call, projects, owner, adopted } = projectTool(t, "");
+  const coast = (await call({ action: "create", name: "Coast" })).project;
+  const other = projects.create("bob", { name: "Private" });
+  assert.deepEqual(await call({}), { project: null, projects: ["Coast"] });
+  assert.equal((await call({ project: "coast" })).project.id, coast.id);
+  await assert.rejects(call({ project: other.id }), /No project/);
+  await assert.rejects(call({ action: "attach", project: "Coast" }), /no conversation id/);
+  const update = await call({ action: "update", project: "Coast", description: "Low cliffs" });
+  assert.equal(update.project.brief.description, "Low cliffs");
+  assert.equal((await call({ action: "undo", project: "Coast" })).project.brief.description, "");
+  assert.deepEqual(await call({ action: "results", project: "COAST", cursor: "40" }), {
+    project: "Coast",
+    items: [
+      {
+        type: "image",
+        title: "Rock Shelf",
+        ref: "#8",
+        link: "https://studio.test/results/coast-job/1",
+      },
+    ],
+    next_cursor: "80",
+  });
+  assert.deepEqual(adopted, [[owner, "project-fixture", ["coast-job"]]]);
+  await assert.rejects(call({ action: "delete" }), /name or id/);
+  await assert.rejects(call({ action: "delete", project: other.id }), /No project/);
+  assert.deepEqual(await call({ action: "delete", project: coast.id }), { deleted: "Coast" });
+  assert.deepEqual(projects.list(owner), []);
+  assert.equal(projects.list("bob")[0].id, other.id);
 });
