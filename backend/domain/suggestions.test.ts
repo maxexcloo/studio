@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { once } from "node:events";
+import { EventEmitter, once } from "node:events";
 import type { AddressInfo } from "node:net";
 import test, { type TestContext } from "node:test";
 
@@ -14,7 +14,7 @@ import type { TasteRecord, TasteWriter } from "./taste.ts";
 type Message = { role: string; content: string; images: number };
 function fixture(
   options: {
-    reply?: (system: string) => string | Promise<string>;
+    reply?: (system: string, signal?: AbortSignal) => string | Promise<string>;
     exclusions?: string[];
     writer?: (owner: string) => boolean;
     online?: boolean;
@@ -37,7 +37,7 @@ function fixture(
   const model: TasteWriter<ReturnType<typeof userContent>> = {
     settings: () => ({}),
     model: async (_call, _explicit, writer) => writer?.cloud || "text",
-    chat: async ({ messages, model: used }) => {
+    chat: async ({ messages, model: used, signal }) => {
       models.push(used);
       const seen = messages.map(({ role, content }) =>
         typeof content === "string"
@@ -49,7 +49,7 @@ function fixture(
             },
       );
       calls.push(seen);
-      return { text: await (options.reply || replies)(seen[0].content) };
+      return { text: await (options.reply || replies)(seen[0].content, signal) };
     },
   };
   const records: Record<string, { learnt: string; exclusions?: string[]; signals: unknown[] }> = {
@@ -199,13 +199,14 @@ async function serve(t: TestContext, suggestions: ReturnType<typeof fixture>["su
     server.closeAllConnections();
     server.close();
   });
-  return async (user: string, body: unknown, path = "") => {
+  return async (user: string, body: unknown, path = "", signal?: AbortSignal) => {
     const response = await fetch(
       `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/suggestions${path}`,
       {
         method: "POST",
         headers: { "content-type": "application/json", "x-user": user },
         body: JSON.stringify(body),
+        signal,
       },
     );
     return { status: response.status, body: await response.json() };
@@ -1079,6 +1080,61 @@ test("opening a menu joins its initial preparation and reuses the saved choices"
   const motion = await suggestions.suggest("alice", { ...body, surface: "animate" });
   assert.equal(motion.suggestions.length, 3);
   assert.equal(calls.length, 2, "the saved next steps outlive the request cache");
+});
+
+test("disconnecting Suggestions aborts the model request", async (t) => {
+  const events = new EventEmitter();
+  const started = once(events, "started");
+  const stopped = once(events, "stopped");
+  const { suggestions } = fixture({
+    reply: async (system, signal) => {
+      events.emit("started", signal);
+      if (signal) {
+        await once(signal, "abort");
+        events.emit("stopped");
+        signal.throwIfAborted();
+      }
+      return replies(system);
+    },
+  });
+  const post = await serve(t, suggestions);
+  const controller = new AbortController();
+  const abandoned = assert.rejects(
+    post("alice", { surface: "viewer", jobId: "job-a" }, "", controller.signal),
+    { name: "AbortError" },
+  );
+  const [signal] = await started;
+  controller.abort();
+  await abandoned;
+  assert.ok(signal instanceof AbortSignal);
+  await stopped;
+  assert.equal(signal.aborted, true);
+});
+
+test("a second Suggestions caller can finish after the shared request aborts", async () => {
+  const events = new EventEmitter();
+  const started = once(events, "started");
+  let first = true;
+  const { calls, suggestions } = fixture({
+    reply: async (system, signal) => {
+      if (first) {
+        first = false;
+        events.emit("started");
+        await once(signal!, "abort");
+        signal!.throwIfAborted();
+      }
+      return replies(system);
+    },
+  });
+  const controller = new AbortController();
+  const body = { surface: "viewer", jobId: "job-a" };
+  const abandoned = suggestions.suggest("alice", body, { signal: controller.signal });
+  await started;
+  const waiting = suggestions.suggest("alice", body, { signal: new AbortController().signal });
+  controller.abort();
+  assert.equal((await abandoned).suggestions.length, 0);
+  assert.equal((await waiting).suggestions.length, 2);
+  assert.equal(calls.length, 2);
 });
 
 test("turning explicit wording on or off writes an image's kept next steps and cached drafts again", async () => {

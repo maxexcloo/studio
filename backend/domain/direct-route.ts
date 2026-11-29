@@ -1,4 +1,14 @@
+import type { ServerResponse } from "node:http";
+
 import type { DomainResponse, GenerationAccount } from "./admission.ts";
+
+export function disconnectSignal(response: Pick<ServerResponse, "once" | "writableFinished">) {
+  const controller = new AbortController();
+  response.once("close", () => {
+    if (!response.writableFinished) controller.abort();
+  });
+  return controller.signal;
+}
 
 /** The signed-in account a route answers, as multi-user-auth.js finds it; none in single-user mode. */
 export type RouteAccount = GenerationAccount | null | undefined;

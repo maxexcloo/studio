@@ -23,7 +23,7 @@ import { mayUseFeature, promptWriter } from "./account-policy.js";
  *   POST /api/assistant/loras           { profileId, prompt, profileBackend?, hasReferences? } → { loras }
  */
 import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
-import { directRoute } from "./domain/direct-route.ts";
+import { directRoute, disconnectSignal } from "./domain/direct-route.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
@@ -42,14 +42,6 @@ export const promptAssistantOff = "The prompt assistant is off for this account.
 
 /** Whether an account (or single-user Studio, with no account) has a feature. */
 const allowed = (account, feature) => !account || mayUseFeature(account, feature);
-
-const disconnectSignal = (res) => {
-  const controller = new AbortController();
-  res.once("close", () => {
-    if (!res.writableFinished) controller.abort();
-  });
-  return controller.signal;
-};
 
 /** A pasted image as { mime, data } (base64), or null. */
 export function imageFromDataUrl(value) {

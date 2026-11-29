@@ -43,13 +43,12 @@ export const promptIdeasQuery = (
 ) =>
   queryOptions({
     queryKey: ["suggestions", "composer", context, cards],
-    queryFn: () =>
-      post<Suggestions<PromptIdea>>("/api/suggestions", {
-        surface: "composer",
-        ...context,
-        ...cards,
-        fresh,
-      }),
+    queryFn: ({ signal }) =>
+      post<Suggestions<PromptIdea>>(
+        "/api/suggestions",
+        { surface: "composer", ...context, ...cards, fresh },
+        signal,
+      ),
     ...cached,
   });
 
@@ -64,48 +63,56 @@ export const askNextSteps = (
   fresh = false,
   prompt?: string,
   action?: ImageChangeAction,
+  signal?: AbortSignal,
 ) =>
-  post<Suggestions<NextStep>>("/api/suggestions", {
-    surface: "viewer",
-    ...resultIds(result),
-    fresh,
-    prompt,
-    action,
-  });
+  post<Suggestions<NextStep>>(
+    "/api/suggestions",
+    { surface: "viewer", ...resultIds(result), fresh, prompt, action },
+    signal,
+  );
 
 /** A finished image's next steps, which the viewer's Suggestions offers. */
 export const nextStepsQuery = (result: Result, prompt?: string, action?: ImageChangeAction) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "viewer", result.jobId, prompt, action],
-    queryFn: () => askNextSteps(result, false, prompt, action),
+    queryFn: ({ signal }) => askNextSteps(result, false, prompt, action, signal),
     ...cached,
   });
 
 /** What could happen when a finished image is animated; `fresh` asks for different ideas. */
-export const askMotionIdeas = (result: Result, fresh = false) =>
-  post<Suggestions<NextStep>>("/api/suggestions", {
-    surface: "animate",
-    ...resultIds(result),
-    fresh,
-  });
+export const askMotionIdeas = (result: Result, fresh = false, signal?: AbortSignal) =>
+  post<Suggestions<NextStep>>(
+    "/api/suggestions",
+    { surface: "animate", ...resultIds(result), fresh },
+    signal,
+  );
 
 /** A finished image's motion ideas, which Animate's Custom Animation offers. */
 export const motionIdeasQuery = (result: Result) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "animate", result.jobId],
-    queryFn: () => askMotionIdeas(result),
+    queryFn: ({ signal }) => askMotionIdeas(result, false, signal),
     ...cached,
   });
 
 /** Short changes for the composer's draft prompt; `fresh` asks for different ones. */
-export const askDraftSteps = (context: DraftContext, prompt: string, fresh = false) =>
-  post<Suggestions<NextStep>>("/api/suggestions", { surface: "draft", ...context, prompt, fresh });
+export const askDraftSteps = (
+  context: DraftContext,
+  prompt: string,
+  fresh = false,
+  signal?: AbortSignal,
+) =>
+  post<Suggestions<NextStep>>(
+    "/api/suggestions",
+    { surface: "draft", ...context, prompt, fresh },
+    signal,
+  );
 
 /** The composer's draft changes, offered as an image's next steps are. */
 export const draftStepsQuery = (context: DraftContext, prompt: string) =>
   queryOptions({
     queryKey: ["suggestions", "draft", context, prompt],
-    queryFn: () => askDraftSteps(context, prompt),
+    queryFn: ({ signal }) => askDraftSteps(context, prompt, false, signal),
     ...cached,
   });
 
