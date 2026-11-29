@@ -166,7 +166,7 @@ export function DeckButtons({
       inert={hidden}
     >
       {leading}
-      {!hidden && <DreamReport key={item.id} item={item} />}
+      {!hidden && <DreamReport key={`report:${item.id}`} item={item} />}
       {answers.map(({ choice, id, label: title }) => {
         const side = id === "a" || id === "b" || id === "c";
         const pass =
@@ -220,7 +220,7 @@ export function DeckButtons({
           </Fragment>
         );
       })}
-      {!hidden && item.type === "image" && <DreamAnimate key={item.id} item={item} />}
+      {!hidden && item.type === "image" && <DreamAnimate key={`animate:${item.id}`} item={item} />}
       {trailing}
     </div>
   );

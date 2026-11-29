@@ -37,7 +37,7 @@ export function DreamAnimate({ item }: { item: MediaItem }) {
   return (
     action && (
       <>
-        <ActionBarGroups groups={[[action]]} />
+        <ActionBarGroups groups={[[action]]} labelled={["animate"]} />
         {dialog}
       </>
     )
@@ -50,7 +50,7 @@ export function DreamReport({ item }: { item: MediaItem }) {
   return (
     report && (
       <>
-        <ActionBarGroups groups={[[report]]} />
+        <ActionBarGroups groups={[[report]]} labelled={["report"]} />
         {open && (
           <ReportIssueDialog item={item} rateSource={false} onClose={() => setOpen(false)} />
         )}
