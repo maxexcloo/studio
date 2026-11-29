@@ -15,7 +15,10 @@ import {
 
 import { failure } from "./api";
 import { App } from "./App";
-import { useAppearancePreference } from "./features/settings/accountPreferences";
+import {
+  useAppearancePreference,
+  useCarryAnimateModifiers,
+} from "./features/settings/accountPreferences";
 import { singleEntry } from "./singleEntry";
 import { AppearanceProvider } from "./ui/Appearance";
 import "./ui/popupClicks";
@@ -45,6 +48,7 @@ const client = new QueryClient({
   },
 });
 function AccountAppearance({ children }: { children: ReactNode }) {
+  useCarryAnimateModifiers();
   return <AppearanceProvider {...useAppearancePreference()}>{children}</AppearanceProvider>;
 }
 function AppNotifications() {

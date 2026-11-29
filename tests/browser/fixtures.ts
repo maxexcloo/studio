@@ -290,7 +290,16 @@ export async function fixtures(page: Page) {
     }
     if (path === "/api/preferences") {
       if (method === "PATCH") {
-        const { previousGalleryViews: _previousGalleryViews, ...patch } = body;
+        const {
+          initialAnimateModifiers,
+          previousGalleryViews: _previousGalleryViews,
+          ...patch
+        } = body;
+        if (
+          initialAnimateModifiers !== undefined &&
+          preferences.preferences.animateModifiers === undefined
+        )
+          patch.animateModifiers ??= initialAnimateModifiers;
         Object.assign(preferences.preferences, patch);
         preferences.saved = [...new Set([...preferences.saved, ...Object.keys(patch)])];
       }

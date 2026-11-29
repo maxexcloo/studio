@@ -37,6 +37,7 @@ import {
 } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueJobQuery, queueQuery } from "../generation/Queue";
+import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import { type VideoSide, animationInput, retainedAnimationProfile } from "./animateLength";
 import { automaticEditProfile, enabledLoras } from "./editProfile";
 import { useItemMutation } from "./useItemMutation";
@@ -396,9 +397,6 @@ export function useAnimateTemplates(sound?: boolean) {
     ? assistant.themes.filter((theme) => sound !== false || theme.id !== "dialogue")
     : [];
 }
-/** Which Animate modifiers are ticked, per account; pruned to those still offered and capped at three. */
-const noModifiers: string[] = [];
-const useRememberedModifiers = () => useRemembered("animate-modifiers", noModifiers);
 /**
  * Animate's modifiers: the account's enabled ones (Library › Templates), with the remembered
  * ticked IDs pruned to those still offered and capped at `maxModifiers`. `toggle` flips one on or
@@ -407,23 +405,21 @@ const useRememberedModifiers = () => useRemembered("animate-modifiers", noModifi
 export function useAnimateModifiers() {
   const assistant = useQuery(assistantQuery).data;
   const offered = assistant?.available ? (assistant.modifiers ?? []) : [];
-  const [remembered, setRemembered] = useRememberedModifiers();
-  const ticked = remembered
-    .filter((id) => offered.some((item) => item.id === id))
-    .slice(0, maxModifiers);
+  const preferences = useQuery(preferencesQuery).data?.preferences;
+  const save = useSavePreferences();
+  const ticked = (preferences?.animateModifiers ?? []).filter((id) =>
+    offered.some((item) => item.id === id),
+  );
   const toggle = (id: string) =>
-    setRemembered((current) => {
-      const kept = current.filter((entry) => offered.some((item) => item.id === entry));
-      return kept.includes(id)
-        ? kept.filter((entry) => entry !== id)
-        : kept.length < maxModifiers
-          ? [...kept, id]
-          : kept;
+    save.mutate({
+      animateModifiers: ticked.includes(id)
+        ? ticked.filter((entry) => entry !== id)
+        : [...ticked, id],
     });
   const options = offered.map((item) => ({
     ...item,
     checked: ticked.includes(item.id),
-    disabled: !ticked.includes(item.id) && ticked.length >= maxModifiers,
+    disabled: !preferences || (!ticked.includes(item.id) && ticked.length >= maxModifiers),
   }));
   return {
     offered,

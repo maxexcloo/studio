@@ -1,3 +1,4 @@
+import { maxModifiers } from "../shared/animate.ts";
 import { appearanceChoices } from "../shared/appearance.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
 import { maxTasteGuidance, tasteAreas } from "../shared/taste.ts";
@@ -33,6 +34,7 @@ const preferenceChoices = Object.freeze({
 const known = (key) =>
   Object.hasOwn(preferenceDefaults, key) ||
   Object.hasOwn(preferenceChoices, key) ||
+  key === "animateModifiers" ||
   key === "appearance" ||
   key === "galleryViews" ||
   key === "tasteAreas";
@@ -81,6 +83,16 @@ export function saveAccountPreferences(ownerId, patch) {
     const choices = preferenceChoices[key];
     if (choices) {
       if (!choices.includes(value)) throw new Error(`Set ${key} to ${choices.join(", ")}.`);
+      continue;
+    }
+    if (key === "animateModifiers") {
+      if (
+        !Array.isArray(value) ||
+        value.length > maxModifiers ||
+        new Set(value).size !== value.length ||
+        !value.every((id) => typeof id === "string" && /^[a-z0-9][a-z0-9-]{0,39}$/.test(id))
+      )
+        throw new Error(`Choose up to ${maxModifiers} animation modifiers.`);
       continue;
     }
     if (key === "appearance") {
