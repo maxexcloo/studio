@@ -366,6 +366,10 @@ export function inferModels(
     const radianceVideo = Object.values(workflow.graph || {}).find(
       (node) => node.class_type === radianceVideoNode,
     );
+    const radianceKreaEdit =
+      radianceImage &&
+      loraFamilyId(workflow.family) === "krea2" &&
+      (workflow.imageModes?.reference || workflow).mediaInputs?.length > 0;
     // Radiance's Qwen-Image 2.1 family (Noct included) repaints a mask and draws transparency itself.
     const radianceQwen = radianceImage && loraFamilyId(workflow.family) === "qwen_image_21";
     // FLUX.3 [klein] repaints a mask on Radiance too, where its profile permits.
@@ -523,8 +527,7 @@ export function inferModels(
       aspectDefault: families[loraFamilyId(workflow.family)]?.aspectDefault || "",
       // Whether the model family draws 2K/4K itself, so MCP's size applies to imported workflows too.
       native: workflowFamilyValue(workflow, "native"),
-      // Whether the family edits with its references, rather than starting from one (img2img).
-      editReferences: Boolean(workflowFamilyValue(workflow, "references")),
+      editReferences: radianceKreaEdit || Boolean(workflowFamilyValue(workflow, "references")),
       keepsCharacters: Boolean(workflowFamilyValue(workflow, "keepsCharacters")),
       options: {
         textEncoders: clips,

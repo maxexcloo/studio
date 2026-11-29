@@ -180,6 +180,35 @@ test("Krea 2 profiles send guidance in the card's terms, where 0 is unguided", (
   assert.equal(guidance(1, "flux3"), 1);
 });
 
+test("Krea 2 instruction edits send ordered references and reference boost", async () => {
+  const values = { ...image, model: "krea-2-raw-edit-iq8r", ref_boost: 4, loras: "[]" };
+  const scene = new Uint8Array([1]);
+  const subject = new Uint8Array([2]);
+  const edit = imageRequest(values, [scene, subject], "krea2");
+  const form = edit.body as FormData;
+  assert.equal(edit.route, "/v1/images/edits");
+  assert.equal(form.get("ref_boost"), "4");
+  assert.equal(radianceImageFits(values.model, 1216, 832, 2), true);
+  assert.equal(radianceImageFits(values.model, 1536, 768, 2), false);
+  const native = imageRequest({ ...values, width: 1216, height: 832 }, [scene], "krea2");
+  assert.equal((native.body as FormData).get("size"), "1216x832");
+  const oversized = imageRequest({ ...values, width: 1536, height: 768 }, [scene], "krea2");
+  assert.equal((oversized.body as FormData).get("size"), "1440x704");
+  assert.deepEqual(
+    await Promise.all(
+      form
+        .getAll("image")
+        .map(async (value) => [...new Uint8Array(await (value as Blob).arrayBuffer())]),
+    ),
+    [[1], [2]],
+  );
+  assert.throws(() => imageRequest(values, [scene, subject, scene], "krea2"), /up to 2 reference/);
+  assert.throws(() => imageRequest(values, [scene], "krea2", { mask: subject }), /mask/);
+  const generation = imageRequest(values, [], "krea2");
+  assert.equal(generation.route, "/v1/images/generations");
+  assert.equal(Object.hasOwn(generation.body, "ref_boost"), false);
+});
+
 test("a video sized for another model's area shrinks to H3's on the 32-pixel grid", () => {
   const { body } = videoRequest({
     model: "minimax-h3-i8",

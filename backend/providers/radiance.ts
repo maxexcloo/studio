@@ -85,6 +85,8 @@ const isDistilledLtx = (model: string) => isLtx(model) && model.toLowerCase().in
  * and validation.js moves a run one card can't hold there where the worker lists it.
  */
 export function radianceImageLimits(model: string) {
+  if (model === "krea-2-raw-edit-iq8r")
+    return { maxSide: 2048, maxPixels: 1024 * 1024, maxReferences: 2 };
   if (!/^(qwen-image-2\.1-|noctq-)/.test(model))
     return { maxSide: 2048, maxReferences: isMossImage(model) ? 0 : maxImageReferences };
   if (model.endsWith("-refs")) return { maxSide: 2048, maxReferences: 4 };
@@ -98,8 +100,10 @@ export function radianceImageFits(
   height: number,
   references: number,
 ) {
-  const { maxSide, maxReferences } = radianceImageLimits(model);
-  return Math.max(width, height) <= maxSide && references <= maxReferences;
+  const { maxSide, maxPixels = Infinity, maxReferences } = radianceImageLimits(model);
+  return (
+    Math.max(width, height) <= maxSide && width * height <= maxPixels && references <= maxReferences
+  );
 }
 
 /**
@@ -175,6 +179,7 @@ export function radianceInfo(models: RadianceModel[], loras: string[] = []) {
         ...references(maxImageReferences),
         loras: ["STRING", { default: "[]" }],
         rebalance: [["off", "legacy", "balanced", "detail", "subtle"], { default: "off" }],
+        ref_boost: ["FLOAT", { default: 1, min: 0.0001, max: 16 }],
       },
       ["IMAGE"],
     ),
@@ -253,10 +258,15 @@ export function imageRequest(
   if (!String(values.prompt || "").trim()) throw new Error("Enter an image prompt.");
   if (Number(values.width) % step || Number(values.height) % step)
     throw new Error(`Image dimensions must be multiples of ${step}.`);
-  // A size past the model's longest side shrinks to fit its grid, keeping its shape.
-  const scale = Math.min(1, limits.maxSide / Math.max(Number(values.width), Number(values.height)));
-  const [width, height] = [values.width, values.height].map(
-    (side) => Math.floor((Number(side) * scale) / step) * step,
+  // Resize to the model's canvas limits before snapping down to its grid.
+  const sides = [Number(values.width), Number(values.height)];
+  const scale = Math.min(
+    1,
+    limits.maxSide / Math.max(...sides),
+    Math.sqrt((limits.maxPixels ?? Infinity) / (sides[0] * sides[1])),
+  );
+  const [width, height] = sides.map((side) =>
+    Math.max(step, Math.floor((side * scale) / step) * step),
   );
   const body: Values = {
     model,
@@ -279,13 +289,19 @@ export function imageRequest(
   body.negative_prompt = String(values.negative_prompt || "");
   if (transparent) body.background = "transparent";
   if (!references.length) return { route: "/v1/images/generations", body };
-  if (!limits.maxReferences) throw new Error("This Radiance model does not take reference images.");
-  if (references.length > limits.maxReferences)
-    throw new Error(`This Radiance model takes up to ${limits.maxReferences} reference images.`);
+  const kreaEdit = family === "krea2";
+  const maxReferences = kreaEdit ? 2 : limits.maxReferences;
+  if (!maxReferences) throw new Error("This Radiance model does not take reference images.");
+  if (references.length > maxReferences)
+    throw new Error(`This Radiance model takes up to ${maxReferences} reference images.`);
+  if (kreaEdit) {
+    if (mask) throw new Error("Krea 2 instruction editing does not accept a mask.");
+    if (values.ref_boost != null) body.ref_boost = Number(values.ref_boost);
+  }
   return {
     route: "/v1/images/edits",
     body: form(body, [
-      ...references.map((bytes) => ({ field: "image[]", bytes })),
+      ...references.map((bytes) => ({ field: kreaEdit ? "image" : "image[]", bytes })),
       ...(mask ? [{ field: "mask", bytes: mask }] : []),
     ]),
   };

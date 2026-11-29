@@ -4,12 +4,15 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import { radianceInfo } from "../providers/radiance.ts";
+
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-profile-radiance-"));
 process.env.STUDIO_DATA_DIR = temporary;
 const { addRadianceBackend, radianceConversions, resolveFineTune, withRadianceBackend } =
   await import("./radiance.js");
 const { metadataFromJson, userWorkflowsDir } = await import("../custom-workflows.js");
 const { readEditableProfile } = await import("./editor.js");
+const { inferModels } = await import("../model/models.js");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 
 const id = "image-fine-tune-fast";
@@ -62,6 +65,34 @@ test("a converted model joins the profile as a text-only Radiance backend", () =
     () => withRadianceBackend({ ...profile, studio: { ...profile.studio, family: "flux2" } }, "x"),
     /Only Krea 2/,
   );
+});
+
+test("the catalogue distinguishes explicitly configured Krea instruction edits from img2img", () => {
+  const model = "krea-2-raw-edit-iq8r";
+  const raw = JSON.parse(withRadianceBackend(profile, model));
+  const radiance = raw.studio.backends.radiance;
+  const input = "images.image_1";
+  radiance.graph[1].inputs[input] = "";
+  radiance.capabilities.imageToImage = true;
+  radiance.capabilities.startImage = true;
+  radiance.mediaInputs = [{ id: "reference", required: true, control: { node: "1", input } }];
+  const editorId = "krea-instruction-edit";
+  raw.studio.id = editorId;
+  const file = path.join(userWorkflowsDir, `${editorId}.json`);
+  fs.writeFileSync(file, JSON.stringify(raw));
+  try {
+    const listed = inferModels(radianceInfo([{ id: model, state: "cold" }])).profiles.find(
+      ({ id }) => id === `custom:${editorId}`,
+    );
+    const options = Object.fromEntries(
+      listed.backendOptions.map(({ id, profile }) => [id, profile]),
+    );
+    assert.equal(options.radiance.editReferences, true);
+    assert.equal(options.radiance.capabilities.inpaint, false);
+    assert.equal(options.comfyui.editReferences, undefined);
+  } finally {
+    fs.unlinkSync(file);
+  }
 });
 
 test("Civitai links resolve to one exact file, preferring bf16", async () => {

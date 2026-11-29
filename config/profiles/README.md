@@ -102,6 +102,24 @@ separate mapped inputs for multiple images. The picker groups slots linked by
 `follows` when their roles match, fills their declared capacity and preserves
 explicit slot IDs when references are reordered.
 
+### Krea 2 Instruction Editing
+
+Use Radiance 2.3.0 or later with a separately configured [edit-enabled Krea 2 Raw model](https://codeberg.org/StillDeadcode/radiance/src/tag/v2.3.0/docs/KREA_EDIT.md).
+In Advanced JSON, set `family` to `krea2` and set the `RadianceImageGenerate`
+node's `model` to the configured model ID. Set `imageToImage` and `startImage`
+to `true` in `capabilities` and map one required reference to `images.image_1`.
+If Radiance serves the model with `image-gen-max-refs: 2`, map a second slot
+to `images.image_2`. Set those node inputs to empty strings. The node's
+optional `ref_boost` sets reference fidelity and defaults to 1.
+
+For a one-lane fleet entry, keep the node's `count` at 1 and leave its Count
+control unmapped. Studio splits larger Counts into single-image runs.
+
+Write an instruction describing what to change. Masks and denoise strength
+are unavailable for this edit operation. Studio's **Convert to Radiance**
+action makes a text-to-image model. Keep the ComfyUI profile for denoise-based
+image-to-image runs.
+
 ### Reference Roles
 
 A slot's `role` says where its reference goes (`start`, `end` or a plain
