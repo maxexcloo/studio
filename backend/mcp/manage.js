@@ -19,6 +19,7 @@ import {
 import { letter } from "../../shared/compare.ts";
 import {
   dreamPairAnswers,
+  dreamPairSides,
   dreamPassReasons,
   dreamSeriesLength,
   dreamSet,
@@ -527,6 +528,14 @@ export function registerManageTools({
       item_ids: z.array(dreamItemId).min(1).max(dreamSeriesLength).optional(),
       pair_id: result.optional(),
       answer: z.enum(dreamPairAnswers).optional(),
+      marked: z
+        .array(z.enum(dreamPairSides))
+        .min(1)
+        .max(dreamPairSides.length)
+        .optional()
+        .describe(
+          "Sides to keep; the other sides pass. Use instead of answer. Like rates all marked sides.",
+        ),
       like: z.boolean().optional(),
       set_id: result.optional(),
       verdict: z.enum(["keep", "discard", "like"]).optional(),
@@ -558,6 +567,7 @@ export function registerManageTools({
         item_ids,
         pair_id,
         answer,
+        marked,
         like,
         set_id,
         verdict,
@@ -614,12 +624,12 @@ export function registerManageTools({
         return mcpJson(show(await api("PUT", "/api/dream/settings", settings, signal)));
       }
       if (action === "answer") {
-        if (!pair_id || !answer)
-          throw new Error("Pass pair_id and answer (a, b, c, both or neither).");
+        if (!pair_id || (!answer && !marked))
+          throw new Error("Pass pair_id and either answer or marked sides.");
         const { items = [] } = await api(
           "POST",
           `/api/dream/pairs/${encodeURIComponent(pair_id)}/answer`,
-          { answer, like },
+          { answer, marked, like },
           signal,
         );
         return mcpJson({

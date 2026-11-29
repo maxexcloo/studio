@@ -1924,13 +1924,12 @@ export async function serveDream(
     const answered = /^\/api\/dream\/pairs\/([^/]+)\/answer$/.exec(path);
     if (answered) {
       const pairId = decodeURIComponent(answered[1]);
-      if (body.like) {
-        const winner = state.unseen.find(
-          (item) =>
-            item.dream?.pair?.id === pairId &&
-            item.dream.pair.side === ["a", "b", "c"].indexOf(body.answer),
-        );
-        if (winner) winner.rating = "liked";
+      const kept = body.marked ?? (body.answer === "both" ? ["a", "b", "c"] : [body.answer]);
+      for (const item of state.unseen) {
+        if (item.dream?.pair?.id !== pairId) continue;
+        const keep = kept.includes(["a", "b", "c"][item.dream.pair.side]);
+        item.dream = { ...item.dream, state: keep ? "kept" : "discarded" };
+        item.rating = keep ? (body.like ? "liked" : undefined) : "disliked";
       }
       state.unseen = state.unseen.filter((item) => item.dream?.pair?.id !== pairId);
       return route.fulfill({ json: { items: [] } });

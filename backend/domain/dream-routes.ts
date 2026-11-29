@@ -1,6 +1,7 @@
 import {
   dreamDefaults,
   dreamPairAnswers,
+  dreamPairSides,
   dreamPassReasons,
   dreamSeriesLength,
   dreamSettingError,
@@ -323,8 +324,16 @@ export function registerDreamRoutes(
     });
   });
   route("POST", "/api/dream/pairs/:pairId/answer", (account, { params, body }) => {
-    const { answer, like } = body || {};
-    if (!dreamPairAnswers.includes(answer as PairAnswer))
+    const { answer, marked, like } = body || {};
+    if (
+      marked !== undefined
+        ? answer !== undefined ||
+          !Array.isArray(marked) ||
+          !marked.length ||
+          marked.some((side) => !dreamPairSides.includes(side)) ||
+          new Set(marked).size !== marked.length
+        : !dreamPairAnswers.includes(answer as PairAnswer)
+    )
       return { status: 400, payload: { ok: false, error: "Choose a side, all sides or none." } };
     if (
       like !== undefined &&
@@ -334,7 +343,14 @@ export function registerDreamRoutes(
     try {
       return {
         status: 200,
-        payload: { items: dream.answer(owner(account), params.pairId, answer as PairAnswer, like) },
+        payload: {
+          items: dream.answer(
+            owner(account),
+            params.pairId,
+            marked ?? (answer as PairAnswer),
+            like,
+          ),
+        },
       };
     } catch (error) {
       return refuse(error);

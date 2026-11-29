@@ -42,8 +42,9 @@ export function dreamChoices(
   card: DeckCard,
   singleImageComparison = false,
   quickRating = false,
+  marked = false,
 ): Choice[][] {
-  if (card.kind === "pair" && !singleImageComparison)
+  if (card.kind === "pair" && !singleImageComparison && !marked)
     return [
       [
         { choice: "neither", id: "neither", label: "Pass", icon: icons.passAll },
@@ -62,6 +63,13 @@ export function dreamChoices(
     { choice: "like", id: "like", label: labels.like, icon: icons.superLike, main: true },
     { choice: "keep", id: "keep", label: labels.keep, icon: icons.keep, main: true, primary: true },
   ];
+  if (card.kind === "pair" && marked)
+    return [
+      [
+        { choice: "neither", id: "neither", label: "Pass All", icon: icons.passAll },
+        ...ratings.slice(1).map((choice) => ({ ...choice, label: `${choice.label} Marked` })),
+      ],
+    ];
   // An image comparison in fullscreen judges the image shown, between Pass and Accept for every
   // side at the edges.
   if (card.kind === "pair") {

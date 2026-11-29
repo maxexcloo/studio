@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Badge,
   Box,
+  Button,
   Group,
   Modal,
   SegmentedControl,
@@ -24,12 +25,13 @@ import {
   useState,
 } from "react";
 
-import type { DreamPassReason } from "../../../../shared/dream";
+import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
 import { loraName } from "../../../../shared/profiles";
 import { promptDescription, promptWords } from "../../../../shared/titles";
 import { likeColour } from "../../theme";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
+import { ChosenMark } from "../../ui/NameWithFlags";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
 import { enabledLoras } from "../gallery/editProfile";
@@ -50,7 +52,7 @@ import { DeckMedia, useDreamPlayback } from "./DeckMedia";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamWhy } from "./DreamWhy";
 import { sideLabel } from "./PairCard";
-import type { DreamItem, SetOverride, SetOverrides } from "./queries";
+import { type DreamItem, type SetOverride, type SetOverrides, comparisonVotes } from "./queries";
 import { type Fly, SwipeCard } from "./SwipeCard";
 
 import viewerClasses from "../gallery/MediaViewer.module.css";
@@ -285,6 +287,8 @@ export function DreamPreview({
   card,
   side,
   setSide,
+  marked,
+  toggleMarked,
   overrides,
   toggleOverride,
   canUndo,
@@ -298,6 +302,8 @@ export function DreamPreview({
   card: DeckCard;
   side: number;
   setSide: (side: number) => void;
+  marked?: DreamPairSide[];
+  toggleMarked: (side: DreamPairSide) => void;
   overrides?: SetOverrides;
   toggleOverride: (id: string, value: SetOverride) => void;
   canUndo: boolean;
@@ -369,6 +375,7 @@ export function DreamPreview({
   }
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
   useLayoutEffect(() => strip.arrived(), [item.id]);
+  const isMarked = (index: number) => marked?.includes(comparisonVotes[index]) ?? false;
   const selectorCount = items?.length;
   useLayoutEffect(() => {
     const row = choices.current;
@@ -515,38 +522,44 @@ export function DreamPreview({
               </Group>
             )}
             {items && (
-              <Group
-                ref={choices}
-                gap="xs"
-                wrap="nowrap"
-                mb="xs"
-                className={classes.previewChoices}
-              >
-                <SegmentedControl
-                  aria-label={card.kind === "pair" ? "Comparison Results" : "Set Results"}
-                  mih={card.kind === "pair" ? "2.5rem" : undefined}
-                  flex="none"
-                  styles={
-                    card.kind === "pair"
-                      ? { label: { paddingInline: "var(--mantine-spacing-xs)" } }
-                      : undefined
-                  }
-                  value={String(side)}
-                  onChange={(value) => setSide(Number(value))}
-                  data={items.map((_, index) => {
-                    const label = card.kind === "pair" ? sideLabel(card, index) : undefined;
-                    return {
-                      value: String(index),
-                      label: label ? (
-                        <Text span size="sm">
-                          {label}
-                        </Text>
-                      ) : (
-                        String(index + 1)
-                      ),
-                    };
-                  })}
-                />
+              <Group gap="xs" wrap="nowrap" mb="xs" justify="center">
+                <Group
+                  ref={choices}
+                  gap="xs"
+                  wrap="nowrap"
+                  miw={0}
+                  className={classes.previewChoices}
+                >
+                  <SegmentedControl
+                    aria-label={card.kind === "pair" ? "Comparison Results" : "Set Results"}
+                    mih={card.kind === "pair" ? "2.5rem" : undefined}
+                    flex="none"
+                    styles={
+                      card.kind === "pair"
+                        ? { label: { paddingInline: "var(--mantine-spacing-xs)" } }
+                        : undefined
+                    }
+                    value={String(side)}
+                    onChange={(value) => setSide(Number(value))}
+                    data={items.map((_, index) => {
+                      const label = card.kind === "pair" ? sideLabel(card, index) : undefined;
+                      return {
+                        value: String(index),
+                        label: label ? (
+                          <Group component="span" gap={4} wrap="nowrap">
+                            <Text span size="sm">
+                              {label}
+                            </Text>
+                            <ChosenMark chosen={isMarked(index)} />
+                            {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
+                          </Group>
+                        ) : (
+                          String(index + 1)
+                        ),
+                      };
+                    })}
+                  />
+                </Group>
                 {card.kind === "set" &&
                   (
                     [
@@ -577,6 +590,19 @@ export function DreamPreview({
                       </ActionIcon>
                     </Tooltip>
                   ))}
+                {card.kind === "pair" && (
+                  <Button
+                    flex="none"
+                    size="compact-sm"
+                    variant={isMarked(side) ? "light" : "default"}
+                    aria-label="Mark This Variant"
+                    aria-pressed={isMarked(side)}
+                    leftSection={<icons.select size={16} />}
+                    onClick={() => toggleMarked(comparisonVotes[side])}
+                  >
+                    Mark
+                  </Button>
+                )}
               </Group>
             )}
             <DeckButtons
@@ -586,6 +612,7 @@ export function DreamPreview({
               hidden={showingOriginal}
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
+              marked={Boolean(marked?.length)}
               trailing={
                 <DreamSuggestions
                   card={card}
