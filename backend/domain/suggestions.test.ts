@@ -137,6 +137,7 @@ function fixture(
     pictures,
     renditions,
     items,
+    records,
     suggestions,
     advance: (ms: number) => (clock += ms),
   };
@@ -262,6 +263,21 @@ test("older saved suggestions refresh on access, and a new short answer stays ca
   advance(11 * 60_000);
   assert.deepEqual(await suggestions.suggest("alice", body), answer);
   assert.equal(calls.length, 1);
+});
+
+test("taste changes renew saved viewer and cached composer suggestions", async () => {
+  const { calls, records, suggestions } = fixture();
+  const viewer = { surface: "viewer", jobId: "job-a" };
+  const composer = { surface: "composer", kind: "image" };
+  for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
+
+  records.alice.learnt = "Likes sunlit courtyards.";
+  for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
+  assert.equal(calls.length, 4);
+  for (const call of calls.slice(2)) assert.match(call[1].content, /sunlit courtyards/);
+
+  for (const body of [viewer, composer]) await suggestions.suggest("alice", body);
+  assert.equal(calls.length, 4);
 });
 
 test("updated account exclusions discard matching composer ideas", async () => {
