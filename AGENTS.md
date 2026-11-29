@@ -248,7 +248,8 @@ recur across features.
   with the keyboard down; their search waits for a tap.
 - Preserve drafts and focus through expansion. The positive and negative
   prompts share the same borderless layout. Actions staging a gallery draft
-  use `useOpenComposer`.
+  use `useOpenComposer`. A composer opened from a result returns to its
+  source on explicit close or successful generation.
 - Use the shared `TextBox`. Fields with tools expose one menu button
   with each tool's options under its name. On desktop, Copy and
   Clear are left to the browser, and a box starting from its own text shows

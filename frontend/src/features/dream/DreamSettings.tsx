@@ -125,7 +125,7 @@ function DreamMix({ settings }: { settings: DreamSettings }) {
   );
 }
 
-/** Settings › Dream: the account's own Dream settings, in one group. */
+/** The account's own Dream preferences. */
 export function DreamPreferences() {
   const dream = useQuery(dreamQuery);
   const save = useDreamSettings();
@@ -216,7 +216,7 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       {save.error && (
-        <Alert color="red" title="Couldn't Save Dream Settings">
+        <Alert color="red" title="Couldn't Save Dream Preferences">
           {save.error.message}
         </Alert>
       )}

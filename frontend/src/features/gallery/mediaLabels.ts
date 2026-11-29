@@ -1,5 +1,5 @@
 import { isComparisonSet } from "../../../../shared/compare";
-import { promptWords } from "../../../../shared/titles";
+import { promptDescription, promptWords } from "../../../../shared/titles";
 import type { MediaItem, Profile } from "../../types";
 import { dateFormat } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
@@ -19,7 +19,7 @@ export function mediaTitle(
 ) {
   return (
     (comparisonVariant(item) ? undefined : item.resultSet?.variation) ||
-    item.title ||
+    promptDescription(item.title) ||
     promptWords(item.prompt) ||
     (item.uploaded ? item.filename || "Upload" : "Untitled Generation")
   );

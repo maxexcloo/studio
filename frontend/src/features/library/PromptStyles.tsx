@@ -111,6 +111,11 @@ function StyleEditor({
       close();
     },
   });
+  const canSave =
+    !mutation.isPending &&
+    draft.label.trim() &&
+    draft.description.trim() &&
+    draft.instruction.trim();
   return (
     <Modal
       opened
@@ -121,7 +126,7 @@ function StyleEditor({
       <form
         onSubmit={(event) => {
           event.preventDefault();
-          mutation.mutate();
+          if (canSave) mutation.mutate();
         }}
       >
         <Stack>
@@ -192,13 +197,7 @@ function StyleEditor({
             />
           </Input.Wrapper>
           <DialogFooter pending={mutation.isPending} onCancel={close}>
-            <Button
-              type="submit"
-              loading={mutation.isPending}
-              disabled={
-                !draft.label.trim() || !draft.description.trim() || !draft.instruction.trim()
-              }
-            >
+            <Button type="submit" disabled={!canSave}>
               {style ? "Save" : "Create"}
             </Button>
           </DialogFooter>
@@ -261,7 +260,7 @@ export function PromptTemplates({
         <Alert color="orange" title="AI Draft">
           <Stack gap="xs" align="start">
             <Text size="sm">These templates were drafted in chat. Review them, then approve.</Text>
-            <Button size="compact-sm" loading={approve.isPending} onClick={() => approve.mutate()}>
+            <Button size="compact-sm" disabled={approve.isPending} onClick={() => approve.mutate()}>
               Approve
             </Button>
           </Stack>

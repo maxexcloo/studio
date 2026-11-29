@@ -70,7 +70,7 @@ export function VariationDialog({
   direction: VariationDirection | "explore";
   prompt: string;
   onClose: () => void;
-  onApplied?: () => void;
+  onApplied?: (destination: "composer") => void;
 }) {
   const id = useId();
   useReturnFocus();
@@ -127,8 +127,8 @@ export function VariationDialog({
     onSuccess: (draft) => {
       setDraft(draft);
       onClose();
-      onApplied?.();
-      openComposer("image");
+      onApplied?.("composer");
+      openComposer("image", { returnToSource: true });
     },
   });
   const close = closeWhenTop(id, () => {

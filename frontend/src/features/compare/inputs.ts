@@ -1,51 +1,51 @@
-import { letter } from "../../../../shared/compare.ts";
+import { compareVariants, letter } from "../../../../shared/compare.ts";
+import { activeLora } from "../../../../shared/profiles.ts";
 import type { Resolution } from "../../../../shared/resolution.ts";
 import type { GenerationInput } from "../../types";
 import { plural } from "../../ui/plural.ts";
-import type { Draft, Variant } from "../generation/GenerationProvider";
+import type { Draft, LoraComparison, Variant } from "../generation/GenerationProvider";
 
-/** Compares candidates one at a time, keeping the rest of the stack and optionally its baseline. */
-export function loraInputs(
-  input: GenerationInput,
-  candidates: { name: string; strength: number }[],
-  without: boolean,
-) {
-  const baseline = {
-    ...input,
-    loras: input.loras.filter(
-      (lora) => !candidates.some((candidate) => candidate.name === lora.name),
-    ),
-  };
-  return [
-    ...(without ? [baseline] : []),
-    ...candidates.map(({ name, strength }) => ({
-      ...baseline,
-      loras: [
-        ...baseline.loras,
-        {
-          triggers: true,
-          ...input.loras.find((lora) => lora.name === name),
-          name,
-          strength,
-          enabled: true,
-        },
-      ],
-    })),
-  ];
+export function loraVariantCount({ loras, mix, without }: LoraComparison) {
+  const counts = loras.map(({ strengths }) => strengths.length);
+  const count =
+    mix && counts.length
+      ? counts.reduce((n, each) => n * each, 1)
+      : counts.reduce((n, each) => n + each, 0);
+  return count + Number(without);
 }
 
-/** `input` with the LoRA `name` at each strength, 0 leaving it out. */
-export const strengthInputs = (input: GenerationInput, name: string, strengths: number[]) =>
-  strengths.map((strength) => ({
+/** One adapter at a time or every strength combination, on the untouched active stack. */
+export function loraInputs(input: GenerationInput, compare: LoraComparison) {
+  const count = loraVariantCount(compare);
+  if (count > compareVariants.max) return [];
+  const { loras, mix, without } = compare;
+  const baseline = input.loras.filter(
+    (lora) => activeLora(lora) && !loras.some(({ name }) => name === lora.name),
+  );
+  if (count === Number(without)) return without ? [{ ...input, loras: baseline }] : [];
+  type Stack = GenerationInput["loras"];
+  const choices = loras.map(({ name, strengths }) => {
+    const existing = input.loras.find((lora) => lora.name === name);
+    return strengths.map((strength) => ({
+      triggers: true,
+      ...existing,
+      name,
+      strength,
+      enabled: true,
+    }));
+  });
+  const stacks: Stack[] =
+    mix && choices.length
+      ? choices.reduce<Stack[]>(
+          (stacks, group) => stacks.flatMap((stack) => group.map((lora) => [...stack, lora])),
+          [[]],
+        )
+      : choices.flatMap((group) => group.map((lora) => [lora]));
+  return [...(without ? [[]] : []), ...stacks].map((stack) => ({
     ...input,
-    loras: strength
-      ? input.loras.some((lora) => lora.name === name)
-        ? input.loras.map((lora) =>
-            lora.name === name ? { ...lora, strength, enabled: true } : lora,
-          )
-        : [...input.loras, { name, strength, enabled: true, triggers: true }]
-      : input.loras.filter((lora) => lora.name !== name),
+    loras: [...baseline, ...stack],
   }));
+}
 
 export const randomSeed = () => String(Math.floor(Math.random() * 2 ** 32));
 
@@ -89,9 +89,8 @@ export function draftVariants(
         ...compare.profileIds.flatMap((profileId) => model(input, profileId) ?? []),
       ]);
     case "LoRA":
-      return each(loraInputs(input, compare.loras, compare.without));
     case "LoRA Strength":
-      return each(compare.lora ? strengthInputs(input, compare.lora, compare.strengths) : [input]);
+      return each(loraInputs(input, compare));
     case "Resolution":
       return each(
         compare.sizes.map((size) =>
@@ -153,7 +152,7 @@ export function variantLabels(
   variants: Variant[],
   names: { profile: (input: GenerationInput) => string; lora: (name: string) => string },
 ) {
-  const enabled = (input: GenerationInput) => input.loras.filter((lora) => lora.enabled !== false);
+  const enabled = (input: GenerationInput) => input.loras.filter(activeLora);
   const strength = (input: GenerationInput, name: string) =>
     enabled(input).find((lora) => lora.name === name)?.strength;
   const loraNames = [
@@ -184,11 +183,12 @@ export function variantLabels(
     (_, index) => `Prompt ${letter(prompts.indexOf(prompts[index]))}`,
     ({ input }) =>
       changedLoras
-        .map((name) => {
+        .flatMap((name) => {
           const value = strength(input, name);
-          return `${names.lora(name)} ${value === undefined ? "Off" : value}`;
+          return value === undefined ? [] : [`${names.lora(name)} ${value}`];
         })
-        .join(", "),
+        .join(", ") ||
+      (changedLoras.length ? `Without Selected ${changedLoras.length > 1 ? "LoRAs" : "LoRA"}` : ""),
     steps,
     ...settings,
     (_, index) => `Seed ${seeds[index]}`,

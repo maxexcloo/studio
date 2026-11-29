@@ -110,7 +110,9 @@ export function ComparePage() {
     loading: choose.isPending && choose.variables?.id === item.id,
     onClick: () => choose.mutate(item),
   });
-  const compareAgain = useMutation({ mutationFn: () => stage.again(again) });
+  const compareAgain = useMutation({
+    mutationFn: () => stage.again(again, { returnToSource: true }),
+  });
   // 1–9 pick that variant as the winner and 0 the tenth (again to clear it), unless typing or a
   // layer is above.
   const pick = useRef<(index: number) => void>(undefined);
@@ -224,19 +226,65 @@ export function ComparePage() {
             <ActionIcon
               variant="filled"
               aria-label="Compare Again"
-              loading={compareAgain.isPending}
+              disabled={compareAgain.isPending}
               onClick={() => compareAgain.mutate()}
             >
               <icons.compare size={18} />
             </ActionIcon>
           </Tooltip>
         ) : (
-          <Button size="xs" loading={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
+          <Button size="xs" disabled={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
             Compare Again
           </Button>
         ))}
     </Group>
   );
+  const useVariant = (index: number) => {
+    const { item, label } = variants[index];
+    if (item?.status !== "done") return null;
+    const action = item.type === "image" ? "Use This Image" : "Use This";
+    return (
+      <Button
+        variant="default"
+        size="xs"
+        aria-label={`${action}: ${label}`}
+        disabled={use.isPending}
+        onClick={() => use.mutate(item)}
+      >
+        {action}
+      </Button>
+    );
+  };
+  const details = (index: number) => {
+    const { item, label } = variants[index];
+    return (
+      <Stack gap={4}>
+        <VariantHeading label={label} />
+        {!prompt && item?.prompt && (
+          <Text size="xs" c="dimmed" lineClamp={3}>
+            {item.prompt}
+          </Text>
+        )}
+        {negative === undefined && item?.negative && (
+          <Text size="xs" c="dimmed" lineClamp={2}>
+            Negative: {item.negative}
+          </Text>
+        )}
+      </Stack>
+    );
+  };
+  const scrollFooter = (index: number, navigation: ReactNode) => {
+    const { item } = variants[index];
+    return (
+      <Stack gap="xs" className={classes.scrollFooter} style={variantAspect(item)}>
+        <Group justify="space-between" wrap="nowrap" gap="xs">
+          {navigation}
+          {useVariant(index)}
+        </Group>
+        {details(index)}
+      </Stack>
+    );
+  };
   return (
     <Stack gap="md" className={classes.page} {...hold.handlers}>
       {phone ? (
@@ -274,28 +322,16 @@ export function ComparePage() {
           {`The winner joins ${card.name}'s images in Library.`}
         </Text>
       )}
-      {(prompt || negative) && (
-        <Stack gap={4}>
-          {prompt && (
-            <Text size="sm" c="dimmed" lineClamp={3}>
-              {prompt}
-            </Text>
-          )}
-          {negative && (
-            <Text size="xs" c="dimmed" lineClamp={2}>
-              Negative: {negative}
-            </Text>
-          )}
-        </Stack>
-      )}
       <Variants
-        key={layout}
+        key={`${id}:${layout}`}
         layout={layout}
         count={variants.length}
+        medium={items.length && items.every(({ type }) => type === "video") ? "Video" : "Image"}
         aspect={aspect}
         splitImages={splitImages}
+        scrollFooter={scrollFooter}
       >
-        {variants.map(({ jobId, label, item }) => {
+        {variants.map(({ jobId, label, item }, index) => {
           const won = comparison.data.winnerItemId === item?.id;
           return (
             <Stack
@@ -303,13 +339,8 @@ export function ComparePage() {
               gap={6}
               className={classes.variant}
               data-winner={won || undefined}
-              style={
-                {
-                  "--variant-aspect": item?.width && item.height ? item.width / item.height : 1,
-                } as CSSProperties
-              }
+              style={variantAspect(item)}
             >
-              <VariantHeading label={label} />
               {item ? (
                 <MediaTile
                   item={item}
@@ -359,31 +390,30 @@ export function ComparePage() {
                   Unavailable
                 </Text>
               )}
-              {item?.status === "done" && (
-                <Button
-                  variant="default"
-                  size="xs"
-                  aria-label={`Use ${label}`}
-                  loading={use.isPending && use.variables?.id === item.id}
-                  onClick={() => use.mutate(item)}
-                >
-                  Use This
-                </Button>
-              )}
-              {!prompt && item?.prompt && (
-                <Text size="xs" c="dimmed" lineClamp={3}>
-                  {item.prompt}
-                </Text>
-              )}
-              {negative === undefined && item?.negative && (
-                <Text size="xs" c="dimmed" lineClamp={2}>
-                  Negative: {item.negative}
-                </Text>
+              {layout === "side" && (
+                <>
+                  {useVariant(index)}
+                  {details(index)}
+                </>
               )}
             </Stack>
           );
         })}
       </Variants>
+      {(prompt || negative) && (
+        <Stack gap={4}>
+          {prompt && (
+            <Text size="sm" c="dimmed" lineClamp={3}>
+              {prompt}
+            </Text>
+          )}
+          {negative && (
+            <Text size="xs" c="dimmed" lineClamp={2}>
+              Negative: {negative}
+            </Text>
+          )}
+        </Stack>
+      )}
       {open && (
         <MediaViewer
           item={items.find((candidate) => candidate.id === open.id) || open}
@@ -398,6 +428,11 @@ export function ComparePage() {
 
 type Layout = "side" | "scroll" | "split";
 
+const variantAspect = (item: MediaItem | null) =>
+  ({
+    "--variant-aspect": item?.width && item.height ? item.width / item.height : 1,
+  }) as CSSProperties;
+
 function SplitVariants({ images }: { images: SplitImage[] }) {
   const [firstId, setFirst] = useState<string>();
   const [secondId, setSecond] = useState<string>();
@@ -411,6 +446,19 @@ function SplitVariants({ images }: { images: SplitImage[] }) {
       data-choosing={images.length > 2 || undefined}
       style={{ "--split-aspect": (second.width || 1) / (second.height || 1) } as CSSProperties}
     >
+      <div className={classes.split}>
+        <Suspense fallback={<LoadingState label="Loading Comparison" fill />}>
+          <MediaComparison
+            key={JSON.stringify([first.value, second.value])}
+            first={first}
+            second={second}
+            inPage
+            captions={false}
+            width={second.width}
+            height={second.height}
+          />
+        </Suspense>
+      </div>
       {images.length > 2 && (
         <SimpleGrid cols={2} spacing="xs">
           <Select
@@ -429,19 +477,12 @@ function SplitVariants({ images }: { images: SplitImage[] }) {
           />
         </SimpleGrid>
       )}
-      <div className={classes.split}>
-        <Suspense fallback={<LoadingState label="Loading Comparison" fill />}>
-          <MediaComparison
-            key={JSON.stringify([first.value, second.value])}
-            first={first}
-            second={second}
-            inPage
-            captions={images.length <= 2}
-            width={second.width}
-            height={second.height}
-          />
-        </Suspense>
-      </div>
+      {images.length === 2 && (
+        <SimpleGrid cols={2} spacing="xs">
+          <VariantHeading label={first.label} />
+          <VariantHeading label={second.label} />
+        </SimpleGrid>
+      )}
     </Stack>
   );
 }
@@ -452,14 +493,18 @@ function SplitVariants({ images }: { images: SplitImage[] }) {
 function Variants({
   layout,
   count,
+  medium,
   aspect,
   splitImages,
+  scrollFooter,
   children,
 }: {
   layout: Layout;
   count: number;
+  medium: "Image" | "Video";
   aspect: number;
   splitImages: SplitImage[];
+  scrollFooter: (index: number, navigation: ReactNode) => ReactNode;
   children: ReactNode;
 }) {
   const { columns: gallery } = useGalleryColumns();
@@ -474,33 +519,6 @@ function Variants({
   };
   return (
     <Stack gap="xs">
-      {layout === "scroll" && (
-        <Group justify="flex-end" gap="xs" wrap="nowrap">
-          <Tooltip label="Previous Variant">
-            <ActionIcon
-              variant="default"
-              aria-label="Previous Variant"
-              disabled={shown === 0}
-              onClick={() => move(-1)}
-            >
-              <icons.previous size={20} />
-            </ActionIcon>
-          </Tooltip>
-          <Text size="sm" c="dimmed" aria-live="polite">
-            {shown + 1} of {count}
-          </Text>
-          <Tooltip label="Next Variant">
-            <ActionIcon
-              variant="default"
-              aria-label="Next Variant"
-              disabled={shown === count - 1}
-              onClick={() => move(1)}
-            >
-              <icons.next size={20} />
-            </ActionIcon>
-          </Tooltip>
-        </Group>
-      )}
       {layout === "split" ? (
         <SplitVariants images={splitImages} />
       ) : layout === "side" ? (
@@ -517,20 +535,57 @@ function Variants({
           {children}
         </SimpleGrid>
       ) : (
-        <div
-          ref={track}
-          className={classes.track}
-          role="region"
-          aria-label="Comparison Variants"
-          style={{ "--compare-aspect": aspect } as CSSProperties}
-          onScroll={(event) =>
-            setShown(
-              Math.round(event.currentTarget.scrollLeft / (event.currentTarget.clientWidth || 1)),
-            )
-          }
-        >
-          {children}
-        </div>
+        <>
+          <div
+            ref={track}
+            className={classes.track}
+            role="region"
+            aria-label="Comparison Variants"
+            onScroll={(event) =>
+              setShown(
+                Math.max(
+                  0,
+                  Math.min(
+                    count - 1,
+                    Math.round(
+                      event.currentTarget.scrollLeft / (event.currentTarget.clientWidth || 1),
+                    ),
+                  ),
+                ),
+              )
+            }
+          >
+            {children}
+          </div>
+          {scrollFooter(
+            shown,
+            <Group gap={4} wrap="nowrap">
+              <Tooltip label="Previous Variant">
+                <ActionIcon
+                  variant="default"
+                  aria-label="Previous Variant"
+                  disabled={shown === 0}
+                  onClick={() => move(-1)}
+                >
+                  <icons.previous size={18} />
+                </ActionIcon>
+              </Tooltip>
+              <Text size="xs" c="dimmed" aria-live="polite">
+                {medium} {shown + 1} of {count}
+              </Text>
+              <Tooltip label="Next Variant">
+                <ActionIcon
+                  variant="default"
+                  aria-label="Next Variant"
+                  disabled={shown === count - 1}
+                  onClick={() => move(1)}
+                >
+                  <icons.next size={18} />
+                </ActionIcon>
+              </Tooltip>
+            </Group>,
+          )}
+        </>
       )}
     </Stack>
   );

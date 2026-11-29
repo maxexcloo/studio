@@ -94,7 +94,7 @@ function Empty({ dream }: { dream: Dream }) {
 const views = [
   [
     { value: "dream", label: "Dream" },
-    { value: "library", label: "Library" },
+    { value: "library", label: "Library Review" },
     { value: "projects", label: "Projects" },
     { value: "week", label: "This Week" },
   ],

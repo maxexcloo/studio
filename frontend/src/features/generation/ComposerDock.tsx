@@ -1,5 +1,6 @@
-import { Paper, Transition } from "@mantine/core";
+import { Button, Paper, Transition } from "@mantine/core";
 import { useClickOutside, useDisclosure, useMergedRef } from "@mantine/hooks";
+import { ArrowLeft } from "lucide-react";
 import { type CSSProperties, memo, useEffect, useId, useRef, useState } from "react";
 
 import { api, failure } from "../../api";
@@ -22,6 +23,7 @@ export const ComposerDock = memo(function ComposerDock({
   compose,
   shared,
   opening,
+  onBack,
   onDropState,
   onKindChange,
   onCompared,
@@ -32,6 +34,7 @@ export const ComposerDock = memo(function ComposerDock({
   shared: string;
   /** The key of a navigation from `useOpenComposer`, asking the composer to open. */
   opening: string;
+  onBack?: () => void;
   onDropState: (name: "compose" | "shared") => void;
   onKindChange: (kind: MediaKind) => void;
   onCompared: (comparisonId: string) => void;
@@ -132,7 +135,19 @@ export const ComposerDock = memo(function ComposerDock({
     setExpanded(false);
     if (compose) onDropState("compose");
   }
-  const submitted = () => collapse();
+  const leave = () => {
+    collapse(!onBack);
+    onBack?.();
+  };
+  const submitted = (jobId: string) => {
+    if (jobId) leave();
+    else collapse();
+  };
+  const back = onBack && (
+    <Button size="xs" variant="subtle" leftSection={<ArrowLeft size={16} />} onClick={leave}>
+      Back to Source
+    </Button>
+  );
   // A layer over the composer (a dialog, popup or picker) is not outside it, unless it is the
   // surface the composer sits in.
   const inLayer = (element: Element) => {
@@ -226,7 +241,7 @@ export const ComposerDock = memo(function ComposerDock({
             !(event.target as HTMLElement).closest('[role="combobox"][aria-expanded="true"]')
           ) {
             event.preventDefault();
-            collapse();
+            leave();
           }
         }}
         style={
@@ -256,7 +271,13 @@ export const ComposerDock = memo(function ComposerDock({
               open();
             }}
           >
-            <GenerationForm compact onKindChange={onKindChange} onCompared={onCompared} />
+            {!opened && back}
+            <GenerationForm
+              compact
+              onSubmitted={onBack ? submitted : undefined}
+              onKindChange={onKindChange}
+              onCompared={onCompared}
+            />
           </Paper>
         )}
         {!phone && (
@@ -283,6 +304,7 @@ export const ComposerDock = memo(function ComposerDock({
                   aria-hidden={handingOver || !opened || undefined}
                   inert={!opened}
                 >
+                  {back}
                   <GenerationForm
                     onSubmitted={submitted}
                     onKindChange={onKindChange}
@@ -299,7 +321,7 @@ export const ComposerDock = memo(function ComposerDock({
         <TextEntrySheet
           id="generate"
           opened={opened}
-          onClose={collapse}
+          onClose={leave}
           title="Generate"
           fieldTitles={{ prompt: "Prompt", negative: "Negative Prompt" }}
           hidden={handingOver}

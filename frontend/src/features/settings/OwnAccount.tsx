@@ -72,7 +72,7 @@ function AccountForm({
     <form
       onSubmit={(event) => {
         event.preventDefault();
-        save.mutate();
+        if (changed && !save.isPending) save.mutate();
       }}
     >
       <Stack>
@@ -102,7 +102,7 @@ function AccountForm({
         )}
         {save.error && <Alert color="red">{save.error.message}</Alert>}
         <DialogFooter pending={save.isPending} onCancel={onCancel}>
-          <Button type="submit" disabled={!changed} loading={save.isPending}>
+          <Button type="submit" disabled={!changed || save.isPending}>
             Save
           </Button>
         </DialogFooter>

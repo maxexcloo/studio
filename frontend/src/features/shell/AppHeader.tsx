@@ -10,12 +10,16 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { Link, useLocation } from "react-router";
 
+import type { GallerySort } from "../../../../shared/gallery-sort";
+import type { MediaKind } from "../../types";
 import { AppearanceMenu, useAppearance } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
+import { useRemembered } from "../auth/useRemembered";
 import { dreamCountQuery, dreamQuery } from "../dream/queries";
+import { prefetchGalleryHome } from "../gallery/queries";
 import { type GalleryState, galleryKind } from "../gallery/viewerLink";
 import { FinishedAway } from "./FinishedAway";
 import { HeaderOptions } from "./HeaderOptions";
@@ -32,7 +36,9 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
   const { chat, turn, show, set } = (location.state as GalleryState | null) || {};
-  const linkedGallery = galleryKind(location.pathname) && (chat || set);
+  const linkedGallery =
+    galleryKind(location.pathname) && (chat || set) ? { chat, turn, show, set } : undefined;
+  const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const shown = { "/dream": useGroupFeature("dream") };
@@ -46,8 +52,11 @@ function ModeSwitcher({ mode }: { mode: string }) {
     }).data || 0;
   const unseenId = useId();
   const client = useQueryClient();
-  // Dream's deck starts loading as the pointer or focus reaches its tab.
-  const prefetchDream = () => void client.prefetchQuery(dreamQuery);
+  // The destination starts loading as the pointer or focus reaches its tab.
+  const prefetch = (kind?: MediaKind) =>
+    kind
+      ? prefetchGalleryHome(client, kind, sort, linkedGallery)
+      : void client.prefetchQuery(dreamQuery);
   return (
     <Group
       ref={setRoot}
@@ -85,6 +94,8 @@ function ModeSwitcher({ mode }: { mode: string }) {
         .map((item) => {
           const active = mode.startsWith(item.to);
           const count = item.to === "/dream" ? unseen : 0;
+          const kind = galleryKind(item.to);
+          const warm = active ? undefined : () => prefetch(kind);
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
               <Indicator
@@ -105,15 +116,11 @@ function ModeSwitcher({ mode }: { mode: string }) {
                   aria-describedby={count ? unseenId : undefined}
                   component={Link}
                   to={item.to}
-                  state={
-                    galleryKind(item.to)
-                      ? { ...(linkedGallery && { chat, turn, show, set }), home: !active }
-                      : undefined
-                  }
+                  state={kind ? { ...linkedGallery, home: !active } : undefined}
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
-                  onPointerEnter={item.to === "/dream" && !active ? prefetchDream : undefined}
-                  onFocus={item.to === "/dream" && !active ? prefetchDream : undefined}
+                  onPointerEnter={warm}
+                  onFocus={warm}
                   variant="subtle"
                   color={active ? undefined : "gray"}
                   className={classes.mode}

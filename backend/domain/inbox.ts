@@ -841,6 +841,7 @@ export function createInbox(options: {
           name: patch.name,
           brief: { ...proposed.brief, ...patch.brief },
           constraints: mergedConstraints(proposed.constraints, patch.constraints),
+          ...(patch.animationTheme && { animationTheme: patch.animationTheme }),
         },
       };
     }

@@ -269,7 +269,7 @@ export function GenerationForm({
               aria-label={label}
               size={44}
               variant="filled"
-              loading={submit.isPending}
+              disabled={submit.isPending}
               {...blockedProps(blockedReason)}
             >
               <ArrowUp size={20} />

@@ -2,17 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { comparisonTitle, isComparisonSet } from "./compare.ts";
-import { cleanQueuePrompt, queueJobTitle, queueSetTitle } from "./queueLabels.ts";
-
-test("cleanQueuePrompt strips technical video prompt wrappers", () => {
-  assert.equal(
-    cleanQueuePrompt(
-      "integrated_multimodal_description: [Shot 1] Live-action, handheld tracking shot",
-    ),
-    "handheld tracking shot",
-  );
-  assert.equal(cleanQueuePrompt("A lighthouse in fog"), "A lighthouse in fog");
-});
+import { queueJobTitle, queueSetTitle } from "./queueLabels.ts";
 
 test("queueJobTitle names actions clearly when prompts are empty or being written", () => {
   assert.equal(

@@ -3,8 +3,8 @@ import {
   Button,
   Checkbox,
   Chip,
+  Fieldset,
   Group,
-  Input,
   NumberInput,
   Select,
   Stack,
@@ -16,6 +16,7 @@ import { useState } from "react";
 
 import { compareVariants, letter } from "../../../../shared/compare";
 import {
+  activeLora,
   loraDefaultStrength,
   loraName,
   loraStrengthChoices,
@@ -35,16 +36,18 @@ import {
   type CompareAxis,
   type Comparing,
   type Draft,
+  type LoraComparison,
   useDraft,
   useGeneration,
 } from "../generation/GenerationProvider";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
 import { profileForBackend, profileForLoras, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
-import { moreSeeds, ownSeed, randomSeed } from "./inputs";
+import { loraVariantCount, moreSeeds, ownSeed, randomSeed } from "./inputs";
 import { removeVariant } from "./variants";
 
 const noChoices: string[] = [];
+const noLoraSetups: Partial<Record<LoraComparison["axis"], LoraComparison>> = {};
 const axes: CompareAxis[] = ["Model", "LoRA", "LoRA Strength", "Resolution", "Seed", "Prompt"];
 
 const modelName = (name: string) =>
@@ -64,10 +67,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   const info = metadata.data?.loras ?? {};
   const [opened, setOpened] = useState(false);
   const [models, setModels] = useRemembered("compare-models", noChoices);
-  const [loras, setLoras] = useRemembered("compare-loras", noChoices);
-  const [withoutLora, setWithoutLora] = useRemembered("compare-without-lora", true);
-  const [savedStrengths, setStrengths] = useRemembered<number[] | null>("compare-strengths", null);
-  const [savedLora, setLoraFile] = useRemembered("compare-strength-lora", "");
+  const [loraSetups, setLoraSetups] = useRemembered("compare-lora-options", noLoraSetups);
   const [sizes, setSizes] = useRemembered("compare-resolutions", noChoices);
   const [seeds, setSeeds] = useRemembered("compare-seeds", "4");
   const { input, compare } = draft;
@@ -88,18 +88,9 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   const loraOptions = compatible
     .map((file) => ({ value: file, label: loraName(file, info[file]) }))
     .sort((a, b) => compareNames(a.label, b.label));
-  const loraNames = compare?.axis === "LoRA" ? compare.loras.map(({ name }) => name) : loras;
-  const selectedLoras = compatible.filter((file) => loraNames.includes(file));
-  const without = compare?.axis === "LoRA" ? compare.without : withoutLora;
-  const loraFile = compare?.axis === "LoRA Strength" ? compare.lora : savedLora;
-  // Only strengths the LoRA accepts; picks made for another range give way to its default sweep.
-  const strengthChoices = loraStrengthChoices(info[loraFile]);
-  const wanted = compare?.axis === "LoRA Strength" ? compare.strengths : savedStrengths;
-  const strengths =
-    wanted && wanted.every((value) => value === 0 || strengthChoices.includes(value))
-      ? wanted
-      : loraStrengthSweep(info[loraFile]);
-  const strengthRange = loraStrengthRange(info[loraFile]);
+  const loraCompare =
+    compare?.axis === "LoRA" || compare?.axis === "LoRA Strength" ? compare : null;
+  const variantCount = loraCompare ? loraVariantCount(loraCompare) : labels.length;
   const native = effective?.options?.resolutions ?? [];
   const sizeOptions = (native.length ? native : availableResolutions(effective, input)).map(
     (value) => ({ value, label: value.toUpperCase() }),
@@ -108,21 +99,26 @@ export function CompareMenu({ labels }: { labels: string[] }) {
     sizeOptions.some((option) => option.value === value),
   );
   const seedCount = compare?.axis === "Seed" ? compare.seeds.length + 1 : Number(seeds);
-  // A compared LoRA keeps its strength: as compared, else as in the stack, else its default.
-  const loraStrength = (name: string) =>
-    (compare?.axis === "LoRA" ? compare.loras : input.loras).find((lora) => lora.name === name)
-      ?.strength ?? loraDefaultStrength(info[name]);
+  const initialStrengths = (name: string, axis: LoraComparison["axis"]) => {
+    const sweep = loraStrengthSweep(info[name]).filter(Boolean);
+    if (axis === "LoRA Strength") return sweep;
+    const strength =
+      input.loras.find((lora) => lora.name === name && activeLora(lora))?.strength ??
+      loraDefaultStrength(info[name]);
+    return strength ? [strength] : sweep.slice(0, 1);
+  };
   // Each axis as its values now stand.
   const comparing = (next: CompareAxis): Comparing => {
     if (next === "Model") return { axis: next, profileIds: chosen.map((each) => each.id) };
-    if (next === "LoRA")
+    if (next === "LoRA" || next === "LoRA Strength") {
+      const saved = loraSetups[next];
       return {
         axis: next,
-        loras: selectedLoras.map((name) => ({ name, strength: loraStrength(name) })),
-        without,
+        without: saved?.without ?? true,
+        mix: saved?.mix,
+        loras: saved?.loras.filter(({ name }) => compatible.includes(name)) ?? [],
       };
-    if (next === "LoRA Strength")
-      return { axis: next, lora: compatible.includes(loraFile) ? loraFile : "", strengths };
+    }
     if (next === "Resolution") return { axis: next, sizes: selectedSizes, native: !!native.length };
     if (next === "Seed")
       return {
@@ -144,10 +140,10 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   // A changed value applies at once to the comparison running on it.
   const change = (patch: Partial<Comparing>) =>
     compare?.axis && apply({ ...compare, ...patch } as Comparing);
-  const selection = {
-    comboboxProps: { withinPortal: false },
-    searchable: true,
-    maxDropdownHeight: 240,
+  const changeLoras = (compare: LoraComparison, patch: Partial<Omit<LoraComparison, "axis">>) => {
+    const next = { ...compare, ...patch };
+    setLoraSetups((value) => ({ ...value, [next.axis]: next }));
+    apply(next);
   };
   const set = compare && !compare.axis;
   return (
@@ -156,7 +152,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
       detail={
         compare && (
           <Text size="sm" c="dimmed">
-            {plural(labels.length, "variant")}
+            {plural(variantCount, "variant")}
           </Text>
         )
       }
@@ -171,7 +167,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
           leftSection={<icons.compare size={15} />}
           rightSection={<ChevronDown size={14} />}
         >
-          {compare ? `Compare · ${labels.length}` : "Compare"}
+          {compare ? `Compare · ${variantCount}` : "Compare"}
         </Button>
       }
       onClear={() => apply(undefined)}
@@ -202,69 +198,84 @@ export function CompareMenu({ labels }: { labels: string[] }) {
             empty="No Other Models Available"
           />
         )}
-        {axis === "LoRA" && (
+        {loraCompare && (
           <>
             <SelectionList
               label="LoRAs"
               groups={[{ items: loraOptions }]}
-              value={selectedLoras}
-              onChange={(value) => {
-                setLoras(value);
-                change({ loras: value.map((name) => ({ name, strength: loraStrength(name) })) });
-              }}
-              max={compareVariants.max - Number(without)}
+              value={loraCompare.loras.map(({ name }) => name)}
+              onChange={(value) =>
+                changeLoras(loraCompare, {
+                  loras: value.map(
+                    (name) =>
+                      loraCompare.loras.find((lora) => lora.name === name) ?? {
+                        name,
+                        strengths: initialStrengths(name, loraCompare.axis),
+                      },
+                  ),
+                })
+              }
+              max={compareVariants.max}
               searchable
               empty="No Compatible LoRAs"
             />
             <Checkbox
               label="Include Without Selected LoRAs"
-              checked={without}
-              onChange={(event) => {
-                setWithoutLora(event.currentTarget.checked);
-                change({ without: event.currentTarget.checked });
-              }}
+              checked={loraCompare.without}
+              onChange={(event) =>
+                changeLoras(loraCompare, { without: event.currentTarget.checked })
+              }
             />
-          </>
-        )}
-        {axis === "LoRA Strength" && (
-          <>
-            <Select
-              {...selection}
-              label="LoRA"
-              placeholder="Choose a LoRA"
-              data={loraOptions}
-              value={compatible.includes(loraFile) ? loraFile : null}
-              onChange={(value) => {
-                setLoraFile(value!);
-                change({ lora: value!, strengths: loraStrengthSweep(info[value!]) });
-              }}
-              allowDeselect={false}
-              nothingFoundMessage="No compatible LoRAs"
-            />
-            {compatible.includes(loraFile) && (
-              <Input.Wrapper
-                label="Strengths"
-                description={`Supports ${strengthRange.min} to ${strengthRange.max}.`}
-              >
-                <Chip.Group
-                  multiple
-                  value={strengths.map(String)}
-                  onChange={(values) => {
-                    const next = values.map(Number).sort((a, b) => a - b);
-                    setStrengths(next);
-                    change({ strengths: next });
-                  }}
-                >
-                  <Group gap={6} mt={6} role="group" aria-label="Strengths">
-                    {[0, ...strengthChoices].map((strength) => (
-                      <Chip key={strength} value={String(strength)} size="xs" variant="light">
-                        {strength ? strength : "Without LoRA"}
-                      </Chip>
-                    ))}
-                  </Group>
-                </Chip.Group>
-              </Input.Wrapper>
+            {loraCompare.loras.length > 1 && (
+              <Checkbox
+                label="Mix Selected LoRAs"
+                description="Run every combination of the selected strengths."
+                checked={Boolean(loraCompare.mix)}
+                onChange={(event) => changeLoras(loraCompare, { mix: event.currentTarget.checked })}
+              />
             )}
+            {loraCompare.loras.map(({ name, strengths }) => {
+              const title = loraName(name, info[name]);
+              const choices = [...new Set([...loraStrengthChoices(info[name]), ...strengths])].sort(
+                (a, b) => a - b,
+              );
+              const { min, max } = loraStrengthRange(info[name]);
+              const select = (values: number[]) =>
+                changeLoras(loraCompare, {
+                  loras: loraCompare.loras.map((lora) =>
+                    lora.name === name ? { name, strengths: values } : lora,
+                  ),
+                });
+              const all = strengths.length === choices.length;
+              return (
+                <Fieldset key={name} legend={title} p="sm">
+                  <Stack gap="xs">
+                    <Text size="xs" c="dimmed">
+                      Supports {min} to {max}.
+                    </Text>
+                    <Checkbox
+                      label="Select All Strengths"
+                      checked={all}
+                      indeterminate={!all && strengths.length > 0}
+                      onChange={(event) => select(event.currentTarget.checked ? choices : [])}
+                    />
+                    <Chip.Group
+                      multiple
+                      value={strengths.map(String)}
+                      onChange={(values) => select(values.map(Number).sort((a, b) => a - b))}
+                    >
+                      <Group gap="xs" role="group" aria-label={`${title} Strengths`}>
+                        {choices.map((strength) => (
+                          <Chip key={strength} value={String(strength)} size="xs" variant="light">
+                            {strength}
+                          </Chip>
+                        ))}
+                      </Group>
+                    </Chip.Group>
+                  </Stack>
+                </Fieldset>
+              );
+            })}
           </>
         )}
         {axis === "Resolution" && (
@@ -297,11 +308,11 @@ export function CompareMenu({ labels }: { labels: string[] }) {
         )}
         {axis === "Prompt" && <PromptLines />}
         {axis && (
-          <Text size="xs" c="dimmed">
+          <Text size="xs" c={variantCount > compareVariants.max ? "red" : "dimmed"}>
             {axis === "Model" &&
               profile &&
               `Includes the current model, ${modelName(profileName(profile))}. `}
-            {plural(labels.length, "variant")} · choose {compareVariants.min}–{compareVariants.max}.
+            {plural(variantCount, "variant")} · choose {compareVariants.min}–{compareVariants.max}.
             Everything else follows the composer.
           </Text>
         )}

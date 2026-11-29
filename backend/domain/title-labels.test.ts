@@ -37,3 +37,13 @@ test("prompt titles remove request wording, weights and tags", () => {
   assert.equal(promptWords("Generate images of a tiny tree frog on a dewy leaf"), "Tiny Tree Frog");
   assert.equal(promptWords(undefined), "");
 });
+
+test("Video titles leave the prompt format out of the subject", () => {
+  const prompt = "integrated_multimodal_description: [Shot 1] Live-action, a lighthouse in fog";
+  assert.equal(promptWords(prompt), "Lighthouse in Fog");
+  assert.equal(
+    promptWords("INTEGRATED_MULTIMODAL_DESCRIPTION: [SHOT 2] a lighthouse in fog"),
+    "Lighthouse in Fog",
+  );
+  assert.equal(replyTitle("Integratedmultimodaldescription: Shot 1"), "");
+});

@@ -26,7 +26,7 @@ export function registerVariantsTool({
       options: z
         .array(z.object({ label: z.string().trim().min(1), prompt: z.string().trim().min(1) }))
         .min(compareVariants.min)
-        .max(6)
+        .max(compareVariants.max)
         .optional(),
       pick: z.string().min(1).optional(),
     },

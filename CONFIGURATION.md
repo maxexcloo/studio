@@ -50,7 +50,7 @@ Keep each `id` stable (it defaults to the lower-case name): jobs, previews, canc
 
 `<STUDIO_DATA_DIR>/config/models.json` pins the models a deployment expects: a JSON array of `{ "path", "sha256", "size", "url"? }`, each `path` relative to ComfyUI's model folder. `STUDIO_MODEL_MANIFEST_PREFIX` strips a deployment folder (such as `models/comfyui/`) from those paths.
 
-Administrators set each kind's default model (which decides whether it runs locally or in the cloud) and where Dream runs in **Settings › Where Work Runs**, and Dream's delays and account overrides in **Settings › Dream**, both under Administration. [Settings](#settings) lists the matching variables.
+Administrators set each kind's default model (which decides whether it runs locally or in the cloud) and where Dream runs in **Settings › Where Work Runs**, and Dream's delays and account overrides in **Settings › Dream Policy**, both under Administration. [Settings](#settings) lists the matching variables.
 
 ### Radiance
 

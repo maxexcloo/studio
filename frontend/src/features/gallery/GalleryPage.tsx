@@ -75,6 +75,7 @@ import {
   galleryQuery,
   galleryTimelineQuery,
   galleryViewCountsQuery,
+  prefetchGalleryHome,
   viewerItemQuery,
 } from "./queries";
 import { useSavedViews } from "./SavedViews";
@@ -161,8 +162,12 @@ function Gallery() {
   const routeView = galleryRouteView(location.pathname);
   const review = routeView === "review";
   const initialQuery = review ? (state?.reviewQuery ?? "") : "";
-  const [query, setQueryText] = useState(initialQuery);
-  const [search, setSearch] = useState(initialQuery);
+  const [queryText, setQueryText] = useState(initialQuery);
+  const [searchText, setSearch] = useState(initialQuery);
+  const homeEntry = useRef<string>(null);
+  const enteringHome = state?.home && homeEntry.current !== location.key;
+  const query = enteringHome ? "" : queryText;
+  const search = enteringHome ? "" : searchText;
   const searchAfterTyping = useDebouncedCallback(setSearch, 250);
   const setQuery = useCallback(
     (value: string) => {
@@ -194,15 +199,15 @@ function Gallery() {
   const phone = usePhone();
   const preferences = useQuery(preferencesQuery).data?.preferences;
   const captions = preferences?.tileCaptions ?? false;
-  const [filters, setFilters] = useRemembered("gallery-filters", emptyGalleryFilters);
+  const [savedFilters, setFilters] = useRemembered("gallery-filters", emptyGalleryFilters);
+  const filters = enteringHome ? emptyGalleryFilters : savedFilters;
   const [sort, setSort] = useRemembered<GallerySort>("gallery-sort", "newest");
-  const home = state?.home;
-  const homeEntry = useRef<string>(null);
   useLayoutEffect(() => {
-    if (!home || homeEntry.current === location.key) return;
+    if (!enteringHome) return;
     homeEntry.current = location.key;
+    setQuery("");
     setFilters(emptyGalleryFilters);
-  }, [home, location.key, setFilters]);
+  }, [enteringHome, location.key, setFilters, setQuery]);
   const [focusItem, setFocusItem] = useState<string | null>(null);
   // A caption tag in Details links here with `q`: it becomes the search and closes the viewer.
   const linkedQuery = state?.q;
@@ -312,6 +317,21 @@ function Gallery() {
   // The tiles only need one page. Let it arrive before requesting summaries of the listing.
   const listingReady =
     !routeView && gallery.isSuccess && !gallery.isPlaceholderData && query === search;
+  useEffect(() => {
+    if (!listingReady) return;
+    const warm = () =>
+      prefetchGalleryHome(client, kind === "image" ? "video" : "image", sort, {
+        chat,
+        set: setId,
+        turn,
+      });
+    if (window.requestIdleCallback) {
+      const idle = window.requestIdleCallback(warm, { timeout: 1000 });
+      return () => window.cancelIdleCallback(idle);
+    }
+    const idle = setTimeout(warm);
+    return () => clearTimeout(idle);
+  }, [chat, client, kind, listingReady, setId, sort, turn]);
   const arrivals =
     useQuery({
       ...galleryArrivalsQuery(listing, leftAt),
@@ -641,9 +661,11 @@ function Gallery() {
   // The composer's output toggle switches the gallery; the route restores that output's draft.
   const switchKind = useCallback(
     (next: MediaKind) => {
-      const { chat, set, show, similar, turn } = latest.current.state || {};
+      const { chat, compose, returnToSource, set, show, similar, turn } =
+        latest.current.state || {};
       void routerNavigate(galleryPath(next), {
-        state: { chat, set, show, similar, turn } satisfies PageState,
+        replace: Boolean(returnToSource),
+        state: { chat, compose, returnToSource, set, show, similar, turn } satisfies PageState,
       });
     },
     [routerNavigate],
@@ -652,6 +674,12 @@ function Gallery() {
     (id: string) => routerNavigate(`/compare/${id}`),
     [routerNavigate],
   );
+  const source = state?.returnToSource;
+  const backToSource = useCallback(() => {
+    // A run may finish after the person has already left its composer.
+    if (window.history.state?.usr?.returnToSource !== source) return;
+    void routerNavigate(-1);
+  }, [routerNavigate, source]);
   const showItem = useCallback(
     (item: MediaItem) => {
       void routerNavigate(viewerPath(item), {
@@ -1175,6 +1203,7 @@ function Gallery() {
           compose={!!state?.compose}
           shared={state?.shared || ""}
           opening={opening}
+          onBack={source ? backToSource : undefined}
           onDropState={dropState}
           onKindChange={switchKind}
           onCompared={showCompared}

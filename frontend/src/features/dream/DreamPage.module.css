@@ -60,11 +60,12 @@
 :where(:root:not([data-phone])) .stage > .card {
   max-width: 96rem;
 }
-.card[data-depth="1"] {
+.stage:not([data-advancing]) > .card[data-depth="1"],
+.stage[data-advancing] > .card[data-depth="2"] {
   transform: translateY(var(--mantine-spacing-sm)) scale(0.975);
   opacity: 0.66;
 }
-.card[data-depth="2"] {
+.stage:not([data-advancing]) > .card[data-depth="2"] {
   transform: translateY(var(--mantine-spacing-xl)) scale(0.945);
   opacity: 0.35;
 }

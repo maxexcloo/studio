@@ -1,7 +1,7 @@
 import { promptWords } from "./titles.ts";
 
-/** How many variants one compare set holds, wherever a set is chosen, run or recorded. */
-export const compareVariants = { min: 2, max: 10 };
+/** How many variants one compare set holds, up to one per letter from A to Z. */
+export const compareVariants = { min: 2, max: 26 };
 
 /** The legacy title of a compare run's result set; new runs use `comparisonTitle` ("Compare: …"). */
 export const comparisonSetTitle = "Comparison";

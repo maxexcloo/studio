@@ -110,6 +110,8 @@ export interface ProjectContent {
   paused?: boolean;
   /** Dream gives it twice the turns its results earn. */
   favoured?: boolean;
+  /** The Animate theme for liked images; unset lets Dream plan the motion. */
+  animationTheme?: string;
 }
 /** Who changed a project: the person in Studio, a chat attached to it, or Dream's accepted proposal. */
 export type ChangeBy = "you" | "chat" | "dream";
@@ -119,7 +121,7 @@ export interface ProjectChange {
   by: ChangeBy;
   /** Why Dream proposed it; "" for the person's and chats' own changes. */
   why: string;
-  /** What changed: "name", brief fields, "constraints", "cards", "paused", "favoured", or "created". */
+  /** What changed: project content fields, brief fields, or "created". */
   fields: string[];
   /** Each changed text field's words before and after: the name, the brief's text and its LoRAs. */
   text?: Record<string, { before: string; after: string }>;

@@ -49,7 +49,7 @@ import { automaticEditProfile } from "./editProfile";
 import { itemAction, itemActionGroups } from "./itemActions";
 import { useSettingsText } from "./MediaDetails";
 import { useActionProfile } from "./mediaProfiles";
-import { CompareUploadDialog, SaveResultPresetDialog } from "./MediaResultDialogs";
+import { SaveResultPresetDialog } from "./MediaResultDialogs";
 import type { MediaTransferActions } from "./mediaShare";
 import { galleryKey } from "./queries";
 import { ReportIssueDialog, issues, useReportIssue } from "./ReportIssueDialog";
@@ -169,7 +169,10 @@ function useSaveFrame(item: MediaItem): Action {
  * takes none, it moves to one that does (the account's default first) and says so. A video gives
  * the frame showing in the viewer, or its last frame from elsewhere.
  */
-function useReferenceAction(item: MediaItem, onApplied: () => void): Action | null {
+function useReferenceAction(
+  item: MediaItem,
+  onApplied: (destination?: "composer") => void,
+): Action | null {
   const { profile, profiles, models, selectProfile } = useGeneration();
   const { input } = useDraft();
   const reference = useGalleryReference(item.id);
@@ -196,9 +199,9 @@ function useReferenceAction(item: MediaItem, onApplied: () => void): Action | nu
         { ...item, frame: video ? viewerFrame(item) : undefined },
         {
           onSuccess: () => {
-            onApplied();
             const kind = galleryKind(location.pathname);
-            if (kind) openComposer(kind);
+            onApplied(kind ? "composer" : undefined);
+            if (kind) openComposer(kind, { returnToSource: true });
           },
         },
       );
@@ -237,9 +240,8 @@ interface MediaActionOptions {
   draft?: ViewerDraftActions;
   /** Queues a new run; the viewer's joins its strip. Defaults to queueing it directly. */
   iterate?: (iteration: Iteration) => void;
-  onApplied?: () => void;
+  onApplied?: (destination?: "composer") => void;
   onCompare?: () => void;
-  onCompareUpload: () => void;
   onSavePreset: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
@@ -250,7 +252,7 @@ interface MediaActionOptions {
   onVary: (
     direction: VariationDirection | "explore",
     prompt: string,
-    onApplied: () => void,
+    onApplied: (destination?: "composer") => void,
   ) => void;
   onDelete: () => void;
   /** Opens Report's Other Issue… dialog. */
@@ -274,7 +276,6 @@ export function useMediaActions(
     iterate,
     onApplied = () => {},
     onCompare,
-    onCompareUpload,
     onSavePreset,
     onAnimate,
     onChange,
@@ -296,7 +297,7 @@ export function useMediaActions(
   const running = iteration.variables?.kind;
   const stage = useStageComparison();
   const variants = useItemMutation(item.id, "compare", {
-    mutationFn: () => stage.fromItem(item).then(onApplied),
+    mutationFn: () => stage.fromItem(item).then(() => onApplied()),
   });
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
   const settingsText = useSettingsText(item);
@@ -580,16 +581,6 @@ export function useMediaActions(
   // Discovery from this image, A–Z: More Like This, the gallery ranked by likeness to it
   // (GalleryPage reads `similar`), and its comparisons.
   const discovery: Action[] = [
-    ...(image && item.jobId && !item.uploaded
-      ? [
-          {
-            id: "compare-upload",
-            label: "Compare With Upload…",
-            icon: icons.compare,
-            onClick: onCompareUpload,
-          },
-        ]
-      : []),
     ...(image && assistedChanges && variationPrompt.trim()
       ? [keepAndVaryAction((direction) => onVary(direction, variationPrompt, onApplied))]
       : []),
@@ -851,7 +842,6 @@ export function useMediaDialogs(
 ) {
   const [animating, setAnimating] = useState<AnimateRequest | null>(null);
   const [reporting, setReporting] = useState(false);
-  const [comparingUpload, setComparingUpload] = useState(false);
   const [savingPreset, setSavingPreset] = useState(false);
   const [customChange, setCustomChange] = useState<{
     mode: ViewerChange;
@@ -861,7 +851,7 @@ export function useMediaDialogs(
   const [varying, setVarying] = useState<{
     direction: VariationDirection | "explore";
     prompt: string;
-    onApplied: () => void;
+    onApplied: (destination?: "composer") => void;
   }>();
   const iteration = useMediaIteration(item);
   const run = iterate ?? ((next: Iteration) => iteration.mutate(next));
@@ -891,17 +881,16 @@ export function useMediaDialogs(
       onCustomChange: (mode: ViewerChange, profileId?: string) =>
         setCustomChange({ mode, profileId }),
       onReport: () => setReporting(true),
-      onVary: (direction: VariationDirection | "explore", prompt: string, onApplied: () => void) =>
-        setVarying({ direction, prompt, onApplied }),
+      onVary: (
+        direction: VariationDirection | "explore",
+        prompt: string,
+        onApplied: (destination?: "composer") => void,
+      ) => setVarying({ direction, prompt, onApplied }),
       onReportQueued,
-      onCompareUpload: () => setComparingUpload(true),
       onSavePreset: () => setSavingPreset(true),
     },
     dialogs: (
       <>
-        {comparingUpload && (
-          <CompareUploadDialog item={item} onClose={() => setComparingUpload(false)} />
-        )}
         {savingPreset && (
           <SaveResultPresetDialog item={item} onClose={() => setSavingPreset(false)} />
         )}

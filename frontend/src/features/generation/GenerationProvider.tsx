@@ -101,17 +101,22 @@ export interface Variant {
   references: ReferenceAsset[];
   label?: string;
 }
+export interface LoraComparison {
+  axis: "LoRA" | "LoRA Strength";
+  loras: { name: string; strengths: number[] }[];
+  without: boolean;
+  mix?: boolean;
+}
 /**
  * What a comparison varies: seeds after the draft's own, each line of the prompt, models beside
- * the draft's, LoRAs added to its stack, one LoRA's strengths or sizes; or set variants (Compare
+ * the draft's, LoRAs and their strengths or sizes; or set variants (Compare
  * Again, Vary), each changing the draft as recorded, the first being the draft itself.
  */
 export type Comparing =
   | { axis: "Seed"; seeds: string[] }
   | { axis: "Prompt" }
   | { axis: "Model"; profileIds: string[] }
-  | { axis: "LoRA"; loras: { name: string; strength: number }[]; without: boolean }
-  | { axis: "LoRA Strength"; lora: string; strengths: number[] }
+  | LoraComparison
   | { axis: "Resolution"; sizes: string[]; native: boolean }
   | {
       axis?: undefined;
@@ -173,12 +178,41 @@ const initialDrafts: Record<MediaKind, Draft> = {
 };
 /** The gallery composer's image and video drafts as last saved for this account, over the defaults. */
 function savedDrafts(key: string): Record<MediaKind, Draft> {
-  const saved: Partial<Record<MediaKind, Draft>> = JSON.parse(localStorage.getItem(key) || "{}");
-  const restore = (kind: MediaKind) => ({
-    ...initialDrafts[kind],
-    ...saved[kind],
-    input: { ...initialDrafts[kind].input, ...saved[kind]?.input },
-  });
+  type SavedComparison =
+    | Comparing
+    | { axis: "LoRA"; loras: { name: string; strength: number }[]; without: boolean }
+    | { axis: "LoRA Strength"; lora: string; strengths: number[] };
+  type SavedDraft = Omit<Draft, "compare"> & { compare?: SavedComparison };
+  const saved: Partial<Record<MediaKind, SavedDraft>> = JSON.parse(
+    localStorage.getItem(key) || "{}",
+  );
+  const restore = (kind: MediaKind): Draft => {
+    const compare = saved[kind]?.compare;
+    return {
+      ...initialDrafts[kind],
+      ...saved[kind],
+      input: { ...initialDrafts[kind].input, ...saved[kind]?.input },
+      compare:
+        compare?.axis === "LoRA Strength" && "lora" in compare
+          ? {
+              axis: compare.axis,
+              loras: compare.lora
+                ? [{ name: compare.lora, strengths: compare.strengths.filter(Boolean) }]
+                : [],
+              without: !compare.lora || compare.strengths.includes(0),
+            }
+          : compare?.axis === "LoRA"
+            ? {
+                ...compare,
+                loras: compare.loras.map((lora) =>
+                  "strengths" in lora
+                    ? lora
+                    : { name: lora.name, strengths: lora.strength ? [lora.strength] : [] },
+                ),
+              }
+            : compare,
+    };
+  };
   return { image: restore("image"), video: restore("video") };
 }
 /** The draft's text, which typing changes. */

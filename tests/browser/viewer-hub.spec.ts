@@ -317,11 +317,10 @@ async function seedFix(page: Page, asked: any[]) {
         json: {
           suggestions: [
             {
-              action: "edit",
+              action: "recreate",
               label: "Fix Hands",
               request: body.request,
               prompt: "An amber bird with natural claws",
-              profileBackend: "comfyui",
             },
           ],
         },
@@ -338,7 +337,7 @@ test("Report's reasons fix the image as a new version and dislike the original",
   await viewerAction(page, "Report", "Hands");
   await expect
     .poll(() => asked.map((body) => body.request))
-    .toEqual(["Fix what is wrong, keeping everything else: Hands"]);
+    .toEqual(["Rewrite the prompt to fix this issue, keeping everything else: Hands"]);
   await expect.poll(() => state.jobs.length).toBe(2);
   await expect.poll(() => state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
@@ -388,18 +387,17 @@ test("Report can inspect the displayed image before sending a reviewed fix", asy
   expect(asked.at(-1)).toEqual({
     surface: "change",
     jobId: "job-hub",
-    request: "Fix what is wrong, keeping everything else: Hands: six toes",
-    actions: ["edit", "recreate"],
+    request: "Rewrite the prompt to fix this issue, keeping everything else: Hands: six toes",
+    actions: ["recreate"],
     itemId: "hub",
-    profileId: "custom:combined",
   });
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
-    operation: "refine",
+    operation: "image",
     parentItemId: "hub",
     input: {
-      profileId: "custom:combined",
-      profileBackend: "comfyui",
+      profileId: "image:test",
+      seed: 1234567,
       prompt: "An amber bird with natural claws",
     },
   });
@@ -791,8 +789,9 @@ test("The viewer prompt offers suggestions for review beside the field and in th
   expect(state.jobs[1].input.prompt).toBe("An amber bird at dusk");
 });
 
-test("Viewer runs queue into the strip and Recreate › Recreate in Composer opens the composer", async ({
+test("Recreating in the composer returns to the source viewer on close and submit", async ({
   page,
+  isMobile,
 }) => {
   const { state, viewer } = await seed(page, {}, async (_page, state) => {
     Object.assign(state.jobs[0].input, {
@@ -819,12 +818,25 @@ test("Viewer runs queue into the strip and Recreate › Recreate in Composer ope
   await expect(
     strip.getByRole("listitem", { name: "Show Version 2", exact: true }),
   ).toHaveAttribute("aria-current", "true");
-  await viewerAction(page, "Recreate");
-  await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();
-  await expect(viewer).toBeHidden();
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
-    "An amber bird",
-  );
+  const source = page.url();
+  const openComposer = async () => {
+    await viewerAction(page, "Recreate", "Recreate in Composer");
+    await expect(viewer).toBeHidden();
+    await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+      "An amber bird",
+    );
+  };
+  await openComposer();
+  await page
+    .getByRole("button", { name: isMobile ? "Close Generate" : "Back to Source", exact: true })
+    .click();
+  await expect(page).toHaveURL(source);
+  await expect(viewer).toBeVisible();
+  await openComposer();
+  await pressGenerate(page, "Generate Images");
+  await expect.poll(() => state.jobs.length).toBe(3);
+  await expect(page).toHaveURL(source);
+  await expect(viewer).toBeVisible();
 });
 
 test("Explore Three Directions stages an editable comparison from the viewed image", async ({

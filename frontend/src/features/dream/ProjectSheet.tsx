@@ -37,7 +37,7 @@ import {
   ProjectStatsLine,
   constraintBadges,
 } from "./ProjectCard";
-import { ProjectPins, briefFields } from "./ProjectForm";
+import { ProjectPins, briefFields, useProjectThemes } from "./ProjectForm";
 import { BriefDiff, ProposalList } from "./ProjectInbox";
 import {
   type DreamItem,
@@ -58,6 +58,7 @@ const fieldNames: Record<string, string> = {
   paused: "Status",
   favoured: "Higher Priority",
   created: "Created",
+  animationTheme: "Animation Theme",
 };
 
 /**
@@ -227,6 +228,7 @@ function ProjectDetail({
 }) {
   const client = useQueryClient();
   const stats = useQuery(projectsQuery).data?.stats[project.id];
+  const themes = useProjectThemes();
   const proposals = (useQuery(inboxQuery).data?.proposals || []).filter(
     (proposal) => proposal.projectId === project.id,
   );
@@ -241,7 +243,7 @@ function ProjectDetail({
     <Stack gap="lg">
       <ProjectStatsLine project={project} stats={stats} />
       <SettingGroup title="Status">
-        <SettingRow label="Enabled" description="Dream generates new ideas for this project.">
+        <SettingRow label="Enabled" description="Dream generates image series for this project.">
           <ProjectEnabled project={project} label="Enabled" />
         </SettingRow>
         <SettingRow
@@ -249,6 +251,16 @@ function ProjectDetail({
           description="Gives this project twice as many Dream turns."
         >
           <ProjectMoreTurns project={project} />
+        </SettingRow>
+      </SettingGroup>
+      <SettingGroup title="Animation">
+        <SettingRow
+          label="Theme"
+          description="Dream animates liked images when videos are enabled."
+        >
+          <Text size="sm">
+            {themes.find(({ value }) => value === project.animationTheme)?.label || "Automatic"}
+          </Text>
         </SettingRow>
       </SettingGroup>
       <SettingGroup title="Creative Brief">

@@ -58,6 +58,7 @@ export function GalleryToolbar({
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
   const [filtering, setFiltering] = useState(false);
+  const phoneSearch = phone && searching;
   // A search set from elsewhere (a caption tag) opens the phone's field so it shows what is
   // filtered; desktop always shows its box.
   useEffect(() => {
@@ -73,8 +74,8 @@ export function GalleryToolbar({
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    if (searching) searchInput.current?.focus();
-  }, [searching]);
+    if (phoneSearch) searchInput.current?.focus({ preventScroll: true });
+  }, [phoneSearch]);
   function openSearch(event: KeyboardEvent) {
     if (
       event.defaultPrevented ||
@@ -96,7 +97,7 @@ export function GalleryToolbar({
     // Closing the phone's search ends it, so no hidden query keeps narrowing the gallery.
     onQueryChange("");
     setSearching(false);
-    requestAnimationFrame(() => searchButton.current?.focus());
+    requestAnimationFrame(() => searchButton.current?.focus({ preventScroll: true }));
   }
   const search = (
     <SearchInput
@@ -118,15 +119,6 @@ export function GalleryToolbar({
   );
   // An empty view says so itself.
   const results = !count ? undefined : plural(count, kind === "video" ? "Video" : "Image");
-  // The open phone search keeps the actions at its end, so selecting doesn't close it.
-  if (phone && searching)
-    return (
-      <Group key="search" ref={toolbar} gap="xs" mih={44} wrap="nowrap" className={classes.mode}>
-        {view}
-        {search}
-        {actions}
-      </Group>
-    );
   const filterChips = (
     <FilterChips chips={chips} onClear={clear}>
       {chipTools}
@@ -135,7 +127,7 @@ export function GalleryToolbar({
   const row = (
     <Group ref={toolbar} gap="xs" mih={44} wrap="nowrap" className={classes.mode}>
       {view}
-      {phone ? (
+      {phone && !phoneSearch ? (
         <Tooltip label="Search Gallery">
           <Button
             {...iconChipProps}
@@ -151,54 +143,58 @@ export function GalleryToolbar({
       ) : (
         search
       )}
-      <ChipPopup
-        title="Filters"
-        spacious={false}
-        opened={filtering}
-        onOpenedChange={setFiltering}
-        position="bottom-start"
-        detail={
-          results && (
-            <Text size="sm" c="dimmed">
+      {!phoneSearch && (
+        <>
+          <ChipPopup
+            title="Filters"
+            spacious={false}
+            opened={filtering}
+            onOpenedChange={setFiltering}
+            position="bottom-start"
+            detail={
+              results && (
+                <Text size="sm" c="dimmed">
+                  {results}
+                </Text>
+              )
+            }
+            onClear={clear}
+            clearDisabled={!chips.length}
+            target={
+              <FilterButton
+                label="Gallery Filters"
+                count={chips.length}
+                opened={filtering}
+                onClick={() => setFiltering(!filtering)}
+              />
+            }
+          >
+            <GalleryFilterPanel kind={kind} value={value} onChange={onChange} toggles={toggles} />
+          </ChipPopup>
+          {results && !phone && (
+            <Text size="sm" c="dimmed" className={classes.count}>
               {results}
             </Text>
-          )
-        }
-        onClear={clear}
-        clearDisabled={!chips.length}
-        target={
-          <FilterButton
-            label="Gallery Filters"
-            count={chips.length}
-            opened={filtering}
-            onClick={() => setFiltering(!filtering)}
+          )}
+          {/* Desktop chips fill the row's free width; either way the actions end the row. */}
+          {phone || !chips.length ? <div className={classes.chips} /> : filterChips}
+          <SortMenu
+            label="Sort Gallery"
+            groups={gallerySortGroups}
+            value={sort}
+            onChange={onSortChange}
+            withinPortal
+            trigger={
+              phone ? (
+                <Button {...iconChipProps} aria-label="Sort Gallery">
+                  <icons.sort size={16} />
+                </Button>
+              ) : undefined
+            }
           />
-        }
-      >
-        <GalleryFilterPanel kind={kind} value={value} onChange={onChange} toggles={toggles} />
-      </ChipPopup>
-      {results && !phone && (
-        <Text size="sm" c="dimmed" className={classes.count}>
-          {results}
-        </Text>
+          {!phone && <ZoomSlider />}
+        </>
       )}
-      {/* Desktop chips fill the row's free width; either way the actions end the row. */}
-      {phone || !chips.length ? <div className={classes.chips} /> : filterChips}
-      <SortMenu
-        label="Sort Gallery"
-        groups={gallerySortGroups}
-        value={sort}
-        onChange={onSortChange}
-        withinPortal
-        trigger={
-          phone ? (
-            <Button {...iconChipProps} aria-label="Sort Gallery">
-              <icons.sort size={16} />
-            </Button>
-          ) : undefined
-        }
-      />
-      {!phone && <ZoomSlider />}
       {actions}
     </Group>
   );

@@ -658,7 +658,7 @@ export function registerCompareRoutes(
       options.voted?.(record.ownerId, winner, others);
       options.pickedReference?.(record.ownerId, record.id, String(winner.id));
       // The letter variants of a result lead with stays out of the brief.
-      const label = record.labels?.[variants.indexOf(winner)]?.replace(/^[A-J] · /, "");
+      const label = record.labels?.[variants.indexOf(winner)]?.replace(/^[A-Z] · /, "");
       if (record.axis && record.projectId && label)
         proposal = options.picked?.(record, label, by === "chat" ? "chat" : "you") ?? null;
     }

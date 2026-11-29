@@ -516,7 +516,14 @@ export function registerGenerateTools({
         .min(1)
         .optional()
         .describe("A model id, label or words from them; models lists what is ready."),
-      profile_ids: z.array(z.string().min(1)).min(1).max(maxJobsPerCall).optional(),
+      profile_ids: z
+        .array(z.string().min(1))
+        .min(1)
+        .max(compareVariants.max)
+        .optional()
+        .describe(
+          `Up to ${maxJobsPerCall} models for a generation, or ${compareVariants.max} for a comparison with axis.`,
+        ),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -883,6 +890,8 @@ export function registerGenerateTools({
       );
     const several = Boolean(profile_ids || each_profile);
     const axis = namedAxis || (strengthChoice ? "LoRA Strength" : "");
+    if (!axis && profile_ids?.length > maxJobsPerCall)
+      throw new Error(`Pass up to ${maxJobsPerCall} profile_ids for a generation without an axis.`);
     if (!strengthChoice && args.loras) args.loras = args.loras.filter(activeLora);
     if (axis) {
       const values = [strengthChoice, profile_ids, args.prompts.length > 1].filter(Boolean).length;

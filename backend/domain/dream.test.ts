@@ -216,7 +216,7 @@ function fixture(t: TestContext, catalogue = profiles) {
             [query.dreamArm].flat().some((arm) => item.dream?.arm?.startsWith(arm))) &&
           (query.notDreamArm === undefined || item.dream?.arm !== query.notDreamArm) &&
           (!query.notDream || !item.dream) &&
-          (query.dreamPair !== false || !item.dream?.pair) &&
+          (query.dreamPair === undefined || Boolean(item.dream?.pair) === query.dreamPair) &&
           (!query.dreamPassReason || item.dream?.passReason === query.dreamPassReason) &&
           (!query.dreamDecidedSince || (item.dream?.decidedAt || "") >= query.dreamDecidedSince) &&
           (query.dreamProject === undefined || item.dream?.projectId === query.dreamProject) &&
@@ -805,7 +805,7 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   const explored = await dreamOnce();
   assert.equal(explored?.input.profileId, "flux");
   assert.equal(explored?.dream?.arm, "explore:profile");
-  assert.match(state.calls.at(-1)!.system, /change one or two/);
+  assert.match(state.calls.at(-1)!.system, /change at least two/);
   assert.equal((explored?.input.writing as { explore?: boolean })?.explore, true);
   assert.equal(explored?.dream?.why, "Trying FLUX for the first time · You like foxes.");
   // The next explores a concept from a Library import, on its profile with its LoRAs, for
@@ -1002,7 +1002,10 @@ test("Fresh concepts rotate inspirations without overriding a model experiment",
     assert.ok(job);
     assert.equal((job.input.writing as { explore?: boolean }).explore, true);
     seen.push((job.input.writing as { inspiration: string }).inspiration);
-    assert.match(state.calls.at(-1)!.system, /change one or two/);
+    assert.match(
+      state.calls.at(-1)!.system,
+      /Give the image a distinct silhouette and arrangement/,
+    );
     assert.match(
       state.calls.at(-1)!.system,
       /Do not copy its complete concept or merely paraphrase it/,
@@ -1057,6 +1060,33 @@ test("Fresh concept retries reject liked prompt copies and show the rejected con
   assert.match(state.calls[1].user, /too close to a recent or liked prompt/);
   assert.match(state.calls[1].user, /do not paraphrase the rejected idea/);
   assert.deepEqual(dream.read("alice").subjects, ["Coral Orchestra"]);
+});
+
+test("Dream's fresh images move away from visually repeated results across separate runs", async (t) => {
+  const { dream, state, dreamOnce } = fixture(t);
+  await dream.save("alice", { enabled: true, mixComparisons: 0, mixExisting: 0 });
+  for (const [id, jobId, description] of [
+    ["a", "first", "A face centred in a tight portrait with a blurred grey backdrop."],
+    ["b", "second", "A head and shoulders centred against a grey wall."],
+    ["c", "third", "Two runners on a bright mountain trail."],
+    ["d", "third", "Two runners on the same sunny mountain trail."],
+  ])
+    state.items.push({
+      id,
+      jobId,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      title: `Result ${id}`,
+      caption: { text: description },
+      dream: { prompt: "", why: "", at: "", state: "kept" },
+    });
+  state.likeness = (a, b) =>
+    "ab".includes(String(a.id)) === "ab".includes(String(b.id)) ? 0.95 : 0;
+  assert.ok(await dreamOnce());
+  const { user } = state.calls.at(-1)!;
+  assert.match(user, /Recent images that came out alike[\s\S]*centred in a tight portrait/);
+  assert.doesNotMatch(user, /mountain trail/);
 });
 
 test("Fresh concepts cool down repeated optional motifs across otherwise different prompts", async (t) => {
@@ -1332,7 +1362,7 @@ test("More Like This permits close iterations while keeping species and source i
   const next = await dreamOnce();
   assert.equal(next?.input.prompt, iteration);
   assert.match(state.calls.at(-1)!.system, /including species and breed/);
-  assert.doesNotMatch(state.calls.at(-1)!.system, /change one or two/);
+  assert.doesNotMatch(state.calls.at(-1)!.system, /change at least two/);
   assert.doesNotMatch(state.calls.at(-1)!.user, /Recent Dream ideas to avoid/);
 });
 
@@ -1704,7 +1734,7 @@ test("Dream's ideas take the account's active projects, and visits record when t
   assert.match(state.calls[0].user, /Project brief \(Beach\):\n- Brief: the sea\n- Avoid: people/);
   assert.match(state.calls[0].system, /the brief comes first/);
   assert.doesNotMatch(state.calls[0].system, /Choose a different subject/);
-  assert.match(state.calls[1].user, /Recent Dream ideas to avoid:\n- the sea at dawn\n/);
+  assert.match(state.calls[1].user, /Seed prompt: the sea at dawn/);
   assert.doesNotMatch(state.calls.at(-1)!.user, /Project brief/);
 
   const request = await serve(t, fx);
@@ -2350,7 +2380,7 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
   const tried = (await dreamOnce())!;
   assert.deepEqual(loras(tried), [["ink.safetensors", 1]]);
   assert.equal(tried.dream?.arm, "explore:lora");
-  assert.match(state.calls.at(-1)!.system, /change one or two/);
+  assert.match(state.calls.at(-1)!.system, /change at least two/);
   assert.equal((tried.input.writing as { explore?: boolean }).explore, true);
   assert.match(String(tried.dream?.why), /^Testing ink · /);
   // Without LoRA access nothing is added.
@@ -2634,7 +2664,11 @@ test("A LoRA's strengths compare spread across its range, around the strength it
 });
 
 test("A LoRA strength comparison runs three strengths on one seed, two when the day is nearly full", async (t) => {
-  const run = async (dailyImages: number) => {
+  const run = async (
+    dailyImages: number,
+    loras = [{ name: "fox.safetensors", strength: 1, enabled: true }],
+    ratings?: DreamLoraLibrary["ratings"],
+  ) => {
     const fx = fixture(t, [{ ...profiles[0], capabilities: { steps: true } }, profiles[1]]);
     const { dream, state, store, live, dreamOnce } = fx;
     const session = store.createSession("alice", "Gallery").id;
@@ -2645,7 +2679,7 @@ test("A LoRA strength comparison runs three strengths on one seed, two when the 
         kind: "image",
         profileId: "flux",
         prompt: "a fox in snow",
-        loras: [{ name: "fox.safetensors", strength: 1, enabled: true }],
+        loras,
       },
       "image",
     );
@@ -2661,6 +2695,7 @@ test("A LoRA strength comparison runs three strengths on one seed, two when the 
       settings: { profileId: "flux" },
     });
     await dream.save("alice", { enabled: true, dailyImages });
+    if (ratings) state.loras.alice = { ratings };
     assert.ok(await dreamOnce());
     state.draws[1_000_000] = [700_000];
     await dream.tick();
@@ -2692,6 +2727,76 @@ test("A LoRA strength comparison runs three strengths on one seed, two when the 
   assert.deepEqual(
     two.map((job) => (job.input.loras as { strength: number }[])[0].strength).sort(),
     [1, 1.75],
+  );
+  // A source with no LoRA can still compare strengths, including a previously untried adapter.
+  const { jobs: added } = await run(10, [], {
+    "fox.safetensors": "disliked",
+    "ink.safetensors": "disliked",
+  });
+  assert.deepEqual(
+    added
+      .map((job) => (job.input.loras as { name: string; strength: number }[])[0])
+      .map(({ name, strength }) => [name, strength])
+      .sort(),
+    [0.5, 0.6, 1.75].map((strength) => ["film.safetensors", strength]),
+  );
+  // Vary one adapter in an existing stack, retaining the rest at their recorded strengths.
+  const { jobs: stack } = await run(10, [
+    { name: "fox.safetensors", strength: 1, enabled: true },
+    { name: "film.safetensors", strength: 0.6, enabled: true },
+  ]);
+  assert.deepEqual(
+    stack
+      .map((job) => (job.input.loras as { strength: number }[]).map(({ strength }) => strength))
+      .sort(),
+    [0.5, 0.6, 1.75].map((strength) => [1, strength]),
+  );
+});
+
+test("Dream compares two compatible LoRAs alone and mixed, even with one disliked adapter on the source", async (t) => {
+  const { dream, state, store, live, dreamOnce } = fixture(t, [{ ...profiles[0], maxLoras: 2 }]);
+  const session = store.createSession("alice", "Gallery").id;
+  const base = store.enqueue(
+    "alice",
+    session,
+    {
+      kind: "image",
+      profileId: "flux",
+      prompt: "a fox in snow",
+      loras: [
+        { name: "fox.safetensors", strength: 1, enabled: true },
+        { name: "ink.safetensors", strength: 1, enabled: true },
+        { name: "film.safetensors", strength: 0.6, enabled: false },
+      ],
+    },
+    "image",
+  );
+  store.save({ ...base, status: "completed" });
+  state.items.push({
+    id: "base",
+    jobId: base.id,
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    rating: "liked",
+    prompt: "a fox in snow",
+    settings: { profileId: "flux" },
+  });
+  state.loras.alice = { ratings: { "ink.safetensors": "disliked" } };
+  await dream.save("alice", { enabled: true, dailyImages: 10 });
+  assert.ok(await dreamOnce());
+  await dream.tick();
+  const sides = live("alice");
+  assert.deepEqual(
+    sides.map((job) => job.dream?.pair?.question),
+    ["Which LoRA Mix?", "Which LoRA Mix?", "Which LoRA Mix?"],
+  );
+  assert.equal(new Set(sides.map((job) => job.input.seed)).size, 1);
+  assert.deepEqual(
+    sides
+      .map((job) => (job.input.loras as { name: string }[]).map(({ name }) => name).sort())
+      .sort(),
+    [["film.safetensors"], ["film.safetensors", "fox.safetensors"], ["fox.safetensors"]],
   );
 });
 
@@ -3653,6 +3758,50 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   const next = await dreamOnce();
   assert.equal(next?.input.resultSet, undefined);
   assert.equal(dream.read("alice").series, undefined);
+});
+
+test("A project makes a series within the image quota and animates only its liked shots with its theme", async (t) => {
+  const fx = fixture(t);
+  const { dream, state, dreamOnce } = fx;
+  const request = await serve(t, fx);
+  state.idleMinutes.video = 0;
+  await dream.save("alice", {
+    enabled: true,
+    dailyImages: 2,
+    dailyVideos: 3,
+  });
+  const { body } = await request("/projects", {
+    name: "Winter Journey",
+    brief: { description: "A fox discovers the snow." },
+    animationTheme: "reaction",
+    constraints: { ranges: { count: { min: 3 } } },
+  });
+  const project = body.project;
+  assert.equal(project.animationTheme, "reaction");
+
+  const first = await dreamOnce();
+  assert.ok(first);
+  assert.equal(first.dream?.projectId, project.id);
+  assert.equal(dream.unseen("alice").length, 0);
+  const second = await dreamOnce();
+  assert.ok(second);
+  const set = first.input.resultSet as { id: string; title: string; index: number };
+  assert.equal(set.index, 0);
+  assert.deepEqual(second.input.resultSet, { ...set, index: 1 });
+  assert.equal(second.dream?.projectId, project.id);
+  assert.deepEqual([first.input.count, second.input.count], [1, 1]);
+  assert.equal(dream.today("alice").images, 2);
+  assert.match(state.calls.at(-1)!.user, /Seed prompt: dream 1/);
+
+  const ids = [first, second].map(({ id }) => `${id}-0`);
+  dream.answerSet("alice", set.id, ids, "like", ids[1]);
+  const clip = await dreamOnce();
+  assert.ok(clip);
+  assert.equal(clip.input.kind, "video");
+  assert.equal(clip.parentItemId, ids[1]);
+  assert.equal(clip.dream?.projectId, project.id);
+  assert.equal((clip.input.writing as { theme: string }).theme, "reaction");
+  assert.equal(await dreamOnce(), undefined);
 });
 
 test("Dream videos animate liked stills for most videos and Dream's keeps for the rest, extend kept videos, each once", async (t) => {

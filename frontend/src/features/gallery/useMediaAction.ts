@@ -342,7 +342,7 @@ export async function mediaDraft(
 }
 
 /** Prepares the composer to refine, animate or recreate a result. */
-export function useMediaAction(item: MediaItem, prepared?: () => void) {
+export function useMediaAction(item: MediaItem, prepared?: (destination: "composer") => void) {
   const { setDraft } = useGenerationActions();
   const client = useQueryClient();
   const videos = useVideosSide();
@@ -374,9 +374,9 @@ export function useMediaAction(item: MediaItem, prepared?: () => void) {
       const message = note || choice?.note || cloud;
       if (message) notifications.show({ message });
       setDraft(prompt === undefined ? draft : { ...draft, input: { ...draft.input, prompt } });
-      prepared?.();
+      prepared?.("composer");
       // The gallery composer opens on the page for the draft's kind (an Animate draft lands in Videos).
-      openComposer(draft.input.kind);
+      openComposer(draft.input.kind, { returnToSource: true });
     },
   });
 }

@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 
+import { compareVariants } from "../../../../shared/compare";
 import { failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionBarGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
@@ -39,8 +40,6 @@ import { galleryViewPath } from "./viewerLink";
 import classes from "./GallerySelectionBar.module.css";
 
 const shareLimit = 20;
-// Compare Selected sets out up to four images side by side, one per number key.
-const compareLimit = 4;
 
 /**
  * The contextual selection bar under the toolbar: the count and quick selects, then at its end the
@@ -131,11 +130,11 @@ export function GallerySelectionBar({
       settle(failed);
     },
   });
-  // Compare takes 2–4 finished images, including different outputs of the same batch.
+  // Compare accepts finished images, including different outputs of the same batch.
   const navigate = useNavigate();
   const images =
-    selected.length >= 2 &&
-    selected.length <= compareLimit &&
+    selected.length >= compareVariants.min &&
+    selected.length <= compareVariants.max &&
     selected.every((item) => item.type === "image" && item.status === "done");
   const comparable = images && selected.every((item) => item.jobId || item.uploaded);
   const compare = useMutation({
@@ -269,8 +268,8 @@ export function GallerySelectionBar({
           ],
         ],
       }),
-    // Selected uploads run their suggested prompts, one run queued for each; 2–4 images compare;
-    // finished images run again on another model, each beside its original.
+    // Selected uploads run their suggested prompts. Finished images compare or run again on another
+    // model, each beside its original.
     (images || recreatable.length > 0 || uploads.length > 0) &&
       itemAction("recreate", {
         loading: recreate.isPending || compare.isPending || recreateOn.isPending,

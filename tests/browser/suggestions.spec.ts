@@ -306,7 +306,6 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   expect(asked.filter((body) => body.surface === "change")).toEqual([]);
   await viewerAction(page, "Discover");
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
-    "Compare With Upload…",
     "Keep & Vary",
     "More Like This",
     "Similar",

@@ -44,6 +44,7 @@ import { charactersQuery, promptCardsQuery } from "../characters/queries";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { profileOptions } from "../generation/ProfilePicker";
+import { assistantQuery } from "../generation/PromptAssistant";
 import { ProjectBriefField } from "./ProjectBriefField";
 import { projectPath, projectsQuery } from "./queries";
 
@@ -51,12 +52,22 @@ import classes from "./ProjectForm.module.css";
 
 // "Any" as a switch's value, as an unset switch allows either.
 const any = "any";
+const automaticTheme = "";
 
 export const blankProject: ProjectContent = {
   name: "",
   brief: { description: "", styles: "", avoid: "" },
   constraints: anyConstraints(),
 };
+
+export function useProjectThemes() {
+  const assistant = useQuery(assistantQuery);
+  return (
+    assistant.data?.themes
+      ?.filter(({ id }) => id !== "custom")
+      .map(({ id, label }) => ({ value: id, label })) ?? []
+  );
+}
 const briefHints: Record<ProjectBriefTextField, string> = {
   description: "What the work shows, the people's looks and any standing rules.",
   styles: "How it looks: medium, light, mood.",
@@ -215,6 +226,7 @@ export function ProjectForm({
 }) {
   const models = useQuery(modelsQuery);
   const loras = useQuery(loraInfoQuery);
+  const themes = useProjectThemes();
   const [draft, setDraft] = useState<ProjectContent>(() => structuredClone(initial));
   const [toolsBar, setToolsBar] = useState<HTMLDivElement | null>(null);
   const fieldsRef = useRef<HTMLDivElement>(null);
@@ -259,6 +271,33 @@ export function ProjectForm({
     );
   };
   const fields = briefFields.map(briefBox);
+  const animation = (
+    <SettingGroup title="Animation">
+      <SettingRow
+        label="Theme"
+        description="Dream animates liked images when videos are enabled."
+        wide
+      >
+        <Select
+          aria-label="Animation Theme"
+          data={[
+            { value: automaticTheme, label: "Automatic" },
+            ...themes,
+            ...(draft.animationTheme && !themes.some(({ value }) => value === draft.animationTheme)
+              ? [{ value: draft.animationTheme, label: "Unavailable Theme", disabled: true }]
+              : []),
+          ]}
+          value={draft.animationTheme ?? automaticTheme}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: false }}
+          onChange={(animationTheme) =>
+            setDraft({ ...draft, animationTheme: animationTheme ?? automaticTheme })
+          }
+          flex={1}
+        />
+      </SettingRow>
+    </SettingGroup>
+  );
   const { constraints } = draft;
   const loraChoices = [
     ...new Set([
@@ -376,7 +415,14 @@ export function ProjectForm({
     <DialogFooter pending={pending} onCancel={onClose}>
       <ClearButton
         disabled={pending}
-        onClear={() => setDraft({ ...structuredClone(blankProject), name: draft.name, cards: {} })}
+        onClear={() =>
+          setDraft({
+            ...structuredClone(blankProject),
+            ...(draft.animationTheme !== undefined && { animationTheme: automaticTheme }),
+            name: draft.name,
+            cards: {},
+          })
+        }
       />
       <Button type="submit" loading={pending} disabled={!draft.name.trim()}>
         {action}
@@ -408,6 +454,7 @@ export function ProjectForm({
               {name}
             </div>
             <TextToolsBar.Provider value={toolsBar}>{fields}</TextToolsBar.Provider>
+            {!field && animation}
             {!field && pins}
             {!field && allowed}
             {!field && alert}
@@ -430,6 +477,7 @@ export function ProjectForm({
         <>
           {name}
           {fields}
+          {animation}
           {pins}
           {allowed}
           {alert}

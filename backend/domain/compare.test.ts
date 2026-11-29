@@ -5,7 +5,7 @@ import test from "node:test";
 
 import express from "express";
 
-import type { ComparisonRating } from "../../shared/compare.ts";
+import { type ComparisonRating, compareVariants } from "../../shared/compare.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { type ComparisonRecord, registerCompareRoutes } from "./compare.ts";
@@ -492,5 +492,32 @@ test("compare runs queue one seeded set, read back per owner and record the star
       })
     ).status,
     404,
+  );
+
+  const options = Array.from({ length: compareVariants.max }, (_, i) => ({
+    label: `Option ${i + 1}`,
+    prompt: `A fox in scene ${i + 1}`,
+  }));
+  const offer = { itemId: "w-0", axis: "scene", projectId: "foxes", variants: options };
+  const large = await request("/variants", offer);
+  assert.equal(large.status, 201);
+  assert.equal(large.body.variants.length, compareVariants.max);
+  const last = large.body.variants.at(-1);
+  assert.equal(last.label, "Z · Option 26");
+  gallery.push({
+    id: "option-z",
+    jobId: last.jobId,
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+  });
+  assert.equal(
+    (await request(`/${large.body.id}/vote`, { itemId: "option-z", by: "chat" }, "PUT")).status,
+    200,
+  );
+  assert.deepEqual(picks.at(-1), ["foxes", "scene", "Option 26", "chat"]);
+  assert.equal(
+    (await request("/variants", { ...offer, variants: [...options, options[0]] })).status,
+    400,
   );
 });

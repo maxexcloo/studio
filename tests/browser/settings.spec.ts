@@ -28,10 +28,10 @@ test("Settings follow the settled section order and run maintenance and worker r
   // Personal, then Administration, each by name, with About last.
   const order = [
     "Account",
-    "Dream",
+    "Dream Preferences",
     "Preferences",
     "Taste",
-    "Dream",
+    "Dream Policy",
     "Groups",
     "Studio",
     "Users",
@@ -997,12 +997,13 @@ test("Settings › Studio switches follow at once and settle back after a failed
   await expect(toggle).toBeChecked();
 });
 
-test("Administration › Dream saves shared queue delays and hands an override back to each account", async ({
+test("Dream Policy saves shared queue delays and hands an override back to each account", async ({
   page,
 }) => {
   await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });
   await page.goto("/settings#dream-policy");
+  await expect(page.getByRole("region", { name: "Settings: Dream Policy" })).toBeVisible();
   const delay = page.getByRole("textbox", { name: "Image Model Switch Delay", exact: true });
   await delay.fill("8");
   await delay.press("Enter");

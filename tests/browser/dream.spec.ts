@@ -233,7 +233,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   expect(dream.requests[6].body).toEqual({});
 });
 
-test("Dream and Library keep separate Images and Videos, with paged review and Undo", async ({
+test("Dream and Library Review keep separate Images and Videos, with paged review and Undo", async ({
   page,
 }) => {
   await fixtures(page);
@@ -265,7 +265,7 @@ test("Dream and Library keep separate Images and Videos, with paged review and U
   await showMedia(page, "Videos");
   await expect(current(page)).toContainText("last-video");
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await showView(page, "Library");
+  await showView(page, "Library Review");
   await expect(page).toHaveURL(/\/dream\/library$/);
   await expect(page.getByRole("radio", { name: "Videos (1)", exact: true })).toBeChecked();
   await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
@@ -754,7 +754,7 @@ test("Dream explains itself while off and saves its settings in Settings", async
   expect(dream.settings.paused).toBe(true);
 
   await page.goto("/settings#dream");
-  const settings = page.getByRole("region", { name: "Settings: Dream", exact: true });
+  const settings = page.getByRole("region", { name: "Settings: Dream Preferences", exact: true });
   const reuse = settings.getByRole("switch", { name: "Run on Loaded Model", exact: true });
   await expect(reuse).toBeChecked();
   await reuse.click({ force: true });
@@ -827,7 +827,7 @@ test("Dream settings an administrator forces stay locked for the account", async
   await expect(page.getByText("Set by an administrator.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn On", exact: true })).toHaveCount(0);
   await page.goto("/settings#dream");
-  const settings = page.getByRole("region", { name: "Settings: Dream", exact: true });
+  const settings = page.getByRole("region", { name: "Settings: Dream Preferences", exact: true });
   await expect(settings.getByRole("switch", { name: "Dream", exact: true })).toBeDisabled();
   await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeEnabled();
 });
@@ -876,7 +876,7 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
   await expect(current(page)).toBeVisible();
 });
 
-test("Library review stays available while Dream is off", async ({ page }) => {
+test("Library Review stays available while Dream is off", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, {
     enabled: false,
@@ -885,7 +885,7 @@ test("Library review stays available while Dream is off", async ({ page }) => {
   });
   await page.goto("/dream");
   await expect(page.getByText("Dream Is Off", { exact: true })).toBeVisible();
-  await showView(page, "Library");
+  await showView(page, "Library Review");
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   await expect(card.getByText("Library Image", { exact: true })).toBeVisible();
 });
@@ -1065,7 +1065,7 @@ test("Dream navigation orders its views and History shows retained activity and 
   await page.getByRole("button", { name: "Dream View", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Dream",
-    "Library",
+    "Library Review",
     "Projects",
     "This Week",
     "Discards",
@@ -1087,7 +1087,7 @@ test("Dream navigation orders its views and History shows retained activity and 
   await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("Dream says why it can't run in Settings › Dream, not over the deck", async ({ page }) => {
+test("Dream Preferences say why Dream can't run", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, { reason: "The text model is offline.", unseen: [dreamItem("fox")] });
   await page.goto("/dream");
@@ -1096,7 +1096,7 @@ test("Dream says why it can't run in Settings › Dream, not over the deck", asy
   await page.goto("/settings#dream");
   await expect(
     page
-      .getByRole("region", { name: "Settings: Dream", exact: true })
+      .getByRole("region", { name: "Settings: Dream Preferences", exact: true })
       .getByRole("status", { name: "Dream Status" }),
   ).toContainText("The text model is offline.");
 });
@@ -1874,6 +1874,10 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   }
   await expect(avoid).toHaveValue("people");
   await useLoras(editor, false);
+  const theme = editor.getByRole("combobox", { name: "Animation Theme", exact: true });
+  await theme.click();
+  await editor.getByRole("option", { name: "Cinematic Camera", exact: true }).click();
+  await expect(theme).toHaveValue("Cinematic Camera");
   await create.click();
   await expect(editor).toBeHidden();
   const harbour = page.getByRole("region", { name: "Harbour", exact: true });
@@ -1881,13 +1885,21 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   expect(dream.requests.at(-1)).toMatchObject({
     method: "POST",
     path: "/api/dream/projects",
-    body: { name: "Harbour", brief: { avoid: "people" }, constraints: { loras: "none" } },
+    body: {
+      name: "Harbour",
+      brief: { avoid: "people" },
+      constraints: { loras: "none" },
+      animationTheme: "cinematic",
+    },
   });
 
   await harbour.getByRole("button", { name: "Actions for Harbour", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const edit = page.getByRole("dialog", { name: "Edit Project", exact: true });
   await expect(edit.getByRole("textbox", { name: "Avoid", exact: true })).toHaveValue("people");
+  await expect(edit.getByRole("combobox", { name: "Animation Theme", exact: true })).toHaveValue(
+    "Cinematic Camera",
+  );
   await useLoras(edit, true);
   await edit.getByRole("button", { name: "Save", exact: true }).click();
   await expect(edit).toBeHidden();
