@@ -113,6 +113,9 @@
   flex-shrink: 0;
   padding: var(--mantine-spacing-sm) var(--mantine-spacing-md);
 }
+.caption:empty {
+  padding: 0;
+}
 /* A card's text over the bottom of its media, white on a dark scrim in either scheme. */
 .overlay {
   position: absolute;

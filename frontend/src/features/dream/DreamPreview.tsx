@@ -46,7 +46,7 @@ import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
-import { DeckMedia, MediaBackdrop, useDreamPlayback } from "./DeckMedia";
+import { DeckMedia, useDreamPlayback } from "./DeckMedia";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamWhy } from "./DreamWhy";
 import { sideLabel } from "./PairCard";
@@ -56,9 +56,7 @@ import { type Fly, SwipeCard } from "./SwipeCard";
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
-/** Why Dream made a result and the LoRAs it tried, each rated here. */
-function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
-  const info = useQuery(loraInfoQuery);
+function dreamCaption(item: DreamItem, title?: string) {
   const video = item.type === "video";
   const label = (text?: string) => (video ? promptDescription(text) : text);
   const resultTitle = label(item.title) || (video ? promptWords(item.prompt) : "");
@@ -80,6 +78,13 @@ function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?
   const heading =
     customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
   const reason = customTitle || made ? why : details.join(" · ");
+  return { heading, reason };
+}
+
+/** Why Dream made a result and the LoRAs it tried, each rated here. */
+function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
+  const info = useQuery(loraInfoQuery);
+  const { heading, reason } = dreamCaption(item, title);
   // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
   const loras = (enabledLoras(item.settings) ?? []).map((lora) => String(lora.name));
   const project = item.dream?.inputs?.project;
@@ -143,6 +148,7 @@ export function CardText({
   dreamt,
   title,
   full = false,
+  hideText,
   controls,
   ref,
 }: {
@@ -150,19 +156,24 @@ export function CardText({
   dreamt: boolean;
   title?: string;
   full?: boolean;
+  hideText?: boolean;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const caption = dreamt ? (
+  const caption = hideText ? null : dreamt ? (
     <Caption item={item as DreamItem} full={full} title={title} />
   ) : (
     <LibraryCaption item={item} full={full} />
   );
   return (
-    <div ref={ref} className={classes.overlay}>
+    <div
+      className={classes.overlay}
+      role={ref && !hideText ? "group" : undefined}
+      aria-label={ref && !hideText ? "Result Caption" : undefined}
+    >
       {controls ? (
-        <Group wrap="nowrap" align="flex-end" gap={0}>
+        <Group ref={ref} wrap="nowrap" align="flex-end" gap={0}>
           <Box flex={1} miw={0}>
             {caption}
           </Box>
@@ -170,6 +181,8 @@ export function CardText({
             {controls}
           </Box>
         </Group>
+      ) : ref ? (
+        <div ref={ref}>{caption}</div>
       ) : (
         caption
       )}
@@ -189,8 +202,6 @@ function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
   const source = mediaSource(item);
   return (
     <div className={classes.fit}>
-      {/* The deck card's own picture, already loaded, so the fill is there from the first frame. */}
-      <MediaBackdrop src={source.displayUrl} />
       <Suspense fallback={<DeckMedia item={item} />}>
         <ZoomImage
           mediaId={item.id}
@@ -332,11 +343,17 @@ export function DreamPreview({
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
+  const captionTitle =
+    card.kind === "set" ? card.title : card.kind === "pair" ? card.question : undefined;
+  const showCaption = card.kind !== "library";
+  const dreamt = showCaption && !showingOriginal;
+  const caption = dreamCaption(item, captionTitle);
   const { play, controls } = useDreamPlayback(
     stage,
     !!playbackRoot && item.type === "video",
     item.id,
   );
+  const showOverlay = !bare && (showCaption || controls);
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
@@ -411,11 +428,14 @@ export function DreamPreview({
             tabIndex={-1}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
-              bare
-                ? undefined
-                : ({
-                    "--overlay-space": items || sourceId ? "7rem" : `${overlay.height}px`,
+              showOverlay
+                ? ({
+                    "--overlay-space":
+                      showCaption && (items || sourceId)
+                        ? "calc(1lh + var(--mantine-spacing-sm))"
+                        : `${overlay.height}px`,
                   } as CSSProperties)
+                : undefined
             }
             onClick={(event) => {
               if (
@@ -451,19 +471,14 @@ export function DreamPreview({
                 <Neighbour item={next} side="next" />
               </div>
             </SwipeCard>
-            {!bare && (
+            {showOverlay && (
               <CardText
                 ref={overlay.ref}
+                hideText={!showCaption}
                 controls={controls}
                 item={item}
-                dreamt={!showingOriginal && card.kind !== "library"}
-                title={
-                  card.kind === "set"
-                    ? card.title
-                    : card.kind === "pair"
-                      ? card.question
-                      : undefined
-                }
+                dreamt={dreamt}
+                title={captionTitle}
               />
             )}
             {play && <VideoPlayButton play={play} />}
@@ -471,6 +486,7 @@ export function DreamPreview({
           <ViewerChrome
             item={item}
             hidden={bare}
+            hideInfo={showCaption && (!dreamt || Boolean(caption.heading || caption.reason))}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
             closeLabel="Close Preview"

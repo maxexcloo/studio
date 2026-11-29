@@ -142,6 +142,14 @@ export function useStrip(
           (direction === "right" && ends.previous && "previous");
         const node = ref.current;
         if (side && node) {
+          const image = node.querySelector<HTMLImageElement>(`[data-side="${side}"] > img`);
+          if (!motion || !image?.complete || image.dataset.decoded !== image.currentSrc) {
+            // An unloaded neighbour has nothing to settle on. Keep the current picture centred
+            // while the viewer loads the replacement.
+            place("", false);
+            swipe(direction!);
+            return;
+          }
           settling.current = true;
           let timer = 0;
           const settled = (event?: TransitionEvent) => {
@@ -154,7 +162,7 @@ export function useStrip(
             if (!landed.current) place("", true);
           };
           node.addEventListener("transitionend", settled);
-          // Reduced motion, or a transform that hardly moves, may end without the event.
+          // A transform that hardly moves may end without the event.
           timer = window.setTimeout(settled, motion + 100);
           place(
             `translateX(calc(${side === "next" ? "-100% - " : "100% + "}var(--mantine-spacing-md)))`,
@@ -191,6 +199,16 @@ export function Neighbour({ item, side }: { item?: MediaItem; side: "previous" |
         src={item.type === "video" ? source.thumbnailUrl : source.displayUrl}
         alt=""
         decoding="async"
+        onLoad={(event) => {
+          const image = event.currentTarget;
+          const src = image.currentSrc;
+          void image.decode().then(
+            () => {
+              if (image.currentSrc === src) image.dataset.decoded = src;
+            },
+            () => {},
+          );
+        }}
         fetchPriority="low"
         draggable={false}
         width={source.width}
