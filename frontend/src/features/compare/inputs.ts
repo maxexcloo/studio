@@ -4,6 +4,7 @@ import type { Resolution } from "../../../../shared/resolution.ts";
 import type { GenerationInput } from "../../types";
 import { plural } from "../../ui/plural.ts";
 import type { Draft, LoraComparison, Variant } from "../generation/GenerationProvider";
+import { referenceAsset } from "../generation/payload.ts";
 
 export function loraVariantCount({ loras, mix, without }: LoraComparison) {
   const counts = loras.map(({ strengths }) => strengths.length);
@@ -109,7 +110,7 @@ export function draftVariants(
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-const referenceIds = ({ references }: Variant) => references.map((reference) => reference.id);
+const placedReferences = ({ references }: Variant) => references.map(referenceAsset);
 
 /**
  * `draft` comparing `variants` as they are: the first becomes the draft, and each other keeps only
@@ -122,8 +123,9 @@ export function setVariants<T extends Draft>(draft: T, variants: Variant[]): T {
   const keys = [...new Set(variants.flatMap(({ input }) => Object.keys(input)))].filter((key) =>
     variants.some(({ input }) => !same(input[key], first.input[key])),
   );
+  const baseReferences = placedReferences(first);
   const ownReferences = variants.some(
-    (variant) => !same(referenceIds(variant), referenceIds(first)),
+    (variant) => !same(placedReferences(variant), baseReferences),
   );
   return {
     ...base,

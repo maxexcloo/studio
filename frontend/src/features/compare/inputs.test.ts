@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { GenerationInput } from "../../types";
+import type { GenerationInput, ReferenceAsset } from "../../types";
 import type { Draft } from "../generation/GenerationProvider";
+import { generationInput } from "../generation/payload.ts";
 import {
   draftVariants,
   loraInputs,
@@ -158,6 +159,43 @@ test("set variants keep only what sets them apart, so later edits reach every on
   );
   assert.ok(variants.every((variant) => variant.input.steps === 30));
   assert.equal(setVariants(base, [{ input, references: [] }]).compare, undefined);
+});
+
+test("comparison drafts preserve reference placement, strength and order", () => {
+  const portrait: ReferenceAsset = {
+    id: "portrait",
+    name: "Portrait",
+    thumbnailUrl: "",
+    width: 512,
+    height: 512,
+    slot: "identity",
+    strength: 0.4,
+  };
+  const layout = { ...portrait, id: "layout", name: "Layout", slot: "layout" };
+  const base: Draft = { input, references: [portrait, layout], sessionId: "", operation: "image" };
+  const recipes = [
+    [portrait, layout],
+    [{ ...portrait, slot: "style" }, layout],
+    [{ ...portrait, strength: 0.8 }, layout],
+    [layout, portrait],
+  ];
+  const staged = setVariants(
+    base,
+    recipes.map((references) => ({ input, references })),
+  );
+  const variants = draftVariants(staged, () => undefined);
+  assert.deepEqual(
+    variants.map(({ references }) => references),
+    recipes,
+  );
+  assert.deepEqual(
+    variants.map(
+      ({ input, references }) => generationInput(input, undefined, references).referenceAssets,
+    ),
+    recipes.map((references) =>
+      references.map(({ id, slot, strength }) => ({ assetId: id, slot, strength })),
+    ),
+  );
 });
 
 test("variant labels show provider resolution enums and native pixel sizes that differ", () => {

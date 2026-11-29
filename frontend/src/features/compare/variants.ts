@@ -33,6 +33,8 @@ import {
   isProfile,
   profileForBackend,
   profileName,
+  referenceAsset,
+  referenceDetails,
   usesNegative,
 } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";
@@ -132,16 +134,24 @@ function describeComparison(
   });
   const seeds = runSeeds(variants);
   const keys = variants.map(({ input, references }, index) => {
-    const loras = generationLoras(
-      input,
-      listedProfileOf(input),
-      Boolean(references.length || input.referenceAssets.length),
-      lora,
+    const listed = listedProfileOf(input);
+    const hasReferences = Boolean(references.length || input.referenceAssets.length);
+    const loras = generationLoras(input, listed, hasReferences, lora);
+    const backend = profileForBackend(
+      listed,
+      input.profileBackend,
+      hasReferences,
+      loras.some(activeLora),
     );
-    return JSON.stringify([
-      { ...input, loras, seed: seeds[index] },
-      references.map((reference) => reference.id),
-    ]);
+    const { referenceDetails: _details, ...recipe } = input;
+    return JSON.stringify({
+      ...recipe,
+      loras,
+      seed: seeds[index],
+      referenceAssets: references.length
+        ? referenceDetails(references, input, backend).map(referenceAsset)
+        : input.referenceAssets,
+    });
   });
   const blockedReason = !fitsComparison(variants.length)
     ? `Choose ${compareVariants.min}–${compareVariants.max} variants to compare.`
