@@ -8,7 +8,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { maxJobsPerCall } from "./controls.js";
-import { mcpJson } from "./media.js";
+import { mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.js";
 
 const tierWords = {
@@ -413,9 +413,28 @@ export function withoutTasteExclusions(exclusions, prompts) {
 }
 
 /** Registers project: a chat attaches to one so generate keeps to its brief and constraints. */
-export function registerProjectTool({ tool, server, media, owner, chat, namedInTier }) {
+export function registerProjectTool({ tool, server, media, owner, refs, chat, namedInTier }) {
   const api = (method, route, body, signal) =>
     media.request(method, route, body, owner, { signal });
+  const projectsPath = "/api/dream/projects";
+  const readProjects = (signal) =>
+    api(
+      "GET",
+      chat ? `${projectsPath}?chat=${encodeURIComponent(chat)}` : projectsPath,
+      undefined,
+      signal,
+    );
+  const named = (projects, value) => {
+    const found =
+      projects.find((entry) => entry.id === value) ||
+      projects.find((entry) => entry.name.toLowerCase() === value.toLowerCase());
+    if (!found)
+      throw new Error(
+        `No project "${value}". Projects: ${projects.map((entry) => entry.name).join(", ") || "none"}.`,
+      );
+    return found;
+  };
+  const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
   const need = () => {
     if (!chat) throw new Error("This chat sends no conversation id, so it can't hold a project.");
     return chat;
@@ -454,10 +473,13 @@ export function registerProjectTool({ tool, server, media, owner, chat, namedInT
     server,
     "project",
     "project",
-    `The chat's project and constraints. show lists projects; attach (project), create, update (only changes) or detach.`,
+    "Manage project briefs and constraints. Show, results, update or undo by project name or id, or use the attached project. Delete needs a named project.",
     {
-      action: z.enum(["show", "attach", "create", "update", "detach"]).optional(),
+      action: z
+        .enum(["show", "results", "attach", "create", "update", "undo", "detach", "delete"])
+        .optional(),
       project: z.string().optional(),
+      cursor: z.string().optional(),
       name: z.string().optional(),
       description: z.string().optional(),
       styles: z.string().optional(),
@@ -473,7 +495,7 @@ export function registerProjectTool({ tool, server, media, owner, chat, namedInT
         ),
     },
     async (
-      { action = "show", project, name, favourite_loras, profiles, allowed, ...brief },
+      { action = "show", project, cursor, name, favourite_loras, profiles, allowed, ...brief },
       signal,
     ) => {
       if (favourite_loras !== undefined) brief.loras = favourite_loras;
@@ -486,27 +508,56 @@ export function registerProjectTool({ tool, server, media, owner, chat, namedInT
       }
       if (action === "attach") {
         if (!project) throw new Error("Pass project: its name or id.");
-        const { projects } = await api("GET", "/api/dream/projects", undefined, signal);
-        const wanted = project.toLowerCase();
-        const found =
-          projects.find((entry) => entry.id === project) ||
-          projects.find((entry) => entry.name.toLowerCase() === wanted);
-        if (!found)
-          throw new Error(
-            `No project "${project}". Projects: ${projects.map((entry) => entry.name).join(", ") || "none"}.`,
-          );
-        return mcpJson({ project: await shown(await attach(found.id)) });
+        const { projects } = await readProjects(signal);
+        return mcpJson({ project: await shown(await attach(named(projects, project).id)) });
       }
       if (action === "show") {
-        const { project: current, projects } = await api(
+        const { project: current, projects } = await readProjects(signal);
+        return mcpJson({
+          project: await shown(project ? named(projects, project) : current),
+          projects: projects.map(({ name }) => name),
+        });
+      }
+      if (action === "results" || action === "undo" || action === "delete") {
+        if (action === "delete" && !project)
+          throw new Error("Pass the name or id of the project to delete.");
+        const { project: current, projects } = await readProjects(signal);
+        const selected = project ? named(projects, project) : current;
+        if (!selected) throw new Error("Pass project: its name or id.");
+        const route = projectPath(selected.id);
+        if (action === "delete") {
+          await api("DELETE", route, undefined, signal);
+          return mcpJson({ deleted: selected.name });
+        }
+        if (action === "undo") {
+          const { project: restored } = await api("POST", `${route}/undo`, {}, signal);
+          return mcpJson({ project: await shown(restored) });
+        }
+        const query = cursor ? `?cursor=${encodeURIComponent(cursor)}` : "";
+        const { items = [], nextCursor } = await api(
           "GET",
-          `/api/dream/projects?chat=${encodeURIComponent(need())}`,
+          `${route}/results${query}`,
           undefined,
           signal,
         );
+        media.noteNumbers(items);
+        media.adopt(owner, refs, {
+          jobs: [...new Set(items.map(({ jobId }) => jobId).filter(Boolean))],
+        });
         return mcpJson({
-          project: await shown(current),
-          projects: projects.map(({ name }) => name),
+          project: selected.name,
+          items: items.map((item) => {
+            const index = outputIndex(item);
+            return {
+              type: item.type,
+              title: item.resultMetadata?.title || item.title,
+              ...(item.jobId && {
+                ref: media.refOf(item.jobId, index),
+                link: media.pageUrl(owner, item.jobId, index),
+              }),
+            };
+          }),
+          ...(nextCursor && { next_cursor: nextCursor }),
         });
       }
       const constraints = {
@@ -520,26 +571,21 @@ export function registerProjectTool({ tool, server, media, owner, chat, namedInT
       };
       if (action === "create") {
         if (!name) throw new Error("Pass name for the new project.");
-        need();
-        const created = (await api("POST", "/api/dream/projects", body, signal)).project;
-        return mcpJson({ project: await shown(await attach(created.id)) });
+        const created = (await api("POST", projectsPath, body, signal)).project;
+        return mcpJson({ project: await shown(chat ? await attach(created.id) : created) });
       }
-      const current = (await api("POST", "/api/dream/projects/activity", { chat: need() }, signal))
-        .project;
+      const current = project
+        ? named((await readProjects(signal)).projects, project)
+        : (await api("POST", `${projectsPath}/activity`, { chat: need() }, signal)).project;
       if (!current) throw new Error("This chat has no project: attach or create one first.");
       if (!Object.keys(body).length) throw new Error("Pass what the user changed.");
-      const updated = (
-        await api(
-          "PUT",
-          `/api/dream/projects/${encodeURIComponent(current.id)}?by=chat`,
-          body,
-          signal,
-        )
-      ).project;
+      const updated = (await api("PUT", `${projectPath(current.id)}?by=chat`, body, signal))
+        .project;
       return mcpJson({
         project: await shown(updated),
         note: "Tell the user what changed; they can undo it on Studio's Dream page.",
       });
     },
+    { destructiveHint: true },
   );
 }

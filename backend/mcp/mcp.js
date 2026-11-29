@@ -434,7 +434,15 @@ export function registerMcpRoutes(
         resolveOutput,
         referenceAsset,
       });
-      registerProjectTool({ tool, server, media, owner, chat: actor.conversation, namedInTier });
+      registerProjectTool({
+        tool,
+        server,
+        media,
+        owner,
+        refs,
+        chat: actor.conversation,
+        namedInTier,
+      });
       registerVariantsTool({
         tool,
         server,
