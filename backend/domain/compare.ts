@@ -71,7 +71,6 @@ const comparisonSet = (id: string, index: number, label: string, title: string) 
 });
 const object = (value: unknown): value is GenerationInput =>
   Boolean(value && typeof value === "object" && !Array.isArray(value));
-const owner = (req: Request) => req.studioAccount?.userId || "";
 const range = `${compareVariants.min}–${compareVariants.max}`;
 const sized = (list: unknown[]) =>
   list.length >= compareVariants.min && list.length <= compareVariants.max;
@@ -280,11 +279,6 @@ export function registerCompareRoutes(
     jobIds: record?.jobIds || [],
     itemIds: record?.itemIds || [],
   });
-  const gallery = (req: Request, res: Response, ids: ComparisonIds) => {
-    const items = options.gallery(req, ids);
-    if (!items) res.status(403).json({ ok: false, error: "The gallery is off for this account." });
-    return items;
-  };
   const labelsValid = (labels: unknown, length: number) =>
     labels === undefined ||
     (Array.isArray(labels) &&
@@ -337,23 +331,24 @@ export function registerCompareRoutes(
       },
     };
   });
-  app.get("/api/comparisons/:id", (req, res) => {
-    const ownerId = owner(req);
-    const record = options
-      .read()
-      .find((item) => item.id === req.params.id && item.ownerId === ownerId);
-    const items = gallery(req, res, idsOf(record));
-    if (!items) return;
+  directRoute(app, "GET", "/api/comparisons/:id", (account, { params }) => {
+    const { id } = params;
+    const ownerId = account?.userId || "";
+    const record = options.read().find((item) => item.id === id && item.ownerId === ownerId);
+    const items = galleryFor(account, idsOf(record));
+    if (!items) return galleryOff;
     const ratings = options.ratings(ownerId);
     const comparison = record
       ? show(record, items, ratings[record.id])
-      : req.params.id.startsWith("dream-") &&
-        dreamComparisons(ownerId, options.dreamSides(req), ratings).find(
-          ({ id }) => id === req.params.id,
-        );
+      : id.startsWith("dream-") &&
+        dreamComparisons(
+          ownerId,
+          options.dreamSides({ studioAccount: account ?? undefined, params }),
+          ratings,
+        ).find((entry) => entry.id === id);
     return comparison
-      ? res.json(comparison)
-      : res.status(404).json({ ok: false, error: "That comparison is unavailable." });
+      ? { status: 200, payload: comparison }
+      : { status: 404, payload: { ok: false, error: "That comparison is unavailable." } };
   });
   // MCP records its multi-model and one-thing runs through this one (with the `axis` they vary
   // and the chat's project), and Compare Selected the chosen images (`itemIds`, one per job; an

@@ -100,10 +100,10 @@ const mcpBearerRoutes = [
   // A multi-model run's side-by-side page, of the account's own image jobs.
   ["POST", /^\/api\/comparisons$/],
   // status and results read the comparisons their jobs are in.
-  ["GET", /^\/api\/comparisons$/],
+  ["GET", /^\/api\/comparisons(?:\/[\w-]+)?$/],
   // The variants tool's lettered options and the user's pick.
   ["POST", /^\/api\/comparisons\/variants$/],
-  ["PUT", /^\/api\/comparisons\/[\w-]+\/vote$/],
+  ["PUT", /^\/api\/comparisons\/[\w-]+\/(?:rating|vote)$/],
   // A result the chat names by its number ("#12").
   ["GET", /^\/api\/results\/\d+$/],
   // An uploaded reference's own pixels (owner-scoped): rewrite_prompt's vision references and import's upload_id.
