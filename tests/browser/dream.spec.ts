@@ -1577,7 +1577,7 @@ test("The fullscreen comparison keeps the active result in its bottom selector",
         why: "",
         at: stamp,
         state: "unseen",
-        pair: { id: "strengths", side, question: "Which Strength?", label },
+        pair: { id: "strengths", side, size: 3, question: "Which Strength?", label },
       },
     }),
   );
