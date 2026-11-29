@@ -78,6 +78,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],
+  ["GET", /^\/api\/assistant$/],
   // generate's finish estimate.
   ["GET", /^\/api\/estimate$/],
   // The account's LoRA likes and dislikes, which order every LoRA list MCP shows.
@@ -113,16 +114,19 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/gallery\/(?:delete|favorite|errors\/clear)$/],
   ["GET", /^\/api\/queue$/],
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
-  ["GET", /^\/api\/dream(?:\/discarded)?$/],
+  ["GET", /^\/api\/dream(?:\/discarded|\/inbox|\/notes)?$/],
   ["PUT", /^\/api\/dream\/settings$/],
-  ["GET", /^\/api\/dream\/notes$/],
   ["POST", /^\/api\/dream\/notes$/],
   ["DELETE", /^\/api\/dream\/notes\/[\w-]+$/],
-  ["POST", /^\/api\/dream\/(?:[^/]+\/(?:keep|discard|more|variations)|pairs\/[^/]+\/answer)$/],
+  [
+    "POST",
+    /^\/api\/dream\/(?:pass|undo|[^/]+\/(?:keep|discard|super-like|more|variations)|(?:pairs|sets)\/[^/]+\/answer|inbox\/(?:clear|[\w-]+\/(?:accept|dismiss|undo)))$/,
+  ],
   // The chat's project (mcp/project.js), which generate keeps to.
-  ["GET", /^\/api\/dream\/projects$/],
-  ["POST", /^\/api\/dream\/projects(?:\/attach|\/activity)?$/],
+  ["GET", /^\/api\/dream\/projects(?:\/[\w-]+\/results)?$/],
+  ["POST", /^\/api\/dream\/projects(?:\/attach|\/activity|\/[\w-]+\/undo)?$/],
   ["PUT", /^\/api\/dream\/projects\/[\w-]+$/],
+  ["DELETE", /^\/api\/dream\/projects\/[\w-]+$/],
   ["GET", /^\/api\/taste$/],
   ["POST", /^\/api\/taste\/reset$/],
   ["POST", /^\/api\/loras\/library\/ops$/],

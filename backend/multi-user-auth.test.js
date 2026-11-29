@@ -696,6 +696,19 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const artist = listAccounts().find((account) => account.username === "artist");
   const token = rotateAccountMcpToken(artist.id).token;
   const app = {};
+  const dreamRoutes = [
+    ["GET", "/api/assistant"],
+    ["GET", "/api/dream/inbox"],
+    ["POST", "/api/dream/inbox/clear"],
+    ...["accept", "dismiss", "undo"].map((action) => ["POST", `/api/dream/inbox/:id/${action}`]),
+    ["POST", "/api/dream/pass"],
+    ["POST", "/api/dream/undo"],
+    ["POST", "/api/dream/:id/super-like"],
+    ["POST", "/api/dream/sets/:id/answer"],
+    ["GET", "/api/dream/projects/:id/results"],
+    ["POST", "/api/dream/projects/:id/undo"],
+    ["DELETE", "/api/dream/projects/:id"],
+  ];
   for (const [method, route] of [
     ["POST", "/api/queue/:id/move"],
     ["POST", "/api/maintenance/unfinished"],
@@ -705,6 +718,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["PATCH", "/api/gallery/items/:id/metadata"],
     ["POST", "/api/characters/references"],
     ["POST", "/api/assistant/cards/improve"],
+    ...dreamRoutes,
   ])
     directRoute(app, method, route, (account, { params, query, body }) => ({
       status: 200,
@@ -737,6 +751,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["PATCH", "/api/gallery/items/output-2/metadata"],
     ["POST", "/api/characters/references"],
     ["POST", "/api/assistant/cards/improve"],
+    ...dreamRoutes.map(([method, route]) => [method, route.replace(":id", "test-1")]),
   ]) {
     for (const credential of [{ token }, { internal: true }]) {
       const answer = await call(method, route, { title: "Study" }, artist.id, credential);
