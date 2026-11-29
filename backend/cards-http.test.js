@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
+import { accountOutputSubfolder } from "./account-ownership.js";
+import { closeRuntimeDatabase, runtimeDatabase } from "./persistence/runtime.ts";
+
 test(
   "character, outfit and scene cards belong to their account, hold its own images and follow the Characters grant",
   { timeout: 30_000 },
@@ -32,6 +35,7 @@ test(
       const stopped = child.exitCode === null ? once(child, "exit") : undefined;
       child.kill("SIGTERM");
       await stopped;
+      closeRuntimeDatabase(directory);
       fs.rmSync(directory, { recursive: true, force: true });
     });
     const [ready] = await Promise.race([
@@ -253,6 +257,126 @@ test(
         [403, "Characters are off for this account."],
       );
     }
+
+    await t.test(
+      "Library Inbox reviews only visible owned generations with card context",
+      async () => {
+        const artist = cookies.artist;
+        const other = cookies.other;
+        const outfits = async () => (await call("/api/outfits", { cookie: artist })).body.outfits;
+        const managedOutfits = await outfits();
+        const owner = async (cookie) =>
+          (await call("/api/accounts/me", { cookie })).body.account.id;
+        const artistId = await owner(artist);
+        const otherId = await owner(other);
+        const db = runtimeDatabase(directory);
+        const put = db.prepare("REPLACE INTO studio_gallery (key, value) VALUES (?, ?)");
+        const bytes = await sharp({
+          create: { width: 16, height: 16, channels: 3, background: "red" },
+        })
+          .png()
+          .toBuffer();
+        const seed = (id, fields, file = true) => {
+          const filename = `${id}.png`;
+          const ownerId = fields.ownerId || artistId;
+          const subfolder = `${accountOutputSubfolder(ownerId)}/inbox-fixture`;
+          const folder = path.join(directory, "media", subfolder);
+          fs.mkdirSync(folder, { recursive: true });
+          if (file) fs.writeFileSync(path.join(folder, filename), bytes);
+          const url = `/comfy/view?${new URLSearchParams({ filename, subfolder, type: "media" })}`;
+          put.run(
+            url,
+            JSON.stringify({
+              id,
+              jobId: id,
+              type: "image",
+              status: "done",
+              createdAt: new Date().toISOString(),
+              ownerId,
+              url,
+              ...fields,
+            }),
+          );
+        };
+        const named = (name, description = "Suggested description") => ({ name, description });
+        const chat = (context) => ({ resultSet: { id: "chat", title: "Chat", context } });
+        const unseen = { state: "unseen", cardContext: { scene: named("Garden") } };
+        const context = {
+          character: named("Eli"),
+          outfit: named("Blue Wool"),
+          scene: named("HARBOUR"),
+        };
+        seed("named-image", chat(context));
+        seed("deduplicated-image", chat({ outfit: named("blue  wool") }));
+        seed("unseen-dream", { dream: unseen });
+        seed("other-image", { ...chat({ scene: named("Other Scene") }), ownerId: otherId });
+        seed("failed-image", { ...chat({ scene: named("Failed") }), status: "failed" });
+        seed("disliked-image", { ...chat({ scene: named("Disliked") }), rating: "disliked" });
+        seed("missing-image", chat({ scene: named("Missing") }), false);
+        seed("uploaded-image", { ...chat({ scene: named("Upload") }), uploaded: true });
+        seed("video", { ...chat({ scene: named("Video") }), type: "video" });
+        seed("no-context", { prompt: "A person in a garden" });
+
+        const inbox = async (cookie = artist) => {
+          const result = await call("/api/card-inbox", { cookie });
+          assert.equal(result.status, 200, result.body.error);
+          return result.body.suggestions;
+        };
+        const review = (suggestion, action, cookie = artist, fields = {}) =>
+          call(`/api/card-inbox/${suggestion.id}/${action}`, {
+            method: "POST",
+            cookie,
+            body: { sourceId: suggestion.source.id, ...fields },
+          });
+        const suggestions = await inbox();
+        assert.deepEqual(suggestions.map(({ kind }) => kind).sort(), ["characters", "outfits"]);
+        assert.deepEqual(
+          (await inbox(other)).map(({ name }) => name),
+          ["Other Scene"],
+        );
+        assert.equal((await call("/api/card-inbox", { cookie: cookies.limited })).status, 403);
+        const character = suggestions.find(({ kind }) => kind === "characters");
+        const source = await call(`/api/gallery/items/${character.source.id}`, { cookie: artist });
+        assert.equal(source.status, 200, source.body.error);
+        assert.equal((await review(character, "accept", other)).status, 404);
+        assert.equal((await review(character, "dismiss", other)).status, 404);
+        for (let retry = 0; retry < 2; retry++) {
+          const accepted = await review(character, "accept", artist, {
+            name: "Eli the Sailor",
+            description: "Weathered sailor with short hair",
+          });
+          assert.equal(accepted.status, 200, accepted.body.error);
+        }
+        const cards = (await call("/api/characters", { cookie: artist })).body.characters;
+        assert.equal(cards.length, 2);
+        const accepted = cards.find((item) => item.name === "Eli the Sailor");
+        assert.equal(accepted.description, "Weathered sailor with short hair");
+        assert.equal(accepted.references[0].galleryItemId, character.source.id);
+        const suggestedOutfit = suggestions.find(({ kind }) => kind === "outfits");
+        assert.equal(
+          (await review(suggestedOutfit, "accept", artist, { name: "RAINCOAT" })).status,
+          400,
+        );
+        assert.equal((await review(suggestedOutfit, "dismiss")).status, 200);
+        assert.equal((await review(suggestedOutfit, "accept")).status, 409);
+        seed("another-outfit", chat({ outfit: named("BLUE WOOL") }));
+        seed("unseen-dream", { dream: { ...unseen, state: "kept" } });
+        const [garden, ...rest] = await inbox();
+        assert.equal(garden.name, "Garden");
+        assert.deepEqual(rest, []);
+        seed("unseen-dream", { dream: { ...unseen, state: "discarded" } });
+        assert.equal((await review(garden, "accept")).status, 404);
+        assert.deepEqual(await inbox(), []);
+        assert.deepEqual(await outfits(), managedOutfits);
+        assert.equal(
+          (await call(`/api/characters/${accepted.id}`, { method: "DELETE", cookie: artist }))
+            .status,
+          200,
+        );
+        assert.deepEqual(await inbox(), []);
+      },
+    );
+
     // A deleted gallery image drops out of the card rather than breaking it.
     await call("/api/gallery/delete", {
       method: "POST",

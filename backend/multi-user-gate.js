@@ -54,6 +54,8 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/reference-assets\/[^/]+(\/(media|thumbnail))?$/],
   ["POST", /^\/api\/reference-assets\/(upload|from-gallery)$/],
   // Character, outfit and scene cards are the requester's own, behind the Characters feature (cards.js).
+  ["GET", /^\/api\/card-inbox$/],
+  ["POST", /^\/api\/card-inbox\/[\w-]+\/(accept|dismiss)$/],
   ["GET", /^\/api\/(characters|outfits|scenes)$/],
   ["POST", /^\/api\/(characters|outfits|scenes)$/],
   ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],

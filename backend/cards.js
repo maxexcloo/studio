@@ -13,9 +13,18 @@ import {
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { galleryJobItems } from "./gallery/store.js";
-import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
-import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.js";
+import { eachGalleryItem, filterVisibleGallery, galleryJobItems } from "./gallery/store.js";
+import {
+  ownerDocumentName,
+  runtimeTransaction,
+  savedDocument,
+  writeRuntimeDocument,
+} from "./persistence/runtime.ts";
+import {
+  referenceAssetForAccount,
+  referenceAssetMetadataForAccount,
+  referenceExistsForAccount,
+} from "./references.js";
 import { localRefusal } from "./route-access.js";
 
 /**
@@ -246,6 +255,101 @@ export const refusal = (account) => {
   return null;
 };
 
+const inboxDocument = (ownerId) => ownerDocumentName("card-inbox", ownerId);
+const settledSuggestions = (ownerId) => savedDocument(dataDir, inboxDocument(ownerId)) ?? {};
+const nameKey = (name) => name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
+const suggestionId = (kind, name) =>
+  crypto
+    .createHash("sha256")
+    .update(`${kind}:${nameKey(name)}`)
+    .digest("hex");
+const recentImages = (ownerId) => ({
+  ownerId,
+  status: "done",
+  type: "image",
+  uploaded: false,
+  unlisted: false,
+  withCardContext: true,
+  since: Date.now() - 30 * 24 * 60 * 60 * 1000,
+});
+
+function* cardSuggestions(item) {
+  for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
+    const context = item.dream?.cardContext?.[noun] ?? item.resultSet?.context?.[noun];
+    const name = context?.name?.trim();
+    const description = context?.description?.trim();
+    if (
+      name &&
+      description &&
+      name.length <= maxCardName &&
+      description.length <= maxCardDescription
+    )
+      yield { id: suggestionId(kind, name), kind, name, description };
+  }
+}
+
+const canSuggestFrom = (item) =>
+  item?.id && item.jobId && item.url && filterVisibleGallery([item]).length;
+
+function listSuggestions(ownerId) {
+  const seen = new Set(Object.keys(settledSuggestions(ownerId)));
+  for (const kind of Object.keys(cardKinds)) {
+    for (const card of listCards(kind, ownerId)) seen.add(suggestionId(kind, card.name));
+  }
+  const suggestions = [];
+  for (const item of eachGalleryItem(recentImages(ownerId))) {
+    const candidates = [...cardSuggestions(item)].filter(({ id }) => !seen.has(id));
+    if (!candidates.length || !canSuggestFrom(item)) continue;
+    for (const candidate of candidates) {
+      seen.add(candidate.id);
+      suggestions.push({
+        ...candidate,
+        source: { id: item.id, thumbnailUrl: item.thumbnailUrl || item.url },
+      });
+      if (suggestions.length === 30) return suggestions;
+    }
+  }
+  return suggestions;
+}
+
+function reviewSuggestion(account, ownerId, { params, body }, action) {
+  const missing = {
+    status: 404,
+    payload: { ok: false, error: "That suggestion is no longer available." },
+  };
+  if (typeof body?.sourceId !== "string" || !body.sourceId) return missing;
+  return runtimeTransaction(dataDir, () => {
+    const settled = settledSuggestions(ownerId);
+    if (Object.hasOwn(settled, params.id))
+      return settled[params.id] === action
+        ? { status: 200, payload: { ok: true } }
+        : {
+            status: 409,
+            payload: { ok: false, error: "That suggestion has already been reviewed." },
+          };
+    const [source] = eachGalleryItem({ ...recentImages(ownerId), ids: [body.sourceId] });
+    if (!canSuggestFrom(source)) return missing;
+    const suggestion = [...cardSuggestions(source)].find(({ id }) => id === params.id);
+    if (!suggestion) return missing;
+    const { kind } = suggestion;
+    const name = typeof body.name === "string" ? body.name : suggestion.name;
+    if (action === "accept") {
+      const names = new Set([nameKey(name), nameKey(suggestion.name)]);
+      const duplicate = listCards(kind, ownerId).some((card) => names.has(nameKey(card.name)));
+      if (duplicate)
+        throw new CardError(`A ${cardKinds[kind].name} with that name already exists.`);
+      createCard(account, kind, {
+        name,
+        description:
+          typeof body.description === "string" ? body.description : suggestion.description,
+        referenceIds: [referenceAssetForAccount(account, source.id).id],
+      });
+    }
+    writeRuntimeDocument(dataDir, inboxDocument(ownerId), { ...settled, [params.id]: action });
+    return { status: 200, payload: { ok: true } };
+  });
+}
+
 /**
  * Characters, outfits and scenes: list, create, update and delete the account's cards of each kind
  * at `/api/<kind>` (shared with MCP through directRoute), and record a character's Generate
@@ -264,6 +368,17 @@ export function registerCardRoutes(app) {
         return { status: error.status, payload: { ok: false, error: error.message } };
       }
     });
+
+  route("GET", "/api/card-inbox", (_account, ownerId) => ({
+    status: 200,
+    payload: { suggestions: listSuggestions(ownerId) },
+  }));
+  route("POST", "/api/card-inbox/:id/accept", (account, ownerId, input) =>
+    reviewSuggestion(account, ownerId, input, "accept"),
+  );
+  route("POST", "/api/card-inbox/:id/dismiss", (account, ownerId, input) =>
+    reviewSuggestion(account, ownerId, input, "dismiss"),
+  );
 
   for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
     const missing = { status: 404, payload: { ok: false, error: `No such ${noun}.` } };

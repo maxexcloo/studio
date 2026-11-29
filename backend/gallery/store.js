@@ -167,6 +167,10 @@ function where(query = {}) {
     );
   }
   if (query.setId) add("set_id = ?", query.setId);
+  if (query.withCardContext)
+    add(
+      "(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')",
+    );
   if (query.rating) add("rating = ?", query.rating);
   if (query.unrated) add("rating IS NULL");
   if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());

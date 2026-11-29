@@ -22,6 +22,7 @@ import {
   libraryItemCategory,
 } from "./LibraryCatalogueTable";
 import { LibraryImports } from "./LibraryImports";
+import { LibraryInbox } from "./LibraryInbox";
 import {
   type InstructionSection,
   instructionAreas,
@@ -33,6 +34,7 @@ import { GuideDefinitions, ProfileDefinitions, guidesQuery } from "./ProfileDefi
 import { PromptInstructions } from "./PromptInstructions";
 import { PromptTemplates } from "./PromptStyles";
 import {
+  cardInboxQuery,
   catalogueQuery,
   downloadsQuery,
   editableProfilesQuery,
@@ -183,6 +185,7 @@ export function LibraryPage() {
           characters: [charactersQuery],
           guides: [guidesQuery],
           imports: [importsQuery],
+          inbox: [cardInboxQuery],
           outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
@@ -194,6 +197,7 @@ export function LibraryPage() {
         }}
         content={{
           characters: (heading) => <LibraryCharacters heading={heading} />,
+          inbox: (heading) => <LibraryInbox heading={heading} active={activeSection === "inbox"} />,
           outfits: (heading) => <LibraryPromptCards kind="outfits" heading={heading} />,
           scenes: (heading) => <LibraryPromptCards kind="scenes" heading={heading} />,
           imports: (heading) => (
