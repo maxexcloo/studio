@@ -631,6 +631,45 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
   );
 });
 
+test("Compare Again submits each saved strength for the same reference image", async ({ page }) => {
+  const state = await fixtures(page);
+  const referenceAssets = [0.25, 0.75].map((strength) => [
+    { slot: "image", assetId: "portrait", strength },
+  ]);
+  const items = referenceAssets.map((assets, index) => ({
+    id: `portrait-study-${index}`,
+    jobId: `portrait-job-${index}`,
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt: "A portrait by a window",
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+    settings: { profileId: "image:test", seed: "12", referenceAssets: assets },
+  }));
+  state.gallery.push(...items);
+  state.comparisons.push({
+    id: "portrait-study",
+    seed: "12",
+    jobIds: items.map(({ jobId }) => jobId),
+    requests: items.map(({ prompt }) => ({ input: { prompt } })),
+    labels: ["Low Strength", "High Strength"],
+    vote: null,
+  });
+  await page.goto("/compare/portrait-study");
+  await page.getByRole("button", { name: "Compare Again", exact: true }).click();
+  await expectVariantCount(page, 2);
+  await runComparison(page);
+  await expect(page).toHaveURL(/\/compare\/compare-2$/);
+  expect(
+    state.comparisons[1].requests.map(
+      ({ input }: { input: { referenceAssets: unknown } }) => input.referenceAssets,
+    ),
+  ).toEqual(referenceAssets);
+});
+
 test("Details opens the exact comparison variant and keeps the result set accessible", async ({
   page,
 }) => {

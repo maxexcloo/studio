@@ -192,7 +192,7 @@ export function splitReferenceSlots<T extends { slot?: string }>(
 }
 
 /** A placed reference as a run sends it: its asset, slot and any strength set. */
-const referenceAsset = (asset: ReferenceAsset) => ({
+export const referenceAsset = (asset: ReferenceAsset) => ({
   assetId: asset.id,
   slot: asset.slot!,
   ...(asset.strength !== undefined ? { strength: asset.strength } : {}),
