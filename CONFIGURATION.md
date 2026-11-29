@@ -61,7 +61,7 @@ Administrators set each kind's default model (which decides whether it runs loca
    STUDIO_WORKERS=[{"id":"radiance","name":"Radiance","backend":"radiance","url":"http://127.0.0.1:8000","capabilities":["image"]}]
    ```
 
-3. In **Library › Profiles**, open **Qwen Image 2.1** or use **Import Workflow** to open the [Radiance image sample](config/profiles/radiance-qwen-image.json) if the profile is missing. In **Advanced JSON**, set `graph["1"].inputs.model` to the model ID Radiance returns from `/v1/models`. Choose **Create** or **Save**, then select the profile in Generate. Add the `video` capability only when the worker serves a video model and you have a matching Studio video profile.
+3. In **Library › Models**, open **Qwen Image 2.1** or use **Import** to open the [Radiance image sample](config/profiles/radiance-qwen-image.json) if the profile is missing. In **Advanced JSON**, set `graph["1"].inputs.model` to the model ID Radiance returns from `/v1/models`. Choose **Create** or **Save**, then select the profile in Generate. Add the `video` capability only when the worker serves a video model and you have a matching Studio video profile.
 
 This path uses Radiance's own media API. Install the [ComfyUI worker](worker/README.md) separately if you need ComfyUI workflows, model downloads or conversions.
 

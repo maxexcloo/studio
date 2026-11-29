@@ -2,7 +2,7 @@
 
 These sample profiles seed a data folder that has never held a profile ([startup seeding](../../backend/profile/seed.js)); Studio owns them in its data directory from then on. To add one later, import its JSON in **Library › Profiles**. Each worker still needs the model files and custom nodes its profile uses.
 
-This page describes the profile format. Use ComfyUI's API workflow JSON format, then add a `studio` block that maps node inputs to the composer's controls.
+A Studio profile has a `studio` block that maps graph inputs to the composer's controls. For a profile that runs on ComfyUI, use the nodes from its API workflow export.
 
 ```json
 {
@@ -35,9 +35,8 @@ Only mapped controls are changed by Studio. Everything else stays exactly as it 
 
 The controls it can map are `prompt`, `negative`, `seed`, `steps`, `cfg`, `sampler`, `scheduler`, `denoise`, `width`, `height`, `count` (batch size), `frames`, `fps` and `startImage`, plus the loader choices `model`, `textEncoder`, `vae`, `clipType` and `weightDtype`. Each points at one input on one node. A second sampler or prompt encoder keeps its saved values unless you feed both from one node (a core `PrimitiveInt` or `PrimitiveString`) and map that.
 
-For unannotated imports, Studio infers common mappings from node types and
-order. Review them in **Library › Profiles** before saving. Use Connections to
-edit mappings and Advanced JSON to edit the graph or declarations. AI-drafted
+Review an imported profile in **Library › Models** before saving. Use Connections
+to edit mappings and Advanced JSON to edit the graph or declarations. AI-drafted
 definitions require approval.
 
 Smart upscale supports imported workflows too. Inpainting is available to image
@@ -128,10 +127,6 @@ image unless it guides, and the References sheet says so; its Strength there is
 the profile's mapped `denoise`. A character's image goes into an `identity` slot
 (such as PuLID's face input), and Studio picks such a profile for a character
 alongside the families that edit with references.
-
-Visual workflow imports prefer ComfyUI's `widgets_values_named` map when it is
-available. This avoids positional drift from UI-only widget values such as
-`control_after_generate` and upload controls.
 
 ## Power LoRA Loader
 
