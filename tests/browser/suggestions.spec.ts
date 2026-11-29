@@ -608,6 +608,7 @@ test("Suggestions show why Studio has none, and no ideas show", async ({ page })
   await closeTextEditor(page, "Prompt");
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
+  await expect(page).toHaveURL(/\/images$/);
   await create(page);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   const ideas = await promptMenu(page, "Prompt");

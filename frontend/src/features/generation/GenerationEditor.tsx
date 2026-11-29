@@ -374,14 +374,14 @@ export function GenerationEditor({
           {!!error && (
             <Alert color="red">{error instanceof Error ? error.message : String(error)}</Alert>
           )}
-        </div>
-        <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>
-          {fill && inputs}
           {phone && blockedReason && (
-            <Text size="xs" c="dimmed" className={fill ? classes.resting : undefined}>
+            <Text size="xs" c="dimmed">
               {blockedReason}
             </Text>
           )}
+        </div>
+        <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>
+          {fill && inputs}
           <Group
             role="group"
             aria-label="Generation Actions"

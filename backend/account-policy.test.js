@@ -8,11 +8,27 @@ import {
   mayUseFeature,
   mayUseGenerationProfile,
   normaliseAccessProfile,
+  promptWriter,
   validAccountKey,
   visibleGenerationProfiles,
 } from "./account-policy.js";
 
 const available = ["image-fast", "image-quality", "video"];
+
+test("background text work follows Studio's default model side", (t) => {
+  const key = "STUDIO_DEFAULT_TEXT_PROFILE";
+  const saved = process.env[key];
+  t.after(() => {
+    if (saved === undefined) delete process.env[key];
+    else process.env[key] = saved;
+  });
+  process.env[key] = "local/vision";
+  assert.equal(promptWriter(undefined).side, "local");
+  process.env[key] = "cloud/vision";
+  assert.equal(promptWriter(undefined).side, "cloud");
+  delete process.env[key];
+  assert.equal(promptWriter(undefined).side, "cloud");
+});
 
 test("direct provider profiles enforce Cloud Models and uncensored grants even with neutral profile IDs", () => {
   const profile = {

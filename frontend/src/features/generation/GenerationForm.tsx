@@ -308,11 +308,6 @@ export function GenerationForm({
             </ActionIcon>
           </Tooltip>
         </Group>
-        {phone && blockedReason && (
-          <Text c="dimmed" size="xs" mt={4} px="sm">
-            {blockedReason}
-          </Text>
-        )}
         {!!submit.error && (
           <Text c="red" size="xs" px="sm">
             {submit.error instanceof Error ? submit.error.message : String(submit.error)}

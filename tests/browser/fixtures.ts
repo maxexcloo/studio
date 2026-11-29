@@ -1133,7 +1133,7 @@ export async function pressGenerate(page: Page, name = "Generate Image") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 export async function openNav(page: Page, label: string) {
-  if (["Library", "Settings"].includes(label)) {
+  if (label === "Settings") {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
     return;

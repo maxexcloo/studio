@@ -17,6 +17,7 @@
  * Library) does not go through these checks.
  */
 import { isCloudProfile } from "../shared/profiles.ts";
+import { defaultTextSide } from "./generation-defaults.js";
 
 export const accountRoles = Object.freeze({ administrator: "administrator", user: "user" });
 
@@ -160,6 +161,7 @@ export function mayUseFeature(access, feature) {
  * decides where it runs. `access` is undefined only in single-user mode, which has every feature.
  */
 export const promptWriter = (access) => ({
+  side: defaultTextSide(),
   uncensored: access === undefined || mayUseFeature(access, "uncensoredModels"),
 });
 

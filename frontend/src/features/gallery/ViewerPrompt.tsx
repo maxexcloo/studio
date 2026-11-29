@@ -153,15 +153,7 @@ export function useViewerPrompt(
         ask.available && customAction
           ? [
               requestTool(
-                instructionTemplates(
-                  templates,
-                  (request) => {
-                    setCustomRequest(request);
-                    sendCustom(request);
-                  },
-                  ask.pending,
-                  imageAction,
-                ),
+                instructionTemplates(templates, setCustomRequest, ask.pending, imageAction),
                 customSuggestions,
               ),
             ]

@@ -94,6 +94,7 @@ test("A video uploads as a reference, and Recreate runs an upload's suggested pr
   // An upload video's Recreate, its only option, opens its suggested prompt.
   await viewerAction(page, "Recreate");
   await expect.poll(() => recreated).toEqual([{ galleryItemId: "clip" }]);
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
   await expect(prompt).toHaveValue("A lighthouse at dusk, waves breaking");
   // This video model starts from a picture: the clip's first frame.
