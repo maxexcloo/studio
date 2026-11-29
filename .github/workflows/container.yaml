@@ -109,7 +109,14 @@ jobs:
       # Every shard reports its failures; one failing shard doesn't hide the others'.
       fail-fast: false
       matrix:
-        shard: [1/12, 2/12, 3/12, 4/12, 5/12, 6/12, 7/12, 8/12, 9/12, 10/12, 11/12, 12/12]
+        # Desktop and WebKit cases take longer than Chromium phone cases.
+        project: [desktop, phone-webkit]
+        shard: [1/3, 2/3, 3/3]
+        include:
+          - project: phone
+            shard: 1/2
+          - project: phone
+            shard: 2/2
     container:
       image: ${{ needs.prepare.outputs.browser-image }}
       options: --init --ipc=host
@@ -129,7 +136,7 @@ jobs:
           name: frontend
           path: dist
       - name: Check Studio Interactions
-        run: mise run test:browser -- --shard=${{ matrix.shard }}
+        run: mise run test:browser -- --project=${{ matrix.project }} --shard=${{ matrix.shard }}
       - name: Save Browser Failure Traces
         if: failure()
         uses: actions/upload-artifact@v7
