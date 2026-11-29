@@ -6,7 +6,7 @@ import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "../comfy/queue.js";
 import { forgetComfyRun } from "../comfy/traces.js";
 import { outputsFrom } from "../gallery/records.js";
-import { findGalleryItem, updateGalleryJob } from "../gallery/store.js";
+import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.js";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
 import { ingestRunResults, removeComfyFiles } from "../media-store.js";
@@ -42,8 +42,8 @@ function patchUpscale(itemId, patch, options = {}) {
 function galleryTarget(itemId) {
   return {
     patch: (patch, options) => patchUpscale(itemId, patch, options),
-    async finish(output, plan) {
-      patchUpscale(itemId, {
+    finish(output, plan) {
+      const saved = patchUpscale(itemId, {
         status: "done",
         progress: null,
         url: output.url,
@@ -56,9 +56,19 @@ function galleryTarget(itemId) {
         completedAt: new Date().toISOString(),
         error: "",
       });
-      updateGalleryJob(itemId, { upscaleActive: true });
+      if (saved) updateGalleryJob(itemId, { upscaleActive: true });
+      return saved;
     },
   };
+}
+
+async function finishUpscale(target, jobId, output, plan) {
+  if ((await target.finish(output, plan)) === false) {
+    deleteGalleryFiles([output]);
+    setTerminalJob(jobId, { status: "cancelled" });
+    return;
+  }
+  setTerminalJob(jobId, { status: "done", outputs: [output] });
 }
 
 /**
@@ -229,8 +239,7 @@ export async function runUpscaleJob(
         const startAt = clock.startAt();
         if (startAt)
           recordUpscale({ ...learn, ms: (run.endAt ?? Date.now()) - startAt, predicted: estimate });
-        await target.finish(output, plan);
-        setTerminalJob(jobId, { status: "done", outputs: [output] });
+        await finishUpscale(target, jobId, output, plan);
         if (comfyCopies.length) {
           await removeComfyFiles(worker, comfyCopies);
           await forgetComfyRun(worker, { promptIds: [queued.prompt_id] }).catch(() => false);
@@ -309,13 +318,12 @@ export async function runStandaloneUpscale(job, item, info, callbacks) {
       setTerminalJob(job.id, { status: "cancelled" });
     } else if (status === "done") {
       const output = await saveStandalone(job.backend, job.id, item.type, job.ownerId);
-      await target.finish(output, {
+      await finishUpscale(target, job.id, output, {
         ...plan,
         engine,
         estimatedWidth: output.width,
         estimatedHeight: output.height,
       });
-      setTerminalJob(job.id, { status: "done", outputs: [output] });
       if (!recorded)
         recordUpscale({ ...learn, ms: Date.now() - clock.startAt(), predicted: estimate });
     } else {

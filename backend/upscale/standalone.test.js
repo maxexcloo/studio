@@ -19,6 +19,7 @@ test("parked SeedVR2 can be queued without a model library or a ComfyUI worker",
 
 for (const [mode, engine = "seedvr2", kind = "image"] of [
   ["Gallery"],
+  ["Gallery deleted while running"],
   ["Smart"],
   ["Smart after saving was interrupted"],
   ["Kandinsky image", "kandinsky-image"],
@@ -27,8 +28,11 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
 ]) {
   const smart = mode.startsWith("Smart");
   const replay = mode === "Smart after saving was interrupted";
+  const deleting = mode === "Gallery deleted while running";
   test(
-    `${mode} Upscale saves a standalone result and reconnects without submitting twice`,
+    deleting
+      ? "Deleting a Gallery item while its standalone upscale runs also removes the late output"
+      : `${mode} Upscale saves a standalone result and reconnects without submitting twice`,
     { timeout: 20000 },
     async (t) => {
       const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-standalone-upscale-"));
@@ -243,30 +247,50 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         engine === "seedvr2" ? "seedvr2_ema_3b_fp8_e4m3fn.safetensors" : engine,
       );
 
-      await stop();
-      done = true;
-      const restarted = await start();
+      let studioUrl = base;
+      if (deleting) {
+        const deletion = await fetch(base + "/api/gallery/delete", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ids: [source.id] }),
+        });
+        assert.deepEqual((await deletion.json()).removed, [source.id]);
+        done = true;
+      } else {
+        await stop();
+        done = true;
+        studioUrl = await start();
+      }
+      const terminal = deleting ? "cancelled" : "completed";
+      const output = path.join(scratch, "media", "studio", "upscale-" + child.id + "." + ext);
       let job;
       for (let attempts = 0; attempts < 100; attempts++) {
-        const { jobs } = await (await fetch(restarted + "/api/queue")).json();
+        const { jobs } = await (await fetch(studioUrl + "/api/queue")).json();
         job = jobs?.find((item) => item.id === child.id);
-        if (job?.status === "completed") break;
+        if (job?.status === terminal) break;
         await delay(25);
       }
-      assert.equal(job?.status, "completed", JSON.stringify(job));
+      assert.equal(job?.status, terminal, JSON.stringify(job));
       assert.equal(submissions, 1);
+      if (deleting) {
+        const { items } = await (await fetch(studioUrl + "/api/gallery")).json();
+        assert.equal(
+          items.some((item) => item.id === source.id),
+          false,
+        );
+        assert.equal(fs.existsSync(output), false);
+        return;
+      }
       if (smart) {
-        const { jobs } = await (await fetch(restarted + "/api/queue")).json();
+        const { jobs } = await (await fetch(studioUrl + "/api/queue")).json();
         assert.equal(jobs.filter((item) => item.parentJobId === result.jobId).length, 1);
       }
       assert.equal(job.items[0].url.includes("type=media"), true);
       if (!smart) {
-        const { items } = await (await fetch(restarted + "/api/gallery")).json();
+        const { items } = await (await fetch(studioUrl + "/api/gallery")).json();
         assert.equal(items.find((item) => item.id === source.id)?.upscale?.engine, engine);
       }
-      assert.ok(
-        fs.existsSync(path.join(scratch, "media", "studio", "upscale-" + child.id + "." + ext)),
-      );
+      assert.ok(fs.existsSync(output));
     },
   );
 }

@@ -113,7 +113,7 @@ test("finished outputs move into the owner's Studio media folder and leave Comfy
 test("media files are visible, deletable and confined to the media folder", async () => {
   const { results } = await media.ingestRunResults(
     "primary",
-    [{ output: comfyOutput("image_00002_.png") }],
+    [{ output: comfyOutput("image_00002_.png"), upscale: comfyOutput("upscale_00002_.png") }],
     "",
   );
   const item = {
@@ -122,11 +122,16 @@ test("media files are visible, deletable and confined to the media folder", asyn
     status: "done",
     jobId: "job-media",
     index: 0,
+    upscale: results[0].upscale,
+    upscaleActive: false,
   };
   assert.equal(paths.mediaParams(item.url).subfolder, "studio");
   assert.equal(store.hasExistingOutputFile(item), true);
-  assert.equal(store.deleteGalleryFiles([item]).deleted, 1);
-  assert.equal(paths.mediaFile(paths.mediaParams(item.url).filename, "studio"), null);
+  assert.equal(store.deleteGalleryFiles([item]).deleted, 2);
+  for (const url of [item.url, item.upscale.url]) {
+    const { filename, subfolder } = paths.mediaParams(url);
+    assert.equal(paths.mediaFile(filename, subfolder), null);
+  }
   for (const [filename, subfolder] of [
     ["../escape.png", ""],
     ["a.png", "../.."],

@@ -1181,26 +1181,16 @@ export function deleteGalleryFiles(items) {
   let skipped = 0;
   for (const item of items) {
     const imported = importedImageFile(item);
-    if (imported) {
-      try {
-        if (fs.existsSync(imported)) {
-          fs.unlinkSync(imported);
-          deleted += 1;
-        }
-      } catch (error) {
-        logWarning(`Could not delete a gallery file: ${error.message}`);
-        skipped += 1;
-      }
-      continue;
+    const files = new Set(imported && fs.existsSync(imported) ? [imported] : []);
+    for (const url of [item.url, item.upscale?.url]) {
+      const media = mediaParams(url);
+      const file = media && mediaFile(media.filename, media.subfolder);
+      if (file) files.add(file);
     }
-    const media = mediaParams(item.url);
-    if (media) {
-      const file = mediaFile(media.filename, media.subfolder);
+    for (const file of files) {
       try {
-        if (file) {
-          fs.unlinkSync(file);
-          deleted += 1;
-        }
+        fs.unlinkSync(file);
+        deleted += 1;
       } catch (error) {
         logWarning(`Could not delete a gallery file: ${error.message}`);
         skipped += 1;
