@@ -35,6 +35,7 @@ import {
   ProjectFlags,
   ProjectMoreTurns,
   ProjectStatsLine,
+  ProjectTaste,
   constraintBadges,
 } from "./ProjectCard";
 import { ProjectPins, briefFields, useProjectThemes } from "./ProjectForm";
@@ -43,6 +44,7 @@ import {
   type DreamItem,
   chatChoicesQuery,
   inboxQuery,
+  keepRatesQuery,
   projectPath,
   projectResultsQuery,
   projectsQuery,
@@ -57,6 +59,7 @@ const fieldNames: Record<string, string> = {
   constraints: "Generation Limits",
   paused: "Status",
   favoured: "Higher Priority",
+  localTaste: "Contribute to Taste",
   created: "Created",
   animationTheme: "Animation Theme",
 };
@@ -254,6 +257,7 @@ function ProjectDetail({
   );
   const undo = useMutation({
     mutationFn: () => api<{ project: Project }>(projectPath(project, "undo"), { method: "POST" }),
+    onSuccess: () => client.invalidateQueries({ queryKey: keepRatesQuery.queryKey }),
     onSettled: () => client.invalidateQueries({ queryKey: projectsQuery.queryKey }),
   });
   const badges = constraintBadges(project, profileLabel);
@@ -271,6 +275,12 @@ function ProjectDetail({
           description="Gives this project twice as many Dream turns."
         >
           <ProjectMoreTurns project={project} />
+        </SettingRow>
+        <SettingRow
+          label="Contribute to Taste"
+          description="Let future verdicts teach your account-wide Taste. The project keeps its ratings either way."
+        >
+          <ProjectTaste project={project} />
         </SettingRow>
       </SettingGroup>
       <SettingGroup title="Animation">

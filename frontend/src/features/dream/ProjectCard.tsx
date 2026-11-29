@@ -27,7 +27,7 @@ import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { Thumbnail } from "./DiscardedDreams";
 import { aspectLabel, briefFields } from "./ProjectForm";
-import { type DreamItem, projectPath, projectsQuery } from "./queries";
+import { type DreamItem, keepRatesQuery, projectPath, projectsQuery } from "./queries";
 
 const resultsShown = 8;
 
@@ -99,7 +99,7 @@ export function ProjectStatsLine({
 function useProjectSwitch(project: Project) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: (patch: Pick<Project, "paused"> | Pick<Project, "favoured">) =>
+    mutationFn: (patch: Pick<Project, "favoured" | "localTaste" | "paused">) =>
       api<{ project: Project }>(projectPath(project), {
         method: "PUT",
         body: JSON.stringify(patch),
@@ -115,6 +115,10 @@ function useProjectSwitch(project: Project) {
             ),
           },
       ),
+    onSuccess: (_data, patch) => {
+      if (patch.localTaste !== undefined)
+        return client.invalidateQueries({ queryKey: keepRatesQuery.queryKey });
+    },
     onSettled: () => client.invalidateQueries({ queryKey: projectsQuery.queryKey }),
   });
 }
@@ -137,6 +141,17 @@ export function ProjectMoreTurns({ project }: { project: Project }) {
       aria-label="Higher Priority"
       checked={Boolean(project.favoured)}
       onChange={(event) => save.mutate({ favoured: event.currentTarget.checked })}
+    />
+  );
+}
+
+export function ProjectTaste({ project }: { project: Project }) {
+  const save = useProjectSwitch(project);
+  return (
+    <Switch
+      aria-label="Contribute to Taste"
+      checked={!project.localTaste}
+      onChange={(event) => save.mutate({ localTaste: !event.currentTarget.checked })}
     />
   );
 }

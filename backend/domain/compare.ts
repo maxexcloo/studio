@@ -105,7 +105,7 @@ export function registerCompareRoutes(
     /** The variants' items with their result numbers. */
     numbered(items: GalleryItem[]): GalleryItem[];
     /** Hears the winning image and other finished variants, for the taste profile; must not throw. */
-    voted?(ownerId: string, winner: GalleryItem, others: GalleryItem[]): void;
+    voted?(ownerId: string, winner: GalleryItem, others: GalleryItem[], projectId?: string): void;
     /** The card waiting on a comparison's pick (Generate References), which a vote adds it to. */
     card?(ownerId: string, comparisonId: string): { kind: string; id: string; name: string } | null;
     /** Adds a card's comparison's pick to its images; must not throw. */
@@ -655,7 +655,7 @@ export function registerCompareRoutes(
       const others = variants.filter((item): item is GalleryItem =>
         Boolean(item && item.id !== winner.id && item.status === "done"),
       );
-      options.voted?.(record.ownerId, winner, others);
+      options.voted?.(record.ownerId, winner, others, record.projectId);
       options.pickedReference?.(record.ownerId, record.id, String(winner.id));
       // The letter variants of a result lead with stays out of the brief.
       const label = record.labels?.[variants.indexOf(winner)]?.replace(/^[A-Z] · /, "");

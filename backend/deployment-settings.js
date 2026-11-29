@@ -1,4 +1,5 @@
 import {
+  dreamHardCeilingKey,
   dreamLimitSettings,
   dreamOverrideKeys,
   dreamTimingSettings,
@@ -105,6 +106,7 @@ const known = new Set([
   ...Object.values(dreamTimingSettings).map(({ key }) => key),
   ...Object.values(dreamOverrideKeys),
   ...Object.values(dreamLimitSettings).map(({ key }) => key),
+  dreamHardCeilingKey,
   dreamUnseenOffKey,
   ...catalogueFlags.map((item) => item.key),
   ...Object.values(workSettings).map(({ key }) => key),
@@ -198,6 +200,7 @@ export function dreamLimits() {
     dailyImages: limit(dreamLimitSettings.dailyImages),
     dailyVideos: limit(dreamLimitSettings.dailyVideos),
     pauseAfterUnseen: limit(dreamLimitSettings.pauseAfterUnseen),
+    hardCeiling: process.env[dreamHardCeilingKey] === "1",
     unseenOff: process.env[dreamUnseenOffKey] === "1",
   };
 }
@@ -229,6 +232,14 @@ export function describeDreamPolicy() {
       `${name}Limit`,
       { key, value: limits[name], bound, ...settingSource(key) },
     ]),
+    [
+      "hardCeiling",
+      {
+        key: dreamHardCeilingKey,
+        value: limits.hardCeiling,
+        ...settingSource(dreamHardCeilingKey),
+      },
+    ],
     [
       "unseenOff",
       { key: dreamUnseenOffKey, value: limits.unseenOff, ...settingSource(dreamUnseenOffKey) },

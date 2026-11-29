@@ -50,13 +50,14 @@ export function registerDreamRoutes(
     const record = dream.read(ownerId);
     const unseen = listed(dream.unseen(ownerId));
     const daily = dream.daily(ownerId, record);
-    const { today, usage } = daily;
+    const { today, usage, admitted } = daily;
     return {
       settings: record.settings,
       limits: dream.limits(),
       unseen,
       since: record.visit?.since || null,
       today,
+      ...(admitted && { admitted }),
       ...(usage.images !== today.images || usage.videos !== today.videos ? { usage } : {}),
       uncensoredAvailable: Boolean(access?.uncensored),
       locked: dream.locked(),

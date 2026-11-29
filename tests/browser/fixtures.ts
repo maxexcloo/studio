@@ -7,6 +7,7 @@ import {
   defaultDreamLimits,
   dreamCardCounts,
   dreamDefaults,
+  dreamHardCeilingKey,
   dreamLimitSettings,
   dreamOverrideKeys,
   dreamTimingSettings,
@@ -1606,6 +1607,8 @@ export async function serveDream(
     library: options.library ?? [],
     today: { images: 12, videos: 1 },
     usage: undefined as import("../../shared/dream").DreamCounts | undefined,
+    admitted: undefined as import("../../shared/dream").DreamCounts | undefined,
+    limits: { ...defaultDreamLimits },
     reviewed: new Set<string>(),
     /** Every Dream result served, so Undo can bring one back. */
     known: new Map<string, any>(),
@@ -1622,8 +1625,9 @@ export async function serveDream(
     since: options.since ?? null,
     today: state.today,
     usage: state.usage,
+    admitted: state.admitted,
     uncensoredAvailable: state.uncensoredAvailable,
-    limits: defaultDreamLimits,
+    limits: state.limits,
     locked: options.locked ?? [],
     status: !state.settings.enabled
       ? "off"
@@ -1974,6 +1978,10 @@ export const dreamPolicyFixture = () =>
           { key, value: defaultValue, bound, source: "default", locked: false },
         ] as const,
     ),
+    [
+      "hardCeiling",
+      { key: dreamHardCeilingKey, value: false, source: "default", locked: false },
+    ] as const,
     [
       "unseenOff",
       { key: dreamUnseenOffKey, value: false, source: "default", locked: false },

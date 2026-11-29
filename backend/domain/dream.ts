@@ -242,6 +242,10 @@ interface DreamMark extends Omit<DreamOrigin, "state"> {
   decidedAt?: string;
   passReason?: DreamPassReason;
   superLiked?: true;
+  /** The former project kept feedback local when it was removed. */
+  localTaste?: true;
+  /** Undo must preserve older Taste signals when this verdict was local. */
+  localVerdict?: true;
   comparison?: { delta: number; previousRating: Rating; liked?: true };
 }
 export type DreamItem = QueueMedia & {
@@ -908,7 +912,7 @@ export function createDream(options: {
   /** Saves an item's Dream record and its rating (none where undefined). */
   mark(ownerId: string, itemId: string, dream: DreamMark, rating: string | undefined): void;
   /** Applies a deck rating through the gallery's usual rating and taste updates. */
-  rate(ownerId: string, itemId: string, rating: Rating): void;
+  rate(ownerId: string, itemId: string, rating: Rating, teach?: boolean): void;
   /** Deletes the owner's items and their files, as the gallery's own delete does. */
   remove(ownerId: string, itemIds: string[]): void;
   /** The account's LoRA library, or null where it may not use LoRAs. */
@@ -987,6 +991,25 @@ export function createDream(options: {
   const pick = <T>(items: T[]) => items[random(items.length)];
   const name = (ownerId: string) => `dream:${ownerId}`;
   const limits = () => options.limits?.() ?? defaultDreamLimits;
+  function tasteFilter(ownerId: string, projectId?: string) {
+    let local: Set<string> | undefined;
+    const optedOut = (id?: string) =>
+      Boolean(
+        id &&
+        (local ??= new Set(
+          options
+            .projects(ownerId)
+            .filter((project) => project.localTaste)
+            .map((project) => project.id),
+        )).has(id),
+      );
+    return (item: Pick<DreamItem, "dream">) =>
+      !item.dream?.localTaste && !optedOut(projectId) && !optedOut(item.dream?.projectId);
+  }
+  const tasteVerdicts = (ownerId: string) => {
+    const contributes = tasteFilter(ownerId);
+    return (item: DreamItem) => !item.dream?.localVerdict && contributes(item);
+  };
   function read(ownerId: string): DreamRecord {
     const saved = readRuntimeDocument(options.dataDir, name(ownerId)) as
       | Partial<DreamRecord>
@@ -1027,31 +1050,42 @@ export function createDream(options: {
   const pressed = () => store.hasOpenOwnWork(true);
   /** The account's Dream jobs not yet finished. */
   const held = (ownerId: string) => store.openDreamJobs(ownerId).length;
-  function todaysJobs(ownerId: string, time: number) {
-    const current = day(time);
+  function recentDailyJobs(ownerId: string, time: number) {
     // A Dream job's mark is stamped just before it queues, so today's were created since the
     // day's start; a day's slack covers a clock running ahead of the store's.
     const start = new Date(time);
     start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - 1);
-    return store
-      .dreamJobsSince(ownerId, start.toISOString())
-      .filter((job) => day(Date.parse(job.dreamAt || job.createdAt)) === current);
+    return store.dreamJobsSince(ownerId, start.toISOString());
   }
+  type DailyJob = ReturnType<typeof recentDailyJobs>[number];
+  const dreamDay = (job: DailyJob) => day(Date.parse(job.dreamAt || job.createdAt));
+  const countsTowardsLimit = (job: DailyJob) =>
+    job.status !== "cancelled" && !(job.status === "failed" && job.awaitsWriting);
+  const dailyKey = (kind: Kind) => (kind === "image" ? "dailyImages" : "dailyVideos");
+  const countKey = (kind: Kind) => (kind === "image" ? "images" : "videos");
+  function ceilingUsage(jobs: DailyJob[], current: string) {
+    const admitted: DreamCounts = { images: 0, videos: 0 };
+    for (const job of jobs)
+      if (countsTowardsLimit(job) && day(Date.parse(job.createdAt)) === current)
+        admitted[countKey(kindOf(job))]++;
+    return admitted;
+  }
+  const ceilingMessage = "Dream has reached the administrator's daily ceiling.";
   function daily(
     ownerId: string,
     record = read(ownerId),
     time = now(),
-    jobs = todaysJobs(ownerId, time),
+    jobs = recentDailyJobs(ownerId, time),
   ) {
     const today: DreamCounts = { images: 0, videos: 0 };
     const usage: DreamCounts = { images: 0, videos: 0 };
     const current = day(time);
     for (const job of jobs) {
       // An idea the text model never finished writing made nothing.
-      if (job.status === "cancelled" || (job.status === "failed" && job.awaitsWriting)) continue;
+      if (dreamDay(job) !== current || !countsTowardsLimit(job)) continue;
       const kind = kindOf(job);
-      const key = kind === "video" ? "videos" : "images";
+      const key = countKey(kind);
       today[key]++;
       const reset = record.limitReset?.[kind];
       if (
@@ -1061,7 +1095,15 @@ export function createDream(options: {
       )
         usage[key]++;
     }
-    return { today, usage };
+    const policy = limits();
+    const admitted = policy.hardCeiling ? ceilingUsage(jobs, current) : undefined;
+    return { today, usage, admitted };
+  }
+  function remaining(kind: Kind, settings: DreamSettings, counts: ReturnType<typeof daily>) {
+    const key = countKey(kind);
+    const limit = dailyKey(kind);
+    const personal = settings[limit] - counts.usage[key];
+    return counts.admitted ? Math.min(personal, limits()[limit] - counts.admitted[key]) : personal;
   }
   /**
    * The owner's Studio generations: visible gallery records of a job this Studio queued for the
@@ -1209,12 +1251,18 @@ export function createDream(options: {
    */
   function judgement(ownerId: string) {
     const judged = new Map<string, KeepCount>();
+    const contributes = tasteVerdicts(ownerId);
     for (const item of options.gallery(ownerId, {
       dreamState: ["kept", "discarded"],
       type: "image",
       limit: judgedRates,
     })) {
-      if (item.dream?.passReason === "similar" || item.dream?.passReason === "glitch") continue;
+      if (
+        !contributes(item) ||
+        item.dream?.passReason === "similar" ||
+        item.dream?.passReason === "glitch"
+      )
+        continue;
       const loras = Array.isArray(item.settings?.loras) ? item.settings.loras : [];
       const tags = Array.isArray(item.caption?.tags) ? item.caption.tags : [];
       for (const key of new Set([
@@ -1288,9 +1336,9 @@ export function createDream(options: {
     );
   }
   /** The kinds still due today and whether images reached their cap. */
-  function kinds(settings: DreamSettings, { usage }: ReturnType<typeof daily>) {
-    const image = settings.images && usage.images < settings.dailyImages;
-    const video = settings.videos && usage.videos < settings.dailyVideos;
+  function kinds(settings: DreamSettings, counts: ReturnType<typeof daily>) {
+    const image = settings.images && remaining("image", settings, counts) > 0;
+    const video = settings.videos && remaining("video", settings, counts) > 0;
     const due: Kind[] = [];
     if (image) due.push("image");
     if (video) due.push("video");
@@ -1761,6 +1809,7 @@ export function createDream(options: {
     const sampled = await agePools(now(), (range) =>
       readyGenerations(ownerId, { ...query, ...range, rating: "liked", sample: seedSample }),
     );
+    const contributes = tasteVerdicts(ownerId);
     const liked = [
       ...likeUses.order(ownerId, "compare", sampled, random),
       ...(won.length
@@ -1768,7 +1817,7 @@ export function createDream(options: {
             (item) => item.rating !== "liked",
           )
         : []),
-    ];
+    ].filter(contributes);
     const others = liked.filter((item) => !item.dream);
     if (others.length && random(ownSeedEvery)) return others;
     const keeps = (
@@ -1777,7 +1826,7 @@ export function createDream(options: {
         dreamState: "kept",
         sample: Math.ceil(seedSample / 3),
       })
-    ).filter((item) => item.rating !== "liked");
+    ).filter((item) => item.rating !== "liked" && contributes(item));
     return [...liked, ...keeps];
   }
   /** A liked or kept image with the input it ran with and its profile where that is still ready. */
@@ -1852,7 +1901,7 @@ export function createDream(options: {
       ...(await agePools(now(), (range) =>
         readyGenerations(ownerId, { ...query, ...range, sample: seedSample }),
       )),
-    ];
+    ].filter(tasteVerdicts(ownerId));
     if (strong.length < 3) return null;
     const recent = cooled(ownerId, record);
     const motifs = seedMotifs(ownerId, record);
@@ -1917,12 +1966,14 @@ export function createDream(options: {
    */
   function exploring(ownerId: string) {
     const { start, low, high, window } = exploreShare;
-    const decided = options.gallery(ownerId, {
-      dreamState: ["kept", "discarded"],
-      dreamArm: ["exploit", "explore:", "continue:"],
-      dreamPair: false,
-      limit: window,
-    });
+    const decided = options
+      .gallery(ownerId, {
+        dreamState: ["kept", "discarded"],
+        dreamArm: ["exploit", "explore:", "continue:"],
+        dreamPair: false,
+        limit: window,
+      })
+      .filter(tasteVerdicts(ownerId));
     const rate = (explored: boolean) => {
       const side = decided.filter(
         ({ dream }) =>
@@ -2858,14 +2909,9 @@ export function createDream(options: {
       for (const card of deck ? deckOrder(deck, record.settings) : []) {
         if (card === "new") break;
         if (card === "comparison") {
-          if (delay || counts.usage.images + 2 > record.settings.dailyImages) continue;
-          const pair = await comparison(
-            ownerId,
-            record,
-            access,
-            catalogue.profiles,
-            counts.usage.images + 3 <= record.settings.dailyImages,
-          );
+          const room = remaining("image", record.settings, counts);
+          if (delay || room < 2) continue;
+          const pair = await comparison(ownerId, record, access, catalogue.profiles, room >= 3);
           if (pair) return pair;
           continue;
         }
@@ -3057,12 +3103,9 @@ export function createDream(options: {
         steer || seed || target || explore
           ? undefined
           : featuredTag(taste, seedMotifs(ownerId, record));
-      const remaining = record.settings.dailyImages - counts.usage.images;
+      const room = remaining("image", record.settings, counts);
       const { min = 1, max = Infinity } = project?.constraints.ranges.count ?? {};
-      const length = Math.max(
-        1,
-        Math.floor(Math.min(remaining, max, Math.max(min, dreamSeriesLength))),
-      );
+      const length = Math.max(1, Math.floor(Math.min(room, max, Math.max(min, dreamSeriesLength))));
       const set =
         series ??
         (project && length > 1
@@ -3166,7 +3209,7 @@ export function createDream(options: {
       if (set || steer || seed || inspiration) {
         const latest = read(ownerId);
         if (set) {
-          if (set.index + 1 < set.length && remaining > 1)
+          if (set.index + 1 < set.length && room > 1)
             latest.projectSeries = { ...set, index: set.index + 1 };
           else delete latest.projectSeries;
         }
@@ -3337,7 +3380,7 @@ export function createDream(options: {
         sample: seedSample,
       }),
     );
-    const liked = likeUses.order(ownerId, "recreate", pool, random);
+    const liked = likeUses.order(ownerId, "recreate", pool.filter(tasteVerdicts(ownerId)), random);
     const candidates = [];
     // As comparisons do (pairBase), skip what is cooling, excluded or passed as too similar.
     const recent = cooled(ownerId, record);
@@ -3554,11 +3597,13 @@ export function createDream(options: {
    */
   function videoWeights(ownerId: string) {
     const judged = new Map<string, { kept: number; total: number }>();
+    const contributes = tasteVerdicts(ownerId);
     for (const item of options.gallery(ownerId, {
       dreamState: ["kept", "discarded"],
       type: "video",
       limit: judgedRates,
     })) {
+      if (!contributes(item)) continue;
       const id = String(item.settings?.profileId || "");
       const entry = judged.get(id) ?? { kept: 0, total: 0 };
       entry.total++;
@@ -4360,17 +4405,22 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     if (item.dream!.state === state && item.rating === rating) return item;
     if (item.dream!.state === "kept" && state === "discarded")
       throw failure("That result is in the gallery now; dislike it there instead.", 409);
+    const teach = tasteFilter(ownerId)(item);
     const dream: DreamMark =
-      item.dream!.state === state ? item.dream! : { ...item.dream!, state, decidedAt: stamp() };
+      item.dream!.state === state
+        ? item.dream!
+        : { ...item.dream!, state, decidedAt: stamp(), localVerdict: teach ? undefined : true };
     options.mark(ownerId, itemId, dream, rating);
-    options.taste.record(ownerId, [
-      tasteSignal(state === "kept" ? "keep" : "discard", item.jobId, itemValues(item)),
-    ]);
+    if (teach)
+      options.taste.record(ownerId, [
+        tasteSignal(state === "kept" ? "keep" : "discard", item.jobId, itemValues(item)),
+      ]);
     return { ...item, dream, rating };
   }
 
   return {
     read,
+    tasteFilter,
     /** The settings an administrator forces, which accounts can't change. */
     locked: () => Object.keys(options.overrides?.() ?? {}) as (keyof DreamSettings)[],
     /** The most each account may choose for each amount. */
@@ -4471,17 +4521,30 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         : { status: "waiting" };
     },
     daily,
+    ceilingError(job: OwnedJob) {
+      const policy = limits();
+      if (!policy.hardCeiling) return;
+      const kind = kindOf(job.input);
+      const time = Date.parse(job.createdAt);
+      if (
+        ceilingUsage(recentDailyJobs(job.ownerId, time), day(time))[countKey(kind)] >=
+        policy[dailyKey(kind)]
+      )
+        return ceilingMessage;
+    },
     today: (ownerId: string) => daily(ownerId).today,
     resetLimit(ownerId: string, kind: Kind) {
       runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
         const time = now();
-        const jobs = todaysJobs(ownerId, time);
-        const { usage } = daily(ownerId, record, time, jobs);
+        const jobs = recentDailyJobs(ownerId, time);
+        const { usage, admitted } = daily(ownerId, record, time, jobs);
+        if (admitted && admitted[countKey(kind)] >= limits()[dailyKey(kind)])
+          throw failure(ceilingMessage, 409);
         if (!dreamLimitReached(record.settings, usage, kind))
           throw failure("The daily limit has not been reached.", 409);
-        const admitted = jobs.filter((job) => kindOf(job) === kind);
-        const createdAt = admitted.at(-1)!.createdAt;
+        const prior = jobs.filter((job) => dreamDay(job) === day(time) && kindOf(job) === kind);
+        const createdAt = prior.at(-1)!.createdAt;
         write(ownerId, {
           ...record,
           limitReset: {
@@ -4489,7 +4552,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             [kind]: {
               day: day(time),
               createdAt,
-              ids: admitted.filter((job) => job.createdAt === createdAt).map((job) => job.id),
+              ids: prior.filter((job) => job.createdAt === createdAt).map((job) => job.id),
             },
           },
         });
@@ -4544,14 +4607,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         )
           throw failure("Choose a verdict for the whole card.", 409);
         // As saved: an unfinished comparison's side shows without its pair, which it keeps.
+        const teach = tasteFilter(ownerId)(item);
         const mark: DreamMark = {
           ...find(ownerId, itemId).dream!,
           state: "kept",
           decidedAt: stamp(),
           superLiked: true,
+          localVerdict: teach ? undefined : true,
         };
         options.mark(ownerId, itemId, mark, item.rating);
-        options.rate(ownerId, itemId, "liked");
+        options.rate(ownerId, itemId, "liked", teach);
         return { ...item, dream: mark, rating: "liked" };
       });
     },
@@ -4572,6 +4637,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           throw failure("That Dream comparison has changed.", 409);
         const decidedAt = stamp();
         const rating = disliking(reason) ? "disliked" : undefined;
+        const teach = items.every(tasteFilter(ownerId));
         for (const item of items)
           options.mark(
             ownerId,
@@ -4581,10 +4647,11 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               state: "discarded",
               decidedAt,
               passReason: reason,
+              localVerdict: teach ? undefined : true,
             },
             rating,
           );
-        if (rating)
+        if (rating && teach)
           options.taste.record(ownerId, [
             items.length > 1
               ? pairSignal(
@@ -4619,12 +4686,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         if (!rated || [...marked.keys()].some((id) => !ids.includes(id)))
           throw failure("That Dream result isn't in the set.", 409);
         const decidedAt = stamp();
+        const contributes = tasteFilter(ownerId);
         const signals = [];
         for (const item of items) {
           const id = String(item.id);
           const override = marked.get(id);
           const choice = override ?? (verdict === "like" && item !== rated ? "keep" : verdict);
           const superLiked = verdict === "like" && item === rated && !override;
+          const teach = contributes(item);
           options.mark(
             ownerId,
             id,
@@ -4632,17 +4701,18 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               ...item.dream!,
               state: choice === "discard" ? "discarded" : "kept",
               decidedAt,
+              localVerdict: teach ? undefined : true,
               ...(superLiked && { superLiked: true as const }),
             },
             choice === "discard" ? "disliked" : choice === "like" ? "liked" : undefined,
           );
-          if (override) signals.push(tasteSignal(override, item.jobId, itemValues(item)));
+          if (override && teach) signals.push(tasteSignal(override, item.jobId, itemValues(item)));
         }
         // One implicit signal per set, plus each image singled out by the user.
         const representative = marked.has(String(rated.id))
           ? items.find((item) => !marked.has(String(item.id)))
           : rated;
-        if (representative) {
+        if (representative && contributes(representative)) {
           const choice = verdict === "like" && representative !== rated ? "keep" : verdict;
           signals.push(tasteSignal(choice, representative.jobId, itemValues(representative)));
         }
@@ -4657,6 +4727,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       if (winner >= sides.length) throw failure("That side is unavailable.", 400);
       return runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
+        const teach = sides.every(tasteFilter(ownerId));
         const ids = sides.map((item) => String(item.id));
         const previous = rate(record, ids, winner);
         const decidedAt = stamp();
@@ -4668,6 +4739,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             ...item.dream!,
             state: keep ? "kept" : "discarded",
             decidedAt,
+            localVerdict: teach ? undefined : true,
             ...(liked && index === winner && { superLiked: true as const }),
             comparison: {
               delta: record.ratings![ids[index]] - previous[index],
@@ -4678,22 +4750,23 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           };
           const settled = keep ? rating : "disliked";
           options.mark(ownerId, ids[index], dream, settled);
-          if (liked) options.rate(ownerId, ids[index], "liked");
+          if (liked) options.rate(ownerId, ids[index], "liked", teach);
           return { ...item, dream, rating: liked ? "liked" : settled };
         });
-        options.taste.record(
-          ownerId,
-          [
-            pairSignal(
-              sides[0].dream!.pair!,
-              answer,
-              pairSide(sides[0]),
-              pairSide(sides[1]),
-              sides[2] && pairSide(sides[2]),
-            ),
-          ],
-          true,
-        );
+        if (teach)
+          options.taste.record(
+            ownerId,
+            [
+              pairSignal(
+                sides[0].dream!.pair!,
+                answer,
+                pairSide(sides[0]),
+                pairSide(sides[1]),
+                sides[2] && pairSide(sides[2]),
+              ),
+            ],
+            true,
+          );
         write(ownerId, record);
         return items;
       });
@@ -4755,9 +4828,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           .filter((job) => job.projectId === projectId)
           .map((job) => options.cancel(ownerId, job.id).catch(() => undefined)),
       );
+      const contributes = tasteFilter(ownerId, projectId);
       for (const item of options.gallery(ownerId, { dreamProject: projectId })) {
         const { projectId: _projectId, ...mark } = item.dream!;
-        options.mark(ownerId, String(item.id), mark, item.rating);
+        options.mark(
+          ownerId,
+          String(item.id),
+          { ...mark, ...(!contributes(item) && { localTaste: true as const }) },
+          item.rating,
+        );
       }
     },
     /** The newest images the account liked or kept, with their prompts. */
@@ -4863,9 +4942,11 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
         if (record.steer?.itemId && ids.includes(record.steer.itemId)) delete record.steer;
-        const jobIds = items.flatMap((item) => (item.jobId ? [String(item.jobId)] : []));
-        const starts = items.flatMap((item) => item.dream?.decidedAt || []);
-        if (rating !== undefined) options.rate(ownerId, ids[0], rating);
+        const taught = items.filter((item) => !item.dream?.localVerdict);
+        const jobIds = taught.flatMap((item) => (item.jobId ? [String(item.jobId)] : []));
+        const starts = taught.flatMap((item) => item.dream?.decidedAt || []);
+        if (rating !== undefined)
+          options.rate(ownerId, ids[0], rating, !items[0].dream?.localVerdict);
         for (const item of items)
           if (item.dream && item.dream.state !== "unseen") {
             const {
@@ -4873,6 +4954,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               comparison,
               passReason: _passReason,
               superLiked: _superLiked,
+              localVerdict: _localVerdict,
               ...mark
             } = item.dream;
             const id = String(item.id);
@@ -4882,7 +4964,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               else record.ratings[id] = restored;
             }
             if (comparison?.liked && item.rating === "liked")
-              options.rate(ownerId, id, comparison.previousRating);
+              options.rate(ownerId, id, comparison.previousRating, !item.dream.localVerdict);
             options.mark(
               ownerId,
               id,
@@ -4902,6 +4984,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
      * (Restore) is kept, so it shows in the gallery.
      */
     rated(ownerId: string, items: { id?: string; rating?: string; dream?: DreamMark }[]) {
+      const contributes = tasteFilter(ownerId);
       for (const item of items) {
         if (!item.dream) continue;
         const { state, superLiked, ...mark } = item.dream;
@@ -4912,7 +4995,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               ? "kept"
               : null;
         const remainsStrong = item.rating === "liked" && superLiked;
-        if (next || (superLiked && !remainsStrong))
+        const local = !contributes(item);
+        if (next || (superLiked && !remainsStrong) || (local && !mark.localVerdict))
           options.mark(
             ownerId,
             String(item.id),
@@ -4920,7 +5004,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               ...mark,
               ...(remainsStrong && { superLiked: true as const }),
               state: next || state,
-              ...(next && { decidedAt: stamp() }),
+              ...(next && { decidedAt: stamp(), localVerdict: undefined }),
+              ...(local && { localVerdict: true as const }),
             },
             item.rating,
           );

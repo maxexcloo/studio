@@ -34,7 +34,7 @@ export interface Deployment {
     [K in DreamTiming]: Source & { key: string; value: number };
   } & {
     [K in DreamLimit as `${K}Limit`]: Source & { key: string; value: number; bound: number };
-  } & { unseenOff: Source & { key: string; value: boolean } };
+  } & Record<"hardCeiling" | "unseenOff", Source & { key: string; value: boolean }>;
   work: { [K in keyof WorkValues]: Source & { key: string; value: WorkValues[K] } };
 }
 /** Values an administrator saves for everyone from Settings. */

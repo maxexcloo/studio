@@ -2,7 +2,14 @@ import type { GenerationInput, GenerationOperation, QueueMedia } from "../../sha
 import { referencedResult } from "../../shared/versions.ts";
 import { step } from "../event-loop.js";
 import { GenerationQueue } from "./queue.ts";
-import { type OwnedJob, type QueueOrigin, type QueuedCopy, Store, queuePriority } from "./store.ts";
+import {
+  DreamCeilingError,
+  type OwnedJob,
+  type QueueOrigin,
+  type QueuedCopy,
+  Store,
+  queuePriority,
+} from "./store.ts";
 
 export type GenerationAccount = Record<string, unknown> & {
   userId: string;
@@ -147,6 +154,8 @@ export function createGenerationAdmission(options: AdmissionOptions) {
         try {
           jobs = await step("enqueue", () => options.store.enqueueAll(ownerId, session, queued));
         } catch (error) {
+          if (error instanceof DreamCeilingError)
+            return { status: 429, payload: { ok: false, error: error.message } };
           const failure = error as Error & { code?: string };
           if (String(failure.code || "").startsWith("ERR_SQLITE"))
             return {

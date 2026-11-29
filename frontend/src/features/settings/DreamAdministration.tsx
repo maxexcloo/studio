@@ -54,7 +54,7 @@ export function DreamAdministration() {
       </SettingRow>
     );
   };
-  const unseenOff = deployment.data.dream.unseenOff;
+  const { hardCeiling, unseenOff } = deployment.data.dream;
   const row = (name: DreamOverride, label: string, description: string) => {
     const setting = deployment.data.dream[name];
     return (
@@ -101,6 +101,19 @@ export function DreamAdministration() {
         )}
       </SettingGroup>
       <SettingGroup title="Limits">
+        <SettingRow
+          label="Enforce Daily Ceilings"
+          description={`Apply the daily image and video limits to each account's whole day, including work before a personal reset.${lockedNote(hardCeiling)}`}
+        >
+          <Switch
+            aria-label="Enforce Daily Ceilings"
+            checked={hardCeiling.value}
+            disabled={hardCeiling.locked}
+            onChange={(event) =>
+              save.mutate({ key: hardCeiling.key, value: event.currentTarget.checked })
+            }
+          />
+        </SettingRow>
         {limit("dailyImages", "Daily Images", "The most images a person may let Dream make a day.")}
         {limit("dailyVideos", "Daily Videos", "The most videos a person may let Dream make a day.")}
         <SettingRow

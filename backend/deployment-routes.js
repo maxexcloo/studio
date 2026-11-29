@@ -1,4 +1,5 @@
 import {
+  dreamHardCeilingKey,
   dreamLimitSettings,
   dreamOverrideKeys,
   dreamSettingError,
@@ -95,7 +96,7 @@ export function registerDeploymentRoutes(
       res.json({ ok: true, dream: describeDreamPolicy() });
       return;
     }
-    if (key === dreamUnseenOffKey) {
+    if (key === dreamHardCeilingKey || key === dreamUnseenOffKey) {
       if (typeof value !== "boolean") throw new Error("Choose on or off.");
       saveDeploymentSetting(key, value ? "1" : "");
       res.json({ ok: true, dream: describeDreamPolicy() });

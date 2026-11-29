@@ -43,7 +43,7 @@ import {
 import { createInbox, ideasFrom } from "./inbox.ts";
 import type { Issue } from "./issues.ts";
 import { createProjects } from "./projects.ts";
-import { type GenerationQueue, writtenJob } from "./queue.ts";
+import { GenerationQueue, writtenJob } from "./queue.ts";
 import { registerQueueRoutes } from "./routes.ts";
 import { Store, queuePriority } from "./store.ts";
 import { createTaste, tasteSignal } from "./taste.ts";
@@ -79,7 +79,9 @@ function learn(dataDir: string, ownerId: string, words: Record<string, string[] 
 
 function fixture(t: TestContext, catalogue = profiles) {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-dream-"));
-  const store = new Store(openDatabase(":memory:"));
+  const store = new Store(openDatabase(":memory:"), (job): string | undefined =>
+    dream.ceilingError(job),
+  );
   t.after(() => {
     store.close();
     closeRuntimeDatabase(dataDir);
@@ -140,6 +142,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     video: "wan",
     videoRefusal: "",
     ratingRefused: false,
+    ratingTeaches: [] as boolean[],
     /** The negative prompt each profile's guide recommends. */
     negatives: {} as Record<string, string>,
     /** Gallery items deleted or hidden since Dream listed them, which can't be referenced. */
@@ -290,8 +293,9 @@ function fixture(t: TestContext, catalogue = profiles) {
       item.dream = mark;
       item.rating = rating;
     },
-    rate: (ownerId, itemId, rating) => {
+    rate: (ownerId, itemId, rating, teach = true) => {
       if (state.ratingRefused) throw new Error("Rating could not be saved.");
+      state.ratingTeaches.push(teach);
       const item = state.items.find((entry) => entry.ownerId === ownerId && entry.id === itemId)!;
       item.rating = rating ?? undefined;
     },
@@ -337,6 +341,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     // carries its written prompt and mark from the queue record.
     admit: async (input, account, scope, origin) => {
       const result = await admission(input, account, scope, origin);
+      if (result.status >= 400) return result;
       let job = store.job(account?.userId || "", String(result.payload.jobId))!;
       if (job.status === "writing" && (job.input.writing as { kind?: string }).kind === "dream")
         job = store.save(
@@ -1515,6 +1520,176 @@ test("Reset Limit grants a fresh quota only to the capped Dream kind and owner",
   const tomorrow = await request("");
   assert.deepEqual(tomorrow.body.today, { images: 0, videos: 0 });
   assert.equal((await request("/reset-limit", { kind: "image" })).status, 409);
+});
+
+test("The administrator ceiling includes old and in-flight admissions across personal resets", async (t) => {
+  const fx = fixture(t);
+  const { admission, dream, store, state } = fx;
+  t.mock.timers.enable({ apis: ["Date"], now: state.clock });
+  const request = await serve(t, fx);
+  await dream.save("alice", { enabled: true, dailyImages: 1 });
+  state.limits.dailyImages = 2;
+  const queueImage = (ownerId: string, id: string, priority: number = queuePriority.dream) =>
+    admission(
+      { kind: "image", prompt: "a fox", clientJobId: id },
+      state.access[ownerId]!.account,
+      undefined,
+      { priority },
+    );
+
+  // Older jobs can have a Dream tier and no Dream timestamp.
+  assert.equal((await queueImage("alice", "old")).status, 200);
+  const old = store.save({ ...store.job("alice", "old")!, status: "running" });
+  assert.equal((await request("/reset-limit", { kind: "image" })).status, 200);
+  state.limits.hardCeiling = true;
+  const outcomes = await Promise.all([queueImage("alice", "one"), queueImage("alice", "two")]);
+  assert.deepEqual(outcomes.map(({ status }) => status).sort(), [200, 429]);
+  const admitted = String(outcomes.find(({ status }) => status === 200)!.payload.jobId);
+  assert.equal((await queueImage("alice", admitted)).status, 200, "idempotent replay");
+  const shown = (await request("")).body;
+  assert.equal(shown.admitted.images, 2);
+  assert.equal(shown.usage.images, 1);
+  assert.equal(store.job("alice", old.id)?.status, "running");
+  const reset = await request("/reset-limit", { kind: "image" });
+  assert.equal(reset.status, 409);
+  assert.match(reset.body.error, /administrator/);
+  assert.equal((await queueImage("bob", "bobs")).status, 200);
+  assert.equal((await queueImage("alice", "manual", queuePriority.manual)).status, 200);
+  assert.equal((await queueImage("alice", "chat", queuePriority.mcp)).status, 200);
+  assert.equal((await request("")).body.admitted.images, 2);
+  state.limits.dailyVideos = 1;
+  const queueVideo = (id: string) =>
+    admission(
+      { kind: "video", prompt: "", writing: { kind: "animate" }, clientJobId: id },
+      state.access.alice!.account,
+      undefined,
+      { priority: queuePriority.dream },
+    );
+  assert.equal((await queueVideo("first-video")).status, 200);
+  assert.equal(store.job("alice", "first-video")?.status, "writing");
+  assert.equal((await queueVideo("second-video")).status, 429);
+  store.save({ ...store.job("alice", "first-video")!, status: "failed" });
+  assert.equal((await queueVideo("second-video")).status, 200);
+
+  const failed = store.save({ ...old, status: "failed" });
+  const queue = new GenerationQueue(store, {} as ConstructorParameters<typeof GenerationQueue>[1]);
+  assert.throws(() => queue.retry("alice", old.id), /administrator/);
+  assert.equal(queue.again(failed), undefined);
+  store.save({ ...store.job("alice", admitted)!, status: "cancelled" });
+  assert.equal((await request("/reset-limit", { kind: "image" })).status, 409);
+  assert.ok(queue.retry("alice", old.id));
+  assert.equal((await request("")).body.admitted.images, 2);
+  const [raceReset, raceAdmission] = await Promise.all([
+    request("/reset-limit", { kind: "image" }),
+    queueImage("alice", "still-full"),
+  ]);
+  assert.equal(raceReset.status, 409);
+  assert.equal(raceAdmission.status, 429);
+  t.mock.timers.tick(86_400_000);
+  state.clock += 86_400_000;
+  assert.equal((await request("")).body.admitted.images, 0);
+  assert.equal((await queueImage("alice", "next-day")).status, 200);
+});
+
+test("Opted-out project verdicts retain member, comparison and project ratings without teaching Taste", async (t) => {
+  const fx = fixture(t);
+  const { dream, state, taste, projects } = fx;
+  const request = await serve(t, fx);
+  const project = projects.create("alice", { name: "Foxes" });
+  const publicProject = projects.create("alice", { name: "Deer" });
+  const item = (id: string, extra: Partial<DreamItem> = {}, projectId = project.id) => {
+    const result: DreamItem = {
+      id,
+      jobId: id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      settings: { profileId: "flux" },
+      dream: { state: "unseen", prompt: id, why: "", at: "", projectId },
+      ...extra,
+    };
+    state.items.push(result);
+    return result;
+  };
+  item("legacy");
+  assert.equal((await request("/legacy/keep", {})).status, 200);
+  assert.equal(
+    (await request(`/projects/${project.id}`, { localTaste: true }, "PUT", "bob")).status,
+    404,
+  );
+  const saved = await request(`/projects/${project.id}`, { localTaste: true }, "PUT");
+  assert.equal(saved.body.project.localTaste, true);
+  assert.deepEqual(saved.body.project.changes[0].fields, ["localTaste"]);
+  const gallery = item("gallery");
+  gallery.dream!.state = "kept";
+  gallery.rating = "liked";
+  dream.rated("alice", [gallery]);
+  assert.equal(gallery.dream?.localVerdict, true);
+  const single = item("single");
+  assert.equal((await request("/single/super-like", {})).status, 200);
+  assert.equal(single.rating, "liked");
+  assert.equal(state.ratingTeaches.at(-1), false);
+  const left = item("left", { resultSet: { id: "set", source: "dream", title: "Set", index: 0 } });
+  const right = item("right", {
+    resultSet: { id: "set", source: "dream", title: "Set", index: 1 },
+  });
+  assert.equal(
+    (
+      await request("/sets/set/answer", {
+        ids: ["left", "right"],
+        verdict: "keep",
+        overrides: { left: "like", right: "discard" },
+      })
+    ).status,
+    200,
+  );
+  assert.deepEqual([left.rating, right.rating], ["liked", "disliked"]);
+  const sides = ([0, 1] as const).map((side) => {
+    const sideItem = item(`pair-${side}`);
+    sideItem.dream!.pair = {
+      id: "pair",
+      side,
+      question: "Which?",
+      axis: "cfg",
+      label: "Side",
+      value: side,
+    };
+    return sideItem;
+  });
+  assert.equal((await request("/pairs/pair/answer", { answer: "a", like: true })).status, 200);
+  assert.deepEqual(
+    sides.map((side) => side.rating),
+    ["liked", "disliked"],
+  );
+  assert.equal(dream.projectStats("alice")[project.id].liked, 4);
+  assert.deepEqual(dream.keepRates("alice").profiles, {});
+  assert.deepEqual(
+    taste.read("alice").signals.map(({ jobId }) => jobId),
+    ["legacy"],
+  );
+  assert.ok(!dream.tasteFilter("alice")(single));
+  assert.ok(dream.tasteFilter("bob")(single), "policy lookup is scoped to the owning account");
+
+  assert.equal(
+    (await request(`/projects/${project.id}/undo`, {})).body.project.localTaste,
+    undefined,
+  );
+  assert.equal((await request("/undo", { ids: ["pair-0", "pair-1"] })).status, 200);
+  assert.deepEqual(
+    sides.map((side) => side.dream?.state),
+    ["unseen", "unseen"],
+  );
+  assert.equal(state.ratingTeaches.at(-1), false, "undo uses the original verdict's policy");
+  const publicItem = item("public", {}, publicProject.id);
+  assert.equal((await request("/pass", { ids: [publicItem.id], reason: "taste" })).status, 200);
+  assert.deepEqual(
+    taste
+      .read("alice")
+      .signals.map(({ jobId }) => jobId)
+      .sort(),
+    ["legacy", "public"],
+  );
+  assert.deepEqual(dream.keepRates("alice").profiles.flux, { kept: 1, total: 2 });
 });
 
 test("Dream history exposes only the owner's retained Dream activity and available result links", async (t) => {

@@ -832,6 +832,20 @@ test("Dream settings an administrator forces stay locked for the account", async
   await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeEnabled();
 });
 
+test("Dream shows an enforced ceiling after a personal reset", async ({ page }) => {
+  await fixtures(page);
+  const dream = await serveDream(page);
+  dream.settings.dailyImages = 10;
+  Object.assign(dream.limits, { hardCeiling: true, dailyImages: 12 });
+  dream.usage = { images: 2, videos: 1 };
+  dream.admitted = dream.today;
+  await page.goto("/dream");
+  await page.getByRole("button", { name: "Dream Allocation", exact: true }).click();
+  const allocation = page.getByRole("dialog", { name: "Daily Dream Allocation", exact: true });
+  await expect(allocation.getByText("Administrator's daily ceiling reached.")).toBeVisible();
+  await expect(allocation.getByRole("button", { name: "Reset Image Limit" })).toHaveCount(0);
+});
+
 test("An empty disabled video deck counts no held results, then counts verdicts and Undo", async ({
   page,
   isMobile,
@@ -1863,6 +1877,19 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   );
   await expect(changes).toContainText("Undone");
   await expect(changes.getByRole("button", { name: "Undo", exact: true })).toBeHidden();
+  const taste = detail.getByRole("switch", { name: "Contribute to Taste", exact: true });
+  await expect(taste).toBeChecked();
+  await detail
+    .locator("label")
+    .filter({ has: page.getByRole("switch", { name: "Contribute to Taste", exact: true }) })
+    .click();
+  await expect(taste).not.toBeChecked();
+  await expect(changes).toContainText("You · Contribute to Taste");
+  expect(dream.requests).toContainEqual({
+    method: "PUT",
+    path: "/api/dream/projects/project-coast",
+    body: { localTaste: true },
+  });
 
   // Its results open the viewer with Dream's verdicts, over the detail view.
   await detail

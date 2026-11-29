@@ -97,8 +97,13 @@ test("compare runs queue one seeded set, read back per owner and record the star
       { id: `${id}-0`, jobId: id, type: "image", status: "pending", prompt: input.prompt },
     ],
     numbered: (items) => items.map((item) => ({ ...item, number: 7 })),
-    voted: (ownerId, winner, others) =>
-      votes.push([ownerId, winner.id!, ...others.map((item) => item.id!)]),
+    voted: (ownerId, winner, others, projectId) =>
+      votes.push([
+        ownerId,
+        winner.id!,
+        ...others.map((item) => item.id!),
+        ...(projectId ? [projectId] : []),
+      ]),
     picked: ({ projectId, axis }, choice, by) => {
       picks.push([projectId!, axis!, choice, by]);
       return { projectId: projectId!, name: "Foxes" };
@@ -203,7 +208,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(records[0].vote, winner.jobId);
   assert.ok(records[0].votedAt);
   // The winner is a taste signal, preferred over each other finished variant; a refused vote is not.
-  assert.deepEqual(votes, [["alice", "w-0", "o-0"]]);
+  assert.deepEqual(votes, [["alice", "w-0", "o-0", "foxes"]]);
 
   // Variants of a result rerun its job with its seed, one prompt each, lettered, as its versions.
   const offered = await request("/variants", {

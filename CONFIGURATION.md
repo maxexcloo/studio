@@ -170,6 +170,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_DEFAULT_IMAGE_PROFILE`      | Profile ID new image drafts, chat runs and Dream start on; its side is where images run     | the first ready profile                      | Where Work Runs        |
 | `STUDIO_DEFAULT_TEXT_PROFILE`       | Text model for prompt writing and other text work; a `local/` one runs text locally         | the gateway's default                        | Where Work Runs        |
 | `STUDIO_DEFAULT_VIDEO_PROFILE`      | Profile ID new video drafts, chat runs and Dream start on; its side is where videos run     | the first ready profile                      | Where Work Runs        |
+| `STUDIO_DREAM_HARD_DAILY_CEILING`   | Enforce the administrator's daily Dream limits across personal resets                       | `0`                                          | Dream (Administration) |
 | `STUDIO_DREAM_IMAGE_BACKEND`        | `local` or `cloud`: where every account's Dream images run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_IMAGE_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its images          | `0`                                          | Dream (Administration) |
 | `STUDIO_DREAM_IMAGE_SWITCH_MINUTES` | Minutes the shared queue must be idle before Dream changes local image models or LoRAs      | `5`                                          | Dream (Administration) |
