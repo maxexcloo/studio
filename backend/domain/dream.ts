@@ -879,6 +879,7 @@ export function createDream(options: {
   catalogue(
     ownerId: string,
     account?: GenerationAccount,
+    readyOnly?: boolean,
   ): Promise<{
     profiles: DreamProfile[];
     defaults?: { imageModel?: string; videoModel?: string };
@@ -958,6 +959,7 @@ export function createDream(options: {
       width: number;
       height: number;
       extend?: string;
+      extendBackend?: string;
       backend: "local" | "cloud";
       /** Seconds per clip; 0 is Auto. */
       seconds: number;
@@ -3563,7 +3565,8 @@ export function createDream(options: {
     if (allowsUncensored(job.ownerId)) return;
     const access = options.access(job.ownerId);
     if (!access) return "This account is unavailable.";
-    const { profiles } = await options.catalogue(job.ownerId, access.account);
+    const pinnedExtension = job.dream?.arm === "extend" && Boolean(job.input.profileBackend);
+    const { profiles } = await options.catalogue(job.ownerId, access.account, !pinnedExtension);
     const profile = profiles.find((item) => item.id === job.input.profileId);
     if (!profile) return "The model is no longer ready.";
     return dreamProfileIssue(job, profile, allowsUncensored(job.ownerId));
@@ -3751,6 +3754,8 @@ export function createDream(options: {
       return reason;
     };
     let choice: Awaited<ReturnType<typeof options.videoProfile>>;
+    const recordedBackend = item.settings?.profileBackend;
+    const extendBackend = extend && typeof recordedBackend === "string" ? recordedBackend : "";
     try {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
@@ -3759,6 +3764,7 @@ export function createDream(options: {
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
         ...(extend ? { extend: String(item.settings?.profileId || "") } : {}),
+        ...(extendBackend ? { extendBackend } : {}),
         unavailable: failingProfiles(ownerId, 1),
         choose: (profiles) => {
           const weigh = videoWeights(ownerId);
@@ -3773,7 +3779,7 @@ export function createDream(options: {
       return miss("The source video's model isn't ready.");
     if (isCloudProfile(profile) !== (record.settings.videoBackend === "cloud"))
       return miss("No video model is ready.");
-    const slot = dreamVideoSlot(profile);
+    const slot = dreamVideoSlot(profile, extend);
     if (!slot) return miss("No video model is ready for this source frame.");
     const selectedTheme =
       project?.animationTheme && animateTheme(project.animationTheme, options.dataDir);
@@ -3844,6 +3850,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,
+        ...(extendBackend ? { profileBackend: extendBackend } : {}),
         ...(profile.model ? { model: profile.model } : {}),
         ...(profile.workflow ? { workflow: profile.workflow } : {}),
         count: 1,

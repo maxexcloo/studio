@@ -3987,7 +3987,12 @@ test("A project makes a series within the image quota and animates only its like
 });
 
 test("Dream videos animate liked stills for most videos and Dream's keeps for the rest, extend kept videos, each once", async (t) => {
-  const { dream, state, generated, dreamOnce, walks } = fixture(t, profiles);
+  const wan = profiles[2];
+  const radiance = { ...wan, backend: "radiance", mediaInputs: [{ id: "first", role: "start" }] };
+  const { dream, state, generated, dreamOnce, walks } = fixture(t, [
+    ...profiles.slice(0, 2),
+    { ...wan, backendOptions: [{ id: "radiance", ready: true, profile: radiance }] },
+  ]);
   const frameOf = (job: Awaited<ReturnType<typeof dreamOnce>>) =>
     (job!.input.referenceAssets as { assetId: string; slot: string }[])[0];
   state.idleMinutes.video = 0;
@@ -4046,12 +4051,13 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
     status: "done",
     prompt: "a clip",
     rating: "liked",
-    settings: { profileId: "wan" },
+    settings: { profileId: "wan", profileBackend: "radiance" },
   });
   const extension = await dreamOnce();
   assert.deepEqual(extension?.input.referenceAssets, [
-    { assetId: "last-frame-clip", source: "gallery", slot: "start" },
+    { assetId: "last-frame-clip", source: "gallery", slot: "first" },
   ]);
+  assert.equal(extension?.input.profileBackend, "radiance");
   assert.equal(extension?.dream?.arm, "extend");
   assert.equal(extension?.exactReferences, true);
   const { extend, source, instruction } = extension!.input.writing as {
