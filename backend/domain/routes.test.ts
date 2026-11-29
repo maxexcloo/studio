@@ -16,7 +16,7 @@ import { openDatabase } from "../persistence/runtime.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { GenerationQueue, type JobObservation } from "./queue.ts";
 import { registerMaintenanceRoutes, registerQueueRoutes } from "./routes.ts";
-import { Store, everyone, listedFinishedJobs } from "./store.ts";
+import { Store, everyone, listedFinishedJobs, queuePriority } from "./store.ts";
 const { enforceMultiUserRequest } = await import(
   new URL("../multi-user-gate.js", import.meta.url).href
 );
@@ -618,6 +618,19 @@ test("Unfinished Items puts working jobs first, keeps queue order and lets admin
     const owl = store.enqueue("bob", bob.id, { prompt: "an owl" }, "image");
     assert.equal((await bulk("delete", [owl])).status, 200);
     assert.equal(store.job("bob", owl.id)?.cleared, true);
+    const failed = store.save({
+      ...store.enqueue("bob", bob.id, { prompt: "a fox", kind: "video" }, "animate"),
+      status: "failed",
+      priority: queuePriority.mcp,
+    });
+    assert.equal((await act("retry", failed)).status, 202);
+    assert.equal((await bulk("retry", [failed, failed])).status, 202);
+    const replacement = store.job("bob", failed.id)?.replacementJobId;
+    assert.ok(replacement);
+    assert.deepEqual(
+      store.openJobs("bob").map((job) => [job.id, job.priority]),
+      [[replacement, queuePriority.mcp]],
+    );
     admin = false;
     assert.equal((await bulk("retry", [owl])).status, 403);
   } finally {
