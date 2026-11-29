@@ -32,7 +32,7 @@ export const closingPopup = () => closing;
 // has been seen open, and otherwise still waiting to fade in.
 const seenOpen = new WeakSet<HTMLElement>();
 const shown = (layer: HTMLElement) => {
-  if (!layer.getClientRects().length) return false;
+  if (layer.hasAttribute("data-hidden") || !layer.getClientRects().length) return false;
   if (layer.hasAttribute("data-action-submenu")) {
     const parent = layer.parentElement?.closest<HTMLElement>(popupLayer);
     if (parent && !shown(parent)) return false;

@@ -75,17 +75,20 @@ export function CardDialog({
   // Callers clear the card their contents read as they close.
   const shown = useLastWhileClosing(opened ? { title, children } : null);
   return (
-    <Modal
-      id={id}
-      opened={opened}
-      onClose={closeWhenTop(id, onClose)}
-      title={shown?.title}
-      fullScreen={phone}
-      zIndex={phone ? undefined : getDefaultZIndex("overlay")}
-    >
-      <FocusTrap.InitialFocus />
-      {shown?.children}
-    </Modal>
+    <Modal.Stack>
+      <Modal
+        id={id}
+        stackId={id}
+        opened={opened}
+        onClose={closeWhenTop(id, onClose)}
+        title={shown?.title}
+        fullScreen={phone}
+        zIndex={phone ? undefined : getDefaultZIndex("overlay")}
+      >
+        <FocusTrap.InitialFocus />
+        {shown?.children}
+      </Modal>
+    </Modal.Stack>
   );
 }
 
@@ -587,6 +590,7 @@ function CardImages({
       {preview.element}
       <Modal
         id={pickerId}
+        stackId={pickerId}
         opened={picking}
         onClose={closeWhenTop(pickerId, () => {
           setPicking(false);
@@ -595,8 +599,6 @@ function CardImages({
         title="Add Images"
         size="xl"
         fullScreen={phone}
-        // Over the card's own dialog, which sits above the desktop References popover.
-        zIndex={phone ? undefined : getDefaultZIndex("overlay") + 1}
         styles={{
           content: { display: "flex", flexDirection: "column" },
           body: {

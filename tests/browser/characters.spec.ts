@@ -338,6 +338,10 @@ test("New Character saves a name, description and gallery images from the Refere
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await expect(editor).toBeVisible();
+  await expect
+    .poll(() => editor.evaluate((element) => element.contains(document.activeElement)))
+    .toBe(true);
+  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Mara");
   await editor.getByRole("button", { name: "Add Images", exact: true }).click();
   // Upload is the Uploads tab's first tile, as in References, rather than a toolbar button.
   await expect(picker.getByRole("button", { name: "Upload Image", exact: true })).toHaveCount(0);
