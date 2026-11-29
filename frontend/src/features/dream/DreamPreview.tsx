@@ -47,7 +47,6 @@ import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
 import { DeckMedia, MediaBackdrop, useDreamPlayback } from "./DeckMedia";
-import { DreamAnimate, DreamReport } from "./DreamReviewActions";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { DreamWhy } from "./DreamWhy";
 import { sideLabel } from "./PairCard";
@@ -572,25 +571,16 @@ export function DreamPreview({
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
               trailing={
-                <>
-                  {!bare && !showingOriginal && item.type === "image" && (
-                    <DreamAnimate key={item.id} item={item} />
-                  )}
-                  <DreamSuggestions
-                    card={card}
-                    side={side}
-                    onMore={() => act("more")}
-                    onKeep={() => act("keep")}
-                    onApplied={close}
-                  />
-                </>
+                <DreamSuggestions
+                  card={card}
+                  side={side}
+                  onMore={() => act("more")}
+                  onKeep={() => act("keep")}
+                  onApplied={close}
+                />
               }
-              leading={
-                <>
-                  <DeckUndo disabled={!canUndo} onClick={undo} />
-                  {!bare && !showingOriginal && <DreamReport key={item.id} item={item} />}
-                </>
-              }
+              leading={<DeckUndo disabled={!canUndo} onClick={undo} />}
+              item={item}
             />
           </div>
         </div>

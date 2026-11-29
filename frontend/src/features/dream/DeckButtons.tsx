@@ -4,11 +4,13 @@ import { Fragment, type ReactNode, useId, useRef, useState } from "react";
 
 import type { DreamPassReason } from "../../../../shared/dream";
 import { likeColour, menuWidth } from "../../theme";
+import type { MediaItem } from "../../types";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { type Choice, dreamChoices } from "./choices";
 import type { DeckCard } from "./deck";
+import { DreamAnimate, DreamReport } from "./DreamReviewActions";
 
 import classes from "./DreamPage.module.css";
 
@@ -130,6 +132,7 @@ function PassButton({
 /** The deck's verdicts, with its smaller Undo and Suggestions controls on either side. */
 export function DeckButtons({
   card,
+  item,
   act,
   hidden,
   expanded,
@@ -139,6 +142,7 @@ export function DeckButtons({
   quickRating = false,
 }: {
   card: DeckCard;
+  item: MediaItem;
   act: (choice: Choice["choice"], reason?: DreamPassReason) => void;
   hidden: boolean;
   expanded?: boolean;
@@ -162,6 +166,7 @@ export function DeckButtons({
       inert={hidden}
     >
       {leading}
+      {!hidden && <DreamReport key={item.id} item={item} />}
       {answers.map(({ choice, id, label: title }) => {
         const side = id === "a" || id === "b" || id === "c";
         const pass =
@@ -215,6 +220,7 @@ export function DeckButtons({
           </Fragment>
         );
       })}
+      {!hidden && item.type === "image" && <DreamAnimate key={item.id} item={item} />}
       {trailing}
     </div>
   );

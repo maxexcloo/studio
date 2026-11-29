@@ -31,7 +31,6 @@ import { type DeckCard, type PairDeckCard, cardIds, deckCards, deckPrefetch } fr
 import { DeckButtons, DeckUndo } from "./DeckButtons";
 import { DeckMedia } from "./DeckMedia";
 import { CardText, DreamPreview } from "./DreamPreview";
-import { DreamAnimate, DreamReport } from "./DreamReviewActions";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { PairContent } from "./PairCard";
 import {
@@ -578,25 +577,18 @@ export function DreamDeck({
         quickRating={quickRating}
         act={(choice, reason) => void act(choice, reason)}
         hidden={!!viewing}
-        leading={
-          <>
-            {undoButton}
-            {!viewing && <DreamReport key={shownItem.id} item={shownItem} />}
-          </>
-        }
+        leading={undoButton}
         trailing={
           !viewing && (
-            <>
-              {shownItem.type === "image" && <DreamAnimate key={shownItem.id} item={shownItem} />}
-              <DreamSuggestions
-                card={top}
-                side={shown}
-                onMore={() => void act("more")}
-                onKeep={() => void act("keep")}
-              />
-            </>
+            <DreamSuggestions
+              card={top}
+              side={shown}
+              onMore={() => void act("more")}
+              onKeep={() => void act("keep")}
+            />
           )
         }
+        item={shownItem}
       />
       {!phone && !touch && (
         <Text size="xs" c="dimmed" ta="center">
