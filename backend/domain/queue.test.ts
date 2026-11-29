@@ -918,7 +918,10 @@ test("Dream can reuse a loaded photo setup immediately but waits the shared swit
   const foreground = enqueue(stack, queuePriority.manual);
   await queue.tick();
   const changed = enqueue([{ ...stack[0], strength: 0.75 }, stack[1]], queuePriority.dream);
-  const same = enqueue([...stack].reverse(), queuePriority.dream);
+  const same = enqueue(
+    [{ name: "unused", strength: 0 }, ...[...stack].reverse()],
+    queuePriority.dream,
+  );
   observations.set(foreground.id, { status: "completed" });
   await queue.tick();
   assert.deepEqual(submitted, [foreground.id, same.id]);
@@ -938,18 +941,20 @@ test("Dream only bypasses a wait on its verified worker, and yields to new foreg
   const { store, queue, adapter, submitted, observations } = fixture();
   t.after(() => store.close());
   const session = store.createSession("alice").id;
-  const enqueue = (profileId: string, resource: string, priority: number) =>
+  const enqueue = (profileId: string, resource: string, priority: number, loras?: unknown[]) =>
     store.enqueue(
       "alice",
       session,
-      { kind: "image", profileId },
+      { kind: "image", profileId, loras },
       "image",
       undefined,
       resource,
       undefined,
       { priority },
     );
-  const warm = enqueue("warm-profile", "worker:gpu", queuePriority.manual);
+  const warm = enqueue("warm-profile", "worker:gpu", queuePriority.manual, [
+    { name: "inactive", strength: "0" },
+  ]);
   await queue.tick();
   observations.set(warm.id, { status: "completed" });
   const other = enqueue("another-profile", "worker:gpu", queuePriority.manual);
@@ -958,6 +963,7 @@ test("Dream only bypasses a wait on its verified worker, and yields to new foreg
   await queue.tick();
 
   assert.equal(queue.usedProfile(warm.input, "worker:gpu"), true);
+  assert.equal(queue.usedProfile({ ...warm.input, loras: [] }, "worker:gpu"), true);
   assert.equal(queue.usedProfile(warm.input, "worker:other"), false);
   assert.equal(
     queue.usedProfile({ ...warm.input, profileId: "same-model-different-profile" }, "worker:gpu"),

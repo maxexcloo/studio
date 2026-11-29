@@ -275,8 +275,17 @@ test("Grok Imagine Image 2.0 sends its chosen resolution and quality", async () 
   const resolved = (extra: Record<string, unknown>) =>
     cloud.resolve({ ownerId: "", input: { ...landscape, ...extra } });
 
-  const fallback = await resolved({});
+  const fallback = await resolved({
+    loras: [
+      { name: "unused", strength: 0 },
+      { name: "disabled", enabled: false },
+    ],
+  });
   assert.deepEqual([fallback.resolution, fallback.quality], ["1k", undefined]);
+  await assert.rejects(
+    resolved({ loras: [{ name: "grain", strength: 0.5 }] }),
+    /does not support LoRAs/,
+  );
   await remote.provider.image(
     await resolved({ resolution: "2k", quality: "medium" }),
     AbortSignal.timeout(1000),
