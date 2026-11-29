@@ -22,7 +22,12 @@ switch the model-library deployment image to that tag and keep its service, toke
 
 ## Standalone Upscale
 
-Run one engine per worker with `--upscale`. Set `STUDIO_UPSCALE_ENGINE` to the engine ID,
+Run the separate `ghcr.io/maxexcloo/studio-upscale-worker:sha-<commit>` image for one
+engine per worker. It uses AMD's ROCm PyTorch image and starts Studio's HTTP
+worker directly. To build it locally, run
+`docker build -f worker/upscale/Dockerfile -t studio-upscale-worker .`.
+
+Set `STUDIO_UPSCALE_ENGINE` to the engine ID,
 `STUDIO_UPSCALE_MODEL_DIR` to its local model directory, and `STUDIO_WORKER_TOKEN` to the
 same token as Studio. Configure the worker's `backend` as its engine ID and its
 only capability as `upscale`, in either `STUDIO_WORKERS` or the Kubernetes
@@ -40,7 +45,10 @@ Provide the alternative runtimes and weights on the worker or in its deployment
 image. The standalone endpoint starts only when its configured interpreter and
 model layout are present. SeedVR2 remains the default when available and is the
 only engine for Smart Upscale and Face Detail. Verify the variants on the target
-ROCm host before enabling them for users.
+ROCm host before enabling them for users. ComfyUI is optional. Face Detail
+requires a configured ComfyUI worker with the required nodes; all standalone
+upscale engines run without it. A parked upscale worker checks its mounted
+model files when it wakes.
 
 Studio starts and stops workers by scaling their Kubernetes deployments between 0
 and 1 replicas; see

@@ -1,6 +1,6 @@
 import unittest
 
-from studio_worker.upscale_flashvsr import _framing
+from upscale.upscale_flashvsr import _framing
 
 
 class FlashVSRFramingTests(unittest.TestCase):

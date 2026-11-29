@@ -67,7 +67,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
         isStandaloneUpscaleWorker(target) &&
         (await parkedWorkers(controller, [target])).has(worker)
       )
-        return { info: await standaloneInfo(worker, { force, parked: true }) };
+        return { info: await standaloneInfo(worker, { parked: true }) };
       return { info: (await loadComfyContext(worker, { force })).info };
     } catch {
       return {
@@ -87,7 +87,10 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       ? "The SeedVR2 models aren't installed yet."
       : `ComfyUI is missing the SeedVR2 nodes: ${status.missingNodes.join(", ")}.`;
   function engineStatus(engine, info, quality) {
-    if (engine === "seedvr2") return upscaleStatus(info, quality);
+    if (engine === "seedvr2") {
+      const status = upscaleStatus(info, quality);
+      return info?.upscaleReady ? { ...status, ready: true } : status;
+    }
     return {
       ...upscaleStatus({}, "balanced"),
       ready: info?.upscaleReady === true,

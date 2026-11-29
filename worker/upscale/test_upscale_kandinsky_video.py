@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from studio_worker import upscale_kandinsky_video as kandinsky
+from upscale import upscale_kandinsky_video as kandinsky
 
 
 class KandinskyVideoTests(unittest.IsolatedAsyncioTestCase):

@@ -13,7 +13,6 @@ import { mediaFile, mediaParams, mediaPath, mediaSubfolder, mediaUrls } from "..
 import { nodePacks } from "../node-packs.js";
 import { referenceImageBytes } from "../references.js";
 import { probeVideo } from "../video-previews.js";
-import { installedWorkerFiles, refreshWorkerModels } from "../worker-models.js";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.js";
 
 const route = "/studio/worker/upscale";
@@ -48,19 +47,17 @@ async function request(id, endpoint = "", options = {}) {
   return response;
 }
 
-export async function standaloneInfo(id, { force, parked } = {}) {
+export async function standaloneInfo(id, { parked } = {}) {
+  // A stopped pod cannot report its local files. Admission checks inventory after it starts.
+  if (parked) return { upscaleReady: true };
   const engine = workerById(id)?.backend;
-  if (engine !== "seedvr2") {
-    const inventory = parked ? { engine, ready: true } : await (await request(id)).json();
+  const inventory = await (await request(id)).json();
+  if (engine !== "seedvr2")
     return { upscaleReady: inventory.engine === engine && inventory.ready === true };
-  }
-  const available = parked
-    ? installedWorkerFiles(await refreshWorkerModels({ force })).SEEDVR2 || []
-    : (await (await request(id)).json()).weights;
-  const dit = available.filter((name) =>
+  const dit = inventory.weights.filter((name) =>
     /^seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)$/i.test(name),
   );
-  const vae = (parked ? available.includes(vaeFile) : dit.length > 0) ? [vaeFile] : [];
+  const vae = dit.length > 0 ? [vaeFile] : [];
   const info = Object.fromEntries(nodePacks.seedvr2.nodes.map((node) => [node, {}]));
   info.SeedVR2LoadDiTModel = { input: { required: { model: [dit] } } };
   info.SeedVR2LoadVAEModel = { input: { required: { model: [vae] } } };

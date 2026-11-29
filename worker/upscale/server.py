@@ -1,6 +1,7 @@
 """Serve a standalone Studio upscale engine."""
 
 import asyncio
+import hmac
 import os
 import re
 import shutil
@@ -11,9 +12,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
 
-from .model_routes import model_authorised
-
-CLI = Path("/root/ComfyUI/custom_nodes/ComfyUI-SeedVR2_VideoUpscaler/inference_cli.py")
+CLI = Path("/opt/seedvr2/inference_cli.py")
 ROUTE = "/studio/worker/upscale"
 VAE = "ema_vae_fp16.safetensors"
 MODEL = re.compile(r"seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)", re.IGNORECASE)
@@ -148,7 +147,8 @@ def app_for(web, root, token, engine="seedvr2", runner=None):
     receiving = None
 
     def require_auth(request):
-        if not model_authorised(token, request):
+        supplied = request.headers.get("X-Studio-Worker-Token", "")
+        if not token or not hmac.compare_digest(token.encode(), supplied.encode()):
             raise web.HTTPForbidden()
 
     def discard(key):
@@ -324,3 +324,7 @@ def serve():
         port=8188,
         access_log=None,
     )
+
+
+if __name__ == "__main__":
+    serve()

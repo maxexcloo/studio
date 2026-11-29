@@ -47,6 +47,7 @@ run = "playwright test"
 [tasks."test:python"]
 run = '''
 PYTHONPATH=worker/comfyui python -B -m unittest discover -s worker/comfyui/studio_worker -p 'test_*.py'
+PYTHONPATH=worker python -B -m unittest discover -s worker/upscale -p 'test_*.py'
 '''
 
 # Scripts

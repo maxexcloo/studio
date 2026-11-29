@@ -94,7 +94,8 @@ test("Upscale remembers the selected engine and sends it with the gallery reques
   await page.getByRole("menuitem", { name: "Upscale Engine" }).click();
   await page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" }).click();
   const run = page.getByRole("menuitem", { name: "Upscale", exact: true }).last();
-  if (!(await run.isVisible())) await viewerAction(page, "Upscale");
+  await expect(run).toBeHidden();
+  await viewerAction(page, "Upscale");
   await run.click();
   await expect.poll(() => submitted[0]?.engine).toBe("kandinsky-image");
   await viewerAction(page, "Upscale");

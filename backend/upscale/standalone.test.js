@@ -11,6 +11,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../persistence/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
+import { standaloneInfo } from "./standalone.js";
+
+test("parked SeedVR2 can be queued without a model library or a ComfyUI worker", async () => {
+  assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
+});
 
 for (const [mode, engine = "seedvr2", kind = "image"] of [
   ["Gallery"],
