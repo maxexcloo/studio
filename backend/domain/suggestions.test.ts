@@ -343,7 +343,7 @@ test("composer ideas asked again offer different ones from those shown", async (
   );
   assert.equal(again.suggestions.length, 3);
   // Each ask takes its ideas from a few angles drawn at random, so refreshes range widely.
-  const angleList = /Take each from a different angle \(([^)]+)\)/.exec(calls[0][0].content)?.[1];
+  const angleList = /\nSampled angles: ([^\n]+)$/.exec(calls[0][0].content)?.[1];
   assert.equal(new Set(angleList?.split("; ")).size, maxSuggestions);
 });
 
@@ -701,6 +701,11 @@ test("all creative suggestion surfaces share context and variety while motion ke
       } else {
         assert.match(system.content, /one or two non-graphic body alternatives/);
       }
+      await suggestions.suggest("bob", { surface, kind, prompt, jobId: "job-b", fresh: true });
+      const [prefix, sample] = system.content.split("\nSampled angles: ");
+      const [refreshedPrefix, refreshedSample] = calls[1][0].content.split("\nSampled angles: ");
+      assert.ok(sample && refreshedSample);
+      assert.equal(refreshedPrefix, prefix);
     }
   }
 });
