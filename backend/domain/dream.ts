@@ -2532,7 +2532,7 @@ export function createDream(options: {
                 item.status === "done" &&
                 !item.dream?.pair &&
                 !dreamSet(item) &&
-                (projectItems || (!item.dream?.project && !item.dream?.draft)),
+                (projectItems || (!item.dream?.projectId && !item.dream?.draft)),
             )
             .map((item) => clean(item.caption?.text, 240))
             .filter((caption) => caption && !repeats.some((repeat) => repeat.startsWith(caption)))

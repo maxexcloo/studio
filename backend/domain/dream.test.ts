@@ -1082,6 +1082,7 @@ test("Dream's fresh images move away from visually repeated results across separ
     ["b", "second", "A head and shoulders centred against a grey wall."],
     ["c", "third", "Two runners on a bright mountain trail."],
     ["d", "third", "Two runners on the same sunny mountain trail."],
+    ["project", "fourth", "A pottery class lit by one window."],
   ])
     state.items.push({
       id,
@@ -1091,16 +1092,23 @@ test("Dream's fresh images move away from visually repeated results across separ
       status: "done",
       title: `Result ${id}`,
       caption: { text: description },
-      dream: { prompt: "", why: "", at: "", state: "kept" },
+      dream: {
+        prompt: "",
+        why: "",
+        at: "",
+        state: "kept",
+        ...(id === "project" ? { projectId: "class" } : {}),
+      },
     });
   state.likeness = (a, b) =>
-    "ab".includes(String(a.id)) === "ab".includes(String(b.id)) ? 0.95 : 0;
+    "ab".includes(String(a.id)) && "ab".includes(String(b.id)) ? 0.95 : 0;
   assert.ok(await dreamOnce());
   const { user } = state.calls.at(-1)!;
   const [alike, observations] = user.split("Other recent rendered shots");
   assert.match(alike, /Recent images that came out alike[\s\S]*centred in a tight portrait/);
   assert.doesNotMatch(alike, /mountain trail/);
   assert.match(observations, /mountain trail/);
+  assert.doesNotMatch(observations, /pottery class/);
   assert.equal(state.calls.length, 1);
 });
 
