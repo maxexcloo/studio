@@ -1,5 +1,5 @@
 import { localOutputFile } from "../comfy/comfy.js";
-import { galleryItems, putGalleryItems } from "../gallery/store.js";
+import { galleryItems, importedImageFile, putGalleryItems } from "../gallery/store.js";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { probeVideo } from "../video-previews.js";
 
@@ -7,7 +7,8 @@ const yieldToServer = () => new Promise((resolve) => setImmediate(resolve));
 
 /** The file on this computer behind a video in the gallery, or null. */
 function videoFileOf(item) {
-  if (typeof item.url !== "string" || !item.url.startsWith("/comfy/view?")) return null;
+  if (typeof item.url !== "string" || !item.url.startsWith("/comfy/view?"))
+    return importedImageFile(item) || null;
   const params = new URLSearchParams(item.url.slice(item.url.indexOf("?") + 1));
   return localOutputFile(
     params.get("filename") || "",
