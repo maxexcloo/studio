@@ -4958,6 +4958,11 @@ test("Search finds the account's own finished work through the gallery search, a
   assert.deepEqual((await search(alice, { query: "red", kind: "video" })).hits, [
     ["studio-waves", 0],
   ]);
+  await search(alice, { viewed: "unviewed" });
+  assert.equal(
+    f.requests.findLast((request) => request.path === "/gallery").query.viewed,
+    "unviewed",
+  );
   const liked = await search(alice, { liked: true, model: "wan", aspect: "landscape" });
   // Likes and the gallery's filters pass through, and a liked hit says so.
   assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery").query, {
@@ -8008,6 +8013,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   f.app.post("/api/gallery/video-edit", record("edit", { jobId: "edited-video" }));
   f.app.post("/api/gallery/library-review/:id", record("review", { ok: true }));
+  f.app.post("/api/gallery/items/:id/viewed", record("viewed", { ok: true }));
   f.app.post("/api/result-sets/more", record("more", { jobIds: ["related-result"] }));
   f.app.post(
     "/api/suggestions/inspect",
@@ -8163,6 +8169,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     assert.equal(seen.at(-1).path, `/api/gallery/library-review/${id}-1`);
     assert.deepEqual(seen.at(-1).body, { reviewed: action === "review" });
   }
+  const viewed = data(await call(mine, "gallery", { action: "mark_viewed", results: ["#1b"] }));
+  assert.equal(viewed.viewed, true);
+  assert.equal(seen.at(-1).path, `/api/gallery/items/${id}-1/viewed`);
   for (const scope of ["image", "set"]) {
     const more = data(await call(mine, "gallery", { action: `more_${scope}`, results: ["#1b"] }));
     assert.equal(more.jobs[0].job_id, "related-result");

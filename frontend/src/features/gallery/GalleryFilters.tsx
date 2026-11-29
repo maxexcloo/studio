@@ -63,6 +63,13 @@ export const ratingChoices: { value: GalleryReviewRating; label: string }[] = [
   { value: "liked", label: "Liked" },
   { value: "disliked", label: "Disliked" },
 ];
+export const viewedChoices = [
+  { value: "", label: "All" },
+  { value: "unviewed", label: "Unviewed" },
+  { value: "viewed", label: "Viewed" },
+] as const;
+export type GalleryViewed = (typeof viewedChoices)[number]["value"];
+
 /** The date filter's choices, and Review's times; each reaches back from the start of today. */
 export const galleryDates: {
   value: Exclude<GalleryDate, "">;
@@ -83,6 +90,7 @@ export interface GalleryFilterValues extends Record<Facet, string[]> {
   date: GalleryDate;
   /** Limit the results to liked, unrated or disliked items; empty is All. */
   rating: Exclude<GalleryReviewRating, "all"> | "";
+  viewed: GalleryViewed;
   /** Uploaded images instead of generations: the gallery leaves uploads out until this is on. */
   uploads: boolean;
 }
@@ -95,6 +103,7 @@ export const emptyGalleryFilters: GalleryFilterValues = {
   origin: [],
   date: "",
   rating: "",
+  viewed: "",
   uploads: false,
 };
 
@@ -103,6 +112,7 @@ export function appendGalleryFilters(params: URLSearchParams, filters: GalleryFi
   for (const key of facets) for (const value of filters[key]) params.append(key, value);
   if (filters.rating === "unrated") params.set("unrated", "1");
   else if (filters.rating) params.set("rating", filters.rating);
+  if (filters.viewed) params.set("viewed", filters.viewed);
   params.set("uploads", filters.uploads ? "1" : "0");
   if (filters.date) params.set("since", dateCutoff(filters.date).toISOString());
   return params;
@@ -236,6 +246,15 @@ export function useActiveFilters(
             key: value.rating,
             label: ratingChoices.find((choice) => choice.value === value.rating)!.label,
             remove: () => onChange({ ...value, rating: "" }),
+          },
+        ]
+      : []),
+    ...(value.viewed
+      ? [
+          {
+            key: "viewed",
+            label: viewedChoices.find((choice) => choice.value === value.viewed)!.label,
+            remove: () => onChange({ ...value, viewed: "" }),
           },
         ]
       : []),
@@ -437,10 +456,12 @@ export function GalleryFilterPanel({
   onChange,
   toggles,
   rating = false,
+  viewed = false,
 }: FilterProps & {
   toggles?: ReactNode;
   /** Offers the rating choices, where no view menu does. */
   rating?: boolean;
+  viewed?: boolean;
 }) {
   const { facets, options } = useFacetOptions(kind, value);
   // Tags list by name, each with its count, and keep a chosen tag no longer among them.
@@ -555,6 +576,18 @@ export function GalleryFilterPanel({
   if (toggles) sections.push({ key: "Show", node: toggles });
   if (options.size.length > 0) sections.push({ key: "Size", node: choices("size", "Size") });
   if (lists.tag.length > 0) sections.push({ key: "Tags", node: many("tag", "Tags") });
+  if (viewed)
+    sections.push({
+      key: "Viewed Status",
+      node: (
+        <FilterChoices
+          label="Viewed Status"
+          data={viewedChoices.filter((choice) => choice.value)}
+          value={value.viewed || null}
+          onChange={(choice) => onChange({ ...value, viewed: (choice ?? "") as GalleryViewed })}
+        />
+      ),
+    });
   return (
     <Stack gap="md">
       {facets.error && (

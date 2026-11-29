@@ -96,6 +96,7 @@ const mcpBearerRoutes = [
   ["GET", /^\/api\/gallery$/],
   ["GET", /^\/api\/gallery\/items\/[^/]+$/],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
+  ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],
   ["POST", /^\/api\/reference-assets\/upload$/],
   // A picture made elsewhere into the account's own uploads (gallery/import.js), for scripted imports;
   // the multi-user gate keeps it to administrators.

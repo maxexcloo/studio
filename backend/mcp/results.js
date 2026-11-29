@@ -109,12 +109,13 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Search the gallery by words, filename or look. uploads: true returns reference_asset_ids; omit query for unnamed attachments.",
+    "Search text or appearance. uploads: true alone lists recent reference_asset_ids.",
     {
       query: z.string().trim().max(200).default(""),
       kind: z.enum(["image", "video"]).optional(),
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
+      viewed: z.enum(["viewed", "unviewed"]).optional(),
       model: z.string().trim().max(200).optional(),
       lora: z.string().trim().max(200).optional(),
       aspect: z.enum(["landscape", "portrait", "square"]).optional(),
@@ -315,7 +316,7 @@ export function registerResultTools({
     server,
     "review",
     "review image",
-    "Inspect images only when asked to judge, compare or improve. compare_to shows a second image; also or set refs review several.",
+    "Judge, compare or improve images only when asked. compare_to adds one; also or set refs add several.",
     {
       ...output,
       compare_to: z.string().min(1).max(200).optional(),

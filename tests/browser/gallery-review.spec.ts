@@ -33,6 +33,7 @@ test("A phone tap opens the tile at once", async ({ page, isMobile }) => {
   const box = (await tile.boundingBox())!;
   await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
   expect(state.gallery[0].rating).toBeUndefined();
 });
 
@@ -152,10 +153,20 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "View", exact: true }).click();
   await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeVisible();
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
   expect(state.gallery[0].libraryReviewedAt).toBeUndefined();
   expect(state.gallery[0].rating).toBeUndefined();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
+  const viewed = deck.getByRole("button", { name: "Viewed Status" });
+  await viewed.click();
+  await page.getByRole("menuitem", { name: "Unviewed", exact: true }).click();
+  await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
+  await viewed.click();
+  await page.getByRole("menuitem", { name: "Viewed", exact: true }).click();
+  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
+  await viewed.click();
+  await page.getByRole("menuitem", { name: "All", exact: true }).click();
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();

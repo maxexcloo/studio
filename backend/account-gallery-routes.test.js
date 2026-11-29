@@ -13,7 +13,8 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { openDatabase } = await import("./persistence/runtime.ts");
+const { openDatabase, runtimeDatabase } = await import("./persistence/runtime.ts");
+const { writeGalleryRows } = await import("./persistence/gallery-rows.ts");
 const { Store } = await import("./domain/store.ts");
 const { saveAccountPreferences } = await import("./account-preferences.js");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
@@ -370,6 +371,63 @@ test("Gallery Review orders before paging and continues when its cursor is revie
   assert.equal(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true), true);
   const rest = await read({ ...random, cursor: first.nextCursor });
   assert.deepEqual([...ids(first), ...ids(rest)], ids(shuffled));
+});
+
+test("viewed status keeps inspection, ratings and downstream evidence private to the account", async () => {
+  const owner = "account-a";
+  const opened = item(owner, "opened");
+  const rated = { ...item(owner, "rated"), rating: "liked" };
+  const reviewed = { ...item(owner, "reviewed"), libraryReviewedAt: Date.now() };
+  const source = item(owner, "source");
+  const otherSource = item(owner, "other-source");
+  const oldSource = item(owner, "old-source");
+  const untouched = item(owner, "untouched");
+  const pending = { ...item(owner, "pending"), status: "pending", url: "" };
+  const child = { ...item(owner, "child"), parentItemId: source.id };
+  setGallery([opened, rated, reviewed, source, otherSource, oldSource, untouched, pending]);
+  const oldChild = { ...item(owner, "old-child"), parentItemId: oldSource.id };
+  writeGalleryRows(runtimeDatabase(temporary), [
+    oldChild,
+    { ...item("account-b", "other-child"), parentItemId: otherSource.id },
+  ]);
+  const handlers = {};
+  registerGalleryHistoryRoutes({
+    get() {},
+    post: (path, handler) => {
+      handlers[path] = handler;
+    },
+  });
+  const view = (result, userId = owner) =>
+    call(handlers["/api/gallery/items/:id/viewed"], {
+      studioAccount: userId ? { userId } : undefined,
+      params: { id: result.id },
+    });
+  const gallery = (query) =>
+    call(routes["/api/gallery"], { studioAccount: { userId: owner }, query });
+  const ids = (page) => new Set(page.items.map(({ id }) => id));
+
+  assert.ok((await view(opened, "account-b")).error);
+  assert.ok((await view(opened, "")).error);
+  assert.ok((await view(pending)).error);
+  assert.equal((await view(opened)).ok, true);
+  assert.equal((await view(opened)).ok, true);
+  assert.deepEqual(galleryStore.galleryItem(opened.id, owner), { ...opened, viewed: true });
+
+  galleryStore.setGalleryRatings([rated.id], null, owner);
+  galleryStore.setLibraryReviewed(owner, reviewed.id, false);
+  galleryStore.putGalleryItems([child, opened]);
+  galleryStore.forgetGalleryItems([child]);
+  assert.deepEqual(
+    ids(await gallery({ viewed: "viewed", unreviewed: "1", unrated: "1" })),
+    new Set([opened.id, rated.id, reviewed.id, source.id, oldSource.id]),
+  );
+  assert.deepEqual(
+    ids(await gallery({ viewed: "unviewed", sort: "oldest" })),
+    new Set([untouched.id, otherSource.id, "old-child-0"]),
+  );
+  assert.ok(ids(await gallery({ unreviewed: "1", unrated: "1" })).has(opened.id));
+  galleryStore.forgetGalleryItems([oldChild]);
+  assert.equal(galleryStore.galleryItem(oldSource.id, owner).viewed, true);
 });
 
 test("library Accept and gallery ratings undo through their own routes", async () => {

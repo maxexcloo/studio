@@ -698,6 +698,7 @@ export function MediaViewer({
               hidden={immersive}
               details={{ opened: detailsOpen, phone, toggle: toggleDetails }}
               focusClose={bare}
+              recordView={!bare}
               closeLabel={bare ? "Close Preview" : "Close Generation"}
               close={close}
             />
