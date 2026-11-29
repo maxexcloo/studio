@@ -34,6 +34,7 @@ export function AnimateDialog({
   item,
   onQueued,
   theme,
+  source,
   instruction: chosen,
   profileId,
   modifiers,
@@ -66,28 +67,36 @@ export function AnimateDialog({
   const assistant = useQuery(assistantQuery);
   const available = Boolean(assistant.data?.available);
   const offered = available && item.type === "image";
-  const templates = instructionTemplates(offeredThemes, (text, _actions, id) => {
-    setInstruction(text);
-    setPickedTheme(id);
-  });
+  const templates = instructionTemplates(
+    offeredThemes,
+    (text, _actions, id) => {
+      setInstruction(text);
+      setPickedTheme(id);
+      animate({ theme: id });
+    },
+    iteration.isPending,
+  );
   const changeInstruction = (text: string) => {
     setInstruction(text);
     setPickedTheme(undefined);
   };
-  const requestInstruction = pickedTheme ? undefined : instruction.trim() || undefined;
+  const request = {
+    theme: chosenTheme,
+    instruction: pickedTheme ? undefined : instruction.trim() || undefined,
+  };
   const ideas = useChangeSuggestions({
     query: motionIdeasQuery(item),
     fresh: () => askMotionIdeas(item, true),
     enabled: asking && offered,
     onPick: changeInstruction,
   });
-  const write = () => {
+  const write = (motion: Pick<AnimateRequest, "theme" | "instruction"> = request) => {
     writing.current?.abort();
     writing.current = new AbortController();
     writer.mutate(
       {
-        theme: chosenTheme,
-        instruction: requestInstruction,
+        ...motion,
+        source,
         profileId,
         modifiers,
         signal: writing.current.signal,
@@ -100,14 +109,14 @@ export function AnimateDialog({
     return () => writing.current?.abort();
   }, []);
   const written = writer.data;
-  const animate = () => {
-    if (!instruction.trim() || iteration.isPending) return;
-    if (review) return write();
+  const animate = (motion: Pick<AnimateRequest, "theme" | "instruction"> = request) => {
+    if ((motion.theme === "custom" && !motion.instruction) || iteration.isPending) return;
+    if (review) return write(motion);
     iteration.mutate(
       {
         kind: "animate",
-        theme: chosenTheme,
-        instruction: requestInstruction,
+        ...motion,
+        source,
         profileId,
         modifiers,
       },
@@ -119,9 +128,9 @@ export function AnimateDialog({
     iteration.mutate(
       {
         kind: "animate",
-        theme: chosenTheme,
+        ...request,
+        source,
         modifiers,
-        instruction: requestInstruction,
         written: { ...written, prompt: prompt.trim() },
       },
       submitted,
@@ -167,7 +176,7 @@ export function AnimateDialog({
                       {
                         label: review ? "Write Prompt" : "Animate",
                         disabled: !instruction.trim() || iteration.isPending,
-                        onSubmit: animate,
+                        onSubmit: () => animate(),
                       },
                     ]
                   : undefined
@@ -237,7 +246,7 @@ export function AnimateDialog({
                     Run
                   </Button>
                 ) : (
-                  <Button onClick={write}>Retry</Button>
+                  <Button onClick={() => write()}>Retry</Button>
                 )}
               </DialogFooter>
             )}

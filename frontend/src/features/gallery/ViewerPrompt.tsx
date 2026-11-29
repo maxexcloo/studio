@@ -22,7 +22,7 @@ import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { useActionProfile } from "./mediaProfiles";
-import { useItemChange } from "./useItemChange";
+import { type ItemChange, type QueueIteration, useItemChange } from "./useItemChange";
 import { type Iteration, typedPrompt, useMediaReview } from "./useMediaAction";
 
 import classes from "./MediaViewer.module.css";
@@ -33,6 +33,7 @@ export type ViewerChange = ImageChangeAction;
 export type ViewerAsk = {
   itemId: string;
   action: ViewerChange;
+  count?: number;
   profileId?: string;
   change: { request: string } | { custom: true };
 };
@@ -42,8 +43,8 @@ export interface ViewerDraftActions {
   changedPrompt?: string;
   suggestionPrompt?: string;
   pending: boolean;
-  pick: (action: ViewerChange, request: string, profileId?: string) => void;
-  custom: (action: ViewerChange, profileId?: string) => void;
+  pick: (action: ViewerChange, request: string, profileId?: string, count?: number) => void;
+  custom: (action: ViewerChange, profileId?: string, count?: number) => void;
 }
 
 /**
@@ -54,8 +55,9 @@ export interface ViewerDraftActions {
  */
 export function useViewerPrompt(
   item: MediaItem,
-  iterate: (iteration: Iteration, onQueued?: () => void) => void,
+  iterate: QueueIteration,
   drafts: Map<string, string>,
+  proposals: Map<string, ItemChange<string>>,
 ) {
   const assistant = useQuery(assistantQuery).data;
   const original = typedPrompt(item);
@@ -77,20 +79,32 @@ export function useViewerPrompt(
   const ask = useItemChange<string>(item, {
     iterate,
     review,
-    show: (proposal) => setText(proposalText(proposal)),
+    show: (proposal) => setPrompt(proposalText(proposal)),
+    saved: proposals,
     restore: setPrompt,
   });
-  const pick = (action: ViewerChange, request: string, profileId?: string, fromPrompt = false) =>
+  const pick = (
+    action: ViewerChange,
+    request: string,
+    profileId?: string,
+    count?: number,
+    fromPrompt = false,
+  ) =>
     ask.send(request, prompt, item.type === "video" ? "animate" : action, profileId, {
       freshSeed: fromPrompt,
+      count,
       preview: fromPrompt ? reviewPrompt : review,
     });
   const [customAction, setCustomAction] = useState<
-    (Pick<ViewerAsk, "action" | "profileId"> & { fromPrompt: boolean }) | null
+    (Pick<ViewerAsk, "action" | "profileId" | "count"> & { fromPrompt: boolean }) | null
   >(null);
   const [customRequest, setCustomRequest] = useState("");
-  const openCustom = (action: ViewerChange, profileId?: string, fromPrompt = false) =>
-    setCustomAction({ action, profileId, fromPrompt });
+  const openCustom = (
+    action: ViewerChange,
+    profileId?: string,
+    count?: number,
+    fromPrompt = false,
+  ) => setCustomAction({ action, profileId, count, fromPrompt });
   // A tile's menu opened the viewer with its choice, asked once the assistant is ready.
   const location = useLocation();
   const navigate = useNavigate();
@@ -98,8 +112,8 @@ export function useViewerPrompt(
   useEffect(() => {
     if (!asked || asked.itemId !== item.id || !ask.available) return;
     navigate(location, { replace: true, state: { ...location.state, ask: undefined } });
-    if ("custom" in asked.change) openCustom(asked.action, asked.profileId);
-    else pick(asked.action, asked.change.request, asked.profileId);
+    if ("custom" in asked.change) openCustom(asked.action, asked.profileId, asked.count);
+    else pick(asked.action, asked.change.request, asked.profileId, asked.count);
   }, [asked, ask.available]);
   const base = ask.typed ?? prompt;
   const suggestionPrompt = base === original ? undefined : base;
@@ -111,6 +125,17 @@ export function useViewerPrompt(
     enabled: ask.available && Boolean(customAction),
     onPick: setCustomRequest,
   });
+  const sendCustom = (request: string) => {
+    if (!customAction) return;
+    setCustomAction(null);
+    pick(
+      customAction.action,
+      request,
+      customAction.profileId,
+      customAction.count,
+      customAction.fromPrompt,
+    );
+  };
   const custom = (
     <CustomDialog
       opened={Boolean(customAction)}
@@ -128,16 +153,21 @@ export function useViewerPrompt(
         ask.available && customAction
           ? [
               requestTool(
-                instructionTemplates(templates, setCustomRequest, undefined, imageAction),
+                instructionTemplates(
+                  templates,
+                  (request) => {
+                    setCustomRequest(request);
+                    sendCustom(request);
+                  },
+                  ask.pending,
+                  imageAction,
+                ),
                 customSuggestions,
               ),
             ]
           : undefined
       }
-      onSend={(request) =>
-        customAction &&
-        pick(customAction.action, request, customAction.profileId, customAction.fromPrompt)
-      }
+      onSend={sendCustom}
     />
   );
   const draft: ViewerDraftActions = {
@@ -174,7 +204,7 @@ export function ViewerPrompt({
   pending,
 }: {
   state: ViewerPromptState;
-  iterate: (iteration: Iteration, onQueued?: () => void) => void;
+  iterate: QueueIteration;
   pending?: Iteration;
 }) {
   const {
@@ -197,11 +227,11 @@ export function ViewerPrompt({
   const { menu: editProfiles, profileId: selectedEdit } = useActionProfile("image");
   const editProfileId = mode === "edit" ? selectedEdit : undefined;
   const generate = ask.freshSeed && change?.action !== "edit";
-  const running = pending?.kind === "prompt";
+  const running = pending?.kind === "prompt" || (pending?.kind === "animate" && Boolean(change));
   const [requested, setRequested] = useState<{ itemId: string; prompt?: string }>();
   const queried = requested?.itemId === item.id && requested;
   const base = queried ? queried.prompt : undefined;
-  const pick = (request: string) => state.pick(mode, request, editProfileId, true);
+  const pick = (request: string) => state.pick(mode, request, editProfileId, undefined, true);
   const imageAction = item.type === "image" ? mode : undefined;
   const suggestions = useChangeSuggestions({
     query: nextStepsQuery(item, base, imageAction),
@@ -254,7 +284,7 @@ export function ViewerPrompt({
               ...changeTemplates(
                 templates,
                 pick,
-                () => openCustom(mode, editProfileId, true),
+                () => openCustom(mode, editProfileId, undefined, true),
                 ask.pending,
                 imageAction,
               ),
@@ -265,7 +295,7 @@ export function ViewerPrompt({
                     label: "Rewrite Video Prompt…",
                     icon: icons.custom,
                     disabled: ask.pending,
-                    onClick: () => openCustom(mode, editProfileId, true),
+                    onClick: () => openCustom(mode, editProfileId, undefined, true),
                   },
                 ],
               }),
@@ -281,7 +311,7 @@ export function ViewerPrompt({
   const submit = change
     ? {
         label: generate ? "Generate" : "Run",
-        disabled: !prompt.trim(),
+        disabled: !prompt.trim() || running || ask.pending,
         onSubmit: () => {
           setPrompt(prompt);
           ask.run(prompt, () => clearSubmitted(prompt));
@@ -289,7 +319,7 @@ export function ViewerPrompt({
       }
     : {
         label: "Generate",
-        disabled: !prompt.trim() || prompt.trim() === original.trim() || running,
+        disabled: !prompt.trim() || prompt.trim() === original.trim() || running || ask.pending,
         onSubmit: () =>
           iterate({ kind: "prompt", prompt: prompt.trim(), operation: "image" }, () =>
             clearSubmitted(prompt),
@@ -306,7 +336,7 @@ export function ViewerPrompt({
     <SendButton
       label={submit.label}
       disabled={submit.disabled}
-      loading={!change && running}
+      loading={running}
       onClick={submit.onSubmit}
     />
   );
@@ -334,7 +364,7 @@ export function ViewerPrompt({
           )
         }
         value={prompt}
-        readOnly={change?.action === "upscale"}
+        readOnly={ask.pending || running || change?.action === "upscale"}
         onChange={setPrompt}
         onKeyDown={keys}
         tools={tools}

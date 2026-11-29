@@ -336,6 +336,7 @@ test("Improve Prompt groups its styles in Templates and opens Custom… directly
   }
   // Suggestions greys with its reason until it has options.
   await expect(menu.getByRole("menuitem")).toHaveText([
+    "Review Prompt",
     /^Suggestions/,
     "Templates",
     /^Custom…/,
@@ -359,6 +360,42 @@ test("Improve Prompt groups its styles in Templates and opens Custom… directly
     .getByRole("button", { name: phone ? "Close Custom Improvement" : "Cancel", exact: true })
     .click();
   await expect(dialog).toBeHidden();
+});
+
+test("Composer templates follow Review Prompt and leave the written draft ready to retry", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  await create(page);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("A bird in snow");
+  await assist(page, "Improve Prompt");
+  await expect(prompt).toHaveValue("A cinematic amber bird");
+  expect(state.jobs).toHaveLength(0);
+
+  await prompt.fill("A bird at dawn");
+  const menu = await promptMenu(page, "Prompt");
+  const review = menu.getByRole("menuitem", { name: "Review Prompt", exact: true });
+  await expect(review).toHaveAttribute("aria-checked", "true");
+  await review.click();
+
+  const endpoint = /\/api\/sessions\/[^/]+\/generations$/;
+  const refused = "The image model is temporarily unavailable.";
+  let reject = true;
+  await page.route(endpoint, (route) =>
+    reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
+  );
+  await expandAssistantMenu(menu, "Templates");
+  await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
+  await finishTyping(page);
+  await expect(page.getByText(refused, { exact: false })).toBeVisible();
+  await expect(prompt).toHaveValue("A cinematic amber bird");
+  expect(state.jobs).toHaveLength(0);
+  await prompt.fill("An amber bird at dusk");
+  reject = false;
+  await pressGenerate(page);
+  await expect.poll(() => state.jobs.length).toBe(1);
+  expect(state.jobs[0].input.prompt).toBe("An amber bird at dusk");
 });
 
 test("Custom… rewrites the draft's prompt in place, for Generate to run or Undo to restore", async ({

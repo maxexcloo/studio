@@ -191,11 +191,10 @@ export async function mediaDraft(
           galleryItemId: item.id,
         })
       : undefined;
-  const queue = await client.fetchQuery(queueQuery);
   const source =
-    queue.jobs.find((job) => job.id === item.jobId) ||
+    client.getQueryData(queueQuery.queryKey)?.jobs.find((job) => job.id === item.jobId) ||
     (item.jobId
-      ? await client.fetchQuery(queueJobQuery(item.jobId)).then(
+      ? await client.ensureQueryData(queueJobQuery(item.jobId)).then(
           ({ job }) => job,
           () => undefined,
         )
@@ -384,6 +383,7 @@ export function useMediaAction(item: MediaItem, prepared?: (destination: "compos
 /** A theme to animate with, and for Custom an instruction already chosen (a suggested motion). */
 export interface AnimateRequest {
   theme: string;
+  source?: string;
   instruction?: string;
   profileId?: string;
   /** Ticked Animate modifiers (`useAnimateModifiers`), run alongside the theme. */
@@ -458,6 +458,7 @@ export type Iteration =
       prompt: string;
       operation: PromptOperation;
       sameSeed?: boolean;
+      count?: number;
       profileId?: string;
       profileBackend?: string;
     };
@@ -511,7 +512,10 @@ export function useIterate() {
     const repeat = iteration.kind === "repeat";
     const sameSeed = repeat || Boolean(given?.sameSeed);
     let count = animate || (given && given.operation !== "image") ? 1 : draft.input.count;
-    if (iteration.kind === "regenerate" && iteration.count !== undefined) {
+    if (
+      (iteration.kind === "regenerate" || iteration.kind === "prompt") &&
+      iteration.count !== undefined
+    ) {
       const run = profileForBackend(
         profile,
         draft.input.profileBackend,
@@ -545,7 +549,7 @@ export function useIterate() {
                 theme: iteration.theme,
                 instruction: iteration.instruction,
                 modifiers,
-                source: item.prompt || "",
+                source: iteration.source ?? item.prompt ?? "",
                 // A video's theme continues it from its last frame, so the writer moves the action on.
                 ...(item.type === "video" ? { extend: true } : {}),
               },
@@ -591,6 +595,7 @@ export function useAnimateWriter(item: MediaItem) {
     meta: { inlineError: true },
     mutationFn: async ({
       theme,
+      source,
       instruction,
       profileId,
       modifiers,
@@ -613,7 +618,7 @@ export function useAnimateWriter(item: MediaItem) {
           theme,
           instruction,
           modifiers,
-          source: item.prompt || "",
+          source: source ?? item.prompt ?? "",
           extend: item.type === "video",
           sourceResultId: item.id,
           assetId: draft.references[0]?.id,

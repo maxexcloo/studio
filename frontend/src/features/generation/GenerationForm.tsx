@@ -15,13 +15,20 @@ import {
 
 import type { StudioSession } from "../../../../shared/queue";
 import { post } from "../../api";
-import type { MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
+import type { GenerationInput, MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
-import { GenerationEditor, blockedProps, submitShortcut, useSubmitState } from "./GenerationEditor";
 import {
+  GenerationEditor,
+  blockedProps,
+  submitBlockedReason,
+  submitShortcut,
+  useSubmitState,
+} from "./GenerationEditor";
+import {
+  type Draft,
   defaultProfile,
   draftForInput,
   draftForProfile,
@@ -41,35 +48,40 @@ import { queueQuery } from "./Queue";
 import classes from "./ComposerDock.module.css";
 
 /**
- * Queues the composer's draft. `prompt` runs a prompt the draft hasn't caught up with yet (a
- * viewer next step). Forms show the error inline; elsewhere (`inlineError` false) it is the default notification.
+ * Queues the composer's draft, including a template applied in the same action.
  */
-function useDraftSubmit({
-  onSubmitted,
-  inlineError = true,
-}: {
-  onSubmitted?: (jobId: string) => void;
-  inlineError?: boolean;
-}) {
+function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   const { setDraft, profile, profiles, models } = useGeneration();
   const draft = useDraft(true);
-  const { input } = draft;
   const client = useQueryClient();
   return useMutation({
-    meta: { inlineError },
-    mutationFn: async (staged?: { prompt: string }) => {
+    meta: { inlineError: true },
+    mutationFn: async (staged?: Draft) => {
+      const next = staged ?? draft;
+      const { input, references, operation, parentJobId, parentItemId } = next;
       if (!profile) throw new Error("Choose an available model first.");
       const listedProfile = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
       const loraMetadata = input.loras.length
         ? (await client.ensureQueryData(loraInfoQuery)).loras
         : {};
+      if (staged) {
+        if (client.isMutating({ mutationKey: ["reference-upload"] }) > 0)
+          throw new Error("Wait for your references to finish uploading.");
+        const reason = submitBlockedReason({
+          input,
+          profile: listedProfile,
+          references,
+          loraMetadata,
+        });
+        if (reason) throw new Error(reason);
+      }
       const payload = {
-        ...generationInput({ ...input, ...staged }, listedProfile, draft.references, loraMetadata),
-        operation: draft.operation,
-        parentJobId: draft.parentJobId,
-        parentItemId: draft.parentItemId,
+        ...generationInput(input, listedProfile, references, loraMetadata),
+        operation,
+        parentJobId,
+        parentItemId,
       };
-      let sessionId = draft.sessionId;
+      let sessionId = next.sessionId;
       if (!sessionId) {
         const result = await post<{ session: StudioSession }>("/api/sessions");
         sessionId = result.session.id;
@@ -109,6 +121,7 @@ function useComposerPrompt() {
     input.kind,
     draft.sessionId,
     draft.parentJobId,
+    draft.parentItemId,
     draft.presetId,
     draft.operation,
   ]);
@@ -173,11 +186,11 @@ export function GenerationForm({
   }, [defaulted, preferred, input.profileId]);
   // A draft with variants queues them as one comparison instead.
   const comparison = useDraftComparison();
-  const compareRun = useCompareRun(comparison, (comparisonId) => {
+  const compareRun = useCompareRun((comparisonId) => {
     onSubmitted?.("");
     onCompared(comparisonId);
   });
-  const single = useDraftSubmit({ onSubmitted });
+  const single = useDraftSubmit(onSubmitted);
   const submit = draft.compare ? compareRun : single;
   const submitLabel = draft.compare ? "Generate Images" : undefined;
   const submitState = useSubmitState({
@@ -189,7 +202,22 @@ export function GenerationForm({
   });
   const label = submitLabel ?? submitState.label;
   const { blockedReason } = submitState;
-  const { assistantScope, ask, ideas } = useContext(composerPrompt)!;
+  const { assistantScope, ask: change, ideas } = useContext(composerPrompt)!;
+  const latest = useRef(draft);
+  latest.current = draft;
+  const ask = {
+    ...change,
+    runTemplate: (patch: Partial<GenerationInput>, operation?: Draft["operation"]) => {
+      if (submit.isPending) return;
+      const base = latest.current;
+      const next = {
+        ...base,
+        operation: operation ?? base.operation,
+        input: { ...base.input, ...patch },
+      };
+      submit.mutate(next, { onSuccess: change.done });
+    },
+  };
   const recent = usePromptHistory({
     kind: "positive",
     value: input.prompt,
@@ -201,10 +229,7 @@ export function GenerationForm({
     },
   }).popup;
   const undo = ask.proposal ? ask.undo : (ideas.undo ?? undefined);
-  const generate = () => {
-    ask.done();
-    submit.mutate(undefined);
-  };
+  const generate = () => submit.mutate(undefined, { onSuccess: ask.done });
   // Clear turns into Undo, which restores the whole draft, until the draft next changes.
   const [cleared, setCleared] = useState<typeof draft | null>(null);
   const clearing = useRef(false);
