@@ -1134,7 +1134,7 @@ test("Gallery search closes cleanly and the status panel stops active and clears
   await showOnly(page, "Liked");
   await showOnly(page, "Uploads");
   const status = page.getByRole("button", { name: "Open Status", exact: true });
-  await expect(status).toHaveAttribute("aria-description", /^Generating/);
+  await expect(status).toHaveAccessibleDescription("2 Pending · 1 Failed");
   await status.click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   await expect(queue.getByText("waiting-job", { exact: true })).toBeVisible();

@@ -17,6 +17,7 @@ import type { StudioSession } from "../../../../shared/queue";
 import { post } from "../../api";
 import type { MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
+import { usePhone } from "../../ui/usePhone";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
 import { GenerationEditor, blockedProps, submitShortcut, useSubmitState } from "./GenerationEditor";
@@ -29,7 +30,8 @@ import {
   useDraft,
   useGeneration,
 } from "./GenerationProvider";
-import { generationInput, referencePatch } from "./payload";
+import { loraInfoQuery } from "./LoraPicker";
+import { generationInput, isProfile, referencePatch } from "./payload";
 import { PresetPicker } from "./PresetPicker";
 import { CompactPromptFields, useDraftChange } from "./PromptFields";
 import { usePromptHistory } from "./PromptHistory";
@@ -49,7 +51,7 @@ function useDraftSubmit({
   onSubmitted?: (jobId: string) => void;
   inlineError?: boolean;
 }) {
-  const { setDraft, profile, models } = useGeneration();
+  const { setDraft, profile, profiles, models } = useGeneration();
   const draft = useDraft(true);
   const { input } = draft;
   const client = useQueryClient();
@@ -57,8 +59,12 @@ function useDraftSubmit({
     meta: { inlineError },
     mutationFn: async (staged?: { prompt: string }) => {
       if (!profile) throw new Error("Choose an available model first.");
+      const listedProfile = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
+      const loraMetadata = input.loras.length
+        ? (await client.ensureQueryData(loraInfoQuery)).loras
+        : {};
       const payload = {
-        ...generationInput({ ...input, ...staged }, profile, draft.references),
+        ...generationInput({ ...input, ...staged }, listedProfile, draft.references, loraMetadata),
         operation: draft.operation,
         parentJobId: draft.parentJobId,
         parentItemId: draft.parentItemId,
@@ -154,7 +160,8 @@ export function GenerationForm({
   onDone?: () => void;
   onNegativeWritten?: () => void;
 }) {
-  const { setDraft, update, profile, selectProfile, models } = useGeneration();
+  const { setDraft, update, profile, profiles, selectProfile, models } = useGeneration();
+  const phone = usePhone();
   const draft = useDraft(true);
   const settled = useDraft();
   const { input } = draft;
@@ -166,7 +173,7 @@ export function GenerationForm({
   }, [defaulted, preferred, input.profileId]);
   // A draft with variants queues them as one comparison instead.
   const comparison = useDraftComparison();
-  const compareRun = useCompareRun((comparisonId) => {
+  const compareRun = useCompareRun(comparison, (comparisonId) => {
     onSubmitted?.("");
     onCompared(comparisonId);
   });
@@ -175,10 +182,10 @@ export function GenerationForm({
   const submitLabel = draft.compare ? "Generate Images" : undefined;
   const submitState = useSubmitState({
     input,
-    profile,
+    profile: profiles.find((each) => isProfile(each, profile?.id)) ?? profile,
     references: draft.references,
     operation: draft.operation,
-    blockedReason: draft.compare ? comparison.blockedReason : undefined,
+    comparison: draft.compare ? comparison : undefined,
   });
   const label = submitLabel ?? submitState.label;
   const { blockedReason } = submitState;
@@ -263,7 +270,7 @@ export function GenerationForm({
           </div>
           {undo && <ClearButton onClear={undo} onUndo={undo} />}
           {recent}
-          <Tooltip label={blockedReason || label}>
+          <Tooltip label={blockedReason || label} disabled={phone}>
             <ActionIcon
               type="submit"
               aria-label={label}
@@ -276,6 +283,11 @@ export function GenerationForm({
             </ActionIcon>
           </Tooltip>
         </Group>
+        {phone && blockedReason && (
+          <Text c="dimmed" size="xs" mt={4} px="sm">
+            {blockedReason}
+          </Text>
+        )}
         {!!submit.error && (
           <Text c="red" size="xs" px="sm">
             {submit.error instanceof Error ? submit.error.message : String(submit.error)}
@@ -312,12 +324,11 @@ export function GenerationForm({
         }));
       }}
       onSubmit={generate}
-      operation={draft.operation}
       ask={ask}
       pending={submit.isPending}
       error={submit.error}
-      blockedReason={draft.compare ? comparison.blockedReason : undefined}
-      submitLabel={submitLabel}
+      blockedReason={blockedReason}
+      submitLabel={label}
       assistantScope={assistantScope}
       presets={presets}
       compare={compare}

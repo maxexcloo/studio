@@ -15,10 +15,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "react-router";
 
-import { activeStatuses, pausedReason, terminalStatuses } from "../../../../shared/queue";
+import { activeStatuses, terminalStatuses } from "../../../../shared/queue";
 import type { QueueJob } from "../../types";
 import { PopupHeading } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
@@ -63,13 +64,13 @@ export function StatusAction() {
   const queue = useQueue();
   const summary = serviceSummary(useQuery(servicesStatusQuery));
   const jobs = queue.data?.jobs ?? [];
-  // Work a paused queue holds is waiting, not generating.
   const unfinished = jobs.filter((job) => !terminalStatuses.has(job.status));
+  const paused = queue.data?.paused;
+  const held = paused?.mine || paused?.all;
   const title = "Queue";
   const downloads = useModelDownloads();
   // The header's count is the popup's: every entry it lists.
   const count = queueEntries(jobs).length + downloads.length;
-  const pending = count;
   const progress = queueProgress(jobs, unfinished);
   const progressLabel =
     progress &&
@@ -79,11 +80,11 @@ export function StatusAction() {
     ]
       .filter(Boolean)
       .join(" · ");
-  const generating = unfinished.some((job) => job.reason !== pausedReason);
-  const held = !generating && pending > 0;
   // The summary counts running work too, so it reads again as soon as the account's own starts or ends.
   const client = useQueryClient();
   const running = unfinished.filter((job) => activeStatuses.has(job.status));
+  const pending = unfinished.length - running.length;
+  const failed = jobs.filter((job) => job.status === "failed").length;
   const runningKey = running.map((job) => job.id).join();
   useEffect(() => {
     void client.invalidateQueries({ queryKey: servicesStatusQuery.queryKey });
@@ -113,12 +114,25 @@ export function StatusAction() {
       document.removeEventListener("keydown", escape, true);
     };
   }, [phone, opened]);
-  const tooltip = [
-    generating ? "Generating" : held ? "Queue Paused" : summary.label,
-    pending && `${pending} Pending`,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const downloadLabels = [
+    ["downloading", "in Progress"],
+    ["queued", "Queued"],
+    ["paused", "Stopped"],
+    ["failed", "Failed"],
+  ].map(([status, label]) => {
+    const total = downloads.filter((download) => download.status === status).length;
+    return total && `${plural(total, "Download")} ${label}`;
+  });
+  const tooltip =
+    [
+      held && "Queue Paused",
+      running.length && "Generating",
+      pending && `${pending} Pending`,
+      failed && `${failed} Failed`,
+      ...downloadLabels,
+    ]
+      .filter(Boolean)
+      .join(" · ") || summary.label;
   const overall = progress && (
     <Stack gap={2}>
       <Text size="xs" c="dimmed">
@@ -140,15 +154,21 @@ export function StatusAction() {
       aria-haspopup="dialog"
       aria-expanded={opened}
       variant="transparent"
-      color={generating || held ? "gray" : summary.colour}
-      className={pending ? classes.counted : undefined}
+      color={
+        failed || downloads.some((item) => item.status === "failed")
+          ? "yellow"
+          : count || held
+            ? "gray"
+            : summary.colour
+      }
+      className={count ? classes.counted : undefined}
       data-queue-count
       onClick={() => setOpened(!opened)}
     >
       <icons.queue size={19} />
-      {pending > 0 && (
+      {count > 0 && (
         <span aria-hidden className={classes.count}>
-          {pending}
+          {count}
         </span>
       )}
     </ActionIcon>
