@@ -273,10 +273,12 @@ const targetLines = (target?: WritingTarget | null) =>
   target ? [targetLine(target), precedence] : [];
 const clean = (value: unknown, limit = Infinity) =>
   (typeof value === "string" ? value : "").replace(/\s+/g, " ").trim().slice(0, limit);
-const withBrief = (instruction: string, sampledAngles: string) =>
+const withBrief = (instruction: string, sampledAngles: string, compact = true) =>
   `${instruction}\n${creativeChoices}\nInclude a "brief" for each idea, one plain line of about 40 characters, adding a concrete detail the label leaves out.${
-    instruction.includes(angleReference) ? `\nSampled angles: ${sampledAngles}` : ""
-  }`;
+    compact
+      ? "\nUse one short sentence per request. State the concrete change and its visible result in at most 24 words. Leave out unchanged scene details."
+      : ""
+  }${instruction.includes(angleReference) ? `\nSampled angles: ${sampledAngles}` : ""}`;
 const promptText = (value: unknown) =>
   typeof value === "string" ? value.trim().slice(0, maxPromptCharacters) : "";
 const json = (text: string) => {
@@ -707,7 +709,9 @@ export function createSuggestions({
         messages: [
           {
             role: "system",
-            content: withBrief(system, sampledAngles) + (hasDraft ? `\n${draftGrounding}` : ""),
+            content:
+              withBrief(system, sampledAngles, surface !== "composer") +
+              (hasDraft ? `\n${draftGrounding}` : ""),
           },
           {
             role: "user",
