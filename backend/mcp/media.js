@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import sharp from "sharp";
 
 import {
+  activeLora,
   isCloudProfile,
   isCloudVideoProfile,
   loraName,
@@ -1127,7 +1128,7 @@ export class McpMedia {
       loras: top(
         items.flatMap((item) =>
           (item.settings?.loras || [])
-            .filter((entry) => entry?.name && entry.enabled !== false)
+            .filter((entry) => entry?.name && activeLora(entry))
             .map((entry) => loraName(entry.name)),
         ),
       ),
@@ -1800,7 +1801,7 @@ export class McpMedia {
       args.negative_prompt = item.negative;
     const saved = controls.loras
       ? (settings.loras || [])
-          .filter((lora) => lora?.enabled !== false && profile.options?.loras?.includes(lora.name))
+          .filter((lora) => activeLora(lora) && profile.options?.loras?.includes(lora.name))
           .map(({ name, strength, triggers }) => ({
             name,
             strength,
@@ -2076,7 +2077,7 @@ export class McpMedia {
           .filter((key) => saved[key] !== undefined)
           .map((key) => [key, saved[key]]),
       );
-      const loras = (saved.loras || []).filter((lora) => lora.enabled !== false);
+      const loras = (saved.loras || []).filter(activeLora);
       if (loras.length) settings.loras = loras.map(({ name, strength }) => ({ name, strength }));
       const recorded = this.promptRecord(jobId);
       records.push({

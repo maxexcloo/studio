@@ -70,7 +70,13 @@ function fixture(
       prompt: "A harbour at dawn",
       width: 1024,
       height: 768,
-      settings: { profileName: "Flux 2", loras: [{ name: "film", enabled: true }] },
+      settings: {
+        profileName: "Flux 2",
+        loras: [
+          { name: "film", enabled: true },
+          { name: "unused-lora", strength: 0 },
+        ],
+      },
       caption: { text: "Fishing boats moored in pale fog." },
     },
     "alice:job-video": { type: "video", status: "done", prompt: "Waves" },
@@ -460,6 +466,7 @@ test("viewer next steps use the item's prompt and settings, with Title Case labe
   ]);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /Model: Flux 2\nSize: 1024 × 768\nLoRAs: film/);
+  assert.doesNotMatch(calls[0][1].content, /unused-lora/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog\./);
   assert.equal(calls[0][1].images, 0);
   assert.equal(calls.length, 1);

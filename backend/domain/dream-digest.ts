@@ -1,4 +1,5 @@
 import type { DreamDigest, DreamDigestRow, DreamPassReason } from "../../shared/dream.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import type { Project } from "../../shared/projects.ts";
 import type { DreamItem } from "./dream.ts";
 
@@ -63,7 +64,7 @@ export function createDreamDigest({
         (lora) =>
           typeof lora === "string"
             ? [loraName(lora)]
-            : lora?.name && lora.enabled !== false
+            : lora?.name && activeLora(lora)
               ? [loraName(lora.name)]
               : [],
       );

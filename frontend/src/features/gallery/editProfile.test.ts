@@ -32,6 +32,9 @@ test("edits prefer a full editor, keeping LoRAs within the source's family", () 
   assert.equal(automaticEditProfile(profiles, item("klein"))?.id, "klein-base");
   // Without LoRAs a full editor wins over a distilled one of the source's family.
   assert.equal(automaticEditProfile(profiles, item("krea"))?.id, "klein-base");
+  const zero = item("krea", ["Film"]);
+  zero.settings!.loras = [{ name: "Film", strength: 0, enabled: true }];
+  assert.equal(automaticEditProfile(profiles, zero)?.id, "klein-base");
   // With LoRAs the source's family wins, so they carry over.
   assert.equal(automaticEditProfile(profiles, item("krea", ["curvy"]))?.id, "krea-turbo");
   // A ready local editor, even a distilled one, wins over Cloud.

@@ -8,6 +8,7 @@ import {
   maxContextNotes,
 } from "../../shared/characters.ts";
 import { videoPosterUrl } from "../../shared/media.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import { titleCase } from "../../shared/titles.ts";
 import { keptTriggers } from "../lora/prompts.js";
 import { videoPattern } from "../media-paths.js";
@@ -283,7 +284,7 @@ export function generationSettings(body) {
   };
   const loras = Array.isArray(body.loras)
     ? body.loras
-        .filter((item) => item?.enabled !== false && item?.name)
+        .filter((item) => item?.name && activeLora(item))
         .slice(0, 8)
         .map((item) => ({
           name: String(item.name || ""),

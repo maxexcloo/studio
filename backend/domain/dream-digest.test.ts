@@ -37,7 +37,11 @@ const result = (
 const items: Record<string, DreamItem[]> = {
   alice: [
     result("a1", "kept", { tags: ["forest"], loras: [{ name: "film.safetensors" }] }),
-    result("a2", "kept", { tags: ["forest"], rating: "liked" }),
+    result("a2", "kept", {
+      tags: ["forest"],
+      rating: "liked",
+      loras: [{ name: "film.safetensors", strength: 0 }],
+    }),
     result("a3", "kept", { profileId: "qwen", tags: ["city"] }),
     result("a4", "discarded", { profileId: "qwen", tags: ["city"] }, "taste"),
     result("a5", "discarded", { profileId: "qwen", tags: ["city"] }, "glitch"),

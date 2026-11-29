@@ -1,6 +1,7 @@
 import { randomInt } from "node:crypto";
 
 import type { PairAnswer } from "../../shared/dream.ts";
+import { activeLora } from "../../shared/profiles.ts";
 import {
   type TasteArea,
   type TasteAreaSetting,
@@ -657,7 +658,7 @@ function tasteSettings(values: ChoiceValues): TasteSettings | undefined {
 
 function tasteChoice(jobId: unknown, values: ChoiceValues = {}): TasteChoice {
   const loras = (Array.isArray(values.loras) ? values.loras : [])
-    .filter((lora) => typeof lora === "string" || lora?.enabled !== false)
+    .filter((lora) => typeof lora === "string" || activeLora(lora))
     .map((lora) =>
       typeof lora === "string"
         ? { name: lora }
