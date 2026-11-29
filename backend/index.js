@@ -609,8 +609,6 @@ const libraryRoutes = registerLibraryRoutes(app, {
   profileDefinitions,
 });
 
-registerWorkflowRoutes(app, { loadComfyContext });
-
 // The node lists a profile's graphs are checked against: a ComfyUI worker's, with Radiance's nodes.
 const profileObjectInfo = async (kind) => {
   const capability = kind === "video" ? "video" : "image";
@@ -635,6 +633,7 @@ const profileObjectInfo = async (kind) => {
   ]);
   return { ...info, ...radianceInfo };
 };
+registerWorkflowRoutes(app, { loadComfyContext, profileObjectInfo });
 registerProfileEditorRoutes(app, {
   objectInfo: profileObjectInfo,
   accountName: (account) => account?.userId || "",
