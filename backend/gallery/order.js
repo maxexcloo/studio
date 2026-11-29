@@ -30,6 +30,7 @@ export function compareGalleryKeys(a, b, sort = "newest") {
       ? a.time - b.time
       : descending(a.time, b.time);
   return (
+    (sort === "random" ? descending(b.random, a.random) : 0) ||
     (sort === "liked" || sort === "disliked" ? Number(b[sort]) - Number(a[sort]) : 0) ||
     time ||
     descending(a.jobId, b.jobId) ||

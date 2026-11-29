@@ -119,6 +119,60 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(search).toHaveValue("Bird");
 });
 
+test("Gallery Review sorts results and Undo restores a card after changing sort", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const newest = result("newest", "Newest Bird", "2026-11-03T00:00:00Z");
+  const middle = result("middle", "Middle Bird", "2026-11-02T00:00:00Z");
+  const oldest = result("oldest", "Oldest Bird", "2026-11-01T00:00:00Z");
+  state.gallery.push(newest, middle, oldest);
+  const seeds: string[] = [];
+  await page.route(/\/api\/gallery\?/, (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("sort") !== "random") return route.fallback();
+    seeds.push(params.get("reviewSeed") || "");
+    const results = [middle, newest, oldest].filter(({ id }) =>
+      state.gallery.some((item) => item.id === id && !item.libraryReviewedAt),
+    );
+    const index = Number(params.get("cursor") || 0);
+    return route.fulfill({
+      json: {
+        items: results.slice(index, index + 1),
+        hasMore: index + 1 < results.length,
+        nextCursor: String(index + 1),
+        totalApprox: results.length,
+      },
+    });
+  });
+  await page.goto("/images/review");
+  const deck = page.getByRole("region", { name: "Review", exact: true });
+  const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
+  const sort = deck.getByRole("button", { name: "Sort Review" });
+  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
+  await card.getByRole("button", { name: "View", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeVisible();
+  expect(state.gallery[0].libraryReviewedAt).toBeUndefined();
+  expect(state.gallery[0].rating).toBeUndefined();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
+  await sort.click();
+  await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
+  await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
+  await deck.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => state.gallery[2].libraryReviewedAt).toBeDefined();
+
+  await sort.click();
+  await page.getByRole("menuitemradio", { name: "Random", exact: true }).click();
+  await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
+  await expect.poll(() => seeds.length).toBeGreaterThanOrEqual(2);
+  expect(seeds[0]).toBeTruthy();
+  expect(new Set(seeds).size).toBe(1);
+  await deck.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => state.gallery[2].libraryReviewedAt).toBeUndefined();
+  await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
+});
+
 test("Gallery Review loads the next five Suggestions across pages and reuses them", async ({
   page,
 }) => {

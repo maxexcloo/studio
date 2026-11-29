@@ -2,7 +2,9 @@ import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 
+import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../shared/gallery-sort";
 import { EmptyState } from "../../ui/EmptyState";
+import { SortMenu } from "../../ui/SortMenu";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
 import { dateCutoff, galleryDates, ratingChoices } from "./GalleryFilters";
@@ -24,6 +26,8 @@ export function GalleryReview({
 }) {
   const id = useId();
   const [time, setTime] = useState("all");
+  const [sort, setSort] = useState<GalleryReviewSort>("newest");
+  const [seed] = useState(() => crypto.randomUUID());
   const [rating, setRating] = useState<GalleryReviewRating>(listing.filters.rating || "unrated");
   const times = [
     { value: "all", label: "All" },
@@ -47,6 +51,13 @@ export function GalleryReview({
           <div className={filterClasses.chips} />
           <ViewMenu label="Time" value={time} groups={[times]} onChange={setTime} />
           <ViewMenu label="Rating" value={rating} groups={[ratingChoices]} onChange={setRating} />
+          <SortMenu
+            label="Sort Review"
+            groups={[galleryReviewSortLabels]}
+            value={sort}
+            onChange={setSort}
+            withinPortal
+          />
         </Group>
       </div>
       <GalleryReviewDeck
@@ -54,6 +65,8 @@ export function GalleryReview({
         listing={listing}
         rating={rating}
         since={since}
+        sort={sort}
+        seed={seed}
       />
     </section>
   );
@@ -63,14 +76,18 @@ function GalleryReviewDeck({
   listing,
   rating,
   since,
+  sort,
+  seed,
 }: {
   listing: GalleryListing;
   rating: GalleryReviewRating;
   since: number;
+  sort: GalleryReviewSort;
+  seed: string;
 }) {
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
   const [history, setHistory] = useState<Judgement[]>([]);
-  const review = useInfiniteQuery(galleryReviewQuery(listing, rating, since));
+  const review = useInfiniteQuery(galleryReviewQuery(listing, rating, since, sort, seed));
   const items = useMemo(
     () =>
       review.data?.pages.flatMap((page) => page.items.filter(({ id }) => !decided.has(id))) ?? [],
@@ -88,6 +105,7 @@ function GalleryReviewDeck({
   }, [items.length, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
   return (
     <DreamDeck
+      key={sort}
       quickRating
       items={[]}
       setDecided={setDecided}

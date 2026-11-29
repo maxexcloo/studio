@@ -19,7 +19,7 @@ import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useSideways, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { videoDuration } from "../gallery/mediaLabels";
-import { galleryKey } from "../gallery/queries";
+import { galleryKey, galleryReviewKey } from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
 import { VideoDurationBadge } from "../gallery/VideoPlayButton";
@@ -188,7 +188,11 @@ function useUndo(onFailed: (judgement: Judgement) => void, onGone: (card: DeckCa
       failure(error);
       onFailed(judgement);
     },
-    onSettled: () => refresh(client),
+    onSettled: (_data, _error, { card }) =>
+      Promise.all([
+        refresh(client),
+        card.kind === "library" && client.invalidateQueries({ queryKey: galleryReviewKey }),
+      ]),
   });
 }
 
@@ -234,6 +238,7 @@ export function DreamDeck({
   // A phone held sideways gives the text its own scrolling column, so it shows in full.
   const sideways = useSideways();
   const [current, setCurrent] = useState<DeckCard>();
+  const [restoredLibrary, setRestoredLibrary] = useState<string>();
   // The top card open in the preview, and a comparison's side shown there.
   const [viewing, setViewing] = useState<{ key: string; side: number } | null>(null);
   // The side a tap chose, outlined while its card leaves.
@@ -243,6 +248,7 @@ export function DreamDeck({
   const [departing, setDeparting] = useState<string>();
   /** Puts a card back on the deck, after a failed verdict or an Undo. */
   const restore = (card: DeckCard) => {
+    if (card.kind === "library") setRestoredLibrary(card.key);
     setCurrent(card);
     setDecided((previous) => {
       const next = new Set(previous);
@@ -272,7 +278,8 @@ export function DreamDeck({
     .slice(0, 6)
     .map((item) => ({ kind: "library", key: item.id, item }));
   const coming = libraryItems
-    ? current?.kind === "library" && libraryItems.some((item) => item.id === current.key)
+    ? current?.kind === "library" &&
+      (current.key === restoredLibrary || libraryItems.some((item) => item.id === current.key))
       ? [current, ...libraryCards.filter((card) => card.key !== current.key)].slice(0, 6)
       : libraryCards
     : deckCards(items, { depth: 6, media, current });
@@ -297,6 +304,7 @@ export function DreamDeck({
 
   /** Takes the card off the deck. */
   function decide(card: DeckCard) {
+    setRestoredLibrary(undefined);
     setCurrent(undefined);
     setDecided((previous) => {
       const next = new Set(previous);
