@@ -13,6 +13,7 @@ import {
 } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { writeBytesFile } from "../json-store.js";
+import { isRadianceNode } from "../providers/radiance.ts";
 import { adminRefusal, fromChat } from "../route-access.js";
 import { hashOf, profileStore, validId } from "./store.js";
 
@@ -202,22 +203,26 @@ function checkGraph(raw, id, { info, where = "" }) {
           `${where}controls.${key} points at input "${target.input}", which node ${target.node} (${node.class_type}) doesn't have.`,
         );
     }
-    if (info && Object.keys(info).length) {
-      const unknown = [
-        ...new Set(
-          Object.values(workflow.graph || {})
-            .map((node) => node?.class_type)
-            .filter((type) => type && !info[type]),
-        ),
-      ];
+    const nodeTypes = [
+      ...new Set(Object.values(workflow.graph || {}).map((node) => node?.class_type)),
+    ];
+    const radiance = nodeTypes.some(isRadianceNode);
+    const backend = radiance ? "Radiance" : "ComfyUI";
+    if (Object.keys(info || {}).some((type) => radiance === isRadianceNode(type))) {
+      // Radiance writes its own outputs. These two nodes only describe them in the profile.
+      const unknown = nodeTypes.filter(
+        (type) => type && !info[type] && !(radiance && ["SaveImage", "SaveVideo"].includes(type)),
+      );
       if (unknown.length)
-        warnings.push(`${where}ComfyUI doesn't know these node types: ${unknown.join(", ")}.`);
-      for (const missing of workflowMissingFiles(workflow, info))
+        warnings.push(`${where}${backend} doesn't know these node types: ${unknown.join(", ")}.`);
+      for (const { file, kind, folder } of workflowMissingFiles(workflow, info))
         warnings.push(
-          `${where}ComfyUI doesn't list the ${missing.kind} ${missing.file} (models/${missing.folder}).`,
+          folder
+            ? `${where}ComfyUI doesn't list the ${kind} ${file} (models/${folder}).`
+            : `${where}Radiance doesn't serve ${file}.`,
         );
     } else
-      warnings.push("ComfyUI couldn't be asked, so node types and model files weren't checked.");
+      warnings.push(`${backend} couldn't be asked, so node types and model files weren't checked.`);
   }
   return { errors, warnings };
 }
