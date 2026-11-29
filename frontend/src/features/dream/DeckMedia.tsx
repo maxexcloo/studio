@@ -41,9 +41,7 @@ export function DeckMedia({ item, videoSlot }: { item: MediaItem; videoSlot?: Vi
       {still && (
         <img
           src={still}
-          alt={
-            videoSlot ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")
-          }
+          alt={slot ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")}
           aria-hidden={Boolean(slot) || undefined}
           draggable={false}
           decoding="async"
