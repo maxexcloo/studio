@@ -476,9 +476,10 @@ type PromptOperation = "image" | "refine" | "animate";
  * Count), an exact repeat, an animation whose motion prompt the assistant writes from a theme
  * as the queue item's first stage, or a given prompt. Resolves to the new job's ID.
  */
-export function useMediaIteration(item: MediaItem) {
+export function useMediaIteration(item: MediaItem, inlineError = false) {
   const iterate = useIterate();
   return useItemMutation(item.id, "iterate", {
+    meta: { inlineError },
     mutationFn: (iteration: Iteration) => iterate(item, iteration),
   });
 }
