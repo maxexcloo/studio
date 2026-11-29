@@ -15,7 +15,6 @@ import { assistantQuery } from "../generation/PromptAssistant";
 import { askMotionIdeas, motionIdeasQuery } from "../taste/suggestions";
 import {
   type AnimateRequest,
-  type Iteration,
   animateProfileQuery,
   useAnimateReview,
   useAnimateTemplates,
@@ -33,7 +32,7 @@ import textClasses from "../../ui/TextBox.module.css";
  */
 export function AnimateDialog({
   item,
-  iterate,
+  onQueued,
   theme,
   instruction: chosen,
   profileId,
@@ -41,14 +40,19 @@ export function AnimateDialog({
   onClose,
 }: AnimateRequest & {
   item: MediaItem;
-  iterate?: (iteration: Iteration) => void;
+  onQueued?: (jobId: string) => void;
   onClose: () => void;
 }) {
   const phone = usePhone();
   useReturnFocus();
   const id = useId();
-  const iteration = useMediaIteration(item);
-  const run = iterate ?? iteration.mutate;
+  const iteration = useMediaIteration(item, true);
+  const submitted = {
+    onSuccess: (jobId: string) => {
+      onQueued?.(jobId);
+      onClose();
+    },
+  };
   const [review] = useAnimateReview();
   const writer = useAnimateWriter(item);
   const [instruction, setInstruction] = useState(chosen ?? "");
@@ -97,29 +101,38 @@ export function AnimateDialog({
   }, []);
   const written = writer.data;
   const animate = () => {
-    if (!instruction.trim()) return;
+    if (!instruction.trim() || iteration.isPending) return;
     if (review) return write();
-    run({
-      kind: "animate",
-      theme: chosenTheme,
-      instruction: requestInstruction,
-      profileId,
-      modifiers,
-    });
-    onClose();
+    iteration.mutate(
+      {
+        kind: "animate",
+        theme: chosenTheme,
+        instruction: requestInstruction,
+        profileId,
+        modifiers,
+      },
+      submitted,
+    );
   };
   const submitPrompt = () => {
-    if (!written || !prompt.trim()) return;
-    run({
-      kind: "animate",
-      theme: chosenTheme,
-      modifiers,
-      instruction: requestInstruction,
-      written: { ...written, prompt: prompt.trim() },
-    });
-    onClose();
+    if (!written || !prompt.trim() || iteration.isPending) return;
+    iteration.mutate(
+      {
+        kind: "animate",
+        theme: chosenTheme,
+        modifiers,
+        instruction: requestInstruction,
+        written: { ...written, prompt: prompt.trim() },
+      },
+      submitted,
+    );
   };
   const title = asking ? "Custom Animation" : "Review Prompt";
+  const queueError = iteration.error && (
+    <Alert color="red" title="Couldn't Queue the Video">
+      {iteration.error.message}
+    </Alert>
+  );
   const content = (
     <>
       {asking ? (
@@ -133,6 +146,7 @@ export function AnimateDialog({
           }}
         >
           <Stack flex={phone ? 1 : undefined} mih={phone ? 0 : undefined}>
+            {queueError}
             <TextBox
               aria-label="Instruction"
               placeholder="What should happen in the video?"
@@ -152,7 +166,7 @@ export function AnimateDialog({
                   ? [
                       {
                         label: review ? "Write Prompt" : "Animate",
-                        disabled: !instruction.trim(),
+                        disabled: !instruction.trim() || iteration.isPending,
                         onSubmit: animate,
                       },
                     ]
@@ -161,7 +175,7 @@ export function AnimateDialog({
             />
             {!phone && (
               <DialogFooter onCancel={onClose}>
-                <Button type="submit" disabled={!instruction.trim()}>
+                <Button type="submit" disabled={!instruction.trim() || iteration.isPending}>
                   {review ? "Write Prompt" : "Animate"}
                 </Button>
               </DialogFooter>
@@ -181,6 +195,7 @@ export function AnimateDialog({
           }}
         >
           <Stack flex={phone ? 1 : undefined} mih={phone ? 0 : undefined}>
+            {queueError}
             {writer.error && (
               <Alert color="red" title="Couldn't Write the Prompt">
                 {writer.error.message}
@@ -199,7 +214,13 @@ export function AnimateDialog({
                   tools={[]}
                   submit={
                     phone
-                      ? [{ label: "Run", disabled: !prompt.trim(), onSubmit: submitPrompt }]
+                      ? [
+                          {
+                            label: "Run",
+                            disabled: !prompt.trim() || iteration.isPending,
+                            onSubmit: submitPrompt,
+                          },
+                        ]
                       : undefined
                   }
                 />
@@ -212,7 +233,7 @@ export function AnimateDialog({
             {(!phone || !written) && (
               <DialogFooter onCancel={onClose}>
                 {written ? (
-                  <Button type="submit" disabled={!prompt.trim()}>
+                  <Button type="submit" disabled={!prompt.trim() || iteration.isPending}>
                     Run
                   </Button>
                 ) : (

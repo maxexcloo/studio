@@ -875,9 +875,7 @@ export function MediaViewer({
                           setCompare(!compare);
                         }}
                         onDelete={() => setDeleting(true)}
-                        onReportQueued={(job) => {
-                          rememberQueued(job);
-                        }}
+                        onQueued={rememberQueued}
                         onRetried={onRetried}
                         onVersionChange={(id, active) => {
                           if (shownId.current === id) setVersion({ id, active });

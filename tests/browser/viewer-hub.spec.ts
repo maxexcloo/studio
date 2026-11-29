@@ -1445,7 +1445,19 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   });
   expect(state.jobs).toHaveLength(1);
   await prompt.fill("The bird lifts off slowly.");
-  await dialog.getByRole("button", { name: "Run", exact: true }).click();
+  const endpoint = /\/api\/sessions\/[^/]+\/generations$/;
+  const refused = "The video model is temporarily unavailable.";
+  let reject = true;
+  await page.route(endpoint, (route) =>
+    reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
+  );
+  const run = dialog.getByRole("button", { name: "Run", exact: true });
+  await run.click();
+  await expect(dialog.getByRole("alert")).toContainText(refused);
+  await expect(prompt).toHaveValue("The bird lifts off slowly.");
+  expect(state.jobs).toHaveLength(1);
+  reject = false;
+  await run.click();
   await expect(dialog).toBeHidden();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({

@@ -838,7 +838,7 @@ export function useMediaActions(
 export function useMediaDialogs(
   item: MediaItem,
   iterate?: (iteration: Iteration) => void,
-  onReportQueued?: (jobId: string) => void,
+  onQueued?: (jobId: string) => void,
 ) {
   const [animating, setAnimating] = useState<AnimateRequest | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -886,7 +886,7 @@ export function useMediaDialogs(
         prompt: string,
         onApplied: (destination?: "composer") => void,
       ) => setVarying({ direction, prompt, onApplied }),
-      onReportQueued,
+      onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
     },
     dialogs: (
@@ -897,7 +897,7 @@ export function useMediaDialogs(
         {animating && (
           <AnimateDialog
             item={item}
-            iterate={iterate}
+            onQueued={onQueued}
             {...animating}
             onClose={() => setAnimating(null)}
           />
@@ -929,11 +929,7 @@ export function useMediaDialogs(
           />
         )}
         {reporting && (
-          <ReportIssueDialog
-            item={item}
-            onQueued={onReportQueued}
-            onClose={() => setReporting(false)}
-          />
+          <ReportIssueDialog item={item} onQueued={onQueued} onClose={() => setReporting(false)} />
         )}
         {varying && (
           <VariationDialog item={item} {...varying} onClose={() => setVarying(undefined)} />
