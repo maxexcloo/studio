@@ -173,8 +173,9 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "What Studio has now. Without profile_id: ready profiles by kind (Stopped or Offline marked), those needing setup, service states, the account's features and characters (generate's character adds its looks: prompts set only outfit and scene; shots: Studio writes each; character_sheet its sheet). profile_id or profile_ids (id, label or words): guide gist, defaults, controls, references and LoRAs. lora_query or lora_names look up LoRAs, in every profile without profile_id; lora_page pages.",
+    "Find profiles by kind, including readiness and the account's features. Set include_cards to list Characters, Outfits and Scenes for generate. profile_id or profile_ids (id, label or words): guide gist, defaults, controls, references and LoRAs. lora_query or lora_names look up LoRAs, in every profile without profile_id; lora_page pages.",
     {
+      include_cards: z.boolean().default(false),
       kind: z.enum(["all", "image", "video"]).default("all"),
       tier: tier.optional(),
       profile_id: z.string().optional(),
@@ -204,6 +205,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
       lora_names = [],
       lora_page,
       full_guide,
+      include_cards,
     }) => {
       const all = await media.profiles(kind, owner);
       if (named_id === undefined && !profile_ids) {
@@ -262,7 +264,9 @@ export function registerModelTool({ tool, server, media, owner, review }) {
                 )[cardKind] ?? [],
               )
             : [];
-        const [characters, outfits, scenes] = await Promise.all(Object.keys(cardKinds).map(cards));
+        const [characters, outfits, scenes] = include_cards
+          ? await Promise.all(Object.keys(cardKinds).map(cards))
+          : [[], [], []];
         // Each card's gist: generate reads the whole description by name.
         const cardList = (items) =>
           items.map(({ id, name, description, rating }) => ({

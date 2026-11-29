@@ -541,7 +541,7 @@ export function registerGenerateTools({
       reference_role: z.enum(["edit", "reference"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
-      // A character's name or id (models lists them).
+      // A character's name or id (models with include_cards lists them).
       character: z.string().min(1).optional(),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
@@ -673,7 +673,10 @@ export function registerGenerateTools({
       signal,
     });
     const card = findCard(characters, value);
-    if (!card) throw new Error(`No character "${value}". Call models to list them.`);
+    if (!card)
+      throw new Error(
+        `No character "${value}". Call models with include_cards: true to list them.`,
+      );
     const referenceIds = card.references.map((asset) => asset.id);
     if (!referenceIds.length)
       throw new Error(
