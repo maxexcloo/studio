@@ -33,8 +33,8 @@ env:
   PUBLISH: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
 
 jobs:
-  check:
-    name: Check
+  prepare:
+    name: Prepare Frontend
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
@@ -60,8 +60,7 @@ jobs:
         if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         uses: maxexcloo/dotfiles/.github/actions/mise@main
         with:
-          # Renovate requires Node 24 in addition to the application runtime.
-          tools: actionlint ffmpeg node node@24 npm:renovate oxfmt
+          tools: node
       - name: Install Dependencies
         if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         run: mise run setup
@@ -69,9 +68,6 @@ jobs:
         if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         id: browser-image
         run: node -e 'require("node:fs").appendFileSync(process.env.GITHUB_OUTPUT, "image=mcr.microsoft.com/playwright:v" + require("@playwright/test/package.json").version + "-noble\n")'
-      - name: Run Checks
-        if: ${{ !inputs.skip_checks && (github.event_name != 'push' || !steps.tree.outputs.verified) }}
-        run: mise run check:app
       - name: Build Frontend
         if: ${{ github.event_name != 'push' || !steps.tree.outputs.verified }}
         run: mise run build
@@ -83,12 +79,30 @@ jobs:
           path: dist
           retention-days: 1
 
-  # The browser suite and the image build run side by side, and both gate ordinary releases. Manual
-  # urgent releases may explicitly skip checks.
+  check:
+    name: Check
+    if: ${{ !inputs.skip_checks && (github.event_name != 'push' || !needs.prepare.outputs.verified) }}
+    needs: prepare
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Set Up Shared Tools & Tasks
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          # Renovate requires Node 24 in addition to the application runtime.
+          tools: actionlint ffmpeg node node@24 npm:renovate oxfmt
+      - name: Install Dependencies
+        run: mise run setup
+      - name: Run Checks
+        run: mise run check:app
+
   browser:
     name: Browser
-    if: ${{ !inputs.skip_checks && !needs.check.outputs.verified }}
-    needs: check
+    if: ${{ !inputs.skip_checks && !needs.prepare.outputs.verified }}
+    needs: prepare
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -97,7 +111,7 @@ jobs:
       matrix:
         shard: [1/8, 2/8, 3/8, 4/8, 5/8, 6/8, 7/8, 8/8]
     container:
-      image: ${{ needs.check.outputs.browser-image }}
+      image: ${{ needs.prepare.outputs.browser-image }}
       options: --init --ipc=host
     steps:
       - uses: actions/checkout@v7
@@ -124,12 +138,12 @@ jobs:
           path: test-results
           retention-days: 7
 
-  # Publishes the sha-<commit> candidate; Verified or Release tags it after Browser or an explicit
-  # urgent skip.
+  # Verified and Release gate the candidate on Check and Browser, unless an urgent release explicitly
+  # skips checks.
   image:
     name: Image
-    needs: check
-    if: ${{ !needs.check.outputs.verified }}
+    needs: prepare
+    if: ${{ !needs.prepare.outputs.verified }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -209,7 +223,7 @@ jobs:
 
   verified:
     name: Verified
-    needs: [browser, check, image]
+    needs: [browser, check, image, prepare]
     if: github.event_name == 'pull_request' && needs.image.outputs.digest
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -225,13 +239,18 @@ jobs:
       - name: Tag Tested Tree
         env:
           DIGEST: ${{ needs.image.outputs.digest }}
-          TREE: ${{ needs.check.outputs.tree }}
+          TREE: ${{ needs.prepare.outputs.tree }}
         run: docker buildx imagetools create --tag "$IMAGE_NAME:tree-$TREE" "$IMAGE_NAME@$DIGEST"
 
   release:
     name: Release
-    needs: [browser, check, image]
-    if: ${{ always() && github.ref == 'refs/heads/main' && needs.check.result == 'success' && (needs.check.outputs.verified || (needs.image.result == 'success' && (needs.browser.result == 'success' || inputs.skip_checks))) }}
+    needs: [browser, check, image, prepare]
+    if: >-
+      ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.prepare.result == 'success' &&
+        (needs.check.result == 'success' || inputs.skip_checks ||
+          (github.event_name == 'push' && needs.prepare.outputs.verified)) &&
+        (needs.prepare.outputs.verified ||
+          (needs.image.result == 'success' && (needs.browser.result == 'success' || inputs.skip_checks))) }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
@@ -274,7 +293,7 @@ jobs:
         id: tag
         if: steps.version.outputs.version
         env:
-          CANDIDATE: ${{ needs.check.outputs.verified || format('{0}:sha-{1}', env.IMAGE_NAME, github.sha) }}
+          CANDIDATE: ${{ needs.prepare.outputs.verified || format('{0}:sha-{1}', env.IMAGE_NAME, github.sha) }}
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.version.outputs.version }}
         run: |
