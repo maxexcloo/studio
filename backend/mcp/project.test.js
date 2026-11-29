@@ -223,7 +223,15 @@ test("projectPatch refuses unknown fields and values outside the constraints", (
 /** The project tool over a real project store, answering its Studio routes in process. */
 function projectTool(t, chat = "chat-a") {
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
-  const projects = createProjects({ dataDir: dataDir(t), now: () => clock.now });
+  const projects = createProjects({
+    dataDir: dataDir(t),
+    now: () => clock.now,
+    cards: (owner) => ({
+      characters: [{ id: `${owner}-character` }],
+      outfits: [],
+      scenes: [],
+    }),
+  });
   const owner = "alice";
   const adopted = [];
   const media = {
@@ -234,6 +242,13 @@ function projectTool(t, chat = "chat-a") {
     pageUrl: (_account, id, index) => `https://studio.test/results/${id}/${index}`,
     async request(method, route, body, account) {
       assert.equal(account, owner);
+      if (method === "GET" && route === "/api/assistant")
+        return {
+          themes: [
+            { id: "walk", label: "Walk", instruction: "Track the subject." },
+            { id: "custom", label: "Custom" },
+          ],
+        };
       const [, id, action] = /^\/api\/dream\/projects(?:\/([^/?]+))?(?:\/(\w+))?/.exec(route);
       if (id === "attach") return { project: projects.attach(owner, body.chat, body.projectId) };
       if (id === "activity") return { project: projects.activity(owner, body.chat) };
@@ -342,6 +357,38 @@ test("project names stay unique per account, in any case", (t) => {
   assert.throws(() => projects.update("alice", harbour.id, { name: "COAST" }, "you"), /already/);
   assert.equal(projects.update("alice", coast.id, { name: "Coast" }, "you").name, "Coast");
   assert.equal(projects.create("bob", { name: "Coast" }).name, "Coast");
+});
+
+test("MCP project settings use available themes, owned pins and the same Undo as Dream", async (t) => {
+  const { call, projects, owner } = projectTool(t, "");
+  assert.deepEqual(await call({ action: "themes" }), { themes: [{ id: "walk", label: "Walk" }] });
+  const settings = {
+    enabled: false,
+    favoured: true,
+    local_taste: true,
+    animation_theme: "walk",
+    cards: { characters: "alice-character" },
+  };
+  const { project } = await call({ action: "create", name: "Coast", ...settings });
+  for (const [key, value] of Object.entries(settings)) assert.deepEqual(project[key], value);
+  assert.deepEqual((await call({ project: "Coast" })).project, project);
+  const change = { action: "update", project: "Coast" };
+  await assert.rejects(call({ ...change, animation_theme: "custom" }), /available animation theme/);
+  await assert.rejects(
+    call({ ...change, cards: { characters: "bob-character" } }),
+    /no longer exists in your Library/,
+  );
+  assert.equal(projects.list(owner)[0].changes?.length ?? 0, 0);
+  const cleared = {
+    enabled: true,
+    favoured: false,
+    local_taste: false,
+    animation_theme: "",
+    cards: {},
+  };
+  const updated = (await call({ ...change, ...cleared })).project;
+  for (const [key, value] of Object.entries(cleared)) assert.deepEqual(updated[key], value);
+  assert.deepEqual((await call({ action: "undo", project: "Coast" })).project, project);
 });
 
 test("the project tool manages named work without changing the current chat or accepting another account's project", async (t) => {

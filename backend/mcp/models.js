@@ -173,7 +173,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "Find profiles by kind, including readiness and the account's features. Set include_cards to list Characters, Outfits and Scenes for generate. profile_id or profile_ids (id, label or words): guide gist, defaults, controls, references and LoRAs. lora_query or lora_names look up LoRAs, in every profile without profile_id; lora_page pages.",
+    "List profiles, readiness and account features. include_cards adds Characters, Outfits and Scenes. profile_id or profile_ids shows guides, defaults, controls, references and LoRAs. Search LoRAs across profiles unless narrowed.",
     {
       include_cards: z.boolean().default(false),
       kind: z.enum(["all", "image", "video"]).default("all"),
