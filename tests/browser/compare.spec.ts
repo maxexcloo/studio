@@ -555,6 +555,14 @@ test("Compare from a result keeps its seed, and Compare Again brings every varia
   await page.getByRole("link", { name: "Back to Result", exact: true }).click();
   await expect(page).toHaveURL(resultUrl);
   await expect(viewer.getByText(/^Seed \d+ · /).first()).toBeVisible();
+
+  // Opening the result by its direct link also keeps it behind the comparison.
+  await page.goto(resultUrl);
+  await viewerAction(page, "Discover", "Open Comparison");
+  await expect(page).toHaveURL(/\/compare\/compare-2$/);
+  await page.getByRole("link", { name: "Back to Result", exact: true }).click();
+  await expect(page).toHaveURL(resultUrl);
+  await expect(viewer.getByText(/^Seed \d+ · /).first()).toBeVisible();
 });
 
 test("Compare Selected sets chosen images side by side, number keys pick the winner and the gallery finds it", async ({
