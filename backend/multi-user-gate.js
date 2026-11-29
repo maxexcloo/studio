@@ -78,7 +78,7 @@ const ordinaryRoutes = [
   ],
   [
     "POST",
-    /^\/api\/(comparisons(\/run|\/variants)?|taste\/(refresh|reset)|suggestions(\/inspect)?|dream\/(pass|reset-limit|undo|visit)|dream\/inbox\/(clear|[\w-]+\/(accept|dismiss|undo))|dream\/[^/]+\/(keep|discard|variations|more|super-like)|dream\/(pairs|sets)\/[^/]+\/answer)$/,
+    /^\/api\/(comparisons(\/recreate|\/run|\/variants)?|taste\/(refresh|reset)|suggestions(\/inspect)?|dream\/(pass|reset-limit|undo|visit)|dream\/inbox\/(clear|[\w-]+\/(accept|dismiss|undo))|dream\/[^/]+\/(keep|discard|variations|more|super-like)|dream\/(pairs|sets)\/[^/]+\/answer)$/,
   ],
   ["PUT", /^\/api\/(comparisons\/[\w-]+\/(rating|vote)|taste|dream\/settings)$/],
   ["DELETE", /^\/api\/(taste|dream\/discarded)$/],

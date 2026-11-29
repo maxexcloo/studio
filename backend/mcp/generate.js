@@ -266,7 +266,11 @@ export function registerGenerateTools({
       submission.jobs.map(({ job_id }) => job_id),
       conversation,
     );
+    const compare = submission.comparison
+      ? `${publicUrl}/compare/${encodeURIComponent(submission.comparison)}`
+      : "";
     const pending = [
+      ...(compare ? [`[Compare Side by Side](${compare})`] : []),
       ...submission.jobs.map(
         ({ ref, link, images }) =>
           `[${ref[0].toUpperCase()}${ref.slice(1)}](${link})${images ? ` (${images} images)` : ""}`,
@@ -282,6 +286,7 @@ export function registerGenerateTools({
       structuredContent: {
         ...structured,
         links,
+        ...(compare ? { compare } : {}),
         ...(submission.error ? { error: submission.error } : {}),
       },
     };
@@ -1568,7 +1573,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    `Follow up on one finished result. again reruns with a revised prompt and a new seed unless preserve_seed. For a set ref ("set 3"), only filters; add and swap change prompts. animate moves an image; extend starts at the last frame. Use prompt or theme for motion, seconds for length, tier or profile_id for model, runs_on only if asked. reference returns an asset id; upscale enlarges in place on request.`,
+    `Follow up on one finished result. again revises at a new seed unless preserve_seed. compare pairs one new image with its source at the recorded seed. For a set ref, only filters; add and swap edit prompts. Animate or extend with prompt or theme and length in seconds. tier or profile_id picks model; runs_on only if asked. reference returns an asset id; upscale enlarges in place.`,
     {
       ...output,
       job_id: z
@@ -1576,7 +1581,9 @@ export function registerGenerateTools({
         .min(1)
         .max(200)
         .describe('Its number ("#12"), a variants letter ("B") or a job_id; never "all".'),
-      mode: z.enum(["again", "animate", "extend", "reference", "upscale"]).default("again"),
+      mode: z
+        .enum(["again", "animate", "compare", "extend", "reference", "upscale"])
+        .default("again"),
       request: z.string().trim().min(1).max(2000).optional(),
       prompt: z.string().trim().min(1).optional(),
       tier: tier.optional(),
@@ -1734,13 +1741,16 @@ export function registerGenerateTools({
           "Studio runs prompts exactly as given. Revise the result's full prompt yourself (status shows it) and pass it as prompt (for animate, the motion), with the user's words as request, or leave request out to run the prompt unchanged. Call reuse again.",
         );
       const item = await media.source(owner, id, output_index);
+      const comparing = mode === "compare";
+      if (comparing && (item.type !== "image" || count !== 1))
+        throw new Error("Compare recreates one finished image at a time.");
       if (mode === "extend" && item.type !== "video")
         throw new Error(
           "mode extend continues a video; to make an image a video, use mode animate.",
         );
       const own = item.type === "video" ? "video" : "image";
       const kind = animating ? "video" : own;
-      if (preserve_seed && (animating || wanted || profile_id))
+      if (preserve_seed && !comparing && (animating || wanted || profile_id))
         throw new Error(
           "preserve_seed is for a same-model revision, not animation or a model/tier change. Call reuse again without preserve_seed.",
         );
@@ -1776,18 +1786,22 @@ export function registerGenerateTools({
           : await media.choose(owner, { kind, tier: wanted, references, cloud });
         plan = { ...media.retarget(item, target.profile, { count }), tierNote: target.note };
       } else plan = await media.rerun(owner, item, { count });
+      if (comparing) plan.args.comparison = true;
       const recorded = media.promptRecord(id);
       const moved = animating || Boolean(wanted || profile_id);
-      if (preserve_seed) {
+      let seedNote = "";
+      if (preserve_seed || comparing) {
         const seed = String(item.settings?.seed ?? "");
-        if (!/^\d+$/.test(seed))
+        const numeric = /^\d+$/.test(seed) ? Number(seed) : NaN;
+        if (preserve_seed && Number.isNaN(numeric))
           throw new Error("This result has no recorded numeric seed to preserve.");
-        const numeric = Number(seed);
-        if (!Number.isSafeInteger(numeric) || !Number.isSafeInteger(numeric + count - 1))
+        if (Number.isSafeInteger(numeric) && Number.isSafeInteger(numeric + count - 1))
+          plan.args.seed = numeric;
+        else if (preserve_seed)
           throw new Error(
             "The recorded seed is outside the exact numeric range for a controlled revision.",
           );
-        plan.args.seed = numeric;
+        else seedNote = "The original has no usable recorded seed, so this run uses a new one. ";
       }
       let source = "exact";
       if (prompt) plan.args.prompts = [prompt];
@@ -1837,6 +1851,9 @@ export function registerGenerateTools({
         plan.args,
         {
           parentItemId: item.id,
+          ...(comparing && {
+            recreateLabels: ["Original", (plan.profile.label || plan.profile.id).slice(0, 80)],
+          }),
           ...((request || !prompt) && (request || recorded?.request)
             ? { request: request || recorded.request }
             : {}),
@@ -1854,7 +1871,7 @@ export function registerGenerateTools({
         signal,
         submission.guide,
         source,
-        `${plan.tierNote || ""}${dropped}${cleaned.note}`,
+        `${plan.tierNote || ""}${dropped}${seedNote}${cleaned.note}`,
       );
     },
   );

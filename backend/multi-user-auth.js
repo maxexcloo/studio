@@ -102,7 +102,7 @@ const mcpBearerRoutes = [
   // status and results read the comparisons their jobs are in.
   ["GET", /^\/api\/comparisons(?:\/[\w-]+)?$/],
   // The variants tool's lettered options and the user's pick.
-  ["POST", /^\/api\/comparisons\/variants$/],
+  ["POST", /^\/api\/comparisons\/(?:recreate|variants)$/],
   ["PUT", /^\/api\/comparisons\/[\w-]+\/(?:rating|vote)$/],
   // A result the chat names by its number ("#12").
   ["GET", /^\/api\/results\/\d+$/],

@@ -11,7 +11,7 @@ import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
 import { storedChatRecord } from "../gallery/records.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
-import type { QueueOrigin, Store } from "./store.ts";
+import { type QueueOrigin, type Store, queuePriority } from "./store.ts";
 
 /**
  * A compare set: `compareVariants` image jobs shown side by side. `vote` is the chosen winner and,
@@ -432,7 +432,18 @@ export function registerCompareRoutes(
       };
     const ownerId = account?.userId || "";
     const sourceJob = store.job(ownerId, source.jobId);
-    const jobId = randomUUID();
+    const clientId = input.clientJobId;
+    const jobId =
+      typeof clientId === "string" && /^[\w-]{1,80}$/.test(clientId) ? clientId : randomUUID();
+    if (
+      jobId === clientId &&
+      (store.job(ownerId, jobId) ||
+        options.read().some((entry) => entry.ownerId === ownerId && entry.jobIds.includes(jobId)))
+    )
+      return {
+        status: 409,
+        payload: { ok: false, error: "This recreation was already submitted." },
+      };
     const sessionId = sourceJob?.sessionId || store.createSession(ownerId).id;
     // Persist the comparison first, so a write failure cannot leave a paid generation without its comparison.
     const record: ComparisonRecord = {
@@ -452,6 +463,7 @@ export function registerCompareRoutes(
         { ...input, kind: "image", count: 1, clientJobId: jobId } as GenerationInput,
         account ?? undefined,
         { sessionId, operation: "image", parentJobId: sourceJob?.id, parentItemId: itemId },
+        account?.credential === "mcp-token" ? { priority: queuePriority.mcp } : undefined,
       );
     } finally {
       if (!store.job(ownerId, jobId))

@@ -813,6 +813,7 @@ export class McpMedia {
       const queued = [];
       const batches = prompts.map(() => crypto.randomUUID());
       let images = 0;
+      let comparison;
       for (const [position, prompt] of prompts.entries())
         for (let done = 0; done < runs; done += batch) {
           const size = Math.min(batch, runs - done);
@@ -829,38 +830,53 @@ export class McpMedia {
           try {
             // Persist the client id before dispatch, so a failed call cannot lose job ownership.
             this.rows.setJobOwner(id, owner);
-            const result = await this.request(
-              "POST",
-              "/api/generate",
-              {
-                ...body,
-                clientJobId: id,
-                queueSet,
-                ...(runs > batch ? { queueBatch: batches[position] } : {}),
-                ...(record.parentItemId ? { parentItemId: record.parentItemId } : {}),
-                ...(resultSet ? { resultSet } : {}),
-                prompt: ran ?? "",
-                ...(prompt_references[position]?.length
-                  ? { referenceAssets: [...placed, ...prompt_references[position]] }
-                  : {}),
-                ...(vary
-                  ? {
-                      loras: varyLoras(stack, infos, (result_set.first ?? 0) + position).map(
-                        (lora) => ({
-                          ...lora,
-                          enabled: true,
-                        }),
-                      ),
-                    }
-                  : {}),
-                ...(writing ? { writing } : {}),
-                // What Studio removed from this prompt for the account's Taste exclusions.
-                ...(record.excluded?.[prompt] ? { excluded: record.excluded[prompt] } : {}),
-                count: size,
-                seed: seed === undefined ? "" : String(seed + images),
-              },
-              owner,
-            );
+            const input = {
+              ...body,
+              clientJobId: id,
+              ...(resultSet ? { resultSet } : {}),
+              prompt: ran ?? "",
+              ...(prompt_references[position]?.length
+                ? { referenceAssets: [...placed, ...prompt_references[position]] }
+                : {}),
+              ...(vary
+                ? {
+                    loras: varyLoras(stack, infos, (result_set.first ?? 0) + position).map(
+                      (lora) => ({
+                        ...lora,
+                        enabled: true,
+                      }),
+                    ),
+                  }
+                : {}),
+              ...(writing ? { writing } : {}),
+              // What Studio removed from this prompt for the account's Taste exclusions.
+              ...(record.excluded?.[prompt] ? { excluded: record.excluded[prompt] } : {}),
+              count: size,
+              seed: seed === undefined ? "" : String(seed + images),
+            };
+            const result = record.recreateLabels
+              ? await this.request(
+                  "POST",
+                  "/api/comparisons/recreate",
+                  { itemId: record.parentItemId, input, labels: record.recreateLabels },
+                  owner,
+                ).then(({ id: comparisonId, variants: [, variant] }) => ({
+                  jobId: variant.jobId,
+                  items: [variant.item],
+                  comparisonId,
+                }))
+              : await this.request(
+                  "POST",
+                  "/api/generate",
+                  {
+                    ...input,
+                    queueSet,
+                    ...(runs > batch ? { queueBatch: batches[position] } : {}),
+                    ...(record.parentItemId ? { parentItemId: record.parentItemId } : {}),
+                  },
+                  owner,
+                );
+            if (result.comparisonId) comparison = result.comparisonId;
             if (!result.jobId) throw new Error("Studio did not return a job ID.");
             if (![undefined, owner].includes(this.rows.jobOwner(result.jobId)))
               throw new Error("Studio returned a job owned by another account.");
@@ -902,6 +918,7 @@ export class McpMedia {
       return {
         status: "queued",
         jobs: queued,
+        ...(comparison ? { comparison } : {}),
         estimate: await estimate,
         ...(ignored ? { ignored } : {}),
       };
