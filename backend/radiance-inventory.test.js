@@ -44,12 +44,14 @@ const { imageRequest, radianceInfo } = await import("./providers/radiance.ts");
 const { sanitizeGenerateBody } = await import("./validation.js");
 
 const inventoryModel = "krea-2-turbo-bf16";
-{
-  const model = inventoryModel;
+for (const [id, model] of [
+  ["radiance-inventory", inventoryModel],
+  ["radiance-removed", "krea-2-removed-bf16"],
+]) {
   const defaults = { model, width: 1024, height: 1024, steps: 8, cfg: 1, count: 1 };
   saveImportedWorkflow({
     studio: {
-      id: "radiance-inventory",
+      id,
       kind: "image",
       family: "krea2",
       defaults,
@@ -192,6 +194,33 @@ test("parked generation workers keep the dedicated model library's LoRAs in thei
   assert.deepEqual(model.options.loras, ["styles/shared.safetensors"]);
   assert.deepEqual(await catalogue.installedLoras(), model.options.loras);
   assert.deepEqual(requests.slice(before), ["/library/studio/worker/models"]);
+});
+
+test("parked Radiance keeps the last observed inventory when projecting its profiles", async () => {
+  const models = [{ id: inventoryModel, state: "cold" }];
+  const store = {
+    workerModels: (id) =>
+      id === "radiance" ? { info: radianceInfo(models), stats: { radiance: models } } : undefined,
+  };
+  const runtime = {
+    controller: {
+      workloads: [
+        { id: "comfy", url: `${url}/comfy` },
+        { id: "radiance", url },
+      ],
+      parked: async () => new Set(["comfy", "radiance"]),
+    },
+  };
+  const before = requests.length;
+  const { profiles } = await createModelCatalogue({ store, runtime }).catalogueModels();
+  const installed = profiles.find(({ id }) => id === "custom:radiance-inventory");
+  assert.equal(installed?.availability, "parked");
+  assert.equal(installed?.readiness, "unknown");
+  assert.equal(
+    profiles.some(({ id }) => id === "custom:radiance-removed"),
+    false,
+  );
+  assert.deepEqual(requests.slice(before), []);
 });
 
 test("explicit LoKr deferral survives catalogue metadata and rejects enabled stacks without disabling plain adapters", async () => {
