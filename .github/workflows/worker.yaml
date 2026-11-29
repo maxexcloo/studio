@@ -4,12 +4,13 @@ on:
   pull_request:
     # Studio's release reads these to tell whether the worker changed.
     paths: &worker
-      - .dockerignore
       - .github/workflows/worker.yaml
+      - .dockerignore
       - LICENSE
       - NOTICE
       - worker/**
       - "!worker/**/*.md"
+      - "!worker/upscale/**"
   push:
     branches: [main]
     paths: *worker
@@ -47,7 +48,7 @@ jobs:
         with:
           tools: python ruff shellcheck
       - name: Check Bridges & Entrypoint
-        run: "mise run check:python ::: check:shell ::: test:python"
+        run: "mise run check:python ::: check:shell ::: test:python:worker"
       # The ROCm image fills the runner's disk; drop toolchains and images this job never uses.
       - name: Free Runner Disk
         run: |
@@ -134,55 +135,3 @@ jobs:
       - name: Publish Verified CPU Model Library
         if: env.PUBLISH == 'true'
         run: docker push "$MODEL_LIBRARY_IMAGE"
-
-  upscale:
-    name: Upscale Image
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    permissions:
-      contents: read
-      packages: write
-    env:
-      PUBLISH_UPSCALE: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
-      UPSCALE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
-      UPSCALE_IMAGE: ghcr.io/${{ github.repository }}-upscale-worker
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          ref: ${{ env.UPSCALE_REVISION }}
-      - name: Free Runner Disk
-        run: |
-          sudo rm -rf /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/lib/android \
-            /usr/local/share/boost /usr/local/share/powershell /usr/share/dotnet /usr/local/swift
-          docker image prune --all --force
-      - uses: docker/setup-buildx-action@v4
-      - name: Build Upscale Worker For Verification
-        uses: docker/build-push-action@v7
-        with:
-          cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
-          context: .
-          file: worker/upscale/Dockerfile
-          outputs: type=cacheonly
-          platforms: linux/amd64
-      - name: Log In to GHCR
-        if: env.PUBLISH_UPSCALE == 'true'
-        uses: docker/login-action@v4
-        with:
-          password: ${{ secrets.GITHUB_TOKEN }}
-          registry: ghcr.io
-          username: ${{ github.actor }}
-      - name: Publish Verified Upscale Worker
-        if: env.PUBLISH_UPSCALE == 'true'
-        uses: docker/build-push-action@v7
-        with:
-          cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
-          cache-to: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache,mode=max,ignore-error=true
-          context: .
-          file: worker/upscale/Dockerfile
-          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-          platforms: linux/amd64
-          provenance: mode=max
-          push: true
-          sbom: true
-          tags: ${{ env.UPSCALE_IMAGE }}:sha-${{ env.UPSCALE_REVISION }}

@@ -26,6 +26,8 @@ Run the separate `ghcr.io/maxexcloo/studio-upscale-worker:sha-<commit>` image fo
 engine per worker. It uses AMD's ROCm PyTorch image and starts Studio's HTTP
 worker directly. To build it locally, run
 `docker build -f worker/upscale/Dockerfile -t studio-upscale-worker .`.
+To publish a candidate for the current `main` commit, dispatch Upscale Worker
+on `main` in GitHub Actions.
 
 Set `STUDIO_UPSCALE_ENGINE` to the engine ID,
 `STUDIO_UPSCALE_MODEL_DIR` to its local model directory, and `STUDIO_WORKER_TOKEN` to the

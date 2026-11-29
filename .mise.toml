@@ -45,10 +45,13 @@ run = "playwright test"
 
 # Native bridge checks live with each custom node, outside tests/.
 [tasks."test:python"]
-run = '''
-PYTHONPATH=worker/comfyui python -B -m unittest discover -s worker/comfyui/studio_worker -p 'test_*.py'
-PYTHONPATH=worker python -B -m unittest discover -s worker/upscale -p 'test_*.py'
-'''
+depends = ["test:python:upscale", "test:python:worker"]
+
+[tasks."test:python:upscale"]
+run = "PYTHONPATH=worker python -B -m unittest discover -s worker/upscale -p 'test_*.py'"
+
+[tasks."test:python:worker"]
+run = "PYTHONPATH=worker/comfyui python -B -m unittest discover -s worker/comfyui/studio_worker -p 'test_*.py'"
 
 # Scripts
 # Signs agent-browser in to live Studio and LibreChat as the Git user, through kubectl exec.
