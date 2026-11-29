@@ -4,6 +4,7 @@ import { type Caption, type CaptionItem, captionRecord } from "./captions.ts";
 import { type CardSource, type InferredCards, mayInferCards } from "./card-inference.ts";
 import type { ModelImage } from "./model-content.ts";
 import { reviewRecord } from "./review.ts";
+import type { SavedResultSteps } from "./suggestions.ts";
 import type { PromptWriter } from "./taste.ts";
 
 export interface EnrichItem extends CaptionItem, CardSource {
@@ -27,7 +28,7 @@ interface EnrichWriter {
     sourceTitle?: string;
     explicit: boolean;
     /** The viewer's next steps task, with its context beside the image and prompt. */
-    steps?: { instructions: string; context: string };
+    steps?: { instructions: string; context: string; shape: string };
     signal?: AbortSignal;
     writer?: PromptWriter;
   }): Promise<{
@@ -41,14 +42,12 @@ interface EnrichWriter {
   }>;
 }
 /** What one read saved on the item, as the gallery keeps it. */
-export interface Enriched {
+export interface Enriched extends SavedResultSteps {
   caption?: Caption;
   cardSuggestions?: InferredCards;
   title?: string;
   review?: Review;
   suggestedPrompt?: string;
-  /** The viewer's next steps, as domain/suggestions.ts keeps them. */
-  nextSteps?: object;
 }
 
 /**
@@ -57,8 +56,8 @@ export interface Enriched {
  * generation's first caption can also propose Library cards. Each
  * task's own idle work (captions, titles, review, next steps, suggested prompts) decides whether
  * the item needs it, under that task's switch, and does whatever this leaves undone. A read
- * happens only for a caption or a review, the tasks that need the image; a title, next steps or
- * prompt alone stays with its own work.
+ * happens for a caption, a review or the saved suggestions. A title or suggested prompt alone
+ * stays with its own work.
  */
 export function createEnricher<Item extends EnrichItem>(options: {
   writer: EnrichWriter | null;
@@ -71,7 +70,8 @@ export function createEnricher<Item extends EnrichItem>(options: {
     task(item: Item): {
       instructions: string;
       context: string;
-      keep(reply: unknown): object | undefined;
+      shape: string;
+      keep(reply: unknown): SavedResultSteps;
     };
   };
   /** The title the item's owner already has for the same prompt, if any (domain/titles.ts). */
@@ -106,7 +106,7 @@ export function createEnricher<Item extends EnrichItem>(options: {
       const known = title ? options.titled(item) : undefined;
       if (known) done.title = known;
       const brief = review ? options.reviews.brief(item) : "";
-      if (writer && (caption || brief)) {
+      if (writer && (caption || brief || steps)) {
         const image = await options.image(item);
         if (signal.aborted) return done;
         if (!image) throw new Error("no image to read");
@@ -124,7 +124,11 @@ export function createEnricher<Item extends EnrichItem>(options: {
           sourceTitle: item.source?.title,
           explicit: options.explicit(ownerId),
           ...(stepsTask && {
-            steps: { instructions: stepsTask.instructions, context: stepsTask.context },
+            steps: {
+              instructions: stepsTask.instructions,
+              context: stepsTask.context,
+              shape: stepsTask.shape,
+            },
           }),
           signal,
           writer: options.text(ownerId),
@@ -146,8 +150,7 @@ export function createEnricher<Item extends EnrichItem>(options: {
         if (reply.title) done.title = reply.title;
         if (reply.review) done.review = reviewRecord({ ...reply.review, model }, brief, now());
         if (reply.prompt) done.suggestedPrompt = reply.prompt;
-        const nextSteps = stepsTask?.keep(reply.steps);
-        if (nextSteps) done.nextSteps = nextSteps;
+        Object.assign(done, stepsTask?.keep(reply.steps));
       }
       if (Object.keys(done).length) options.save(item, done);
       return done;

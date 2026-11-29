@@ -8,48 +8,44 @@ import { canSuggestChangeForItem } from "./useItemChange";
 
 export const reviewSuggestionCount = 5;
 
-type Prefetch = { key: QueryKey; request: Promise<void>; owned: boolean };
+type Prefetch = { key: QueryKey; request: Promise<void> };
+const savedKey = (key: QueryKey) => [...key, "saved"];
 
 const specificQueries = (item: MediaItem) =>
   item.type === "image"
     ? [
-        nextStepsQuery(item, undefined, "recreate"),
-        nextStepsQuery(item, undefined, "edit"),
-        motionIdeasQuery(item),
+        nextStepsQuery(item, undefined, "recreate", true),
+        nextStepsQuery(item, undefined, "edit", true),
+        motionIdeasQuery(item, true),
       ]
     : [];
 
 export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: MediaItem[]) {
   const client = useQueryClient();
   const available = useQuery({ ...assistantQuery, enabled: !!current }).data?.available;
-  const attempted = useRef(new Set<string>());
   const pending = useRef<Prefetch | undefined>(undefined);
 
   useEffect(() => {
     const queries =
       available && current && canSuggestChangeForItem(current)
         ? [
-            ...(reviewItems || current.type === "video" ? [nextStepsQuery(current)] : []),
+            ...(reviewItems || current.type === "video"
+              ? [nextStepsQuery(current, undefined, undefined, true)]
+              : []),
             ...(reviewItems
               ?.filter((item) => item.id !== current.id && canSuggestChangeForItem(item))
               .slice(0, reviewSuggestionCount)
-              .map((item) => nextStepsQuery(item)) ?? []),
+              .map((item) => nextStepsQuery(item, undefined, undefined, true)) ?? []),
             ...specificQueries(current),
           ]
         : [];
     const previous = pending.current;
-    if (previous?.owned) {
+    if (previous) {
       const key = hashKey(previous.key);
-      if (!queries.some((query) => hashKey(query.queryKey) === key)) {
+      if (!queries.some((query) => hashKey(savedKey(query.queryKey)) === key)) {
         void client.cancelQueries({
           queryKey: previous.key,
           exact: true,
-          predicate: (query) => {
-            // An opened menu can be using the same request as the prefetch.
-            if (query.isActive() || query.state.fetchStatus === "idle") return false;
-            attempted.current.delete(key);
-            return true;
-          },
         });
       }
     }
@@ -60,14 +56,23 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
         // Reorder the remaining work after navigation, with only one background write at a time.
         await pending.current?.request;
         if (cancelled) return;
-        const key = hashKey(query.queryKey);
-        const state = client.getQueryState(query.queryKey);
-        if (attempted.current.has(key) && (state?.dataUpdatedAt || state?.errorUpdatedAt)) continue;
-        attempted.current.add(key);
+        const active = client.getQueryState(query.queryKey);
+        if (active?.data || active?.fetchStatus === "fetching") continue;
+        const preload = [...query.queryKey, "saved"];
         const entry = {
-          key: query.queryKey,
-          request: client.prefetchQuery(query),
-          owned: !state || state.fetchStatus === "idle",
+          key: preload,
+          request: client.fetchQuery({ ...query, queryKey: preload }).then(
+            (answer) => {
+              const current = client.getQueryState(query.queryKey);
+              if (
+                answer.suggestions.length &&
+                !current?.data &&
+                current?.fetchStatus !== "fetching"
+              )
+                client.setQueryData(query.queryKey, answer);
+            },
+            () => undefined,
+          ),
         };
         pending.current = entry;
         void entry.request.then(() => {

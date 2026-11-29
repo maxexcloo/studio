@@ -54,7 +54,6 @@ type SavedSteps = {
   count?: number;
   revision?: number;
   sourceMetadata?: string;
-  tasteKey?: string;
   uncensored?: true;
 };
 /** A finished gallery item the viewer asks about, already checked to belong to the owner. */
@@ -108,6 +107,7 @@ const cacheLimit = 500;
 const suggestionRevision = { image: 6, video: 4 } as const;
 const motionRevision = 6;
 type SavedField = "nextSteps" | "editSteps" | "recreateSteps" | "motionIdeas";
+export type SavedResultSteps = Partial<Record<SavedField, SavedSteps>>;
 const savedRevision = (field: SavedField, item?: SuggestionItem) =>
   field === "motionIdeas"
     ? motionRevision
@@ -250,7 +250,7 @@ const draftData =
 const creativeChoices =
   "Start by finding details that belong to this particular subject and scene. Each choice must name a specific detail and an observable change or event. Spread the ideas across different details, visual effects and reasons to make another version. Skip vague polish, stock effects and ideas that could fit any scene. Offer fewer choices if the evidence does not support more.";
 const resultGrounding =
-  "The current draft, when supplied, sets the intended subject, setting and action. For a finished result, use the picture and caption for visible facts and the prompt for intent or action outside the frame. If these disagree with the current draft, use the picture and caption as source context only. Use series notes to maintain continuity or find a plausible next beat, without assuming the notes are visible in this shot. Use taste only to break ties.";
+  "The current draft, when supplied, sets the intended subject, setting and action. For a finished result, use the picture and caption for visible facts and the prompt for intent or action outside the frame. If these disagree with the current draft, use the picture and caption as source context only. Use series notes to maintain continuity or find a plausible next beat, without assuming the notes are visible in this shot.";
 const draftGrounding =
   "Preserve every explicit inclusion, exclusion and constraint of the draft. A locked camera rules out pans, zooms and reframing; a lone subject rules out additional people, even in a window or the background. Discard sampled angles and proposed options that contradict a requirement. Do not import subjects, locations, props or events from taste, earlier notes or an older image. Check each option against the draft before returning it. Return fewer options if needed.";
 const openingFrameGrounding =
@@ -293,6 +293,8 @@ const describeIdea = (idea: PromptIdea | NextStep) =>
   `${idea.label}: ${"request" in idea ? idea.request : idea.prompt}`;
 const allowedIdea = (exclusions: string[]) => (idea: PromptIdea | NextStep) =>
   !namedMotif(`${describeIdea(idea)} ${idea.brief || ""}`, exclusions);
+const exclusionLine = (exclusions: string[]) =>
+  exclusions.length ? `Never include these or anything equivalent: ${exclusions.join(", ")}` : "";
 function referenceNotes(references: DraftReference[]) {
   let attached = 0;
   return references.flatMap(({ caption, image }, index) => {
@@ -443,7 +445,7 @@ function readSteps(reply: { steps?: unknown } | null, offered: string[], motion 
 }
 
 /**
- * Short, taste-led suggestions from the text model: prompt ideas for an empty composer, next-step
+ * Short suggestions from the text model: taste-led prompt ideas for an empty composer, next-step
  * chips for a finished result in the viewer and motion ideas for animating an image (`animate`), from its
  * prompt, settings, caption and, where the running text model reads images, the image itself; the action
  * and prompt for a change asked for in plain words to a finished result (`change`) or to the
@@ -562,7 +564,6 @@ export function createSuggestions({
     revision: number,
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
-    tasteKey: string,
     sourceMetadata?: string,
   ): SavedSteps => ({
     steps: steps as NextStep[],
@@ -570,7 +571,6 @@ export function createSuggestions({
     count: maxSuggestions,
     revision,
     ...(sourceMetadata && { sourceMetadata }),
-    tasteKey,
     ...(uncensored ? { uncensored } : {}),
   });
   function saveSteps(
@@ -578,12 +578,11 @@ export function createSuggestions({
     field: SavedField,
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
-    tasteKey: string,
   ) {
     save(
       source,
       field,
-      savedSteps(savedRevision(field, source), steps, uncensored, tasteKey, metadataKey(source)),
+      savedSteps(savedRevision(field, source), steps, uncensored, metadataKey(source)),
     );
   }
 
@@ -801,7 +800,7 @@ export function createSuggestions({
     model: Writer,
     ownerId: string,
     source: SuggestionItem,
-    guidance: ReturnType<typeof tasteGuidance>,
+    exclusions: string[],
     options: {
       signal?: AbortSignal;
       image?: ModelImage | null;
@@ -824,15 +823,14 @@ export function createSuggestions({
       sourceMetadata,
       uncensored,
       options.action,
-      guidance.key,
+      exclusions,
     ]);
     const field = options.action ? (`${options.action}Steps` as const) : "nextSteps";
     const latest = shown.get(menu)?.recent ?? options.previous;
     const context = [
       options.draft ? `The draft prompt: ${options.draft}\n\nSource ${kind}:` : `The ${kind}:`,
       describeItem(source, !options.draft),
-      "",
-      ...guidance.preferences,
+      exclusionLine(exclusions),
       ...(latest.length
         ? ["", `Already suggested (offer different ones): ${latest.map(describeIdea).join(", ")}`]
         : []),
@@ -843,12 +841,12 @@ export function createSuggestions({
       uncensored,
       hasDraft: Boolean(options.draft),
       action: options.action,
-      exclusions: guidance.exclusions,
+      exclusions,
     });
     if (answer.reason || options.signal?.aborted) return answer;
     const result = finishChoices(menu, answer.suggestions, options.previous, options.refreshing);
     if (options.save !== false && !result.notice)
-      saveSteps(source, field, result.suggestions, uncensored, guidance.key);
+      saveSteps(source, field, result.suggestions, uncensored);
     return result;
   }
 
@@ -1032,40 +1030,67 @@ export function createSuggestions({
   const service = {
     /**
      * A new image's next steps as one task of the read that enriches it (domain/enrich.ts), from
-     * the same rules and taste as the viewer's own ask, which the read's image and prompt complete.
+     * the same source as the viewer's own ask, which the read's image and prompt complete.
      * `keep` answers the record to save from the task's reply, if it is usable.
      */
     enrichTask(source: SuggestionItem) {
       const ownerId = source.ownerId || "";
       const uncensored = explicit(ownerId);
       const offered = fixed(fixedKinds.viewer);
-      const guidance = tasteGuidance(ownerId);
+      const motions = fixed(fixedKinds.animate);
+      const exclusions = explicitExclusions(taste.exclusions(ownerId));
+      const shape = '[{"label":"...","brief":"...","request":"..."}]';
       return {
         instructions: withBrief(
-          viewerInstruction("image", true, uncensored),
+          [
+            'For the "steps" task write up to four ideas in each group. Give each a Title Case label of up to four words.',
+            '"edit": bounded changes that preserve the framing and main subject.',
+            '"recreate": distinct versions that develop the framing, setting, action or visual treatment.',
+            `"motion": short video instructions, each with a different visible event starting from this frame. ${openingFrameGrounding}`,
+            changeChoices("image", uncensored),
+            resultGrounding,
+            contentRule(uncensored),
+            americanEnglish,
+            data,
+          ].join("\n"),
           viewerAngles("image"),
         ),
+        shape: `{"edit":${shape},"recreate":${shape},"motion":${shape}}`,
         context: [
           describeItem(source, false),
-          "",
-          ...guidance.preferences,
+          exclusionLine(exclusions),
           ...(offered.length
             ? [`The menu already offers (suggest different ideas): ${offered.join(", ")}`]
             : []),
-        ].join("\n"),
-        keep(reply: unknown) {
-          const steps = readSteps(reply as { steps?: unknown } | null, offered).filter(
-            allowedIdea(guidance.exclusions),
+          motions.length && `The Animate menu already offers: ${motions.join(", ")}`,
+        ]
+          .filter(Boolean)
+          .join("\n"),
+        keep(reply: unknown): SavedResultSteps {
+          const groups = reply as { edit?: unknown; recreate?: unknown; motion?: unknown } | null;
+          const edit = readSteps({ steps: groups?.edit }, offered).filter(allowedIdea(exclusions));
+          const recreate = readSteps({ steps: groups?.recreate }, offered).filter(
+            allowedIdea(exclusions),
           );
-          return steps.length
-            ? savedSteps(
-                suggestionRevision.image,
-                steps,
-                uncensored,
-                guidance.key,
-                metadataKey(source),
-              )
-            : undefined;
+          const motion = readSteps({ steps: groups?.motion }, motions, true).filter(
+            allowedIdea(exclusions),
+          );
+          const general = readSteps(
+            { steps: [...edit.slice(0, 3), ...recreate.slice(0, 3)] },
+            offered,
+          );
+          const kept: SavedResultSteps = {};
+          const context = metadataKey(source);
+          for (const [field, steps] of [
+            ["nextSteps", general],
+            ["editSteps", edit],
+            ["recreateSteps", recreate],
+            ["motionIdeas", motion],
+          ] as const) {
+            if (steps.length)
+              kept[field] = savedSteps(savedRevision(field, source), steps, uncensored, context);
+          }
+          return kept;
         },
       };
     },
@@ -1163,6 +1188,7 @@ export function createSuggestions({
         actions?: unknown;
         action?: unknown;
         cardIds?: unknown;
+        savedOnly?: unknown;
       },
       {
         prepared,
@@ -1313,14 +1339,14 @@ export function createSuggestions({
       const sourceMetadata = metadataKey(source);
       const previous = source?.[field];
       const saved = !edited && previous?.sourceMetadata === sourceMetadata ? previous : undefined;
-      const guidance = tasteGuidance(ownerId);
-      const { exclusions, preferences, key: tasteKey } = guidance;
+      const guidance = drafted ? tasteGuidance(ownerId) : undefined;
+      const exclusions = guidance?.exclusions ?? explicitExclusions(taste.exclusions(ownerId));
+      const preferences = guidance?.preferences ?? [];
+      const guidanceKey = guidance?.key ?? JSON.stringify(exclusions);
       if (edited)
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
       const savedChoices =
-        saved?.revision === savedRevision(field, source) &&
-        saved.tasteKey === tasteKey &&
-        Boolean(saved.uncensored) === uncensored
+        saved?.revision === savedRevision(field, source) && Boolean(saved.uncensored) === uncensored
           ? saved.steps
               .filter(unlike(fixed(surface === "animate" ? "animate" : "change")))
               .filter(allowedIdea(exclusions))
@@ -1328,6 +1354,7 @@ export function createSuggestions({
           : [];
       if (!fresh && (saved?.count ?? 0) >= maxSuggestions && savedChoices.length)
         return { suggestions: savedChoices };
+      if (body.savedOnly === true) return { suggestions: [] };
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
       if (surface === "draft" && !prompt) return empty("Write a prompt to change first.");
@@ -1368,7 +1395,7 @@ export function createSuggestions({
         sourceMetadata,
         uncensored,
         action,
-        tasteKey,
+        guidanceKey,
       ]);
       const cached = cache.get(key);
       if (cached && cached.until > now() && !fresh && !cached.signal?.aborted) {
@@ -1378,7 +1405,7 @@ export function createSuggestions({
           : result;
       }
       const examples =
-        surface === "composer" && !prompt && !referenceIds.length
+        guidance && surface === "composer" && !prompt && !referenceIds.length
           ? tasteExamples(guidance)
           : undefined;
       if (examples && !examples.known)
@@ -1400,7 +1427,7 @@ export function createSuggestions({
         if (drafted && profileId && !writing) return empty("The selected model is unavailable.");
         if (signal?.aborted) return empty("Suggestion writing was interrupted.");
         if (source && surface === "viewer")
-          return stepsFor(model, ownerId, source, guidance, {
+          return stepsFor(model, ownerId, source, exclusions, {
             image: picture,
             save: !edited,
             draft: edited ? prompt : undefined,
@@ -1415,8 +1442,7 @@ export function createSuggestions({
               "Opening frame:",
               `Prompt: ${sourcePrompt(source)}`,
               ...resultNotes(source),
-              "",
-              ...preferences,
+              exclusionLine(exclusions),
             ].join("\n")
           : [
               ...(surface === "draft"
@@ -1429,7 +1455,7 @@ export function createSuggestions({
               "",
               ...(prompt || notes.length
                 ? preferences
-                : (examples ?? tasteExamples(guidance)).lines),
+                : ((examples ?? (guidance && tasteExamples(guidance)))?.lines ?? [])),
             ].join("\n");
         const menu = JSON.stringify([
           ownerId,
@@ -1442,7 +1468,7 @@ export function createSuggestions({
           uncensored,
           profileId ?? "",
           referenceIds,
-          tasteKey,
+          guidanceKey,
         ]);
         const latest = shown.get(menu)?.recent ?? savedChoices;
         const ideas = await write(
@@ -1467,7 +1493,7 @@ export function createSuggestions({
         if (ideas.reason || signal?.aborted) return ideas;
         const result = finishChoices(menu, ideas.suggestions, savedChoices, fresh);
         if (source && surface === "animate" && !result.notice)
-          saveSteps(source, "motionIdeas", result.suggestions, uncensored, tasteKey);
+          saveSteps(source, "motionIdeas", result.suggestions, uncensored);
         return {
           ...result,
           suggestions:

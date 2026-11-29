@@ -64,34 +64,52 @@ export const askNextSteps = (
   prompt?: string,
   action?: ImageChangeAction,
   signal?: AbortSignal,
+  savedOnly = false,
 ) =>
   post<Suggestions<NextStep>>(
     "/api/suggestions",
-    { surface: "viewer", ...resultIds(result), fresh, prompt, action },
+    {
+      surface: "viewer",
+      ...resultIds(result),
+      fresh,
+      prompt,
+      action,
+      ...(savedOnly && { savedOnly }),
+    },
     signal,
   );
 
 /** A finished image's next steps, which the viewer's Suggestions offers. */
-export const nextStepsQuery = (result: Result, prompt?: string, action?: ImageChangeAction) =>
+export const nextStepsQuery = (
+  result: Result,
+  prompt?: string,
+  action?: ImageChangeAction,
+  savedOnly = false,
+) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "viewer", result.jobId, prompt, action],
-    queryFn: ({ signal }) => askNextSteps(result, false, prompt, action, signal),
+    queryFn: ({ signal }) => askNextSteps(result, false, prompt, action, signal, savedOnly),
     ...cached,
   });
 
 /** What could happen when a finished image is animated; `fresh` asks for different ideas. */
-export const askMotionIdeas = (result: Result, fresh = false, signal?: AbortSignal) =>
+export const askMotionIdeas = (
+  result: Result,
+  fresh = false,
+  signal?: AbortSignal,
+  savedOnly = false,
+) =>
   post<Suggestions<NextStep>>(
     "/api/suggestions",
-    { surface: "animate", ...resultIds(result), fresh },
+    { surface: "animate", ...resultIds(result), fresh, ...(savedOnly && { savedOnly }) },
     signal,
   );
 
 /** A finished image's motion ideas, which Animate's Custom Animation offers. */
-export const motionIdeasQuery = (result: Result) =>
+export const motionIdeasQuery = (result: Result, savedOnly = false) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "animate", result.jobId],
-    queryFn: ({ signal }) => askMotionIdeas(result, false, signal),
+    queryFn: ({ signal }) => askMotionIdeas(result, false, signal, savedOnly),
     ...cached,
   });
 

@@ -511,7 +511,12 @@ test("Viewer navigation warms the next result while an abandoned preload is unan
     page.waitForRequest((request) => {
       if (!request.url().endsWith("/api/suggestions") || request.method() !== "POST") return false;
       const body = request.postDataJSON();
-      return body.itemId === id && body.surface === "viewer" && body.action === "recreate";
+      return (
+        body.itemId === id &&
+        body.surface === "viewer" &&
+        body.action === "recreate" &&
+        body.savedOnly === true
+      );
     });
   const first = warming("hub");
   try {
