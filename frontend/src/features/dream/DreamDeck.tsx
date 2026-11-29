@@ -20,7 +20,7 @@ import {
 import { flushSync } from "react-dom";
 
 import { letter } from "../../../../shared/compare";
-import type { DreamPassReason } from "../../../../shared/dream";
+import type { DreamPairSide, DreamPassReason, PairVerdict } from "../../../../shared/dream";
 import { failure, post } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
@@ -90,7 +90,7 @@ const keyDirections: Record<string, Direction> = {
 };
 export type Judgement = (
   | { card: SingleCard; verdict: Verdict; likedId?: string; overrides?: SetOverrides }
-  | { card: PairDeckCard; verdict: PairAnswer }
+  | { card: PairDeckCard; verdict: PairVerdict; marked?: DreamPairSide[] }
 ) & { passReason?: DreamPassReason; superLike?: true };
 
 /**
@@ -256,6 +256,7 @@ export function DreamDeck({
   const [selected, setSelected] = useState<{ key: string; side: number }>();
   const [audio, setAudio] = useState<{ key: string; side: number }>();
   const [picked, setPicked] = useState<{ key: string; side: number } | null>(null);
+  const [pairDraft, setPairDraft] = useState<{ key: string; marked: DreamPairSide[] }>();
   const [setDraft, setSetDraft] = useState<{ key: string; overrides: SetOverrides }>();
   const [departing, setDeparting] = useState<string>();
   /** Puts a card back on the deck, after a failed verdict or an Undo. */
@@ -269,6 +270,8 @@ export function DreamDeck({
     });
   };
   const restoreDraft = (judgement: Judgement) => {
+    if ("marked" in judgement && judgement.marked?.length)
+      setPairDraft({ key: judgement.card.key, marked: judgement.marked });
     if ("overrides" in judgement && judgement.overrides)
       setSetDraft({ key: judgement.card.key, overrides: judgement.overrides });
   };
@@ -280,6 +283,7 @@ export function DreamDeck({
   const takeBack = useUndo(
     (judgement) => {
       decide(judgement.card);
+      setPairDraft((draft) => (draft?.key === judgement.card.key ? undefined : draft));
       setSetDraft((draft) => (draft?.key === judgement.card.key ? undefined : draft));
       setHistory((previous) => [...previous, judgement]);
     },
@@ -330,6 +334,7 @@ export function DreamDeck({
   usePrefetchImages(prefetch.images, 10);
   usePrefetchVideos(prefetch.videos, 3);
   const fly = useRef<Fly | null>(null);
+  const marked = pairDraft?.key === top?.key ? pairDraft?.marked : undefined;
   const previewFly = useRef<Fly | null>(null);
   const busy = useRef(false);
 
@@ -345,6 +350,10 @@ export function DreamDeck({
   }
   /** Takes the card off the deck and sends its judgement, which Undo can take back. */
   function commit(judgement: Judgement) {
+    if (judgement.card.kind === "pair" && marked?.length) {
+      judgement = { ...judgement, marked } as Judgement;
+      setPairDraft(undefined);
+    }
     if (judgement.card.kind === "set" && setDraft?.key === judgement.card.key) {
       if (Object.keys(setDraft.overrides).length)
         judgement = { ...judgement, overrides: setDraft.overrides } as Judgement;
@@ -382,6 +391,16 @@ export function DreamDeck({
     try {
       if (top.kind === "pair") {
         const selected = choice === "like" || choice === "keep";
+        if (selected && viewing && marked?.length) {
+          await leave(directions[choice]);
+          return commit({
+            card: top,
+            verdict: comparisonVotes
+              .filter((side) => marked.includes(side))
+              .join("") as PairVerdict,
+            ...(choice === "like" && { superLike: true }),
+          });
+        }
         const answer = selected
           ? comparisonVotes[shown]
           : choice === "discard"
@@ -458,6 +477,13 @@ export function DreamDeck({
   else if (viewing && top && viewing.key !== top.key) setViewing({ key: top.key, side: 0 });
   else if (viewing && viewing.side !== shown) setViewing({ ...viewing, side: shown });
   const open = (card: DeckCard, side = 0) => setViewing({ key: card.key, side });
+  function toggleMarked(side: DreamPairSide) {
+    if (top?.kind !== "pair" || busy.current) return;
+    const next = marked?.includes(side)
+      ? marked.filter((choice) => choice !== side)
+      : [...(marked || []), side];
+    setPairDraft(next.length ? { key: top.key, marked: next } : undefined);
+  }
   function toggleOverride(id: string, value: SetOverride) {
     if (top?.kind !== "set" || busy.current) return;
     setSetDraft((draft) => {
@@ -661,6 +687,8 @@ export function DreamDeck({
           quickRating={quickRating}
           side={shown}
           setSide={(side) => open(top, side)}
+          marked={marked}
+          toggleMarked={toggleMarked}
           overrides={setDraft?.key === top.key ? setDraft?.overrides : undefined}
           toggleOverride={toggleOverride}
           canUndo={history.length > 0}

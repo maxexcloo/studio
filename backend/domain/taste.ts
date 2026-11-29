@@ -1,6 +1,6 @@
 import { randomInt } from "node:crypto";
 
-import type { PairAnswer } from "../../shared/dream.ts";
+import { type DreamPairSide, type PairAnswer, dreamPairSides } from "../../shared/dream.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import {
   type TasteArea,
@@ -100,7 +100,7 @@ interface TasteSignal extends TasteChoice {
   kind: TasteKind;
   /** For "preferred": the variant the result was liked more than, which may still be good. */
   over?: TasteChoice;
-  /** For "pair-both" and "pair-neither": the comparison's other side, judged the same. */
+  /** Another variant judged the same as the first. */
   also?: TasteChoice;
   /** A three-way Dream comparison's remaining side. */
   third?: TasteChoice;
@@ -237,8 +237,8 @@ const describe = (signal: TasteSignal) =>
     signal.question && `${signal.question} ${signal.answer}`,
     signal.issue && `issue ${JSON.stringify(signal.issue)}`,
     ...details(signal),
-    ...(signal.over ? ["over", ...details(signal.over)] : []),
     ...(signal.also ? ["and", ...details(signal.also)] : []),
+    ...(signal.over ? ["over", ...details(signal.over)] : []),
     ...(signal.third ? ["and", ...details(signal.third)] : []),
   ]
     .filter(Boolean)
@@ -332,9 +332,13 @@ function tasteScores(signals: TasteSignal[], at: number) {
     const other = signal.over || signal.also;
     if (signal.axis && axisAttributes[signal.axis] && other) {
       const prefix = axisAttributes[signal.axis];
-      const mine = attributes(signal);
+      const preferred = signal.kind === "preferred";
+      const kept = [
+        attributes(signal),
+        ...(signal.also && preferred ? [attributes(signal.also)] : []),
+      ];
       const choices = [
-        mine,
+        ...kept,
         attributes(other),
         ...(signal.third ? [attributes(signal.third)] : []),
       ];
@@ -345,9 +349,9 @@ function tasteScores(signals: TasteSignal[], at: number) {
       const step = signalWeights[signal.kind];
       for (const [attribute, count] of counts) {
         if (count === choices.length) continue;
-        const share = Number(mine.has(attribute));
-        const preference = share - (count - share) / (choices.length - 1);
-        add(attribute, signal.kind === "preferred" ? step * preference : step);
+        const share = kept.filter((choice) => choice.has(attribute)).length;
+        const preference = share / kept.length - (count - share) / (choices.length - kept.length);
+        add(attribute, preferred ? step * preference : step);
       }
       continue;
     }
@@ -594,12 +598,27 @@ interface PairSide {
 /** Records a Dream comparison as one taste signal about its varied setting. */
 export function pairSignal(
   { question, axis }: { question: string; axis?: string },
-  answer: PairAnswer,
+  answer: PairAnswer | DreamPairSide[],
   a: PairSide,
   b: PairSide,
   c?: PairSide,
 ): Omit<TasteSignal, "at"> {
   const about = { question, ...(axis ? { axis } : {}) };
+  const sides = c ? [a, b, c] : [a, b];
+  if (Array.isArray(answer)) {
+    if (answer.length === sides.length) answer = "both";
+    else if (answer.length === 1) [answer] = answer;
+    else {
+      const [first, second] = sides.filter((_, index) => answer.includes(dreamPairSides[index]));
+      const other = sides.find((side) => side !== first && side !== second)!;
+      return {
+        ...preferenceSignal(first, other),
+        also: tasteChoice(second.jobId, second.values),
+        ...about,
+        answer: `${first.label} and ${second.label} over ${other.label}`,
+      };
+    }
+  }
   if (answer === "both" || answer === "neither")
     return {
       ...tasteSignal(`pair-${answer}`, a.jobId, a.values),
@@ -615,8 +634,7 @@ export function pairSignal(
             ? `none of ${a.label}, ${b.label} or ${c.label}`
             : `neither ${a.label} nor ${b.label}`,
     };
-  const sides = c ? [a, b, c] : [a, b];
-  const winner = sides["abc".indexOf(answer)];
+  const winner = sides[dreamPairSides.indexOf(answer)];
   const [other, third] = sides.filter((side) => side !== winner);
   return {
     ...preferenceSignal(winner, other),

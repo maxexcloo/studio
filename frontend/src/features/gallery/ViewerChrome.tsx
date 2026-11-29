@@ -75,6 +75,7 @@ export function ViewerChrome({
   label,
   actions,
   hidden,
+  hideInfo,
   close,
   closeLabel,
   details,
@@ -84,6 +85,7 @@ export function ViewerChrome({
   label?: ReactNode;
   actions?: ReactNode;
   hidden?: boolean;
+  hideInfo?: boolean;
   close: () => void;
   closeLabel: string;
   details?: { opened: boolean; phone: boolean; toggle: () => void };
@@ -103,7 +105,7 @@ export function ViewerChrome({
     >
       <Group gap={6} wrap="nowrap" miw={0}>
         {/* Docked Details carries the title itself. */}
-        {item && !(details?.opened && !details.phone) && (
+        {item && !hideInfo && !(details?.opened && !details.phone) && (
           <Paper withBorder radius="md" px="sm" py={4} miw={0}>
             <ViewerTitle item={item} truncate />
             <ViewerMetadata item={item} />

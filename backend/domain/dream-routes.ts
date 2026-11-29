@@ -1,6 +1,7 @@
 import {
+  type PairVerdict,
   dreamDefaults,
-  dreamPairAnswers,
+  dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
   dreamSettingError,
@@ -9,7 +10,7 @@ import { maxDismissReason } from "../../shared/inbox.ts";
 import type { ChatNotes } from "./chat-notes.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "./direct-route.ts";
 import type { DreamDigestReader } from "./dream-digest.ts";
-import type { Dream, DreamSettings, PairAnswer } from "./dream.ts";
+import type { Dream, DreamSettings } from "./dream.ts";
 import type { InboxStore } from "./inbox.ts";
 import { type Projects, projectPatch } from "./projects.ts";
 
@@ -324,17 +325,22 @@ export function registerDreamRoutes(
   });
   route("POST", "/api/dream/pairs/:pairId/answer", (account, { params, body }) => {
     const { answer, like } = body || {};
-    if (!dreamPairAnswers.includes(answer as PairAnswer))
-      return { status: 400, payload: { ok: false, error: "Choose a side, all sides or none." } };
+    if (!dreamPairVerdicts.includes(answer as PairVerdict))
+      return {
+        status: 400,
+        payload: { ok: false, error: "Choose comparison sides, all sides or none." },
+      };
     if (
       like !== undefined &&
       (typeof like !== "boolean" || (like && (answer === "both" || answer === "neither")))
     )
-      return { status: 400, payload: { ok: false, error: "Choose one side to like." } };
+      return { status: 400, payload: { ok: false, error: "Name the sides to like." } };
     try {
       return {
         status: 200,
-        payload: { items: dream.answer(owner(account), params.pairId, answer as PairAnswer, like) },
+        payload: {
+          items: dream.answer(owner(account), params.pairId, answer as PairVerdict, like),
+        },
       };
     } catch (error) {
       return refuse(error);

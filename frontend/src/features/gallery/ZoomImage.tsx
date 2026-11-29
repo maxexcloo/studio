@@ -86,6 +86,26 @@ export function ZoomImage({
     drag?: "x" | "y";
   } | null>(null);
 
+  function dimensions(node: HTMLImageElement) {
+    const { naturalWidth: w, naturalHeight: h } = node;
+    // A copy stands in at its original's recorded size, so Actual Size and the percentage hold.
+    const scale =
+      original &&
+      node.getAttribute("src") !== original &&
+      width &&
+      height &&
+      Math.abs(width / height - w / h) < 0.01
+        ? Math.max(1, width / w)
+        : 1;
+    return { width: Math.round(w * scale), height: Math.round(h * scale) };
+  }
+  function show(node: HTMLImageElement, src: string) {
+    setSize(dimensions(node));
+    setDisplayed({ src, mediaId, alt });
+    setFailed(false);
+    setLoading(false);
+  }
+
   useEffect(() => {
     if (wanted === displayedSrc) {
       if (displayed.mediaId !== mediaId) setDisplayed({ src: wanted, mediaId, alt });
@@ -102,10 +122,7 @@ export function ZoomImage({
     void replacement
       .decode()
       .then(() => {
-        if (current) {
-          setDisplayed({ src: wanted, mediaId, alt });
-          setFailed(false);
-        }
+        if (current) show(replacement, wanted);
       })
       .catch(() => {
         if (current) setVersionFailed(true);
@@ -122,24 +139,16 @@ export function ZoomImage({
     if (wanted === displayedSrc) return;
     const ready = new window.Image();
     ready.src = wanted;
-    if (ready.complete && ready.naturalWidth) setDisplayed({ src: wanted, mediaId, alt });
+    if (ready.complete && ready.naturalWidth) show(ready, wanted);
   }, [wanted, mediaId]);
   // Sharpening is quiet: the copy stays in view until the original has decoded, and stays if it fails.
   const sharpening = wanted !== src;
+  const waitingForVersion =
+    switching && !sharpening && (failed || loading || displayed.mediaId === mediaId);
 
   function loaded(node: HTMLImageElement) {
-    const { naturalWidth: w, naturalHeight: h } = node;
-    // A copy stands in at its original's recorded size, so Actual Size and the percentage hold.
-    const scale =
-      original &&
-      node.getAttribute("src") !== original &&
-      width &&
-      height &&
-      Math.abs(width / height - w / h) < 0.01
-        ? Math.max(1, width / w)
-        : 1;
     setFailed(false);
-    setSize({ width: Math.round(w * scale), height: Math.round(h * scale) });
+    if (loading) setSize(dimensions(node));
     setLoading(false);
   }
   // A cached image shows in the first frame rather than after its load event.
@@ -149,7 +158,7 @@ export function ZoomImage({
   // The placeholder takes its own shape (the gallery has it decoded already), so a recorded size
   // that differs from the picture never stretches it before the image loads.
   useLayoutEffect(() => {
-    if (!placeholder) return;
+    if (!loading || !placeholder) return;
     const thumbnail = new window.Image();
     const adopt = () => {
       const { naturalWidth: w, naturalHeight: h } = thumbnail;
@@ -164,7 +173,7 @@ export function ZoomImage({
     return () => {
       thumbnail.onload = null;
     };
-  }, []);
+  }, [loading, placeholder]);
 
   // The library owns all transforms; Studio only recognises clicks and Fit-only navigation, which
   // the viewer's strip follows.
@@ -339,6 +348,7 @@ export function ZoomImage({
               src={displayedSrc}
               alt={displayed.alt}
               draggable={false}
+              decoding="sync"
               width={size.width}
               height={size.height}
               style={{ visibility: loading ? "hidden" : undefined }}
@@ -351,7 +361,7 @@ export function ZoomImage({
           </button>
         </TransformComponent>
       </TransformWrapper>
-      {((loading && !placeholder) || (switching && !sharpening)) && (
+      {((loading && !placeholder) || waitingForVersion) && (
         <Loader
           className={classes.loading}
           aria-label={switching ? "Loading Selected Version" : "Loading Image"}
