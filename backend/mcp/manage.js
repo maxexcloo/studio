@@ -16,7 +16,13 @@ import {
   maxContextNotes,
 } from "../../shared/characters.ts";
 import { letter } from "../../shared/compare.ts";
-import { dreamPairAnswers } from "../../shared/dream.ts";
+import {
+  dreamPairAnswers,
+  dreamPassReasons,
+  dreamSeriesLength,
+  dreamSet,
+} from "../../shared/dream.ts";
+import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
@@ -24,6 +30,7 @@ import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 const maxResults = 50;
 const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
+const dreamItemId = z.string().trim().min(1).max(400);
 const short = (value, max = 120) => {
   const flat = String(value || "")
     .replace(/\s+/g, " ")
@@ -75,7 +82,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Manage owned gallery results. Dislike hides. Delete removes files. Metadata reads or updates one result's title and notes. Empty text clears a field. A job selects all outputs unless given output_index.",
+    "Gallery results. Dislike hides; delete removes files. Metadata edits one result; empty text clears. A job selects all outputs unless output_index is set.",
     {
       action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed", "metadata"]),
       results: z.array(result).min(1).max(maxResults).optional(),
@@ -159,7 +166,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Manage queued work. Pause holds new work. cancel_all applies to this chat unless the user asks for account scope. Retry, clear and move take job_id. Move to position 0 goes next.",
+    "Manage the queue. Pause holds new work. cancel_all defaults to this chat. Move to position 0 goes next.",
     {
       action: z.enum([
         "list",
@@ -249,56 +256,153 @@ export function registerManageTools({
     { destructiveHint: true },
   );
 
-  const dreamItem = (item, named) => ({
-    item_id: item.id,
-    ...(named[item.jobId] ? { ref: named[item.jobId] } : {}),
-    type: item.type,
-    ...(item.prompt || item.dream?.prompt
-      ? { prompt: short(item.prompt || item.dream.prompt) }
-      : {}),
-    ...(item.dream?.pair
-      ? {
-          pair_id: item.dream.pair.id,
-          side: item.dream.pair.side,
-          label: item.dream.pair.label,
-          ...(item.dream.pair.size && { pair_size: item.dream.pair.size }),
-        }
-      : {}),
-    ...(item.jobId ? { link: media.url(owner, item.jobId, item.index || 0) } : {}),
-  });
+  const dreamItem = (item, named) => {
+    const set = dreamSet(item);
+    return {
+      item_id: item.id,
+      ...(named[item.jobId] ? { ref: named[item.jobId] } : {}),
+      type: item.type,
+      ...(item.rating ? { rating: item.rating } : {}),
+      ...(item.prompt || item.dream?.prompt
+        ? { prompt: short(item.prompt || item.dream.prompt) }
+        : {}),
+      ...(item.dream?.pair
+        ? {
+            pair_id: item.dream.pair.id,
+            side: item.dream.pair.side,
+            label: item.dream.pair.label,
+            ...(item.dream.pair.size && { pair_size: item.dream.pair.size }),
+          }
+        : {}),
+      ...(set ? { set_id: set.id, set_index: set.index } : {}),
+      ...(item.jobId ? { link: media.url(owner, item.jobId, item.index || 0) } : {}),
+    };
+  };
   const dreamItems = (items) => {
-    const pairs = new Set(items.slice(0, maxListed).flatMap((item) => item.dream?.pair?.id ?? []));
-    const shown = items.filter(
-      (item, index) => index < maxListed || pairs.has(item.dream?.pair?.id),
-    );
+    const group = (item) => {
+      const pair = item.dream?.pair?.id;
+      const set = dreamSet(item);
+      return pair ? `pair:${pair}` : set ? `set:${set.id}` : undefined;
+    };
+    const groups = new Set(items.slice(0, maxListed).map(group).filter(Boolean));
+    const shown = items.filter((item, index) => index < maxListed || groups.has(group(item)));
     media.noteNumbers(shown);
     const named = handles([...new Set(shown.map((item) => item.jobId))]);
     return shown.map((item) => dreamItem(item, named));
+  };
+  const showInbox = ({ proposals = [], savedCards, accepted }) => ({
+    proposals: proposals.map(({ id, kind, title, why, projectId, change, evidence, drafts }) => ({
+      id,
+      kind,
+      title,
+      why,
+      ...(projectId ? { project_id: projectId } : {}),
+      change,
+      evidence: dreamItems(evidence ?? []),
+      ...(drafts?.length ? { drafts: dreamItems(drafts) } : {}),
+    })),
+    ...(savedCards?.length ? { saved_cards: savedCards } : {}),
+    ...(accepted ? { accepted } : {}),
+  });
+  const proposalActions = {
+    accept_proposal: "accept",
+    dismiss_proposal: "dismiss",
+    undo_proposal: "undo",
   };
   tool(
     server,
     "dream",
     "dream",
-    "Review and configure Dream. Status shows settings, counts and unseen results. Keep, discard, more and variations take item_id. More keeps and steers. Answer takes pair_id and a, b, c, both or neither.",
+    "Review Dream and its Inbox. Status lists deck IDs. Pass or undo all sides of a comparison together. Answer_set takes set_id, item_ids and verdict. Inbox actions use proposal_id.",
     {
       action: z.enum([
         "status",
         "keep",
         "discard",
+        "super_like",
+        "pass",
+        "undo",
         "more",
         "variations",
         "answer",
+        "answer_set",
         "settings",
         "discarded",
+        "inbox",
+        "accept_proposal",
+        "dismiss_proposal",
+        "undo_proposal",
+        "clear_inbox",
       ]),
-      item_id: z.string().trim().min(1).max(400).optional(),
-      pair_id: z.string().trim().min(1).max(200).optional(),
+      item_id: dreamItemId.optional(),
+      item_ids: z.array(dreamItemId).min(1).max(dreamSeriesLength).optional(),
+      pair_id: result.optional(),
       answer: z.enum(dreamPairAnswers).optional(),
+      like: z.boolean().optional(),
+      set_id: result.optional(),
+      verdict: z.enum(["keep", "discard", "like"]).optional(),
+      liked_item_id: dreamItemId.optional(),
+      overrides: z.record(dreamItemId, z.enum(["like", "discard"])).optional(),
+      previous_rating: z
+        .enum(["liked", "disliked"])
+        .nullable()
+        .optional()
+        .describe("Rating to restore on single-result undo."),
       count: z.number().int().min(1).max(8).default(4),
       // Dream's settings route checks each name and range.
       settings: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
+      proposal_id: result.optional(),
+      change: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("Edited proposal fields on accept."),
+      reason: z
+        .string()
+        .max(maxDismissReason)
+        .optional()
+        .describe("Pass: taste, similar, glitch, skip. Dismiss: explanation."),
     },
-    async ({ action, item_id, pair_id, answer, count, settings }, signal) => {
+    async (
+      {
+        action,
+        item_id,
+        item_ids,
+        pair_id,
+        answer,
+        like,
+        set_id,
+        verdict,
+        liked_item_id,
+        overrides,
+        previous_rating,
+        count,
+        settings,
+        proposal_id,
+        change,
+        reason,
+      },
+      signal,
+    ) => {
+      const inbox = "/api/dream/inbox";
+      if (action === "inbox") return mcpJson(showInbox(await api("GET", inbox, undefined, signal)));
+      if (action === "clear_inbox")
+        return mcpJson(showInbox(await api("POST", `${inbox}/clear`, { reason }, signal)));
+      const operation = proposalActions[action];
+      if (operation) {
+        if (!proposal_id) throw new Error(`Pass proposal_id from dream inbox to ${action}.`);
+        const body =
+          operation === "accept" ? { change } : operation === "dismiss" ? { reason } : {};
+        return mcpJson(
+          showInbox(
+            await api(
+              "POST",
+              `${inbox}/${encodeURIComponent(proposal_id)}/${operation}`,
+              body,
+              signal,
+            ),
+          ),
+        );
+      }
       const show = (dream) => ({
         status: dream.status,
         ...(dream.reason ? { reason: dream.reason } : {}),
@@ -326,15 +430,44 @@ export function registerManageTools({
         const { items = [] } = await api(
           "POST",
           `/api/dream/pairs/${encodeURIComponent(pair_id)}/answer`,
-          { answer },
+          { answer, like },
           signal,
         );
         return mcpJson({
           kept: items.filter((item) => item.dream?.state === "kept").map((item) => item.id),
         });
       }
+      if (action === "pass" || action === "undo" || action === "answer_set") {
+        const ids = item_ids ?? (item_id ? [item_id] : []);
+        if (!ids.length) throw new Error(`Pass item_ids from dream status to ${action}.`);
+        if (action === "pass") {
+          const choice = reason ?? "skip";
+          if (!dreamPassReasons.includes(choice))
+            throw new Error(`Choose a Pass reason: ${dreamPassReasons.join(", ")}.`);
+          return mcpJson(await api("POST", "/api/dream/pass", { ids, reason: choice }, signal));
+        }
+        if (action === "undo")
+          return mcpJson(
+            await api(
+              "POST",
+              "/api/dream/undo",
+              { ids, setId: set_id, rating: previous_rating },
+              signal,
+            ),
+          );
+        if (!set_id || !verdict)
+          throw new Error("Pass set_id and a verdict (keep, discard or like).");
+        return mcpJson(
+          await api(
+            "POST",
+            `/api/dream/sets/${encodeURIComponent(set_id)}/answer`,
+            { ids, verdict, likedId: liked_item_id, overrides },
+            signal,
+          ),
+        );
+      }
       if (!item_id) throw new Error(`Pass item_id from dream status to ${action}.`);
-      const route = `/api/dream/${encodeURIComponent(item_id)}/${action}`;
+      const route = `/api/dream/${encodeURIComponent(item_id)}/${action === "super_like" ? "super-like" : action}`;
       const done = await api("POST", route, action === "variations" ? { count } : {}, signal);
       if (action !== "variations")
         return mcpJson({ item_id, [action === "more" ? "kept" : action]: true });
@@ -368,7 +501,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "The user's character, outfit and scene cards. list (one with id); create/update (id or name): name, description, image_ids (asset ids or result numbers, clearest first; character 1–4, else 0–1), age, story. describe: from an image; improve: rewrite description; rate: 1–5. references: queue lettered candidates; variants pick adds one.",
+    "Character, outfit and scene cards. image_ids takes assets or result numbers, clearest first. Describe from an image, improve wording, or queue references and pick with variants.",
     {
       action: z.enum(["list", "create", "update", "describe", "improve", "rate", "references"]),
       kind: z.enum(Object.keys(cardKinds)),
