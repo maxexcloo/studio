@@ -436,8 +436,8 @@ export class RadianceClient {
   }
 
   /**
-   * Whether Radiance's live view, as Bifrost's local/auto reads it, shows every card under a fifth
-   * busy and no model running or waiting on work; false when it can't tell within two seconds.
+   * Whether Radiance's live view shows every card under a fifth busy and no model running or waiting.
+   * Returns false when that can't be checked within two seconds.
    */
   async idle() {
     try {

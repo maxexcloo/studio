@@ -31,7 +31,7 @@ Set the optional `studio.excloo.dev/dashboard-host` deployment annotation to lin
 ```dotenv
 STUDIO_KUBERNETES_GPUS={"gpu":2,"gaming":1}
 STUDIO_KUBERNETES_NAMESPACES=comfyui-image,comfyui-video,radiance
-STUDIO_LOCAL_TEXT_MODEL=local/auto
+STUDIO_LOCAL_TEXT_MODEL=local/qwen3.8-27b-iq4r
 ```
 
 Each deployment's name is its workload id, its node selector names its pool, its resource claim templates give its GPUs, and the one Service selecting its pods gives its address. Optional `studio.excloo.dev/` annotations add `label`, `worker`, `capabilities` and `backend` (`radiance` for a Radiance worker). A `text` capability means the workload serves `STUDIO_LOCAL_TEXT_MODEL` while it runs (through the gateway), and `vision: "true"` that its text models read images. Studio sends `STUDIO_RADIANCE_KEY`, when set, to Radiance as its API key. Anything missing or ambiguous stops Studio at start with the deployment's name; restart Studio after changing a workload. Its service account needs the Role in the [Kubernetes sample](config/kubernetes.yaml) in each of those namespaces. `STUDIO_KUBERNETES_URL` (such as `kubectl proxy`) replaces it for local development.
