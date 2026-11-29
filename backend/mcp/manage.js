@@ -82,7 +82,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Gallery results. Dislike hides; delete removes files. Metadata edits one result; empty text clears. A job selects all outputs unless output_index is set.",
+    "Dislike hides; delete removes files. Edit metadata on one result; empty text clears. Jobs select all outputs unless output_index is set.",
     {
       action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed", "metadata"]),
       results: z.array(result).min(1).max(maxResults).optional(),
@@ -313,7 +313,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Review Dream and Inbox. Status gives deck IDs. Pass or undo all comparison sides. Answer_set uses set_id, item_ids and verdict. Inbox uses proposal_id.",
+    "Review Dream or Inbox. Status gives deck IDs. Pass or undo all comparison sides. Sets use set_id and item_ids; Inbox uses proposal_id.",
     {
       action: z.enum([
         "status",
@@ -501,7 +501,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Manage Character, Outfit and Scene Cards. image_ids takes assets or result numbers, clearest first. Describe, improve, or queue references and choose with variants.",
+    "Character, Outfit and Scene Cards. image_ids takes assets or result numbers, clearest first. Queue references and choose with variants.",
     {
       action: z.enum(["list", "create", "update", "describe", "improve", "rate", "references"]),
       kind: z.enum(Object.keys(cardKinds)),
@@ -617,7 +617,7 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "Read exclusions, relearn taste from ratings or rate a LoRA. Reset keeps preferences and exclusions. Save a Dream note with optional results. Use list_notes, then delete_note with note_id.",
+    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Save Dream notes with optional results. Delete by note_id.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])

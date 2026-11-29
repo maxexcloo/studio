@@ -40,6 +40,29 @@ export function registerVariantsTool({
     variants: variants.length,
     has_winner: Boolean(winnerItemId || vote),
   });
+  const shown = (comparison) => {
+    const items = comparison.variants.map(({ item }) => item).filter(Boolean);
+    media.noteNumbers(items);
+    media.adopt(owner, refs, { jobs: items.map(({ jobId }) => jobId).filter(Boolean) });
+    const variants = comparison.variants.map(({ jobId, label, item }, index) => {
+      const output = outputIndex(item ?? {});
+      return {
+        choice: letter(index),
+        label,
+        status: item?.status ?? "unavailable",
+        type: item?.type,
+        winner: Boolean(item && item.id === comparison.winnerItemId),
+        ...(item &&
+          jobId && {
+            job_id: jobId,
+            output_index: output,
+            ref: media.refOf(jobId, output),
+            link: media.pageUrl(owner, jobId, output),
+          }),
+      };
+    });
+    return { ...summary(comparison), variants };
+  };
   const pickInfo = (voted) => {
     const winner = voted.variants.find(({ jobId, item }) =>
       voted.winnerItemId ? item?.id === voted.winnerItemId : jobId === voted.vote,
@@ -57,9 +80,14 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "List comparisons or open by comparison_id. Pick a letter, rate the set, or clear with null. Vary one axis at a result's seed.",
+    "Compare saved results. List or open by comparison_id; pick a letter, rate, or clear with null. Vary one axis at a result's seed.",
     {
       result: z.string().min(1).optional(),
+      results: z
+        .array(z.string().min(1))
+        .min(compareVariants.min)
+        .max(compareVariants.max)
+        .optional(),
       axis: z.string().trim().min(1).max(40).optional(),
       options: z
         .array(z.object({ label: z.string().trim().min(1), prompt: z.string().trim().min(1) }))
@@ -71,10 +99,11 @@ export function registerVariantsTool({
       cursor: z.number().int().nonnegative().optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
     },
-    async ({ result, axis, options, pick, comparison_id, cursor, rating }, signal) => {
+    async ({ result, results, axis, options, pick, comparison_id, cursor, rating }, signal) => {
       if (comparison_id) {
         if (
           result ||
+          results ||
           axis ||
           options ||
           cursor !== undefined ||
@@ -95,27 +124,32 @@ export function registerVariantsTool({
             pickInfo(await api("PUT", `${path}/vote`, { itemId: item.id, by: "chat" }, signal)),
           );
         }
-        const items = comparison.variants.map(({ item }) => item).filter(Boolean);
-        media.noteNumbers(items);
-        media.adopt(owner, refs, { jobs: items.map(({ jobId }) => jobId).filter(Boolean) });
-        const variants = comparison.variants.map(({ jobId, label, item }, index) => {
-          const output = outputIndex(item ?? {});
-          return {
-            choice: letter(index),
-            label,
-            status: item?.status ?? "unavailable",
-            type: item?.type,
-            winner: Boolean(item && item.id === comparison.winnerItemId),
-            ...(item &&
-              jobId && {
-                job_id: jobId,
-                output_index: output,
-                ref: media.refOf(jobId, output),
-                link: media.pageUrl(owner, jobId, output),
-              }),
-          };
+        return mcpJson(shown(comparison));
+      }
+      if (results) {
+        if (result || options || pick !== undefined || rating !== undefined || cursor !== undefined)
+          throw new Error("Pass results and an optional axis for a new comparison.");
+        const outputs = await Promise.all(results.map((value) => resolveOutput(value, signal)));
+        const jobIds = outputs.map(({ jobId }) => jobId);
+        for (const id of jobIds) media.own(owner, id);
+        const jobs = new Map(
+          await Promise.all(
+            [...new Set(jobIds)].map(async (id) => [
+              id,
+              await media.galleryJob(id, owner, { signal }),
+            ]),
+          ),
+        );
+        const itemIds = outputs.map(({ jobId, index = 0 }, position) => {
+          const job = jobs.get(jobId);
+          const id = job.outputs?.[index]?.galleryItemId;
+          if (job.kind !== "image" || !id)
+            throw new Error(`${results[position]} is not a finished image.`);
+          return id;
         });
-        return mcpJson({ ...summary(comparison), variants });
+        if (new Set(itemIds).size !== itemIds.length) throw new Error("Choose different images.");
+        const comparison = await api("POST", comparisonPath, { jobIds, itemIds, axis }, signal);
+        return mcpJson(shown(comparison));
       }
       if (pick === null || rating !== undefined) throw new Error("Pass comparison_id.");
       if (pick)
