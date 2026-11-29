@@ -20,6 +20,7 @@ import {
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
+import { disconnectSignal } from "./direct-route.ts";
 import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
 import { type ModelImage, userContent } from "./model-content.ts";
@@ -102,10 +103,10 @@ interface Request {
   studioAccount?: { userId: string };
   body?: Record<string, unknown>;
 }
-interface Response {
+type Response = Parameters<typeof disconnectSignal>[0] & {
   status(code: number): Response;
   json(value: unknown): unknown;
-}
+};
 interface Router {
   post(path: string, handler: (req: Request, res: Response) => unknown): unknown;
 }
@@ -1086,6 +1087,7 @@ export function createSuggestions({
     async inspect(
       ownerId: string,
       { jobId, itemId, upscaled }: { jobId?: unknown; itemId?: unknown; upscaled?: unknown },
+      { signal }: { signal?: AbortSignal } = {},
     ): Promise<ImageInspection> {
       if (
         (jobId !== undefined && (typeof jobId !== "string" || !jobId)) ||
@@ -1099,10 +1101,10 @@ export function createSuggestions({
         throw failure("Image result not found.", 404);
 
       const model = writer(ownerId);
-      if (!model || !(await online()))
+      if (!model || !(await online()) || signal?.aborted)
         return { status: "unavailable", reason: "The prompt assistant is unavailable." };
       const picture = await image(source, upscaled).catch(() => null);
-      if (!picture)
+      if (!picture || signal?.aborted)
         return {
           status: "unavailable",
           reason: "Studio couldn't read the selected image with the current model.",
@@ -1130,6 +1132,7 @@ export function createSuggestions({
           ],
           temperature: 0.2,
           timeout: 45_000,
+          signal,
         });
         const result = json(reply.text);
         if (typeof result?.issue === "string") {
@@ -1256,6 +1259,7 @@ export function createSuggestions({
           return empty("The prompt assistant is not configured.");
         }
         if (!(await online())) return empty("The text model is offline.");
+        if (signal?.aborted) return empty("Suggestion writing was interrupted.");
         return change(model, ownerId, source, request, actions, {
           profileId: drafted || (!directions && actions.includes("edit")) ? profileId : undefined,
           directions,
@@ -1367,7 +1371,9 @@ export function createSuggestions({
       const cached = cache.get(key);
       if (cached && cached.until > now() && !fresh && !cached.signal?.aborted) {
         const result = await cached.value;
-        return !signal && cached.signal?.aborted ? service.suggest(ownerId, body) : result;
+        return !signal?.aborted && cached.signal?.aborted
+          ? service.suggest(ownerId, body, { prepared, readPicture, signal })
+          : result;
       }
       const { known, lines } = tasteExamples(guidance);
       if (surface === "composer" && !known && !prompt && !referenceIds.length)
@@ -1379,6 +1385,7 @@ export function createSuggestions({
           return empty("The prompt assistant is not configured.");
         }
         if (!(await online())) return empty("The text model is offline.");
+        if (signal?.aborted) return empty("Suggestion writing was interrupted.");
         // Without the picture the steps still come from its prompt and caption.
         const [picture, draftContext, writing] = await Promise.all([
           source ? (readPicture?.() ?? image(source)).catch(() => null) : null,
@@ -1512,14 +1519,21 @@ export function registerSuggestionRoutes(
 ) {
   const register = (
     path: string,
-    run: (ownerId: string, body: Record<string, unknown>) => Promise<unknown>,
+    run: (
+      ownerId: string,
+      body: Record<string, unknown>,
+      options: { signal: AbortSignal },
+    ) => Promise<unknown>,
   ) => {
     app.post(path, async (req, res) => {
       const refused = refusal(req);
       if (refused) return res.status(403).json({ ok: false, error: refused });
+      const signal = disconnectSignal(res);
       try {
-        return res.json(await run(req.studioAccount?.userId || "", req.body || {}));
+        const answer = await run(req.studioAccount?.userId || "", req.body || {}, { signal });
+        if (!signal.aborted) return res.json(answer);
       } catch (error) {
+        if (signal.aborted) return;
         const { status = 500, message } = error as Error & { status?: number };
         return res.status(status).json({ ok: false, error: message });
       }

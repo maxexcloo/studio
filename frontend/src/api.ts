@@ -64,8 +64,8 @@ export async function request(url: string, options: RequestInit = {}): Promise<R
 export async function api<T>(url: string, options: RequestInit = {}): Promise<T> {
   return (await request(url, options)).json();
 }
-export const post = <T>(url: string, value?: unknown) =>
-  api<T>(url, { method: "POST", body: JSON.stringify(value ?? {}) });
+export const post = <T>(url: string, value?: unknown, signal?: AbortSignal) =>
+  api<T>(url, { method: "POST", body: JSON.stringify(value ?? {}), signal });
 export function failure(error: unknown) {
   notifications.show({
     color: "red",
