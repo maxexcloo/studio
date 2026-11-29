@@ -241,12 +241,14 @@ export class RuntimeController {
       : "paused";
   }
 
-  /** The administrator's worker will return when the automatic swap ends. */
-  returnsAfterSwap(url: string): boolean {
+  /** A displaced worker returns to its placement, and a parked ComfyUI worker can start on demand. */
+  canResumeAutomatically(url: string): boolean {
     const address = url.replace(/\/+$/, "");
     return this.workloads.some(
       (workload) =>
-        this.record.home?.includes(workload.id) && workload.url.replace(/\/+$/, "") === address,
+        workload.url.replace(/\/+$/, "") === address &&
+        (this.record.home?.includes(workload.id) ||
+          (this.swaps === "automatic" && isComfy(workload))),
     );
   }
   /** A swap has ended once the placement is the administrator's again. */

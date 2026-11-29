@@ -893,7 +893,7 @@ export function createDream(options: {
   notes?(ownerId: string): ChatNote[];
   /** Whether the text model and the worker for a kind are reachable, or parked (stopped on purpose). */
   online(kind: Kind, backend: "local" | "cloud"): Promise<{ text: Reach; media: Reach }>;
-  returnsAfterSwap?(resource: string): boolean;
+  canResumeAutomatically?(resource: string): boolean;
   /** Whether cloud work holds back near its usage limit, so Dream's Cloud runs locally. */
   cloudHeld?(): Promise<boolean>;
   /** How many Dream jobs an account may have at once: one per media worker, so every idle GPU dreams. */
@@ -4506,7 +4506,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     if (ticking) return;
     ticking = true;
     try {
-      // Stranded work steps aside. A worker displaced by an automatic swap keeps its queue.
+      // Stranded work steps aside. Workers that can resume automatically keep their queue.
       const reach = new Map<string, Promise<Reach>>();
       const stranded = await tracked("Dream: stranded jobs", () =>
         Promise.all(
@@ -4519,7 +4519,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
                 key,
                 options.online(kind, backend).then((online) => online.media),
               );
-            return (await reach.get(key)) === "online" || options.returnsAfterSwap?.(job.resource)
+            return (await reach.get(key)) === "online" ||
+              options.canResumeAutomatically?.(job.resource)
               ? null
               : job;
           }),

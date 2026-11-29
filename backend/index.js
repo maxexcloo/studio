@@ -1099,10 +1099,10 @@ const dream = createDream({
     };
   },
   cloudHeld: cloudLocalOnly,
-  returnsAfterSwap: (resource) => {
+  canResumeAutomatically: (resource) => {
     if (!resource.startsWith("worker:")) return false;
     const worker = workerById(resource.slice("worker:".length));
-    return Boolean(worker && runtime?.controller.returnsAfterSwap(worker.url));
+    return Boolean(worker && runtime?.controller.canResumeAutomatically(worker.url));
   },
   online: async (kind, backend) => {
     if (backend === "cloud") {

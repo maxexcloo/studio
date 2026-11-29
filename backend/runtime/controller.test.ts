@@ -388,7 +388,7 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   const { kube, controller, advance } = fixture(["radiance"], { withRadiance: true });
   await placeByHand(controller, ["radiance"]);
   assert.equal((await controller.observe()).swaps, "automatic");
-  assert.equal(controller.returnsAfterSwap(radiance.url), false);
+  assert.equal(controller.canResumeAutomatically(radiance.url), false);
   const accepted = await controller.acquire("radiance");
   await assert.rejects(controller.acquire("image"), {
     status: 503,
@@ -412,8 +412,8 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   );
   const swapped = await controller.observe();
   assert.deepEqual(swapped.placement, ["radiance"]);
-  assert.equal(controller.returnsAfterSwap(radiance.url + "/"), true);
-  assert.equal(controller.returnsAfterSwap(workloads[0].url), false);
+  assert.equal(controller.canResumeAutomatically(radiance.url + "/"), true);
+  assert.equal(controller.canResumeAutomatically(workloads[0].url), true);
   assert.equal(swapped.workloads.find(({ id }) => id === "image")?.phase, "running");
   (await controller.acquire("image")).release();
   await assert.rejects(controller.acquire("radiance"), {
@@ -434,7 +434,9 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   const status = await controller.observe();
   assert.match(status.history[0].requestedBy, /^automatic: back to Radiance after 2 minutes/);
   assert.equal(status.swaps, "automatic");
-  assert.equal(controller.returnsAfterSwap(radiance.url), false);
+  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+  assert.equal(status.workloads.find(({ id }) => id === "image")?.phase, "parked");
+  assert.equal(controller.canResumeAutomatically(workloads[0].url), true);
   (await controller.acquire("radiance")).release();
 });
 
@@ -444,6 +446,8 @@ test("a placement by hand without Radiance pauses swaps until Radiance is placed
   store.write({ desired: ["image"], operations: [] });
   const { kube, controller } = fixture(["image"], { withRadiance: true, store });
   assert.equal((await controller.observe()).swaps, "paused");
+  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+  assert.equal(controller.canResumeAutomatically(workloads[0].url), false);
   await assert.rejects(controller.acquire("video-tp2"), {
     message: "Video-tp2 is stopped: an administrator can start it in Settings › Workers.",
   });
