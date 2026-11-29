@@ -786,6 +786,12 @@ export function registerGenerateTools({
       strengths: strengthChoice,
       ...args
     } = constrained.args;
+    const sheet = args.character_sheet === true;
+    delete args.character_sheet;
+    if (sheet && preview)
+      throw new Error(
+        "Character sheets can't be previewed. Confirm with the user before queueing.",
+      );
     const unfinished = preview ? 0 : await media.pendingOutputs(owner, signal);
     const waitingNote =
       unfinished === 1
@@ -797,10 +803,10 @@ export function registerGenerateTools({
       args.reference_asset_ids = await Promise.all(
         args.reference_asset_ids.map((id) => referenceAsset(id, signal)),
       );
-    if (Array.isArray(input.reference_asset_ids))
-      chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
-    const sheet = args.character_sheet === true;
-    delete args.character_sheet;
+    const rememberReferences = () => {
+      if (Array.isArray(input.reference_asset_ids))
+        chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
+    };
     if (sheet && !args.character)
       throw new Error("character_sheet needs character: the name or id of the card.");
     const card = args.character ? await characterFor(args.character, signal) : null;
@@ -1290,6 +1296,7 @@ export function registerGenerateTools({
       });
     }
     if (preview) {
+      rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans });
       const lines = plans.map(
@@ -1308,13 +1315,15 @@ export function registerGenerateTools({
     const recordAccepted = (entry) => {
       if (!entry.queued.jobs.length) return;
       accepted.entries.push(entry);
-      if (accepted.entries.length === 1)
+      if (accepted.entries.length === 1) {
+        rememberReferences();
         chatChoices.remember(
           owner,
           conversation,
           { ...input, kind: entry.profile.kind },
           modelNamed && targets.length === 1 ? entry.profile.id : undefined,
         );
+      }
     };
     // A call of several results, or one the chat titled or described, is one titled set, with the
     // character it was made with and the chat's context; the gallery titles each prompt's results

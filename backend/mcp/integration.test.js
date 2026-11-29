@@ -2204,6 +2204,14 @@ test("models lists the account's characters, and generate applies one by name: i
   assert.equal(f.submitted.at(-1).resultSet.title, "Ranger Days");
   // Make Sheet queues in Studio, which writes its prompt; the reply links its one result.
   const before = f.submitted.length;
+  const preview = await call(client, "generate", {
+    character: "Mara",
+    character_sheet: true,
+    preview: true,
+  });
+  assert.equal(preview.isError, true);
+  assert.match(texts(preview), /Character sheets can't be previewed/);
+  assert.equal(f.characters[0].sheet, undefined);
   const sheet = await call(client, "generate", { character: "Mara", character_sheet: true });
   assert.notEqual(sheet.isError, true, sheet.content?.[0]?.text);
   assert.equal(f.submitted.length, before);
@@ -3733,7 +3741,7 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
   );
   await ask(await conversation("conversation-b"), {});
   assert.equal(f.submitted.at(-1).count, 1);
-  // A preview teaches nothing; the call that confirms it keeps the preview's reference.
+  // Confirming a preview keeps its reference without inheriting its count.
   const third = await conversation("conversation-c");
   const { asset } = data(await call(third, "upload", { content_base64: png.toString("base64") }));
   const preview = await ask(third, { count: 5, preview: true, reference_asset_ids: [asset.id] });
@@ -3745,6 +3753,13 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
     [asset.id],
   );
   assert.notEqual(f.submitted.at(-1).count, 5);
+  const clear = { reference_asset_ids: [] };
+  await failure(third, "generate", { ...clear, preview: true, prompts: ["Same as above"] });
+  assert.match(texts(await ask(third, { preview: true })), /Kept from earlier: references/);
+  f.failAfter(f.submitted.length);
+  assert.equal((await ask(third, clear)).isError, true);
+  f.failAfter(Infinity);
+  assert.match(texts(await ask(third, { preview: true })), /Kept from earlier: references/);
   await ask(third, { reference_asset_ids: [] });
   assert.deepEqual(f.submitted.at(-1).referenceAssets, []);
   // A bare number could be an attachment's place, so a result reference needs its #.
