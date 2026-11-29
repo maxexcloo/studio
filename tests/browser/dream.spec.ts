@@ -108,15 +108,30 @@ async function confirmPass(page: Page, reason = "Not My Taste") {
   await menu.getByRole("menuitem", { name: reason, exact: true }).click();
 }
 
-test("Dream keeps the result only after Edit can prepare its draft", async ({ page }) => {
+test("A Dream project's viewer keeps its source if Edit cannot prepare its draft", async ({
+  page,
+}) => {
   await fixtures(page);
-  const dream = await serveDream(page, { unseen: [dreamItem("one"), dreamItem("two")] });
+  const dream = await serveDream(page, {
+    projects: [
+      {
+        id: "coast",
+        name: "Coast",
+        brief: { description: "", styles: "", avoid: "" },
+        constraints: { profiles: [], aspects: [], resolutions: [], loras: [], ranges: {} },
+      },
+    ],
+    unseen: ["one", "two"].map((id) => {
+      const item = dreamItem(id);
+      return { ...item, dream: { ...item.dream, projectId: "coast" } };
+    }),
+  });
   await page.route("**/api/reference-assets/from-gallery", (route) =>
     route.fulfill({ status: 503, json: { error: "The reference could not be prepared." } }),
   );
-  await page.goto("/dream");
-  await current(page).getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  await page.goto("/dream/projects");
+  await page.getByRole("button", { name: "View Dream prompt one", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   await dreamAction(page, "Edit");
   await expect(page.getByRole("alert")).toHaveText("The reference could not be prepared.");
   await expect(preview.getByRole("img", { name: "Dream prompt one" })).toBeVisible();
@@ -124,6 +139,7 @@ test("Dream keeps the result only after Edit can prepare its draft", async ({ pa
 
   await page.unroute("**/api/reference-assets/from-gallery");
   await dreamAction(page, "Edit");
+  await expect(preview).toBeHidden();
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "Dream prompt one",
   );

@@ -126,11 +126,16 @@ export function DreamProjects({
   const current = viewing ? order.find((item) => item.id === viewing) : undefined;
   if (viewing && !current) setViewing(null);
   function act(item: DreamItem, verdict: Verdict) {
+    const judgement = { card: { kind: "dream" as const, key: item.id, item }, verdict };
+    if (verdict === "animate" || verdict === "refine") {
+      if (!judge.isPending) judge.mutate(judgement);
+      return;
+    }
     const index = order.findIndex((entry) => entry.id === item.id);
     const next = order[index + 1] || order[index - 1];
     setDecided((previous) => new Set(previous).add(item.id));
     if (viewing === item.id) setViewing(next?.id ?? null);
-    judge.mutate({ card: { kind: "dream", key: item.id, item }, verdict });
+    judge.mutate(judgement);
   }
   return (
     <>
@@ -174,8 +179,10 @@ export function DreamProjects({
           items={order}
           navigate={(item) => setViewing(item.id)}
           close={() => setViewing(null)}
-          actions={viewerChoices({ kind: "dream", key: current.id, item: current }, (choice) =>
-            act(current, choice as Verdict),
+          actions={viewerChoices(
+            { kind: "dream", key: current.id, item: current },
+            (choice) => act(current, choice as Verdict),
+            judge.isPending,
           )}
         />
       )}
