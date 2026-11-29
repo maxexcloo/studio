@@ -94,6 +94,7 @@ export function registerManageTools({
         "delete",
         "clear_failed",
         "metadata",
+        "lineage",
         "export",
         "inspect",
         "fix_prompt",
@@ -283,6 +284,43 @@ export function registerManageTools({
           title: item.resultMetadata?.title ?? "",
           notes: item.resultMetadata?.notes ?? "",
         });
+      }
+      if (action === "lineage") {
+        if (items.length !== 1 || items[0].status !== "done")
+          throw new Error("Choose one finished result by its number.");
+        const read = async (id) =>
+          (await api("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, signal))
+            .item;
+        const item = await read(items[0].id);
+        const lineage = { result: changed[0] };
+        if (item.resultSet?.id)
+          lineage.set = { id: item.resultSet.id, title: item.resultSet.title };
+        if (item.parentItemId && item.parentItemId !== item.id) {
+          lineage.relationship = item.derived ? "derived" : "version";
+          const source = await read(item.parentItemId).catch((error) => {
+            if (error.status !== 404) throw error;
+          });
+          if (!source) return mcpJson({ ...lineage, source_unavailable: true });
+          const title = source.resultMetadata?.title || source.title;
+          if (source.jobId) {
+            media.adopt(owner, refs, { jobs: [source.jobId] });
+            media.own(owner, source.jobId);
+            media.noteNumbers([source]);
+            const index = outputIndex(source);
+            lineage.source = {
+              ref: media.refOf(source.jobId, index) || source.jobId,
+              title,
+              link: media.pageUrl(owner, source.jobId, index),
+            };
+          } else {
+            const path = source.type === "video" ? "videos" : "images";
+            lineage.source = {
+              title,
+              link: `${media.publicUrl}/${path}/${encodeURIComponent(source.id)}`,
+            };
+          }
+        }
+        return mcpJson(lineage);
       }
       if (action === "delete") {
         const { removed = [] } = await api("POST", "/api/gallery/delete", { ids: urls }, signal);
