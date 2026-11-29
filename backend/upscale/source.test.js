@@ -219,6 +219,18 @@ test(
       const status = await (await fetch(base + "/api/upscale/status?quality=fast")).json();
       assert.deepEqual(status.qualities, ["fast", "balanced", "high"]);
       assert.deepEqual(status.targets, [2048, 4096]);
+      const chooseVersion = (galleryItemId, active) =>
+        fetch(base + "/api/upscale/toggle", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ galleryItemId, active }),
+        });
+      assert.equal((await chooseVersion("square", true)).status, 400);
+      for (const active of [false, true]) {
+        const response = await chooseVersion("active", active);
+        assert.equal(response.status, 200);
+        assert.equal((await response.json()).upscaleActive, active);
+      }
       const invalid = await fetch(base + "/api/upscale", {
         method: "POST",
         headers: { "content-type": "application/json" },

@@ -1,5 +1,5 @@
 import { upscaleQualities } from "../../shared/upscale.ts";
-import { recordBelongsToAccount, recordsForRequest } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.js";
 import { isDefaultBackend, routeJob } from "../comfy/backends.js";
 import { getCustomWorkflow } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
@@ -12,7 +12,7 @@ import {
   upscaleStatus,
   upscaleTargets,
 } from "./graph.js";
-import { findUpscaleTarget, prepareUpscale, toggleUpscaleView } from "./jobs.js";
+import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
 
 /**
  * Smart upscale: its status, queuing an upscale of a gallery item and switching the view between
@@ -254,16 +254,23 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
     queueUpscale(account, body || {}),
   );
 
-  app.post("/api/upscale/toggle", (req, res) => {
-    const itemId = String(req.body?.galleryItemId || "");
-    const [ownedItem] = recordsForRequest(galleryItems({ ids: [itemId] }), req);
-    if (req.studioAccount && !ownedItem)
-      return res.status(404).json({ ok: false, error: "This image is no longer in the gallery." });
-    const item = toggleUpscaleView(itemId, req.body?.active);
-    res.json({
-      ok: true,
-      upscaleActive: Boolean(item.upscaleActive),
-      revision: galleryRevisionValue(),
-    });
+  directRoute(app, "POST", "/api/upscale/toggle", (account, { body }) => {
+    const item = findUpscaleTarget(String(body?.galleryItemId || ""));
+    if (!item || !recordBelongsToAccount(item, account))
+      return {
+        status: 404,
+        payload: { ok: false, error: "This result is no longer in the gallery." },
+      };
+    if (!item.upscale?.url)
+      return {
+        status: 400,
+        payload: { ok: false, error: "This result has no upscale to switch to." },
+      };
+    const upscaleActive = typeof body.active === "boolean" ? body.active : !item.upscaleActive;
+    updateGalleryJob(item.id, { upscaleActive });
+    return {
+      status: 200,
+      payload: { ok: true, upscaleActive, revision: galleryRevisionValue() },
+    };
   });
 }
