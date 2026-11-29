@@ -100,12 +100,21 @@ export function useDraftComparison() {
   const { profiles, models } = useGeneration();
   const draft = useDraft(true);
   const lora = useQuery(loraInfoQuery).data?.loras;
+  return describeComparison(draft, profiles, models.data, lora);
+}
+
+function describeComparison(
+  draft: Draft,
+  profiles: Profile[],
+  models: Models | undefined,
+  lora: Parameters<typeof compatibleLoras>[1] | undefined,
+) {
   const variants = variantsOf(draft, profiles);
   const profileOf = (input: GenerationInput) =>
     profileForBackend(
       input.profileId
         ? profiles.find((profile) => isProfile(profile, input.profileId))
-        : defaultProfile(models.data, input.kind),
+        : defaultProfile(models, input.kind),
       input.profileBackend,
       Boolean(input.referenceAssets?.length),
     );
@@ -142,15 +151,24 @@ export function useDraftComparison() {
 /** Queues the composer's variants as one comparison, sharing a seed unless they set their own. */
 export function useCompareRun(onQueued: (comparisonId: string) => void) {
   const draft = useDraft(true);
-  const { variants, labels, profileOf } = useDraftComparison();
+  const { profiles, models } = useGeneration();
+  const lora = useQuery(loraInfoQuery).data?.loras;
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
-    mutationFn: () =>
-      post<Comparison>("/api/comparisons/run", {
-        ...(draft.sessionId ? { sessionId: draft.sessionId } : {}),
-        ...(draft.parentJobId ? { parentJobId: draft.parentJobId } : {}),
-        ...(draft.parentItemId ? { parentItemId: draft.parentItemId } : {}),
+    mutationFn: (staged?: Draft) => {
+      const next = staged ?? draft;
+      const { variants, labels, profileOf, blockedReason } = describeComparison(
+        next,
+        profiles,
+        models.data,
+        lora,
+      );
+      if (blockedReason) throw new Error(blockedReason);
+      return post<Comparison>("/api/comparisons/run", {
+        ...(next.sessionId ? { sessionId: next.sessionId } : {}),
+        ...(next.parentJobId ? { parentJobId: next.parentJobId } : {}),
+        ...(next.parentItemId ? { parentItemId: next.parentItemId } : {}),
         variants: variants.map(({ input, references }, index) => {
           const profile = profileOf(input);
           return {
@@ -166,7 +184,8 @@ export function useCompareRun(onQueued: (comparisonId: string) => void) {
             ),
           };
         }),
-      }),
+      });
+    },
     onSuccess: (comparison) => {
       client.setQueryData(["comparison", comparison.id], comparison);
       for (const queryKey of [queueQuery.queryKey, galleryKey, ["comparisons"]])

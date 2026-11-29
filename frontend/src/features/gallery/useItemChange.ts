@@ -1,6 +1,6 @@
 import { notifications } from "@mantine/notifications";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 import type { Change, ChangeAction } from "../../../../shared/suggestions";
 import type { MediaItem } from "../../types";
@@ -33,6 +33,20 @@ export async function askItemChange(
   return { answer, profileId };
 }
 
+export interface ItemChange<T> {
+  proposal: Change;
+  typed: T;
+  profileId?: string;
+  freshSeed: boolean;
+  count?: number;
+}
+
+export type QueueIteration = (
+  iteration: Iteration,
+  onQueued?: () => void,
+  onRejected?: () => void,
+) => void;
+
 /** Writes a change to a finished result and queues the instructed action now or after review. */
 export function useItemChange<T extends string>(
   item: MediaItem,
@@ -41,23 +55,27 @@ export function useItemChange<T extends string>(
     review,
     show,
     restore,
+    saved,
   }: {
-    iterate: (iteration: Iteration, onQueued?: () => void) => void;
+    iterate: QueueIteration;
     review: boolean;
     show: (proposal: Change) => void;
     restore: (typed: T) => void;
+    saved?: Map<string, ItemChange<T>>;
   },
 ) {
   const video = item.type === "video";
   const client = useQueryClient();
   const assistant = useQuery(assistantQuery);
   const { ticked: modifiers } = useAnimateModifiers();
-  const [change, setChange] = useState<{
-    proposal: Change;
-    typed: T;
-    profileId?: string;
-    freshSeed: boolean;
-  } | null>(null);
+  const [change, setChange] = useState(() => saved?.get(item.id));
+  const current = useRef(change);
+  function save(next?: ItemChange<T>) {
+    current.current = next;
+    if (next) saved?.set(item.id, next);
+    else saved?.delete(item.id);
+    setChange(next);
+  }
   const ask = useItemMutation(item.id, "ask-change", {
     mutationFn: async ({
       request,
@@ -71,6 +89,7 @@ export function useItemChange<T extends string>(
       profileId?: string;
       preview: boolean;
       freshSeed: boolean;
+      count?: number;
     }) => {
       const actions: ChangeAction[] = action
         ? Array.isArray(action)
@@ -81,28 +100,45 @@ export function useItemChange<T extends string>(
           : ["edit", "recreate", "animate"];
       return askItemChange(client, item, request, actions, typed, profileId);
     },
-    onSuccess: ({ answer, profileId }, { preview, freshSeed }) => {
+    onSuccess: ({ answer, profileId }, { preview, freshSeed, typed, count }) => {
       if (answer.reason) notifications.show({ message: answer.reason });
       else if (!preview) {
         const proposal = answer.suggestions[0];
-        run(proposal.prompt, proposal, profileId, freshSeed);
+        const next = { proposal, typed, profileId, freshSeed, count };
+        run(
+          proposal.prompt,
+          next,
+          undefined,
+          saved &&
+            (() => {
+              if (current.current) return;
+              save(next);
+              show(proposal);
+            }),
+        );
       }
     },
   });
   function run(
     prompt: string,
-    proposal: Change,
-    profileId?: string,
-    freshSeed = false,
+    { proposal, profileId, freshSeed, count, typed }: ItemChange<T>,
     onQueued?: () => void,
+    onRejected?: () => void,
   ) {
     const action = proposal.action;
     // An image's animation, as proposed, has Animate's writer word the request for the video
     // model; a prompt the person edited runs as they wrote it.
     if (action === "animate" && !video && prompt.trim() === proposal.prompt.trim())
       iterate(
-        { kind: "animate", theme: "custom", instruction: proposal.request, modifiers },
+        {
+          kind: "animate",
+          theme: "custom",
+          instruction: proposal.request,
+          modifiers,
+          source: typed,
+        },
         onQueued,
+        onRejected,
       );
     else
       iterate(
@@ -112,11 +148,12 @@ export function useItemChange<T extends string>(
           operation:
             action === "edit" ? "refine" : action === "animate" && !video ? "animate" : "image",
           sameSeed: action === "recreate" && !freshSeed,
+          count: action === "recreate" ? count : undefined,
           ...(action === "edit" && { profileId, profileBackend: proposal.profileBackend }),
         },
         onQueued,
+        onRejected,
       );
-    setChange(null);
   }
   return {
     available: Boolean(assistant.data?.available) && canSuggestChangeForItem(item),
@@ -129,19 +166,23 @@ export function useItemChange<T extends string>(
       text: T,
       action?: ChangeAction | ChangeAction[],
       editProfileId?: string,
-      { freshSeed = false, preview = review } = {},
+      {
+        freshSeed = false,
+        preview = review,
+        count,
+      }: { freshSeed?: boolean; preview?: boolean; count?: number } = {},
     ) {
       const typed = change?.typed ?? text;
       const profileId = (Array.isArray(action) ? action.includes("edit") : action === "edit")
         ? editProfileId
         : undefined;
       ask.mutate(
-        { request: request.trim(), typed, action, profileId, preview, freshSeed },
+        { request: request.trim(), typed, action, profileId, preview, freshSeed, count },
         {
           onSuccess: ({ answer, profileId }) => {
             if (!preview || answer.reason) return;
             const [proposal] = answer.suggestions;
-            setChange({ proposal, typed, profileId, freshSeed });
+            save({ proposal, typed, profileId, freshSeed, count });
             show(proposal);
           },
         },
@@ -149,10 +190,15 @@ export function useItemChange<T extends string>(
     },
     undo() {
       if (change) restore(change.typed);
-      setChange(null);
+      save();
     },
     run(prompt: string, onQueued?: () => void) {
-      if (change) run(prompt, change.proposal, change.profileId, change.freshSeed, onQueued);
+      if (!change) return;
+      run(prompt, change, () => {
+        if ((saved ? saved.get(item.id) : current.current) !== change) return;
+        save();
+        onQueued?.();
+      });
     },
   };
 }

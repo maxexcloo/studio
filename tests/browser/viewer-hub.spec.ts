@@ -289,7 +289,20 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await page.keyboard.press("Escape");
   await expect(review).toBeHidden();
-  await surface.getByRole("button", { name: "Run", exact: true }).click();
+  const endpoint = /\/api\/sessions\/[^/]+\/generations$/;
+  const refused = "The editor is temporarily unavailable.";
+  let reject = true;
+  await page.route(endpoint, (route) =>
+    reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
+  );
+  const run = surface.getByRole("button", { name: "Run", exact: true });
+  await run.click();
+  await expect(page.getByText(refused, { exact: false })).toBeVisible();
+  await expect(field).toHaveValue("An amber bird at night");
+  await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveText("Edit");
+  expect(state.jobs).toHaveLength(1);
+  reject = false;
+  await run.click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
     operation: "refine",
@@ -1424,6 +1437,11 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
     }),
   );
 
+  const source = viewer.getByRole("textbox", { name: "Prompt", exact: true });
+  if (isMobile) await source.click();
+  const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
+  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
+  await closeTextEditor(page, "Prompt");
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await expect(review).toHaveAttribute("aria-checked", "false");
@@ -1439,7 +1457,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   expect(asked[0]).toMatchObject({
     profileId: "video:test",
     theme: "living",
-    source: "An amber bird",
+    source: "An amber bird at dawn",
     extend: false,
     assetId: "asset-hub",
   });
