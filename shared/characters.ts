@@ -93,6 +93,8 @@ export function referencePrompt(
 ) {
   const text = description.trim().replace(/[\s.,;:]+$/, "");
   if (kind === "characters") {
+    if (fromImage && view === "threeQuarter")
+      return `Rephotograph the same person shown in the reference image with the camera 45 degrees off center. Their nose points toward the right edge of the frame, their far cheek is partly hidden and their near shoulder is closest to the camera. Frame them from the waist up. Preserve their facial features, hair and build. The subject is ${text}. Keep a neutral expression, simple fitted plain clothes, a plain light gray studio background and soft even lighting.`;
     const subject = fromImage ? `the same person shown in the reference image, ${text}` : text;
     const studio =
       "plain light gray studio background, soft even lighting, sharp focus." +
