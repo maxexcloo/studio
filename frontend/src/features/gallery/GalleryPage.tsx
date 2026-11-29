@@ -1219,6 +1219,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           related={loaded}
           total={order?.total}
           navigate={showItem}
+          pageRetry={{
+            loading: isFetching,
+            ...(hasPreviousPage &&
+              isFetchPreviousPageError && {
+                previous: () => void fetchPreviousPage({ cancelRefetch: false }),
+              }),
+            ...(hasNextPage &&
+              isFetchNextPageError && {
+                next: () => void fetchNextPage({ cancelRefetch: false }),
+              }),
+          }}
           follow={openItem}
           onReturnFocus={(item) => {
             const visible = new Set(loaded.map((candidate) => candidate.id));

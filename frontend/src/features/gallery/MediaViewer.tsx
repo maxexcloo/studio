@@ -273,6 +273,7 @@ export function MediaViewer({
   related = items,
   total,
   navigate,
+  pageRetry,
   follow,
   onReturnFocus,
   actions,
@@ -290,6 +291,7 @@ export function MediaViewer({
   /** How many items match, where `items` are only those loaded so far. */
   total?: number;
   navigate?: (item: MediaItem) => void;
+  pageRetry?: { loading: boolean; previous?: () => void; next?: () => void };
   /** Opens a result Details links to as a step of its own; elsewhere the link leaves for the gallery. */
   follow?: (item: MediaItem) => void;
   onReturnFocus?: (item: MediaItem) => void;
@@ -428,7 +430,10 @@ export function MediaViewer({
     if (deleting || layerAbove(stage.current)) return;
     // Navigation stops at either end rather than wrapping round.
     const next = canNavigate && viewable[currentIndex + direction];
-    if (!next) return;
+    if (!next) {
+      if (!pageRetry?.loading) pageRetry?.[direction === -1 ? "previous" : "next"]?.();
+      return;
+    }
     setCompare(false);
     navigate!(next);
     return next;
@@ -491,11 +496,14 @@ export function MediaViewer({
   const previous = canNavigate ? viewable[currentIndex - 1] : undefined;
   const next = canNavigate ? viewable[currentIndex + 1] : undefined;
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
+  const showNavigation = canNavigate || Boolean(pageRetry?.previous || pageRetry?.next);
   const moveButton = (direction: -1 | 1) => {
     const backwards = direction === -1;
-    const label = `${backwards ? "Previous" : "Next"} ${noun}`;
-    const disabled = backwards ? !previous : !next;
-    const Icon = backwards ? icons.previous : icons.next;
+    const available = backwards ? previous : next;
+    const retry = !available && pageRetry?.[backwards ? "previous" : "next"];
+    const label = `${retry ? "Retry Loading " : ""}${backwards ? "Previous" : "Next"} ${noun}`;
+    const disabled = !available && (!retry || pageRetry?.loading);
+    const Icon = retry ? icons.retry : backwards ? icons.previous : icons.next;
     return (
       <Tooltip label={phone ? label : `${label} (${backwards ? "←" : "→"})`}>
         <ActionIcon
@@ -632,7 +640,7 @@ export function MediaViewer({
           } else if (cycling && event.key.toLowerCase() === "c") {
             event.preventDefault();
             if (!event.repeat) cycleChrome();
-          } else if (canNavigate && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
+          } else if (showNavigation && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
             event.preventDefault();
             move(event.key === "ArrowLeft" ? -1 : 1);
           }
@@ -672,7 +680,7 @@ export function MediaViewer({
               item={displayed}
               actions={
                 phone &&
-                canNavigate &&
+                showNavigation &&
                 !showTogether && (
                   <Group gap={2} wrap="nowrap">
                     {moveButton(-1)}
@@ -740,7 +748,7 @@ export function MediaViewer({
                 </div>
               ) : (
                 <>
-                  {canNavigate && !phone && !immersive && (
+                  {showNavigation && !phone && !immersive && (
                     <Group
                       className={classes.navigation}
                       data-chrome
