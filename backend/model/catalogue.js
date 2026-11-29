@@ -272,20 +272,28 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
         result: settled[index].status === "fulfilled" ? settled[index].value : null,
       }))
       .filter((entry) => entry.result);
-    const configured = inferred(none, none, { configuredOnly: true, loras: await library });
+    const loras = await library;
+    const configured = inferred(none, none, { configuredOnly: true, loras });
     const catalogues = workers
       .map((worker) => {
         const online = answered.find((entry) => entry.worker.id === worker.id);
         if (online) return online;
         forgetWorkerProfiles(worker.id);
         const observed = store.workerModels(worker.id, worker.url);
-        // Persist worker observations; project current runtime catalogue metadata on each read.
-        const cached = observed?.info && inferred(observed.info, observed.stats);
-        // Current runtime definitions replace cached custom profiles, including their permissions and defaults.
-        const profiles = [
-          ...(cached?.profiles || []).filter((profile) => !profile.id.startsWith("custom:")),
-          ...configured.profiles,
-        ]
+        const parkedRadiance = stopped.has(worker.id) && isRadianceWorker(worker);
+        const cached =
+          observed?.info &&
+          inferred(observed.info, observed.stats, parkedRadiance ? { loras } : undefined);
+        // A parked Radiance can reload its observed models. Its current profiles may also refer
+        // to retired models that are no longer served by the fleet.
+        const profiles = (
+          parkedRadiance && cached
+            ? cached.profiles
+            : [
+                ...(cached?.profiles || []).filter((profile) => !profile.id.startsWith("custom:")),
+                ...configured.profiles,
+              ]
+        )
           .filter((profile) => allowedProfile(worker, profile))
           .map((profile) => ({
             ...profile,
