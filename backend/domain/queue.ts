@@ -739,13 +739,13 @@ export class GenerationQueue {
         try {
           while (!this.stopped && next.length) {
             let job = next.shift()!;
-            // While a local video runs, a worker's other slots take only work for its model.
+            // Keep the same video handoff throughout this pass, even if observation finishes
+            // the active clip while another candidate awaits eligibility.
             const videos = (running.get(resource) ?? []).filter(localVideo);
-            if (
-              videos.length &&
-              !videos.some((video) => modelOf(video.input) === modelOf(job.input))
-            ) {
-              wait(job, videoModelReason);
+            const differentVideoModel =
+              videos.length && !videos.some((video) => modelOf(video.input) === modelOf(job.input));
+            if (differentVideoModel || (localVideo(job) && videos.length)) {
+              wait(job, differentVideoModel ? videoModelReason : videoWaitReason);
               skipped.push(job);
               continue;
             }
