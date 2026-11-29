@@ -1097,8 +1097,37 @@ test("Dream's fresh images move away from visually repeated results across separ
     "ab".includes(String(a.id)) === "ab".includes(String(b.id)) ? 0.95 : 0;
   assert.ok(await dreamOnce());
   const { user } = state.calls.at(-1)!;
-  assert.match(user, /Recent images that came out alike[\s\S]*centred in a tight portrait/);
-  assert.doesNotMatch(user, /mountain trail/);
+  const [alike, observations] = user.split("Other recent rendered shots");
+  assert.match(alike, /Recent images that came out alike[\s\S]*centred in a tight portrait/);
+  assert.doesNotMatch(alike, /mountain trail/);
+  assert.match(observations, /mountain trail/);
+  assert.equal(state.calls.length, 1);
+});
+
+test("A fresh Dream concept moves beyond its imported inspiration", async (t) => {
+  const { dream, state, dreamOnce } = fixture(t);
+  state.access.alice!.uncensored = true;
+  state.inspiration = [
+    {
+      prompt: "A red fox repairing a clockwork boat in a sunlit workshop, viewed from above",
+      profileId: "flux",
+      loras: [],
+    },
+  ];
+  state.replies = [
+    { prompt: "Viewed from above, a red fox repairing a clockwork boat in a sunlit workshop" },
+    { prompt: "A red fox guides a paper boat across a flooded street, seen at water level" },
+  ];
+  await dream.save("alice", { enabled: true, mixComparisons: 0, mixExisting: 0 });
+  state.rolls = [99, 0];
+  const job = await dreamOnce();
+  assert.equal(state.calls.length, 2);
+  assert.match(state.calls[0].user, /Inspiration prompt: A red fox/);
+  assert.match(state.calls[1].user, /Rejected prompt: Viewed from above/);
+  assert.equal(
+    job?.input.prompt,
+    "A red fox guides a paper boat across a flooded street, seen at water level",
+  );
 });
 
 test("Fresh concepts cool down repeated optional motifs across otherwise different prompts", async (t) => {
