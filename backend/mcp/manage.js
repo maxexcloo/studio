@@ -13,10 +13,12 @@ import {
   maxCardDescription,
   maxCardName,
   maxCharacterImages,
+  maxContextNotes,
 } from "../../shared/characters.ts";
 import { letter } from "../../shared/compare.ts";
 import { dreamPairAnswers } from "../../shared/dream.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
+import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
 const maxResults = 50;
@@ -73,13 +75,15 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Change the user's gallery when asked: like, dislike (hides), clear_rating, delete with files, or clear_failed. A result number, output link or letter picks one output. For a job, output_index picks one, otherwise all.",
+    "Manage owned gallery results. Dislike hides. Delete removes files. Metadata reads or updates one result's title and notes. Empty text clears a field. A job selects all outputs unless given output_index.",
     {
-      action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed"]),
+      action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed", "metadata"]),
       results: z.array(result).min(1).max(maxResults).optional(),
       output_index: z.number().int().min(0).max(999).optional(),
+      title: z.string().max(resultMetadataLimits.title).optional(),
+      notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index }, signal) => {
+    async ({ action, results, output_index, title, notes }, signal) => {
       if (action === "clear_failed") {
         if (results) throw new Error("clear_failed takes no results.");
         const { cleared = 0 } = await api("POST", "/api/gallery/errors/clear", {}, signal);
@@ -120,6 +124,19 @@ export function registerManageTools({
       }
       if (!urls.length) throw new Error("None of these results has that output in the gallery.");
       const changed = ids.map((id) => media.refOf(id) || id);
+      if (action === "metadata") {
+        if (urls.length !== 1) throw new Error("Choose one result for its title or notes.");
+        const path = `/api/gallery/items/${encodeURIComponent(urls[0])}`;
+        const { item } =
+          title === undefined && notes === undefined
+            ? await api("GET", path, undefined, signal)
+            : await api("PATCH", `${path}/metadata`, { title, notes }, signal);
+        return mcpJson({
+          number: item.number,
+          title: item.resultMetadata?.title ?? "",
+          notes: item.resultMetadata?.notes ?? "",
+        });
+      }
       if (action === "delete") {
         const { removed = [] } = await api("POST", "/api/gallery/delete", { ids: urls }, signal);
         return mcpJson({ deleted: removed.length, results: changed });
@@ -142,7 +159,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "The user's queue, when asked. list: unfinished and failed jobs with refs. pause holds new work, resume, cancel_all (this chat's work; scope \"account\" only if the user asks for all), clear_failed. retry or clear one failed job_id; move a waiting job_id to position (0 is next).",
+    "Manage queued work. Pause holds new work. cancel_all applies to this chat unless the user asks for account scope. Retry, clear and move take job_id. Move to position 0 goes next.",
     {
       action: z.enum([
         "list",
@@ -262,7 +279,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "The user's Dream (background images from their taste), when asked. status: settings, today's counts, unseen items. keep, discard, more (keep and steer to it) or variations (count new seeds) take item_id. answer takes pair_id and an answer: a, b or c (side 0, 1 or 2); both keeps all sides, neither discards them. settings changes any on/off or number setting status shows. discarded lists discards.",
+    "Review and configure Dream. Status shows settings, counts and unseen results. Keep, discard, more and variations take item_id. More keeps and steers. Answer takes pair_id and a, b, c, both or neither.",
     {
       action: z.enum([
         "status",
@@ -467,17 +484,44 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "The user's taste, when asked: read lists their exclusions; reset relearns their taste from their ratings, keeping their preferences and exclusions. rate_lora: a LoRA from models, like, dislike or none. note: context for Dream.",
+    "Read exclusions, relearn taste from ratings or rate a LoRA. Reset keeps preferences and exclusions. Save a Dream note with optional results. Use list_notes, then delete_note with note_id.",
     {
-      action: z.enum(["read", "reset", "rate_lora", "note"]).default("read"),
+      action: z
+        .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])
+        .default("read"),
       lora: z.string().trim().min(1).max(400).optional(),
       rating: z.enum(["like", "dislike", "none"]).optional(),
-      note: z.string().optional(),
+      note: z.string().max(maxContextNotes).optional(),
+      note_id: z
+        .string()
+        .regex(/^[\w-]+$/)
+        .max(100)
+        .optional(),
+      results: z.array(result).min(1).max(30).optional(),
     },
-    async ({ action, lora, rating, note }, signal) => {
+    async ({ action, lora, rating, note, note_id, results }, signal) => {
       if (action === "note") {
-        const { notes } = await api("POST", "/api/dream/notes", { text: note ?? "", chat }, signal);
+        if (!note?.trim()) throw new Error("Write the note.");
+        const ids = results ? await Promise.all(results.map(owned)) : undefined;
+        const { notes } = await api(
+          "POST",
+          "/api/dream/notes",
+          { text: note, chat, ...(ids && { results: [...new Set(ids)] }) },
+          signal,
+        );
         return mcpJson({ saved: notes[0].text, notes: notes.length });
+      }
+      if (action === "list_notes")
+        return mcpJson(await api("GET", "/api/dream/notes", undefined, signal));
+      if (action === "delete_note") {
+        if (!note_id) throw new Error("Pass note_id from list_notes.");
+        const { notes } = await api(
+          "DELETE",
+          `/api/dream/notes/${encodeURIComponent(note_id)}`,
+          undefined,
+          signal,
+        );
+        return mcpJson({ notes: notes.length });
       }
       if (action === "rate_lora") {
         if (!lora || !rating) throw new Error("Pass lora (its name from models) and rating.");

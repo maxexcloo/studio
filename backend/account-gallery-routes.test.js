@@ -157,7 +157,12 @@ test("Result metadata updates only the saved output and is searchable by its own
     params: { number: String(before.item.number) },
   });
   assert.deepEqual(linked, saved.payload);
-  const cleared = await write(owner, { title: "", notes: "" });
+  assert.equal((await write(owner, {})).status, 400);
+  const renamed = await write(owner, { title: "Dawn Study" });
+  assert.deepEqual(renamed.payload.item.resultMetadata, { ...resultMetadata, title: "Dawn Study" });
+  const withoutNotes = await write(owner, { notes: "" });
+  assert.deepEqual(withoutNotes.payload.item.resultMetadata, { title: "Dawn Study", notes: "" });
+  const cleared = await write(owner, { title: "" });
   assert.deepEqual(cleared.payload, before);
   assert.equal((await search(owner, "Moonlit Jetty")).totalApprox, 0);
 });
