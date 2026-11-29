@@ -33,7 +33,6 @@ import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { MediaJobStatus } from "./MediaJobStatus";
-import { mediaTitle } from "./mediaLabels";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
@@ -452,7 +451,6 @@ export function MediaViewer({
   const detailsSurface = (
     <ViewerDetails
       item={displayed}
-      title={mediaTitle(item)}
       related={related}
       follow={
         follow &&

@@ -16,6 +16,7 @@ import {
   serveProfiles,
   showViewerThumbnails,
   stamp,
+  toolbarSearch,
   viewerAction,
   viewerChangeMenu,
 } from "./fixtures";
@@ -2078,7 +2079,7 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
   await expect(details.getByRole("button", { name: /^Expand / })).toHaveCount(1);
   // Run notes and prompts can be copied without changing the text.
   const copied = () => page.evaluate(() => (window as any).copied);
-  await details.getByRole("button", { name: "Copy Notes", exact: true }).click();
+  await details.getByRole("button", { name: "Copy Chat Notes", exact: true }).click();
   await expect.poll(copied).toBe(`${notes}\n\n${runCaption}`);
   await details.getByRole("button", { name: "Copy Prompt", exact: true }).click();
   await expect.poll(copied).toBe("An amber bird");
@@ -2091,6 +2092,77 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
     await expect(page.getByRole("textbox", { name: "Search Gallery", exact: true })).toHaveValue(
       "branch",
     );
+});
+
+test("Result title and notes save beside chat notes and the result keeps its link", async ({
+  page,
+  isMobile,
+}) => {
+  const chatNote = "Original direction from chat.";
+  const originalTitle = "Chat Variation";
+  const title = "Evening Study";
+  const notes = "Revisit the framing.\nKeep the softer light.";
+  const { viewer } = await seed(
+    page,
+    {
+      number: 867,
+      resultSet: {
+        id: "set-bird",
+        title: "Bird Studies",
+        variation: originalTitle,
+        index: 0,
+        context: { notes: chatNote },
+      },
+    },
+    async (page) => {
+      let declined = false;
+      await page.route("**/api/gallery/items/hub/metadata", async (route) => {
+        if (declined) await route.fallback();
+        else {
+          declined = true;
+          await route.fulfill({ status: 409, json: { error: "Try saving again." } });
+        }
+      });
+    },
+  );
+  const detailsButton = viewer.getByRole("button", { name: "Generation Details", exact: true });
+  const details = (label: string) =>
+    isMobile
+      ? page.getByRole("dialog", { name: label, exact: true })
+      : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
+  await expect(page).toHaveURL(/\/images\/867$/);
+  await detailsButton.click();
+  await details(originalTitle).getByRole("button", { name: "Edit Title & Notes" }).click();
+  const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
+  const name = form.getByRole("textbox", { name: "Title", exact: true });
+  const note = form.getByRole("textbox", { name: "Notes", exact: true });
+  await expect(name).toHaveAttribute("placeholder", originalTitle);
+  await name.fill(title);
+  if (isMobile) {
+    await note.click();
+    const editor = page.getByRole("dialog", { name: "Notes", exact: true });
+    await editor.getByRole("textbox", { name: "Notes", exact: true }).fill(notes);
+    await closeTextEditor(page, "Notes");
+  } else await note.fill(notes);
+  const save = form.getByRole("button", { name: "Save", exact: true });
+  await save.click();
+  await expect(form.getByRole("alert")).toHaveText("Try saving again.");
+  await expect(name).toHaveValue(title);
+  await expect(note).toHaveValue(notes);
+  await save.click();
+  await expect(form).toBeHidden();
+  const savedDetails = details(title);
+  await expect(savedDetails.getByText(title, { exact: true })).toBeVisible();
+  await expect(savedDetails.getByText(chatNote, { exact: true })).toBeVisible();
+  await expect(savedDetails.getByText("Revisit the framing. Keep the softer light.")).toBeVisible();
+  if (isMobile) await savedDetails.getByRole("button", { name: "Close Details" }).click();
+  await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
+  await (await toolbarSearch(page)).fill("softer light");
+  const tile = page.getByRole("button", { name: `Open image: ${title}`, exact: true });
+  await expect(tile).toBeVisible();
+  await tile.click();
+  await expect(page).toHaveURL(/\/images\/867$/);
+  await expect(viewer.getByRole("img", { name: "An amber bird", exact: true })).toBeVisible();
 });
 
 test("The gallery viewer opens without desktop Details", async ({ page }, testInfo) => {
