@@ -427,6 +427,22 @@ async function runRadiance(
   } catch (error) {
     if (ended(id)) return;
     if (
+      error.status === 404 &&
+      record?.videoId &&
+      !record.outputs?.length &&
+      /^Radiance: no model holds \/v1\/videos\//i.test(error.message)
+    ) {
+      const job = store?.job(ownerId, id);
+      if (job?.cancelRequested || stopping(id)) return cancelledRun(id);
+      if (job && !job.retried) {
+        // The replacement worker lost the accepted ID. Recovery waits for idle and keeps the seed.
+        delete record.videoId;
+        save();
+        jobs.delete(id);
+        return;
+      }
+    }
+    if (
       record &&
       !error.terminal &&
       error.status !== 404 &&
