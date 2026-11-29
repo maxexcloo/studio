@@ -2203,6 +2203,7 @@ test("Returning after more than a page of incoming results leaves no gap before 
 
 test("Viewer navigation keeps decoded media visible while the next image loads and advances once", async ({
   page,
+  isMobile,
 }) => {
   const state = await fixtures(page);
   const nextUrl = "/sample-media/delayed-next.svg";
@@ -2230,7 +2231,34 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
   await expect(previous).toBeVisible();
   await previous.evaluate((node: HTMLImageElement) => node.decode());
   try {
-    await page.keyboard.press("ArrowRight");
+    if (isMobile) {
+      const stayedVisible = await previous.evaluate(async (node) => {
+        const initial = node.getBoundingClientRect();
+        const clientX = initial.left + initial.width / 2;
+        const clientY = initial.top + initial.height / 2;
+        for (const [type, x] of [
+          ["pointerdown", clientX],
+          ["pointerup", clientX - 150],
+        ] as const)
+          node.dispatchEvent(
+            new PointerEvent(type, {
+              pointerId: 1,
+              pointerType: "touch",
+              clientX: x,
+              clientY,
+              bubbles: true,
+            }),
+          );
+        let visible = true;
+        while (location.pathname.endsWith("/browse-0")) {
+          await new Promise(requestAnimationFrame);
+          const bounds = node.getBoundingClientRect();
+          visible &&= bounds.left <= clientX && bounds.right >= clientX;
+        }
+        return visible;
+      });
+      expect(stayedVisible).toBe(true);
+    } else await page.keyboard.press("ArrowRight");
     await expect(page).toHaveURL(/\/images\/browse-1$/);
     await expect.poll(() => requested).toBe(true);
     await expect(previous).toBeVisible();

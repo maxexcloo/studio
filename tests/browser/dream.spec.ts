@@ -617,12 +617,13 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await card.getByRole("button", { name: "View", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
-  await expect(header.getByText("Library Result 0", { exact: true })).toBeVisible();
-  await expect(header.getByText(/^Archipelago( · |$)/)).toBeVisible();
-  await expect(header.locator("time")).toHaveAttribute("datetime", stamp);
+  await expect(header.getByText("Library Result 0", { exact: true })).toHaveCount(0);
+  await expect(preview.getByText("Library Result 0", { exact: true })).toBeVisible();
+  await expect(preview.getByText(/^Archipelago( · |$)/)).toBeVisible();
+  await expect(preview.locator("time")).toHaveAttribute("datetime", stamp);
   await preview.getByRole("button", { name: "Accept", exact: true }).click();
 
-  await expect(header.getByText("Library Result 1", { exact: true })).toBeVisible();
+  await expect(preview.getByText("Library Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
   await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
   await expandAssistantMenu(page.getByRole("menu").first(), "Suggestions");
@@ -1631,9 +1632,18 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   browserName,
 }) => {
   await fixtures(page);
+  const portrait =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="1200"><rect width="420" height="1200" fill="#335"/></svg>',
+    );
   const side = (id: string, index: 0 | 1, label: string) =>
     dreamItem(id, {
       prompt: `Side ${label}`,
+      url: portrait,
+      thumbnailUrl: portrait,
+      width: 420,
+      height: 1200,
       dream: {
         prompt: "Dream prompt fox",
         why: "",
@@ -1654,7 +1664,17 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
   // The top names the shown side, and arrow keys switch sides as swipes do.
   await expect(viewer.getByRole("region", { name: "A · 20 Steps", exact: true })).toBeVisible();
-  await expect(viewer.getByRole("img", { name: "Side 20 Steps" })).toBeInViewport();
+  const first = viewer.getByRole("img", { name: "Side 20 Steps" });
+  await expect(first).toBeInViewport();
+  await expect
+    .poll(async () => {
+      const side = (await viewer
+        .getByRole("region", { name: "A · 20 Steps", exact: true })
+        .boundingBox())!;
+      const picture = (await first.boundingBox())!;
+      return side.y + side.height - (picture.y + picture.height);
+    })
+    .toBeLessThan(60);
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByRole("region", { name: "B · 40 Steps", exact: true })).toBeVisible();
   await expect(viewer.getByRole("img", { name: "Side 40 Steps" })).toBeInViewport();
