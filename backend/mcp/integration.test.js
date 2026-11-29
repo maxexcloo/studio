@@ -7937,6 +7937,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/gallery/frame",
     record("frame", { asset: { id: "frame-asset" }, itemId: "frame-item" }),
   );
+  f.app.post("/api/gallery/video-edit", record("edit", { jobId: "edited-video" }));
   f.app.post("/api/gallery/library-review/:id", record("review", { ok: true }));
   f.app.post("/api/result-sets/more", record("more", { jobIds: ["related-result"] }));
   f.app.post(
@@ -8106,6 +8107,13 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: 0 });
   await call(mine, "gallery", { action: "save_frame", results: [clip] });
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: "last" });
+  const edit = { action: "reverse" };
+  await failure(mine, "gallery", { ...edit, results: [id] });
+  await failure(other, "gallery", { ...edit, results: [clip] });
+  const edited = data(await call(mine, "gallery", { ...edit, results: [clip] }));
+  assert.equal(edited.job_id, "edited-video");
+  assert.match(edited.link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
+  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, kind: "reverse" });
   // Reuse upscale enlarges a finished output by its gallery item.
   const upscaled = data(
     await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "high" }),

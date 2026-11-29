@@ -2,9 +2,9 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { recordsForRequest } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.js";
+import { directRoute } from "../domain/direct-route.ts";
 import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../media-paths.js";
-import { requireLocal } from "../route-access.js";
 import { editClip, probeVideo, videoEditKinds } from "../video-previews.js";
 import { addGalleryItems, galleryItem } from "./store.js";
 
@@ -14,25 +14,29 @@ import { addGalleryItems, galleryItem } from "./store.js";
  * finished job made from the original (`store.recordFinished`), in the original's session.
  */
 export function registerVideoEditRoutes(app, { store }) {
-  app.post("/api/gallery/video-edit", async (req, res) => {
-    if (!req.studioAccount && !requireLocal(req, res)) return;
-    const { galleryItemId, kind } = req.body || {};
+  directRoute(app, "POST", "/api/gallery/video-edit", async (account, { body }) => {
+    const { galleryItemId, kind } = body || {};
     if (!videoEditKinds.includes(kind))
-      return res.status(400).json({ ok: false, error: "Unknown video edit." });
-    const item = recordsForRequest([galleryItem(galleryItemId)].filter(Boolean), req).find(
-      (entry) => entry.type === "video" && entry.status === "done",
-    );
-    const media = item && mediaParams(item.url);
+      return { status: 400, payload: { ok: false, error: "Unknown video edit." } };
+    const item = galleryItem(galleryItemId);
+    const media =
+      item?.type === "video" &&
+      item.status === "done" &&
+      recordBelongsToAccount(item, account) &&
+      mediaParams(item.url);
     const source = media && mediaFile(media.filename, media.subfolder);
     if (!source)
-      return res.status(404).json({ ok: false, error: "That video is no longer in the gallery." });
+      return {
+        status: 404,
+        payload: { ok: false, error: "That video is no longer in the gallery." },
+      };
     const name = `${path.parse(media.filename).name}-${kind}-${crypto.randomUUID().slice(0, 8)}.mp4`;
     const output = mediaPath(name, media.subfolder);
     try {
       await editClip(source, output, kind);
     } catch (error) {
       await fs.promises.rm(output, { force: true });
-      return res.status(500).json({ ok: false, error: error.message });
+      return { status: 500, payload: { ok: false, error: error.message } };
     }
     const ownerId = item.ownerId || "";
     const parent = item.jobId ? store.job(ownerId, item.jobId) : undefined;
@@ -78,6 +82,6 @@ export function registerVideoEditRoutes(app, { store }) {
       createdAt: new Date().toISOString(),
     };
     addGalleryItems([version]);
-    res.status(201).json({ ok: true, id: version.id, jobId: job.id });
+    return { status: 201, payload: { ok: true, id: version.id, jobId: job.id } };
   });
 }
