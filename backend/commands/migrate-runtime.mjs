@@ -1,7 +1,6 @@
 import path from "node:path";
 import { parseArgs } from "node:util";
 
-import { runtimeMigrations } from "../runtime-migrations.js";
 const { values } = parseArgs({
   options: {
     apply: { type: "boolean" },
@@ -10,9 +9,11 @@ const { values } = parseArgs({
 });
 if (!values["data-dir"]) throw new Error("Provide --data-dir for an offline migration.");
 
-const result = await runtimeMigrations(path.resolve(values["data-dir"]), {
+process.env.STUDIO_DATA_DIR = path.resolve(values["data-dir"]);
+const { runtimeMigrations } = await import("../runtime-migrations.js");
+const result = await runtimeMigrations(process.env.STUDIO_DATA_DIR, {
   apply: values.apply,
 });
 console.log(JSON.stringify(result, null, 2));
-// A step that finds conflicts applies nothing; the exit code makes that visible to scripts.
-if (Object.values(result).some((step) => step?.conflicts?.length)) process.exitCode = 1;
+if (Object.values(result).some((step) => step.conflicts?.length || step.failed?.length))
+  process.exitCode = 1;

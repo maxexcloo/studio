@@ -10,6 +10,7 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 
+import { migrateCivitaiPresets } from "./civitai/preset-migration.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-preset-routes-"));
@@ -247,19 +248,46 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
   }
 });
 
-test("saved recipes migrate into gallery images without a duplicate recipe store", async () => {
-  for (
-    let attempt = 0;
-    attempt < 100 && !galleryRows().some((item) => item.id === "civitai:43");
-    attempt++
-  )
-    await new Promise((resolve) => setTimeout(resolve, 10));
+test("the preset list leaves legacy recipes for an explicit, retryable migration", async () => {
+  const recipes = readRuntimeDocument(dir, "presets");
+  const list = await api("/api/presets");
+  assert.equal(list.body.presets.find((item) => item.id === "43").prompt, recipes[0].prompt);
+  assert.equal(
+    galleryRows().some((item) => item.id === "civitai:43"),
+    false,
+  );
+  assert.deepEqual(await migrateCivitaiPresets(dir), {
+    applied: false,
+    presets: ["43"],
+    failed: [],
+  });
+
+  const failed = await migrateCivitaiPresets(dir, {
+    apply: true,
+    imageRequest: async () => new Response(null, { status: 503 }),
+  });
+  assert.deepEqual(
+    failed.failed.map(({ id }) => id),
+    ["43"],
+  );
+  assert.deepEqual(readRuntimeDocument(dir, "presets"), recipes);
+  assert.equal(
+    galleryRows().some((item) => item.id === "civitai:43"),
+    false,
+  );
+
+  const applied = await migrateCivitaiPresets(dir, {
+    apply: true,
+    imageRequest: async () => new Response(image),
+  });
+  assert.deepEqual(applied, { applied: true, presets: ["43"], failed: [] });
   const item = galleryRows().find((item) => item.id === "civitai:43");
   assert.ok(item);
   assert.equal(item.prompt, "an older saved landscape");
   assert.equal(item.settings.seed, "0");
   assert.ok(fs.existsSync(store.importedImageFile(item)));
   assert.deepEqual(readRuntimeDocument(dir, "presets"), []);
+  assert.deepEqual((await migrateCivitaiPresets(dir)).presets, []);
   await api("/api/presets/43", null, "DELETE");
 });
 
