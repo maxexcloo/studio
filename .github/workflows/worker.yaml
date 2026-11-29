@@ -26,6 +26,7 @@ concurrency:
 
 env:
   IMAGE_NAME: ghcr.io/${{ github.repository }}-worker
+  MODEL_LIBRARY_IMAGE: ghcr.io/${{ github.repository }}-model-library:sha-${{ github.sha }}
   PUBLISH: ${{ github.ref == 'refs/heads/main' }}
 
 jobs:
@@ -55,6 +56,41 @@ jobs:
           docker image prune --all --force
       - name: Set Up Docker Buildx
         uses: docker/setup-buildx-action@v4
+      - name: Build CPU Model Library For Verification
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: worker/Dockerfile
+          target: model-library
+          tags: ${{ env.MODEL_LIBRARY_IMAGE }}
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          platforms: linux/amd64
+          load: true
+      - name: Check CPU Model Library
+        run: |
+          container="$(docker run --detach --rm --read-only --tmpfs /tmp \
+            -e STUDIO_MODEL_LIBRARY_DIR=/tmp -e STUDIO_WORKER_TOKEN=fixture \
+            "$MODEL_LIBRARY_IMAGE")"
+          trap 'docker stop "$container" >/dev/null' EXIT
+          docker exec "$container" curl --fail --silent --show-error --retry 5 \
+            --retry-connrefused http://127.0.0.1:8188/studio/worker
+          docker exec "$container" curl --fail --silent --show-error \
+            -H 'X-Studio-Worker-Token: fixture' http://127.0.0.1:8188/studio/worker/models
+          docker exec -i "$container" python3 - <<'PY'
+          from subprocess import check_output
+
+          from studio_worker.convert import RADIANCE, rad
+
+          home = str(RADIANCE / "share/radiance")
+          quantisers = check_output(
+              rad("rad-convert", "--home", home, "--list-quantizers"), text=True
+          )
+          plugins = check_output(rad("rad-info", "--plugins", "--home", home), text=True)
+          assert "rtn  (libquant)" in quantisers
+          assert "architecture  krea2" in plugins
+          PY
+          docker stop "$container"
+          trap - EXIT
       - name: Image Metadata
         id: metadata
         uses: docker/metadata-action@v6
@@ -95,3 +131,6 @@ jobs:
           push: true
           sbom: true
           tags: ${{ steps.metadata.outputs.tags }}
+      - name: Publish Verified CPU Model Library
+        if: env.PUBLISH == 'true'
+        run: docker push "$MODEL_LIBRARY_IMAGE"
