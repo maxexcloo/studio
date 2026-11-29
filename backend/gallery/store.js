@@ -314,6 +314,49 @@ export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
   ).all(ownerId, type, conversationId, ...(turnId ? [turnId] : []));
 }
 
+/** The latest listed result covers each saved chat or set. */
+export function galleryCollections(ownerId, type, group, search, offset, limit) {
+  const grouping = group === "chats" ? chatConversation : "set_id";
+  const rows = statement(
+    `WITH ranked AS (
+       SELECT key, ${grouping} AS id, gallery_ms AS at,
+         count(*) OVER (PARTITION BY ${grouping}) AS count,
+         row_number() OVER (PARTITION BY ${grouping} ORDER BY ${order}) AS position
+       FROM studio_gallery
+       WHERE owner_id = ? AND type = ? AND ${grouping} IS NOT NULL
+         AND unlisted = 0 AND uploaded = 0 AND status = 'done'
+         AND json_extract(value, '$.url') <> ''
+     ), collections AS (
+       SELECT ranked.id, at, count,
+         CASE WHEN json_extract(value, '$.upscaleActive') THEN
+           coalesce(json_extract(value, '$.upscale.url'), json_extract(value, '$.url'))
+           ELSE json_extract(value, '$.url') END AS url,
+         CASE WHEN json_extract(value, '$.upscaleActive') THEN
+           coalesce(json_extract(value, '$.upscale.thumbnailUrl'), json_extract(value, '$.thumbnailUrl'))
+           ELSE json_extract(value, '$.thumbnailUrl') END AS thumbnailUrl,
+         coalesce(nullif(json_extract(value, '$.resultSet.title'), ''),
+           ${group === "chats" ? "nullif(json_extract(value, '$.resultMetadata.title'), ''), nullif(json_extract(value, '$.title'), '')," : ""}
+           ?) AS title
+       FROM ranked JOIN studio_gallery USING (key)
+       WHERE position = 1
+     )
+     SELECT id, at, count, url, thumbnailUrl, title FROM collections
+     WHERE instr(lower(title), lower(?)) > 0
+       ORDER BY at DESC, id LIMIT ? OFFSET ?`,
+  ).all(
+    ownerId,
+    type,
+    group === "chats" ? "Untitled Chat" : "Untitled Set",
+    search,
+    limit + 1,
+    offset,
+  );
+  return {
+    collections: rows.slice(0, limit),
+    nextOffset: rows.length > limit ? offset + limit : null,
+  };
+}
+
 /** Read Dream's badge inputs without loading whole gallery records or sorting them. */
 export function unseenDreamReadiness(ownerId) {
   const query = { ownerId, dreamState: "unseen" };

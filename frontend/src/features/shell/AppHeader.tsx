@@ -21,7 +21,12 @@ import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
 import { dreamCountQuery, dreamQuery } from "../dream/queries";
 import { prefetchGalleryHome } from "../gallery/queries";
-import { type GalleryState, galleryKind } from "../gallery/viewerLink";
+import {
+  type GalleryState,
+  galleryKind,
+  galleryRouteView,
+  galleryViewPath,
+} from "../gallery/viewerLink";
 import { FinishedAway } from "./FinishedAway";
 import { HeaderOptions } from "./HeaderOptions";
 import { StatusAction } from "./ServiceStatus";
@@ -36,9 +41,12 @@ const modes = [
 function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
-  const { chat, turn, show, set } = (location.state as GalleryState | null) || {};
+  const { chat, collection, turn, show, set } = (location.state as GalleryState | null) || {};
   const linkedGallery =
-    galleryKind(location.pathname) && (chat || set) ? { chat, turn, show, set } : undefined;
+    galleryKind(location.pathname) && (chat || set)
+      ? { chat, collection, turn, show, set }
+      : undefined;
+  const browsingCollections = galleryRouteView(location.pathname) === "collections";
   const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
@@ -96,7 +104,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
           const active = mode.startsWith(item.to);
           const count = item.to === "/dream" ? unseen : 0;
           const kind = galleryKind(item.to);
-          const warm = active ? undefined : () => prefetch(kind);
+          const warm = active || browsingCollections ? undefined : () => prefetch(kind);
           return (
             <Tooltip key={item.to} label={item.label} disabled={!phone}>
               <Indicator
@@ -116,8 +124,9 @@ function ModeSwitcher({ mode }: { mode: string }) {
                 <Button
                   aria-describedby={count ? unseenId : undefined}
                   component={Link}
-                  to={item.to}
-                  state={kind ? { ...linkedGallery, home: !active } : undefined}
+                  to={kind && browsingCollections ? galleryViewPath(kind, "collections") : item.to}
+                  replace={!!kind && ((!!collection && !active) || (browsingCollections && active))}
+                  state={kind ? { ...linkedGallery, home: !active && !collection } : undefined}
                   aria-label={item.label}
                   aria-current={active ? "page" : undefined}
                   onPointerEnter={warm}

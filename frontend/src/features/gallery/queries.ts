@@ -32,6 +32,31 @@ export const galleryChatSetsQuery = (type: MediaKind, chat: string, turn: string
     staleTime: 30_000,
   });
 
+export type CollectionGroup = "chats" | "sets";
+export interface GalleryCollection {
+  id: string;
+  title: string;
+  count: number;
+  at: number | null;
+  url: string;
+  thumbnailUrl: string | null;
+}
+
+export const galleryCollectionsQuery = (type: MediaKind, group: CollectionGroup, q: string) =>
+  infiniteQueryOptions({
+    queryKey: [...galleryKey, "collections", type, group, q],
+    queryFn: ({ signal, pageParam }) => {
+      const params = new URLSearchParams({ type, group, q, offset: String(pageParam) });
+      return api<{ collections: GalleryCollection[]; nextOffset: number | null }>(
+        `/api/gallery/collections?${params}`,
+        { signal },
+      );
+    },
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
+    staleTime: 30_000,
+  });
+
 export interface GalleryResultsPage {
   items: MediaItem[];
   nextCursor: string;
