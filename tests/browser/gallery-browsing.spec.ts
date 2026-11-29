@@ -20,6 +20,11 @@ import {
 
 const currentResult = (viewer: Locator) =>
   viewer.getByRole("status", { name: "Current Result", exact: true });
+const lastImageListing = (requests: string[]) =>
+  requests
+    .map((search) => new URLSearchParams(search))
+    .filter((query) => query.get("type") === "image" && !query.has("finished"))
+    .at(-1);
 const results = (count: number) =>
   Array.from({ length: count }, (_, index) => ({
     id: `browse-${index}`,
@@ -187,6 +192,7 @@ test("Select All takes every match across pages, and the search and Liked stay w
   const requests: URLSearchParams[] = [];
   await page.route("**/api/gallery?**", async (route) => {
     const query = new URL(route.request().url()).searchParams;
+    if (query.get("type") !== "image") return route.fallback();
     requests.push(query);
     const matches = items.filter(
       (item) =>
@@ -1299,7 +1305,7 @@ test("Model filters list each clean name once and find it by any part", async ({
   await expect(chips.getByRole("button", { name: /^Remove / })).toHaveText(["Ideogram 3"]);
   // One name filters by every file it covers.
   await expect
-    .poll(() => new URLSearchParams(state.galleryRequests.at(-1)).getAll("model"))
+    .poll(() => lastImageListing(state.galleryRequests)?.getAll("model"))
     .toEqual(["ideogram-3-fp8.safetensors", "Ideogram_3_ComfyUI.safetensors"]);
 });
 
@@ -1337,7 +1343,8 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await search.fill("bird");
   await expect
     .poll(() => {
-      const query = new URLSearchParams(state.galleryRequests.at(-1));
+      const query = lastImageListing(state.galleryRequests);
+      if (!query) return null;
       return {
         model: query.getAll("model"),
         origin: query.getAll("origin"),
@@ -1783,7 +1790,8 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await expect(likedChip).toHaveCount(0);
   await expect
     .poll(() => {
-      const query = new URLSearchParams(state.galleryRequests.at(-1));
+      const query = lastImageListing(state.galleryRequests);
+      if (!query) return null;
       return [query.get("q"), query.get("rating")];
     })
     .toEqual(["Browse", "disliked"]);
@@ -1812,10 +1820,8 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await page.reload();
   await expect
     .poll(() => {
-      // The page's own request, not the newest-result check that reads from now.
-      const query = new URLSearchParams(
-        state.galleryRequests.filter((request) => !request.includes("finished=1")).at(-1),
-      );
+      const query = lastImageListing(state.galleryRequests);
+      if (!query) return null;
       return [query.get("q"), query.get("rating"), query.has("since"), query.has("comparisons")];
     })
     .toEqual(["", "liked", false, false]);
