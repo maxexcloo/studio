@@ -232,9 +232,10 @@ async function fixture(
     }
     res.status(404).json({ error: `There is no result #${req.params.number}.` });
   });
-  app.post("/api/comparisons", (req, res) =>
-    res.status(201).json({ id: `fixture-comparison-${req.body.jobIds.join("-")}` }),
-  );
+  app.post("/api/comparisons", (req, res, next) => {
+    if (req.body.itemIds) return next();
+    return res.status(201).json({ id: `fixture-comparison-${req.body.jobIds.join("-")}` });
+  });
   app.get("/api/comparisons", (req, res) => {
     const ids = String(req.query.jobIds || "").split(",");
     res.json({
@@ -6601,7 +6602,7 @@ test("comparison metadata cannot adopt another MCP account's winner", async (t) 
   await failure(alice, "reuse", { job_id: second });
 });
 
-test("MCP reopens an owned comparison, picks an exact batch output and rates or clears it", async (t) => {
+test("MCP compares owned batch outputs, reopens the comparison and records exact picks and ratings", async (t) => {
   const f = await fixture(t, {
     accountMode: true,
     enabled: false,
@@ -6633,7 +6634,16 @@ test("MCP reopens an owned comparison, picks an exact batch output and rates or 
       },
     })),
   };
-  f.comparisons([comparison]);
+  f.app.post("/api/comparisons", (req, res) => {
+    assert.equal(f.owner(req), job.owner);
+    assert.deepEqual(req.body, {
+      jobIds: [job.id, job.id],
+      itemIds: [`${job.id}-1`, `${job.id}-2`],
+      axis: "Lighting",
+    });
+    f.comparisons([comparison]);
+    res.status(201).json(comparison);
+  });
   const owns = (req, res, next) => {
     if (f.owner(req) === job.owner && req.params.id === comparison.id) return next();
     res.status(404).json({ error: "That comparison is unavailable." });
@@ -6652,6 +6662,14 @@ test("MCP reopens an owned comparison, picks an exact batch output and rates or 
   });
   const comparison_id = comparison.id;
   const actions = async (args) => data(await call(current, "variants", args));
+  await failure(bob, "variants", { results: [job.id, job.id] });
+  assert.match(
+    texts(await call(current, "variants", { results: ["#2", "#2"] })),
+    /Choose different images/,
+  );
+  const created = await actions({ results: ["#2", "#3"], axis: "Lighting" });
+  assert.equal(created.id, comparison_id);
+  assert.equal(f.submitted.length, 1, "comparing finished images doesn't queue another generation");
   assert.deepEqual(
     (await actions({})).comparisons.map(({ id }) => id),
     [comparison_id],
@@ -6661,6 +6679,7 @@ test("MCP reopens an owned comparison, picks an exact batch output and rates or 
   await failure(bob, "variants", { comparison_id });
   await failure(bob, "variants", { comparison_id, rating: "liked" });
   const { variants } = await actions({ comparison_id });
+  assert.deepEqual(variants, created.variants);
   assert.deepEqual(
     variants.map(({ choice, ref, output_index }) => [choice, ref, output_index]),
     [
