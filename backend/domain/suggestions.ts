@@ -1,7 +1,8 @@
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
 
 import { type Card, type CardKind, cardKinds, maxCards } from "../../shared/characters.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
+import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import {
   type Change,
   type ChangeAction,
@@ -31,6 +32,7 @@ import {
   fidelity,
   keepDescriptions,
   precedence,
+  resultEditorialContext,
   standalonePrompt,
   storyContext,
   subjectFirst,
@@ -49,6 +51,7 @@ type SavedSteps = {
   at: string;
   count?: number;
   revision?: number;
+  sourceMetadata?: string;
   uncensored?: true;
 };
 /** A finished gallery item the viewer asks about, already checked to belong to the owner. */
@@ -61,6 +64,7 @@ interface SuggestionItem extends IdleItem {
   settings?: Record<string, unknown>;
   /** What the image shows, in the assistant model's words (domain/captions.ts). */
   caption?: { text?: string };
+  resultMetadata?: ResultMetadata;
   resultSet?: {
     title?: string;
     variation?: string;
@@ -115,6 +119,10 @@ const savedRevision = (field: SavedField, item?: SuggestionItem) =>
   field === "motionIdeas"
     ? motionRevision
     : suggestionRevision[item?.type === "video" ? "video" : "image"];
+const metadataKey = (item?: SuggestionItem) => {
+  const context = resultEditorialContext(item?.resultMetadata);
+  return context ? createHash("sha256").update(context).digest("hex") : undefined;
+};
 /** Ideas avoid this many of the latest shown in the same menu. */
 const shownIdeas = maxSuggestions;
 const maxRequest = 500;
@@ -301,6 +309,7 @@ function resultNotes(item: SuggestionItem) {
     set?.variation && `Shot: ${clean(set.variation, 80)}`,
     set?.caption && `Set note: ${clean(set.caption, 240)}`,
     storyContext(set?.context),
+    resultEditorialContext(item.resultMetadata),
   ].filter(Boolean);
 }
 const itemLoras = (settings: Record<string, unknown>) =>
@@ -497,6 +506,11 @@ export function createSuggestions({
   >();
   /** The latest ideas per owner and menu (composer kind, Animate's image or the draft), newest first. */
   const shown = new Map<string, (PromptIdea | NextStep)[]>();
+  function sourceItem(ownerId: string, jobId?: string, itemId?: string) {
+    const source = item(ownerId, jobId, itemId);
+    // A job-only request has no selected output.
+    return !itemId && source?.resultMetadata ? { ...source, resultMetadata: undefined } : source;
+  }
   function rememberShown(menu: string, choices: (PromptIdea | NextStep)[]) {
     const latest = shown.get(menu) ?? [];
     shown.delete(menu);
@@ -539,11 +553,13 @@ export function createSuggestions({
     revision: number,
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
+    sourceMetadata?: string,
   ): SavedSteps => ({
     steps: steps as NextStep[],
     at: new Date(now()).toISOString(),
     count: maxSuggestions,
     revision,
+    ...(sourceMetadata && { sourceMetadata }),
     ...(uncensored ? { uncensored } : {}),
   });
   function saveSteps(
@@ -552,7 +568,11 @@ export function createSuggestions({
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
   ) {
-    save(source, field, savedSteps(savedRevision(field, source), steps, uncensored));
+    save(
+      source,
+      field,
+      savedSteps(savedRevision(field, source), steps, uncensored, metadataKey(source)),
+    );
   }
 
   async function write(
@@ -771,17 +791,23 @@ export function createSuggestions({
   ): Promise<Suggestions<PromptIdea | NextStep>> {
     const kind = source.type === "video" ? "video" : "image";
     const uncensored = explicit(ownerId);
+    const sourceMetadata = metadataKey(source);
     const menu = JSON.stringify([
       ownerId,
       "viewer",
       source.id,
       source.jobId,
       source.prompt || source.suggestedPrompt,
+      sourceMetadata,
       uncensored,
       options.action,
     ]);
     const field = options.action ? (`${options.action}Steps` as const) : "nextSteps";
-    const latest = shown.get(menu) ?? source[field]?.steps ?? [];
+    const saved = source[field];
+    const latest =
+      shown.get(menu) ??
+      (saved?.sourceMetadata === sourceMetadata ? saved?.steps : undefined) ??
+      [];
     const context = [
       `The ${kind}:`,
       describeItem(source),
@@ -1006,7 +1032,9 @@ export function createSuggestions({
           const steps = readSteps(reply as { steps?: unknown } | null, offered).filter(
             allowedIdea(exclusions),
           );
-          return steps.length ? savedSteps(suggestionRevision.image, steps, uncensored) : undefined;
+          return steps.length
+            ? savedSteps(suggestionRevision.image, steps, uncensored, metadataKey(source))
+            : undefined;
         },
       };
     },
@@ -1181,7 +1209,7 @@ export function createSuggestions({
                 kind: body.kind as Draft["kind"],
                 prompt: promptText(body.prompt),
               }
-            : item(ownerId, jobId, itemId);
+            : sourceItem(ownerId, jobId, itemId);
         if (!source) throw failure("Result not found.", 404);
         if (directions && ("draft" in source || source.type !== "image"))
           throw failure("Choose an image to vary.", 400);
@@ -1218,7 +1246,7 @@ export function createSuggestions({
       let source: SuggestionItem | undefined;
       if (surface === "viewer" || surface === "animate") {
         if (!prepared && !jobId && !itemId) throw failure("Choose a result.", 400);
-        source = prepared ?? item(ownerId, jobId, itemId);
+        source = prepared ?? sourceItem(ownerId, jobId, itemId);
         if (!source) throw failure("Result not found.", 404);
         if ((surface === "animate" && source.type === "video") || source.status !== "done")
           return empty(
@@ -1245,7 +1273,9 @@ export function createSuggestions({
           : undefined;
       const field =
         surface === "animate" ? "motionIdeas" : action ? (`${action}Steps` as const) : "nextSteps";
-      const saved = edited ? undefined : source?.[field];
+      const sourceMetadata = metadataKey(source);
+      const previous = source?.[field];
+      const saved = !edited && previous?.sourceMetadata === sourceMetadata ? previous : undefined;
       const exclusions = explicitExclusions(taste.exclusions(ownerId));
       if (edited)
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
@@ -1300,6 +1330,7 @@ export function createSuggestions({
         referenceIds,
         source?.jobId ?? jobId ?? "",
         source?.id ?? itemId,
+        sourceMetadata,
         uncensored,
         action,
         exclusions,
@@ -1359,7 +1390,7 @@ export function createSuggestions({
             ? [kind, appliedCards, cardDraft ?? prompt]
             : surface === "draft"
               ? [kind, prompt]
-              : [source?.jobId, source?.id],
+              : [source?.jobId, source?.id, sourceMetadata],
           uncensored,
           profileId ?? "",
           referenceIds,

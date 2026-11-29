@@ -84,6 +84,7 @@ export function createPromptStage({
     const story = generationStory(
       job.input.resultSet?.context,
       job.parentItemId ? resultItem(job.ownerId || "", job.parentItemId) : undefined,
+      { setWide: writing.kind === "set" && writing.scope !== "image" },
     );
     if (writing.kind === "set")
       return writeSetPrompt({

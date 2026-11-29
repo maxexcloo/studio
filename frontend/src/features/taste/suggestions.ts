@@ -56,6 +56,7 @@ export const promptIdeasQuery = (
 /** The result a suggestion is for; imports and uploads have no job. */
 type Result = Pick<MediaItem, "id" | "jobId">;
 const resultIds = ({ id, jobId }: Result) => ({ jobId, itemId: id });
+export const resultSuggestionsKey = (id: string) => ["suggestions", "result", id] as const;
 
 /** A finished image's next steps; `fresh` asks for different ones than those saved with it. */
 export const askNextSteps = (
@@ -75,7 +76,7 @@ export const askNextSteps = (
 /** A finished image's next steps, which the viewer's Suggestions offers. */
 export const nextStepsQuery = (result: Result, prompt?: string, action?: ImageChangeAction) =>
   queryOptions({
-    queryKey: ["suggestions", "viewer", result.jobId, prompt, result.id, action],
+    queryKey: [...resultSuggestionsKey(result.id), "viewer", result.jobId, prompt, action],
     queryFn: () => askNextSteps(result, false, prompt, action),
     ...cached,
   });
@@ -91,7 +92,7 @@ export const askMotionIdeas = (result: Result, fresh = false) =>
 /** A finished image's motion ideas, which Animate's Custom Animation offers. */
 export const motionIdeasQuery = (result: Result) =>
   queryOptions({
-    queryKey: ["suggestions", "animate", result.jobId, result.id],
+    queryKey: [...resultSuggestionsKey(result.id), "animate", result.jobId],
     queryFn: () => askMotionIdeas(result),
     ...cached,
   });

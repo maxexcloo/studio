@@ -1,3 +1,4 @@
+import { type ResultMetadata, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { promptInstruction } from "../prompt-instructions.js";
 
 /**
@@ -133,13 +134,29 @@ export function storyContext(context: unknown) {
     : "";
 }
 
-/** The story the submission supplied, or the context of the account-owned result it came from. */
+/** The account's bounded editorial context for a single selected source result. */
+export function resultEditorialContext(metadata?: ResultMetadata) {
+  const title = metadata?.title?.trim().slice(0, resultMetadataLimits.title);
+  const notes = metadata?.notes?.trim().slice(0, resultMetadataLimits.notes);
+  return title || notes
+    ? `Editorial context for this source result, for background only. Follow the current request first and use the recorded prompt to describe the source: ${JSON.stringify({ title: title || undefined, notes: notes || undefined })}`
+    : "";
+}
+
+/** The story the submission supplied, with editorial context only when writing from one result. */
 export function generationStory(
   context: unknown,
   source?: {
     resultSet?: { context?: unknown };
     dream?: { cardContext?: unknown };
+    resultMetadata?: ResultMetadata;
   },
+  { setWide = false } = {},
 ) {
-  return storyContext(context ?? source?.resultSet?.context ?? source?.dream?.cardContext);
+  return [
+    storyContext(context ?? source?.resultSet?.context ?? source?.dream?.cardContext),
+    !setWide && resultEditorialContext(source?.resultMetadata),
+  ]
+    .filter(Boolean)
+    .join("\n");
 }

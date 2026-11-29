@@ -789,8 +789,8 @@ const generationRoutes = createGenerationSubmission({
 });
 
 const resultItem = (ownerId, id) => {
-  const item = galleryItem(id);
-  return item && (item.ownerId || "") === ownerId && !isGalleryHidden(item) ? item : undefined;
+  const item = galleryItem(id, ownerId);
+  return item && !isGalleryHidden(item) ? item : undefined;
 };
 
 // The queue's writing stage (prompt-stage.js): prompts the assistant writes for a generation.
