@@ -124,15 +124,6 @@ export function useMakeSheet() {
   });
 }
 
-export function useDeleteCharacter() {
-  const client = useQueryClient();
-  return useMutation({
-    meta: { inlineError: true },
-    mutationFn: (id: string) => deleteCard("characters", id),
-    onSuccess: () => client.invalidateQueries({ queryKey: charactersQuery.queryKey }),
-  });
-}
-
 /** Whether the card is in use: some of its images placed and its lead in the prompt. */
 export function characterApplied(
   card: CharacterCard,
@@ -209,15 +200,6 @@ export function useSavePromptCard(kind: PromptCardKind, id?: string) {
         method: id ? "PUT" : "POST",
         body: JSON.stringify(fields),
       }),
-    onSuccess: () => client.invalidateQueries({ queryKey: [kind] }),
-  });
-}
-
-export function useDeletePromptCard(kind: PromptCardKind) {
-  const client = useQueryClient();
-  return useMutation({
-    meta: { inlineError: true },
-    mutationFn: (id: string) => deleteCard(kind, id),
     onSuccess: () => client.invalidateQueries({ queryKey: [kind] }),
   });
 }

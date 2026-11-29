@@ -7,9 +7,10 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SortMenu } from "../../ui/SortMenu";
+import { CardMenu } from "./CardActions";
 import { LibraryCard } from "./CardImages";
 import { cardSortGroups, listedCards, useCardListing } from "./cardListing";
-import { PromptCardMenu, promptCardText, usePromptCardDialogs } from "./PromptCardDialogs";
+import { promptCardText, usePromptCardDialogs } from "./PromptCardDialogs";
 import { type PromptCardKind, promptCardsQuery } from "./queries";
 import { useCardFrom } from "./useCardFrom";
 import { useCardInComposer } from "./useCardInComposer";
@@ -82,7 +83,7 @@ export function LibraryPromptCards({
               selection={selection.control(card)}
               menu={
                 !selection.active && (
-                  <PromptCardMenu
+                  <CardMenu
                     kind={kind}
                     card={card}
                     onEdit={() => dialogs.edit(card)}
