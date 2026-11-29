@@ -109,7 +109,7 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Search the gallery by words, filename or look. uploads: true returns reference_asset_ids; omit query for unnamed attachments.",
+    "Search text or appearance. uploads: true alone lists recent reference_asset_ids.",
     {
       query: z.string().trim().max(200).default(""),
       kind: z.enum(["image", "video"]).optional(),
