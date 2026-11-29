@@ -4,10 +4,11 @@ import {
   Center,
   Group,
   SegmentedControl,
+  Text,
   Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
-import { useIsMutating } from "@tanstack/react-query";
+import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from "react";
 
@@ -20,9 +21,10 @@ import { TextToolsBar } from "../../ui/TextBox";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { GenerationInputControls } from "./GenerationInputControls";
-import { type Draft, defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
-import { useLoraPicker } from "./LoraPicker";
+import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
+import { loraInfoQuery, useLoraPicker } from "./LoraPicker";
 import {
+  generationLoras,
   primaryReference,
   profileForBackend,
   referenceDetails,
@@ -45,16 +47,17 @@ export function useSubmitState({
   profile,
   references,
   operation,
-  blockedReason,
+  comparison,
 }: {
   input: GenerationInput;
   profile?: Profile;
   references: ReferenceAsset[];
   operation?: string;
-  blockedReason?: string;
+  comparison?: { blockedReason?: string };
 }) {
   const uploading = useIsMutating({ mutationKey: ["reference-upload"] }) > 0;
   const assisting = useIsMutating({ mutationKey: ["prompt-assistance"] }) > 0;
+  const { data } = useQuery({ ...loraInfoQuery, enabled: !!input.loras.length && !comparison });
   const many = (input.count || 1) > 1;
   const label =
     operation === "refine"
@@ -63,7 +66,14 @@ export function useSubmitState({
   return {
     label,
     blockedReason:
-      blockedReason || submitBlockedReason({ input, profile, references, uploading, assisting }),
+      (comparison
+        ? comparison.blockedReason
+        : submitBlockedReason({ input, profile, references, loraMetadata: data?.loras ?? {} })) ||
+      (uploading
+        ? "Wait for the reference upload to finish."
+        : assisting
+          ? "Wait for the prompt assistant to finish."
+          : undefined),
   };
 }
 
@@ -72,21 +82,25 @@ export function submitBlockedReason({
   input,
   profile: listedProfile,
   references,
-  uploading,
-  assisting,
+  loraMetadata,
 }: {
   input: GenerationInput;
   profile?: Profile;
   references: ReferenceAsset[];
-  uploading: boolean;
-  assisting: boolean;
+  loraMetadata: Parameters<typeof generationLoras>[3];
 }) {
   const referenceCount = references.length || input.referenceAssets.length;
+  const enabledLoras = generationLoras(
+    input,
+    listedProfile,
+    referenceCount > 0,
+    loraMetadata,
+  ).filter(activeLora);
   const profile = profileForBackend(
     listedProfile,
     input.profileBackend,
     referenceCount > 0,
-    input.loras.some(activeLora),
+    enabledLoras.length > 0,
   );
   const slots = runReferenceSlots(profile);
   const supplied = references.length
@@ -114,15 +128,11 @@ export function submitBlockedReason({
           ? `This backend takes at most ${referenceMaximum} reference images. Choose another backend or remove references.`
           : unused.length
             ? "Some references don't fit this backend's slots. Remove them or choose another backend."
-            : input.loras.filter(activeLora).length > loraMaximum
+            : enabledLoras.length > loraMaximum
               ? `This backend takes at most ${loraMaximum} enabled LoRAs. Disable or remove LoRAs, or choose another backend.`
               : requiredReference
                 ? "Add a reference image."
-                : uploading
-                  ? "Wait for the reference upload to finish."
-                  : assisting
-                    ? "Wait for the prompt assistant to finish."
-                    : undefined;
+                : undefined;
 }
 
 /** Keeps a blocked Generate focusable so its tooltip and description still explain why. */
@@ -163,10 +173,9 @@ export function GenerationEditor({
   onUndoClear,
   recent,
   onSubmit,
-  operation,
   ask,
   pending,
-  blockedReason: callerReason,
+  blockedReason,
   error,
   assistantScope,
   presets,
@@ -200,7 +209,6 @@ export function GenerationEditor({
   onUndoClear?: () => void;
   recent: ReactNode;
   onSubmit: () => void;
-  operation?: Draft["operation"];
   ask: DraftChange;
   pending: boolean;
   blockedReason?: string;
@@ -211,7 +219,7 @@ export function GenerationEditor({
   /** The gallery composer's Compare ▾, in the generation controls. */
   compare?: ReactNode;
   /** Names the submit in place of Generate, as a comparison's does. */
-  submitLabel?: string;
+  submitLabel: string;
   /** Lets the surrounding focus trap start in the prompt. */
   autoFocusPrompt?: boolean;
   /** Focuses the prompt on mount. */
@@ -254,15 +262,6 @@ export function GenerationEditor({
     scopeKey: assistantScope,
     ask,
   });
-  const submitState = useSubmitState({
-    input,
-    profile,
-    references,
-    operation,
-    blockedReason: callerReason,
-  });
-  const label = submitLabel ?? submitState.label;
-  const { blockedReason } = submitState;
   const placedCaret = useRef(false);
   useLayoutEffect(() => {
     const element = prompt.current;
@@ -378,6 +377,11 @@ export function GenerationEditor({
         </div>
         <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>
           {fill && inputs}
+          {phone && blockedReason && (
+            <Text size="xs" c="dimmed" className={fill ? classes.resting : undefined}>
+              {blockedReason}
+            </Text>
+          )}
           <Group
             role="group"
             aria-label="Generation Actions"
@@ -418,7 +422,7 @@ export function GenerationEditor({
               <div className={classes.resting}>{recent}</div>
               <Tooltip
                 label={blockedReason}
-                disabled={!blockedReason}
+                disabled={phone || !blockedReason}
                 events={{ hover: true, focus: true, touch: false }}
               >
                 <Button
@@ -430,7 +434,7 @@ export function GenerationEditor({
                   disabled={pending}
                   {...blockedProps(blockedReason)}
                 >
-                  {label}
+                  {submitLabel}
                 </Button>
               </Tooltip>
               {fill && (

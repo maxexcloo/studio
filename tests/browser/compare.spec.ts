@@ -8,6 +8,7 @@ import {
   image,
   openLoraChoices,
   openNav,
+  openReferenceChoices,
   profiles,
   section,
   selectionMenuItem,
@@ -52,6 +53,64 @@ const runComparison = async (page: Page) => {
   await submitCompare(page).click();
 };
 const prompt = (page: Page) => page.getByRole("textbox", { name: "Prompt", exact: true });
+
+test("A comparison names its blocked variant and only sends each model's compatible LoRAs", async ({
+  page,
+  isMobile,
+}) => {
+  const state = await fixtures(page);
+  await serveProfiles(page, [
+    profiles[0],
+    {
+      ...profiles[2],
+      mediaInputs: [{ id: "image", role: "start", required: true }],
+      capabilities: { ...profiles[2].capabilities, lora: false },
+      options: { ...profiles[2].options, loras: [] },
+    },
+  ]);
+  state.gallery.push({
+    id: "comparison-reference",
+    jobId: "reference-job",
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt: "Copper fox reference",
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+  });
+  await create(page);
+  await finishTyping(page);
+  const missingPrompt = "Describe what you want to create.";
+  await expect(
+    page.getByRole("button", { name: "Generate Image", exact: true }),
+  ).toHaveAccessibleDescription(missingPrompt);
+  if (isMobile) await expect(page.getByText(missingPrompt, { exact: true })).toBeInViewport();
+  await prompt(page).fill("Draw a copper fox");
+  await openLoraChoices(page);
+  await page.getByRole("button", { name: "Detail Slider", exact: true }).click();
+  await closeLoras(page);
+  const models = await axis(page, "Model");
+  await models.getByRole("checkbox", { name: "Image Fast", exact: true }).check();
+  await done(page);
+
+  const reason = "Variant B: Add a reference image.";
+  await expect(submitCompare(page)).toHaveAccessibleDescription(reason);
+  await expect(submitCompare(page)).toBeDisabled();
+  if (isMobile) await expect(page.getByText(reason, { exact: true })).toBeInViewport();
+  await openReferenceChoices(page);
+  await page
+    .getByRole("button", { name: "Use reference: Copper fox reference", exact: true })
+    .click();
+  await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
+  await runComparison(page);
+  await expect.poll(() => state.comparisons.length).toBe(1);
+  expect(state.comparisons[0].requests.map((variant: any) => variant.input.loras)).toEqual([
+    [{ name: "detail.safetensors", strength: 0.8, enabled: true, triggers: true }],
+    [],
+  ]);
+});
 
 test("Every compared variant runs on the composer's settings, changing only the chosen axis", async ({
   page,

@@ -98,7 +98,13 @@ test("the queue pauses, resumes and reorders the account's waiting work", async 
       updatedAt: stamp,
     });
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  const status = page.getByRole("button", {
+    name: "Open Status",
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(status).toHaveAccessibleDescription("Generating · 3 Pending");
+  await status.click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   const order = () => queue.getByText(/^(running-job|first|second|third)$/).allTextContents();
   await expect.poll(order).toEqual(["running-job", "first", "second", "third"]);
@@ -108,6 +114,7 @@ test("the queue pauses, resumes and reorders the account's waiting work", async 
   await queue.getByRole("button", { name: "Pause", exact: true }).click();
   await expect(queue.getByRole("button", { name: "Resume", exact: true })).toBeVisible();
   await expect(queue.getByText("Queued · Paused", { exact: true })).toHaveCount(3);
+  await expect(status).toHaveAccessibleDescription("Queue Paused · Generating · 3 Pending");
   expect(state.queuePause).toEqual({ mine: false, all: true });
   await queue.getByRole("button", { name: "Resume", exact: true }).click();
   await expect(queue.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
@@ -158,6 +165,45 @@ test("the queue pauses, resumes and reorders the account's waiting work", async 
   await expect(queue.getByText("Negative: blurry", { exact: true })).toBeHidden();
 });
 
+test("Failed jobs and model downloads leave the generation queue unpaused", async ({ page }) => {
+  const state = await fixtures(page);
+  await signIn(page, { id: "admin", role: "administrator" });
+  state.jobs.push({
+    id: "failed-job",
+    status: "failed",
+    operation: "image",
+    input: { prompt: "A failed generation" },
+    items: [],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  });
+  const download = (name: string, status: string) => ({
+    id: name,
+    file: `${name}.safetensors`,
+    folder: "loras",
+    status,
+  });
+  await page.route("**/api/models/downloads", (route) =>
+    route.fulfill({
+      json: {
+        active: download("active", "downloading"),
+        paused: [download("stopped", "paused")],
+        recent: [download("failed", "failed")],
+      },
+    }),
+  );
+  await page.goto("/");
+  const status = page.getByRole("button", { name: "Open Status", exact: true });
+  await expect(status).toHaveAccessibleDescription(
+    "1 Failed · 1 Download in Progress · 1 Download Stopped · 1 Download Failed",
+  );
+  await expect(status).toHaveText("4");
+  state.queuePause.mine = true;
+  await page.reload();
+  await expect(status).toHaveAccessibleDescription(/^Queue Paused · 1 Failed/);
+});
+
 test("a request's jobs group as one set that moves and stops together", async ({ page }) => {
   const state = await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });
@@ -194,7 +240,7 @@ test("a request's jobs group as one set that moves and stops together", async ({
     exact: true,
     includeHidden: true,
   });
-  await expect(status).toHaveAccessibleDescription("Generating · 2 Pending");
+  await expect(status).toHaveAccessibleDescription("3 Pending");
   await expect(status).toHaveText("2");
   const modes = page.getByRole("navigation", { name: "Creative Modes", exact: true });
   await expect

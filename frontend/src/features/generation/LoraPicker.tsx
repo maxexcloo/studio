@@ -48,7 +48,7 @@ import { chipProps } from "./chip";
 import { useDraft, useGeneration } from "./GenerationProvider";
 import { type LoraLibrary, loraLibraryQuery } from "./loraLibrary";
 import { modelFamilyLabel } from "./modelFamily";
-import { isProfile, profileForLoras } from "./payload";
+import { isProfile, loraFitsProfile, loraUnavailableReason, profileForLoras } from "./payload";
 import {
   ChipContent,
   PickerGrid,
@@ -97,15 +97,8 @@ const typeNames: Record<string, string> = {
 /** Whether a LoRA lists the family, however the profile spells it. */
 const fitsFamily = (families: string[], family: string) =>
   families.some((value) => loraFamilyId(value) === loraFamilyId(family));
-/** The profile's LoRAs that submitting accepts. */
 export const compatibleLoras = (profile: Profile | undefined, metadata: Record<string, LoraInfo>) =>
-  (profile?.options?.loras || []).filter(
-    (file) => !loraRejection(metadata[file], profile) && !unavailableFor(profile, metadata[file]),
-  );
-/** Why a LoRA can't run on this profile: its deferral covers only Radiance's composed adapter. */
-const unavailableFor = (profile: Profile | undefined, info?: LoraInfo) =>
-  profile?.loraAdapter === "radiance-tags-v1" ? info?.unavailableReason : undefined;
-
+  (profile?.options?.loras ?? []).filter((file) => loraFitsProfile(file, profile, metadata[file]));
 const ratingOrder = (rating?: Rating) => (rating === "liked" ? 0 : rating === "disliked" ? 2 : 1);
 const usageSortLabels = {
   used: "Most Used",
@@ -163,16 +156,15 @@ export function LoraPicker({
   picker,
   suggestions,
 }: LoraPickerProps & { suggestions?: LoraSuggestions }) {
-  const draft = useDraft();
-  const input = value || draft.input;
+  const { input, update, title, compatible } = useLoraDraft({ value, onChange });
   const phone = usePhone();
   const [adding, setAdding] = usePickerChoices(phone && picker.opened, !input.loras.length);
-  const { update } = useLoraDraft({ value, onChange });
   const clear = { onClear: () => update([]), clearDisabled: !input.loras.length };
   // The picker's data loads with the chip, so its first frame is final.
-  const info = useQuery(loraInfoQuery);
   useQuery(loraLibraryQuery);
   const previews = useQuery(loraPreviewsQuery);
+  const incompatible = input.loras.filter((lora) => !compatible.includes(lora.name));
+  const chipLabel = incompatible.length ? `LoRAs · ${incompatible.length} Unavailable` : "LoRAs";
   // Warms the preview images on intent, so the grid paints them on open.
   const warm = () => {
     for (const url of Object.values(previews.data?.previews || {}).slice(0, 40))
@@ -182,6 +174,11 @@ export function LoraPicker({
     <Button
       {...chipProps}
       aria-label="Choose LoRAs"
+      aria-description={
+        incompatible.length
+          ? `Unavailable on this model: ${incompatible.map((lora) => title(lora.name)).join(", ")}`
+          : undefined
+      }
       aria-expanded={picker.opened}
       rightSection={<ChevronDown size={14} />}
       onPointerEnter={warm}
@@ -189,13 +186,13 @@ export function LoraPicker({
       onClick={() => picker.setOpened(!picker.opened)}
     >
       <ChipContent
-        label="LoRAs"
+        label={chipLabel}
         icon={icons.loras}
         items={input.loras.map((lora) => ({
           key: lora.name,
-          label: loraName(lora.name, info.data?.loras[lora.name]),
+          label: title(lora.name),
           src: previews.data?.previews[lora.name],
-          off: lora.enabled === false,
+          off: lora.enabled === false || !compatible.includes(lora.name),
         }))}
       />
     </Button>
@@ -361,7 +358,7 @@ function useLoraDraft({ value, onChange }: Omit<LoraPickerProps, "picker">) {
 
 /** The LoRAs to choose from, with search and family filters. */
 function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
-  const { input, profile, update, info, metadata, title } = useLoraDraft({
+  const { input, profile, update, info, metadata, title, compatible } = useLoraDraft({
     value,
     onChange,
   });
@@ -450,7 +447,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
       {shown.map((file) => {
         const rejection = loraRejection(metadata[file], profile);
         const reason =
-          unavailableFor(profile, metadata[file]) ||
+          loraUnavailableReason(profile, metadata[file]) ||
           (rejection === "unknown"
             ? "Unknown family: set it in Library › LoRAs"
             : rejection === "other"
@@ -477,7 +474,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
             }
             image={previews.data?.previews[file]}
             placeholder={icons.loras}
-            disabled={Boolean(reason) && !selected.has(file)}
+            disabled={!compatible.includes(file) && !selected.has(file)}
             selected={selected.has(file)}
             row
             onToggle={() => toggle(file)}
@@ -622,7 +619,9 @@ function StackPreset(props: LoraPickerProps) {
 function LoraStack(props: LoraPickerProps) {
   const phone = usePhone();
   const { input, profile, update, metadata, title, compatible } = useStackDraft(props);
-  const enabledCount = input.loras.filter((lora) => lora.enabled !== false).length;
+  const enabledCount = input.loras.filter(
+    (lora) => activeLora(lora) && compatible.includes(lora.name),
+  ).length;
   return (
     <>
       {!phone && <PopupHeading title="Stack" name={<StackPreset {...props} />} />}
@@ -656,7 +655,7 @@ function LoraStack(props: LoraPickerProps) {
                   title={title(lora.name)}
                   info={metadata[lora.name]}
                   compatible={compatible.includes(lora.name)}
-                  unavailable={unavailableFor(profile, metadata[lora.name])}
+                  unavailable={loraUnavailableReason(profile, metadata[lora.name])}
                   onChange={(patch) =>
                     update(
                       input.loras.map((item) =>
@@ -694,8 +693,8 @@ function StackEntry({
 }) {
   const range = info?.strengthRange;
   const { min, max, step } = loraStrengthRange(info);
-  const enabled = lora.enabled !== false;
-  const active = activeLora(lora);
+  const enabled = compatible && lora.enabled !== false;
+  const active = compatible && activeLora(lora);
   const strengthIssue = active && loraStrengthIssue(info, lora.strength, title);
   // The trigger words switched on lead the prompt when the run is sent (backend/lora/prompts.js).
   const triggers = info?.triggers || [];
@@ -718,6 +717,7 @@ function StackEntry({
             }
             aria-label={`Enable ${title}`}
             checked={enabled}
+            disabled={!compatible}
             onChange={(event) => onChange({ enabled: event.currentTarget.checked })}
           />
           {info?.sourceUrl && (
@@ -748,6 +748,11 @@ function StackEntry({
           </ActionIcon>
         </Tooltip>
       </Group>
+      {!compatible && (
+        <Text size="xs" c="dimmed">
+          {unavailable || "Unavailable on this model."}
+        </Text>
+      )}
       <Stack gap={4} className={classes.details}>
         <StrengthControl
           label={`${title} Strength`}
@@ -756,16 +761,12 @@ function StackEntry({
           max={max}
           step={step}
           mark={loraDefaultStrength(info)}
+          disabled={!compatible}
           onChange={(strength) => onChange({ strength })}
         />
         {strengthIssue && (
           <Text size="xs" c="red">
             {strengthIssue}
-          </Text>
-        )}
-        {active && !compatible && (
-          <Text size="xs" c="yellow">
-            {unavailable || "This model can't use this LoRA. Disable or remove it."}
           </Text>
         )}
         {!!triggers.length && (

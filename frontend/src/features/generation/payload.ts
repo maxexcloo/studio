@@ -1,5 +1,7 @@
 import {
+  activeLora,
   isCloudVideoProfile,
+  loraRejection,
   profileBackendLabels,
   profileNameParts,
   runBackend,
@@ -78,6 +80,33 @@ export function profileForLoras(
   return selected && mode
     ? { ...selected, ...mode, defaults: { ...selected.defaults, ...mode.defaults } }
     : selected;
+}
+
+type LoraMetadata = NonNullable<Parameters<typeof loraRejection>[0]> & {
+  unavailableReason?: string;
+};
+
+/** A catalogue deferral applies to Radiance's composed adapter. */
+export const loraUnavailableReason = (profile?: Profile, info?: LoraMetadata) =>
+  profile?.loraAdapter === "radiance-tags-v1" ? info?.unavailableReason : undefined;
+
+export const loraFitsProfile = (file: string, profile?: Profile, info?: LoraMetadata) =>
+  Boolean(
+    profile?.capabilities.lora &&
+    profile.options?.loras?.includes(file) &&
+    !loraRejection(info, profile) &&
+    !loraUnavailableReason(profile, info),
+  );
+
+export function generationLoras(
+  input: GenerationInput,
+  profile: Profile | undefined,
+  hasReferences: boolean,
+  metadata: Record<string, LoraMetadata>,
+) {
+  if (!input.loras.length) return input.loras;
+  const run = profileForLoras(profile, input.profileBackend, hasReferences);
+  return input.loras.filter(({ name }) => loraFitsProfile(name, run, metadata[name]));
 }
 
 /** Backend defaults follow the switch; settings the person changed remain their own. */
@@ -212,11 +241,17 @@ export function generationInput(
   input: GenerationInput,
   listedProfile: Profile | undefined,
   references: ReferenceAsset[],
+  loraMetadata?: Record<string, LoraMetadata>,
 ) {
+  const hasReferences = Boolean(references.length || input.referenceAssets?.length);
+  const loras = loraMetadata
+    ? generationLoras(input, listedProfile, hasReferences, loraMetadata)
+    : input.loras;
   const profile = profileForBackend(
     listedProfile,
     input.profileBackend,
-    Boolean(references.length || input.referenceAssets?.length),
+    hasReferences,
+    loraMetadata && loras.some(activeLora),
   );
   const details = referenceDetails(references, input, profile);
   const assets = details.length ? details.map(referenceAsset) : input.referenceAssets;
@@ -226,6 +261,7 @@ export function generationInput(
   const sized = withResolution(
     {
       ...input,
+      loras,
       ...(pinned
         ? {
             resolution: grokPinnedResolutions.includes(resolution)
