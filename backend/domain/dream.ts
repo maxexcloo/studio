@@ -3008,7 +3008,7 @@ export function createDream(options: {
       const draft = steer || series ? null : draftWanted(ownerId, catalogue.profiles);
       const turnShare = shareOf(ownerId);
       const project =
-        draft || steer
+        draft || steer || existing
           ? undefined
           : (continuing ??
             drawn(

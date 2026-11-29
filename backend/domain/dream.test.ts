@@ -1939,9 +1939,10 @@ test("The deck converges on 40% new ideas, 30% comparisons and 30% existing work
   assert.deepEqual(deckOrder({ new: 3, comparison: 0, existing: 1 }, mix)[0], "existing");
 });
 
-test("A recreation-heavy deck varies one liked result and cools its source", async (t) => {
-  const { dream, state, store, dreamOnce } = fixture(t);
+test("A recreation-heavy deck varies one liked result before returning to an active project", async (t) => {
+  const { dream, state, store, projects, dreamOnce } = fixture(t);
   await dream.save("alice", { enabled: true, videos: false });
+  const project = projects.create("alice", { name: "Coast" });
   const prompt = "A basket weaver sits by a clay wall with willow strands.";
   const session = store.createSession("alice", "Gallery").id;
   const job = store.enqueue(
@@ -1987,8 +1988,11 @@ test("A recreation-heavy deck varies one liked result and cools its source", asy
   const variation = await dreamOnce();
   assert.equal(variation?.dream?.arm, "continue:scene");
   assert.equal(variation?.parentItemId, "liked-weaver");
+  assert.equal(variation?.dream?.projectId, undefined);
   assert.match(state.calls.at(-1)!.user, /Seed prompt: A basket weaver/);
-  assert.doesNotMatch(String((await dreamOnce())?.dream?.arm), /^continue:/);
+  const next = await dreamOnce();
+  assert.doesNotMatch(String(next?.dream?.arm), /^continue:/);
+  assert.equal(next?.dream?.projectId, project.id);
 });
 
 test("Projects share turns by how their results fare, with a floor for new ones; paused ones take none", () => {
