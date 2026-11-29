@@ -19,7 +19,7 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
     },
     onError: () => void client.invalidateQueries({ queryKey: dreamQuery.queryKey, exact: true }),
   });
-  const { settings, today, usage = today } = dream;
+  const { settings, limits, today, usage = today, admitted } = dream;
   const allocations = (
     [
       {
@@ -29,6 +29,8 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         limit: settings.dailyImages,
         used: usage.images,
         today: today.images,
+        admitted: admitted?.images,
+        ceiling: limits.dailyImages,
       },
       {
         kind: "video",
@@ -37,15 +39,22 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         limit: settings.dailyVideos,
         used: usage.videos,
         today: today.videos,
+        admitted: admitted?.videos,
+        ceiling: limits.dailyVideos,
       },
     ] as const
   )
     .filter(({ enabled, limit }) => enabled && limit > 0)
-    .map((allocation) => ({
-      ...allocation,
-      capped: dreamLimitReached(settings, usage, allocation.kind),
-    }));
-  if (!allocations.some(({ capped }) => capped)) return null;
+    .map((allocation) => {
+      const { admitted, ceiling, kind } = allocation;
+      return {
+        ...allocation,
+        hardCapped: admitted !== undefined && admitted >= ceiling,
+        capped: dreamLimitReached(settings, usage, kind),
+      };
+    });
+  if (!settings.enabled || !allocations.some(({ capped, hardCapped }) => capped || hardCapped))
+    return null;
 
   return (
     <Popover position="bottom-end" width="var(--studio-popup-width)" trapFocus returnFocus>
@@ -61,35 +70,44 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
           <Text id={title} fw={500}>
             Daily Dream Allocation
           </Text>
-          {allocations.map(({ kind, label, limit, used, today, capped }) => (
-            <Stack key={kind} gap={4}>
-              <Group gap="xs" justify="space-between" wrap="nowrap">
-                <Text size="sm">{label}</Text>
-                <Text size="xs" c="dimmed">
-                  {used} of {limit} {used === today ? "today" : "since reset"}
-                </Text>
-              </Group>
-              <Progress
-                size="xs"
-                value={Math.min(100, (used / limit) * 100)}
-                aria-label={`${label} Allocation`}
-              />
-              {capped && (
-                <Group justify="flex-end">
-                  <Button
-                    size="compact-sm"
-                    variant="default"
-                    aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                    loading={reset.isPending && reset.variables === kind}
-                    disabled={reset.isPending && reset.variables !== kind}
-                    onClick={() => reset.mutate(kind)}
-                  >
-                    Reset Limit
-                  </Button>
+          {allocations.map(
+            ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
+              <Stack key={kind} gap={4}>
+                <Group gap="xs" justify="space-between" wrap="nowrap">
+                  <Text size="sm">{label}</Text>
+                  <Text size="xs" c="dimmed">
+                    {hardCapped
+                      ? `${admitted} of ${ceiling} today`
+                      : `${used} of ${limit} ${used === today ? "today" : "since reset"}`}
+                  </Text>
                 </Group>
-              )}
-            </Stack>
-          ))}
+                <Progress
+                  size="xs"
+                  value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
+                  aria-label={`${label} Allocation`}
+                />
+                {hardCapped && (
+                  <Text size="xs" c="dimmed">
+                    Administrator's daily ceiling reached.
+                  </Text>
+                )}
+                {capped && !hardCapped && (
+                  <Group justify="flex-end">
+                    <Button
+                      size="compact-sm"
+                      variant="default"
+                      aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
+                      loading={reset.isPending && reset.variables === kind}
+                      disabled={reset.isPending && reset.variables !== kind}
+                      onClick={() => reset.mutate(kind)}
+                    >
+                      Reset Limit
+                    </Button>
+                  </Group>
+                )}
+              </Stack>
+            ),
+          )}
         </Stack>
       </Popover.Dropdown>
     </Popover>

@@ -54,6 +54,8 @@ export interface Dream {
   today: DreamCounts;
   /** Jobs counted towards the limits, when different from the day's totals. */
   usage?: DreamCounts;
+  /** Today's admissions counted against an enforced administrator ceiling. */
+  admitted?: DreamCounts;
   uncensoredAvailable: boolean;
   /** The settings an administrator forces on every account, which this one can't change. */
   locked: (keyof DreamSettings)[];

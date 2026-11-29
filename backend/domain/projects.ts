@@ -38,6 +38,7 @@ interface ProjectPatch {
       Record<"sound" | "transparent", boolean | null>
   >;
   cards?: ProjectContent["cards"];
+  localTaste?: boolean;
   paused?: boolean;
   favoured?: boolean;
 }
@@ -111,11 +112,11 @@ function rangesOf(value: unknown) {
 
 /** A patch from a request body, checked field by field; unknown fields are refused. */
 export function projectPatch(body: unknown): ProjectPatch {
-  const { name, brief, constraints, cards, paused, favoured, animationTheme, ...rest } = (body ||
-    {}) as Record<string, any>;
+  const { name, brief, constraints, cards, localTaste, paused, favoured, animationTheme, ...rest } =
+    (body || {}) as Record<string, any>;
   if (Object.keys(rest).length) throw failure(`Unknown field ${Object.keys(rest)[0]}.`, 400);
   const patch: ProjectPatch = {};
-  for (const [key, value] of Object.entries({ paused, favoured }))
+  for (const [key, value] of Object.entries({ paused, favoured, localTaste }))
     if (value !== undefined) {
       if (typeof value !== "boolean") throw failure(`Set ${key} to true or false.`, 400);
       Object.assign(patch, { [key]: value });
@@ -231,6 +232,7 @@ export function createProjects({
     brief,
     constraints,
     cards,
+    localTaste,
     paused,
     favoured,
     animationTheme,
@@ -240,6 +242,7 @@ export function createProjects({
       brief,
       constraints,
       ...(cards && Object.keys(cards).length ? { cards } : {}),
+      ...(localTaste ? { localTaste } : {}),
       ...(paused ? { paused } : {}),
       ...(favoured ? { favoured } : {}),
       ...(animationTheme ? { animationTheme } : {}),
@@ -250,6 +253,7 @@ export function createProjects({
       brief: { ...base.brief, ...patch.brief },
       constraints: mergedConstraints(base.constraints, patch.constraints),
       cards: patch.cards ?? base.cards,
+      localTaste: patch.localTaste ?? base.localTaste,
       paused: patch.paused ?? base.paused,
       favoured: patch.favoured ?? base.favoured,
       animationTheme: patch.animationTheme ?? base.animationTheme,
@@ -263,15 +267,16 @@ export function createProjects({
       ...briefKeys.filter(
         (key) => !same(before.brief[key as "styles"], after.brief[key as "styles"]),
       ),
-      ...(["constraints", "cards", "paused", "favoured", "animationTheme"] as const).filter(
-        (key) => !same(before[key], after[key]),
-      ),
+      ...(
+        ["constraints", "cards", "localTaste", "paused", "favoured", "animationTheme"] as const
+      ).filter((key) => !same(before[key], after[key])),
     ];
   };
   /** Replaces a project's content, dropping flags the new content leaves unset. */
   const assign = (project: Project, next: ProjectContent) => {
     delete project.animationTheme;
     delete project.cards;
+    delete project.localTaste;
     delete project.paused;
     delete project.favoured;
     Object.assign(project, next);

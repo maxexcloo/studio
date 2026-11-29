@@ -11,7 +11,14 @@ import { logEvent, logWarning } from "../crash-log.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { GenerationQueue } from "./queue.ts";
-import { type OwnedJob, Store, everyone, publicJob, queuePriority } from "./store.ts";
+import {
+  DreamCeilingError,
+  type OwnedJob,
+  Store,
+  everyone,
+  publicJob,
+  queuePriority,
+} from "./store.ts";
 import { acceptedWork } from "./workload-queue.ts";
 
 const ownerOf = (account: RouteAccount) => account?.userId || "";
@@ -384,7 +391,13 @@ export function registerQueueRoutes(
   });
   directRoute(app, "POST", "/api/queue/:id/retry", (account, { params }) => {
     if (!store.job(ownerOf(account), params.id)) return notFound;
-    const job = queue.retry(ownerOf(account), params.id);
+    let job;
+    try {
+      job = queue.retry(ownerOf(account), params.id);
+    } catch (error) {
+      if (!(error instanceof DreamCeilingError)) throw error;
+      return { status: 429, payload: { ok: false, error: error.message } };
+    }
     if (!job) return { status: 409, payload: { error: "Only failed generations can be retried." } };
     void queue.tick();
     return { status: 202, payload: { job: publicJob(job) } };
@@ -402,6 +415,7 @@ export function registerQueueRoutes(
         accepted.add(id);
         return { id, replacement: job.id };
       } catch (error) {
+        if (error instanceof DreamCeilingError) return { id, error: error.message };
         logWarning(`Could not retry generation ${id}: ${(error as Error).message}`);
         return { id, error: "Could not queue the retry." };
       }
