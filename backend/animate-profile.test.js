@@ -144,6 +144,13 @@ test("A video framed by its start frame draws at the frame's proportions unless 
     ...extra,
   });
   assert.deepEqual(startFrameSize(framed, run()), { width: 832, height: 1248 });
+  const portrait = { width: 640, height: 896 };
+  assert.deepEqual(
+    startFrameSize(framed, run({ referenceAssets: [{ slot: "reference", ...portrait }] }), {
+      preserve: true,
+    }),
+    portrait,
+  );
   assert.equal(startFrameSize(framed, run({ referenceRole: "reference" })), null);
   assert.equal(
     startFrameSize(framed, run({ referenceAssets: [{ slot: "end", width: 683, height: 1024 }] })),
@@ -174,6 +181,10 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
   assert.equal(chosen.profile.id, "fl-fast");
   assert.equal(dream({ unavailable: new Set(["fl-quality"]) }).profile.id, "fl-fast");
   assert.equal(dream({ extend: "fl-fast", choose: () => profiles[1] }).profile.id, "fl-fast");
+  assert.deepEqual(dream({ extend: "fl-fast", width: 640, height: 896 }).size, {
+    width: 640,
+    height: 896,
+  });
   assert.equal(dream({ backend: "cloud", localRunning: false }).profile.id, "grok-video");
   assert.throws(() => dream({ extend: "grok-video" }), {
     message: "The source video's model isn't ready.",
@@ -183,6 +194,37 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
     () => dreamVideoProfile([profiles[1]], { backend: "cloud", unavailable: new Set() }),
     { message: "Cloud video isn't available to this account." },
   );
+});
+
+test("Dream extensions fit the saved backend's canvas, duration and first-frame slot", () => {
+  const radiance = video("shared", "H3 FL", {
+    backend: "radiance",
+    family: "minimax_h3",
+    mediaInputs: [{ id: "first", role: "start" }],
+    defaults: { width: 832, height: 1248, frames: 192, fps: 24 },
+    constraints: { frames: { min: 128, max: 192, step: 8 } },
+  });
+  const comfy = video("shared", "H3 FL", {
+    backend: "comfyui",
+    ready: false,
+    mediaInputs: [{ id: "other", role: "start" }],
+  });
+  const run = (profile, ready = true) =>
+    dreamVideoProfile([{ ...comfy, backendOptions: [{ id: "radiance", profile, ready }] }], {
+      backend: "local",
+      extend: "shared",
+      extendBackend: "radiance",
+      unavailable: new Set(),
+      width: 640,
+      height: 896,
+    });
+  const selected = run(radiance);
+  assert.equal(selected.profile.mediaInputs[0].id, "first");
+  assert.deepEqual(selected.length, { frames: 192 });
+  assert.deepEqual(selected.size, { width: 640, height: 896 });
+  const unavailable = /source video's model isn't ready/;
+  assert.throws(() => run(radiance, false), unavailable);
+  assert.throws(() => run({ ...radiance, mediaInputs: slot("Reference Image") }), unavailable);
 });
 
 test("Dream clips run 5 to 8 seconds within the profile's frame grid", () => {
