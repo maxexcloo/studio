@@ -79,7 +79,9 @@ test("a legacy character can approve and replace individual views using only its
   const queued = [];
   registerCardRoutes(app);
   registerCardReferenceRoutes(app, {
-    profiles: async () => [{ id: "image", kind: "image" }],
+    profiles: async () => [
+      { id: "image", kind: "image", editReferences: true, mediaInputs: [{ id: "reference" }] },
+    ],
     queue: async (_account, body) => {
       queued.push(body);
       return { status: 201, payload: { id: `views-${queued.length}` } };
@@ -187,6 +189,7 @@ test("individual views use the approved portrait in a compatible authorised mode
   const edit = {
     id: "edit",
     kind: "image",
+    ready: true,
     mediaInputs: [
       { id: "style", role: "style" },
       { id: "face", role: "identity", required: true },
@@ -259,7 +262,16 @@ test("individual views use the approved portrait in a compatible authorised mode
     (await draw({ referenceIds: ["foreign-face"], views: { portrait: "foreign-face" } })).status,
     400,
   );
+  edit.ready = false;
+  assert.deepEqual(await draw({ profileId: "text" }), {
+    status: 400,
+    payload: {
+      ok: false,
+      error: "No ready image model accepts this character reference on its own.",
+    },
+  });
   assert.equal(queued.length, 2);
+  edit.ready = true;
   assert.equal((await draw({ id: undefined, referenceIds: [] })).status, 201);
   assert.equal(queued[2].variants[0].input.profileId, "text");
   assert.deepEqual(queued[2].variants[0].input.referenceAssets, []);

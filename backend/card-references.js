@@ -94,9 +94,11 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
               .map((profile) => ({ profile, references: viewReference(profile, anchor) }))
               .find(({ references }) => references)
           : undefined;
-        const profile =
-          anchored?.profile ||
-          (view ? [preferred, ...ready].find((each) => fits(each, [])) : preferred);
+        const profile = anchor
+          ? anchored?.profile
+          : view
+            ? [preferred, ...ready].find((each) => fits(each, []))
+            : preferred;
         if (!profile)
           throw new CardError(
             anchor
