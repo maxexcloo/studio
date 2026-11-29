@@ -1507,6 +1507,51 @@ test("beside a running video, a worker's other slot takes only work for the vide
   }
 });
 
+test("a lower-tier video cannot take the next slot when the running clip finishes during admission", async () => {
+  const { store, adapter, submitted, observations } = fixture();
+  const checked = deferred();
+  const release = deferred();
+  const queue = new GenerationQueue(store, { ...adapter, slots: () => 2 });
+  try {
+    const session = store.createSession("alice").id;
+    const enqueue = (model: string, kind: "image" | "video", priority: number) =>
+      store.enqueue(
+        "alice",
+        session,
+        { model, kind },
+        kind,
+        undefined,
+        "worker:radiance",
+        undefined,
+        { priority },
+      ).id;
+    const running = enqueue("ltx", "video", queuePriority.mcp);
+    await queue.tick();
+    const next = enqueue("h3", "video", queuePriority.manual);
+    const probe = enqueue("ltx", "image", queuePriority.mcp);
+    enqueue("ltx", "video", queuePriority.mcp);
+    queue.adapter.eligible = async (job) => {
+      if (job.id !== probe) return undefined;
+      checked.resolve();
+      await release.promise;
+      return "Waiting for its input.";
+    };
+    const pass = queue.tick();
+    await checked.promise;
+    observations.set(running, { status: "completed", outputs: [] });
+    await queue.tick();
+    release.resolve();
+    await pass;
+    assert.deepEqual(submitted, [running]);
+    await queue.tick();
+    assert.deepEqual(submitted, [running, next]);
+  } finally {
+    release.resolve();
+    queue.stop();
+    store.close();
+  }
+});
+
 test("a tick reads unfinished work and only the finished jobs it still weighs", () => {
   const store = new Store(openDatabase(":memory:"));
   try {
