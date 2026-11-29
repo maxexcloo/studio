@@ -745,8 +745,11 @@ export class GenerationQueue {
             const differentVideoModel =
               videos.length && !videos.some((video) => modelOf(video.input) === modelOf(job.input));
             if (differentVideoModel || (localVideo(job) && videos.length)) {
-              wait(job, differentVideoModel ? videoModelReason : videoWaitReason);
-              skipped.push(job);
+              const pending = this.store.job(job.ownerId, job.id);
+              if (pending && waitingNow(pending)) {
+                wait(pending, differentVideoModel ? videoModelReason : videoWaitReason);
+                skipped.push(pending);
+              }
               continue;
             }
             const delay = this.dreamDelay(job) || this.dreamModelWait(job);

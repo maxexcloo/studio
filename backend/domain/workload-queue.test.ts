@@ -120,3 +120,22 @@ test("swap priority follows pause and resume before the next queue tick updates 
   store.setPaused("artist", false);
   assert.equal(queue.waitingTier("radiance"), queuePriority.manual);
 });
+
+test("an explicit retry waits for pending memory recovery and is kept after it", (t) => {
+  const { store, job, work } = fixture();
+  t.after(() => store.close());
+  const reason = "Radiance: startup failed with out of memory";
+  const failed = job("failed", "radiance", { status: "failed", memoryRecovery: reason });
+  const queue = new GenerationQueue(store, {} as QueueAdapter);
+  const replacement = queue.retry(failed.ownerId, failed.id, true);
+  assert.ok(replacement);
+  assert.equal(store.job(failed.ownerId, failed.id)?.cleared, true);
+  const workloads = work();
+  assert.equal(workloads.memoryFailure?.("radiance"), reason);
+  workloads.retryMemoryFailures?.("radiance");
+  assert.equal(workloads.memoryFailure?.("radiance"), undefined);
+  assert.deepEqual(
+    store.openJobs(failed.ownerId).map(({ id }) => id),
+    [replacement.id],
+  );
+});

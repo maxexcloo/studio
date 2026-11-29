@@ -90,7 +90,8 @@ const dreamPriority = `${jobPriority} = ${queuePriority.dream}`;
 const unclearedFailure = "status = 'failed' AND json_extract(record, '$.cleared') IS NULL";
 const pendingMemoryRecovery = `status = 'failed'
   AND json_extract(record, '$.memoryRecovery') IS NOT NULL
-  AND json_extract(record, '$.cleared') IS NULL`;
+  AND (json_extract(record, '$.cleared') IS NULL
+    OR json_extract(record, '$.replacementJobId') IS NOT NULL)`;
 /**
  * How many of an account's finished jobs its queue lists, newest first, of those made in the last
  * `listedFinishedHours`; older ones are read one at a time (`job`).
@@ -152,7 +153,8 @@ export class Store {
       CREATE INDEX IF NOT EXISTS studio_queue_owner ON studio_queue(owner_id, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_status ON studio_queue(status, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_failed ON studio_queue(owner_id) WHERE ${unclearedFailure};
-      CREATE INDEX IF NOT EXISTS studio_queue_memory_recovery ON studio_queue(id)
+      DROP INDEX IF EXISTS studio_queue_memory_recovery;
+      CREATE INDEX IF NOT EXISTS studio_queue_pending_memory_recovery ON studio_queue(id)
         WHERE ${pendingMemoryRecovery};
       CREATE INDEX IF NOT EXISTS studio_queue_session ON studio_queue(session_id, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_set ON studio_queue(json_extract(record, '$.queueSet'));
@@ -277,7 +279,10 @@ export class Store {
           const original = replaces && this.job(ownerId, replaces.id);
           if (replaces && original?.status !== "failed") throw new Error("Failed job not found.");
           if (original?.replacementJobId) {
-            if (replaces?.clear && !original.cleared) this.save({ ...original, cleared: true });
+            if (replaces?.automatic && original.memoryRecovery)
+              this.save({ ...original, memoryRecovery: undefined });
+            else if (replaces?.clear && !original.cleared)
+              this.save({ ...original, cleared: true });
             return this.job(ownerId, original.replacementJobId)!;
           }
           if (parentJobId && !this.job(ownerId, parentJobId))
@@ -327,7 +332,7 @@ export class Store {
           if (original)
             this.save({
               ...original,
-              memoryRecovery: undefined,
+              ...(replaces?.automatic ? { memoryRecovery: undefined } : {}),
               replacementJobId: id,
               ...(replaces?.clear ? { cleared: true } : {}),
             });
@@ -445,7 +450,7 @@ export class Store {
   pendingMemoryRecoveries(): OwnedJob[] {
     return this.db
       .prepare(
-        `SELECT record FROM studio_queue INDEXED BY studio_queue_memory_recovery
+        `SELECT record FROM studio_queue INDEXED BY studio_queue_pending_memory_recovery
          WHERE ${pendingMemoryRecovery}`,
       )
       .all()
