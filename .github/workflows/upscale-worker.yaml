@@ -1,0 +1,82 @@
+name: Upscale Worker
+
+on:
+  pull_request:
+    paths: &upscale
+      - .github/workflows/upscale-worker.yaml
+      - .dockerignore
+      - LICENSE
+      - NOTICE
+      - worker/sources.json
+      - worker/upscale/**
+      - "!worker/upscale/**/*.md"
+  push:
+    branches: [main]
+    paths: *upscale
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  cancel-in-progress: true
+  group: upscale-worker-${{ github.ref }}
+
+jobs:
+  upscale:
+    name: Upscale Image
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      packages: write
+    env:
+      PUBLISH_UPSCALE: ${{ github.ref == 'refs/heads/main' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+      UPSCALE_REVISION: ${{ github.event.pull_request.head.sha || github.sha }}
+      UPSCALE_IMAGE: ghcr.io/${{ github.repository }}-upscale-worker
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ env.UPSCALE_REVISION }}
+      - name: Set Up Shared Tools & Tasks
+        uses: maxexcloo/dotfiles/.github/actions/mise@main
+        with:
+          tools: python ruff
+      - name: Check Upscale Engines
+        run: "mise run check:python ::: test:python:upscale"
+      - name: Free Runner Disk
+        run: |
+          sudo rm -rf /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/local/lib/android \
+            /usr/local/share/boost /usr/local/share/powershell /usr/share/dotnet /usr/local/swift
+          docker image prune --all --force
+      - uses: docker/setup-buildx-action@v4
+      - name: Build Upscale Worker For Verification
+        uses: docker/build-push-action@v7
+        with:
+          cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
+          context: .
+          file: worker/upscale/Dockerfile
+          outputs: type=cacheonly
+          platforms: linux/amd64
+      - name: Log In to GHCR
+        if: env.PUBLISH_UPSCALE == 'true'
+        uses: docker/login-action@v4
+        with:
+          password: ${{ secrets.GITHUB_TOKEN }}
+          registry: ghcr.io
+          username: ${{ github.actor }}
+      - name: Publish Verified Upscale Worker
+        if: env.PUBLISH_UPSCALE == 'true'
+        uses: docker/build-push-action@v7
+        with:
+          cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache,mode=max,ignore-error=true
+          context: .
+          file: worker/upscale/Dockerfile
+          labels: org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+          platforms: linux/amd64
+          provenance: mode=max
+          push: true
+          sbom: true
+          tags: ${{ env.UPSCALE_IMAGE }}:sha-${{ env.UPSCALE_REVISION }}
