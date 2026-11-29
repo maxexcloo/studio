@@ -85,7 +85,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Jobs select all outputs. Dislike hides and can log issues. Delete removes files. inspect checks images. fix_prompt previews.",
+    "Jobs select all outputs. Delete removes files. fix_prompt previews.",
     {
       action: z.enum([
         "like",
@@ -100,6 +100,8 @@ export function registerManageTools({
         "more_image",
         "more_set",
         "save_frame",
+        "show_original",
+        "show_upscale",
         ...videoEditKinds,
         "review",
         "unreview",
@@ -198,13 +200,24 @@ export function registerManageTools({
         return mcpJson({ link: new URL(href, media.publicUrl).href, count: items.length });
       }
       const videoEdit = videoEditKinds.includes(action);
+      const chooseUpscale = action === "show_original" || action === "show_upscale";
       if (
         videoEdit ||
+        chooseUpscale ||
         ["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)
       ) {
         if (items.length !== 1 || items[0].status !== "done")
           throw new Error("Choose one finished result by its number.");
         const [item] = items;
+        if (chooseUpscale) {
+          const { upscaleActive } = await api(
+            "POST",
+            "/api/upscale/toggle",
+            { galleryItemId: item.id, active: action === "show_upscale" },
+            signal,
+          );
+          return mcpJson({ result: changed[0], upscale_active: upscaleActive });
+        }
         if (videoEdit) {
           if (item.type !== "video") throw new Error("Choose a video to edit.");
           const { jobId } = await api(

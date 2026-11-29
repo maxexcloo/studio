@@ -268,12 +268,3 @@ export function prepareUpscale({
   const plan = upscalePlan(body);
   return { body, plan };
 }
-
-export function toggleUpscaleView(itemId, active) {
-  const item = findUpscaleTarget(itemId);
-  if (!item) throw new Error("That image is no longer in the gallery.");
-  if (!item.upscale?.url) throw new Error("This image has no upscale to switch to.");
-  const next = typeof active === "boolean" ? active : !item.upscaleActive;
-  updateGalleryJob(item.id, { upscaleActive: next });
-  return { ...item, upscaleActive: next };
-}

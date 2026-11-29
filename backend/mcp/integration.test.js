@@ -7961,6 +7961,10 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     record("metadata", { item: { number: 17, resultMetadata: { notes: "Earlier notes." } } }),
   );
   f.app.post("/api/upscale", record("upscale", { ok: true, jobId: "upscale-1", plan: {} }));
+  f.app.post(
+    "/api/upscale/toggle",
+    record("upscale display", (req) => ({ ok: true, upscaleActive: req.body.active })),
+  );
   const mine = await f.client("", userToken);
   const other = await f.client("", otherToken);
   const id = jobId(await generate(mine));
@@ -8121,6 +8125,19 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(upscaled.upscaling, true);
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${id}-0`, quality: "high" });
   await failure(mine, "reuse", { job_id: id, mode: "again", upscale_quality: "high" });
+  await failure(mine, "gallery", { action: "show_upscale", results: [id] });
+  for (const [action, active] of [
+    ["show_upscale", true],
+    ["show_original", false],
+  ]) {
+    const args = { action, results: ["#1b"] };
+    assert.deepEqual(data(await call(mine, "gallery", args)), {
+      result: "#2",
+      upscale_active: active,
+    });
+    assert.deepEqual(seen.at(-1).body, { galleryItemId: `${id}-1`, active });
+    assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  }
 
   // Another account can't name these results, so nothing reaches the studio.
   const before = seen.length;
@@ -8128,6 +8145,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     ["gallery", { action: "delete", results: [id] }],
     ["gallery", { action: "like", results: [id] }],
     ["gallery", { action: "metadata", results: [id], title: "Other title" }],
+    ["gallery", { action: "show_upscale", results: [id], output_index: 1 }],
     ["queue", { action: "retry", job_id: id }],
     ["reuse", { job_id: id, mode: "upscale" }],
   ])
