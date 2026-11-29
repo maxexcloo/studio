@@ -101,7 +101,11 @@ test("Generation administration validates and applies Dream overrides and the de
   const { registerDeploymentRoutes } = await import("./deployment-routes.js");
   let local;
   const assistantEngine = createAssistant(process.env, {
-    resolveSettings: () => ({ root: "http://gateway.invalid", cloud: "cloud/auto" }),
+    resolveSettings: () => ({
+      root: "http://gateway.invalid",
+      cloud: "cloud/auto",
+      uncensoredCloud: "cloud/uncensored",
+    }),
     fetchImpl: async () => Response.json({ data: [{ id: "cloud/auto" }, { id: "local/auto" }] }),
     localText: async () => local,
   });
