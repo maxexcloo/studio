@@ -397,7 +397,9 @@
   flex-direction: column;
   width: 100%;
   height: 100%;
-  /* Centred above the card's text while the chrome shows; a long text still covers its foot. */
+}
+/* Incoming and selected media fit into the same space above the caption. */
+.previewStrip > * {
   padding-bottom: min(var(--overlay-space, 0px), 25dvh);
 }
 .previewContent .previewMain {
@@ -411,10 +413,14 @@
   background: var(--studio-glass-chrome);
   border-top: 1px solid var(--mantine-color-default-border);
 }
+.previewButtons[data-source-image] > .buttons {
+  visibility: hidden;
+}
 /* Long comparison labels keep one line each and scroll sideways once they outgrow the row. */
 .previewChoices {
   justify-content: safe center;
   overflow-x: auto;
+  overflow-y: hidden;
   scrollbar-width: none;
 }
 .choice[data-selected] .side {

@@ -225,7 +225,7 @@ export function ComparePage() {
   });
   const canSplit = splitImages.length >= 2;
   const layout: Layout =
-    savedLayout && (savedLayout !== "split" || canSplit) ? savedLayout : phone ? "scroll" : "side";
+    savedLayout && (savedLayout !== "split" || canSplit) ? savedLayout : "side";
   const again = againItems(comparison.data);
   // The tallest variant sets the shared width in Side by Side.
   const aspects = items.flatMap((item) =>
@@ -627,7 +627,7 @@ function Variants({
     const element = track.current;
     if (element) element.scrollTo({ left: start * element.clientWidth, behavior: "instant" });
   }, [start]);
-  const columns = Math.min(count, gallery);
+  const columns = count === 2 ? 2 : Math.min(count, gallery);
   const move = (step: number) => {
     const element = track.current!;
     const index = Math.max(0, Math.min(count - 1, shown + step));
