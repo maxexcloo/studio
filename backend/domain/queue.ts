@@ -580,7 +580,7 @@ export class GenerationQueue {
           const retry = this.store.save({
             ...latest,
             status: "queued",
-            reason: "Resuming after Studio restarted.",
+            reason: "Resuming an interrupted generation.",
             retried: true,
             providerJobId: undefined,
             admittedAt: undefined,
@@ -590,7 +590,7 @@ export class GenerationQueue {
           this.acceptedIds.delete(retry.id);
           this.progressSeen.delete(retry.id);
           this.adapter.releaseAdmission?.(retry);
-          logEvent("Requeued an image interrupted by Studio restart", { job: retry.id });
+          logEvent("Requeued a generation interrupted before saving", { job: retry.id });
         }
         return;
       }
