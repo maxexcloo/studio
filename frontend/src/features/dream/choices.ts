@@ -7,7 +7,7 @@ import type { ViewerActions } from "../gallery/MediaViewerActions";
 import type { DeckCard } from "./deck";
 import { type PairAnswer, comparisonVotes } from "./queries";
 
-export type Verdict = "discard" | "keep" | "variations" | "like" | "animate" | "refine" | "more";
+export type Verdict = "discard" | "keep" | "variations" | "like" | "refine" | "more";
 
 /** One way to judge the top card, as the deck's bar and the viewer's bar both offer it. */
 export interface Choice {
@@ -34,9 +34,8 @@ export function verdictLabels(card: DeckCard, quickRating = false) {
 }
 
 /**
- * The top card's choices, in groups: a comparison's Pass, sides and Accept; a single card's Edit
- * and Animate, Variations and More Like This, then its verdicts. Edit, Animate, Variations and
- * More Like This need a Dream image.
+ * The top card's choices, in groups: a comparison's Pass, sides and Accept; a single card's Edit,
+ * Variations and More Like This, then its verdicts. These iteration choices need a Dream image.
  */
 export function dreamChoices(
   card: DeckCard,
@@ -76,10 +75,7 @@ export function dreamChoices(
   }
   if (card.kind !== "dream" || card.item.type !== "image") return [ratings];
   return [
-    [
-      { choice: "refine", id: "edit", label: "Edit", icon: icons.edit },
-      { choice: "animate", id: "animate", label: "Animate", icon: icons.animate },
-    ],
+    [{ choice: "refine", id: "edit", label: "Edit", icon: icons.edit }],
     [
       { choice: "variations", id: "variations", label: "Variations", icon: icons.recreate },
       { choice: "more", id: "more-like-this", label: "More Like This", icon: icons.moreLikeThis },
@@ -106,15 +102,19 @@ const action =
  */
 export function viewerChoices(
   card: DeckCard,
-  act: (choice: Choice["choice"]) => void,
+  act: (choice: Verdict) => void,
   pending: boolean,
+  animate: Action | null,
 ): ViewerActions {
-  const all = dreamChoices(card).flatMap((group) => group.map(action(act, true)));
+  const all = dreamChoices(card).flatMap((group) =>
+    group.map(action((choice) => act(choice as Verdict), true)),
+  );
   const pick = (...ids: string[]) => ids.flatMap((id) => all.filter((choice) => choice.id === id));
   const dream = pick("more-like-this", "variations");
   const groups: ActionGroups = [
     [
-      ...pick("animate", "edit").map((action) => ({ ...action, disabled: pending })),
+      ...(animate ? [animate] : []),
+      ...pick("edit").map((action) => ({ ...action, disabled: pending })),
       ...(dream.length
         ? [{ id: "recreate", label: "Recreate", icon: icons.recreate, menu: [dream] }]
         : []),

@@ -1,5 +1,5 @@
 import { Alert, Button, Chip, Group, Modal, Stack, Text } from "@mantine/core";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
 import { type ImageInspection, reportPromptRequest } from "../../../../shared/suggestions";
@@ -13,7 +13,9 @@ import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { proposalUndo } from "../generation/AskChange";
 import { changeSummary } from "../generation/changeSummary";
+import { assistantQuery } from "../generation/PromptAssistant";
 import { inspectImage } from "../taste/suggestions";
+import { itemAction } from "./itemActions";
 import { mediaSource } from "./mediaSource";
 import { askItemChange } from "./useItemChange";
 import { useItemMutation } from "./useItemMutation";
@@ -21,17 +23,19 @@ import { useIterate } from "./useMediaAction";
 import { showDisliked, useRatings } from "./useMediaRating";
 
 /** Report's preset issues: its menu's choices and the dialog's chips. */
-export const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
+const issues = ["Anatomy", "Artefacts", "Face", "Hands", "Text", "Wrong Subject"];
 
 /**
  * Reports what is wrong with a finished item. Studio rewrites its prompt and runs it again on
- * its original seed. Once the replacement queues,
- * the report dislikes the original with the issue and the viewer adds the run to its strip.
+ * its original seed. The gallery rates the source after queuing, while a deck keeps its verdict.
  */
-export function useReportIssue(
+function useReportIssue(
   item: MediaItem,
-  onQueued?: (jobId: string) => void,
-  inlineError = false,
+  {
+    onQueued,
+    inlineError = false,
+    rateSource = true,
+  }: { onQueued?: (jobId: string) => void; inlineError?: boolean; rateSource?: boolean } = {},
 ) {
   const iterate = useIterate();
   const client = useQueryClient();
@@ -40,7 +44,9 @@ export function useReportIssue(
   return useItemMutation(item.id, "report", {
     meta: { inlineError },
     mutationFn: async (issue: string) => {
-      const queued = client.getQueryData<{ issue: string; jobId: string }>(replacementKey);
+      const queued = rateSource
+        ? client.getQueryData<{ issue: string; jobId: string }>(replacementKey)
+        : undefined;
       if (queued?.issue !== issue) {
         const { answer } = await askItemChange(client, item, reportPromptRequest(issue), [
           "recreate",
@@ -53,9 +59,10 @@ export function useReportIssue(
           operation: "image",
           sameSeed: true,
         });
-        client.setQueryData(replacementKey, { issue, jobId });
+        if (rateSource) client.setQueryData(replacementKey, { issue, jobId });
         onQueued?.(jobId);
       }
+      if (!rateSource) return;
       const was = item.rating ?? null;
       await ratings.mutateAsync({ ids: [item.id], rating: "disliked", issue });
       client.removeQueries({ queryKey: replacementKey, exact: true });
@@ -64,20 +71,52 @@ export function useReportIssue(
   });
 }
 
+export function useReportAction(
+  item: MediaItem,
+  {
+    onCustom,
+    onQueued,
+    rateSource,
+  }: {
+    onCustom: () => void;
+    onQueued?: (jobId: string) => void;
+    rateSource?: boolean;
+  },
+) {
+  const assistant = useQuery(assistantQuery).data;
+  const report = useReportIssue(item, { onQueued, rateSource });
+  if (item.status !== "done" || !item.url || !assistant?.available) return null;
+  return itemAction("report", {
+    loading: report.isPending,
+    menu: [
+      issues.map((issue) => ({
+        id: `report:${issue}`,
+        label: issue,
+        icon: icons.assistant,
+        disabled: report.isPending,
+        onClick: () => report.mutate(issue),
+      })),
+      [{ id: "report-custom", label: "Other Issue…", icon: icons.custom, onClick: onCustom }],
+    ],
+  });
+}
+
 /** Report's Other Issue…: the issue as toggle chips and words. */
 export function ReportIssueDialog({
   item,
   onQueued,
   onClose,
+  rateSource,
 }: {
   item: MediaItem;
   onQueued?: (jobId: string) => void;
+  rateSource?: boolean;
   onClose: () => void;
 }) {
   const id = useId();
   const phone = usePhone();
   useReturnFocus();
-  const fix = useReportIssue(item, onQueued, true);
+  const fix = useReportIssue(item, { onQueued, inlineError: true, rateSource });
   const [picked, setPicked] = useState<string[]>([]);
   const [details, setDetails] = useState("");
   // An inspection's issue joins the details in place, with Undo until they next change.

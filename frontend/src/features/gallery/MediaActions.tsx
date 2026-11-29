@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -38,15 +38,10 @@ import {
   profileForBackend,
   takesReferences,
 } from "../generation/payload";
-import { type AssistantOption, assistantQuery } from "../generation/PromptAssistant";
+import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference } from "../generation/references";
-import {
-  askMotionIdeas,
-  askNextSteps,
-  motionIdeasQuery,
-  nextStepsQuery,
-} from "../taste/suggestions";
+import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { AnimateDialog } from "./AnimateDialog";
 import { videoGif } from "./download";
 import { automaticEditProfile } from "./editProfile";
@@ -56,19 +51,15 @@ import { useActionProfile } from "./mediaProfiles";
 import { SaveResultPresetDialog } from "./MediaResultDialogs";
 import type { MediaTransferActions } from "./mediaShare";
 import { galleryKey } from "./queries";
-import { ReportIssueDialog, issues, useReportIssue } from "./ReportIssueDialog";
+import { ReportIssueDialog, useReportAction } from "./ReportIssueDialog";
 import { useUpscaleAction } from "./UpscaleControls";
+import { useAnimateAction } from "./useAnimateAction";
 import { useItemChange } from "./useItemChange";
 import { useItemMutation } from "./useItemMutation";
 import {
   type AnimateRequest,
   type Iteration,
-  animateProfileQuery,
   typedPrompt,
-  useAnimateLengthSetting,
-  useAnimateModifiers,
-  useAnimateReview,
-  useAnimateTemplates,
   useMediaAction,
   useMediaIteration,
   useMediaReview,
@@ -342,7 +333,7 @@ export function useMediaActions(
   const location = useLocation();
   const navigate = useNavigate();
   const rating = useMediaRating(item);
-  const report = useReportIssue(item, onReportQueued);
+  const report = useReportAction(item, { onCustom: onReport, onQueued: onReportQueued });
   const ready = item.status === "done" && Boolean(item.url);
   const gif = ready ? videoGif(item) : null;
   const image = ready && item.type === "image";
@@ -394,9 +385,6 @@ export function useMediaActions(
             : []),
         ]
       : [];
-  // Animate says why no model can run before anything queues.
-  const [review, setReview] = useAnimateReview();
-  const { menu: animateProfiles, profileId: animationProfileId } = useActionProfile("video");
   const { menu: editProfiles, profileId: selectedEdit, profiles } = useActionProfile("image");
   // Recreate makes as many as the original did until a count is chosen.
   const [savedCount, setRecreateCount] = useRemembered<number | null>("recreate-count", null);
@@ -422,66 +410,19 @@ export function useMediaActions(
       : automaticEdit.model !== item.model)
       ? automaticEdit.id
       : undefined);
-  const length = useAnimateLengthSetting(item, animationProfileId);
-  const animation = useQuery({
-    ...animateProfileQuery(item, animationProfileId),
-    enabled: image || video,
-    placeholderData: keepPreviousData,
-  });
-  // Nothing can animate: the whole Animate greys out.
-  const unanimatable = Boolean(animation.error);
-  // A video's templates continue the clip from its last frame; it keeps the clip's own
-  // model unless videos run on Cloud.
-  const animateDisabled =
-    iteration.isPending ||
-    action.isPending ||
-    length.loading ||
-    ((!video || Boolean(animationProfileId)) && !animation.data);
-  const templates = useAnimateTemplates(animation.data?.sound);
-  const modifiers = useAnimateModifiers();
-  const request = {
-    profileId: animationProfileId,
-    modifiers: modifiers.ticked,
+  const animate = useAnimateAction(item, {
+    busy: iteration.isPending || action.isPending,
+    loading: running === "animate" || action.isPending,
     source: changedPrompt,
-  };
-  const templateItem = (template: AssistantOption): Action => ({
-    id: `animate-${template.id}`,
-    label: `${template.label}${template.id === "custom" ? "…" : ""}`,
-    description: template.id === "custom" ? undefined : template.description,
-    icon: template.id === "custom" ? icons.custom : undefined,
-    marker: template.uncensored ? icons.uncensored : undefined,
-    disabled: animateDisabled,
-    onClick:
-      template.id === "custom" || review
-        ? () => onAnimate({ ...request, theme: template.id })
-        : () => run({ ...request, kind: "animate", theme: template.id }),
+    onRun: run,
+    onReview: onAnimate,
+    onEdit: (profileId) =>
+      action.mutate({
+        operation: video ? "extend" : "animate",
+        prompt: changedPrompt,
+        profileId,
+      }),
   });
-  // Load the image's saved motions when its Animate menu opens.
-  const [motionsFor, setMotionsFor] = useState<string>();
-  const motions = useChangeSuggestions({
-    surface: "animate",
-    query: motionIdeasQuery(item),
-    fresh: () => askMotionIdeas(item, true),
-    enabled: motionsFor === item.id,
-    disabled: animateDisabled,
-    onPick: (instruction) =>
-      review
-        ? onAnimate({ ...request, theme: "custom", instruction })
-        : run({ ...request, kind: "animate", theme: "custom", instruction }),
-  });
-  const motionsOffered = image && assisted;
-  const reviewItems = assisted
-    ? [
-        {
-          id: "animate-review",
-          label: "Review Prompt",
-          icon: icons.review,
-          checked: review,
-          keepOpen: true,
-          onClick: () => setReview(!review),
-        },
-      ]
-    : [];
   const [reviewChanges, setReviewChanges] = useMediaReview();
   // A tile opens the viewer only when Review Prompt is on; otherwise changes run in the background.
   const openViewer = (
@@ -639,51 +580,7 @@ export function useMediaActions(
   ].sort((a, b) => compareNames(String(a.label), String(b.label)));
   const actions = [
     retry,
-    (image || video) &&
-      itemAction("animate", {
-        loading: running === "animate" || action.isPending,
-        disabled: unanimatable,
-        onOpen: motionsOffered ? () => setMotionsFor(item.id) : undefined,
-        menu: assistMenu({
-          loading: assistant.isPending,
-          settings: [
-            length,
-            ...(modifiers.offered.length ? [modifiers.settingsAction()] : []),
-            ...animateProfiles,
-            ...reviewItems,
-          ],
-          suggestions: motionsOffered ? motions : undefined,
-          templates: templates.filter((template) => template.id !== "custom").map(templateItem),
-          custom: templates.filter((template) => template.id === "custom").map(templateItem),
-          last: [
-            video
-              ? {
-                  id: "extend",
-                  label: "Extend in Composer",
-                  icon: icons.extend,
-                  disabled: animateDisabled,
-                  onClick: () =>
-                    action.mutate({
-                      operation: "extend",
-                      prompt: changedPrompt,
-                      profileId: animationProfileId,
-                    }),
-                }
-              : {
-                  id: "animate-composer",
-                  label: "Animate in Composer",
-                  icon: icons.animate,
-                  disabled: animateDisabled,
-                  onClick: () =>
-                    action.mutate({
-                      operation: "animate",
-                      prompt: changedPrompt,
-                      profileId: animationProfileId,
-                    }),
-                },
-          ],
-        }),
-      }),
+    animate,
     // An image edit uses the result as its reference. A video's Edit saves a new version.
     ready &&
       itemAction("edit", {
@@ -795,21 +692,7 @@ export function useMediaActions(
         pressed: item.rating === "disliked",
         onClick: rating.dislike,
       }),
-    ready &&
-      assisted &&
-      itemAction("report", {
-        loading: report.isPending,
-        menu: [
-          issues.map((issue) => ({
-            id: `report:${issue}`,
-            label: issue,
-            icon: icons.assistant,
-            disabled: report.isPending,
-            onClick: () => report.mutate(issue),
-          })),
-          [{ id: "report-custom", label: "Other Issue…", icon: icons.custom, onClick: onReport }],
-        ],
-      }),
+    report,
     itemAction("share", {
       menu: [
         [

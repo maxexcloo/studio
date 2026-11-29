@@ -12,10 +12,10 @@ import { LoadingState } from "../../ui/LoadingState";
 import { type SheetTyping, TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
 import { CardDialog } from "../characters/CardImages";
-import { MediaViewer } from "../gallery/MediaViewer";
 import { modelsQuery } from "../generation/GenerationProvider";
-import { type Verdict, viewerChoices } from "./choices";
+import type { Verdict } from "./choices";
 import { useJudge } from "./DreamDeck";
+import { DreamResultViewer } from "./DreamResultViewer";
 import { ProjectCard } from "./ProjectCard";
 import { ProjectForm, blankProject, useSaveProject } from "./ProjectForm";
 import { ProjectInbox } from "./ProjectInbox";
@@ -127,7 +127,7 @@ export function DreamProjects({
   if (viewing && !current) setViewing(null);
   function act(item: DreamItem, verdict: Verdict) {
     const judgement = { card: { kind: "dream" as const, key: item.id, item }, verdict };
-    if (verdict === "animate" || verdict === "refine") {
+    if (verdict === "refine") {
       if (!judge.isPending) judge.mutate(judgement);
       return;
     }
@@ -174,16 +174,13 @@ export function DreamProjects({
         </>
       )}
       {current && (
-        <MediaViewer
+        <DreamResultViewer
           item={current}
           items={order}
           navigate={(item) => setViewing(item.id)}
           close={() => setViewing(null)}
-          actions={viewerChoices(
-            { kind: "dream", key: current.id, item: current },
-            (choice) => act(current, choice as Verdict),
-            judge.isPending,
-          )}
+          act={(choice) => act(current, choice)}
+          pending={judge.isPending}
         />
       )}
       <ProjectSheet

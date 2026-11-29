@@ -173,6 +173,93 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
 });
 
+test("Gallery Review runs Animate and Report while keeping the source, sort and Undo", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const earlier = result("earlier", "Earlier Bird", "2026-11-01T00:00:00Z");
+  const source = {
+    ...result("source", "Source Bird", "2026-11-02T00:00:00Z"),
+    jobId: "source-bird",
+    settings: { profileId: "image:test" },
+    rating: "liked",
+  };
+  state.gallery.push(source, earlier);
+  await page.route("**/api/suggestions", (route) =>
+    route.request().postDataJSON()?.surface === "change"
+      ? route.fulfill({
+          json: {
+            suggestions: [{ action: "recreate", prompt: "An amber bird with clean wings." }],
+          },
+        })
+      : route.fallback(),
+  );
+  await page.route("**/api/assistant/animate", (route) =>
+    route.fulfill({ json: { prompt: "The bird opens its wings.", model: "text:test" } }),
+  );
+  await page.goto("/images/review");
+  const deck = page.getByRole("region", { name: "Review", exact: true });
+  await deck.getByRole("button", { name: "Rating", exact: true }).click();
+  await page.getByRole("menuitem", { name: "All", exact: true }).click();
+  await deck.getByRole("button", { name: "Sort Review", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
+  const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
+  await expect(card.getByText("Earlier Bird", { exact: true })).toBeVisible();
+  await deck.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(card.getByText("Source Bird", { exact: true })).toBeVisible();
+
+  const actions = deck.getByRole("group", { name: "Rating Actions", exact: true });
+  for (const [index, name] of [
+    "Undo",
+    "Report",
+    "Dislike",
+    "Super Like",
+    "Accept",
+    "Animate",
+    "Suggestions",
+  ].entries())
+    await expect(actions.getByRole("button").nth(index)).toHaveAccessibleName(name);
+  await actions.getByRole("button", { name: "Animate", exact: true }).click();
+  const animate = page.getByRole("menu", { name: "Animate", exact: true });
+  await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+  await expandAssistantMenu(animate, "Templates");
+  await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
+  const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
+  const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });
+  await expect(prompt).toHaveValue("The bird opens its wings.");
+  await prompt.fill("The bird slowly opens its wings.");
+  await review.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect
+    .poll(() => state.jobs.at(-1)?.input)
+    .toMatchObject({
+      kind: "video",
+      parentItemId: source.id,
+      prompt: "The bird slowly opens its wings.",
+      referenceAssets: [{ assetId: "asset-source" }],
+    });
+  await expect(card.getByText("Source Bird", { exact: true })).toBeVisible();
+  expect(source.rating).toBe("liked");
+
+  await actions.getByRole("button", { name: "Report", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Artefacts", exact: true }).click();
+  await expect
+    .poll(() => state.jobs.at(-1)?.input)
+    .toMatchObject({
+      kind: "image",
+      parentItemId: source.id,
+      prompt: "An amber bird with clean wings.",
+    });
+  expect(source.rating).toBe("liked");
+  await expect(card.getByText("Source Bird", { exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(card.getByText("Earlier Bird", { exact: true })).toBeVisible();
+  await deck.getByRole("button", { name: "Sort Review", exact: true }).click();
+  await expect(
+    page.getByRole("menuitemradio", { name: "Oldest First", exact: true }),
+  ).toHaveAttribute("aria-checked", "true");
+});
+
 test("Gallery Review loads the next five Suggestions across pages and reuses them", async ({
   page,
 }) => {

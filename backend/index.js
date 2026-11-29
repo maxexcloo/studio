@@ -224,7 +224,6 @@ import { workerLoads } from "./queue-eta.js";
 import { drainRadianceImages } from "./radiance-jobs.js";
 import { registerReferenceRoutes } from "./reference-routes.js";
 import {
-  animatedPhoto,
   bytesForReferenceAccount,
   galleryStill,
   referenceAssetForAccount,
@@ -748,12 +747,9 @@ const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) =>
   );
 };
 // A manual or chat iteration teaches taste.
-// Animating one of the account's photos, from the app or MCP but not Dream, likes that photo.
 const jobAdmitted = (job) => {
   if (job.priority !== queuePriority.dream && (job.parentJobId || job.parentItemId))
     taste.record(job.ownerId, [tasteSignal("iterate", job.id, job.input)]);
-  const photo = job.priority === queuePriority.dream ? null : animatedPhoto(job);
-  if (photo) itemsRated(job.ownerId, setGalleryRatings([photo.id], "liked", job.ownerId));
   captioner.interrupt();
   selfReview.interrupt();
   imageSearch.interrupt();

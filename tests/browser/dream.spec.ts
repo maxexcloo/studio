@@ -1185,6 +1185,42 @@ test("An empty Dream deck says why nothing is new", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("Dream Set Animate uses the cover or the member shown without a verdict", async ({ page }) => {
+  const state = await fixtures(page);
+  const member = (id: string, index: number) =>
+    dreamItem(id, { resultSet: { id: "night-out", index, title: "Night Out", source: "dream" } });
+  const dream = await serveDream(page, { unseen: [member("cover", 0), member("middle", 1)] });
+  await page.goto("/dream");
+  const deckActions = page.getByRole("group", { name: "Dream Actions", exact: true });
+  const queue = async (actions: Locator, source: string) => {
+    await actions.getByRole("button", { name: "Animate", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Enter Motion Prompt…", exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: "Motion Prompt", exact: true });
+    await dialog
+      .getByRole("textbox", { name: "Prompt", exact: true })
+      .fill("A steady dolly forward.");
+    await dialog.getByRole("button", { name: "Animate", exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect
+      .poll(() => state.jobs.at(-1)?.input)
+      .toMatchObject({
+        kind: "video",
+        parentItemId: source,
+        prompt: "A steady dolly forward.",
+        referenceAssets: [{ assetId: `asset-${source}` }],
+      });
+  };
+  await queue(deckActions, "cover");
+  await page.getByRole("button", { name: "View Set (2)", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  await viewer.getByRole("radio", { name: "2", exact: true }).press("Space");
+  const active = viewer.getByRole("region", { name: "Result 2", exact: true });
+  await expect(active).toBeVisible();
+  await queue(viewer.getByRole("group", { name: "Dream Actions", exact: true }), "middle");
+  await expect(active).toBeVisible();
+  expect(verdicts(dream)).toEqual([]);
+});
+
 test("Liking an expanded Dream Set rates the shown member and keeps the set", async ({ page }) => {
   await fixtures(page);
   const member = (id: string, index: number) =>

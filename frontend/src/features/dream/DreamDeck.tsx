@@ -31,6 +31,7 @@ import { type DeckCard, type PairDeckCard, cardIds, deckCards, deckPrefetch } fr
 import { DeckButtons, DeckUndo } from "./DeckButtons";
 import { DeckMedia } from "./DeckMedia";
 import { CardText, DreamPreview } from "./DreamPreview";
+import { DreamAnimate, DreamReport } from "./DreamReviewActions";
 import { DreamSuggestions } from "./DreamSuggestions";
 import { PairContent } from "./PairCard";
 import {
@@ -131,10 +132,7 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
       // Liking an unseen result keeps it (backend/domain/dream.ts).
       if (verdict === "like")
         return post("/api/gallery/favorite", { ids: [item.id], rating: "liked" });
-      const prepared =
-        verdict === "animate" || verdict === "refine"
-          ? await mediaDraft(item, verdict, client)
-          : undefined;
+      const prepared = verdict === "refine" ? await mediaDraft(item, verdict, client) : undefined;
       await post(dreamItemPath(item, "keep"));
       if (prepared) {
         setDraft(prepared.draft);
@@ -563,6 +561,7 @@ export function DreamDeck({
       </>
     );
   const labels = verdictLabels(top, quickRating);
+  const shownItem = top.kind === "pair" ? top.items[shown] : top.item;
   return (
     <>
       <div
@@ -579,15 +578,23 @@ export function DreamDeck({
         quickRating={quickRating}
         act={(choice, reason) => void act(choice, reason)}
         hidden={!!viewing}
-        leading={undoButton}
+        leading={
+          <>
+            {undoButton}
+            {!viewing && <DreamReport key={shownItem.id} item={shownItem} />}
+          </>
+        }
         trailing={
           !viewing && (
-            <DreamSuggestions
-              card={top}
-              side={shown}
-              onMore={() => void act("more")}
-              onKeep={() => void act("keep")}
-            />
+            <>
+              {shownItem.type === "image" && <DreamAnimate key={shownItem.id} item={shownItem} />}
+              <DreamSuggestions
+                card={top}
+                side={shown}
+                onMore={() => void act("more")}
+                onKeep={() => void act("keep")}
+              />
+            </>
           )
         }
       />
