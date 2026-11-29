@@ -391,16 +391,34 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(batchVote.body.winnerItemId, "w-1");
   assert.deepEqual(votes.at(-1), ["alice", "w-1", "w-0"]);
   const replay = findDirectRoute(app, "POST", `/api/comparisons/${batch.body.id}/again`)!;
-  const replayRequest = (userId: string) =>
+  const replayRequest = (userId: string, preview = false) =>
     replay.run(
       { userId, role: "user", credential: "mcp-token" },
       {
         params: replay.params,
         query: {},
-        body: { chat: { conversationId: "comparison-chat", turnId: "repeat" } },
+        body: { chat: { conversationId: "comparison-chat", turnId: "repeat" }, preview },
       },
     );
   assert.equal((await replayRequest("bob")).status, 404);
+  assert.equal((await replayRequest("bob", true)).status, 404);
+  const beforePreview = [store.jobs("alice").length, records.length];
+  const repeatedPreview = await replayRequest("alice", true);
+  assert.equal(repeatedPreview.status, 200);
+  assert.ok("payload" in repeatedPreview);
+  const plan = repeatedPreview.payload as {
+    preview: boolean;
+    variants: { sourceItemId: string; label: string; seed: string }[];
+  };
+  assert.equal(plan.preview, true);
+  assert.deepEqual(
+    plan.variants.map(({ sourceItemId, label, seed }) => [sourceItemId, label, seed]),
+    [
+      ["w-1", "Variant A", "8"],
+      ["w-0", "Variant B", run.body.seed],
+    ],
+  );
+  assert.deepEqual([store.jobs("alice").length, records.length], beforePreview);
   const again = await replayRequest("alice");
   assert.equal(again.status, 201);
   assert.ok("payload" in again);
