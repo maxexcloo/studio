@@ -455,7 +455,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue images or videos, at most ${maxSplitJobs} images per call. Models: profile_ids, or each_profile with kind and tier ("each turbo model"). preview queues nothing. Leave model, count, tier, size and LoRAs out unless asked (Studio uses the default model and its size). Pass other controls only as models lists them. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
+    `Queue images or videos, at most ${maxSplitJobs} images per call. preview queues nothing. Leave model, count, tier, size and LoRAs out unless asked. Use controls listed by models. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -468,9 +468,7 @@ export function registerGenerateTools({
       prompts: z
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
-        .describe(
-          "One finished prompt per distinct creative result. Continue with new directions when batching.",
-        ),
+        .describe("One finished prompt per creative result."),
       base: z
         .string()
         .trim()
@@ -509,23 +507,17 @@ export function registerGenerateTools({
       count: jobCount
         .optional()
         .describe(
-          `Repeats each prompt with new seeds (default ${mcpGenerationCount}, or the account's default for one prompt). For distinct results provide separate prompts.`,
+          `Repeats per prompt with new seeds (default ${mcpGenerationCount}, or the account's default for one prompt).`,
         ),
       kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
-      profile_id: z
-        .string()
-        .min(1)
-        .optional()
-        .describe("A model id, label or words from them; models lists what is ready."),
+      profile_id: z.string().min(1).optional().describe("Model id, label or matching words."),
       profile_ids: z
         .array(z.string().min(1))
         .min(1)
         .max(compareVariants.max)
         .optional()
-        .describe(
-          `Up to ${maxJobsPerCall} models for a generation, or ${compareVariants.max} for a comparison with axis.`,
-        ),
+        .describe(`Up to ${maxJobsPerCall} for generation or ${compareVariants.max} with axis.`),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -540,7 +532,7 @@ export function registerGenerateTools({
         .array(z.string().min(1))
         .max(16)
         .optional()
-        .describe("Ids from search uploads or reuse reference, or a result's #number or letter."),
+        .describe("Asset IDs, result #numbers or letters."),
       reference_role: z.enum(["edit", "reference"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),

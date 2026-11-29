@@ -7753,6 +7753,17 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
               prompt: "Warm light",
               dream: { state: "unseen", pair: { id: "pair-1", side: 0, label: "Warm" } },
             },
+            ...Array.from({ length: 22 }, (_, i) => ({
+              id: `filler-${i}`,
+              type: "image",
+              dream: { state: "unseen" },
+            })),
+            ...[0, 1].map((index) => ({
+              id: `series-${index}`,
+              type: "image",
+              dream: { state: "unseen" },
+              resultSet: { id: "series-1", source: "dream", index },
+            })),
           ],
         }),
   );
@@ -7764,6 +7775,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/dream/pairs/:pair/answer",
     record("dream-answer", { items: [{ id: "pair-item", dream: { state: "kept" } }] }),
   );
+  f.app.post("/api/dream/pass", record("dream-pass", { ok: true }));
+  f.app.post("/api/dream/undo", record("dream-undo", { ok: true }));
+  f.app.post("/api/dream/sets/:set/answer", record("dream-set", { ok: true }));
   f.app.post(
     "/api/dream/:item/:verdict",
     record("dream-verdict", (req) =>
@@ -7772,10 +7786,17 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   const dream = data(await call(mine, "dream", { action: "status" }));
   assert.deepEqual(
-    dream.items.map((item) => [item.item_id, item.ref, item.pair_id]),
+    dream.items.slice(0, 2).map((item) => [item.item_id, item.ref, item.pair_id]),
     [
       ["dream-item", "#4", undefined],
       ["pair-item", "#5", "pair-1"],
+    ],
+  );
+  assert.deepEqual(
+    dream.items.slice(-2).map((item) => [item.item_id, item.set_id, item.set_index]),
+    [
+      ["series-0", "series-1", 0],
+      ["series-1", "series-1", 1],
     ],
   );
   assert.match(dream.items[0].link, /^https:\/\/studio\.example\.test\/mcp\/results\//);
@@ -7786,10 +7807,36 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await call(mine, "dream", { action: "keep", item_id: "dream-item" });
   assert.equal(seen.at(-1).path, "/api/dream/dream-item/keep");
   assert.deepEqual(
-    data(await call(mine, "dream", { action: "answer", pair_id: "pair-1", answer: "a" })),
+    data(
+      await call(mine, "dream", { action: "answer", pair_id: "pair-1", answer: "a", like: true }),
+    ),
     { kept: ["pair-item"] },
   );
-  assert.deepEqual(seen.at(-1).body, { answer: "a" });
+  assert.deepEqual(seen.at(-1).body, { answer: "a", like: true });
+  assert.deepEqual(
+    data(await call(mine, "dream", { action: "super_like", item_id: "dream-item" })),
+    { item_id: "dream-item", super_like: true },
+  );
+  assert.equal(seen.at(-1).path, "/api/dream/dream-item/super-like");
+  await call(mine, "dream", { action: "pass", item_ids: ["pair-item"], reason: "similar" });
+  assert.deepEqual(seen.at(-1).body, { ids: ["pair-item"], reason: "similar" });
+  const item_ids = ["series-0", "series-1"];
+  await call(mine, "dream", {
+    action: "answer_set",
+    set_id: "series-1",
+    item_ids,
+    verdict: "like",
+    liked_item_id: "series-1",
+    overrides: { "series-0": "discard" },
+  });
+  assert.deepEqual(seen.at(-1).body, {
+    ids: item_ids,
+    verdict: "like",
+    likedId: "series-1",
+    overrides: { "series-0": "discard" },
+  });
+  await call(mine, "dream", { action: "undo", set_id: "series-1", item_ids });
+  assert.deepEqual(seen.at(-1).body, { ids: item_ids, setId: "series-1" });
   const varied = data(
     await call(mine, "dream", { action: "variations", item_id: "dream-item", count: 2 }),
   );
@@ -7869,6 +7916,66 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     notes: 0,
   });
   assert.ok(seen.every((entry) => entry.authorization.startsWith("Bearer ")));
+});
+
+test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo proposals", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const proposal = {
+    id: "brief-1",
+    kind: "brief",
+    title: "Vary the Viewpoint",
+    why: "Recent shots use the same camera angle.",
+    projectId: "orchard",
+    change: { brief: { description: "See the orchard from several angles." } },
+    evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
+  };
+  const inbox = { proposals: [proposal], savedCards: [{ id: "saved-1", title: "The Orchard" }] };
+  const needsOwner = (req, res, next) =>
+    req.headers.authorization === `Bearer ${userToken}`
+      ? next()
+      : res.status(403).json({ error: "Dream is off for this account." });
+  f.app.get("/api/dream/inbox", needsOwner, (_req, res) => res.json(inbox));
+  f.app.post("/api/dream/inbox/clear", needsOwner, (_req, res) => res.json({ proposals: [] }));
+  f.app.post("/api/dream/inbox/:id/:action", needsOwner, (req, res) =>
+    res.json(
+      req.params.action === "undo"
+        ? inbox
+        : {
+            proposals: [],
+            ...(req.params.action === "accept" ? { accepted: { id: req.params.id } } : {}),
+          },
+    ),
+  );
+  const mine = await f.client("", userToken);
+  const other = await f.client("", adminToken);
+  const listed = data(await call(mine, "dream", { action: "inbox" }));
+  assert.deepEqual(listed.proposals[0].change, proposal.change);
+  assert.equal(listed.proposals[0].project_id, proposal.projectId);
+  assert.equal(listed.proposals[0].evidence[0].ref, "#7");
+  assert.equal(listed.saved_cards[0].id, "saved-1");
+  const change = { brief: { description: "Show the orchard from the hill." } };
+  const apply = { action: "accept_proposal", proposal_id: proposal.id, change };
+  assert.match(texts(await call(other, "dream", apply)), /Dream is off for this account/);
+  assert.equal(f.requests.at(-1).authorization, `Bearer ${adminToken}`);
+  assert.deepEqual(data(await call(mine, "dream", apply)).accepted, { id: proposal.id });
+  assert.deepEqual(f.requests.at(-1).body, { change });
+  const reason = "Keep the established camera for now.";
+  await call(mine, "dream", { action: "dismiss_proposal", proposal_id: proposal.id, reason });
+  assert.equal(f.requests.at(-1).path, "/dream/inbox/brief-1/dismiss");
+  assert.deepEqual(f.requests.at(-1).body, { reason });
+  const undone = data(
+    await call(mine, "dream", { action: "undo_proposal", proposal_id: proposal.id }),
+  );
+  assert.equal(undone.proposals[0].id, proposal.id);
+  assert.deepEqual(data(await call(mine, "dream", { action: "clear_inbox", reason })), {
+    proposals: [],
+  });
+  assert.equal(f.requests.at(-1).path, "/dream/inbox/clear");
 });
 
 test("admin tools chain a Library search, a one-call install and a named update check, and Maintenance stays with administrators", async (t) => {
