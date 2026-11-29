@@ -611,6 +611,7 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
     ["POST", "/api/taste/reset"],
     ["POST", "/api/loras/library/ops"],
     ["POST", "/api/upscale"],
+    ["POST", "/api/upscale/toggle"],
   ]) {
     assert.equal(
       accountForRequest(bearer(artistToken, method, routePath))?.credential,

@@ -140,7 +140,7 @@ const mcpBearerRoutes = [
   ["GET", /^\/api\/taste$/],
   ["POST", /^\/api\/taste\/reset$/],
   ["POST", /^\/api\/loras\/library\/ops$/],
-  ["POST", /^\/api\/upscale$/],
+  ["POST", /^\/api\/upscale(?:\/toggle)?$/],
 ];
 
 function mcpBearerRouteAllowed(method, routePath) {
