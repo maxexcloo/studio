@@ -1108,7 +1108,7 @@ export async function signIn(
 }
 
 export async function create(page: Page) {
-  await page.goto("/images?compose=1");
+  await page.goto("/images?compose=1", { waitUntil: "commit" });
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeVisible();
 }
 /** Expands the collapsed composer (on phones, the Generate sheet). */

@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeLoras,
   create,
+  expandComposer,
   fixtures,
   openLoraChoices,
   pressGenerate,
@@ -300,7 +301,7 @@ test("An incompatible LoRA stays staged across a reload and runs again on its or
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.jobs[0].input.loras).toEqual([]);
 
-  await create(page);
+  await expandComposer(page);
   await model.click();
   await page.getByRole("option", { name: /^Image Quality\b/ }).click();
   await expect(chip).toHaveText("LoRAs");
