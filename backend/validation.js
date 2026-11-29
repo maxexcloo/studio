@@ -93,7 +93,6 @@ function sanitizeLoras(
   });
   const sanitized = [];
   for (const item of requested) {
-    if (sanitized.length >= limit) break;
     const name = String(item.name || "").trim();
     if (!name) continue;
     if (!installed.includes(name)) throw new Error(`LoRA “${name}” isn't available in ComfyUI.`);
@@ -103,6 +102,10 @@ function sanitizeLoras(
       ? clampNumber(item.strength, fallback, strengthRange.min, strengthRange.max)
       : snapNumber(item.strength, fallback, strengthRange);
     if (strength === 0) continue;
+    if (sanitized.length >= limit)
+      throw new Error(
+        `${profile.displayName || profile.label || "This model"} takes at most ${limit} enabled LoRAs. Disable or remove LoRAs, or choose another backend.`,
+      );
     const issue = optionalLoraPolicyIssue({ name, strength }, loraInfo, {
       ...profile,
       loraAdapter: adapter,
@@ -317,7 +320,7 @@ export function sanitizeGenerateBody(
   const model = String(input.modelName || customWorkflow?.defaults?.model || "");
   const loraBase = workflowLoraBase(customWorkflow, model);
   const loras = sanitizeLoras(input, info, { ...profile, loraBase }, kind, {
-    limit: customWorkflow?.loraStack?.max,
+    limit: customWorkflow?.loraStack?.max ?? profile.maxLoras,
     adapter: customWorkflow?.loraStack?.adapter,
   });
   // A run with LoRAs moves to the stack's own model, which graphs.js sends and the item records;

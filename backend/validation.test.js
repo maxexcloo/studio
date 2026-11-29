@@ -183,3 +183,34 @@ test("an unavailable LoRA inventory refuses an enabled stack instead of dropping
   );
   assert.deepEqual(body.loras, []);
 });
+
+test("generation refuses a stack over the model's limit and leaves zero-strength LoRAs off", () => {
+  const raw = JSON.parse(
+    fs.readFileSync(
+      new URL("../config/profiles/flux2-real-dream-image-edit.json", import.meta.url),
+    ),
+  );
+  raw.studio.id = "stack-limit";
+  raw.studio.capabilities.lora = true;
+  raw.studio.loraStack.max = 1;
+  saveImportedWorkflow(raw);
+  const worker = structuredClone(exact);
+  const one = { name: "effect-one.safetensors", strength: 1 };
+  const two = { name: "effect-two.safetensors", strength: 1 };
+  worker.LoraLoader.input.required.lora_name = [[one.name, two.name]];
+  const run = (loras) =>
+    sanitizeGenerateBody(
+      {
+        ...request,
+        workflow: "custom:stack-limit",
+        model: "custom:stack-limit",
+        referenceAssets: [{ slot: "reference", assetId: "upload-id" }],
+        loras,
+      },
+      worker,
+    );
+  assert.throws(() => run([one, two]), /takes at most 1 enabled LoRAs/);
+  assert.deepEqual(run([one, { ...two, strength: 0 }, { ...two, enabled: false }]).loras, [
+    { ...one, enabled: true },
+  ]);
+});

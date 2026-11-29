@@ -28,6 +28,7 @@ import {
   activeLora,
   isCloudProfile,
   loraStrengthSweep,
+  maxLoras,
   profileBackendLabels,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
@@ -528,10 +529,12 @@ export function registerGenerateTools({
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
-        .max(8)
+        .refine((loras) => loras.filter(activeLora).length <= maxLoras, {
+          message: `Pass at most ${maxLoras} enabled LoRAs.`,
+        })
         .optional()
         .describe(
-          "Only LoRAs the user asks for; strength only if they give one, so a set varies it.",
+          `Up to ${maxLoras} enabled LoRAs the user asks for. Pass strength only when given. Zero leaves the LoRA off.`,
         ),
       reference_asset_ids: z
         .array(z.string().min(1))
