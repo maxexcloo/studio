@@ -1325,7 +1325,7 @@ test("Dream rotates a liked Gallery image through size, model and LoRA recreatio
     store.job("alice", String(rendered?.input.clientJobId)),
   );
   state.items.find((item) => item.id === "at-native-limit")!.rating = undefined;
-  nineImages();
+  nineImages(1);
   const model = await dreamOnce();
   assert.equal(model?.parentItemId, liked.id);
   assert.equal(model?.input.profileId, alternate.id);
@@ -1334,7 +1334,7 @@ test("Dream rotates a liked Gallery image through size, model and LoRA recreatio
   assert.deepEqual(model?.input.loras, input.loras);
   assert.deepEqual([model?.input.prompt, model?.input.seed], [input.prompt, "17"]);
   assert.deepEqual([model?.input.width, model?.input.height], [768, 1024]);
-  nineImages();
+  nineImages(1);
   const lora = await dreamOnce();
   assert.equal(lora?.parentItemId, liked.id);
   assert.equal(lora?.input.profileId, native.id);
@@ -1923,6 +1923,58 @@ test("The deck converges on 40% new ideas, 30% comparisons and 30% existing work
   const mix = { ...dreamDefaults, mixNew: 1, mixComparisons: 0, mixExisting: 1 };
   assert.deepEqual(deckOrder({ new: 0, comparison: 0, existing: 0 }, mix).at(-1), "comparison");
   assert.deepEqual(deckOrder({ new: 3, comparison: 0, existing: 1 }, mix)[0], "existing");
+});
+
+test("A recreation-heavy deck varies one liked result and cools its source", async (t) => {
+  const { dream, state, store, dreamOnce } = fixture(t);
+  await dream.save("alice", { enabled: true, videos: false });
+  const prompt = "A basket weaver sits by a clay wall with willow strands.";
+  const session = store.createSession("alice", "Gallery").id;
+  const job = store.enqueue(
+    "alice",
+    session,
+    { kind: "image", profileId: "flux", prompt },
+    "image",
+  );
+  store.save({ ...job, status: "completed" });
+  state.items.push({
+    id: "liked-weaver",
+    jobId: job.id,
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    rating: "liked",
+    prompt,
+  });
+  const arms = [
+    ...Array<string>(5).fill("exploit"),
+    ...Array<string>(5).fill("explore:steps"),
+    "recreate",
+    "recreate",
+  ];
+  state.items.push(
+    ...arms.map((arm, index): DreamItem => ({
+      id: `mix-${index}`,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      dream: {
+        arm,
+        at: "",
+        prompt: "",
+        state: "kept",
+        why: "",
+        ...(arm === "explore:steps" && {
+          pair: { id: `pair-${index}`, side: 0, question: "", axis: "steps", label: "", value: 1 },
+        }),
+      },
+    })),
+  );
+  const variation = await dreamOnce();
+  assert.equal(variation?.dream?.arm, "continue:scene");
+  assert.equal(variation?.parentItemId, "liked-weaver");
+  assert.match(state.calls.at(-1)!.user, /Seed prompt: A basket weaver/);
+  assert.doesNotMatch(String((await dreamOnce())?.dream?.arm), /^continue:/);
 });
 
 test("Projects share turns by how their results fare, with a floor for new ones; paused ones take none", () => {
