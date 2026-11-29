@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   cardKinds,
   characterTraits,
+  characterViews,
   maxCardDescription,
   maxCardName,
   maxCharacterImages,
@@ -494,6 +495,18 @@ export function registerManageTools({
     ...(card.description ? { description: card.description } : {}),
     ...story(card),
     image_ids: imageIds(card),
+    ...(card.rating !== undefined ? { rating: card.rating } : {}),
+    ...(card.views ? { views: card.views } : {}),
+    ...(card.viewCandidates
+      ? {
+          view_candidates: Object.fromEntries(
+            Object.entries(card.viewCandidates).map(([view, id]) => [
+              view,
+              `${media.publicUrl}/compare/${encodeURIComponent(id)}`,
+            ]),
+          ),
+        }
+      : {}),
     ...(card.portrait ? { portrait: card.portrait.status } : {}),
     ...(card.candidates ? { candidates: `${media.publicUrl}/compare/${card.candidates}` } : {}),
   });
@@ -501,26 +514,106 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Character, Outfit and Scene Cards. image_ids takes assets or result numbers, clearest first. Queue references and choose with variants.",
+    "Library cards and Inbox. Review with id and source_id. image_ids uses assets or result numbers. views uses card asset IDs.",
     {
-      action: z.enum(["list", "create", "update", "describe", "improve", "rate", "references"]),
-      kind: z.enum(Object.keys(cardKinds)),
+      action: z.enum([
+        "list",
+        "create",
+        "update",
+        "describe",
+        "improve",
+        "rate",
+        "references",
+        "inbox",
+        "accept",
+        "dismiss",
+        "set_rating",
+        "delete",
+      ]),
+      kind: z.enum(Object.keys(cardKinds)).optional(),
       id: z.string().trim().min(1).max(200).optional(),
+      source_id: z.string().min(1).optional(),
       name: z.string().trim().min(1).max(maxCardName).optional(),
       description: z.string().trim().max(maxCardDescription).optional(),
       image_ids: z.array(z.string().trim().min(1).max(200)).max(maxCharacterImages).optional(),
+      rating: z.enum(["liked", "disliked"]).nullable().optional(),
+      view: z.enum(characterViews).optional(),
+      views: z.record(z.string(), z.string()).optional(),
       // A character's own; lengths and the age's range are checked where it is saved (cards.js).
       age: z.number().int().optional(),
       ...Object.fromEntries(characterTraits.map((key) => [key, z.string().optional()])),
     },
-    async ({ action, kind, id, name, description, image_ids: named, ...traits }, signal) => {
+    async (
+      {
+        action,
+        kind,
+        id,
+        source_id,
+        name,
+        description,
+        image_ids: named,
+        rating,
+        view,
+        views,
+        ...traits
+      },
+      signal,
+    ) => {
+      if (action === "inbox" || action === "accept" || action === "dismiss") {
+        const path = "/api/card-inbox";
+        if (action === "inbox") {
+          const { suggestions } = await api("GET", path, undefined, signal);
+          const matches = kind ? suggestions.filter((entry) => entry.kind === kind) : suggestions;
+          return mcpJson({
+            suggestions: matches.map(({ source, ...entry }) => ({
+              ...entry,
+              source_id: source.id,
+              source: `${media.publicUrl}/images/${encodeURIComponent(source.id)}`,
+            })),
+          });
+        }
+        if (!id || !source_id) throw new Error("Pass id and source_id from cards inbox.");
+        return mcpJson(
+          await api(
+            "POST",
+            `${path}/${encodeURIComponent(id)}/${action}`,
+            { sourceId: source_id, ...(action === "accept" ? { name, description } : {}) },
+            signal,
+          ),
+        );
+      }
+      if (!kind) throw new Error("Choose characters, outfits or scenes.");
+      if (rating !== undefined && action !== "set_rating")
+        throw new Error("Use set_rating to rate a saved card.");
+      if (
+        (view !== undefined && (action !== "references" || kind !== "characters")) ||
+        (views !== undefined &&
+          (kind !== "characters" || !["create", "update", "references"].includes(action)))
+      )
+        throw new Error("Choose views when editing a character or generating its references.");
       const noun = cardKinds[kind].name;
       const list = async () => (await api("GET", `/api/${kind}`, undefined, signal))[kind] || [];
       if (action === "list") {
-        if (!id) return mcpJson({ [kind]: (await list()).map(shownCard) });
+        const cards = await list();
+        const card = id ? findCard(cards, id) : undefined;
+        if (id && !card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
+        const visible = card ? [card] : cards;
+        const assets = visible.flatMap(imageIds);
+        if (assets.length) media.adopt(owner, refs, { assets });
+        return mcpJson(card ? { [noun]: shownCard(card) } : { [kind]: visible.map(shownCard) });
+      }
+      if (action === "set_rating" || action === "delete") {
+        if (!id) throw new Error(`Pass the ${noun}'s id or name from cards list.`);
         const card = findCard(await list(), id);
         if (!card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
-        return mcpJson({ [noun]: shownCard(card) });
+        const path = `/api/${kind}/${encodeURIComponent(card.id)}`;
+        if (action === "delete") {
+          await api("DELETE", path, undefined, signal);
+          return mcpJson({ deleted: card.name });
+        }
+        if (rating === undefined) throw new Error("Pass liked, disliked or null to clear.");
+        const saved = await api("PATCH", path, { rating }, signal);
+        return mcpJson({ [noun]: shownCard(saved[noun]) });
       }
       if (action === "improve") {
         const card = id ? findCard(await list(), id) : null;
@@ -569,6 +662,7 @@ export function registerManageTools({
         ...(current ? story(current) : {}),
         ...(kind === "characters" ? traits : {}),
         referenceIds: image_ids ?? (current ? imageIds(current) : []),
+        ...(views !== undefined ? { views } : {}),
       };
       if (action === "references") {
         const { profile } = await media.choose(owner, { kind: "image" });
@@ -578,6 +672,7 @@ export function registerManageTools({
           {
             ...fields,
             ...(current ? { id: current.id } : {}),
+            ...(view ? { view } : {}),
             profileId: profile.id,
             ...(chat ? { chat: { conversationId: chat } } : {}),
           },
@@ -611,13 +706,14 @@ export function registerManageTools({
       );
       return mcpJson({ [noun]: shownCard(saved[noun]) });
     },
+    { destructiveHint: true },
   );
 
   tool(
     server,
     "taste",
     "taste & lora ratings",
-    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Save Dream notes with optional results. Delete by note_id.",
+    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Dream notes can link results.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])

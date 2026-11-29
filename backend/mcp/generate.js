@@ -1573,7 +1573,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    `Follow up on one finished result. again revises at a new seed unless preserve_seed. compare pairs one new image with its source at the recorded seed. For a set ref, only filters; add and swap edit prompts. Animate or extend with prompt or theme and length in seconds. tier or profile_id picks model; runs_on only if asked. reference returns an asset id; upscale enlarges in place.`,
+    "Follow up on one finished result. again revises at a new seed unless preserve_seed; compare pairs original and revision at its seed. Set refs take only, add and swap. Animate or extend with prompt or theme and seconds. tier or profile_id picks model; runs_on only if asked. reference returns an asset id; upscale enlarges in place.",
     {
       ...output,
       job_id: z
@@ -1879,7 +1879,7 @@ export function registerGenerateTools({
     server,
     "create_characters",
     "create characters",
-    `Up to ${maxNewCharacters} new character cards in one call: name, description (lasting looks), optional age and story, and portrait (your prompt for their first image). sheets then makes each sheet.`,
+    `Create up to ${maxNewCharacters} character cards with name, lasting looks, optional age and story, and a portrait prompt. sheets makes their sheets.`,
     {
       characters: z
         .array(
