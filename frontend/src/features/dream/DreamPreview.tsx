@@ -151,6 +151,7 @@ export function CardText({
   title,
   full = false,
   hideText,
+  leading,
   controls,
   ref,
 }: {
@@ -159,6 +160,7 @@ export function CardText({
   title?: string;
   full?: boolean;
   hideText?: boolean;
+  leading?: ReactNode;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
@@ -174,6 +176,7 @@ export function CardText({
       role={ref && !hideText ? "group" : undefined}
       aria-label={ref && !hideText ? "Result Caption" : undefined}
     >
+      {leading}
       {controls ? (
         <Group ref={ref} wrap="nowrap" align="flex-end" gap={0}>
           <Box flex={1} miw={0}>
@@ -387,6 +390,49 @@ export function DreamPreview({
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
   }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
+  const comparisonChoices = card.kind === "pair" && (
+    <Group
+      gap="xs"
+      wrap="nowrap"
+      justify="center"
+      className={classes.previewComparison}
+      data-actions-hidden={(phone && details) || undefined}
+      inert={phone && details}
+    >
+      <Group ref={choices} wrap="nowrap" miw={0} className={classes.previewChoices}>
+        <SegmentedControl
+          aria-label="Comparison Results"
+          flex="none"
+          styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
+          value={String(side)}
+          onChange={(value) => setSide(Number(value))}
+          data={card.items.map((_, index) => ({
+            value: String(index),
+            label: (
+              <Group component="span" gap={4} wrap="nowrap" className={classes.previewChoiceLabel}>
+                <Text span size="sm" truncate title={sideLabel(card, index)}>
+                  {sideLabel(card, index)}
+                </Text>
+                <ChosenMark chosen={isMarked(index)} />
+                {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
+              </Group>
+            ),
+          }))}
+        />
+      </Group>
+      <Button
+        flex="none"
+        size="xs"
+        variant={isMarked(side) ? "light" : "default"}
+        aria-label="Mark This Variant"
+        aria-pressed={isMarked(side)}
+        leftSection={<icons.select size={16} />}
+        onClick={() => toggleMarked(comparisonVotes[side])}
+      >
+        Mark
+      </Button>
+    </Group>
+  );
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
     if (
@@ -433,13 +479,14 @@ export function DreamPreview({
           <div
             ref={stageRef}
             tabIndex={-1}
+            data-comparison={card.kind === "pair" || undefined}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
               showOverlay
                 ? ({
                     "--overlay-space":
                       showCaption && (items || sourceId)
-                        ? "calc(1lh + var(--mantine-spacing-sm))"
+                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-comparison-inset, 0px))"
                         : `${overlay.height}px`,
                   } as CSSProperties)
                 : undefined
@@ -482,6 +529,7 @@ export function DreamPreview({
               <CardText
                 ref={overlay.ref}
                 hideText={!showCaption}
+                leading={comparisonChoices}
                 controls={controls}
                 item={item}
                 dreamt={dreamt}
@@ -521,88 +569,53 @@ export function DreamPreview({
                 />
               </Group>
             )}
-            {items && (
-              <Group gap="xs" wrap="nowrap" mb="xs" justify="center">
-                <Group
-                  ref={choices}
-                  gap="xs"
-                  wrap="nowrap"
-                  miw={0}
-                  className={classes.previewChoices}
-                >
-                  <SegmentedControl
-                    aria-label={card.kind === "pair" ? "Comparison Results" : "Set Results"}
-                    mih={card.kind === "pair" ? "2.5rem" : undefined}
-                    flex="none"
-                    styles={
-                      card.kind === "pair"
-                        ? { label: { paddingInline: "var(--mantine-spacing-xs)" } }
-                        : undefined
-                    }
-                    value={String(side)}
-                    onChange={(value) => setSide(Number(value))}
-                    data={items.map((_, index) => {
-                      const label = card.kind === "pair" ? sideLabel(card, index) : undefined;
-                      return {
-                        value: String(index),
-                        label: label ? (
-                          <Group component="span" gap={4} wrap="nowrap">
-                            <Text span size="sm">
-                              {label}
-                            </Text>
-                            <ChosenMark chosen={isMarked(index)} />
-                            {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
-                          </Group>
-                        ) : (
-                          String(index + 1)
-                        ),
-                      };
-                    })}
-                  />
-                </Group>
-                {card.kind === "set" &&
-                  (
-                    [
-                      {
-                        value: "like",
-                        label: "Like This Image",
-                        icon: icons.like,
-                        colour: likeColour,
-                      },
-                      {
-                        value: "discard",
-                        label: "Deny This Image",
-                        icon: icons.dislike,
-                        colour: "red",
-                      },
-                    ] as const
-                  ).map(({ value, label, icon: Icon, colour }) => (
-                    <Tooltip key={value} label={label}>
-                      <ActionIcon
-                        size="md"
-                        color={colour}
-                        variant={overrides?.[item.id] === value ? "light" : "default"}
-                        aria-label={label}
-                        aria-pressed={overrides?.[item.id] === value}
-                        onClick={() => toggleOverride(item.id, value)}
-                      >
-                        <Icon size={16} />
-                      </ActionIcon>
-                    </Tooltip>
-                  ))}
-                {card.kind === "pair" && (
-                  <Button
-                    flex="none"
-                    size="compact-sm"
-                    variant={isMarked(side) ? "light" : "default"}
-                    aria-label="Mark This Variant"
-                    aria-pressed={isMarked(side)}
-                    leftSection={<icons.select size={16} />}
-                    onClick={() => toggleMarked(comparisonVotes[side])}
-                  >
-                    Mark
-                  </Button>
-                )}
+            {card.kind === "set" && (
+              <Group
+                ref={choices}
+                gap="xs"
+                wrap="nowrap"
+                mb="xs"
+                className={classes.previewChoices}
+              >
+                <SegmentedControl
+                  aria-label="Set Results"
+                  flex="none"
+                  value={String(side)}
+                  onChange={(value) => setSide(Number(value))}
+                  data={card.items.map((_, index) => ({
+                    value: String(index),
+                    label: String(index + 1),
+                  }))}
+                />
+                {(
+                  [
+                    {
+                      value: "like",
+                      label: "Like This Image",
+                      icon: icons.like,
+                      colour: likeColour,
+                    },
+                    {
+                      value: "discard",
+                      label: "Deny This Image",
+                      icon: icons.dislike,
+                      colour: "red",
+                    },
+                  ] as const
+                ).map(({ value, label, icon: Icon, colour }) => (
+                  <Tooltip key={value} label={label}>
+                    <ActionIcon
+                      size="md"
+                      color={colour}
+                      variant={overrides?.[item.id] === value ? "light" : "default"}
+                      aria-label={label}
+                      aria-pressed={overrides?.[item.id] === value}
+                      onClick={() => toggleOverride(item.id, value)}
+                    >
+                      <Icon size={16} />
+                    </ActionIcon>
+                  </Tooltip>
+                ))}
               </Group>
             )}
             <DeckButtons

@@ -1586,9 +1586,7 @@ test("A recreated Dream image can swipe back to its liked original", async ({
   await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
 });
 
-test("The fullscreen comparison keeps the active result in its bottom selector", async ({
-  page,
-}) => {
+test("The fullscreen comparison keeps the active result in its selector", async ({ page }) => {
   await fixtures(page);
   const labels = [
     "Low strength with soft portrait lighting",
@@ -1668,15 +1666,19 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect(viewer.getByRole("region", { name: "A · 20 Steps", exact: true })).toBeVisible();
   const first = viewer.getByRole("img", { name: "Side 20 Steps" });
   await expect(first).toBeInViewport();
+  const selector = viewer.getByRole("radiogroup", { name: "Comparison Results" });
+  const caption = viewer
+    .getByRole("group", { name: "Result Caption", exact: true })
+    .getByText("Which Steps?", { exact: true });
   await expect
     .poll(async () => {
-      const side = (await viewer
-        .getByRole("region", { name: "A · 20 Steps", exact: true })
-        .boundingBox())!;
+      const tabs = (await selector.boundingBox())!;
+      const text = (await caption.boundingBox())!;
       const picture = (await first.boundingBox())!;
-      return side.y + side.height - (picture.y + picture.height);
+      const gap = tabs.y - (picture.y + picture.height);
+      return tabs.y < text.y && gap >= -2 && gap < 32;
     })
-    .toBeLessThan(60);
+    .toBe(true);
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByRole("region", { name: "B · 40 Steps", exact: true })).toBeVisible();
   await expect(viewer.getByRole("img", { name: "Side 40 Steps" })).toBeInViewport();
