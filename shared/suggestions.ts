@@ -37,8 +37,8 @@ export const exploreDirections: VariationDirection[] = ["scene", "outfit", "styl
 export const directionVariants = 4;
 /** `POST /api/suggestions`: none, with the reason, where the account or the text model can't. */
 export type Suggestions<T = PromptIdea> =
-  | { suggestions: T[]; reason?: undefined }
-  | { suggestions: []; reason: string };
+  | { suggestions: T[]; reason?: undefined; notice?: string }
+  | { suggestions: []; reason: string; notice?: undefined };
 
 export type ImageInspection =
   | { status: "issue"; issue: string }

@@ -85,6 +85,7 @@ export function usePromptIdeas({
             loading: ideas.isFetching,
             answered: Boolean(ideas.data || ideas.error),
             failure: ideas.error?.message || ideas.data?.reason,
+            notice: ideas.data?.notice,
             onRefresh: () => load(true),
           }),
           load: () => load(),
