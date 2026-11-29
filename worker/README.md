@@ -9,12 +9,16 @@ checkout into `/root/ComfyUI/custom_nodes/` during the worker build.
 The image starts ComfyUI on port 8188 with arguments from `CLI_ARGS`. Supply
 model directories and GPU placement in the deployment.
 
-For model transfers independent of GPU placement, start the same image with
-`--model-library` and mount the workers' shared ComfyUI model folder read-write at
-`STUDIO_MODEL_LIBRARY_DIR`, and the Radiance image model folder read-write at
-`RADIANCE_IMAGE_MODELS` for Library › Convert to Radiance. Set the same nonempty `STUDIO_WORKER_TOKEN` as Studio,
-then set `STUDIO_MODEL_LIBRARY_URL` in Studio to this service's internal HTTP
-address on port 8188. The worker answers the readiness probe at `/studio/worker`.
+For model transfers on a CPU worker, build the standalone image with
+`docker build --target model-library -f worker/Dockerfile -t studio-model-library .`.
+The GPU worker image also serves the library when started with `--model-library`.
+Mount the shared model folder read-write at `STUDIO_MODEL_LIBRARY_DIR` and the
+Radiance image model folder read-write at `RADIANCE_IMAGE_MODELS` for Library › Convert to
+Radiance. Set the same nonempty `STUDIO_WORKER_TOKEN` as Studio, then set
+`STUDIO_MODEL_LIBRARY_URL` in Studio to this service's internal HTTP address on port 8188.
+The worker answers the readiness probe at `/studio/worker`. The Worker workflow publishes
+`ghcr.io/maxexcloo/studio-model-library:sha-<commit-sha>` from `main`. To use it in Kubelab,
+switch the model-library deployment image to that tag and keep its service, token and mounts.
 
 Studio starts and stops workers by scaling their Kubernetes deployments between 0
 and 1 replicas; see
