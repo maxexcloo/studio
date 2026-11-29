@@ -12,7 +12,7 @@ import {
   UnstyledButton,
 } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
 import { activeStatuses, terminalStatuses } from "../../../../shared/queue";
@@ -20,7 +20,7 @@ import type { QueueJob } from "../../types";
 import { PopupHeading } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
-import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
+import { closeWhenTop } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useSwipeClose } from "../../ui/useSwipeClose";
@@ -92,28 +92,6 @@ export function StatusAction() {
   const heading = count ? `${title} (${count})` : title;
   // A sideways touch drag pulls the drawer with the finger; far enough, and it closes.
   const swipe = useSwipeClose("left", close);
-  const target = useRef<HTMLButtonElement>(null);
-  const dropdown = useRef<HTMLDivElement>(null);
-  // The dropdown closes on Escape or a press outside it, but not in a menu or confirmation it opened.
-  // Escape is caught on the way down: an open tooltip stops it on its focused button to close itself.
-  useEffect(() => {
-    if (phone || !opened) return;
-    const away = (event: globalThis.PointerEvent) => {
-      const pressed = event.target as Element;
-      if (target.current?.contains(pressed) || dropdown.current?.contains(pressed)) return;
-      if (!layerAbove(dropdown.current)) close();
-    };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !layerAbove(dropdown.current, event))
-        close();
-    };
-    document.addEventListener("pointerdown", away, true);
-    document.addEventListener("keydown", escape, true);
-    return () => {
-      document.removeEventListener("pointerdown", away, true);
-      document.removeEventListener("keydown", escape, true);
-    };
-  }, [phone, opened]);
   const downloadLabels = [
     ["downloading", "in Progress"],
     ["queued", "Queued"],
@@ -147,7 +125,6 @@ export function StatusAction() {
   );
   const trigger = (
     <ActionIcon
-      ref={target}
       data-touch-target
       aria-label="Open Status"
       aria-description={tooltip}
@@ -200,21 +177,13 @@ export function StatusAction() {
           onChange={setOpened}
           position="bottom-start"
           width="var(--studio-popup-width)"
-          closeOnClickOutside={false}
-          closeOnEscape={false}
           returnFocus
           shadow="md"
         >
           <PopupTooltip label={tooltip}>
             <Popover.Target>{trigger}</Popover.Target>
           </PopupTooltip>
-          <Popover.Dropdown
-            data-popup-outside={false}
-            ref={dropdown}
-            aria-label={title}
-            aria-labelledby=""
-            className={classes.dropdown}
-          >
+          <Popover.Dropdown aria-label={title} aria-labelledby="" className={classes.dropdown}>
             <Stack gap={2}>
               <PopupHeading title={heading} actions={<QueueActions />} />
               {overall}

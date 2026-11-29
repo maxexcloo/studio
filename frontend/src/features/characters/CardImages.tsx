@@ -17,6 +17,7 @@ import {
   UnstyledButton,
   getDefaultZIndex,
 } from "@mantine/core";
+import { useFocusReturn } from "@mantine/hooks";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
@@ -72,20 +73,26 @@ export function CardDialog({
 }) {
   const phone = usePhone();
   const id = useId();
+  const returnFocus = useFocusReturn({ opened, shouldReturnFocus: false });
   // Callers clear the card their contents read as they close.
   const shown = useLastWhileClosing(opened ? { title, children } : null);
   return (
-    <Modal
-      id={id}
-      opened={opened}
-      onClose={closeWhenTop(id, onClose)}
-      title={shown?.title}
-      fullScreen={phone}
-      zIndex={phone ? undefined : getDefaultZIndex("overlay")}
-    >
-      <FocusTrap.InitialFocus />
-      {shown?.children}
-    </Modal>
+    <Modal.Stack>
+      <Modal
+        id={id}
+        stackId={id}
+        opened={opened}
+        onClose={closeWhenTop(id, onClose)}
+        title={shown?.title}
+        fullScreen={phone}
+        returnFocus={false}
+        onExitTransitionEnd={returnFocus}
+        zIndex={phone ? undefined : getDefaultZIndex("overlay")}
+      >
+        <FocusTrap.InitialFocus data-card-initial-focus />
+        {shown?.children}
+      </Modal>
+    </Modal.Stack>
   );
 }
 
@@ -462,6 +469,7 @@ function CardImages({
   const [chosen, setChosen] = useState<ReferenceTarget | null>(null);
   const [picking, setPicking] = useState(false);
   const pickerId = useId();
+  const returnPickerFocus = useFocusReturn({ opened: picking, shouldReturnFocus: false });
   const target = nextReferenceTarget(images, layout, chosen);
   const assistant = useCardAssistant();
   const preview = useMediaPreview();
@@ -587,6 +595,7 @@ function CardImages({
       {preview.element}
       <Modal
         id={pickerId}
+        stackId={pickerId}
         opened={picking}
         onClose={closeWhenTop(pickerId, () => {
           setPicking(false);
@@ -595,8 +604,11 @@ function CardImages({
         title="Add Images"
         size="xl"
         fullScreen={phone}
-        // Over the card's own dialog, which sits above the desktop References popover.
-        zIndex={phone ? undefined : getDefaultZIndex("overlay") + 1}
+        returnFocus={false}
+        onExitTransitionEnd={() => {
+          // The editor's reactivated trap lands on its initial focus. Leave later focus alone.
+          if (document.activeElement?.hasAttribute("data-card-initial-focus")) returnPickerFocus();
+        }}
         styles={{
           content: { display: "flex", flexDirection: "column" },
           body: {

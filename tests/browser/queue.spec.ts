@@ -59,6 +59,29 @@ test("the visible queue puts running work first and follows dispatch order withi
   await expect(queue.getByText("Waiting for the model to load.", { exact: true })).toBeVisible();
 });
 
+test("the Queue popover dismisses before the header control beneath it", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await fixtures(page);
+  await page.goto("/");
+  const status = page.getByRole("button", { name: "Open Status", exact: true });
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await status.press("Enter");
+  await expect(queue).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(queue).toBeHidden();
+  await expect(status).toBeFocused();
+
+  await status.press("Enter");
+  await expect(queue).toBeVisible();
+  const appearance = page.getByRole("button", { name: "Appearance", exact: true });
+  const press = () => (test.info().project.use.hasTouch ? appearance.tap() : appearance.click());
+  await press();
+  await expect(queue).toBeHidden();
+  await expect(appearance).toHaveAttribute("aria-expanded", "false");
+  await press();
+  await expect(appearance).toHaveAttribute("aria-expanded", "true");
+});
+
 test("the queue pauses, resumes and reorders the account's waiting work", async ({ page }) => {
   const state = await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });
@@ -296,6 +319,11 @@ test("a request's jobs group as one set that moves and stops together", async ({
   await queue.getByRole("button", { name: "Stop All", exact: true }).click();
   const stopAll = page.getByRole("dialog", { name: "Stop All Generations", exact: true });
   await expect(stopAll).toContainText("Studio stops your 1 unfinished generation.");
+  await page.keyboard.press("Escape");
+  await expect(stopAll).toBeHidden();
+  await expect(queue).toBeVisible();
+  await queue.getByRole("button", { name: "Stop All", exact: true }).click();
+  await expect(stopAll).toBeVisible();
 
   // A stop its worker can't confirm fails as a row's Stop does, leaving the dialog to try again.
   const unconfirmed = "Cancellation could not be confirmed.";

@@ -32,7 +32,7 @@ export const closingPopup = () => closing;
 // has been seen open, and otherwise still waiting to fade in.
 const seenOpen = new WeakSet<HTMLElement>();
 const shown = (layer: HTMLElement) => {
-  if (!layer.getClientRects().length) return false;
+  if (layer.hasAttribute("data-hidden") || !layer.getClientRects().length) return false;
   if (layer.hasAttribute("data-action-submenu")) {
     const parent = layer.parentElement?.closest<HTMLElement>(popupLayer);
     if (parent && !shown(parent)) return false;
@@ -117,16 +117,15 @@ window.addEventListener(
   "pointerdown",
   (event) => {
     const target = event.target as Element;
-    if (target.closest(".mantine-Notification-root")) {
-      closing = false;
-      managedPress = false;
-      return;
-    }
     // Sees dialogs before a press closes one, and excludes native popups as soon as they close.
     const layers = openLayers();
+    managedPress = layers.some((layer) => popups.has(layer));
+    if (target.closest(".mantine-Notification-root")) {
+      closing = false;
+      return;
+    }
     const top = layers.at(-1);
     const context = top && popups.get(top);
-    managedPress = layers.some((layer) => popups.has(layer));
     if (!top || !context) {
       closing = false;
       return;
