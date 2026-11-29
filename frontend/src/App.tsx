@@ -80,6 +80,8 @@ function Workspace() {
       // The installed app draws under the status bar, so the header grows by its inset.
       header={{ height: "var(--studio-header-height)" }}
       padding={{ base: "sm", md: "lg" }}
+      // The header and the page's sticky controls follow one inset in the same frame.
+      transitionDuration={0}
     >
       <AppShell.Header>
         <AppHeader mode={mode} />

@@ -226,14 +226,14 @@ export function ComparePage() {
             <ActionIcon
               variant="filled"
               aria-label="Compare Again"
-              loading={compareAgain.isPending}
+              disabled={compareAgain.isPending}
               onClick={() => compareAgain.mutate()}
             >
               <icons.compare size={18} />
             </ActionIcon>
           </Tooltip>
         ) : (
-          <Button size="xs" loading={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
+          <Button size="xs" disabled={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
             Compare Again
           </Button>
         ))}

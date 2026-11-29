@@ -427,7 +427,7 @@ export function GenerationEditor({
                   radius="xl"
                   rightSection={phone ? undefined : <ArrowUp size={18} />}
                   flex={phone ? 1 : undefined}
-                  loading={pending}
+                  disabled={pending}
                   {...blockedProps(blockedReason)}
                 >
                   {label}

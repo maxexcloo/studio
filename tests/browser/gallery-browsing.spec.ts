@@ -583,6 +583,50 @@ test("Search shortcuts follow the active gallery or reference picker and leave p
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
 });
 
+test("Opening phone gallery search keeps active filter chips and their actions", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The phone opens a separate search field.");
+  const state = await fixtures(page);
+  state.gallery.push({ ...results(1)[0], rating: "liked" });
+  await page.goto("/images");
+  await filterGalleryRating(page, "Liked");
+  const activeFilters = page.getByRole("group", { name: "Active Filters", exact: true });
+  const liked = activeFilters.getByRole("button", { name: "Remove Liked Filter", exact: true });
+  await expect(liked).toBeInViewport();
+  await page.getByRole("button", { name: "Search Gallery", exact: true }).click();
+  const search = page.getByRole("textbox", { name: "Search Gallery", exact: true });
+  await search.fill("Browse");
+  await expect(liked).toBeInViewport();
+  await liked.click();
+  await expect(liked).toHaveCount(0);
+  await expect(search).toHaveValue("Browse");
+});
+
+test("The installed phone gallery toolbar stays attached when the header inset changes", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "The installed phone layout clears a changing safe area.");
+  const state = await fixtures(page);
+  state.gallery.push({ ...results(1)[0], rating: "liked" });
+  await page.goto("/images");
+  await filterGalleryRating(page, "Liked");
+  const view = page.getByRole("button", { name: "Gallery View", exact: true });
+  const gap = await view.evaluate(async (button) => {
+    const toolbar = button.closest("[data-pinned]")!;
+    const header = document.querySelector("header")!;
+    const root = document.documentElement;
+    root.dataset.standalone = "";
+    const before = header.getBoundingClientRect().height;
+    root.style.setProperty("--studio-header-height", `${before - 12}px`);
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    return toolbar.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+  });
+  expect(Math.abs(gap)).toBeLessThan(1);
+});
+
 test("Touch scrolling cancels hold selection and a held tile remains selected after release", async ({
   page,
 }, testInfo) => {
@@ -1801,6 +1845,49 @@ test("Returning to Gallery resets filters while closing an image keeps them", as
   await expect(
     page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }),
   ).toBeVisible();
+});
+
+test("A warmed gallery mode shows its own results while the destination refresh is held", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  state.gallery.push(...results(1));
+  const video = { ...results(1)[0], id: "video", prompt: "A Glass Lake", type: "video" };
+  let videoReads = 0;
+  let resume = () => {};
+  const held = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  await page.route("**/api/gallery?**", async (route) => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.get("type") !== "video" || params.get("limit") !== "60" || params.get("cursor"))
+      return route.fallback();
+    if (videoReads++) await held;
+    await route.fulfill({
+      json: { items: [video], nextCursor: "", hasMore: false, totalApprox: 1 },
+    });
+  });
+  const warmed = page.waitForResponse((response) => {
+    const url = new URL(response.url());
+    return (
+      url.pathname === "/api/gallery" &&
+      url.searchParams.get("type") === "video" &&
+      url.searchParams.get("limit") === "60"
+    );
+  });
+  try {
+    await page.goto("/images");
+    const image = page.getByRole("button", { name: "Open image: Browse Result 0", exact: true });
+    await expect(image).toBeVisible();
+    await (await warmed).finished();
+    await page.getByRole("link", { name: "Videos", exact: true }).click();
+    await expect(
+      page.getByRole("button", { name: "Open video: Glass Lake", exact: true }),
+    ).toBeVisible();
+    await expect(image).toHaveCount(0);
+  } finally {
+    resume();
+  }
 });
 
 test("Incoming results wait behind New Results while scrolled, keeping loaded pages, the scroll anchor and selection", async ({

@@ -38,7 +38,7 @@ import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
 import { ViewerDetails, dismissViewer } from "../gallery/ViewerDetails";
-import { Neighbour, useStrip, useTouchSwipe } from "../gallery/ViewerMediaStrip";
+import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "../gallery/ViewerMediaStrip";
 import { ZoomImage } from "../gallery/zoomImage";
 import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
@@ -314,6 +314,7 @@ export function DreamPreview({
   // The media centres above the card's text, which may still cover it where the text runs long.
   const overlay = useElementSize();
   const [playbackRoot, setPlaybackRoot] = useState<HTMLDivElement | null>(null);
+  const [fittedArea, setFittedArea] = useState<HTMLElement | null>(null);
   const stageRef = useMergedRef(stage, setPlaybackRoot);
   const items = card.kind === "pair" || card.kind === "set" ? card.items : undefined;
   const item = (
@@ -338,6 +339,7 @@ export function DreamPreview({
   }
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
   useLayoutEffect(() => strip.arrived(), [item.id]);
+  useStageRecenter(playbackRoot, strip.ref, fittedArea);
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
     if (
@@ -400,6 +402,7 @@ export function DreamPreview({
               <div ref={strip.ref} className={viewerClasses.mediaStrip}>
                 <Neighbour item={previous} side="previous" />
                 <section
+                  ref={setFittedArea}
                   className={classes.previewSide}
                   aria-label={
                     card.kind === "pair"

@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import { type QueryClient, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import { api } from "../../api";
@@ -8,7 +8,7 @@ import {
   appendGalleryFilters,
   emptyGalleryFilters,
 } from "./GalleryFilters";
-import { isResultNumber } from "./viewerLink";
+import { type GalleryState, isResultNumber } from "./viewerLink";
 
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */
 export const galleryKey = ["gallery"] as const;
@@ -53,6 +53,7 @@ export interface GalleryListing {
   chat?: string;
   turn?: string;
 }
+
 export type GalleryQuickSelect = "all" | "failed";
 export type GalleryReviewRating = "all" | "unrated" | "liked" | "disliked";
 
@@ -258,6 +259,25 @@ export const galleryQuery = (listing: GalleryListing, windowCursor?: string) =>
     getPreviousPageParam: (first) =>
       first.previousCursor ? { cursor: first.previousCursor, previous: true } : undefined,
   });
+
+/** Warms a cold mode tab, keeping already loaded pages for the gallery's own refresh. */
+export function prefetchGalleryHome(
+  client: QueryClient,
+  kind: MediaKind,
+  sort: GallerySort,
+  { chat, set, show, turn }: Pick<GalleryState, "chat" | "set" | "show" | "turn"> = {},
+) {
+  const options = galleryQuery({
+    search: "",
+    kind,
+    filters: emptyGalleryFilters,
+    sort,
+    chat,
+    setId: set,
+    turn: show === "chat" ? undefined : turn,
+  });
+  if (!client.getQueryData(options.queryKey)) void client.prefetchInfiniteQuery(options);
+}
 
 /** One gallery item in full: gallery pages leave out its prompt's thinking, which Details reads here. */
 export const galleryItemQuery = (id: string) =>

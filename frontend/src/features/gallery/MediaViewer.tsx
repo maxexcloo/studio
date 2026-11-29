@@ -20,10 +20,9 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { easing, glass } from "../../theme";
+import { glass } from "../../theme";
 import type { MediaItem, QueueJob } from "../../types";
 import { ActionBarSurface, type ActionGroups, findAction, usualAction } from "../../ui/ActionBar";
-import { useMotionDuration } from "../../ui/Appearance";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
@@ -48,7 +47,7 @@ import { playVideo, videoLifecycle } from "./videoPlayback";
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
-import { Neighbour, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
+import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
 import { ZoomImage } from "./zoomImage";
 
 import classes from "./MediaViewer.module.css";
@@ -490,30 +489,7 @@ export function MediaViewer({
   const next = canNavigate ? viewable[currentIndex + 1] : undefined;
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
   useLayoutEffect(() => strip.arrived(), [item.id]);
-  // When the stage changes size (the phone chrome cycling, Details opening or closing), the media
-  // glides from where it showed to its new place instead of jumping there.
-  const motion = useMotionDuration();
-  useEffect(() => {
-    const view = stageNode;
-    if (!view || !motion) return;
-    // Offsets ignore transforms, such as the dialog's own while it opens.
-    const centre = () => [
-      view.offsetLeft + view.offsetWidth / 2,
-      view.offsetTop + view.offsetHeight / 2,
-    ];
-    let [x, y] = centre();
-    const observer = new ResizeObserver(() => {
-      const [nextX, nextY] = centre();
-      if (nextX !== x || nextY !== y)
-        strip.ref.current?.animate(
-          [{ transform: `translate(${x - nextX}px, ${y - nextY}px)` }, { transform: "none" }],
-          { duration: motion, easing: easing.enter, composite: "add" },
-        );
-      [x, y] = [nextX, nextY];
-    });
-    observer.observe(view);
-    return () => observer.disconnect();
-  }, [stageNode, motion, strip.ref]);
+  useStageRecenter(stageNode, strip.ref);
   const onRetried = (job: string) => {
     if (shownId.current === item.id && !strip.settling.current)
       setReplacement({ from: item.id, job });

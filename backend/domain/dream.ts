@@ -4803,7 +4803,7 @@ export function createDream(options: {
       );
       if (forced)
         throw failure(
-          `An administrator set ${forced} for every account in Settings › Administration › Dream.`,
+          `An administrator set ${forced} for every account in Settings › Administration › Dream Policy.`,
           409,
         );
       const record = read(ownerId);

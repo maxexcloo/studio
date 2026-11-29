@@ -15,7 +15,7 @@ const settingSections = {
     group: "Personal",
   },
   dream: {
-    label: "Dream",
+    label: "Dream Preferences",
     description: "Choose what Dream makes for you and how much it can make each day.",
     icon: icons.dream,
     group: "Personal",
@@ -35,7 +35,7 @@ const settingSections = {
     group: "Personal",
   },
   "dream-policy": {
-    label: "Dream",
+    label: "Dream Policy",
     description: "Choose which Dream settings accounts can change and when Dream can start jobs.",
     icon: icons.dream,
     admin: true,

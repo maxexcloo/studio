@@ -1,11 +1,51 @@
-import { type PointerEvent, useEffect, useMemo, useRef } from "react";
+import {
+  type PointerEvent,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+} from "react";
 
+import { easing } from "../../theme";
 import type { MediaItem } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { mediaSource } from "./mediaSource";
 import { type SwipeDirection, type SwipeGesture, dragAxis, swipeDirection } from "./swipe";
 
 import classes from "./MediaViewer.module.css";
+
+/** Carries the media from its previous centre when the chrome changes its fitted area. */
+export function useStageRecenter(
+  stage: HTMLElement | null,
+  strip: RefObject<HTMLDivElement | null>,
+  fittedArea?: HTMLElement | null,
+) {
+  const duration = useMotionDuration();
+  useLayoutEffect(() => {
+    if (!stage || !duration) return;
+    const centre = () => {
+      const inset = fittedArea ? parseFloat(getComputedStyle(fittedArea).paddingBottom) : 0;
+      return [
+        stage.offsetLeft + stage.offsetWidth / 2,
+        stage.offsetTop + (stage.offsetHeight - inset) / 2,
+      ];
+    };
+    let [x, y] = centre();
+    const observer = new ResizeObserver(() => {
+      const [nextX, nextY] = centre();
+      if (nextX !== x || nextY !== y)
+        strip.current?.animate(
+          [{ transform: `translate(${x - nextX}px, ${y - nextY}px)` }, { transform: "none" }],
+          { duration, easing: easing.enter, composite: "add" },
+        );
+      [x, y] = [nextX, nextY];
+    });
+    observer.observe(stage);
+    if (fittedArea) observer.observe(fittedArea);
+    return () => observer.disconnect();
+  }, [stage, strip, fittedArea, duration]);
+}
 
 /**
  * Touch swipes over media that has no zoom of its own: running work and videos. Lifting reports

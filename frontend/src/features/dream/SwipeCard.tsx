@@ -156,16 +156,15 @@ export function SwipeCard({
     place(x, y);
     element.style.opacity = "0";
     return new Promise<void>((resolve) => {
+      const finish = (event?: TransitionEvent) => {
+        if (event && (event.target !== element || event.propertyName !== "transform")) return;
+        clearTimeout(timer);
+        element.removeEventListener("transitionend", finish);
+        resolve();
+      };
       // transitionend may not fire if the card is hidden or the transition is skipped.
-      const timer = setTimeout(resolve, time + 50);
-      element.addEventListener(
-        "transitionend",
-        () => {
-          clearTimeout(timer);
-          resolve();
-        },
-        { once: true },
-      );
+      const timer = setTimeout(finish, time + 50);
+      element.addEventListener("transitionend", finish);
     });
   }
   useEffect(() => {

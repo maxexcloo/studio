@@ -238,6 +238,7 @@ export function DreamDeck({
   const [selected, setSelected] = useState<{ key: string; side: number }>();
   const [picked, setPicked] = useState<{ key: string; side: number } | null>(null);
   const [setDraft, setSetDraft] = useState<{ key: string; overrides: SetOverrides }>();
+  const [departing, setDeparting] = useState<string>();
   /** Puts a card back on the deck, after a failed verdict or an Undo. */
   const restore = (card: DeckCard) => {
     setCurrent(card);
@@ -333,6 +334,10 @@ export function DreamDeck({
     const passReason = isPass(choice) ? (reason ?? "skip") : undefined;
     busy.current = true;
     const out = (viewing ? previewFly : fly).current;
+    const leave = (direction: Direction) => {
+      if (!viewing && out) setDeparting(top.key);
+      return out?.(direction);
+    };
     try {
       if (top.kind === "pair") {
         const selected = choice === "like" || choice === "keep";
@@ -345,7 +350,7 @@ export function DreamDeck({
         const side = comparisonVotes.findIndex((vote) => vote === answer);
         if (side >= top.items.length) return;
         if (side >= 0) setPicked({ key: top.key, side });
-        await out?.(directions[choice] ?? answerDirections[answer]);
+        await leave(directions[choice] ?? answerDirections[answer]);
         return commit({
           card: top,
           verdict: answer,
@@ -356,7 +361,7 @@ export function DreamDeck({
       if (!(choice in directions)) return;
       const likedId =
         top.kind === "set" && viewing && choice === "like" ? top.items[shown].id : undefined;
-      await out?.(directions[choice]);
+      await leave(directions[choice]);
       commit({
         card: top,
         verdict: choice as Verdict,
@@ -365,6 +370,7 @@ export function DreamDeck({
         ...(top.kind === "dream" && choice === "like" && { superLike: true }),
       });
     } finally {
+      setDeparting(undefined);
       busy.current = false;
     }
   }
@@ -546,7 +552,13 @@ export function DreamDeck({
   const labels = verdictLabels(top, quickRating);
   return (
     <>
-      <div className={classes.stage} ref={stage} aria-hidden={!!viewing} inert={!!viewing}>
+      <div
+        className={classes.stage}
+        ref={stage}
+        aria-hidden={!!viewing}
+        inert={!!viewing}
+        data-advancing={departing === top.key || undefined}
+      >
         {[...cards].reverse().map(swipeCard)}
       </div>
       <DeckButtons
