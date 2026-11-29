@@ -29,6 +29,8 @@ export interface QueueOrigin {
   queueBatch?: string;
   /** The owner's exact source result, checked by the admitting caller. */
   parentItemId?: string;
+  /** Use the references the caller placed without substituting character sheet panels. */
+  exactReferences?: true;
   dream?: DreamOrigin;
   faceRedo?: true;
   galleryAt?: string;
@@ -297,6 +299,7 @@ export class Store {
             sessionId,
             parentJobId,
             ...(origin.parentItemId ? { parentItemId: origin.parentItemId } : {}),
+            ...(origin.exactReferences ? { exactReferences: origin.exactReferences } : {}),
             operation,
             priority: origin.priority ?? queuePriority.manual,
             queueSet: origin.queueSet,
@@ -952,6 +955,7 @@ export function publicJob({
   priority,
   dream: _dream,
   faceRedo: _faceRedo,
+  exactReferences: _exactReferences,
   input: { clientJobId: _clientJobId, ...input },
   ...job
 }: OwnedJob): QueueJob {

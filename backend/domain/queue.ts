@@ -1213,6 +1213,7 @@ export class GenerationQueue {
               queueBatch: job.queueBatch,
               dream: job.dream,
               faceRedo: job.faceRedo,
+              exactReferences: job.exactReferences,
             }
           : {}),
       },
