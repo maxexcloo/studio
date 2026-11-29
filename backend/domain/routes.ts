@@ -452,6 +452,11 @@ export function registerMaintenanceRoutes(
     await queue.abandon(job.ownerId, job.id);
     return clear(store, store.job(job.ownerId, job.id)!);
   };
+  const retry = async (job: OwnedJob) => {
+    if (job.status === "failed") return queue.retry(job.ownerId, job.id, true);
+    await end(job);
+    return queue.requeue(job);
+  };
   // An administrator's pause holds every account's pending work, Dream's included.
   for (const [action, paused] of [
     ["pause-all", true],
@@ -493,8 +498,8 @@ export function registerMaintenanceRoutes(
     if (refusal) return refusal;
     const job = target(body);
     if (!job) return notFound;
-    await end(job);
-    const retried = queue.requeue(job);
+    const retried = await retry(job);
+    if (!retried) return notFound;
     void queue.tick();
     return { status: 202, payload: { job: publicJob(retried) } };
   });
@@ -519,10 +524,7 @@ export function registerMaintenanceRoutes(
     if (refusal) return refusal;
     const jobs = targets(body);
     // One at a time, so the retries queue in the listed order.
-    for (const job of jobs) {
-      await end(job);
-      queue.requeue(job);
-    }
+    for (const job of jobs) await retry(job);
     void queue.tick();
     return { status: 202, payload: { retried: jobs.length } };
   });
