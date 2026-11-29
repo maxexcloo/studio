@@ -3,6 +3,7 @@ import {
   supportsUpscale,
   upscaleEngines,
   upscaleQualities,
+  upscaleTargets,
 } from "../../shared/upscale.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
@@ -17,12 +18,7 @@ import {
   pickWorker,
   workerById,
 } from "../workers.js";
-import {
-  normalizeQuality,
-  uploadUpscaleVideoSource,
-  upscaleStatus,
-  upscaleTargets,
-} from "./graph.js";
+import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.js";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
 

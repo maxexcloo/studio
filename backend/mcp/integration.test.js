@@ -8165,7 +8165,42 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.equal(upscaled.upscaling, true);
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${id}-0`, quality: "high" });
+  const exactUpscale = await call(mine, "reuse", {
+    job_id: "#1b",
+    mode: "upscale",
+    upscale_engine: "seedvr2",
+    upscale_target: 4096,
+    face_detail: true,
+  });
+  assert.equal(data(exactUpscale).upscaling, true);
+  assert.deepEqual(seen.at(-1).body, {
+    galleryItemId: `${id}-1`,
+    quality: "balanced",
+    engine: "seedvr2",
+    target: 4096,
+    faceDetail: true,
+  });
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  await call(mine, "reuse", {
+    job_id: clip,
+    mode: "upscale",
+    upscale_engine: "flashvsr-plus",
+    upscale_target: 0,
+    face_detail: false,
+  });
+  assert.deepEqual(seen.at(-1).body, {
+    galleryItemId: `${clip}-0`,
+    quality: "balanced",
+    engine: "flashvsr-plus",
+    target: 0,
+    faceDetail: false,
+  });
+  const beforeInvalidUpscale = seen.length;
   await failure(mine, "reuse", { job_id: id, mode: "again", upscale_quality: "high" });
+  await failure(mine, "reuse", { job_id: id, mode: "again", upscale_target: 0 });
+  await failure(mine, "reuse", { job_id: id, mode: "upscale", upscale_target: 1024 });
+  await failure(mine, "reuse", { job_id: clip, mode: "upscale", face_detail: true });
+  assert.equal(seen.length, beforeInvalidUpscale);
   await failure(mine, "gallery", { action: "show_upscale", results: [id] });
   for (const [action, active] of [
     ["show_upscale", true],
