@@ -684,6 +684,7 @@ const similarPassLimit = 12;
  */
 const elo = { start: 1500, k: 32, winners: 3 };
 const tickMs = 45_000;
+const imagesBeforeVideoTurn = 5;
 /**
  * A Dream video that found no model to run on waits until the account's video profiles change, or
  * this long, before trying again.
@@ -1347,8 +1348,12 @@ export function createDream(options: {
     const image = settings.images && remaining("image", settings, counts) > 0;
     const video = settings.videos && remaining("video", settings, counts) > 0;
     const due: Kind[] = [];
+    const videoFirst =
+      counts.usage.images >= imagesBeforeVideoTurn &&
+      counts.usage.videos * settings.dailyImages < counts.usage.images * settings.dailyVideos;
+    if (video && videoFirst) due.push("video");
     if (image) due.push("image");
-    if (video) due.push("video");
+    if (video && !videoFirst) due.push("video");
     return { due, imagesDone: settings.dailyImages > 0 && settings.images && !image };
   }
   /** A recently admitted request still holds off this kind of background work. */
