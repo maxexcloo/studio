@@ -15,7 +15,14 @@ import {
 import { logEvent, logWarning } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
 import { logFailure } from "./log-failure.ts";
-import { type OwnedJob, type QueuedCopy, Store, everyone, queuePriority } from "./store.ts";
+import {
+  DreamCeilingError,
+  type OwnedJob,
+  type QueuedCopy,
+  Store,
+  everyone,
+  queuePriority,
+} from "./store.ts";
 
 export interface JobObservation {
   status: QueueStatus;
@@ -949,7 +956,12 @@ export class GenerationQueue {
    */
   again(job: OwnedJob, resource = job.resource): OwnedJob | undefined {
     if (job.retried) return;
-    return this.requeue(job, { id: job.id, automatic: true }, resource);
+    try {
+      return this.requeue(job, { id: job.id, automatic: true }, resource);
+    } catch (error) {
+      if (!(error instanceof DreamCeilingError)) throw error;
+      if (job.memoryRecovery) this.store.save({ ...job, memoryRecovery: undefined });
+    }
   }
 
   /** Whether another local video job has started and not yet finished and saved. */

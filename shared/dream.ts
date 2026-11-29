@@ -139,12 +139,14 @@ export const dreamLimitSettings = {
 };
 /** Whether accounts may turn Pause After Unseen off; it stays on unless an administrator allows. */
 export const dreamUnseenOffKey = "STUDIO_DREAM_ALLOW_UNSEEN_OFF";
+export const dreamHardCeilingKey = "STUDIO_DREAM_HARD_DAILY_CEILING";
 export type DreamLimit = keyof typeof dreamLimitSettings;
-export type DreamLimits = Record<DreamLimit, number> & { unseenOff: boolean };
+export type DreamLimits = Record<DreamLimit, number> & { hardCeiling: boolean; unseenOff: boolean };
 export const defaultDreamLimits: DreamLimits = {
   dailyImages: dreamLimitSettings.dailyImages.defaultValue,
   dailyVideos: dreamLimitSettings.dailyVideos.defaultValue,
   pauseAfterUnseen: dreamLimitSettings.pauseAfterUnseen.defaultValue,
+  hardCeiling: false,
   unseenOff: false,
 };
 /** An account's settings within the limits: a lowered limit applies at once to every account. */

@@ -1010,6 +1010,9 @@ test("Dream Policy saves shared queue delays and hands an override back to each 
   const idle = page.getByRole("textbox", { name: "Video Idle Delay", exact: true });
   await idle.fill("12");
   await idle.press("Enter");
+  const ceiling = page.getByRole("switch", { name: "Enforce Daily Ceilings", exact: true });
+  await expect(ceiling).not.toBeChecked();
+  await ceiling.click();
   const uncensored = page.getByRole("radiogroup", { name: "Dream Uncensored" });
   const choice = (group: typeof uncensored, name: string) =>
     group.getByRole("radio", { name, exact: true });
@@ -1018,6 +1021,7 @@ test("Dream Policy saves shared queue delays and hands an override back to each 
   await page.reload();
   await expect(delay).toHaveValue("8");
   await expect(idle).toHaveValue("12");
+  await expect(ceiling).toBeChecked();
   await expect(choice(uncensored, "Off")).toBeChecked();
   await expect(
     choice(page.getByRole("radiogroup", { name: "Dream Enabled", exact: true }), "Per Account"),

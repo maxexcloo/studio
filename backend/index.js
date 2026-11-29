@@ -381,7 +381,7 @@ const directCloud =
   });
 // Gallery pages and model lists travel compressed to phones and tablets; this computer skips the work.
 app.use(compressJson({ skip: (req) => clientOf(req).thisComputer }));
-const store = new Store(runtimeDatabase(dataDir));
+const store = new Store(runtimeDatabase(dataDir), (job) => dream.ceilingError(job));
 // The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.js).
 const catalogue = createModelCatalogue({ store, runtime, directCloud });
 const {
@@ -718,15 +718,18 @@ const taste = createTaste({
  * Hears which of an account's items were rated, by hand or by animating a photo: each with its
  * new `rating` and the one it had (`was`). A dislike with an `issue` came from Report Issue.
  */
-const itemsRated = (ownerId, items, issue = "", strict = false) => {
+const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) => {
   dream.rated(ownerId, items);
-  const liked = items.filter((item) => item.rating === "liked");
+  if (!teach) return;
+  const contributes = dream.tasteFilter(ownerId);
+  const ratings = items.filter(contributes);
+  const liked = ratings.filter((item) => item.rating === "liked");
   const undone = { liked: "unlike", disliked: "undislike" };
   const done = { liked: "like", disliked: issue ? "report" : "dislike" };
   taste.record(
     ownerId,
     [
-      ...items.flatMap((item) =>
+      ...ratings.flatMap((item) =>
         [undone[item.was], done[item.rating]].filter(Boolean).map((kind) => ({
           ...tasteSignal(kind, item.jobId, itemValues(item)),
           ...(kind === "report" && { issue }),
@@ -735,7 +738,7 @@ const itemsRated = (ownerId, items, issue = "", strict = false) => {
       ...setPreferenceSignals(
         liked,
         [...new Set(liked.map((item) => item.resultSet?.id).filter(Boolean))].flatMap((setId) =>
-          galleryItems({ setId }),
+          galleryItems({ ownerId, setId }).filter(contributes),
         ),
         itemValues,
       ),
@@ -749,7 +752,7 @@ const jobAdmitted = (job) => {
   if (job.priority !== queuePriority.dream && (job.parentJobId || job.parentItemId))
     taste.record(job.ownerId, [tasteSignal("iterate", job.id, job.input)]);
   const photo = job.priority === queuePriority.dream ? null : animatedPhoto(job);
-  if (photo) itemsRated(job.ownerId, setGalleryRatings([photo.id], "liked"));
+  if (photo) itemsRated(job.ownerId, setGalleryRatings([photo.id], "liked", job.ownerId));
   captioner.interrupt();
   selfReview.interrupt();
   imageSearch.interrupt();
@@ -940,7 +943,9 @@ const comparisons = registerCompareRoutes(app, {
   },
   pendingItems: makePendingItems,
   numbered: (items) => resultNumbers.numbered(items),
-  voted: (ownerId, image, others) => {
+  voted: (ownerId, image, others, projectId) => {
+    const contributes = dream.tasteFilter(ownerId, projectId);
+    if (!contributes(image) || !others.every(contributes)) return;
     const winner = { jobId: image.jobId, values: itemValues(image) };
     taste.record(ownerId, [
       tasteSignal("compare", image.jobId, winner.values),
@@ -1121,8 +1126,8 @@ const dream = createDream({
     if (!galleryItem(itemId, ownerId)) throw new Error("That Dream result is unavailable.");
     updateGalleryJob(itemId, { dream: mark, rating });
   },
-  rate: (ownerId, itemId, rating) =>
-    itemsRated(ownerId, setGalleryRatings([itemId], rating, ownerId), "", true),
+  rate: (ownerId, itemId, rating, teach) =>
+    itemsRated(ownerId, setGalleryRatings([itemId], rating, ownerId), "", true, teach),
   remove: (ownerId, itemIds) => deleteOwnedGalleryItems(ownerId, itemIds),
   loraLibrary: (ownerId) => {
     const account = ownerId ? accountAccessForId(ownerId) : undefined;
@@ -1493,13 +1498,16 @@ registerGalleryErrorRoutes(app);
 
 registerGalleryDeleteRoute(app, {
   // Deleting a finished Studio result teaches the taste profile that its owner passed it over.
-  deleted: (req, items) =>
+  deleted: (req, items) => {
+    const ownerId = ownerIdForRequest(req);
     taste.record(
-      ownerIdForRequest(req),
+      ownerId,
       items
+        .filter(dream.tasteFilter(ownerId))
         .filter((item) => item.status === "done" && item.jobId)
         .map((item) => tasteSignal("delete", item.jobId, itemValues(item))),
-    ),
+    );
+  },
 });
 
 registerComfyMediaRoutes(app);

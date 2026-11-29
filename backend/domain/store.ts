@@ -119,8 +119,11 @@ const queueListingArgs = (ownerId: string) => [
   listedFinishedJobs,
 ];
 
+export class DreamCeilingError extends Error {}
+
 export class Store {
   readonly db: DatabaseSync;
+  private readonly dreamCeiling?: (job: OwnedJob) => string | undefined;
   // Each worker's stored observation as last read or written: its node list is large to parse.
   private readonly workerModelRecords = new Map<
     string,
@@ -128,8 +131,9 @@ export class Store {
   >();
 
   /** `db` comes from runtimeDatabase (or openDatabase in tests), which sets its pragmas. */
-  constructor(db: DatabaseSync) {
+  constructor(db: DatabaseSync, dreamCeiling?: (job: OwnedJob) => string | undefined) {
     this.db = db;
+    this.dreamCeiling = dreamCeiling;
     this.db
       .exec(`CREATE TABLE IF NOT EXISTS studio_worker_models (id TEXT PRIMARY KEY, url TEXT NOT NULL, record TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS studio_sessions (
@@ -310,6 +314,10 @@ export class Store {
             createdAt: stamp,
             updatedAt: stamp,
           };
+          if (job.priority === queuePriority.dream) {
+            const reason = this.dreamCeiling?.(job);
+            if (reason) throw new DreamCeilingError(reason);
+          }
           this.db
             .prepare("INSERT INTO studio_queue VALUES (?, ?, ?, ?, ?, ?)")
             .run(id, ownerId, sessionId, stamp, job.status, JSON.stringify(job));

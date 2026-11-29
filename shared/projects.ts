@@ -106,6 +106,8 @@ export interface ProjectContent {
   constraints: ProjectConstraints;
   /** Account-owned cards that stay fixed when Dream varies an idea. */
   cards?: Partial<Record<CardKind, string>>;
+  /** Verdicts stay within this project. */
+  localTaste?: boolean;
   /** A paused project takes no turns. */
   paused?: boolean;
   /** Dream gives it twice the turns its results earn. */
