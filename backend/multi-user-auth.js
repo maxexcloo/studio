@@ -73,8 +73,9 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],
   // The cards tool's create, update, describe and rate.
   ["POST", /^\/api\/(?:characters|outfits|scenes)$/],
+  ["POST", /^\/api\/(?:characters|outfits|scenes)\/references$/],
   ["PUT", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
-  ["POST", /^\/api\/assistant\/cards\/(?:describe|rate)$/],
+  ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],
   // generate's finish estimate.
@@ -87,6 +88,8 @@ const mcpBearerRoutes = [
   ["GET", /^\/api\/gallery\/jobs\/[\w-]+$/],
   // The search tool: the account's own gallery search.
   ["GET", /^\/api\/gallery$/],
+  ["GET", /^\/api\/gallery\/items\/[^/]+$/],
+  ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
   ["POST", /^\/api\/reference-assets\/upload$/],
   // A picture made elsewhere into the account's own uploads (gallery/import.js), for scripted imports;
   // the multi-user gate keeps it to administrators.
@@ -112,6 +115,9 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
   ["GET", /^\/api\/dream(?:\/discarded)?$/],
   ["PUT", /^\/api\/dream\/settings$/],
+  ["GET", /^\/api\/dream\/notes$/],
+  ["POST", /^\/api\/dream\/notes$/],
+  ["DELETE", /^\/api\/dream\/notes\/[\w-]+$/],
   ["POST", /^\/api\/dream\/(?:[^/]+\/(?:keep|discard|more|variations)|pairs\/[^/]+\/answer)$/],
   // The chat's project (mcp/project.js), which generate keeps to.
   ["GET", /^\/api\/dream\/projects$/],

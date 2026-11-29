@@ -45,6 +45,7 @@ const ordinaryRoutes = [
     "POST",
     /^\/api\/gallery\/(delete|export|favorite|frame|import\/link|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
   ],
+  ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
   ["GET", /^\/api\/prompts$/],
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],
@@ -58,6 +59,7 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/card-inbox\/[\w-]+\/(accept|dismiss)$/],
   ["GET", /^\/api\/(characters|outfits|scenes)$/],
   ["POST", /^\/api\/(characters|outfits|scenes)$/],
+  ["POST", /^\/api\/(characters|outfits|scenes)\/references$/],
   ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],
   ["PUT", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
   ["PATCH", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
@@ -66,7 +68,7 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/assistant$/],
   [
     "POST",
-    /^\/api\/assistant\/(animate|cards\/(describe|ideas|rate)|loras|negative|project-brief|rewrite)$/,
+    /^\/api\/assistant\/(animate|cards\/(describe|ideas|improve|rate)|loras|negative|project-brief|rewrite)$/,
   ],
   // Comparisons, the taste profile, suggestions and Dream use only the requester's own records.
   [

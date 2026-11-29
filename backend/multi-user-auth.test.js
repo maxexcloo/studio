@@ -696,8 +696,17 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const artist = listAccounts().find((account) => account.username === "artist");
   const token = rotateAccountMcpToken(artist.id).token;
   const app = {};
-  for (const route of ["/api/queue/:id/move", "/api/maintenance/unfinished"])
-    directRoute(app, "POST", route, (account, { params, query, body }) => ({
+  for (const [method, route] of [
+    ["POST", "/api/queue/:id/move"],
+    ["POST", "/api/maintenance/unfinished"],
+    ["GET", "/api/dream/notes"],
+    ["POST", "/api/dream/notes"],
+    ["DELETE", "/api/dream/notes/:id"],
+    ["PATCH", "/api/gallery/items/:id/metadata"],
+    ["POST", "/api/characters/references"],
+    ["POST", "/api/assistant/cards/improve"],
+  ])
+    directRoute(app, method, route, (account, { params, query, body }) => ({
       status: 200,
       payload: { owner: account.userId, params, query: { ...query }, body },
     }));
@@ -721,6 +730,20 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     (await call("POST", "/api/queue/job-1/move", {}, artist.id, { internal: true })).status,
     200,
   );
+  for (const [method, route] of [
+    ["GET", "/api/dream/notes"],
+    ["POST", "/api/dream/notes"],
+    ["DELETE", "/api/dream/notes/note-1"],
+    ["PATCH", "/api/gallery/items/output-2/metadata"],
+    ["POST", "/api/characters/references"],
+    ["POST", "/api/assistant/cards/improve"],
+  ]) {
+    for (const credential of [{ token }, { internal: true }]) {
+      const answer = await call(method, route, { title: "Study" }, artist.id, credential);
+      assert.equal(answer.status, 200, `${method} ${route}`);
+      assert.equal(answer.payload.owner, artist.id);
+    }
+  }
   // An administrator's route, or no credential at all, is refused as a request would be.
   assert.equal(
     (await call("POST", "/api/maintenance/unfinished", {}, artist.id, { token })).status,

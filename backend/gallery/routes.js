@@ -515,8 +515,10 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
     if (!item || item.status !== "done" || !item.url || !hasGalleryMedia(item))
       return { status: 404, payload: { error: "That result is unavailable." } };
 
-    const { title, notes } = body ?? {};
+    const { title = item.resultMetadata?.title ?? "", notes = item.resultMetadata?.notes ?? "" } =
+      body ?? {};
     if (
+      (body?.title === undefined && body?.notes === undefined) ||
       typeof title !== "string" ||
       title.length > resultMetadataLimits.title ||
       /[\r\n]/.test(title.trim()) ||

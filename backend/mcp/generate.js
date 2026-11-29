@@ -34,6 +34,7 @@ import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions } from "../../shared/resolution.ts";
 import { promptWords } from "../../shared/titles.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
+import { logWarning } from "../crash-log.js";
 import { maxResultCaption } from "../gallery/records.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import { recommendedNegative } from "../lora/prompts.js";
@@ -625,7 +626,10 @@ export function registerGenerateTools({
             turnRuns.set(turnKey, run);
           }
           // The chat's context, kept for Dream (Settings › Taste › Chat Notes) with the results it came with.
-          const text = [input.context?.series, input.context?.notes].filter(Boolean).join(": ");
+          const text = [input.context?.series, input.context?.notes]
+            .filter(Boolean)
+            .join(": ")
+            .slice(0, maxContextNotes);
           const results = accepted.entries.flatMap(({ queued }) =>
             (queued.jobs || []).map((job) => job.job_id),
           );
@@ -642,7 +646,12 @@ export function registerGenerateTools({
                 },
                 owner,
               )
-              .catch(() => {});
+              .catch((error) =>
+                logWarning("MCP could not save Dream chat context", {
+                  status: Number.isInteger(error?.status) ? error.status : undefined,
+                  results: results.length,
+                }),
+              );
         },
         () => {
           if (recentGenerates.get(key) === entry) recentGenerates.delete(key);

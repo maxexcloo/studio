@@ -7575,6 +7575,16 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     record("delete", (req) => ({ ok: true, removed: req.body.ids })),
   );
   f.app.post("/api/gallery/errors/clear", record("clear", { ok: true, cleared: 2 }));
+  f.app.patch(
+    "/api/gallery/items/:id/metadata",
+    record("metadata", (req) => ({
+      item: { number: 17, resultMetadata: { title: req.body.title, notes: "Earlier notes." } },
+    })),
+  );
+  f.app.get(
+    "/api/gallery/items/:id",
+    record("metadata", { item: { number: 17, resultMetadata: { notes: "Earlier notes." } } }),
+  );
   f.app.post("/api/upscale", record("upscale", { ok: true, jobId: "upscale-1", plan: {} }));
   const mine = await f.client("", userToken);
   const other = await f.client("", otherToken);
@@ -7597,6 +7607,21 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "disliked" });
   assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  await failure(mine, "gallery", { action: "metadata", results: [id], title: "One title" });
+  assert.deepEqual(data(await call(mine, "gallery", { action: "metadata", results: ["#1b"] })), {
+    number: 17,
+    title: "",
+    notes: "Earlier notes.",
+  });
+  assert.deepEqual(
+    data(await call(mine, "gallery", { action: "metadata", results: ["#1b"], title: "New Study" })),
+    { number: 17, title: "New Study", notes: "Earlier notes." },
+  );
+  assert.equal(
+    decodeURIComponent(seen.at(-1).path),
+    "/api/gallery/items//comfy/view?filename=b.png/metadata",
+  );
+  assert.deepEqual(seen.at(-1).body, { title: "New Study" });
   assert.equal(
     data(await call(mine, "gallery", { action: "delete", results: ["#1"], output_index: 1 }))
       .deleted,
@@ -7627,6 +7652,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   for (const [name, args] of [
     ["gallery", { action: "delete", results: [id] }],
     ["gallery", { action: "like", results: [id] }],
+    ["gallery", { action: "metadata", results: [id], title: "Other title" }],
     ["queue", { action: "retry", job_id: id }],
     ["reuse", { job_id: id, mode: "upscale" }],
   ])
@@ -7809,8 +7835,10 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // Chat context: generate's series and notes, and a standing note, are kept for Dream.
   f.app.post(
     "/api/dream/notes",
-    record("notes", (req) => ({ notes: [{ text: req.body.text }] })),
+    record("notes", (req) => ({ notes: [{ id: "note-1", text: req.body.text }] })),
   );
+  f.app.get("/api/dream/notes", record("notes", { notes: [{ id: "note-1", text: "Note." }] }));
+  f.app.delete("/api/dream/notes/note-1", record("notes", { notes: [] }));
   const noted = jobId(
     await generate(mine, {
       context: { series: "Noir", notes: "She's a barista into 90s grunge." },
@@ -7828,6 +7856,17 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     { saved: "We're making a moody noir series.", notes: 1 },
   );
   assert.deepEqual(seen.at(-1).body, { text: "We're making a moody noir series.", chat: "" });
+  assert.deepEqual(
+    data(await call(mine, "taste", { action: "note", note: "Linked note.", results: [id] })),
+    { saved: "Linked note.", notes: 1 },
+  );
+  assert.deepEqual(seen.at(-1).body, { text: "Linked note.", chat: "", results: [id] });
+  assert.deepEqual(data(await call(mine, "taste", { action: "list_notes" })), {
+    notes: [{ id: "note-1", text: "Note." }],
+  });
+  assert.deepEqual(data(await call(mine, "taste", { action: "delete_note", note_id: "note-1" })), {
+    notes: 0,
+  });
   assert.ok(seen.every((entry) => entry.authorization.startsWith("Bearer ")));
 });
 
