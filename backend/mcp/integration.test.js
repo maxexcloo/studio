@@ -1736,19 +1736,28 @@ test("a call of several results is one titled set, each prompt titled by the cha
   finish(f);
   await call(client, "reuse", { job_id: jobId(made), prompt: "Mara at dawn" });
   assert.deepEqual(f.submitted.at(-1).resultSet.context, context);
+  assert.equal(f.submitted.at(-1).resultSet.title, "Mara at Dawn");
 });
 
 test("a chat's supplied set name survives later turns and client reconnects without renaming earlier sets", async (t) => {
   const f = await fixture(t);
   const first = await chat(t, f, "alice", "fox-chat");
-  await generate(first, { title: "Moonlit Fox Studies", prompts: ["A fox by a stream"] });
+  await generate(first, {
+    title: "Moonlit Fox Studies",
+    request: "Name it Moonlit Fox Studies.",
+    prompts: ["A fox by a stream"],
+  });
   const original = structuredClone(f.submitted.at(-1).resultSet);
   const reconnected = await chat(t, f, "alice", "fox-chat");
   await generate(reconnected, { prompts: ["A fox beneath a tree"] });
   assert.equal(f.submitted.at(-1).resultSet.title, "Moonlit Fox Studies");
   assert.equal(f.submitted.at(-1).resultSet.variation, undefined);
   assert.notEqual(f.submitted.at(-1).resultSet.id, original.id);
-  await generate(reconnected, { title: "my chosen name", prompts: ["A fox on a hill"] });
+  await generate(reconnected, {
+    title: "my chosen name",
+    request: 'Call this "my chosen name".',
+    prompts: ["A fox on a hill"],
+  });
   assert.equal(f.submitted.at(-1).resultSet.title, "my chosen name");
   await generate(reconnected, { prompts: ["A fox near a cottage"] });
   assert.equal(f.submitted.at(-1).resultSet.title, "my chosen name");
@@ -1761,6 +1770,36 @@ test("a chat's supplied set name survives later turns and client reconnects with
   assert.equal(f.submitted.at(-1).resultSet.title, "Harbour Scene");
   await generate(await chat(t, f, "bob", "fox-chat"), { prompts: ["A mountain lake"], count: 2 });
   assert.equal(f.submitted.at(-1).resultSet.title, "Mountain Lake");
+});
+
+test("numbered chat batch labels yield to subjects and only requested names carry to another set", async (t) => {
+  const f = await fixture(t);
+  const client = await chat(t, f, "alice", "variety-chat");
+  const title = "Kromafine Variety Batch 2";
+  await generate(client, {
+    request: "Make a new variety batch with Kromafine.",
+    title,
+    titles: ["Dusk Tram Ride"],
+    prompts: ["A tram crossing a foggy bridge at dusk"],
+  });
+  assert.equal(f.submitted.at(-1).resultSet.title, "Dusk Tram Ride");
+  await generate(client, {
+    request: "Now something different.",
+    title: "Rainy Greenhouse",
+    prompts: ["A greenhouse on a rainy afternoon"],
+  });
+  assert.equal(f.submitted.at(-1).resultSet.title, "Rainy Greenhouse");
+  await generate(client, { prompts: ["A boat on a lake"], count: 2 });
+  assert.equal(f.submitted.at(-1).resultSet.title, "Boat on a Lake");
+
+  await generate(client, {
+    request: `Call the set "${title}".`,
+    title,
+    prompts: ["A lone tree"],
+  });
+  assert.equal(f.submitted.at(-1).resultSet.title, title);
+  await generate(client, { prompts: ["A tree beside the road"] });
+  assert.equal(f.submitted.at(-1).resultSet.title, title);
 });
 
 test("partial queue failures retain successful owned jobs without retrying the submission", async (t) => {

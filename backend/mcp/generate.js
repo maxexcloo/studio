@@ -56,6 +56,7 @@ import {
   assertAvoided,
   assertProjectReuse,
   briefLine,
+  descriptiveSetTitle,
   keptChoices,
   projectArgs,
   projectFit,
@@ -486,7 +487,7 @@ export function registerGenerateTools({
         ])
         .optional()
         .describe("First LoRA. sweep uses Library defaults. 0 omits."),
-      title: setTitle.optional().describe("2-5 words, Title Case."),
+      title: setTitle.optional().describe("Subject title, Title Case."),
       titles: z.array(setTitle).max(maxSplitJobs).optional().describe("Per prompt, Title Case."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
@@ -765,13 +766,14 @@ export function registerGenerateTools({
       preview,
       profile_ids,
       each_profile,
-      title,
+      title: setName,
       context,
       base,
       axis: namedAxis,
       strengths: strengthChoice,
       ...args
     } = constrained.args;
+    const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
     if (sheet && preview)
@@ -1314,10 +1316,15 @@ export function registerGenerateTools({
     // A call of several results, or one the chat titled or described, is one titled set, with the
     // character it was made with and the chat's context; the gallery titles each prompt's results
     // by titles, by a one-prompt call's title, or by its prompt where they are missing.
-    const resultSet = (axis || jobs > 1 || title || args.titles || args.captions || context) && {
+    const resultSet = (axis || jobs > 1 || setName || args.titles || args.captions || context) && {
       id: crypto.randomUUID(),
       // A character's set is named for it unless the chat named the set.
-      title: title || card?.name || promptWords(args.prompts[0]) || "Untitled Generation",
+      title:
+        title ||
+        card?.name ||
+        descriptiveSetTitle(args.titles?.[0], request) ||
+        promptWords(args.prompts[0]) ||
+        "Untitled Generation",
       source: actor.client || "MCP",
       ...(card ? { character: { id: card.id, name: card.name } } : {}),
       ...(context ? { context } : {}),
@@ -1325,8 +1332,8 @@ export function registerGenerateTools({
     for (const item of plans)
       if (resultSet) {
         item.plan.result_set = resultSet;
-        if (input.title && !item.plan.titles && item.plan.prompts.length === 1)
-          item.plan.titles = [input.title];
+        if (input.title && title && !item.plan.titles && item.plan.prompts.length === 1)
+          item.plan.titles = [title];
       }
     // Request and prompts together: the prompts run, and the request stays on the record.
     const recordOf = ({ plan }) => {
@@ -1862,15 +1869,20 @@ export function registerGenerateTools({
       // A follow-up keeps its source's character and chat context, as a set of one titled by the call.
       const set = item.resultSet;
       const kept = set?.context;
-      if (title || kept) {
+      const setName = descriptiveSetTitle(title, request);
+      if (setName || kept) {
         plan.args.result_set = {
           id: crypto.randomUUID(),
-          title: title || set?.title || promptWords(plan.args.prompts?.[0] || item.prompt),
+          title:
+            setName ||
+            (prompt && promptWords(prompt)) ||
+            set?.title ||
+            promptWords(plan.args.prompts?.[0] || item.prompt),
           source: actor.client || "MCP",
           ...(set?.character ? { character: set.character } : {}),
           ...(kept ? { context: kept } : {}),
         };
-        if (title) plan.args.titles = [title];
+        if (setName) plan.args.titles = [setName];
       }
       // A plain run again keeps the result's prompt, so it keeps how that prompt was written (Recreate does the same).
       const carried = !prompt && !moved ? item.assistant || recorded?.assistant : null;
