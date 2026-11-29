@@ -109,7 +109,7 @@ const loras = [
 registerAssistantRoutes(app, {
   engine,
   // A stopped workload's text model is offered too, though the gateway lists only running ones.
-  workloadModels: () => ["local/auto", "local/stopped"],
+  workloadModels: () => ["local/auto", "local/stopped", "local/qwen3.8-27b-iq4r"],
   profiles: async (req) =>
     [plain, uncensored].filter(
       (profile) =>
@@ -301,11 +301,11 @@ test("Uncensored needs Uncensored Models, whatever the profile, and runs on the 
   const writing = (status) => [status.writingModel, status.models];
   assert.deepEqual(writing(await get("/api/assistant", "user")), [
     "cloud/auto",
-    ["cloud/auto", "local/auto", "local/stopped"],
+    ["cloud/auto", "local/stopped"],
   ]);
   assert.deepEqual(writing(await get("/api/assistant", "uncensored")), [
     "cloud/uncensored",
-    ["cloud/auto", "cloud/uncensored", "local/auto", "local/stopped"],
+    ["cloud/auto", "cloud/uncensored", "local/auto", "local/stopped", "local/qwen3.8-27b-iq4r"],
   ]);
   assert.equal(
     (await get("/api/assistant", "uncensored")).presets.some(

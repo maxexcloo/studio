@@ -576,8 +576,9 @@ function rewriteInstructions({
   });
 }
 
-/** Whether a gateway text model is uncensored, as its name says (such as `local/qwen3.8-27b-uncensored`). */
-export const uncensoredText = (model) => /uncensored/i.test(model);
+/** Whether a gateway text model is uncensored, including routes without it in their IDs. */
+export const uncensoredText = (model) =>
+  model === "local/auto" || model === "local/qwen3.8-27b-iq4r" || /uncensored/i.test(model);
 
 /**
  * The engine, or null while the gateway is unset. Pass `environment` as a live object (process.env)
@@ -613,10 +614,7 @@ export function createAssistant(
     if (writer?.censoredOnly) {
       const candidates =
         side === "local" ? local && [configured, local.model] : [configured, settings().cloud];
-      // The gateway's local/auto alias is itself uncensored.
-      const allowed =
-        candidates &&
-        candidates.find((model) => model && model !== "local/auto" && !uncensoredText(model));
+      const allowed = candidates && candidates.find((model) => model && !uncensoredText(model));
       if (!allowed)
         throw new AssistantError("No text model is available for Dream's content setting.", {
           status: 503,

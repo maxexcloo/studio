@@ -127,12 +127,18 @@ test("text asks for Studio's default text model, uncensored only where it may", 
 
 test("Dream's restricted text uses a permitted model only on the default text model's side", async () => {
   const environment = gateway();
+  let model = "local/auto";
   const engine = createAssistant(environment, {
-    localText: async () => ({ model: "local/auto", vision: false }),
+    localText: async () => ({ model, vision: false }),
   });
   const writer = { uncensored: false, censoredOnly: true };
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "local/auto";
   await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
+  model = "local/qwen3.8-27b-iq4r";
+  await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
+  environment.STUDIO_DEFAULT_TEXT_PROFILE = model;
+  await assert.rejects(engine.model("dream", false, writer), /No text model is available/);
+  assert.equal(await engine.model("dream", false, { uncensored: true }), model);
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "local/standard";
   assert.equal(await engine.model("animate", false, writer), "local/standard");
   environment.STUDIO_DEFAULT_TEXT_PROFILE = "cloud/uncensored";
