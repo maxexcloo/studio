@@ -554,10 +554,15 @@ export function registerCompareRoutes(
         const checked = await options.validate(input, account ?? undefined);
         if (checked.status >= 400) return checked;
         const loras = checked.payload.loras ?? input.loras;
+        const sourceItemId = repeat?.sources[index]?.item.id;
         planned.push({
           label: String(variant.label).trim(),
           prompt: input.prompt,
           profileId: input.profileId,
+          ...(sourceItemId ? { sourceItemId } : {}),
+          ...(sourceItemId && Array.isArray(input.referenceAssets)
+            ? { referenceAssets: input.referenceAssets }
+            : {}),
           ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
           ...(input.seed ? { seed: input.seed } : {}),
           loras: Array.isArray(loras)
@@ -686,7 +691,7 @@ export function registerCompareRoutes(
     const repeated = await run(
       account,
       sources.map(({ item }) => item),
-      { variants: reruns, axis, projectId },
+      { variants: reruns, axis, projectId, preview: body?.preview === true },
       true,
       { id: params.id, sources },
     );

@@ -83,7 +83,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Compare results at source seed. preview reviews new options. again reruns; pick votes; rating rates.",
+    "Compare at source seed. Preview options or reruns. again reruns; pick votes; rating rates.",
     {
       result: z.string().min(1).optional(),
       results: z
@@ -117,19 +117,6 @@ export function registerVariantsTool({
       { result, results, axis, options, pick, comparison_id, cursor, rating, again, preview },
       signal,
     ) => {
-      if (
-        preview &&
-        (!result ||
-          !axis ||
-          !options ||
-          results ||
-          comparison_id ||
-          pick !== undefined ||
-          cursor !== undefined ||
-          rating !== undefined ||
-          again)
-      )
-        throw new Error("Preview takes a source result, axis and options.");
       if (comparison_id) {
         if (
           result ||
@@ -137,6 +124,7 @@ export function registerVariantsTool({
           axis ||
           options ||
           cursor !== undefined ||
+          (preview && !again) ||
           [pick !== undefined, rating !== undefined, Boolean(again)].filter(Boolean).length > 1
         )
           throw new Error("Choose one saved comparison action.");
@@ -145,9 +133,15 @@ export function registerVariantsTool({
           const compared = await api(
             "POST",
             `${path}/again`,
-            chat ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } } : {},
+            {
+              ...(chat
+                ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } }
+                : {}),
+              ...(preview ? { preview } : {}),
+            },
             signal,
           );
+          if (preview) return mcpJson({ ...compared, source_comparison: link(comparison_id) });
           const jobs = compared.variants.map(({ jobId }) => jobId);
           const result = shown(compared);
           for (const { jobId, item } of compared.variants)
@@ -180,6 +174,18 @@ export function registerVariantsTool({
         }
         return mcpJson(shown(comparison));
       }
+      if (
+        preview &&
+        (!result ||
+          !axis ||
+          !options ||
+          results ||
+          pick !== undefined ||
+          cursor !== undefined ||
+          rating !== undefined ||
+          again)
+      )
+        throw new Error("Preview takes a source result, axis and options.");
       if (again) throw new Error("Pass comparison_id to run it again.");
       if (results) {
         if (result || options || pick !== undefined || rating !== undefined || cursor !== undefined)
