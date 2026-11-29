@@ -10,7 +10,20 @@ import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.js";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
 import { ingestRunResults, removeComfyFiles } from "../media-store.js";
 import { recordUpscale, upscaleEstimate } from "../timings.js";
-import { faceDetailSource, noteWorkerUpscale, upscaleGraph, upscalePlan } from "./graph.js";
+import {
+  availableUpscaleModel,
+  faceDetailSource,
+  noteWorkerUpscale,
+  upscaleGraph,
+  upscalePlan,
+  upscaleStatus,
+} from "./graph.js";
+import {
+  saveStandalone,
+  standaloneSource,
+  submitStandalone,
+  waitForStandalone,
+} from "./standalone.js";
 import { upscaleWork } from "./timing.js";
 
 export function findUpscaleTarget(id) {
@@ -226,6 +239,77 @@ export async function runUpscaleJob(
     }
   } finally {
     socket?.close();
+    clock?.end();
+  }
+}
+
+/** Run a standalone upscale under the same queue lease as a ComfyUI upscale. */
+export async function runStandaloneUpscale(job, item, info, callbacks) {
+  if (!item)
+    throw Object.assign(new Error("The upscale source is no longer in your gallery."), {
+      providerFailed: true,
+    });
+  const target = galleryTarget(item.id);
+  const body = job.input.upscaleBody;
+  const recorded = job.providerJobId && job.input.upscalePlan;
+  const source = recorded ? null : await standaloneSource(item);
+  const plan = recorded || upscalePlan({ ...body, width: source.width, height: source.height });
+  if (!recorded) plan.model = availableUpscaleModel(plan.quality, info);
+  const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status);
+  let clock;
+  try {
+    target.patch({
+      status: "running",
+      jobId: job.id,
+      quality: plan.quality,
+      faceDetail: false,
+      scale: plan.scale,
+      startedAt: new Date().toISOString(),
+      error: "",
+    });
+    if (!recorded) {
+      if (!upscaleStatus(info, plan.quality).ready)
+        throw new Error("The SeedVR2 models aren't installed yet.");
+      callbacks.onSubmitting();
+      // The worker accepts this ID idempotently. Recovery only polls it and never repeats a PUT.
+      callbacks.onAccepted(job.id, plan);
+      await submitStandalone(job.backend, job.id, source, plan);
+    }
+    const learn = {
+      quality: plan.quality,
+      model: plan.model,
+      faceDetail: false,
+      work: upscaleWork({ width: plan.estimatedWidth, height: plan.estimatedHeight }),
+    };
+    const estimate = upscaleEstimate(learn);
+    clock = trackUpscale(job.id, estimate, (eta) => {
+      if (!jobs.get(job.id)?.terminalAt)
+        target.patch(
+          { status: "running", progress: { value: 0, max: 0, ...eta } },
+          { persist: false },
+        );
+    });
+    clock.start();
+    const status = await waitForStandalone(job.backend, job.id, stopping);
+    if (status === "cancelled") {
+      target.patch({ status: "cancelled", progress: null });
+      setTerminalJob(job.id, { status: "cancelled" });
+    } else if (status === "done") {
+      const output = await saveStandalone(job.backend, job.id, item.type, job.ownerId);
+      await target.finish(output, {
+        ...plan,
+        estimatedWidth: output.width,
+        estimatedHeight: output.height,
+      });
+      setTerminalJob(job.id, { status: "done", outputs: [output] });
+      if (!recorded)
+        recordUpscale({ ...learn, ms: Date.now() - clock.startAt(), predicted: estimate });
+    } else {
+      throw Object.assign(new Error("SeedVR2 could not upscale this file."), {
+        providerFailed: true,
+      });
+    }
+  } finally {
     clock?.end();
   }
 }

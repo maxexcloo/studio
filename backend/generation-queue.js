@@ -24,12 +24,14 @@ import { withPngText } from "./png-text.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";
 import { recoverRadianceJob } from "./radiance-jobs.js";
-import { runUpscaleJob } from "./upscale/jobs.js";
+import { runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
+import { stopStandalone } from "./upscale/standalone.js";
 import { resultSource } from "./version-sources.js";
 import {
   capabilityForProfile,
   defaultWorkerId,
   isRadianceWorker,
+  isSeedVR2Worker,
   listWorkers,
   workerById,
 } from "./workers.js";
@@ -278,13 +280,23 @@ export function createGenerationQueue({
       if (!job.providerJobId && job.ownerId && !account?.authenticated)
         throw new Error("This account can no longer upscale images.");
       const context = job.providerJobId ? {} : await loadComfyContext(job.backend);
+      if (isSeedVR2Worker(workerById(job.backend)))
+        return runStandaloneUpscale(
+          job,
+          galleryItem(job.input.galleryItemId, job.ownerId),
+          context.info,
+          callbacks,
+        );
       return runUpscaleJob(job.backend, job.id, job.input.upscaleBody, context, undefined, {
         ...callbacks,
         promptId: job.providerJobId,
         plan: job.input.upscalePlan,
       });
     },
-    cancelPrompt: (promptId, backend) => cancelPrompt(promptId, comfyOn(backend)),
+    cancelPrompt: (promptId, backend) =>
+      isSeedVR2Worker(workerById(backend))
+        ? Promise.resolve()
+        : cancelPrompt(promptId, comfyOn(backend)),
     eligible: queueAdapter.eligible,
     settled: async (job) => {
       const item = galleryItem(job.input.galleryItemId, job.ownerId);
@@ -298,6 +310,8 @@ export function createGenerationQueue({
             progress: null,
           },
         });
+      if (job.providerJobId && isSeedVR2Worker(workerById(job.backend)))
+        await stopStandalone(job.backend, job.id, true).catch(() => {});
       await queueAdapter.settled(job);
     },
   });

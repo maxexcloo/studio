@@ -1,0 +1,167 @@
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { setTimeout as delay } from "node:timers/promises";
+
+import sharp from "sharp";
+
+import { isTransientComfyError } from "../comfy/queue.js";
+import { writeBytesFileAsync } from "../json-store.js";
+import { mediaFile, mediaParams, mediaPath, mediaSubfolder, mediaUrls } from "../media-paths.js";
+import { nodePacks } from "../node-packs.js";
+import { referenceImageBytes } from "../references.js";
+import { probeVideo } from "../video-previews.js";
+import { installedWorkerFiles, refreshWorkerModels } from "../worker-models.js";
+import { workerById, workerTokenHeader } from "../workers.js";
+
+const route = "/studio/worker/upscale";
+const vaeFile = "ema_vae_fp16.safetensors";
+const videoExtensions = [".mp4", ".webm", ".mov", ".mkv", ".m4v"];
+
+async function request(id, endpoint = "", options = {}) {
+  const worker = workerById(id);
+  if (!worker) throw new Error("The SeedVR2 worker is no longer configured.");
+  const headers = workerTokenHeader();
+  if (!headers["X-Studio-Worker-Token"])
+    throw new Error("STUDIO_WORKER_TOKEN is required for the SeedVR2 worker.");
+  const response = await fetch(`${worker.url}${route}${endpoint}`, {
+    signal: AbortSignal.timeout(5000),
+    ...options,
+    headers,
+    redirect: "error",
+  });
+  if (!response.ok) {
+    const message = await response.text();
+    throw Object.assign(new Error(message || `SeedVR2 returned HTTP ${response.status}.`), {
+      status: response.status,
+    });
+  }
+  return response;
+}
+
+export async function standaloneInfo(id, { force, parked } = {}) {
+  const available = parked
+    ? installedWorkerFiles(await refreshWorkerModels({ force })).SEEDVR2 || []
+    : (await (await request(id)).json()).weights;
+  const dit = available.filter((name) =>
+    /^seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)$/i.test(name),
+  );
+  const vae = (parked ? available.includes(vaeFile) : dit.length > 0) ? [vaeFile] : [];
+  const info = Object.fromEntries(nodePacks.seedvr2.nodes.map((node) => [node, {}]));
+  info.SeedVR2LoadDiTModel = { input: { required: { model: [dit] } } };
+  info.SeedVR2LoadVAEModel = { input: { required: { model: [vae] } } };
+  return info;
+}
+
+export async function standaloneSource(item) {
+  if (!item) throw new Error("The upscale source is no longer in your gallery.");
+  if (item.type === "video") {
+    const media = mediaParams(item.url);
+    const file = media && mediaFile(media.filename, media.subfolder);
+    const extension = file && path.extname(file).toLowerCase();
+    if (!videoExtensions.includes(extension))
+      throw new Error("The original video must be stored in Studio as MP4, WebM, MOV, MKV or M4V.");
+    const info = await probeVideo(file);
+    if (!info?.width || !info?.height) throw new Error("The video dimensions could not be read.");
+    return { file, extension, width: info.width, height: info.height };
+  }
+  const { buffer } = await referenceImageBytes(item, { usePreviousUpscale: true });
+  const { data, info } = await sharp(buffer)
+    .rotate()
+    .toColourspace("srgb")
+    .png()
+    .toBuffer({ resolveWithObject: true });
+  return { bytes: data, extension: ".png", width: info.width, height: info.height };
+}
+
+export async function submitStandalone(id, jobId, source, plan) {
+  const { preScale, resolution, maxResolution, blocksToSwap, tileSize, model } = plan;
+  const query = new URLSearchParams({
+    extension: source.extension,
+    preScale,
+    resolution,
+    maxResolution,
+    blocksToSwap: model.includes("3b") ? Math.min(blocksToSwap, 32) : blocksToSwap,
+    tileSize,
+    model,
+    seed: crypto.randomInt(1, 2 ** 31),
+  });
+  try {
+    await request(id, `/${jobId}?${query}`, {
+      method: "PUT",
+      body: source.file ? fs.createReadStream(source.file) : source.bytes,
+      duplex: "half",
+      signal: AbortSignal.timeout(120_000),
+    });
+  } catch (error) {
+    if (error.status >= 400 && error.status < 500) error.providerRejected = true;
+    throw error;
+  }
+}
+
+export async function waitForStandalone(id, jobId, stopping) {
+  const started = Date.now();
+  let lastAnswer = started;
+  while (true) {
+    try {
+      // Stop is sent after this runner has confirmed the original PUT was accepted.
+      if (stopping()) await stopStandalone(id, jobId);
+      const { status } = await (await request(id, `/${jobId}`)).json();
+      lastAnswer = Date.now();
+      if (status !== "running") return status;
+    } catch (error) {
+      if (error.status === 404) {
+        // A restored job may first reach the worker while its original upload is arriving.
+        if (Date.now() - started > 5000)
+          throw Object.assign(new Error("The SeedVR2 worker lost the upscale."), {
+            droppedRun: true,
+          });
+      } else if (!isTransientComfyError(error)) {
+        error.providerFailed = true;
+        throw error;
+      } else if (Date.now() - lastAnswer >= 60_000)
+        throw Object.assign(new Error("The SeedVR2 worker stopped answering."), {
+          droppedRun: true,
+        });
+    }
+    await delay(1600);
+  }
+}
+
+export async function saveStandalone(id, jobId, kind, ownerId) {
+  const video = kind === "video";
+  const response = await request(id, `/${jobId}?result=1`, {
+    signal: AbortSignal.timeout(120_000),
+  });
+  const subfolder = mediaSubfolder(ownerId);
+  const filename = `upscale-${jobId}.${video ? "mp4" : "png"}`;
+  const file = mediaPath(filename, subfolder);
+  if (!file) throw new Error("The upscale result's name cannot be stored.");
+  let dimensions;
+  await writeBytesFileAsync(file, Readable.fromWeb(response.body), {
+    mode: 0o600,
+    async validate(temporary) {
+      dimensions = video
+        ? await probeVideo(temporary)
+        : await sharp(temporary)
+            .metadata()
+            .catch(() => null);
+      if (!dimensions?.width || !dimensions?.height)
+        throw Object.assign(new Error("SeedVR2 saved an unreadable result."), {
+          providerFailed: true,
+        });
+    },
+  });
+  return {
+    filename,
+    ...mediaUrls(filename, subfolder),
+    type: kind,
+    width: dimensions.width,
+    height: dimensions.height,
+  };
+}
+
+export async function stopStandalone(id, jobId, discard = false) {
+  await request(id, `/${jobId}${discard ? "?discard=1" : ""}`, { method: "DELETE" });
+}

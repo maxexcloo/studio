@@ -84,6 +84,10 @@ function resolveDit(quality, have) {
     : { file: ditTiers[quality][0], missing: true };
 }
 
+export function availableUpscaleModel(quality, info) {
+  return resolveDit(normalizeQuality(quality), available(info)).file;
+}
+
 function resolveVae(have) {
   const found = byBase(have.vae, vaeFile) || have.vae[0];
   return found ? { file: found } : { file: vaeFile, missing: true };

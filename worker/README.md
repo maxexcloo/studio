@@ -20,6 +20,17 @@ The worker answers the readiness probe at `/studio/worker`. The Worker workflow 
 `ghcr.io/maxexcloo/studio-model-library:sha-<commit-sha>` from `main`. To use it in Kubelab,
 switch the model-library deployment image to that tag and keep its service, token and mounts.
 
+Run the same image with `--seedvr2` for standalone gallery image and video
+upscaling. Mount the model library's `SEEDVR2` folder read-only at
+`STUDIO_SEEDVR2_MODEL_DIR` and set the shared `STUDIO_WORKER_TOKEN`.
+For a direct worker, add it to `STUDIO_WORKERS` with `"backend":"seedvr2"`
+and `"capabilities":["upscale"]`. For a managed workload, set the `backend`
+and `capabilities` annotations to `seedvr2` and `upscale`, respectively. Use
+`image` for the workload kind label and mount the same weights that the CPU
+model library inventories. Probe
+`/studio/worker` on port 8188. Face Detail and Smart Upscale still use
+ComfyUI when available.
+
 Studio starts and stops workers by scaling their Kubernetes deployments between 0
 and 1 replicas; see
 [runtime control](../CONFIGURATION.md#runtime-control) for

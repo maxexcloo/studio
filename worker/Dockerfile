@@ -71,8 +71,10 @@ COPY --from=radiance /opt/radiance /opt/radiance
 COPY --from=radiance /lib64/ld-linux-x86-64.so.2 /opt/radiance/runtime/ld-linux-x86-64.so.2
 COPY --from=radiance /usr/lib/x86_64-linux-gnu /opt/radiance/runtime/lib
 COPY LICENSE NOTICE /opt/studio/
-# The packaged rad-convert and the notices must be in the image.
-RUN test -x /opt/radiance/runtime/ld-linux-x86-64.so.2 \
+# Verify the packaged converter, notices and video encoder.
+RUN encoders="$(ffmpeg -hide_banner -encoders)" \
+    && printf '%s\n' "$encoders" | awk '$2 == "libx264" { video = 1 } $2 == "aac" { audio = 1 } END { exit !(video && audio) }' \
+    && test -x /opt/radiance/runtime/ld-linux-x86-64.so.2 \
     && test -x /opt/radiance/bin/rad-convert \
     && test -s /opt/studio/LICENSE \
     && test -s /opt/studio/NOTICE

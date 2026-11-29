@@ -1,11 +1,18 @@
 import { upscaleQualities } from "../../shared/upscale.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
-import { isDefaultBackend, routeJob } from "../comfy/backends.js";
+import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
 import { getCustomWorkflow } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";
 import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.js";
-import { noWorkerMessage, workerById } from "../workers.js";
+import { parkedWorkers } from "../runtime/services.ts";
+import {
+  isSeedVR2Worker,
+  listWorkers,
+  noWorkerMessage,
+  pickWorker,
+  workerById,
+} from "../workers.js";
 import {
   normalizeQuality,
   uploadUpscaleVideoSource,
@@ -13,19 +20,30 @@ import {
   upscaleTargets,
 } from "./graph.js";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
+import { standaloneInfo } from "./standalone.js";
 
 /**
  * Smart upscale: its status, queuing an upscale of a gallery item and switching the view between
  * the upscale and the original.
  */
-export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
+export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, controller }) {
+  function upscaleWorker(faceDetail = false) {
+    const workers = listWorkers().filter(
+      (worker) => worker.backend === (faceDetail ? "comfyui" : "seedvr2"),
+    );
+    return (
+      pickWorker("upscale", { workers, online: workerReachable }) ||
+      (!faceDetail && upscaleWorker(true)) ||
+      null
+    );
+  }
   /**
    * Upscaling runs on a worker with Upscale (workers.js): the routes below are given
    * its id, so its node list, uploads and the job itself all go there.
    */
   function onUpscaleWorker(handler) {
     return (req, res) => {
-      const worker = routeJob("upscale");
+      const worker = upscaleWorker();
       if (!worker) {
         const { status, payload } = noUpscaleWorker();
         res.status(status).json(payload);
@@ -47,6 +65,9 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
   /** Worker `worker`'s node list; `force` reads ComfyUI again instead of the 30s cache. */
   async function upscaleInfo(worker, { force = false } = {}) {
     try {
+      const target = workerById(worker);
+      if (isSeedVR2Worker(target) && (await parkedWorkers(controller, [target])).has(worker))
+        return { info: await standaloneInfo(worker, { force, parked: true }) };
       return { info: (await loadComfyContext(worker, { force })).info };
     } catch {
       return {
@@ -81,6 +102,11 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
         qualities: upscaleQualities,
         targets: upscaleTargets,
       };
+      const detail = isSeedVR2Worker(workerById(worker)) && upscaleWorker(true);
+      if (detail) {
+        const detailInfo = await loadComfyContext(detail.id).catch(() => null);
+        if (detailInfo) status.faceDetail = upscaleStatus(detailInfo.info).faceDetail;
+      }
       res.json({ ok: true, ...status });
     }),
   );
@@ -90,8 +116,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
    * `{ status, payload }` as the route sends it.
    */
   async function queueUpscale(account, request) {
-    const worker = routeJob("upscale")?.id;
-    if (!worker) return noUpscaleWorker();
     const target = request.target === undefined ? 0 : Number(request.target);
     if (target !== 0 && !upscaleTargets.includes(target)) {
       return {
@@ -102,8 +126,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
         },
       };
     }
-    const { info, failure } = await upscaleInfo(worker);
-    if (failure) return failure;
     const quality = normalizeQuality(request.quality);
     const itemId = String(request.galleryItemId || "");
     const ownedItem = galleryItems({ ids: [itemId] }).find((item) =>
@@ -114,8 +136,13 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
         status: 404,
         payload: { ok: false, reason: "missing", error: "This image is no longer in the gallery." },
       };
-    const faceDetail =
-      Boolean(request.faceDetail) && (ownedItem || findUpscaleTarget(itemId))?.type !== "video";
+    const item = ownedItem || findUpscaleTarget(itemId);
+    const faceDetail = Boolean(request.faceDetail) && item?.type === "image";
+    const worker = upscaleWorker(faceDetail)?.id;
+    if (!worker) return noUpscaleWorker();
+    const standalone = isSeedVR2Worker(workerById(worker));
+    const { info, failure } = await upscaleInfo(worker);
+    if (failure) return failure;
     const status = upscaleStatus(info, quality);
     if (!status.ready)
       return {
@@ -131,7 +158,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
         },
       };
     // Say exactly why an image cannot be upscaled; the tile shows this in a popover.
-    const item = findUpscaleTarget(itemId);
     if (!item)
       return {
         status: 404,
@@ -168,9 +194,9 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
     let imageName = "";
     let upscaleItem = item;
     try {
-      if (item.type === "video") {
+      if (!standalone && item.type === "video") {
         imageName = await uploadUpscaleVideoSource(worker, item);
-      } else {
+      } else if (!standalone) {
         const asset = referenceAssetForAccount(account, item.id);
         const [staged] = await stageReferenceAssetsForAccount(worker, account, [
           { assetId: asset.id, slot: "upscale", source: asset.source },
@@ -199,7 +225,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store }) {
         },
       };
     }
-    if (!imageName)
+    if (!standalone && !imageName)
       return {
         status: 502,
         payload: {

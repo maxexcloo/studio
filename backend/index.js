@@ -1496,6 +1496,7 @@ const backgroundWork = [
 ];
 
 registerUpscaleRoutes(app, {
+  controller: runtime?.controller,
   loadComfyContext,
   queue: generationQueue,
   store,
