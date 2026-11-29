@@ -538,6 +538,11 @@ test("Compare from a result keeps its seed, and Compare Again brings every varia
     [run.jobIds[1], `${run.jobIds[1]}:0`],
   ]);
 
+  await page.getByRole("link", { name: "Source Comparison", exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/compare-1$/);
+  await page.getByRole("link", { name: "Back to Comparison", exact: true }).click();
+  await expect(page).toHaveURL(/\/compare\/compare-2$/);
+
   // The run is a set in the gallery that links back to its comparison.
   await page.getByRole("link", { name: "Show in Gallery", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);

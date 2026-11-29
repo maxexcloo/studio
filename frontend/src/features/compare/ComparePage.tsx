@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   Alert,
+  Anchor,
   Button,
   Group,
   SegmentedControl,
@@ -97,10 +98,18 @@ export function ComparePage() {
   const id = useParams().id!;
   const location = useLocation();
   const navigate = useNavigate();
-  const { comparisonSearch, fromResult } = (location.state as ComparisonLocationState | null) || {};
+  const { comparisonSearch, fromComparison, fromResult } =
+    (location.state as ComparisonLocationState | null) || {};
+  const backSource = fromResult?.path ?? fromComparison;
+  const comparisonsPath = `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`;
+  const backLabel = fromResult
+    ? "Back to Result"
+    : fromComparison
+      ? "Back to Comparison"
+      : "Back to Comparisons";
   const leaveForSource = (event: React.MouseEvent) => {
     if (
-      !fromResult ||
+      !backSource ||
       event.button ||
       event.metaKey ||
       event.ctrlKey ||
@@ -172,7 +181,7 @@ export function ComparePage() {
     onClick: () => choose.mutate(item),
   });
   const compareAgain = useMutation({
-    mutationFn: () => stage.again(again, { returnToSource: true }),
+    mutationFn: () => stage.again(again, id, { returnToSource: true }),
   });
   // 1–9 pick that variant as the winner and 0 the tenth (again to clear it), unless typing or a
   // layer is above.
@@ -204,16 +213,13 @@ export function ComparePage() {
           <Group gap="xs">
             <Button
               component={Link}
-              to={
-                fromResult?.path ??
-                `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`
-              }
+              to={backSource ?? comparisonsPath}
               size="compact-sm"
               variant="subtle"
               onClick={leaveForSource}
               replace
             >
-              {fromResult ? "Back to Result" : "Back to Comparisons"}
+              {backLabel}
             </Button>
             <Button
               size="compact-sm"
@@ -227,14 +233,12 @@ export function ComparePage() {
         </Stack>
       </Alert>
     );
-  const { variants, seed, prompt, negative, set, axis, dream, card } = comparison.data;
+  const { variants, seed, prompt, negative, set, axis, dream, card, sourceComparisonId } =
+    comparison.data;
   const gallerySet = comparisonSearch === undefined ? set : undefined;
   const kind = items[0]?.type ?? "image";
-  const backLabel = fromResult
-    ? "Back to Result"
-    : gallerySet
-      ? "Show in Gallery"
-      : "Back to Comparisons";
+  const showGallery = !backSource && gallerySet;
+  const primaryBackLabel = showGallery ? "Show in Gallery" : backLabel;
   const start = Math.max(
     0,
     variants.findIndex(({ item }) => item?.id === fromResult?.id),
@@ -270,26 +274,21 @@ export function ComparePage() {
   );
   const aspect = aspects.length ? Math.min(...aspects) : 1;
   const backButton = (
-    <Tooltip label={backLabel}>
+    <Tooltip label={primaryBackLabel}>
       <ActionIcon
         component={Link}
-        to={
-          fromResult?.path ??
-          (gallerySet
-            ? galleryPath(kind)
-            : `${galleryViewPath("image", "comparisons")}${comparisonSearch || ""}`)
-        }
-        state={!fromResult && gallerySet ? ({ set: gallerySet } satisfies GalleryState) : undefined}
+        to={backSource ?? (showGallery ? galleryPath(kind) : comparisonsPath)}
+        state={showGallery ? ({ set: gallerySet } satisfies GalleryState) : undefined}
         onClick={leaveForSource}
         variant="subtle"
         color="gray"
-        aria-label={backLabel}
+        aria-label={primaryBackLabel}
       >
         <ArrowLeft size={18} />
       </ActionIcon>
     </Tooltip>
   );
-  const galleryButton = fromResult && gallerySet && (
+  const galleryButton = backSource && gallerySet && (
     <Tooltip label="Show in Gallery">
       <ActionIcon
         component={Link}
@@ -428,6 +427,20 @@ export function ComparePage() {
           </Text>
           {actions}
         </div>
+      )}
+      {sourceComparisonId && (
+        <Anchor
+          component={Link}
+          to={`/compare/${encodeURIComponent(sourceComparisonId)}`}
+          state={
+            {
+              fromComparison: location.pathname + location.search,
+            } satisfies ComparisonLocationState
+          }
+          size="sm"
+        >
+          Source Comparison
+        </Anchor>
       )}
       {card && (
         <Text size="sm" c="dimmed">

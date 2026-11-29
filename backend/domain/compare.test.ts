@@ -573,9 +573,20 @@ test("compare runs queue one seeded set, read back per owner and record the star
     sessionId: jobs[0].sessionId,
     parentJobId: winner.jobId,
     parentItemId: "w-1",
+    sourceComparisonId: run.body.id,
     variants: [variant("Steps 30", { steps: 30 }), variant("Steps 50", { steps: 50 })],
   });
   assert.equal(iteration.status, 201);
+  assert.equal((await request(`/${iteration.body.id}`)).body.sourceComparisonId, run.body.id);
+  const before = store.jobs("bob").length;
+  const crossAccount = await request(
+    "/run",
+    { sourceComparisonId: run.body.id, variants: [variant("A"), variant("B")] },
+    "POST",
+    "bob",
+  );
+  assert.equal(crossAccount.status, 404);
+  assert.equal(store.jobs("bob").length, before);
   for (const entry of iteration.body.variants) {
     const job = store.job("alice", entry.jobId)!;
     assert.equal(job.parentJobId, winner.jobId);

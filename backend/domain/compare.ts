@@ -510,6 +510,14 @@ export function registerCompareRoutes(
       (projectId !== undefined && (typeof projectId !== "string" || !projectId))
     )
       return { status: 400, payload: { ok: false, error: "Name the axis and project as text." } };
+    const sourceComparisonId = repeat?.id ?? body.sourceComparisonId;
+    if (
+      !repeat &&
+      sourceComparisonId !== undefined &&
+      (typeof sourceComparisonId !== "string" ||
+        savedComparison(account, { id: sourceComparisonId }).status !== 200)
+    )
+      return { status: 404, payload: { ok: false, error: "Source comparison not found." } };
     const ownerId = account?.userId || "";
     if (
       sessionId !== undefined &&
@@ -610,7 +618,7 @@ export function registerCompareRoutes(
       vote: null,
       ...(axis ? { axis: String(axis).trim() } : {}),
       ...(projectId ? { projectId } : {}),
-      ...(repeat ? { sourceComparisonId: repeat.id } : {}),
+      ...(sourceComparisonId ? { sourceComparisonId } : {}),
     };
     save(record);
     return { status: 201, payload: { ...show(record, items), sessionId: session } };

@@ -9,12 +9,14 @@ import { finished } from "../gallery/MediaTile";
 
 export interface ComparisonLocationState {
   comparisonSearch?: string;
+  fromComparison?: string;
   fromResult?: { id: string; path: string };
 }
 
 export interface Comparison {
   id: string;
   createdAt: string;
+  sourceComparisonId?: string;
   /** The shared seed; empty when the variants used different seeds. */
   seed: string;
   /** The result set every variant belongs to, which the gallery shows together. */
