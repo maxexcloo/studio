@@ -64,6 +64,8 @@ interface SuggestionItem extends IdleItem {
   suggestedPrompt?: string;
   width?: number;
   height?: number;
+  upscaleActive?: boolean;
+  upscale?: { url?: string };
   settings?: Record<string, unknown>;
   /** What the image shows, in the assistant model's words (domain/captions.ts). */
   caption?: { text?: string };
@@ -1098,7 +1100,7 @@ export function createSuggestions({
         (jobId !== undefined && (typeof jobId !== "string" || !jobId)) ||
         typeof itemId !== "string" ||
         !itemId ||
-        typeof upscaled !== "boolean"
+        (upscaled !== undefined && typeof upscaled !== "boolean")
       )
         throw failure("Choose an image result.", 400);
       const source = item(ownerId, jobId as string | undefined, itemId);
@@ -1108,7 +1110,10 @@ export function createSuggestions({
       const model = writer(ownerId);
       if (!model || !(await online()) || signal?.aborted)
         return { status: "unavailable", reason: "The prompt assistant is unavailable." };
-      const picture = await image(source, upscaled).catch(() => null);
+      const picture = await image(
+        source,
+        upscaled ?? Boolean(source.upscaleActive && source.upscale?.url),
+      ).catch(() => null);
       if (!picture || signal?.aborted)
         return {
           status: "unavailable",

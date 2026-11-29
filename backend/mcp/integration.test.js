@@ -7939,6 +7939,16 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   f.app.post("/api/gallery/library-review/:id", record("review", { ok: true }));
   f.app.post("/api/result-sets/more", record("more", { jobIds: ["related-result"] }));
+  f.app.post(
+    "/api/suggestions/inspect",
+    record("inspect", { status: "issue", issue: "The lantern handle is broken." }),
+  );
+  f.app.post(
+    "/api/suggestions",
+    record("fix_prompt", {
+      suggestions: [{ action: "recreate", prompt: "A lantern with a continuous brass handle." }],
+    }),
+  );
   f.app.patch(
     "/api/gallery/items/:id/metadata",
     record("metadata", (req) => ({
@@ -7971,6 +7981,40 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "disliked" });
   assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  const beforeReport = f.submitted.length;
+  const beforeDeniedInspection = seen.length;
+  await failure(mine, "gallery", { action: "inspect", results: [id] });
+  await failure(other, "gallery", { action: "inspect", results: [id], output_index: 1 });
+  await failure(other, "gallery", { action: "fix_prompt", results: [id], issue: "Broken handle" });
+  assert.equal(seen.length, beforeDeniedInspection);
+  const results = ["#1b"];
+  const found = data(await call(mine, "gallery", { action: "inspect", results }));
+  assert.deepEqual(found, {
+    status: "issue",
+    issue: "The lantern handle is broken.",
+    result: "#2",
+  });
+  assert.deepEqual(seen.at(-1).body, { jobId: id, itemId: `${id}-1` });
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(
+    data(await call(mine, "gallery", { action: "fix_prompt", results, issue: found.issue })),
+    { prompt: "A lantern with a continuous brass handle.", result: "#2" },
+  );
+  assert.deepEqual(seen.at(-1).body, {
+    jobId: id,
+    itemId: `${id}-1`,
+    surface: "change",
+    request:
+      "Rewrite the prompt to fix this issue, keeping everything else: The lantern handle is broken.",
+    actions: ["recreate"],
+  });
+  assert.equal(f.submitted.length, beforeReport);
+  await call(mine, "gallery", { action: "dislike", results, issue: found.issue });
+  assert.deepEqual(seen.at(-1).body, {
+    ids: ["/comfy/view?filename=b.png"],
+    rating: "disliked",
+    issue: found.issue,
+  });
   await failure(mine, "gallery", { action: "metadata", results: [id], title: "One title" });
   assert.deepEqual(data(await call(mine, "gallery", { action: "metadata", results: ["#1b"] })), {
     number: 17,
@@ -8034,6 +8078,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     status: "done",
     outputs: [{ url: "/comfy/view?filename=loop.mp4" }],
   });
+  await failure(mine, "gallery", { action: "inspect", results: [clip] });
   await failure(mine, "gallery", { action: "save_frame", results: ["#1"] });
   await failure(other, "gallery", { action: "save_frame", results: [clip] });
   await failure(other, "reuse", { job_id: clip, mode: "reference" });

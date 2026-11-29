@@ -26,6 +26,7 @@ import {
 import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
+import { reportPromptRequest } from "../../shared/suggestions.ts";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
 const maxResults = 50;
@@ -83,7 +84,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Dislike hides; delete removes files. Jobs select all outputs unless output_index is set. save_frame defaults to last.",
+    "Jobs select every output by default. Dislike hides and can record an issue. Delete removes files. inspect checks an image. fix_prompt previews a rewrite.",
     {
       action: z.enum([
         "like",
@@ -93,6 +94,8 @@ export function registerManageTools({
         "clear_failed",
         "metadata",
         "export",
+        "inspect",
+        "fix_prompt",
         "more_image",
         "more_set",
         "save_frame",
@@ -102,12 +105,16 @@ export function registerManageTools({
       results: z.array(result).min(1).max(maxResults).optional(),
       output_index: z.number().int().min(0).max(999).optional(),
       frame_ms: z.number().int().nonnegative().optional(),
+      issue: z.string().trim().min(1).max(300).optional(),
       title: z.string().max(resultMetadataLimits.title).optional(),
       notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index, frame_ms, title, notes }, signal) => {
+    async ({ action, results, output_index, frame_ms, issue, title, notes }, signal) => {
       if (frame_ms !== undefined && action !== "save_frame")
         throw new Error("frame_ms is for save_frame.");
+      if (action === "fix_prompt" && !issue) throw new Error("Pass the issue to fix.");
+      if (issue && action !== "fix_prompt" && action !== "dislike")
+        throw new Error("issue is for fix_prompt or dislike.");
       if (action === "clear_failed") {
         if (results) throw new Error("clear_failed takes no results.");
         const { cleared = 0 } = await api("POST", "/api/gallery/errors/clear", {}, signal);
@@ -155,6 +162,30 @@ export function registerManageTools({
       const urls = items.map(({ url }) => url);
       media.noteNumbers(items);
       const changed = items.map((item) => media.refOf(item.jobId, outputIndex(item)) || item.jobId);
+      if (action === "inspect" || action === "fix_prompt") {
+        const [item] = items;
+        if (items.length !== 1 || item.type !== "image" || item.status !== "done")
+          throw new Error("Choose one finished image by its number.");
+        const source = { jobId: item.jobId, itemId: item.id };
+        if (action === "inspect") {
+          const found = await api("POST", "/api/suggestions/inspect", source, signal);
+          return mcpJson({ ...found, result: changed[0] });
+        }
+        const { suggestions, reason } = await api(
+          "POST",
+          "/api/suggestions",
+          {
+            ...source,
+            surface: "change",
+            request: reportPromptRequest(issue),
+            actions: ["recreate"],
+          },
+          signal,
+        );
+        const prompt = suggestions?.[0]?.prompt;
+        if (!prompt) throw new Error(reason || "The assistant couldn't suggest a fix.");
+        return mcpJson({ prompt, result: changed[0] });
+      }
       if (action === "export") {
         const { href } = await api(
           "POST",
@@ -231,10 +262,16 @@ export function registerManageTools({
           results: changed.filter((_, index) => deleted.has(urls[index])),
         });
       }
+      if (issue && (items.length !== 1 || items[0].status !== "done" || items[0].type !== "image"))
+        throw new Error("Choose one finished image to report.");
       await api(
         "POST",
         "/api/gallery/favorite",
-        { ids: urls, rating: { like: "liked", dislike: "disliked" }[action] ?? null },
+        {
+          ids: urls,
+          rating: { like: "liked", dislike: "disliked" }[action] ?? null,
+          ...(issue && { issue }),
+        },
         signal,
       );
       return mcpJson({

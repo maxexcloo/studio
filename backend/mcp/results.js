@@ -82,7 +82,7 @@ export function registerResultTools({
     server,
     "result",
     "show result",
-    'Show results as markdown to reply with, only when the user asks ("show #3", a set, or "all" for this chat\'s). A running job returns its link: share it and stop; never poll, repeat or background this.',
+    "Show results as Markdown only when the user asks. Share links for running jobs. Never poll or repeat.",
     {
       job_id: z.string().min(1).max(200),
       wait_seconds: wait,
