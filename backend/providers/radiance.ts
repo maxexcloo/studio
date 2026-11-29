@@ -29,14 +29,17 @@ interface RadianceFile {
 export const radianceImageNode = "RadianceImageGenerate";
 export const radianceVideoNode = "RadianceVideoGenerate";
 export const radianceSizeStep = 32;
-const flux3SizeStep = 16;
+const radianceImageSizeStep = 16;
+const isMossImage = (model: string) => /^(?:moss-image|kromoss|juggernaut-moss)(?:-|$)/.test(model);
 export const isRadianceNode = (classType: unknown) =>
   classType === radianceImageNode || classType === radianceVideoNode;
 
 export function radianceNodeSizeStep(classType: unknown, model: unknown) {
   if (!isRadianceNode(classType)) return 0;
-  return classType === radianceImageNode && /^flux-3-(?:image-)?klein(?:-|$)/.test(String(model))
-    ? flux3SizeStep
+  const id = String(model);
+  return classType === radianceImageNode &&
+    (isMossImage(id) || /^flux-3-(?:image-)?klein(?:-|$)/.test(id))
+    ? radianceImageSizeStep
     : radianceSizeStep;
 }
 
@@ -71,7 +74,7 @@ const isDistilledLtx = (model: string) => isLtx(model) && model.toLowerCase().in
  */
 export function radianceImageLimits(model: string) {
   if (!/^(qwen-image-2\.1-|noctq-)/.test(model))
-    return { maxSide: 2048, maxReferences: maxImageReferences };
+    return { maxSide: 2048, maxReferences: isMossImage(model) ? 0 : maxImageReferences };
   if (model.endsWith("-refs")) return { maxSide: 2048, maxReferences: 4 };
   return { maxSide: 1344, maxReferences: model.endsWith("-iq8r") ? 3 : 4 };
 }
@@ -119,8 +122,8 @@ export function radianceInfo(models: RadianceModel[], loras: string[] = []) {
         model: [names],
         prompt: ["STRING", { multiline: true }],
         negative_prompt: ["STRING", { default: "", multiline: true }],
-        width: ["INT", { default: 1024, min: 64, max: 2048, step: flux3SizeStep }],
-        height: ["INT", { default: 1024, min: 64, max: 2048, step: flux3SizeStep }],
+        width: ["INT", { default: 1024, min: 64, max: 2048, step: radianceImageSizeStep }],
+        height: ["INT", { default: 1024, min: 64, max: 2048, step: radianceImageSizeStep }],
         steps: ["INT", { default: 8, min: 1, max: 80 }],
         cfg: ["FLOAT", { default: 1, min: 1, max: 10, step: 0.1 }],
         seed,
@@ -232,6 +235,7 @@ export function imageRequest(
   body.negative_prompt = String(values.negative_prompt || "");
   if (transparent) body.background = "transparent";
   if (!references.length) return { route: "/v1/images/generations", body };
+  if (!limits.maxReferences) throw new Error("This Radiance model does not take reference images.");
   if (references.length > limits.maxReferences)
     throw new Error(`This Radiance model takes up to ${limits.maxReferences} reference images.`);
   return {
