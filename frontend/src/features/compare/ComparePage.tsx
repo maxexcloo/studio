@@ -314,7 +314,7 @@ export function ComparePage() {
   const useVariant = (index: number) => {
     const { item, label } = variants[index];
     if (item?.status !== "done") return null;
-    const action = item.type === "image" ? "Use This Image" : "Use This";
+    const action = item.type === "image" ? "Use This Image" : "Use This Video";
     return (
       <Button
         variant="default"

@@ -155,6 +155,7 @@ test("Every compared variant runs on the composer's settings, changing only the 
 
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   const [run] = state.comparisons;
+  expect(run.axis).toBe("Model");
   expect(
     run.requests.map((variant: any) => [
       variant.label,
@@ -168,7 +169,7 @@ test("Every compared variant runs on the composer's settings, changing only the 
     ["Image Fast · 4 Steps", "image:fast", "A silver fox", ["detail.safetensors"], 1],
   ]);
   expect(run.requests[0].input.seed).toBe(run.requests[1].input.seed);
-  await expect(page.getByRole("heading", { name: "Compare", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Which Model?", exact: true })).toBeVisible();
 
   // Picking the winner likes it without touching the composer; Use This takes one there.
   await page
@@ -665,6 +666,37 @@ test("Details opens the exact comparison variant and keeps the result set access
   await expect(
     viewer.getByRole("group", { name: "Viewer Header" }).getByText("Glass Owl", { exact: true }),
   ).toBeVisible();
+});
+
+test("Use This Video opens the video draft from a saved comparison", async ({ page }) => {
+  const state = await fixtures(page);
+  const variants = ["A slow pan over a bay", "A wide shot of a bay"].map((prompt, index) => ({
+    id: `clip-${index}`,
+    jobId: `clip-job-${index}`,
+    type: "video",
+    status: "done",
+    url: "/test-media/clip.mp4",
+    thumbnailUrl: image,
+    prompt,
+    width: 512,
+    height: 512,
+    createdAt: stamp,
+    settings: { profileId: "video:test" },
+  }));
+  state.gallery.push(...variants);
+  state.comparisons.push({
+    id: "clip-comparison",
+    jobIds: variants.map(({ jobId }) => jobId),
+    requests: variants.map(({ prompt }) => ({ input: { prompt } })),
+    labels: ["A", "B"],
+    dream: { question: "Which Video?" },
+  });
+  await page.goto("/compare/clip-comparison");
+  await expect(page.getByRole("heading", { name: "Which Video?", exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Compare Again", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Use This Video: A", exact: true }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(prompt(page)).toHaveValue(variants[0].prompt);
 });
 
 test("Recreate On runs each selected image again on another model beside its original", async ({

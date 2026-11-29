@@ -141,6 +141,7 @@ export async function fixtures(page: Page) {
   const comparisons: any[] = [];
   const showComparison = (comparison: any) => ({
     id: comparison.id,
+    axis: comparison.axis,
     seed: comparison.seed,
     vote: comparison.vote,
     rating: comparison.rating ?? null,
@@ -636,6 +637,7 @@ export async function fixtures(page: Page) {
       const comparison = {
         id,
         seed,
+        axis: body.axis,
         requests: body.variants,
         jobIds: body.variants.map(
           (variant: any, index: number) =>
