@@ -150,6 +150,12 @@ function fixture(t: TestContext, catalogue = profiles) {
     negatives: {} as Record<string, string>,
     /** Gallery items deleted or hidden since Dream listed them, which can't be referenced. */
     gone: new Set<string>(),
+    sliders: new Set<string>(),
+    visibleSliders: async (
+      _caption: string,
+      _negative: unknown,
+      _names: string[],
+    ): Promise<string[]> => [],
     /** How alike two images are, as Image Search's vectors would say. */
     likeness: (_a: DreamItem, _b: DreamItem): number | undefined => undefined,
     /** The text model's reply when asked for new projects and cards, and for brief edits. */
@@ -322,6 +328,9 @@ function fixture(t: TestContext, catalogue = profiles) {
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
     loraName: (name) => name.replace(/\.safetensors$/, ""),
+    loraSlider: (name) => state.sliders.has(name),
+    visibleSliders: (_ownerId, _profile, caption, negative, names) =>
+      state.visibleSliders(caption, negative, names),
     inspiration: () => state.inspiration,
     reference: (_account, itemId, frame) => {
       if (state.gone.has(itemId)) throw new Error("That image is no longer in the gallery.");
@@ -2787,14 +2796,34 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
     {
       catalogue = [{ ...profiles[0], capabilities: { steps: true } }, profiles[1]],
       loras = [{ name: "fox.safetensors", strength: 1, enabled: true }],
-    }: { catalogue?: DreamProfile[]; loras?: unknown[] } = {},
+      slider,
+    }: {
+      catalogue?: DreamProfile[];
+      loras?: unknown[];
+      slider?: { caption?: string; visible: boolean; checks: unknown[] };
+    } = {},
   ) => {
     const { dream, state, store, live, dreamOnce } = fixture(t, catalogue);
+    if (slider) {
+      state.sliders.add("fox.safetensors");
+      state.visibleSliders = async (caption, negative, names) => {
+        slider.checks.push({ caption, negative, names });
+        return slider.visible ? names : [];
+      };
+    }
     const session = store.createSession("alice", "Gallery").id;
     const base = store.enqueue(
       "alice",
       session,
-      { kind: "image", profileId: "flux", prompt: "a fox in snow", steps: 20, cfg: 3.5, loras },
+      {
+        kind: "image",
+        profileId: "flux",
+        prompt: "a fox in snow",
+        steps: 20,
+        cfg: 3.5,
+        loras,
+        ...(slider && { negative: "blinking eyes" }),
+      },
       "image",
     );
     store.save({ ...base, status: "completed" });
@@ -2806,6 +2835,7 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
       status: "done",
       rating: "liked",
       prompt: "a fox in snow",
+      ...(slider?.caption && { caption: { text: slider.caption } }),
       settings: { profileId: "flux" },
     });
     // Fox is the one LoRA left unrated (klein is for another family).
@@ -2816,7 +2846,7 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
     // After one new idea, the deck wants a comparison.
     assert.ok(await dreamOnce());
     // The comparison's draw, in millionths of the offered kinds' total weight.
-    state.draws[1_000_000] = [roll];
+    state.draws[1_000_000] = slider ? [roll, 0] : [roll];
     await dream.tick();
     const sides = live("alice").sort((a, b) => a.dream!.pair!.side - b.dream!.pair!.side);
     return [sides[0].dream?.pair?.question, ...sides.map((job) => job.dream?.pair?.label)];
@@ -2834,6 +2864,27 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
   assert.deepEqual(await asked(990_000), ["Which Guidance?", "Guidance 3.5", "Guidance 5.5"]);
   // Without a LoRA, it tries one the account has not rated.
   assert.deepEqual(await asked(600_000, { loras: [] }), ["Which LoRA?", "Without fox", "With fox"]);
+  const checks: unknown[] = [];
+  const caption = "The fox looks towards the camera with both eyes visible.";
+  assert.deepEqual(await asked(360_000, { slider: { caption, visible: true, checks } }), [
+    "Which LoRA?",
+    "With fox",
+    "Without fox",
+  ]);
+  assert.deepEqual(checks.splice(0), [
+    { caption, negative: "blinking eyes", names: ["fox.safetensors"] },
+  ]);
+  assert.equal(
+    (
+      await asked(700_000, {
+        slider: { caption: "A close-up of a fox's paw.", visible: false, checks },
+      })
+    )[0],
+    "Which Model?",
+  );
+  assert.equal(checks.splice(0).length, 1);
+  assert.equal((await asked(360_000, { slider: { visible: true, checks } }))[0], "Which Model?");
+  assert.deepEqual(checks, []);
   // A fixed-step profile is never asked about steps: the same draw lands on Wording.
   assert.deepEqual(await asked(960_000, { catalogue: profiles }), [
     "Which Wording?",
