@@ -148,6 +148,7 @@ export function CardText({
   dreamt,
   title,
   full = false,
+  hideText,
   controls,
   ref,
 }: {
@@ -155,11 +156,12 @@ export function CardText({
   dreamt: boolean;
   title?: string;
   full?: boolean;
+  hideText?: boolean;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const caption = dreamt ? (
+  const caption = hideText ? null : dreamt ? (
     <Caption item={item as DreamItem} full={full} title={title} />
   ) : (
     <LibraryCaption item={item} full={full} />
@@ -167,8 +169,8 @@ export function CardText({
   return (
     <div
       className={classes.overlay}
-      role={ref ? "group" : undefined}
-      aria-label={ref ? "Result Caption" : undefined}
+      role={ref && !hideText ? "group" : undefined}
+      aria-label={ref && !hideText ? "Result Caption" : undefined}
     >
       {controls ? (
         <Group ref={ref} wrap="nowrap" align="flex-end" gap={0}>
@@ -343,13 +345,15 @@ export function DreamPreview({
   const item = (originalShown ?? current) as DreamItem;
   const captionTitle =
     card.kind === "set" ? card.title : card.kind === "pair" ? card.question : undefined;
-  const dreamt = !showingOriginal && card.kind !== "library";
+  const showCaption = card.kind !== "library";
+  const dreamt = showCaption && !showingOriginal;
   const caption = dreamCaption(item, captionTitle);
   const { play, controls } = useDreamPlayback(
     stage,
     !!playbackRoot && item.type === "video",
     item.id,
   );
+  const showOverlay = !bare && (showCaption || controls);
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
@@ -424,14 +428,14 @@ export function DreamPreview({
             tabIndex={-1}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
-              bare
-                ? undefined
-                : ({
+              showOverlay
+                ? ({
                     "--overlay-space":
-                      items || sourceId
+                      showCaption && (items || sourceId)
                         ? "calc(1lh + var(--mantine-spacing-sm))"
                         : `${overlay.height}px`,
                   } as CSSProperties)
+                : undefined
             }
             onClick={(event) => {
               if (
@@ -467,9 +471,10 @@ export function DreamPreview({
                 <Neighbour item={next} side="next" />
               </div>
             </SwipeCard>
-            {!bare && (
+            {showOverlay && (
               <CardText
                 ref={overlay.ref}
+                hideText={!showCaption}
                 controls={controls}
                 item={item}
                 dreamt={dreamt}
@@ -481,7 +486,7 @@ export function DreamPreview({
           <ViewerChrome
             item={item}
             hidden={bare}
-            hideInfo={!dreamt || Boolean(caption.heading || caption.reason)}
+            hideInfo={showCaption && (!dreamt || Boolean(caption.heading || caption.reason))}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
             closeLabel="Close Preview"
