@@ -40,7 +40,6 @@ import { upscaleTargets } from "./upscale/graph.js";
 import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {
   capabilityForProfile,
-  defaultWorkerId,
   isRadianceWorker,
   listWorkers,
   noWorkerMessage,
@@ -76,10 +75,10 @@ export function createGenerationSubmission({
     if (
       !checked &&
       !(admission && (input?.profileId || input?.model)) &&
-      (workers.length === 0 ||
-        (workers.length === 1 && workers[0].capabilities.includes(kindCapability)))
+      workers.length === 1 &&
+      workers[0].capabilities.includes(kindCapability)
     )
-      return { backend: defaultWorkerId() };
+      return { backend: workers[0].id };
     try {
       const matching = ({ models }) =>
         models.profiles.find((item) => item.id === input?.profileId) ||

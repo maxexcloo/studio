@@ -25,6 +25,8 @@ const { readImageMetadata } = await import("./image-metadata.js");
 const { mediaFile } = await import("./media-paths.js");
 const { recordGeneration } = await import("./timings.js");
 const sharp = (await import("sharp")).default;
+const { createGenerationSubmission } = await import("./generation-routes.js");
+const { reloadWorkers } = await import("./workers.js");
 const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } })
   .png()
   .toBuffer();
@@ -34,6 +36,32 @@ const store = {
   saveProviderRecord: (_, id, value) => records.set(id, structuredClone(value)),
 };
 const worker = { id: "radiance", url: "http://fixture.invalid" };
+
+test("single-user submission prepares a generation on its only Radiance worker", async (t) => {
+  const previous = process.env.STUDIO_WORKERS;
+  process.env.STUDIO_WORKERS = JSON.stringify([
+    { ...worker, backend: "radiance", capabilities: ["image"] },
+  ]);
+  reloadWorkers();
+  t.after(() => {
+    if (previous === undefined) delete process.env.STUDIO_WORKERS;
+    else process.env.STUDIO_WORKERS = previous;
+    reloadWorkers();
+  });
+  const { submitGeneration } = createGenerationSubmission({
+    loadComfyContext: async (backend) => {
+      assert.equal(backend, worker.id);
+      throw new Error("Stopped before worker submission");
+    },
+    comfyDownMessage: (backend, error) => `${backend}: ${error}`,
+  });
+  const result = await submitGeneration({
+    id: "radiance-only-submission",
+    backend: worker.id,
+    input: { kind: "image" },
+  });
+  assert.equal(result.payload.error, "radiance: Stopped before worker submission");
+});
 const bodyFor = (id) => ({
   workflow: "custom:radiance-job-fixture",
   model: "custom:radiance-job-fixture",
