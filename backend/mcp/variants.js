@@ -19,7 +19,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Lettered options of a result varying one axis at its seed: each its full prompt with only that changed. pick records the user's letter or number for taste.",
+    "Compare prompts that vary one axis at the result's seed. pick records the user's letter or number for taste.",
     {
       result: z.string().min(1).optional(),
       axis: z.string().trim().min(1).max(40).optional(),

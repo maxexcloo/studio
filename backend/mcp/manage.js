@@ -313,7 +313,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Review Dream and its Inbox. Status lists deck IDs. Pass or undo all sides of a comparison together. Answer_set takes set_id, item_ids and verdict. Inbox actions use proposal_id.",
+    "Review Dream and Inbox. Status gives deck IDs. Pass or undo all comparison sides. Answer_set uses set_id, item_ids and verdict. Inbox uses proposal_id.",
     {
       action: z.enum([
         "status",
@@ -501,7 +501,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Character, outfit and scene cards. image_ids takes assets or result numbers, clearest first. Describe from an image, improve wording, or queue references and pick with variants.",
+    "Manage Character, Outfit and Scene Cards. image_ids takes assets or result numbers, clearest first. Describe, improve, or queue references and choose with variants.",
     {
       action: z.enum(["list", "create", "update", "describe", "improve", "rate", "references"]),
       kind: z.enum(Object.keys(cardKinds)),

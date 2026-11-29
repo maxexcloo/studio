@@ -1,6 +1,7 @@
 // A chat's project (domain/projects.ts): the project tool, and how generate keeps to its brief and constraints.
 import { z } from "zod";
 
+import { cardKinds } from "../../shared/characters.ts";
 import { briefSummary, fitProjectInput, projectRangeInputs } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
@@ -435,6 +436,10 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     return found;
   };
   const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
+  const themes = async (signal) => {
+    const { themes = [] } = await api("GET", "/api/assistant", undefined, signal);
+    return themes.filter(({ id }) => id !== "custom").map(({ id, label }) => ({ id, label }));
+  };
   const need = () => {
     if (!chat) throw new Error("This chat sends no conversation id, so it can't hold a project.");
     return chat;
@@ -455,13 +460,20 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
   };
   const shown = async (project) => {
     if (!project) return null;
-    const all = await media.profiles("all", owner).catch(() => []);
+    const { id, name, brief, constraints, paused, favoured, localTaste, cards, animationTheme } =
+      project;
+    const all = constraints.profiles.length
+      ? await media.profiles("all", owner).catch(() => [])
+      : [];
     const label = (id) => all.find((profile) => profile.id === id)?.label || id;
-    const { id, name, brief, constraints, paused } = project;
     return {
       id,
       name,
       enabled: !paused,
+      favoured: Boolean(favoured),
+      local_taste: Boolean(localTaste),
+      cards: cards ?? {},
+      animation_theme: animationTheme ?? "",
       brief,
       constraints: {
         ...constraints,
@@ -473,14 +485,32 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     server,
     "project",
     "project",
-    "Manage project briefs and constraints. Show, results, update or undo by project name or id, or use the attached project. Delete needs a named project.",
+    "Manage Dream projects by name or id, or use the attached project. Delete needs an explicit project.",
     {
       action: z
-        .enum(["show", "results", "attach", "create", "update", "undo", "detach", "delete"])
+        .enum([
+          "show",
+          "results",
+          "themes",
+          "attach",
+          "create",
+          "update",
+          "undo",
+          "detach",
+          "delete",
+        ])
         .optional(),
       project: z.string().optional(),
       cursor: z.string().optional(),
       name: z.string().optional(),
+      enabled: z.boolean().optional(),
+      favoured: z.boolean().optional().describe("More Dream turns."),
+      local_taste: z.boolean().optional().describe("Project-only ratings."),
+      animation_theme: z.string().optional().describe('Theme id from themes; "" for Automatic.'),
+      cards: z
+        .partialRecord(z.enum(Object.keys(cardKinds)), z.string().min(1))
+        .optional()
+        .describe("Replace pinned cards with Library ids. {} clears."),
       description: z.string().optional(),
       styles: z.string().optional(),
       avoid: z.string().optional(),
@@ -495,7 +525,21 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         ),
     },
     async (
-      { action = "show", project, cursor, name, favourite_loras, profiles, allowed, ...brief },
+      {
+        action = "show",
+        project,
+        cursor,
+        name,
+        favourite_loras,
+        profiles,
+        allowed,
+        enabled,
+        favoured,
+        local_taste,
+        animation_theme,
+        cards,
+        ...brief
+      },
       signal,
     ) => {
       if (favourite_loras !== undefined) brief.loras = favourite_loras;
@@ -511,6 +555,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         const { projects } = await readProjects(signal);
         return mcpJson({ project: await shown(await attach(named(projects, project).id)) });
       }
+      if (action === "themes") return mcpJson({ themes: await themes(signal) });
       if (action === "show") {
         const { project: current, projects } = await readProjects(signal);
         return mcpJson({
@@ -564,8 +609,17 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         ...allowed,
         ...(profiles ? { profiles: await profileIds(profiles) } : {}),
       };
+      if (animation_theme && !(await themes(signal)).some(({ id }) => id === animation_theme))
+        throw new Error(
+          "Choose an available animation theme from themes, or pass an empty string.",
+        );
       const body = {
         ...(name ? { name } : {}),
+        ...(enabled !== undefined && { paused: !enabled }),
+        ...(favoured !== undefined && { favoured }),
+        ...(local_taste !== undefined && { localTaste: local_taste }),
+        ...(animation_theme !== undefined && { animationTheme: animation_theme }),
+        ...(cards !== undefined && { cards }),
         ...(Object.keys(brief).length ? { brief } : {}),
         ...(Object.keys(constraints).length ? { constraints } : {}),
       };
@@ -574,11 +628,11 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
         const created = (await api("POST", projectsPath, body, signal)).project;
         return mcpJson({ project: await shown(chat ? await attach(created.id) : created) });
       }
+      if (!Object.keys(body).length) throw new Error("Pass what the user changed.");
       const current = project
         ? named((await readProjects(signal)).projects, project)
         : (await api("POST", `${projectsPath}/activity`, { chat: need() }, signal)).project;
       if (!current) throw new Error("This chat has no project: attach or create one first.");
-      if (!Object.keys(body).length) throw new Error("Pass what the user changed.");
       const updated = (await api("PUT", `${projectPath(current.id)}?by=chat`, body, signal))
         .project;
       return mcpJson({

@@ -455,7 +455,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue images or videos, at most ${maxSplitJobs} images per call. preview queues nothing. Leave model, count, tier, size and LoRAs out unless asked. Use controls listed by models. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
+    `Queue images or videos, at most ${maxSplitJobs} images per call. preview queues nothing. Use models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge (it adds face detail for full-body people). Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -1573,7 +1573,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    `Follow up on one finished result. again reruns it with the revised prompt and a new seed unless preserve_seed. A set ref ("set 3") reruns it; only filters, add and swap change prompts. animate moves an image; extend continues from the last frame. Give motion in prompt or theme, length in seconds, tier or profile_id for the model, runs_on only if asked. reference returns its reference_asset_id; upscale enlarges it in place when asked.`,
+    `Follow up on one finished result. again reruns with a revised prompt and a new seed unless preserve_seed. For a set ref ("set 3"), only filters; add and swap change prompts. animate moves an image; extend starts at the last frame. Use prompt or theme for motion, seconds for length, tier or profile_id for model, runs_on only if asked. reference returns an asset id; upscale enlarges in place on request.`,
     {
       ...output,
       job_id: z
