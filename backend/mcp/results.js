@@ -267,7 +267,7 @@ export function registerResultTools({
     server,
     "handover",
     "copy chat summary",
-    "Prepare a new chat when asked or at about 90% context. Include decisions and unfinished work.",
+    "Handover on request or near 90% context. Include decisions and unfinished work.",
     {
       summary: z.string().trim().min(1).max(12000),
     },

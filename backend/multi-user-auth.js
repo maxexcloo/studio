@@ -116,7 +116,11 @@ const mcpBearerRoutes = [
   ["GET", /^\/comfy\/view$/],
   // The account's own gallery, queue, Dream and taste (mcp/manage.js) and reuse's upscale, as the
   // UI calls them; each route scopes to the account and checks its group's features.
-  ["POST", /^\/api\/gallery\/(?:delete|favorite|errors\/clear)$/],
+  [
+    "POST",
+    /^\/api\/gallery\/(?:delete|export|favorite|frame|errors\/clear|library-review\/[^/]+)$/,
+  ],
+  ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/queue$/],
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
   ["GET", /^\/api\/dream(?:\/discarded|\/inbox|\/notes)?$/],
