@@ -252,10 +252,13 @@ export async function probeVideo(file) {
  * "last"), then `extension` without its first frame, which repeats the frame it started from, at
  * the source's size and frame rate. Sound is kept only when both have it. Written to `output`.
  */
-export async function joinClips(source, extension, output, at = "last") {
+export async function joinClips(source, extension, output, at = "last", totalSeconds) {
   const [first, second] = await Promise.all([probeVideo(source), probeVideo(extension)]);
   if (!first || !second) throw new Error("A clip to join couldn't be read.");
+  if (totalSeconds && first.durationMs >= totalSeconds * 1000)
+    throw new Error("The source video already reached its target length.");
   const fps = first.fps || second.fps || 24;
+  const maximum = totalSeconds && Math.floor(totalSeconds * fps) / fps;
   const even = (value) => Math.max(2, Math.round(value / 2) * 2);
   const [width, height] = [even(first.width), even(first.height)];
   // An extension at another aspect is fitted inside the source's frame, never stretched.
@@ -299,6 +302,7 @@ export async function joinClips(source, extension, output, at = "last") {
         "18",
         "-movflags",
         "+faststart",
+        ...(maximum ? ["-t", String(maximum)] : []),
         output,
       ],
       { timeout: 600_000, low: true },

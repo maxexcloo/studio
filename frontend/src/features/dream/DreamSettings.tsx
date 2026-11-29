@@ -1,4 +1,13 @@
-import { Alert, Button, Modal, NumberInput, Stack, Switch, Text } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Modal,
+  NumberInput,
+  SegmentedControl,
+  Stack,
+  Switch,
+  Text,
+} from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -8,6 +17,7 @@ import {
   dreamMixBudget,
   dreamMixKeys,
   dreamMixTotal,
+  dreamVideoTotals,
 } from "../../../../shared/dream";
 import { api } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -214,6 +224,23 @@ export function DreamPreferences() {
           !settings.videos,
           limits.dailyVideos,
         )}
+        <SettingRow
+          wide
+          label="Video Length"
+          description={`Continue a clip after each Keep or Like until it reaches this length.${note("videoTotalSeconds")}`}
+        >
+          <SegmentedControl
+            fullWidth
+            aria-label="Video Length"
+            value={settings.videoTotalSeconds}
+            disabled={!settings.videos || locked("videoTotalSeconds")}
+            data={dreamVideoTotals.map((seconds) => ({
+              value: seconds,
+              label: seconds ? `${seconds} s` : "Default",
+            }))}
+            onChange={(videoTotalSeconds) => save.mutate({ videoTotalSeconds })}
+          />
+        </SettingRow>
       </SettingGroup>
       {save.error && (
         <Alert color="red" title="Couldn't Save Dream Preferences">

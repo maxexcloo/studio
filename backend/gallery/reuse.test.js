@@ -135,6 +135,8 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
   const { probeVideo } = await import("../video-previews.js");
   const joined = await probeVideo(path.join(outputDir, "extension-clip-joined.mp4"));
   assert.ok(joined.durationMs > 1800, `got ${joined.durationMs} ms`);
+  assert.equal(completed.playbackDurationMs, joined.durationMs);
+  assert.equal(completed.durationMs, 0);
   // A retried save takes the joined clip already made.
   const [retried] = await replaceGalleryJob(
     "extend-job",

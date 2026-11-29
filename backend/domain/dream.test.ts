@@ -114,6 +114,8 @@ function fixture(t: TestContext, catalogue = profiles) {
     onlineCalls: [] as { kind: string; backend: string }[],
     /** Whether cloud work holds back near its usage limit. */
     cloudHeld: false,
+    probed: new Map<string, number>(),
+    durationReads: [] as string[],
     online: { cloud: true, text: true, image: true, video: true } as Record<
       string,
       boolean | "parked"
@@ -322,6 +324,11 @@ function fixture(t: TestContext, catalogue = profiles) {
     reference: (_account, itemId, frame) => {
       if (state.gone.has(itemId)) throw new Error("That image is no longer in the gallery.");
       return { id: frame ? `${frame}-frame-${itemId}` : `asset-${itemId}`, source: "gallery" };
+    },
+    videoDuration: async (item) => {
+      const id = String(item.id);
+      state.durationReads.push(id);
+      return state.probed.get(id);
     },
     // As Animate chooses: an Extend keeps its video's model.
     videoProfile: async (_ownerId, _account, choice) => {
@@ -4410,6 +4417,117 @@ test("Dream videos honour a separate Cloud preference and retain source lineage"
   assert.deepEqual(extension.input.referenceAssets, [
     { assetId: "last-frame-clip", source: "gallery", slot: "start" },
   ]);
+});
+
+const ltxVideo = {
+  id: "ltx",
+  kind: "video",
+  defaults: { fps: 24, frames: 121 },
+  constraints: { frames: { min: 17, max: 161, step: 8, offset: 1 } },
+  mediaInputs: [{ id: "start", role: "start" }],
+};
+
+async function longerVideoFixture(t: TestContext, videoTotalSeconds: 20 | 30 = 20) {
+  const fx = fixture(t, [...profiles, ltxVideo]);
+  fx.state.idleMinutes.video = 0;
+  await fx.dream.save("alice", { enabled: true, images: false, videoTotalSeconds });
+  return fx;
+}
+
+const dreamVideo = (id: string, playbackDurationMs?: number): DreamItem => ({
+  id,
+  ownerId: "alice",
+  type: "video",
+  status: "done",
+  prompt: "A wave rolls in",
+  settings: { profileId: ltxVideo.id },
+  dream: { prompt: "", why: "", at: "", state: "unseen" },
+  playbackDurationMs,
+});
+
+test("long Dream videos progress from the latest kept clip, one segment per verdict, within the existing frame grid", async (t) => {
+  const { dream, state, generated, dreamOnce } = await longerVideoFixture(t);
+  generated(dreamVideo("opening", 8_290));
+  assert.equal(await dreamOnce(), undefined);
+  dream.keep("alice", "opening");
+  dream.keep("alice", "opening");
+  const first = await dreamOnce();
+  assert.equal(first?.parentItemId, "opening");
+  assert.equal(first?.input.profileId, ltxVideo.id);
+  assert.equal(first?.input.frames, 161);
+  assert.equal(first?.dream?.videoTotalSeconds, 20);
+  assert.equal(await dreamOnce(), undefined);
+
+  const joined = state.items.find((item) => item.jobId === first!.id)!;
+  joined.playbackDurationMs = 14_960;
+  dream.superLike("alice", joined.id!);
+  const next = await dreamOnce();
+  assert.equal(next?.parentItemId, joined.id);
+  assert.equal(next?.input.frames, 121);
+  assert.deepEqual(next?.input.referenceAssets, [
+    { assetId: `last-frame-${joined.id}`, source: "gallery", slot: "start" },
+  ]);
+  const completed = state.items.find((item) => item.jobId === next!.id)!;
+  completed.playbackDurationMs = 19_960;
+  dream.keep("alice", completed.id!);
+  assert.equal(await dreamOnce(), undefined);
+  assert.deepEqual(state.durationReads, []);
+  assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
+});
+
+test("long Dream videos stop on a Pass and never use old likes without a new verdict", async (t) => {
+  const { dream, state, generated, dreamOnce } = await longerVideoFixture(t, 30);
+  generated(dreamVideo("opening", 5_000), {
+    ...dreamVideo("old-like", 5_000),
+    dream: undefined,
+    rating: "liked",
+  });
+  dream.keep("alice", "opening");
+  const first = await dreamOnce();
+  assert.equal(first?.dream?.videoTotalSeconds, 30);
+  const joined = state.items.find((item) => item.jobId === first!.id)!;
+  joined.playbackDurationMs = 11_000;
+  dream.pass("alice", [joined.id!], "skip");
+  assert.equal(await dreamOnce(), undefined);
+  assert.equal(joined.dream?.state, "discarded");
+});
+
+test("retrying a failed Dream continuation uses the same source and cannot bypass the daily ceiling", async (t) => {
+  const { dream, state, store, generated, dreamOnce } = await longerVideoFixture(t);
+  state.limits.hardCeiling = true;
+  state.limits.dailyVideos = 1;
+  generated(dreamVideo("opening", 5_000));
+  dream.keep("alice", "opening");
+  const first = (await dreamOnce())!;
+  const failed = writtenJob(first, { prompt: "The wave breaks", model: "test", thinking: "" });
+  store.save({ ...failed, status: "failed" });
+  const item = state.items.find((entry) => entry.jobId === first.id)!;
+  item.status = "error";
+  dream.keep("alice", "opening");
+  assert.equal(await dreamOnce(), undefined);
+  const queue = new GenerationQueue(store, {} as ConstructorParameters<typeof GenerationQueue>[1]);
+  assert.throws(() => queue.retry("alice", first.id), /daily ceiling/);
+  state.limits.dailyVideos = 2;
+  dream.undo("alice", ["opening"]);
+  dream.keep("alice", "opening");
+  assert.equal(await dreamOnce(), undefined);
+  const retried = queue.retry("alice", first.id);
+  assert.equal(retried?.parentItemId, "opening");
+  assert.deepEqual(retried?.input.referenceAssets, first.input.referenceAssets);
+  assert.equal(retried?.dream?.videoTotalSeconds, 20);
+  assert.equal(queue.retry("alice", first.id)?.id, retried?.id);
+  assert.equal(await dream.queuedProfileIssue(retried!), undefined);
+  assert.equal(state.items.find((entry) => entry.id === "opening")?.dream?.state, "kept");
+});
+
+test("long Dream videos probe a legacy clip's playback rather than using its generation time", async (t) => {
+  const { dream, state, generated, dreamOnce } = await longerVideoFixture(t);
+  generated({ ...dreamVideo("legacy"), durationMs: 160_000 });
+  state.probed.set("legacy", 18_000);
+  dream.superLike("alice", "legacy");
+  const job = await dreamOnce();
+  assert.deepEqual(state.durationReads, ["legacy"]);
+  assert.equal(job?.input.frames, 49);
 });
 
 test("Dream remasters a kept or liked clip once, larger or on a stronger tier", async (t) => {

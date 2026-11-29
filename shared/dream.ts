@@ -1,3 +1,5 @@
+export const dreamVideoTotals = [0, 20, 30] as const;
+
 /** Each account's Dream settings until it saves its own choice. */
 export const dreamDefaults = {
   enabled: true,
@@ -8,6 +10,7 @@ export const dreamDefaults = {
   videos: true,
   /** Seconds per video clip, or 0 for Auto (5 to 8). */
   videoSeconds: 0,
+  videoTotalSeconds: 0 as (typeof dreamVideoTotals)[number],
   uncensored: false,
   useLoadedProfile: true,
   imageBackend: "local" as "local" | "cloud",
@@ -169,6 +172,10 @@ export function dreamSettingError(
 ): string {
   if (key === "imageBackend" || key === "videoBackend")
     return value === "local" || value === "cloud" ? "" : `Choose Local or Cloud for ${key}.`;
+  if (key === "videoTotalSeconds")
+    return dreamVideoTotals.some((seconds) => seconds === value)
+      ? ""
+      : "Choose Default, 20 Seconds or 30 Seconds.";
   if (key === "videoSeconds")
     return (dreamVideoSeconds as readonly unknown[]).includes(value)
       ? ""

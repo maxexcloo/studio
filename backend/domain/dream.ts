@@ -146,6 +146,8 @@ export interface DreamOrigin {
    * kept or liked clip re-rendered at a larger size or on a stronger model) for videos.
    */
   arm?: string;
+  /** Maximum joined playback length of a verdict-driven video continuation. */
+  videoTotalSeconds?: number;
   /** The project whose brief the idea follows. */
   projectId?: string;
   /** What fed it, merged with what its writing stage drew (`WrittenPrompt`). */
@@ -254,6 +256,7 @@ export type DreamItem = QueueMedia & {
   title?: string;
   jobId?: string;
   parentItemId?: string;
+  playbackDurationMs?: number;
   type?: string;
   status?: string;
   prompt?: string;
@@ -458,6 +461,8 @@ interface DreamRecord {
   animated?: string[];
   extended?: string[];
   remastered?: string[];
+  /** Kept or liked videos awaiting their next segment, in verdict order. */
+  continuations?: string[];
 }
 type Kind = "image" | "video";
 
@@ -939,6 +944,8 @@ export function createDream(options: {
     itemId: string,
     frame?: "last",
   ): { id: string; source?: string };
+  /** Measures the original video for older gallery records. */
+  videoDuration(item: DreamItem): Promise<number | undefined>;
   /**
    * A ready, granted video profile on the selected backend, with its frame size. Extensions
    * retain their exact source profile; a throw where that cannot run.
@@ -1496,10 +1503,12 @@ export function createDream(options: {
     const score = (item: DreamItem) => item.review?.score ?? 0;
     const best = (a: DreamItem, b: DreamItem) => score(b) - score(a);
     const liked = await readyGenerations(ownerId, { liked: true, status: "done" });
-    const videos = liked.filter(
-      (item) =>
-        done(item, "video") && item.dream?.arm !== "extend" && !extended.has(String(item.id)),
-    );
+    const videos = record.settings.videoTotalSeconds
+      ? []
+      : liked.filter(
+          (item) =>
+            done(item, "video") && item.dream?.arm !== "extend" && !extended.has(String(item.id)),
+        );
     const [video] = [
       ...likeUses.order(
         ownerId,
@@ -3541,6 +3550,11 @@ export function createDream(options: {
       return "Dream's content setting does not allow the selected model.";
   }
   async function queuedProfileIssue(job: OwnedJob) {
+    if (
+      job.dream?.videoTotalSeconds &&
+      (!job.parentItemId || !continuationSource(job.ownerId, job.parentItemId))
+    )
+      return "The source video is no longer kept or liked.";
     if (allowsUncensored(job.ownerId)) return;
     const access = options.access(job.ownerId);
     if (!access) return "This account is unavailable.";
@@ -3548,6 +3562,92 @@ export function createDream(options: {
     const profile = profiles.find((item) => item.id === job.input.profileId);
     if (!profile) return "The model is no longer ready.";
     return dreamProfileIssue(job, profile, allowsUncensored(job.ownerId));
+  }
+  function continuationSource(ownerId: string, id: string) {
+    const [item] = options.gallery(ownerId, {
+      ids: [id],
+      type: "video",
+      status: "done",
+      liked: true,
+      ownGeneration: true,
+      unlisted: false,
+    });
+    return item;
+  }
+
+  const continuationId = (ownerId: string, id: string) =>
+    `dream-extend-${createHash("sha256")
+      .update(JSON.stringify([ownerId, id]))
+      .digest("hex")}`;
+
+  function planContinuations(ownerId: string, items: DreamItem[]) {
+    const videos = items.filter((item) => item.type === "video" && item.rating !== "disliked");
+    if (!videos.length) return;
+    const record = read(ownerId);
+    if (!record.settings.videoTotalSeconds) return;
+    const pending = new Set(record.continuations);
+    for (const { id } of videos) {
+      if (
+        !id ||
+        pending.has(id) ||
+        record.extended?.includes(id) ||
+        store.job(ownerId, continuationId(ownerId, id))
+      )
+        continue;
+      if (continuationSource(ownerId, id)) pending.add(id);
+    }
+    if (pending.size === (record.continuations?.length ?? 0)) return;
+    write(ownerId, { ...record, continuations: [...pending] });
+    videoMisses.delete(ownerId);
+    queueMicrotask(wake);
+  }
+
+  async function continueVideo(
+    ownerId: string,
+    record: DreamRecord,
+    access: DreamAccess,
+    key: string,
+  ) {
+    const target = record.settings.videoTotalSeconds;
+    if (!target) return;
+    const forget = (id: string) => {
+      const latest = read(ownerId);
+      latest.continuations = latest.continuations?.filter((pending) => pending !== id);
+      write(ownerId, latest);
+    };
+    for (const id of record.continuations ?? []) {
+      const item = continuationSource(ownerId, id);
+      const clientJobId = continuationId(ownerId, id);
+      if (!item || record.extended?.includes(id) || store.job(ownerId, clientJobId)) {
+        forget(id);
+        continue;
+      }
+      const duration = item.playbackDurationMs || (await options.videoDuration(item));
+      const seconds = duration ? target - duration / 1000 : 0;
+      // Ignore a remainder shorter than one LTX frame-grid step at 24 fps.
+      if (seconds < 8 / 24) {
+        forget(id);
+        continue;
+      }
+      let reference;
+      try {
+        reference = options.reference(access.account, id, "last");
+      } catch {
+        forget(id);
+        continue;
+      }
+      const project = options.projects(ownerId).find(({ id }) => id === item.dream?.projectId);
+      const source = { item, extend: true, project };
+      const refused = await animate(ownerId, record, access, source, reference, key, {
+        seconds,
+        target,
+        clientJobId,
+      });
+      if (refused) continue;
+      markUsed(ownerId, source);
+      forget(id);
+      return true;
+    }
   }
   /**
    * Queues a video that remasters a kept or liked clip (`remaster`), animates the account's best
@@ -3562,7 +3662,10 @@ export function createDream(options: {
         return null;
       }
     };
-    if (await remaster(ownerId, record, access)) {
+    if (
+      (await continueVideo(ownerId, record, access, key)) ||
+      (await remaster(ownerId, record, access))
+    ) {
       videoMisses.delete(ownerId);
       return "";
     }
@@ -3636,6 +3739,7 @@ export function createDream(options: {
     { item, extend, project }: DreamVideoSource,
     reference: { id: string; source?: string },
     key: string,
+    continuation?: { seconds: number; target: number; clientJobId: string },
   ) {
     const miss = (reason: string) => {
       if (!extend) videoMisses.set(ownerId, { reason, key, until: now() + videoRecheckMs });
@@ -3645,7 +3749,7 @@ export function createDream(options: {
     try {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
-        seconds: record.settings.videoSeconds,
+        seconds: continuation?.seconds ?? record.settings.videoSeconds,
         allowUncensored: record.settings.uncensored && access.uncensored,
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
@@ -3708,6 +3812,17 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(extend ? { extend: true } : {}),
     };
+    if (continuation) {
+      const latest = read(ownerId);
+      if (
+        blockedBySettings(ownerId, latest) ||
+        !latest.settings.videos ||
+        latest.settings.videoTotalSeconds !== continuation.target ||
+        remaining("video", latest.settings, daily(ownerId, latest)) <= 0 ||
+        !continuationSource(ownerId, String(item.id))
+      )
+        return "Dream is waiting to continue this video.";
+    }
     const result = await options.admit(
       {
         ...profile.defaults,
@@ -3721,11 +3836,13 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         count: 1,
         prompt: "",
         writing,
-        ...(project && {
-          clientJobId: `project-animation-${createHash("sha256")
-            .update(JSON.stringify([ownerId, item.id]))
-            .digest("hex")}`,
-        }),
+        ...(continuation
+          ? { clientJobId: continuation.clientJobId }
+          : project && {
+              clientJobId: `project-animation-${createHash("sha256")
+                .update(JSON.stringify([ownerId, item.id]))
+                .digest("hex")}`,
+            }),
         loras: [],
         referenceAssets: [
           {
@@ -3745,6 +3862,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           at: stamp(),
           ...(uncensored ? { uncensored: true as const } : {}),
           arm: extend ? "extend" : "animate",
+          ...(continuation && { videoTotalSeconds: continuation.target }),
           ...(item.dream?.projectId ? { projectId: item.dream.projectId } : {}),
         },
       },
@@ -4415,7 +4533,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       options.taste.record(ownerId, [
         tasteSignal(state === "kept" ? "keep" : "discard", item.jobId, itemValues(item)),
       ]);
-    return { ...item, dream, rating };
+    const saved = { ...item, dream, rating };
+    if (state === "kept") planContinuations(ownerId, [saved]);
+    return saved;
   }
 
   return {
@@ -4617,7 +4737,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         };
         options.mark(ownerId, itemId, mark, item.rating);
         options.rate(ownerId, itemId, "liked", teach);
-        return { ...item, dream: mark, rating: "liked" };
+        const saved = { ...item, dream: mark, rating: "liked" };
+        planContinuations(ownerId, [saved]);
+        return saved;
       });
     },
     /** Pass over a result or whole comparison, retaining any feedback alongside the decision. */
@@ -4717,6 +4839,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           signals.push(tasteSignal(choice, representative.jobId, itemValues(representative)));
         }
         options.taste.record(ownerId, signals);
+        if (items.some((item) => item.type === "video"))
+          planContinuations(ownerId, options.items(ownerId, ids));
       });
     },
     /** A choice keeps one side, Both keeps every side, and Neither discards them. */
@@ -4768,6 +4892,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             true,
           );
         write(ownerId, record);
+        planContinuations(ownerId, items);
         return items;
       });
     },
@@ -4890,6 +5015,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       // Turning Dream on resumes it too.
       const saved = { ...(patch.enabled && { paused: false }), ...patch };
       record.settings = { ...record.settings, ...saved };
+      if (saved.videoTotalSeconds === 0) delete record.continuations;
       if (dreamMixKeys.some((key) => key in patch)) {
         if (dreamMixTotal(record.settings) > dreamMixBudget)
           throw failure(`Dream Mix cannot exceed ${dreamMixBudget}% in total.`, 400);
@@ -4942,6 +5068,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
         if (record.steer?.itemId && ids.includes(record.steer.itemId)) delete record.steer;
+        if (record.continuations)
+          record.continuations = record.continuations.filter((id) => !ids.includes(id));
         const taught = items.filter((item) => !item.dream?.localVerdict);
         const jobIds = taught.flatMap((item) => (item.jobId ? [String(item.jobId)] : []));
         const starts = taught.flatMap((item) => item.dream?.decidedAt || []);
@@ -4976,14 +5104,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         write(ownerId, record);
       });
     },
-    keep: (ownerId: string, itemId: string) => decide(ownerId, itemId, "kept"),
+    keep: (ownerId: string, itemId: string) =>
+      runtimeTransaction(options.dataDir, () => decide(ownerId, itemId, "kept")),
     discard: (ownerId: string, itemId: string) => decide(ownerId, itemId, "discarded"),
     /**
      * Hears ratings given wherever they happen (the gallery teaches the taste profile): a liked
      * unseen result is kept, a disliked unseen one discarded, and a discard no longer disliked
      * (Restore) is kept, so it shows in the gallery.
      */
-    rated(ownerId: string, items: { id?: string; rating?: string; dream?: DreamMark }[]) {
+    rated(ownerId: string, items: DreamItem[]) {
       const contributes = tasteFilter(ownerId);
       for (const item of items) {
         if (!item.dream) continue;
@@ -5010,6 +5139,10 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             item.rating,
           );
       }
+      planContinuations(
+        ownerId,
+        items.filter((item) => item.rating === "liked"),
+      );
     },
     /** Keeps an image and queues `count` new seeds of it as the person's own job. */
     async variations(
