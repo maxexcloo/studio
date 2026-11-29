@@ -388,6 +388,7 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   const { kube, controller, advance } = fixture(["radiance"], { withRadiance: true });
   await placeByHand(controller, ["radiance"]);
   assert.equal((await controller.observe()).swaps, "automatic");
+  assert.equal(controller.returnsAfterSwap(radiance.url), false);
   const accepted = await controller.acquire("radiance");
   await assert.rejects(controller.acquire("image"), {
     status: 503,
@@ -411,6 +412,8 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   );
   const swapped = await controller.observe();
   assert.deepEqual(swapped.placement, ["radiance"]);
+  assert.equal(controller.returnsAfterSwap(radiance.url + "/"), true);
+  assert.equal(controller.returnsAfterSwap(workloads[0].url), false);
   assert.equal(swapped.workloads.find(({ id }) => id === "image")?.phase, "running");
   (await controller.acquire("image")).release();
   await assert.rejects(controller.acquire("radiance"), {
@@ -431,6 +434,7 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   const status = await controller.observe();
   assert.match(status.history[0].requestedBy, /^automatic: back to Radiance after 2 minutes/);
   assert.equal(status.swaps, "automatic");
+  assert.equal(controller.returnsAfterSwap(radiance.url), false);
   (await controller.acquire("radiance")).release();
 });
 
