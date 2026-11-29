@@ -1,4 +1,4 @@
-"""Run the pinned SeedVR2 CLI without starting ComfyUI."""
+"""Serve a standalone Studio upscale engine."""
 
 import asyncio
 import os
@@ -6,6 +6,7 @@ import re
 import shutil
 import signal
 import sys
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from time import monotonic
@@ -19,6 +20,11 @@ MODEL = re.compile(r"seedvr2_ema_[37]b[-\w]+\.(safetensors|gguf)", re.IGNORECASE
 JOB_ID = re.compile(r"[0-9a-f-]{36}")
 VIDEO_EXTENSIONS = {".mp4", ".webm", ".mov", ".mkv", ".m4v"}
 MAX_BYTES = 512 * 1024 * 1024
+ENGINES = {
+    "kandinsky-image": ("upscale_kandinsky_image", False),
+    "kandinsky-video": ("upscale_kandinsky_video", True),
+    "flashvsr-plus": ("upscale_flashvsr", True),
+}
 
 
 def weights(root):
@@ -133,7 +139,7 @@ async def restore(source, output, root, settings):
         raise OSError("SeedVR2 did not write a result")
 
 
-def app_for(web, root, token):
+def app_for(web, root, token, engine="seedvr2", runner=None):
     routes = web.RouteTableDef()
     tasks = {}
     directory = TemporaryDirectory(prefix="studio-upscale-")
@@ -158,7 +164,11 @@ def app_for(web, root, token):
     @routes.get(ROUTE)
     async def inventory(request):
         require_auth(request)
-        return web.json_response({"weights": weights(root)})
+        return web.json_response(
+            {"engine": engine, "weights": weights(root)}
+            if engine == "seedvr2"
+            else {"engine": engine, "ready": runner.installed(root)}
+        )
 
     @routes.put(ROUTE + "/{id}")
     async def submit(request):
@@ -170,10 +180,16 @@ def app_for(web, root, token):
         if key in tasks:
             return web.Response(status=202)
         if transfer.locked() or any(not task.done() for task, _, _ in tasks.values()):
-            raise web.HTTPConflict(text="The SeedVR2 worker is busy.")
+            raise web.HTTPConflict(text="The upscale worker is busy.")
         extension = request.query.get("extension")
         if extension != ".png" and extension not in VIDEO_EXTENSIONS:
             raise web.HTTPBadRequest(text="Unsupported upscale source.")
+        if engine != "seedvr2" and ENGINES[engine][1] != (
+            extension in VIDEO_EXTENSIONS
+        ):
+            raise web.HTTPBadRequest(
+                text="This engine does not support the source media type."
+            )
         try:
             settings = {
                 field: int(request.query[field])
@@ -186,12 +202,13 @@ def app_for(web, root, token):
                 )
             }
             settings.update(
-                model=request.query["model"], preScale=float(request.query["preScale"])
+                model=request.query["model"],
+                preScale=float(request.query["preScale"]),
+                target=int(request.query.get("target", 0)),
             )
             if (
-                settings["model"] not in weights(root)
-                or not 0 < settings["preScale"] <= 1
-            ):
+                engine == "seedvr2" and settings["model"] not in weights(root)
+            ) or not 0 < settings["preScale"] <= 1:
                 raise ValueError
         except (ValueError, KeyError):
             raise web.HTTPBadRequest(text="Invalid upscale settings.")
@@ -221,7 +238,16 @@ def app_for(web, root, token):
                 raise
             finally:
                 receiving = None
-            task = asyncio.create_task(restore(source, output, root, settings))
+
+            async def upscale():
+                if runner is None:
+                    await restore(source, output, root, settings)
+                else:
+                    await runner.restore(source, output, root, settings, run_command)
+                if not output.is_file() or not output.stat().st_size:
+                    raise OSError("The upscale engine did not write a result.")
+
+            task = asyncio.create_task(upscale())
             tasks[key] = (task, output, monotonic())
         return web.Response(status=202)
 
@@ -239,8 +265,12 @@ def app_for(web, root, token):
             return web.json_response({"status": "cancelled"})
         if not task.done():
             return web.json_response({"status": "running"})
-        if task.exception():
-            return web.json_response({"status": "failed"})
+        error = task.exception()
+        if error:
+            result = {"status": "failed"}
+            if isinstance(error, ValueError):
+                result["error"] = str(error)
+            return web.json_response(result)
         if request.query.get("result"):
             return web.FileResponse(output)
         return web.json_response({"status": "done"})
@@ -275,10 +305,22 @@ def app_for(web, root, token):
 def serve():
     from aiohttp import web
 
-    root = Path(os.environ["STUDIO_SEEDVR2_MODEL_DIR"]).resolve()
+    engine = os.environ["STUDIO_UPSCALE_ENGINE"]
+    root = Path(os.environ["STUDIO_UPSCALE_MODEL_DIR"]).resolve()
     token = os.environ["STUDIO_WORKER_TOKEN"]
-    if not token or not root.is_dir() or not CLI.is_file():
+    runner = None
+    if engine == "seedvr2":
+        installed = root.is_dir() and CLI.is_file()
+    else:
+        runner = import_module(f".{ENGINES[engine][0]}", __package__)
+        installed = runner.installed(root)
+    if not token or not installed:
         raise ValueError(
-            "The SeedVR2 worker needs its model directory, runner and worker token."
+            "The upscale worker needs its model files, runner and worker token."
         )
-    web.run_app(app_for(web, root, token), host="0.0.0.0", port=8188, access_log=None)
+    web.run_app(
+        app_for(web, root, token, engine, runner),
+        host="0.0.0.0",
+        port=8188,
+        access_log=None,
+    )

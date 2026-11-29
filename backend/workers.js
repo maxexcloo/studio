@@ -1,5 +1,7 @@
 import crypto from "node:crypto";
 
+import { isUpscaleEngine, upscaleEngines } from "../shared/upscale.ts";
+
 /**
  * Studio's workers: none, one or many, each with a stable id, a name, an address, what it runs,
  * how many jobs at once (`slots`) and its backend: ComfyUI (every request to one names it,
@@ -115,20 +117,20 @@ export function normalizeWorker(raw, { taken = new Set(), where = "Worker" } = {
     throw new WorkerConfigError(
       `${where} has an unknown backend: ${backend}. Use ${workerBackends.join(" or ")}.`,
     );
-  if (backend === "seedvr2" && (capabilities.length !== 1 || capabilities[0] !== "upscale"))
-    throw new WorkerConfigError(`${where}: a SeedVR2 worker only supports upscale.`);
+  if (isUpscaleEngine(backend) && (capabilities.length !== 1 || capabilities[0] !== "upscale"))
+    throw new WorkerConfigError(`${where}: a standalone upscale worker only supports upscale.`);
   // How many jobs it runs at once: one, or one per GPU where each serves its own model.
   const slots = raw.slots ?? 1;
-  if (backend === "seedvr2" && slots !== 1)
-    throw new WorkerConfigError(`${where}: a SeedVR2 worker takes one job at a time.`);
+  if (isUpscaleEngine(backend) && slots !== 1)
+    throw new WorkerConfigError(`${where}: a standalone upscale worker takes one job at a time.`);
   if (!Number.isInteger(slots) || slots < 1)
     throw new WorkerConfigError(`${where} needs a whole number of slots, 1 or more.`);
   taken.add(id);
   return { id, name: name || defaultName(capabilities), url, capabilities, slots, backend };
 }
 
-const workerBackends = ["comfyui", "radiance", "seedvr2"];
-export const isSeedVR2Worker = (worker) => worker?.backend === "seedvr2";
+const workerBackends = ["comfyui", "radiance", ...Object.keys(upscaleEngines)];
+export const isStandaloneUpscaleWorker = (worker) => isUpscaleEngine(worker?.backend);
 export const isRadianceWorker = (worker) => worker?.backend === "radiance";
 
 function defaultName(capabilities) {

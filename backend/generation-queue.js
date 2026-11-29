@@ -31,7 +31,7 @@ import {
   capabilityForProfile,
   defaultWorkerId,
   isRadianceWorker,
-  isSeedVR2Worker,
+  isStandaloneUpscaleWorker,
   listWorkers,
   workerById,
 } from "./workers.js";
@@ -280,7 +280,7 @@ export function createGenerationQueue({
       if (!job.providerJobId && job.ownerId && !account?.authenticated)
         throw new Error("This account can no longer upscale images.");
       const context = job.providerJobId ? {} : await loadComfyContext(job.backend);
-      if (isSeedVR2Worker(workerById(job.backend)))
+      if (isStandaloneUpscaleWorker(workerById(job.backend)))
         return runStandaloneUpscale(
           job,
           galleryItem(job.input.galleryItemId, job.ownerId),
@@ -294,7 +294,7 @@ export function createGenerationQueue({
       });
     },
     cancelPrompt: (promptId, backend) =>
-      isSeedVR2Worker(workerById(backend))
+      isStandaloneUpscaleWorker(workerById(backend))
         ? Promise.resolve()
         : cancelPrompt(promptId, comfyOn(backend)),
     eligible: async (job, residentOnly) => {
@@ -317,7 +317,7 @@ export function createGenerationQueue({
             progress: null,
           },
         });
-      if (job.providerJobId && isSeedVR2Worker(workerById(job.backend)))
+      if (job.providerJobId && isStandaloneUpscaleWorker(workerById(job.backend)))
         await stopStandalone(job.backend, job.id, true).catch(() => {});
       await queueAdapter.settled(job);
     },

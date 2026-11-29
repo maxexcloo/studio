@@ -20,16 +20,27 @@ The worker answers the readiness probe at `/studio/worker`. The Worker workflow 
 `ghcr.io/maxexcloo/studio-model-library:sha-<commit-sha>` from `main`. To use it in Kubelab,
 switch the model-library deployment image to that tag and keep its service, token and mounts.
 
-Run the same image with `--seedvr2` for standalone gallery image and video
-upscaling. Mount the model library's `SEEDVR2` folder read-only at
-`STUDIO_SEEDVR2_MODEL_DIR` and set the shared `STUDIO_WORKER_TOKEN`.
-For a direct worker, add it to `STUDIO_WORKERS` with `"backend":"seedvr2"`
-and `"capabilities":["upscale"]`. For a managed workload, set the `backend`
-and `capabilities` annotations to `seedvr2` and `upscale`, respectively. Use
-`image` for the workload kind label and mount the same weights that the CPU
-model library inventories. Probe
-`/studio/worker` on port 8188. Face Detail and Smart Upscale still use
-ComfyUI when available.
+## Standalone Upscale
+
+Run one engine per worker with `--upscale`. Set `STUDIO_UPSCALE_ENGINE` to the engine ID,
+`STUDIO_UPSCALE_MODEL_DIR` to its local model directory, and `STUDIO_WORKER_TOKEN` to the
+same token as Studio. Configure the worker's `backend` as its engine ID and its
+only capability as `upscale`, in either `STUDIO_WORKERS` or the Kubernetes
+`studio.excloo.dev/backend` and `studio.excloo.dev/capabilities` annotations.
+The health check is `/studio/worker`. Use one stable worker ID per engine and deployment.
+
+| Engine ID         | Media             | Worker Setup                                                                                                                                                                                                                                                                                                                                                                                             |
+| ----------------- | ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `seedvr2`         | Images and videos | Mount the SEEDVR2 folder with its DiT and VAE weights. The runner comes with the worker image.                                                                                                                                                                                                                                                                                                           |
+| `kandinsky-image` | Images            | Point `STUDIO_KANDINSKY_IMAGE_PYTHON` at an isolated ROCm PyTorch interpreter with the [Kandinsky ImageSR package](https://github.com/kandinskylab/kandinsky-image-sr/tree/968896e3842cfba27ec459ece48091fb9d698d5c) installed. Mount the [BF16 Diffusers model](https://huggingface.co/kandinskylab/Kandinsky-ImageSR-2.0/tree/44f95143faaac940723baba66e82ad01e8f0cba7).                               |
+| `kandinsky-video` | Videos            | Point `STUDIO_KANDINSKY_VIDEO_PYTHON` at an isolated ROCm PyTorch interpreter with `diffusers==0.42.0`, Transformers, Accelerate, ImageIO and ImageIO-FFmpeg. Mount the [VSR 2.0 Diffusers bundle](https://huggingface.co/kandinskylab/Kandinsky-6.0-VSR-2.0-distilled2steps-Diffusers/tree/97dec7ebe8b617aecbaac1938d265c7b6cdb35a3). Source clips can have up to 361 frames and last up to 15 seconds. |
+| `flashvsr-plus`   | Videos            | Set `STUDIO_FLASHVSR_ROOT` to the [FlashVSR+ checkout](https://github.com/OpenImagingLab/FlashVSR_Plus/tree/b515ffc6dba57fdc9ad84c66cadd87d05f27590a#installation) with its `.venv` and Tiny Conditional Decoder. Mount the [Turbo weights](https://huggingface.co/ruchangyao/FlashVSR_plus). FFprobe must be on PATH. The runner uses PyTorch SDPA.                                                     |
+
+Provide the alternative runtimes and weights on the worker or in its deployment
+image. The standalone endpoint starts only when its configured interpreter and
+model layout are present. SeedVR2 remains the default when available and is the
+only engine for Smart Upscale and Face Detail. Verify the variants on the target
+ROCm host before enabling them for users.
 
 Studio starts and stops workers by scaling their Kubernetes deployments between 0
 and 1 replicas; see

@@ -12,8 +12,15 @@ import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../persistence/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 
-for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
-  const smart = mode !== "Gallery";
+for (const [mode, engine = "seedvr2", kind = "image"] of [
+  ["Gallery"],
+  ["Smart"],
+  ["Smart after saving was interrupted"],
+  ["Kandinsky image", "kandinsky-image"],
+  ["Kandinsky video", "kandinsky-video", "video"],
+  ["FlashVSR+", "flashvsr-plus", "video"],
+]) {
+  const smart = mode.startsWith("Smart");
   const replay = mode === "Smart after saving was interrupted";
   test(
     `${mode} Upscale saves a standalone result and reconnects without submitting twice`,
@@ -22,12 +29,17 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
       const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-standalone-upscale-"));
       const png = fs.readFileSync(new URL("../fixtures/images/workflow-only.png", import.meta.url));
       fs.mkdirSync(path.join(scratch, "media", "studio"), { recursive: true });
-      fs.writeFileSync(path.join(scratch, "media", "studio", "source.png"), png);
+      const video = kind === "video";
+      const ext = video ? "mp4" : "png";
+      const bytes = video
+        ? fs.readFileSync(new URL("../../tests/browser/media/dream-preview.mp4", import.meta.url))
+        : png;
+      fs.writeFileSync(path.join(scratch, "media", "studio", "source." + ext), bytes);
       const db = runtimeDatabase(scratch);
       const source = {
         id: "source",
-        url: "/comfy/view?filename=source.png&subfolder=studio&type=media",
-        type: "image",
+        url: `/comfy/view?filename=source.${ext}&subfolder=studio&type=media`,
+        type: kind,
         status: "done",
         createdAt: new Date().toISOString(),
       };
@@ -89,7 +101,11 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
         } else if (req.headers["x-studio-worker-token"] !== credential) {
           res.writeHead(403).end();
         } else if (url.pathname === route) {
-          send({ weights: ["seedvr2_ema_3b_fp8_e4m3fn.safetensors"] });
+          send(
+            engine === "seedvr2"
+              ? { weights: ["seedvr2_ema_3b_fp8_e4m3fn.safetensors"] }
+              : { engine, ready: true },
+          );
         } else if (req.method === "PUT") {
           submissions++;
           for await (const _ of req) {
@@ -100,8 +116,8 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
         } else if (req.method === "DELETE") {
           res.writeHead(204).end();
         } else if (url.searchParams.get("result")) {
-          res.setHeader("content-type", "image/png");
-          res.end(png);
+          res.setHeader("content-type", video ? "video/mp4" : "image/png");
+          res.end(bytes);
         } else {
           send({ status: done ? "done" : "running" });
         }
@@ -131,7 +147,7 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
               {
                 id: "standalone",
                 url: "http://127.0.0.1:" + worker.address().port,
-                backend: "seedvr2",
+                backend: engine,
                 capabilities: ["upscale"],
               },
               ...(smart
@@ -156,8 +172,24 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
       }
 
       const base = await start();
-      const status = await (await fetch(base + "/api/upscale/status?quality=fast")).json();
+      const status = await (
+        await fetch(base + `/api/upscale/status?quality=fast&kind=${kind}`)
+      ).json();
       assert.equal(status.ready, true);
+      assert.deepEqual(status.engines, [engine]);
+      if (engine !== "seedvr2") {
+        const otherKind = video ? "image" : "video";
+        assert.equal((await fetch(base + `/api/upscale/status?kind=${otherKind}`)).status, 503);
+        const wrongEngine = await fetch(base + "/api/upscale", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            galleryItemId: "source",
+            engine: video ? "kandinsky-image" : "flashvsr-plus",
+          }),
+        });
+        assert.equal(wrongEngine.status, 400);
+      }
       assert.equal(status.faceDetail.nodesInstalled, false);
       const profile = "custom:radiance-qwen-image";
       const input = smart
@@ -170,7 +202,7 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
             prompt: "A lighthouse in fog",
             autoUpscale: { quality: "fast" },
           }
-        : { galleryItemId: "source", quality: "fast" };
+        : { galleryItemId: "source", quality: "fast", engine };
       const result = recorded
         ? { jobId: recorded.parent.id }
         : await (
@@ -197,7 +229,10 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
       }
       for (let attempts = 0; !sent && attempts < 100; attempts++) await delay(25);
       assert.equal(sent?.pathname, route + "/" + child.id);
-      assert.equal(sent.searchParams.get("model"), "seedvr2_ema_3b_fp8_e4m3fn.safetensors");
+      assert.equal(
+        sent.searchParams.get("model"),
+        engine === "seedvr2" ? "seedvr2_ema_3b_fp8_e4m3fn.safetensors" : engine,
+      );
 
       await stop();
       done = true;
@@ -216,8 +251,12 @@ for (const mode of ["Gallery", "Smart", "Smart after saving was interrupted"]) {
         assert.equal(jobs.filter((item) => item.parentJobId === result.jobId).length, 1);
       }
       assert.equal(job.items[0].url.includes("type=media"), true);
+      if (!smart) {
+        const { items } = await (await fetch(restarted + "/api/gallery")).json();
+        assert.equal(items.find((item) => item.id === source.id)?.upscale?.engine, engine);
+      }
       assert.ok(
-        fs.existsSync(path.join(scratch, "media", "studio", "upscale-" + child.id + ".png")),
+        fs.existsSync(path.join(scratch, "media", "studio", "upscale-" + child.id + "." + ext)),
       );
     },
   );

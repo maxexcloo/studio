@@ -14,31 +14,25 @@ import { nodePacks } from "../node-packs.js";
 import { referenceImageBytes } from "../references.js";
 import { probeVideo } from "../video-previews.js";
 import { installedWorkerFiles, refreshWorkerModels } from "../worker-models.js";
-import {
-  isSeedVR2Worker,
-  listWorkers,
-  pickWorker,
-  workerById,
-  workerTokenHeader,
-} from "../workers.js";
+import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.js";
 
 const route = "/studio/worker/upscale";
 const vaeFile = "ema_vae_fp16.safetensors";
 const videoExtensions = [".mp4", ".webm", ".mov", ".mkv", ".m4v"];
 
-export function standaloneUpscaleWorker() {
+export function standaloneUpscaleWorker(engine = "seedvr2") {
   return pickWorker("upscale", {
-    workers: listWorkers().filter(isSeedVR2Worker),
+    workers: listWorkers().filter((worker) => worker.backend === engine),
     online: workerReachable,
   });
 }
 
 async function request(id, endpoint = "", options = {}) {
   const worker = workerById(id);
-  if (!worker) throw new Error("The SeedVR2 worker is no longer configured.");
+  if (!worker) throw new Error("The upscale worker is no longer configured.");
   const headers = workerTokenHeader();
   if (!headers["X-Studio-Worker-Token"])
-    throw new Error("STUDIO_WORKER_TOKEN is required for the SeedVR2 worker.");
+    throw new Error("STUDIO_WORKER_TOKEN is required for the upscale worker.");
   const response = await fetch(`${worker.url}${route}${endpoint}`, {
     signal: AbortSignal.timeout(5000),
     ...options,
@@ -47,7 +41,7 @@ async function request(id, endpoint = "", options = {}) {
   });
   if (!response.ok) {
     const message = await response.text();
-    throw Object.assign(new Error(message || `SeedVR2 returned HTTP ${response.status}.`), {
+    throw Object.assign(new Error(message || `Upscale worker returned HTTP ${response.status}.`), {
       status: response.status,
     });
   }
@@ -55,6 +49,11 @@ async function request(id, endpoint = "", options = {}) {
 }
 
 export async function standaloneInfo(id, { force, parked } = {}) {
+  const engine = workerById(id)?.backend;
+  if (engine !== "seedvr2") {
+    const inventory = parked ? { engine, ready: true } : await (await request(id)).json();
+    return { upscaleReady: inventory.engine === engine && inventory.ready === true };
+  }
   const available = parked
     ? installedWorkerFiles(await refreshWorkerModels({ force })).SEEDVR2 || []
     : (await (await request(id)).json()).weights;
@@ -95,10 +94,11 @@ export async function submitStandalone(id, jobId, source, plan) {
     extension: source.extension,
     preScale,
     resolution,
+    target: plan.target || 0,
     maxResolution,
-    blocksToSwap: model.includes("3b") ? Math.min(blocksToSwap, 32) : blocksToSwap,
+    blocksToSwap: model?.includes("3b") ? Math.min(blocksToSwap, 32) : blocksToSwap,
     tileSize,
-    model,
+    model: model || "",
     seed: crypto.randomInt(1, 2 ** 31),
   });
   try {
@@ -121,21 +121,23 @@ export async function waitForStandalone(id, jobId, stopping) {
     try {
       // Stop is sent after this runner has confirmed the original PUT was accepted.
       if (stopping()) await stopStandalone(id, jobId);
-      const { status } = await (await request(id, `/${jobId}`)).json();
+      const { status, error } = await (await request(id, `/${jobId}`)).json();
+      if (status === "failed" && error)
+        throw Object.assign(new Error(error), { providerFailed: true });
       lastAnswer = Date.now();
       if (status !== "running") return status;
     } catch (error) {
       if (error.status === 404) {
         // A restored job may first reach the worker while its original upload is arriving.
         if (Date.now() - started > 5000)
-          throw Object.assign(new Error("The SeedVR2 worker lost the upscale."), {
+          throw Object.assign(new Error("The upscale worker lost the upscale."), {
             droppedRun: true,
           });
       } else if (!isTransientComfyError(error)) {
         error.providerFailed = true;
         throw error;
       } else if (Date.now() - lastAnswer >= 60_000)
-        throw Object.assign(new Error("The SeedVR2 worker stopped answering."), {
+        throw Object.assign(new Error("The upscale worker stopped answering."), {
           droppedRun: true,
         });
     }
@@ -162,7 +164,7 @@ export async function saveStandalone(id, jobId, kind, ownerId) {
             .metadata()
             .catch(() => null);
       if (!dimensions?.width || !dimensions?.height)
-        throw Object.assign(new Error("SeedVR2 saved an unreadable result."), {
+        throw Object.assign(new Error("The upscale worker saved an unreadable result."), {
           providerFailed: true,
         });
     },

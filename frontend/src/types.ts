@@ -4,7 +4,7 @@ import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
 import type { Resolution, VideoPreference } from "../../shared/resolution";
 import type { ResultMetadata } from "../../shared/result-metadata";
-import type { UpscaleQuality } from "../../shared/upscale";
+import type { UpscaleEngine, UpscaleQuality } from "../../shared/upscale";
 export type MediaKind = "image" | "video";
 export interface Profile {
   id: string;
@@ -240,6 +240,7 @@ export interface MediaItem {
   };
   upscaleActive?: boolean;
   upscale?: {
+    engine?: UpscaleEngine;
     withRun?: boolean;
     url?: string;
     thumbnailUrl?: string;

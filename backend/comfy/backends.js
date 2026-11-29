@@ -6,7 +6,7 @@ import {
   capabilityForProfile,
   defaultWorkerId,
   isRadianceWorker,
-  isSeedVR2Worker,
+  isStandaloneUpscaleWorker,
   listWorkers,
   noWorkerMessage,
   pickWorker,
@@ -344,7 +344,8 @@ export function workerAvailability(
     ["image", "video", "upscale"].map((capability) => {
       const capable = workers.filter((worker) => worker.capabilities.includes(capability));
       const available = capable.some(
-        (worker) => answered.has(worker.id) || (isSeedVR2Worker(worker) && parked.has(worker.id)),
+        (worker) =>
+          answered.has(worker.id) || (isStandaloneUpscaleWorker(worker) && parked.has(worker.id)),
       );
       return [
         capability,

@@ -5,6 +5,7 @@ import type {
   ServicesStatus,
   WorkerStatus,
 } from "../../shared/services.ts";
+import { isUpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { type RuntimeController, servesText } from "./controller.ts";
 
 interface Worker {
@@ -140,11 +141,11 @@ export function createServicesObserver({
             checkedAt,
           };
         }
-        if (kind === "text" || backend === "radiance" || backend === "seedvr2") {
+        if (kind === "text" || backend === "radiance" || isUpscaleEngine(backend)) {
           await response.body?.cancel();
           return {
             state: "healthy",
-            reason: `The direct ${backend === "radiance" ? "Radiance" : backend === "seedvr2" ? "SeedVR2" : "text runtime"} health endpoint is ready.`,
+            reason: `The direct ${backend === "radiance" ? "Radiance" : isUpscaleEngine(backend) ? upscaleEngines[backend].label : "text runtime"} health endpoint is ready.`,
             checkedAt,
           };
         }
@@ -215,7 +216,7 @@ export function createServicesObserver({
         endpoint = url
           ? directAddress(
               url,
-              backend === "seedvr2"
+              isUpscaleEngine(backend)
                 ? "studio/worker"
                 : kind === "text" || backend === "radiance"
                   ? "health"
