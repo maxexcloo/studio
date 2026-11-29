@@ -49,7 +49,7 @@ interface ItemActionsProps {
   proposals: Map<string, ItemChange<string>>;
   /** The run being queued from this item. */
   pending?: Iteration;
-  onApplied: (destination?: "composer") => void;
+  onApplied: (destination?: "composer" | "route") => void;
   onCompare: () => void;
   onDelete: () => void;
   onQueued: (jobId: string) => void;

@@ -217,12 +217,12 @@ function useReferenceAction(
  * Edit › Use as Character, Use as Outfit and Use as Scene: each opens its Library section with a new
  * card started from the image and what its chat called it, where the prompt assistant can describe it.
  */
-function useCardActions(item: MediaItem, onApplied: () => void): Action[] {
+function useCardActions(item: MediaItem, onApplied: (destination: "route") => void): Action[] {
   const characters = useGroupFeature("characters");
   const startCard = useStartCard();
   if (!characters || item.type !== "image") return [];
   const start = (kind: CardKind) => () => {
-    onApplied();
+    onApplied("route");
     startCard(kind, item);
   };
   return [
@@ -244,7 +244,7 @@ interface MediaActionOptions {
   draft?: ViewerDraftActions;
   /** Queues a new run; the viewer's joins its strip. Defaults to queueing it directly. */
   iterate?: (iteration: Iteration) => void;
-  onApplied?: (destination?: "composer") => void;
+  onApplied?: (destination?: "composer" | "route") => void;
   onCompare?: () => void;
   onSavePreset: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
@@ -490,7 +490,7 @@ export function useMediaActions(
     profileId?: string,
     count?: number,
   ) => {
-    onApplied();
+    onApplied("route");
     const { chat, set, show, similar, turn } = (location.state as GalleryState | null) || {};
     navigate(viewerPath(item), {
       state: {
@@ -610,7 +610,7 @@ export function useMediaActions(
             label: "Similar",
             icon: icons.similar,
             onClick: () => {
-              onApplied();
+              onApplied("route");
               navigate("/images", { state: { similar: item.id } satisfies GalleryState });
             },
           },
@@ -628,7 +628,7 @@ export function useMediaActions(
               const fromResult = viewerPathId(pathname)
                 ? { id: item.id, path: pathname + search + hash }
                 : undefined;
-              if (!fromResult) onApplied();
+              if (!fromResult) onApplied("route");
               navigate(`/compare/${encodeURIComponent(comparison)}`, {
                 state: { fromResult } satisfies ComparisonLocationState,
               });

@@ -94,9 +94,9 @@ function Workspace() {
           }}
         >
           <Routes location={overlay ? background : location}>
-            <Route path="/images/:id?" element={<GalleryPage />} />
-            <Route path="/videos/:id?" element={<GalleryPage />} />
-            <Route path="/video" element={<GalleryPage />} />
+            <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route
               path="/compare/:id"
               element={
