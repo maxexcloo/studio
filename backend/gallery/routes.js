@@ -147,7 +147,9 @@ export function galleryJobResponse(store, account, id, settings = false) {
     "status",
     "type",
     "url",
-    ...(settings ? ["prompt", "negative", "width", "height", "settings", "assistant"] : []),
+    ...(settings
+      ? ["prompt", "negative", "width", "height", "settings", "assistant", "resultSet"]
+      : []),
   ];
   return {
     status: 200,

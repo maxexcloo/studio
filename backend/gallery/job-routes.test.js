@@ -39,8 +39,14 @@ test("exact job results exclude unrelated and deleted outputs and expose prompts
   });
   fs.writeFileSync(path.join(dir, "visible.png"), "fixture");
   fs.writeFileSync(path.join(dir, "unrelated.png"), "fixture");
+  const resultSet = {
+    id: "series",
+    title: "Test Series",
+    index: 0,
+    context: { notes: "A storm is coming." },
+  };
   setGallery([
-    item("visible.png"),
+    item("visible.png", { resultSet }),
     item("deleted.png", { index: 1 }),
     // Made later, so the chosen run's result is numbered first.
     item("unrelated.png", { jobId: "other", createdAt: "2026-01-02T00:00:00Z" }),
@@ -71,6 +77,7 @@ test("exact job results exclude unrelated and deleted outputs and expose prompts
     detailed.items.map(({ index, prompt }) => ({ index, prompt })),
     [{ index: 0, prompt: "private prompt text" }],
   );
+  assert.deepEqual(detailed.items[0].resultSet, resultSet);
   assert.deepEqual(await (await fetch(`${base}/api/gallery/jobs/missing`)).json(), { items: [] });
   setGallery([]);
   assert.deepEqual(await (await fetch(`${base}/api/gallery/jobs/chosen`)).json(), { items: [] });

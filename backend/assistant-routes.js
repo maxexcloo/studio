@@ -26,7 +26,7 @@ import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from
 import { directRoute } from "./domain/direct-route.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
-import { americanEnglish, contentRule } from "./domain/writing-standard.ts";
+import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
 import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
@@ -165,6 +165,7 @@ export function registerAssistantRoutes(
     taste = () => ({ on: false, guidance: "", prefer: "", learnt: "", exclusions: [] }),
     frame = async () => null,
     caption = () => "",
+    sourceResult = () => undefined,
     shutdown,
   } = {},
 ) {
@@ -419,6 +420,10 @@ export function registerAssistantRoutes(
     const issue = animateIssue(writing, { allowed: (feature) => allowed(account, feature) });
     if (issue) return { status: issue.status, payload: { ok: false, error: issue.error } };
     const assetId = String(body?.assetId || "");
+    const source =
+      typeof body.sourceResultId === "string" && body.sourceResultId
+        ? sourceResult(account, body.sourceResultId)
+        : undefined;
     return {
       status: 200,
       payload: {
@@ -428,6 +433,7 @@ export function registerAssistantRoutes(
           engine,
           writing,
           clip: animateClip(body, context.profile),
+          story: generationStory(undefined, source),
           taste: tasteLines(taste({ studioAccount: account })),
           explicit: allowed(account, "uncensoredModels"),
           writer: writerOf(account),
