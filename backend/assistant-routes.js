@@ -481,6 +481,7 @@ export function registerAssistantRoutes(
           signal,
           profile,
           prompt: body?.prompt,
+          negative: body?.negative,
           loras: await loras(req, names),
           liked: likes.loras || [],
           writer: writerOf(account),

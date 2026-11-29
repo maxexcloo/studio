@@ -220,10 +220,15 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     {
       prompt,
       profile_id: profileId,
+      negative_prompt: z.string().max(maxPromptCharacters).optional(),
     },
-    async ({ prompt: text, profile_id }, signal) => {
+    async ({ prompt: text, profile_id, negative_prompt }, signal) => {
       const profile = await profileOf(profile_id);
-      const { loras = [] } = await ask("loras", { profileId: profile.id, prompt: text }, signal);
+      const { loras = [] } = await ask(
+        "loras",
+        { profileId: profile.id, prompt: text, negative: negative_prompt },
+        signal,
+      );
       memory.suggested(
         owner,
         loras.map((item) => item.name),

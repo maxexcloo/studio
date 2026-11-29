@@ -642,6 +642,61 @@ test("LoRA matching pre-filters by family, role and words, then ranks with the m
   );
 });
 
+test("LoRA suggestions require shot evidence and a nonzero strength for sliders", async () => {
+  const loras = [
+    {
+      name: "eyelid.safetensors",
+      info: {
+        type: "slider",
+        title: "Eyelid Shape",
+        tags: ["eyes"],
+        strengthRange: { min: -1, max: 1, default: 0 },
+      },
+    },
+    { name: "catchlight_slider.safetensors", info: { tags: ["eyes"] } },
+    { name: "freckles.safetensors", info: { type: "slider", tags: ["coat"] } },
+    { name: "face.safetensors", info: { type: "slider", tags: ["eyes"] } },
+    { name: "buttons.safetensors", info: { type: "slider", tags: ["coat"] } },
+  ];
+  const seen = fakeGateway(() =>
+    json(
+      JSON.stringify({
+        loras: [
+          { name: "eyelid.safetensors", strength: -0.5, evidence: "Both eyes clearly visible" },
+          { name: "catchlight_slider.safetensors", strength: 0.5 },
+          { name: "freckles.safetensors", strength: 0.5, evidence: "bare shoulders" },
+          { name: "face.safetensors", strength: 0, evidence: "Both eyes clearly visible" },
+          { name: "buttons.safetensors", strength: 0.5, evidence: "a coat" },
+        ],
+      }),
+    ),
+  );
+  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  const options = {
+    profile,
+    prompt: "Close portrait with both eyes clearly visible, wearing a coat.",
+    negative: "glasses",
+    loras,
+  };
+  const result = await engine.matchLoras(options);
+  assert.deepEqual(
+    result.loras.map(({ name }) => name),
+    ["eyelid.safetensors"],
+  );
+  const [system, user] = seen.calls[0].body.messages;
+  assert.match(system.content, /the target is covered, hidden, out of frame/);
+  assert.match(system.content, /"title":"Catchlight Slider","type":"slider"/);
+  assert.match(user.content, /Negative prompt: glasses/);
+
+  const down = createAssistant(gateway(), {
+    fetchImpl: fakeGateway(() => json("unavailable")).fetchImpl,
+    log: quiet,
+  });
+  const fallback = await down.matchLoras(options);
+  assert.equal(fallback.source, "prefilter");
+  assert.deepEqual(fallback.loras, []);
+});
+
 test("describe reads an image, writes from a hint without one, and is unavailable otherwise", async () => {
   const reply = json(
     '{"prompt": "A red barn at noon.", "negative": "blurry", "profile": "custom:fixture", "loras": ["cabin-style.safetensors", "made-up"]}',
