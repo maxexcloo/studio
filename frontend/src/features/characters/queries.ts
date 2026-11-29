@@ -6,6 +6,7 @@ import {
   type CardRating,
   type Character,
   type CharacterTrait,
+  type CharacterView,
   type SheetRole,
   cardKinds,
   characterLead,
@@ -39,6 +40,7 @@ interface CharacterFields extends Partial<Record<CharacterTrait, string>> {
   description: string;
   age?: number;
   referenceIds: string[];
+  views?: Character["views"];
 }
 
 export const charactersQuery = queryOptions({
@@ -90,7 +92,7 @@ export function useGenerateReferences(kind: CardKind, id?: string) {
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
-    mutationFn: async (fields: Omit<CharacterFields, "age"> & { age?: number }) => {
+    mutationFn: async (fields: CharacterFields & { view?: CharacterView }) => {
       const profile = defaultProfile(await client.fetchQuery(modelsQuery), "image");
       if (!profile) throw new Error("No image model is available.");
       const made = await post<{ comparison: { id: string } }>(`/api/${kind}/references`, {

@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { CardKind } from "../../../../shared/characters";
+import type { CardKind, CharacterView } from "../../../../shared/characters";
 import type { ComparisonRating } from "../../../../shared/compare";
 import { titleCase } from "../../../../shared/titles";
 import { api } from "../../api";
@@ -34,7 +34,7 @@ export interface Comparison {
   /** The project whose brief a vote just proposed a change to, in Dream's Inbox. */
   proposal?: { projectId: string; name: string };
   /** The card whose Generate References these are: the winner joins its images. */
-  card?: { kind: CardKind; id: string; name: string };
+  card?: { kind: CardKind; id: string; name: string; view?: CharacterView };
   /** A Dream comparison and its question, with the winning side already set. */
   dream?: { question: string };
 }

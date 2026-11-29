@@ -6,6 +6,7 @@ import {
   Loader,
   NumberInput,
   Paper,
+  Select,
   Stack,
   TagsInput,
   Text,
@@ -13,13 +14,19 @@ import {
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
+import { Link } from "react-router";
 
 import {
+  type Character,
   type CharacterTrait,
+  activeCharacterViewCandidates,
+  characterViewLabels,
+  characterViews,
   maxCharacterAge,
   maxCharacterImages,
   maxCharacterTrait,
   minCharacterAge,
+  reservedCharacterViews,
   sheetRoles,
 } from "../../../../shared/characters";
 import { titleCase } from "../../../../shared/titles";
@@ -97,6 +104,13 @@ function CharacterForm({
   const [images, setImages] = useState<ReferenceAsset[]>(
     character?.references || start?.references || [],
   );
+  const [views, setViews] = useState<NonNullable<Character["views"]>>(() =>
+    Object.fromEntries(
+      Object.entries(character?.views || {}).filter(([, id]) =>
+        images.some((image) => image.id === id),
+      ),
+    ),
+  );
   const save = useSaveCharacter(character?.id);
   // The card as it stands now, for its sheet as it is made.
   const characters = useQuery({ ...charactersQuery, enabled: Boolean(character) });
@@ -108,9 +122,12 @@ function CharacterForm({
     description: description.trim(),
     ...story,
     referenceIds: images.map((asset) => asset.id),
+    views,
   });
   const generate = useReferenceAction("characters", character?.id, fields, onClose);
   const error = save.error || generate.error;
+  const pending = activeCharacterViewCandidates(current, views);
+  const full = images.length + reservedCharacterViews(views, pending) >= maxCharacterImages;
   return (
     <CardForm onSubmit={() => save.mutate(fields(), { onSuccess: onClose })}>
       <CardFields
@@ -124,8 +141,80 @@ function CharacterForm({
         max={maxCharacterImages}
         note="The first leads when the character is picked, so make it the clearest view."
         images={images}
-        onImages={setImages}
+        onImages={(images) => {
+          setImages(images);
+          setViews((previous) =>
+            Object.fromEntries(
+              Object.entries(previous).filter(([, id]) => images.some((image) => image.id === id)),
+            ),
+          );
+        }}
       />
+      <Input.Wrapper
+        component="section"
+        aria-label="Approved Views"
+        label="Approved Views"
+        labelElement="div"
+        description="Choose an image to approve on save, or pick a winner from generated candidates."
+      >
+        <Stack gap="xs" mt={6}>
+          {characterViews.map((view) => {
+            const label = characterViewLabels[view];
+            const approved = images.find((image) => image.id === views[view]);
+            const comparison = pending[view];
+            const options = images
+              .map((image, index) => ({ value: image.id, label: `Reference ${index + 1}` }))
+              .filter(
+                ({ value }) => value === approved?.id || !Object.values(views).includes(value),
+              );
+            return (
+              <Group key={view} gap="xs" align="flex-end">
+                {approved && (
+                  <CardThumbnails
+                    label={label}
+                    images={[
+                      {
+                        key: approved.id,
+                        src: approved.url || approved.thumbnailUrl,
+                        thumbnailUrl: approved.thumbnailUrl,
+                        alt: label,
+                      },
+                    ]}
+                  />
+                )}
+                <Select
+                  flex={1}
+                  miw={110}
+                  label={label}
+                  placeholder="No Approved Image"
+                  disabled={!options.length}
+                  data={options}
+                  value={approved?.id || null}
+                  clearable
+                  comboboxProps={{ withinPortal: false }}
+                  onChange={(id) => {
+                    const next = { ...views };
+                    if (id) next[view] = id;
+                    else delete next[view];
+                    setViews(next);
+                  }}
+                />
+                {generate.button(view, full && !approved && !pending[view])}
+                {comparison && (
+                  <Button
+                    component={Link}
+                    to={`/compare/${encodeURIComponent(comparison)}`}
+                    variant="subtle"
+                    aria-label={`Review ${label} Candidates`}
+                  >
+                    Review
+                  </Button>
+                )}
+              </Group>
+            );
+          })}
+        </Stack>
+      </Input.Wrapper>
       <CharacterStory story={story} onStory={setStory} />
       {current && (
         <EditorSection
@@ -167,11 +256,17 @@ function CharacterForm({
         </EditorSection>
       )}
       {error && <Alert color="red">{error.message}</Alert>}
-      <DialogFooter pending={save.isPending} onCancel={onClose} leading={generate.button}>
+      <DialogFooter
+        pending={save.isPending}
+        onCancel={onClose}
+        leading={generate.button(undefined, full)}
+      >
         <Button
           type="submit"
           loading={save.isPending}
-          disabled={!name.trim() || !(images.length || current?.candidates)}
+          disabled={
+            !name.trim() || !(images.length || current?.candidates || current?.viewCandidates)
+          }
         >
           {character ? "Save" : "Create"}
         </Button>

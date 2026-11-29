@@ -1,14 +1,17 @@
 import crypto from "node:crypto";
 
 import {
+  activeCharacterViewCandidates,
   cardKinds,
   characterTraits,
+  characterViews,
   maxCardDescription,
   maxCardName,
   maxCards,
   maxCharacterAge,
   maxCharacterTrait,
   minCharacterAge,
+  reservedCharacterViews,
 } from "../shared/characters.ts";
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
@@ -55,24 +58,39 @@ export function updateCard(kind, ownerId, id, change) {
 
 /** The account's card waiting on the comparison `comparisonId` (Generate References), with its kind. */
 export function cardOf(ownerId, comparisonId) {
+  if (!comparisonId) return;
   for (const kind of Object.keys(cardKinds)) {
-    const card = listCards(kind, ownerId).find((each) => each.candidates === comparisonId);
-    if (card) return { kind, card };
+    for (const card of listCards(kind, ownerId)) {
+      if (card.candidates === comparisonId) return { kind, card };
+      if (kind !== "characters") continue;
+      const view = characterViews.find((role) => card.viewCandidates?.[role] === comparisonId);
+      if (view) return { kind, card, view };
+    }
   }
 }
 
 /**
- * Adds the pick `itemId` of a card's Generate References comparison to its images: after them
- * where there is room, in place of a one-image card's image.
+ * Keeps the comparison's pick in the card's images, replacing the approved view in its slot.
  */
 export function addPickedReference(ownerId, comparisonId, itemId) {
   const found = cardOf(ownerId, comparisonId);
   if (!found || found.card.referenceIds.includes(itemId)) return;
-  const { max } = cardKinds[found.kind].images;
-  if (max > 1 && found.card.referenceIds.length >= max) return;
-  updateCard(found.kind, ownerId, found.card.id, (current) => ({
+  const { kind, card, view } = found;
+  const { max } = cardKinds[kind].images;
+  const previous = view ? card.referenceIds.indexOf(card.views?.[view]) : -1;
+  const reserved = reservedCharacterViews(card.views, card.viewCandidates);
+  if (previous < 0 && max > 1 && card.referenceIds.length + reserved - Number(Boolean(view)) >= max)
+    return;
+  if (view && !referenceExistsForAccount({ userId: ownerId }, itemId)) return;
+  updateCard(kind, ownerId, card.id, (current) => ({
     ...current,
-    referenceIds: max > 1 ? [...current.referenceIds, itemId] : [itemId],
+    referenceIds:
+      max === 1
+        ? [itemId]
+        : previous < 0
+          ? [...current.referenceIds, itemId]
+          : current.referenceIds.with(previous, itemId),
+    ...(view ? { views: { ...current.views, [view]: itemId } } : {}),
     updatedAt: new Date().toISOString(),
   }));
 }
@@ -163,7 +181,7 @@ function cleanTraits(body) {
  * The fields a request may set on a `kind` card, checked; images must be references the account
  * owns. A character waiting on its portrait or candidates (`pending`) may have none yet.
  */
-export function cleanCard(kind, account, body, pending = false) {
+export function cleanCard(kind, account, body, pending = false, previous) {
   const { name: noun, images } = cardKinds[kind];
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
@@ -183,7 +201,29 @@ export function cleanCard(kind, account, body, pending = false) {
     );
   if (!ids.every((id) => referenceExistsForAccount(account, id)))
     throw new CardError("One of those images is gone.");
-  return { name, description, ...traits, referenceIds: ids };
+  const views =
+    body?.views === undefined && previous?.views
+      ? Object.fromEntries(Object.entries(previous.views).filter(([, id]) => ids.includes(id)))
+      : body?.views;
+  if (
+    kind === "characters" &&
+    views !== undefined &&
+    (!views ||
+      typeof views !== "object" ||
+      Array.isArray(views) ||
+      !Object.entries(views).every(
+        ([role, id]) => characterViews.includes(role) && ids.includes(id),
+      ) ||
+      new Set(Object.values(views)).size !== Object.keys(views).length)
+  )
+    throw new CardError("Choose a different card image for each view.");
+  return {
+    name,
+    description,
+    ...traits,
+    referenceIds: ids,
+    ...(kind === "characters" && views && Object.keys(views).length ? { views } : {}),
+  };
 }
 
 /** Refuses a new `kind` card where the account keeps as many as it may. */
@@ -198,7 +238,7 @@ export function checkRoom(kind, ownerId) {
  * becomes its first image (character-sheets.js), or on the comparison `candidates` whose pick
  * becomes one (card-references.js).
  */
-export function createCard(account, kind, fields, candidates = "") {
+export function createCard(account, kind, fields, candidates = "", view) {
   const ownerId = account?.userId || "";
   checkRoom(kind, ownerId);
   const jobId = kind === "characters" ? String(fields?.portrait?.jobId || "") : "";
@@ -208,7 +248,7 @@ export function createCard(account, kind, fields, candidates = "") {
     id: `${cardKinds[kind].prefix}-${crypto.randomUUID()}`,
     ...cleanCard(kind, account, fields, Boolean(jobId || candidates)),
     ...(jobId ? { portrait: { jobId, ...(fields.portrait.sheet ? { sheet: true } : {}) } } : {}),
-    ...(candidates ? { candidates } : {}),
+    ...(candidates ? (view ? { viewCandidates: { [view]: candidates } } : { candidates }) : {}),
     createdAt: now,
     updatedAt: now,
   };
@@ -220,19 +260,44 @@ export function createCard(account, kind, fields, candidates = "") {
  * Saves `fields` over the account's `kind` card `id` and returns it, undefined when it's gone; with
  * `candidates`, the card waits on that comparison (card-references.js).
  */
-export function editCard(account, kind, id, fields, candidates = "") {
+export function editCard(account, kind, id, fields, candidates = "", view) {
   const ownerId = account?.userId || "";
   const cards = listCards(kind, ownerId);
   const index = cards.findIndex((card) => card.id === id);
   if (index < 0) return undefined;
   // A character's story is replaced by what is sent, and images end a portrait's wait.
-  const { age: _age, ...kept } = cards[index];
+  const previous = cards[index];
+  const { age: _age, views: _views, viewCandidates, ...kept } = previous;
   for (const key of characterTraits) delete kept[key];
   if (fields?.referenceIds?.length) delete kept.portrait;
-  if (candidates) kept.candidates = candidates;
+  if (candidates && !view) kept.candidates = candidates;
+  const cleaned = cleanCard(
+    kind,
+    account,
+    fields,
+    Boolean(kept.portrait || kept.candidates || view || viewCandidates),
+    previous,
+  );
+  const comparisons = activeCharacterViewCandidates(previous, cleaned.views);
+  if (view) comparisons[view] = candidates;
+  if (kind === "characters") {
+    if (
+      !cleaned.referenceIds.length &&
+      !kept.portrait &&
+      !kept.candidates &&
+      !Object.keys(comparisons).length
+    )
+      throw new CardError(`Choose 1 to ${cardKinds.characters.images.max} images.`);
+    if (
+      cleaned.referenceIds.length + reservedCharacterViews(cleaned.views, comparisons) >
+      cardKinds.characters.images.max
+    )
+      throw new CardError("Leave an image slot open for each view awaiting approval.");
+  }
   const card = {
     ...kept,
-    ...cleanCard(kind, account, fields, Boolean(kept.portrait || kept.candidates)),
+    ...cleaned,
+    ...(Object.keys(comparisons).length ? { viewCandidates: comparisons } : {}),
     updatedAt: new Date().toISOString(),
   };
   save(kind, ownerId, cards.with(index, card));

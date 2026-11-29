@@ -2,7 +2,12 @@ import { Alert, ScrollArea, Stack, Text } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 
-import { characterProfiles, keepsIdentity } from "../../../../shared/characters";
+import {
+  characterProfiles,
+  characterViewLabels,
+  characterViews,
+  keepsIdentity,
+} from "../../../../shared/characters";
 import type { Models, Profile, ReferenceAsset } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -103,15 +108,17 @@ export function CharacterChoices({
           />
           {cards.map((card) => {
             const applied = characterApplied(card, references, prompt, parts);
+            const first = card.references[0];
+            const view = first && characterViews.find((role) => card.views?.[role] === first.id);
             return (
               <PickerTile
                 key={card.id}
                 label={`${applied ? "Remove" : "Use"} character: ${card.name}`}
                 title={card.name}
-                detail={characterDetail(card)}
+                detail={view ? `Reference: ${characterViewLabels[view]}` : characterDetail(card)}
                 selected={applied}
                 disabled={!card.references.length}
-                image={card.references[0]?.thumbnailUrl || card.references[0]?.url}
+                image={first?.thumbnailUrl || first?.url}
                 placeholder={card.references.length ? undefined : icons.character}
                 onToggle={() => {
                   if (applied) return onChange(removeCharacter(card, references, prompt, parts));

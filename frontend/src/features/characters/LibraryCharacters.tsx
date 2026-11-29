@@ -2,6 +2,7 @@ import { Alert, SimpleGrid, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { characterViews } from "../../../../shared/characters";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -73,7 +74,10 @@ export function LibraryCharacters({ heading }: { heading: ReactNode }) {
               key={card.id}
               name={card.name}
               images={card.references}
-              candidates={card.candidates}
+              candidates={
+                card.candidates ||
+                characterViews.map((role) => card.viewCandidates?.[role]).find(Boolean)
+              }
               onUse={
                 !selection.active && card.references.length ? () => use.character(card) : undefined
               }

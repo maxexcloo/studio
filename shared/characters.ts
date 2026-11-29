@@ -55,6 +55,28 @@ export const compareCardLikes = (a: Pick<Card, "rating">, b: Pick<Card, "rating"
 
 export const suggestedCards = <T extends Pick<Card, "rating">>(cards: readonly T[]) =>
   cards.filter((card) => card.rating !== "disliked").sort(compareCardLikes);
+export const characterViewLabels = {
+  portrait: "Neutral Portrait",
+  threeQuarter: "Three-Quarter View",
+  fullBody: "Full-Body View",
+} as const;
+export type CharacterView = keyof typeof characterViewLabels;
+export const characterViews = Object.keys(characterViewLabels) as CharacterView[];
+export const activeCharacterViewCandidates = (
+  card: Pick<Character, "views" | "viewCandidates"> | undefined,
+  views: Character["views"],
+): NonNullable<Character["viewCandidates"]> =>
+  Object.fromEntries(
+    characterViews.flatMap((view) => {
+      const comparison = card?.viewCandidates?.[view];
+      return comparison && card?.views?.[view] === views?.[view] ? [[view, comparison]] : [];
+    }),
+  );
+export const reservedCharacterViews = (
+  views?: Character["views"],
+  candidates?: Character["viewCandidates"],
+) => characterViews.filter((view) => candidates?.[view] && !views?.[view]).length;
+
 /** How many candidates Generate References draws, each with its own seed. */
 export const referenceCandidates = 4;
 
@@ -63,10 +85,16 @@ export const referenceCandidates = 4;
  * character standing plainly against a plain background, so its face, hair and build read clearly;
  * an outfit on a mannequin, so no face comes with it; a scene empty of people.
  */
-export function referencePrompt(kind: CardKind, description: string) {
+export function referencePrompt(kind: CardKind, description: string, view?: CharacterView) {
   const text = description.trim().replace(/[\s.,;:]+$/, "");
-  if (kind === "characters")
-    return `Full-body reference photo of ${text}, in simple fitted plain clothes, standing upright facing the camera with arms relaxed at the sides and a neutral expression, plain light gray studio background, soft even lighting, sharp focus.`;
+  if (kind === "characters") {
+    const studio = "plain light gray studio background, soft even lighting, sharp focus.";
+    if (view === "portrait")
+      return `Head-and-shoulders reference photo of ${text}, facing the camera with a neutral expression, ${studio}`;
+    if (view === "threeQuarter")
+      return `Waist-up reference photo of ${text}, in simple fitted plain clothes, face and torso turned 45 degrees toward the camera with a neutral expression, ${studio}`;
+    return `Full-body reference photo of ${text}, in simple fitted plain clothes, standing upright facing the camera with arms relaxed at the sides and a neutral expression, ${studio}`;
+  }
   if (kind === "outfits")
     return `Full-length product photo of an outfit on a mannequin: ${text}. The whole outfit in view, footwear included, plain light gray studio background, soft even lighting, sharp focus.`;
   return `Wide establishing shot of ${text}, empty of people, natural light, sharp focus.`;
@@ -85,6 +113,9 @@ export const maxCharacterAge = 120;
 export const maxNewCharacters = 4;
 export interface Character extends Card, Partial<Record<CharacterTrait, string>> {
   age?: number;
+  /** Approved images, each pointing to an ID already in referenceIds. */
+  views?: Partial<Record<CharacterView, string>>;
+  viewCandidates?: Partial<Record<CharacterView, string>>;
   /** The portrait an MCP chat queued for a new card, until it becomes the card's first image. */
   portrait?: { jobId: string; sheet?: boolean };
   /** Make Sheet's job, then its panels once backend/character-sheets.js has split them. */
