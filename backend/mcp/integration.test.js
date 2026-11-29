@@ -2060,7 +2060,8 @@ test("models lists the account's characters, and generate applies one by name: i
     referenceIds: [assetId, "side-view"],
     references: [{ id: assetId }, { id: "side-view" }],
   });
-  assert.deepEqual(data(await call(client, "models")).characters, [
+  assert.equal(data(await call(client, "models")).characters, undefined);
+  assert.deepEqual(data(await call(client, "models", { include_cards: true })).characters, [
     { id: "chr-mara", name: "Mara", description: "red-haired ranger, green cloak", images: 2 },
   ]);
   // Identity lock: the named fixture profile starts from a reference (img2img), so it can't hold
@@ -2155,7 +2156,7 @@ test("models lists the account's characters, and generate applies one by name: i
     { id: "out-suit", name: "Suit", description: "a grey suit", rating: "disliked" },
     { id: "out-cloak", name: "Cloak", description: "a blue cloak", rating: "liked" },
   );
-  assert.deepEqual(data(await call(client, "models")).outfits, [
+  assert.deepEqual(data(await call(client, "models", { include_cards: true })).outfits, [
     { id: "out-cloak", name: "Cloak", description: "a blue cloak", rating: "liked" },
     { id: "out-1", name: "Raincoat", description: "a yellow raincoat and black boots" },
   ]);
