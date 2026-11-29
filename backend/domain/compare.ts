@@ -8,10 +8,10 @@ import {
   letter,
 } from "../../shared/compare.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
-import { storedChatRecord } from "../gallery/records.js";
+import { storedChatRecord, storedResultSet } from "../gallery/records.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
-import { type QueueOrigin, type Store, queuePriority } from "./store.ts";
+import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";
 
 /**
  * A compare set: `compareVariants` image jobs shown side by side. `vote` is the chosen winner and,
@@ -36,6 +36,7 @@ export interface ComparisonRecord {
   axis?: string;
   /** The project whose brief the pick is proposed for, where the run came from an attached chat. */
   projectId?: string;
+  sourceComparisonId?: string;
 }
 type GalleryItem = QueueMedia & {
   jobId?: string;
@@ -43,7 +44,7 @@ type GalleryItem = QueueMedia & {
   type?: string;
   status?: string;
   resultSet?: { id: string };
-  settings?: { seed?: unknown };
+  settings?: GenerationInput;
   dream?: { state?: string; pair?: { id: string; side: number; label: string; question: string } };
 };
 interface Request {
@@ -187,6 +188,8 @@ export function registerCompareRoutes(
       // The result set every variant belongs to, which the gallery shows together.
       ...(sets.size === 1 && set ? { set } : {}),
       ...(record.axis ? { axis: record.axis } : {}),
+      ...(record.projectId ? { projectId: record.projectId } : {}),
+      ...(record.sourceComparisonId ? { sourceComparisonId: record.sourceComparisonId } : {}),
       rating,
       ...shared("prompt"),
       ...shared("negative"),
@@ -331,7 +334,7 @@ export function registerCompareRoutes(
       },
     };
   });
-  directRoute(app, "GET", "/api/comparisons/:id", (account, { params }) => {
+  const savedComparison = (account: RouteAccount, params: Record<string, string>) => {
     const { id } = params;
     const ownerId = account?.userId || "";
     const record = options.read().find((item) => item.id === id && item.ownerId === ownerId);
@@ -349,7 +352,10 @@ export function registerCompareRoutes(
     return comparison
       ? { status: 200, payload: comparison }
       : { status: 404, payload: { ok: false, error: "That comparison is unavailable." } };
-  });
+  };
+  directRoute(app, "GET", "/api/comparisons/:id", (account, { params }) =>
+    savedComparison(account, params),
+  );
   // MCP records its multi-model and one-thing runs through this one (with the `axis` they vary
   // and the chat's project), and Compare Selected the chosen images (`itemIds`, one per job; an
   // empty one is its job's first image, such as Recreate On's run that is still queued).
@@ -478,6 +484,7 @@ export function registerCompareRoutes(
     items: GalleryItem[],
     body: Record<string, any>,
     exactReferences = false,
+    repeat?: { id: string; sources: { job: OwnedJob; item: GalleryItem }[] },
   ) {
     const { variants, sessionId, parentJobId, parentItemId, axis, projectId } = body || {};
     if (
@@ -530,21 +537,33 @@ export function registerCompareRoutes(
       variants[0]?.input?.prompt,
       typeof axis === "string" ? axis : undefined,
     );
-    const session = (sessionId as string | undefined) || store.createSession(ownerId).id;
+    const session =
+      repeat?.sources[0]?.job.sessionId ||
+      (sessionId as string | undefined) ||
+      store.createSession(ownerId).id;
     const jobIds: string[] = [];
     for (const [index, variant] of variants.entries()) {
       const { clientJobId: _clientJobId, ...input } = variant.input as GenerationInput;
-      const resultSet = comparisonSet(id, index, String(variant.label).trim(), setTitle);
+      const parent = repeat?.sources[index];
+      const context = parent && storedResultSet(input.resultSet)?.context;
+      const resultSet = {
+        ...comparisonSet(id, index, String(variant.label).trim(), setTitle),
+        ...(context ? { context } : {}),
+      };
       const result = await options.admit(
         { ...input, kind: "image", seed: seeds[index], count: 1, resultSet },
         account ?? undefined,
         {
-          sessionId: session,
+          sessionId: parent?.job.sessionId ?? session,
           operation: "image",
-          parentJobId: parentJobId as string | undefined,
-          parentItemId: parentItemId as string | undefined,
+          parentJobId: parent?.job.id ?? (parentJobId as string | undefined),
+          parentItemId: parent?.item.id ?? (parentItemId as string | undefined),
         },
-        { queueSet: id, ...(exactReferences ? { exactReferences: true } : {}) },
+        {
+          queueSet: id,
+          ...(exactReferences ? { exactReferences: true } : {}),
+          ...(account?.credential === "mcp-token" ? { priority: queuePriority.mcp } : {}),
+        },
       );
       if (result.status >= 400) {
         await Promise.all(
@@ -564,6 +583,7 @@ export function registerCompareRoutes(
       vote: null,
       ...(axis ? { axis: String(axis).trim() } : {}),
       ...(projectId ? { projectId } : {}),
+      ...(repeat ? { sourceComparisonId: repeat.id } : {}),
     };
     save(record);
     return { status: 201, payload: { ...show(record, items), sessionId: session } };
@@ -578,6 +598,63 @@ export function registerCompareRoutes(
     return items ? run(account, items, body || {}, exactReferences) : galleryOff;
   }
   directRoute(app, "POST", "/api/comparisons/run", (account, { body }) => queue(account, body));
+  directRoute(app, "POST", "/api/comparisons/:id/again", async (account, { params, body }) => {
+    const answer = savedComparison(account, params);
+    if (!("variants" in answer.payload)) return answer;
+    const { axis, projectId, variants, winnerItemId } = answer.payload;
+    const ready = variants
+      .filter(({ item }) => item?.status === "done")
+      .sort((a, b) => Number(b.item?.id === winnerItemId) - Number(a.item?.id === winnerItemId));
+    if (!sized(ready) || variants.some(({ item }) => item?.type === "video"))
+      return {
+        status: 400,
+        payload: { error: `Choose a comparison with ${range} finished images.` },
+      };
+    const ownerId = account?.userId || "";
+    const sources: { item: GalleryItem; job: OwnedJob }[] = [];
+    const chat = storedChatRecord(body?.chat);
+    const reruns = [];
+    for (const { item, label } of ready) {
+      const job = item?.jobId && store.job(ownerId, item.jobId);
+      if (!item || !job || !job.input.profileId || job.operation === "upscale")
+        return {
+          status: 400,
+          payload: { error: `The saved recipe for "${label}" is unavailable.` },
+        };
+      const {
+        writing: _writing,
+        dream: _dream,
+        chat: _chat,
+        galleryAt: _galleryAt,
+        ...input
+      } = job.input;
+      const settings = item.settings ?? {};
+      sources.push({ job, item });
+      reruns.push({
+        label,
+        input: {
+          ...input,
+          ...(chat ? { chat } : {}),
+          prompt: settings.typedPrompt ?? (input.prompt || item.prompt),
+          negative: item.negative ?? input.negative,
+          profileId: settings.profileId || input.profileId,
+          profileBackend: settings.profileBackend ?? input.profileBackend,
+          seed: settings.seed ?? input.seed,
+          loras: settings.loras ?? input.loras,
+          referenceAssets: settings.referenceAssets ?? input.referenceAssets,
+        },
+      });
+    }
+    const repeated = await run(
+      account,
+      sources.map(({ item }) => item),
+      { variants: reruns, axis, projectId },
+      true,
+      { id: params.id, sources },
+    );
+    if (repeated.status < 400) repeated.payload.skipped = variants.length - ready.length;
+    return repeated;
+  });
   // Variants of one result: its recorded run and seed, each variant with its own prompt, lettered
   // A, B, C… in the run's session as versions of it.
   directRoute(app, "POST", "/api/comparisons/variants", async (account, { body }) => {

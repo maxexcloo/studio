@@ -708,6 +708,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["GET", "/api/comparisons/:id"],
     ["PUT", "/api/comparisons/:id/rating"],
     ["POST", "/api/comparisons/recreate"],
+    ["POST", "/api/comparisons/:id/again"],
     ["GET", "/api/dream/inbox"],
     ["POST", "/api/dream/inbox/clear"],
     ...["accept", "dismiss", "undo"].map((action) => ["POST", `/api/dream/inbox/:id/${action}`]),
