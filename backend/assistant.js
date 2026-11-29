@@ -11,7 +11,6 @@ import {
   loraStrengthRange,
 } from "../shared/profiles.ts";
 import { maxPromptCharacters } from "../shared/queue.ts";
-import { maxSuggestions } from "../shared/suggestions.ts";
 import { replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
 import { logger } from "./crash-log.js";
@@ -147,6 +146,7 @@ const reasoningEfforts = {
   title: "none",
 };
 const maxCandidates = 20;
+const maxCardIdeas = 10;
 const maxExamples = 6;
 const lookupTtlMs = 10 * 60_000;
 const failedLookupTtlMs = 60_000;
@@ -1486,7 +1486,7 @@ Prompt: ${context}`
   async function cardIdeas({ kind, field, images, request = "", avoid = [], explicit, signal }) {
     const model = await modelFor("card-ideas", explicit);
     const limit = field === "name" ? maxCardName : maxCardDescription;
-    const count = request ? 1 : maxSuggestions;
+    const count = request ? 1 : maxCardIdeas;
     const reply = await chat({
       call: "card-ideas",
       model,

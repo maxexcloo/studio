@@ -1295,14 +1295,17 @@ export function createSuggestions({
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
       if (
         saved?.steps.length &&
-        saved.count === maxSuggestions &&
+        (saved.count ?? 0) >= maxSuggestions &&
         saved.revision === savedRevision(field, source) &&
         saved.tasteKey === tasteKey &&
         !fresh &&
         Boolean(saved.uncensored) === uncensored
       ) {
         const distinct = unlike(fixed(surface === "animate" ? "animate" : "change"));
-        const suggestions = saved.steps.filter(distinct).filter(allowedIdea(exclusions));
+        const suggestions = saved.steps
+          .filter(distinct)
+          .filter(allowedIdea(exclusions))
+          .slice(0, maxSuggestions);
         if (suggestions.length) return { suggestions };
       }
       const kind = drafted ? (body.kind as "image" | "video") : "image";
