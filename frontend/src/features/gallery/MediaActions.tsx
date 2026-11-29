@@ -246,9 +246,9 @@ interface MediaActionOptions {
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
-  onChange?: (mode: ViewerChange, request: string, profileId?: string) => void;
+  onChange?: (mode: ViewerChange, request: string, profileId?: string, count?: number) => void;
   /** Opens Custom Edit/Recreate from a tile without opening the viewer when Review Prompt is off. */
-  onCustomChange?: (mode: ViewerChange, profileId?: string) => void;
+  onCustomChange?: (mode: ViewerChange, profileId?: string, count?: number) => void;
   onVary: (
     direction: VariationDirection | "explore",
     prompt: string,
@@ -426,15 +426,20 @@ export function useMediaActions(
   });
   // Nothing can animate: the whole Animate greys out.
   const unanimatable = Boolean(animation.error);
-  // A video's templates continue the clip from its last frame at once; it keeps the clip's own
+  // A video's templates continue the clip from its last frame; it keeps the clip's own
   // model unless videos run on Cloud.
   const animateDisabled =
+    iteration.isPending ||
     action.isPending ||
     length.loading ||
     ((!video || Boolean(animationProfileId)) && !animation.data);
   const templates = useAnimateTemplates(animation.data?.sound);
   const modifiers = useAnimateModifiers();
-  const request = { profileId: animationProfileId, modifiers: modifiers.ticked };
+  const request = {
+    profileId: animationProfileId,
+    modifiers: modifiers.ticked,
+    source: changedPrompt,
+  };
   const templateItem = (template: AssistantOption): Action => ({
     id: `animate-${template.id}`,
     label: `${template.label}${template.id === "custom" ? "…" : ""}`,
@@ -460,7 +465,6 @@ export function useMediaActions(
         : run({ ...request, kind: "animate", theme: "custom", instruction }),
   });
   const motionsOffered = image && assisted;
-  // Templates write the prompt into an editable review before anything queues.
   const reviewItems = assisted
     ? [
         {
@@ -475,7 +479,12 @@ export function useMediaActions(
     : [];
   const [reviewChanges, setReviewChanges] = useMediaReview();
   // A tile opens the viewer only when Review Prompt is on; otherwise changes run in the background.
-  const openViewer = (mode: ViewerChange, change: ViewerAsk["change"], profileId?: string) => {
+  const openViewer = (
+    mode: ViewerChange,
+    change: ViewerAsk["change"],
+    profileId?: string,
+    count?: number,
+  ) => {
     onApplied();
     const { chat, set, show, similar, turn } = (location.state as GalleryState | null) || {};
     navigate(viewerPath(item), {
@@ -486,23 +495,26 @@ export function useMediaActions(
         similar,
         turn,
         viewer: true,
-        ask: { itemId: item.id, action: mode, change, profileId } satisfies ViewerAsk,
+        ask: { itemId: item.id, action: mode, change, profileId, count } satisfies ViewerAsk,
       },
     });
   };
   const pick = (mode: ViewerChange, request: string) => {
     const profileId = mode === "edit" ? editProfileId : undefined;
-    if (draft) return draft.pick(mode, request, profileId);
-    if (reviewChanges || !onChange) return openViewer(mode, { request }, profileId);
+    const count = mode === "recreate" ? recreateCount : undefined;
+    if (draft) return draft.pick(mode, request, profileId, count);
+    if (reviewChanges || !onChange) return openViewer(mode, { request }, profileId, count);
     onApplied();
-    onChange(mode, request, profileId);
+    onChange(mode, request, profileId, count);
   };
   const custom = (mode: ViewerChange) => {
     const profileId = mode === "edit" ? editProfileId : undefined;
-    if (draft) return draft.custom(mode, profileId);
-    if (reviewChanges || !onCustomChange) return openViewer(mode, { custom: true }, profileId);
+    const count = mode === "recreate" ? recreateCount : undefined;
+    if (draft) return draft.custom(mode, profileId, count);
+    if (reviewChanges || !onCustomChange)
+      return openViewer(mode, { custom: true }, profileId, count);
     onApplied();
-    onCustomChange(mode, profileId);
+    onCustomChange(mode, profileId, count);
   };
   const assistedChanges = ready && assisted;
   // Capture a viewer's draft only when its menu opens, so typing doesn't ask for new suggestions.
@@ -518,9 +530,9 @@ export function useMediaActions(
       query: nextStepsQuery(item, prompt, mode),
       fresh: () => askNextSteps(item, true, prompt, mode),
       enabled: assistedChanges && requested,
-      disabled: draft?.pending,
+      disabled: draft?.pending || iteration.isPending,
       onPick: (request: string) => {
-        if (!draft?.pending) pick(mode, request);
+        if (!draft?.pending && !iteration.isPending) pick(mode, request);
       },
     };
   };
@@ -571,7 +583,7 @@ export function useMediaActions(
             assistant.data?.changes ?? [],
             (request) => pick(mode, request),
             () => custom(mode),
-            draft?.pending || (mode === "edit" && noEdits),
+            draft?.pending || iteration.isPending || (mode === "edit" && noEdits),
             mode,
           )
         : { templates: [] }),
@@ -639,7 +651,11 @@ export function useMediaActions(
                   icon: icons.extend,
                   disabled: animateDisabled,
                   onClick: () =>
-                    action.mutate({ operation: "extend", profileId: animationProfileId }),
+                    action.mutate({
+                      operation: "extend",
+                      prompt: changedPrompt,
+                      profileId: animationProfileId,
+                    }),
                 }
               : {
                   id: "animate-composer",
@@ -647,7 +663,11 @@ export function useMediaActions(
                   icon: icons.animate,
                   disabled: animateDisabled,
                   onClick: () =>
-                    action.mutate({ operation: "animate", profileId: animationProfileId }),
+                    action.mutate({
+                      operation: "animate",
+                      prompt: changedPrompt,
+                      profileId: animationProfileId,
+                    }),
                 },
           ],
         }),
@@ -846,6 +866,7 @@ export function useMediaDialogs(
   const [customChange, setCustomChange] = useState<{
     mode: ViewerChange;
     profileId?: string;
+    count?: number;
   } | null>(null);
   const [customRequest, setCustomRequest] = useState("");
   const [varying, setVarying] = useState<{
@@ -870,16 +891,22 @@ export function useMediaDialogs(
     enabled: change.available && Boolean(customChange),
     onPick: setCustomRequest,
   });
-  const sendChange = (mode: ViewerChange, request: string, profileId?: string) =>
+  const sendChange = (mode: ViewerChange, request: string, profileId?: string, count?: number) =>
     change.send(request, typedPrompt(item), item.type === "video" ? "animate" : mode, profileId, {
       preview: false,
+      count,
     });
+  const sendCustom = (request: string) => {
+    if (!customChange) return;
+    setCustomChange(null);
+    sendChange(customChange.mode, request, customChange.profileId, customChange.count);
+  };
   return {
     handlers: {
       onAnimate: setAnimating,
       onChange: sendChange,
-      onCustomChange: (mode: ViewerChange, profileId?: string) =>
-        setCustomChange({ mode, profileId }),
+      onCustomChange: (mode: ViewerChange, profileId?: string, count?: number) =>
+        setCustomChange({ mode, profileId, count }),
       onReport: () => setReporting(true),
       onVary: (
         direction: VariationDirection | "explore",
@@ -919,13 +946,21 @@ export function useMediaDialogs(
               change.available
                 ? [
                     requestTool(
-                      instructionTemplates(templates, setCustomRequest, undefined, imageAction),
+                      instructionTemplates(
+                        templates,
+                        (request) => {
+                          setCustomRequest(request);
+                          sendCustom(request);
+                        },
+                        change.pending,
+                        imageAction,
+                      ),
                       customSuggestions,
                     ),
                   ]
                 : undefined
             }
-            onSend={(request) => sendChange(customChange.mode, request, customChange.profileId)}
+            onSend={sendCustom}
           />
         )}
         {reporting && (

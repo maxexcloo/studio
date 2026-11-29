@@ -16,6 +16,7 @@ import { replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
 import { logger } from "./crash-log.js";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
+import { inferredCards } from "./domain/card-inference.ts";
 import { userContent } from "./domain/model-content.ts";
 import { reviewInstructions, reviewReply } from "./domain/review.ts";
 import {
@@ -1251,8 +1252,8 @@ Prompt: ${context}`
   /**
    * One read of a finished image for every gallery task it still needs (domain/enrich.ts): its
    * caption, a title from its `prompt`, a review against `brief`, a suggested `prompt` for one
-   * without its own (`describe`) and the viewer's next `steps` (the caller's instructions and
-   * context, its reply left to the caller), each by its own instructions. Answers the tasks whose
+   * without its own (`describe`), proposals for Library cards, and the viewer's next `steps` (the
+   * caller's instructions and context, its reply left to the caller). Answers the tasks whose
    * replies were usable; throws AssistantError when none was. The caller checks the model reads
    * images.
    */
@@ -1260,6 +1261,7 @@ Prompt: ${context}`
     image,
     prompt = "",
     caption = false,
+    cards = false,
     title = false,
     brief = "",
     describe = false,
@@ -1271,6 +1273,19 @@ Prompt: ${context}`
   } = {}) {
     const tasks = [
       caption && ["caption", captionInstructions(), '{"text": "...", "tags": ["..."]}'],
+      caption &&
+        cards && [
+          "cards",
+          promptInstruction("infer-gallery-cards", { americanEnglish }),
+          JSON.stringify(
+            Object.fromEntries(
+              Object.values(cardKinds).map(({ name }) => [
+                name,
+                { name: "...", description: "...", evidence: "..." },
+              ]),
+            ),
+          ),
+        ],
       title && prompt && ["title", titleInstructions(), '"..."'],
       brief && ["review", reviewInstructions(), '{"score": 7, "miss": ""}'],
       describe && [
@@ -1317,7 +1332,11 @@ Prompt: ${context}`
     const read = { model };
     if (caption) {
       const value = captionReply(parsed.caption);
-      if (value) read.caption = value;
+      if (value) {
+        read.caption = value;
+        const proposals = cards && inferredCards(parsed.cards);
+        if (proposals) read.cards = proposals;
+      }
     }
     if (title && prompt) {
       const value = typeof parsed.title === "string" && replyTitle(parsed.title);

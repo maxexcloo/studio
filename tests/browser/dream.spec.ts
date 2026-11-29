@@ -1769,6 +1769,48 @@ test("The Dream tab counts the results waiting for a verdict, a comparison as on
   await expect(tab).toHaveAccessibleDescription("3 Unseen");
 });
 
+test("Project results remain visible when the next page fails and can be retried", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await serveDream(page, {
+    projects: [
+      {
+        id: "project-coast",
+        name: "Coast",
+        brief: { description: "Seabirds", styles: "", avoid: "" },
+        constraints: { profiles: [], aspects: [], resolutions: [], loras: [], ranges: {} },
+      },
+    ],
+  });
+  let recover = false;
+  await page.route("**/api/dream/projects/project-coast/results?**", (route) => {
+    const cursor = new URL(route.request().url()).searchParams.get("cursor");
+    if (cursor && !recover)
+      return route.fulfill({ status: 503, json: { error: "Results are briefly unavailable." } });
+    return route.fulfill({
+      json: {
+        items: [dreamItem(cursor ? "tern" : "gull")],
+        nextCursor: cursor ? "" : "next",
+      },
+    });
+  });
+
+  await page.goto("/dream/projects/project-coast");
+  const results = page.getByRole("region", { name: "Results", exact: true });
+  const first = results.getByRole("button", { name: "View Dream prompt gull", exact: true });
+  await expect(first).toBeVisible();
+  await results.getByRole("button", { name: "Load More", exact: true }).click();
+  await expect(results.getByRole("alert")).toContainText("Results are briefly unavailable.");
+  await expect(first).toBeVisible();
+  recover = true;
+  await results.getByRole("button", { name: "Retry Loading", exact: true }).click();
+  await expect(
+    results.getByRole("button", { name: "View Dream prompt tern", exact: true }),
+  ).toBeVisible();
+  await expect(first).toBeVisible();
+});
+
 test("Dream's projects show how they fare, open in detail with Undo, and are created, edited, paused and deleted", async ({
   page,
   isMobile,

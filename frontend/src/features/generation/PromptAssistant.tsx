@@ -9,6 +9,7 @@ import { api, failure, request } from "../../api";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action as ToolAction } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
+import { useMediaReview } from "../gallery/useMediaAction";
 import { askDraftSteps, draftStepsQuery, draftSuggestionContext } from "../taste/suggestions";
 import {
   assistMenu,
@@ -19,6 +20,7 @@ import {
 } from "./AskChange";
 import { CustomDialog } from "./CustomDialog";
 import { profileForLoras } from "./payload";
+import type { RunTemplate } from "./PromptFields";
 
 /** A fixed assistant option from Library › Templates, in its menu's order. */
 export interface AssistantOption {
@@ -121,11 +123,14 @@ export function usePromptAssistant({
    * Undo.
    */
   change?: {
-    send: (request: string) => void;
+    send: (request: string, actions?: ImageChangeAction[], run?: RunTemplate) => void;
+    runTemplate?: RunTemplate;
     pending: boolean;
   };
 }) {
   const status = useQuery(assistantQuery);
+  const [reviewChoice, setReview] = useMediaReview();
+  const review = reviewChoice ?? true;
   // Custom… asks what to change first.
   const [asking, setAsking] = useState<{
     context: ReturnType<typeof draftSuggestionContext>;
@@ -159,8 +164,17 @@ export function usePromptAssistant({
     loraProfile,
     onChange,
     onNegativeWritten,
+    runTemplate: change?.runTemplate,
   });
-  latest.current = { input, profile, hasReferences, loraProfile, onChange, onNegativeWritten };
+  latest.current = {
+    input,
+    profile,
+    hasReferences,
+    loraProfile,
+    onChange,
+    onNegativeWritten,
+    runTemplate: change?.runTemplate,
+  };
   useEffect(() => {
     mounted.current = true;
     scope.current++;
@@ -238,10 +252,12 @@ export function usePromptAssistant({
       action,
       preset,
       preview,
+      runTemplate,
     }: {
       action: Action;
       preset?: string;
       preview?: boolean;
+      runTemplate?: boolean;
     }) => {
       if (!profile || !input.prompt.trim())
         throw new Error("Write a prompt and choose a model first.");
@@ -276,9 +292,9 @@ export function usePromptAssistant({
       abort.signal.throwIfAborted();
       if (result.source === "fallback")
         throw new Error(`The prompt assistant is unavailable (${result.reason || "no reply"}).`);
-      return { action, result, source, preset, preview, negativeKey };
+      return { action, result, source, preset, preview, negativeKey, runTemplate };
     },
-    onSuccess: ({ action, result, source, preset, preview, negativeKey }) => {
+    onSuccess: ({ action, result, source, preset, preview, negativeKey, runTemplate }) => {
       if (!mounted.current || source.scope !== scope.current) return;
       const current = latest.current;
       if (
@@ -296,12 +312,16 @@ export function usePromptAssistant({
           failure("The assistant returned an empty prompt.");
           return;
         }
-        applyChange("Prompt improved", {
+        const patch: Partial<GenerationInput> = {
           prompt: result.prompt,
           // Improving again keeps what was first typed.
           originalPrompt: current.input.originalPrompt ?? source.prompt,
           assistant: { preset, model: result.model, source: "ui" },
-        });
+        };
+        if (runTemplate && current.runTemplate) {
+          current.onChange(patch);
+          current.runTemplate(patch);
+        } else applyChange("Prompt improved", patch);
       } else {
         if (preview) {
           setNegativeIdea({ key: negativeKey, value: result.negative?.trim() || "" });
@@ -419,13 +439,13 @@ export function usePromptAssistant({
         : undefined,
     [lorasOffered, loraDisabled, findLoras.isPending, findLoras.mutate, loraFeedback],
   );
-  if (!info?.available || !profile || !info.presets.length)
+  if (!info?.available || !profile || (!info.presets.length && !change))
     return { working: undefined, dialog: null };
   const disabled = !input.prompt.trim();
   const run = (action: Action, style?: string) => {
     if (assisting) return;
     if (style) setPresetId(style);
-    assistance.mutate({ action, preset: style });
+    assistance.mutate({ action, preset: style, runTemplate: action === "rewrite" && !review });
   };
   const styles = info.presets.filter((item) => item.id !== "custom");
   const templates: ToolAction[] = styles.map((item) => ({
@@ -481,8 +501,12 @@ export function usePromptAssistant({
         requestTool(
           instructionTemplates(
             input.kind === "video" ? (info.themes ?? []) : (info.changes ?? []),
-            setRequestText,
-            undefined,
+            (request, actions) => {
+              setRequestText(request);
+              setAsking(undefined);
+              change.send(request, actions, review ? undefined : change.runTemplate);
+            },
+            change.pending,
             input.kind === "image" && !hasReferences ? "recreate" : undefined,
           ),
           base.trim() ? suggestions : undefined,
@@ -528,7 +552,18 @@ export function usePromptAssistant({
         }),
       }
     : undefined;
+  const reviewAction: ToolAction | undefined = change?.runTemplate
+    ? {
+        id: "review",
+        label: "Review Prompt",
+        icon: icons.review,
+        checked: review,
+        keepOpen: true,
+        onClick: () => setReview(!review),
+      }
+    : undefined;
   return {
+    review: reviewAction,
     templates,
     custom: customActions,
     more,

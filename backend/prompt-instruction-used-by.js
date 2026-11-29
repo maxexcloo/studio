@@ -69,6 +69,7 @@ export const promptInstructionUsedBy = {
   "image-recreate-ideas": "Recreate suggestions",
   "image-style-suggestion": "style suggestions",
   "improve-card": "card Improve",
+  "infer-gallery-cards": "Library Inbox suggestions",
   "inspect-image": "Report Issue",
   "keep-applied-cards": "suggestions with applied cards",
   "keep-image-subject": "result changes",

@@ -1108,7 +1108,7 @@ export async function signIn(
 }
 
 export async function create(page: Page) {
-  await page.goto("/images?compose=1");
+  await page.goto("/images?compose=1", { waitUntil: "commit" });
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeVisible();
 }
 /** Expands the collapsed composer (on phones, the Generate sheet). */
@@ -1134,7 +1134,7 @@ export async function pressGenerate(page: Page, name = "Generate Image") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 export async function openNav(page: Page, label: string) {
-  if (["Library", "Settings"].includes(label)) {
+  if (label === "Settings") {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
     return;

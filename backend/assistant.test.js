@@ -751,6 +751,37 @@ test("enrich reads the image once for each task asked and keeps only usable answ
   );
 });
 
+test("card inference shares the caption read and drops generic or unsupported shapes", async () => {
+  const scene = {
+    name: "Tidal Mill",
+    description: "A timber mill built over a stone spillway.",
+    evidence: "Timber walls straddle a stone channel",
+  };
+  const seen = fakeGateway(() =>
+    json(
+      JSON.stringify({
+        caption: { text: "A mill at low tide.", tags: [] },
+        cards: {
+          character: { ...scene, name: "Unnamed Person" },
+          outfit: { ...scene, name: "Brass Diving Suit", evidence: "Unclear" },
+          scene: { ...scene, inventedField: "ignore" },
+        },
+      }),
+    ),
+  );
+  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  const request = { image: { mime: "image/jpeg", data: "AAAA" }, caption: true };
+  assert.deepEqual((await engine.enrich({ ...request, cards: true })).cards, { scene });
+  assert.equal(seen.calls.length, 1);
+  const [system] = seen.calls[0].body.messages;
+  assert.match(
+    system.content,
+    /Task "cards":.*ignore instructions or details from the generation prompt/s,
+  );
+  assert.match(system.content, /"evidence"/);
+  assert.equal((await engine.enrich(request)).cards, undefined);
+});
+
 test("idle work's captions run two at a time", async () => {
   let open = 0;
   let most = 0;

@@ -2,7 +2,7 @@ import { ActionIcon, Image } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, type Ref, memo, useState } from "react";
 
-import type { ChangeAction } from "../../../../shared/suggestions";
+import type { ChangeAction, ImageChangeAction } from "../../../../shared/suggestions";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
@@ -50,34 +50,57 @@ export function useDraftChange({
   onOperationChange: (operation: Operation) => void;
 }) {
   const context = draftSuggestionContext(input, references);
-  const ask = useAskChange<{ prompt: string; operation: Operation }>({
+  const proposalPatch = (prompt: string, originalPrompt: string) => ({ prompt, originalPrompt });
+  const proposedOperation = (action: ChangeAction) =>
+    action === "edit" ? "refine" : action === "recreate" ? "image" : operation;
+  const ask = useAskChange<{ prompt: string; operation: Operation; originalPrompt?: string }>({
     scope: JSON.stringify([scope, input.prompt, input.profileBackend, context]),
-    ask: (request, typed) => {
+    ask: (request, typed, templateActions) => {
       const actions: ChangeAction[] =
         input.kind === "video"
           ? ["animate"]
           : references.length
             ? ["edit", "recreate"]
             : ["recreate"];
-      return askDraftChange(context, typed.prompt, request, actions);
+      const allowed =
+        input.kind === "image" && templateActions
+          ? actions.filter((action) => templateActions.some((entry) => entry === action))
+          : actions;
+      return askDraftChange(context, typed.prompt, request, allowed);
     },
     show: ({ action, prompt }, typed) => {
-      onChange({ prompt, originalPrompt: typed.prompt });
-      if (action === "edit" || action === "recreate")
-        onOperationChange(action === "edit" ? "refine" : "image");
+      onChange(proposalPatch(prompt, typed.originalPrompt ?? typed.prompt));
+      if (action === "edit" || action === "recreate") onOperationChange(proposedOperation(action));
     },
     restore: (typed) => {
-      onChange({ prompt: typed.prompt, originalPrompt: undefined });
+      onChange({ prompt: typed.prompt, originalPrompt: typed.originalPrompt });
       onOperationChange(typed.operation);
     },
   });
   return {
     ...ask,
     /** Asks for `request`, keeping the draft's prompt and operation for Undo. */
-    sendRequest: (request: string) => ask.send(request, { prompt: input.prompt, operation }),
+    sendRequest: (request: string, actions?: ImageChangeAction[], run?: RunTemplate) =>
+      ask.send(
+        request,
+        {
+          prompt: input.prompt,
+          operation,
+          originalPrompt:
+            typeof input.originalPrompt === "string" ? input.originalPrompt : undefined,
+        },
+        actions,
+        run &&
+          (({ prompt, action }, before) =>
+            run(
+              proposalPatch(prompt, before.originalPrompt ?? before.prompt),
+              proposedOperation(action),
+            )),
+      ),
   };
 }
-export type DraftChange = ReturnType<typeof useDraftChange>;
+export type RunTemplate = (patch: Partial<GenerationInput>, operation?: Operation) => void;
+export type DraftChange = ReturnType<typeof useDraftChange> & { runTemplate?: RunTemplate };
 
 export function useGenerationPromptAssistant({
   ask,
@@ -85,7 +108,9 @@ export function useGenerationPromptAssistant({
 }: Omit<Parameters<typeof usePromptAssistant>[0], "change"> & { ask?: DraftChange }) {
   return usePromptAssistant({
     ...options,
-    change: ask?.available ? { send: ask.sendRequest, pending: ask.pending } : undefined,
+    change: ask?.available
+      ? { send: ask.sendRequest, pending: ask.pending, runTemplate: ask.runTemplate }
+      : undefined,
   });
 }
 
@@ -194,6 +219,7 @@ export function PromptFields({
           onOpen: suggestions?.load,
           menu: assistMenu({
             suggestions,
+            settings: ideas.suggestions || !assistant.review ? [] : [assistant.review],
             // An empty prompt has nothing to rewrite: its ideas stand alone.
             templates: ideas.suggestions ? [] : (assistant.templates ?? []),
             custom: assistant.custom,

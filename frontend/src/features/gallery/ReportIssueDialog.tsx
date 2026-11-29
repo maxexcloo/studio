@@ -1,8 +1,9 @@
 import { Alert, Button, Chip, Group, Modal, Stack, Text } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 
 import type { ImageInspection } from "../../../../shared/suggestions";
+import { failure } from "../../api";
 import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
@@ -34,16 +35,13 @@ export function useReportIssue(
 ) {
   const iterate = useIterate();
   const client = useQueryClient();
-  const ratings = useRatings();
-  const queued = useRef<{ item: string; issue: string; job: string } | null>(null);
+  const ratings = useRatings(true);
+  const replacementKey = ["reported-item-replacement", item.id] as const;
   return useItemMutation(item.id, "report", {
     meta: { inlineError },
     mutationFn: async (issue: string) => {
-      let jobId =
-        queued.current?.item === item.id && queued.current.issue === issue
-          ? queued.current.job
-          : undefined;
-      if (!jobId) {
+      const queued = client.getQueryData<{ issue: string; jobId: string }>(replacementKey);
+      if (queued?.issue !== issue) {
         const { answer } = await askItemChange(
           client,
           item,
@@ -52,19 +50,19 @@ export function useReportIssue(
         );
         const [change] = answer.suggestions;
         if (!change) throw new Error(answer.reason || "The assistant couldn't suggest a fix.");
-        jobId = await iterate(item, {
+        const jobId = await iterate(item, {
           kind: "prompt",
           prompt: change.prompt,
           operation: "image",
           sameSeed: true,
         });
-        queued.current = { item: item.id, issue, job: jobId };
+        client.setQueryData(replacementKey, { issue, jobId });
+        onQueued?.(jobId);
       }
       const was = item.rating ?? null;
       await ratings.mutateAsync({ ids: [item.id], rating: "disliked", issue });
-      queued.current = null;
-      showDisliked(1, () => ratings.mutate({ ids: [item.id], rating: was }));
-      onQueued?.(jobId);
+      client.removeQueries({ queryKey: replacementKey, exact: true });
+      showDisliked(1, () => ratings.mutate({ ids: [item.id], rating: was }, { onError: failure }));
     },
   });
 }

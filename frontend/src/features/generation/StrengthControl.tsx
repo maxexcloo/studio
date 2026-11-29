@@ -12,6 +12,7 @@ export function StrengthControl({
   max,
   step,
   mark,
+  disabled,
   onChange,
 }: {
   /** The accessible name of both fields, such as "Detail LoRA Strength". */
@@ -22,6 +23,7 @@ export function StrengthControl({
   step: number;
   /** A default to mark on the track. */
   mark?: number;
+  disabled?: boolean;
   onChange: (value: number) => void;
 }) {
   const [dragging, setDragging] = useState<number | null>(null);
@@ -35,6 +37,7 @@ export function StrengthControl({
         max={max}
         step={step}
         value={current}
+        disabled={disabled}
         thumbLabel={label}
         marks={mark !== undefined ? [{ value: mark }] : undefined}
         onChange={setDragging}
@@ -48,6 +51,7 @@ export function StrengthControl({
         w={76}
         aria-label={label}
         value={current}
+        disabled={disabled}
         min={min}
         max={max}
         clampBehavior="blur"

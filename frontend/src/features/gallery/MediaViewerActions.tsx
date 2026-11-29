@@ -7,6 +7,7 @@ import { usePhone } from "../../ui/usePhone";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions, useMediaDialogs } from "./MediaActions";
 import { useMediaTransfer } from "./mediaShare";
+import type { ItemChange, QueueIteration } from "./useItemChange";
 import type { Iteration } from "./useMediaAction";
 import { ViewerPrompt, useViewerPrompt } from "./ViewerPrompt";
 
@@ -43,8 +44,9 @@ export function ViewerActionGroups({ groups, labelled, equal }: Omit<ViewerActio
 interface ItemActionsProps {
   item: MediaItem;
   compare: boolean;
-  iterate: (iteration: Iteration, onQueued?: () => void) => void;
+  iterate: QueueIteration;
   promptDrafts: Map<string, string>;
+  proposals: Map<string, ItemChange<string>>;
   /** The run being queued from this item. */
   pending?: Iteration;
   onApplied: (destination?: "composer") => void;
@@ -81,6 +83,7 @@ function ItemActions({
   compare,
   iterate,
   promptDrafts,
+  proposals,
   pending,
   onApplied,
   onCompare,
@@ -92,7 +95,7 @@ function ItemActions({
 }: ItemActionsProps) {
   const transfer = useMediaTransfer(item, true);
   const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
-  const prompt = useViewerPrompt(item, iterate, promptDrafts);
+  const prompt = useViewerPrompt(item, iterate, promptDrafts, proposals);
   const groups = useMediaActions(item, {
     transfer,
     compare,
@@ -109,7 +112,7 @@ function ItemActions({
   if (shortcuts) shortcuts.current = groups;
   return (
     <>
-      {item.jobId && (
+      {(item.jobId || prompt.ask.available) && (
         <Box className={classes.promptRow} miw={0}>
           <ViewerPrompt state={prompt} iterate={iterate} pending={pending} />
         </Box>

@@ -56,7 +56,7 @@ export function useAskChange<T>({
   scope,
 }: {
   /** Asks for `request` to the text `typed`, as it was before any proposal. */
-  ask: (request: string, typed: T) => Promise<Suggestions<Change>>;
+  ask: (request: string, typed: T, actions?: ImageChangeAction[]) => Promise<Suggestions<Change>>;
   show?: (proposal: Change, typed: T) => void;
   restore?: (typed: T) => void;
   scope: string;
@@ -73,8 +73,18 @@ export function useAskChange<T>({
     [],
   );
   const mutation = useMutation({
-    mutationFn: ({ text, typed }: { text: string; typed: T; version: number; scope: string }) =>
-      ask(text, typed),
+    mutationFn: ({
+      text,
+      typed,
+      actions,
+    }: {
+      text: string;
+      typed: T;
+      version: number;
+      scope: string;
+      actions?: ImageChangeAction[];
+      onProposed?: (proposal: Change, typed: T) => void;
+    }) => ask(text, typed, actions),
     onSuccess: (answer, request) => {
       if (request.version !== version.current || request.scope !== latestScope.current) return;
       const { typed } = request;
@@ -82,6 +92,7 @@ export function useAskChange<T>({
       const proposal = answer.suggestions[0];
       setChange({ proposal, typed });
       show?.(proposal, typed);
+      request.onProposed?.(proposal, typed);
     },
   });
   return {
@@ -93,12 +104,19 @@ export function useAskChange<T>({
       mutation.isPending &&
       mutation.variables?.version === version.current &&
       mutation.variables.scope === scope,
-    send: (text: string, typed: T) =>
+    send: (
+      text: string,
+      typed: T,
+      actions?: ImageChangeAction[],
+      onProposed?: (proposal: Change, typed: T) => void,
+    ) =>
       mutation.mutate({
         text: text.trim(),
         typed: change?.typed ?? typed,
         scope,
         version: ++version.current,
+        actions,
+        onProposed,
       }),
     undo() {
       version.current++;

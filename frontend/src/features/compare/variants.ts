@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { compareVariants, letter } from "../../../../shared/compare";
 import {
+  activeLora,
   isCloudProfile,
   loraName,
   loraStrengthSweep,
@@ -28,6 +29,7 @@ import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
 import { useOpenComposer } from "../generation/openComposer";
 import {
   generationInput,
+  generationLoras,
   isProfile,
   profileForBackend,
   profileName,
@@ -99,13 +101,24 @@ export function loraTestProfile(
 export function useDraftComparison() {
   const { profiles, models } = useGeneration();
   const draft = useDraft(true);
-  const lora = useQuery(loraInfoQuery).data?.loras;
+  const loras = useQuery(loraInfoQuery).data?.loras ?? {};
+  return describeComparison(draft, profiles, models.data, loras);
+}
+
+function describeComparison(
+  draft: Draft,
+  profiles: Profile[],
+  models: Models | undefined,
+  lora: NonNullable<Parameters<typeof compatibleLoras>[1]>,
+) {
   const variants = variantsOf(draft, profiles);
+  const listedProfileOf = (input: GenerationInput) =>
+    input.profileId
+      ? profiles.find((profile) => isProfile(profile, input.profileId))
+      : defaultProfile(models, input.kind);
   const profileOf = (input: GenerationInput) =>
     profileForBackend(
-      input.profileId
-        ? profiles.find((profile) => isProfile(profile, input.profileId))
-        : defaultProfile(models.data, input.kind),
+      listedProfileOf(input),
       input.profileBackend,
       Boolean(input.referenceAssets?.length),
     );
@@ -115,58 +128,87 @@ export function useDraftComparison() {
       // The model alone; steps name the speed where variants differ in it.
       return profile ? profileNameParts(profileName(profile))[0] : input.profileId;
     },
-    lora: (name) => loraName(name, lora?.[name]),
+    lora: (name) => loraName(name, lora[name]),
   });
   const seeds = runSeeds(variants);
-  const keys = variants.map(({ input, references }, index) =>
-    JSON.stringify([{ ...input, seed: seeds[index] }, references.map((reference) => reference.id)]),
-  );
+  const keys = variants.map(({ input, references }, index) => {
+    const loras = generationLoras(
+      input,
+      listedProfileOf(input),
+      Boolean(references.length || input.referenceAssets.length),
+      lora,
+    );
+    return JSON.stringify([
+      { ...input, loras, seed: seeds[index] },
+      references.map((reference) => reference.id),
+    ]);
+  });
   const blockedReason = !fitsComparison(variants.length)
     ? `Choose ${compareVariants.min}–${compareVariants.max} variants to compare.`
     : variants
         .map(({ input, references }, index) => {
           const reason = submitBlockedReason({
             input,
-            profile: profileOf(input),
+            profile: listedProfileOf(input),
             references,
-            uploading: false,
-            assisting: false,
+            loraMetadata: lora,
           });
           return reason && `Variant ${letter(index)}: ${reason}`;
         })
         .find(Boolean) ||
       (new Set(keys).size < keys.length ? "Change a variant so each one differs." : undefined);
-  return { variants, labels, profileOf, blockedReason };
+  return { variants, labels, listedProfileOf, blockedReason };
 }
 
 /** Queues the composer's variants as one comparison, sharing a seed unless they set their own. */
 export function useCompareRun(onQueued: (comparisonId: string) => void) {
   const draft = useDraft(true);
-  const { variants, labels, profileOf } = useDraftComparison();
+  const { profiles, models } = useGeneration();
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
-    mutationFn: () =>
-      post<Comparison>("/api/comparisons/run", {
-        ...(draft.sessionId ? { sessionId: draft.sessionId } : {}),
-        ...(draft.parentJobId ? { parentJobId: draft.parentJobId } : {}),
-        ...(draft.parentItemId ? { parentItemId: draft.parentItemId } : {}),
+    mutationFn: async (staged?: Draft) => {
+      const next = staged ?? draft;
+      const loraMetadata = variantsOf(next, profiles).some(({ input }) => input.loras.length)
+        ? (await client.ensureQueryData(loraInfoQuery)).loras
+        : {};
+      const { variants, labels, listedProfileOf, blockedReason } = describeComparison(
+        next,
+        profiles,
+        models.data,
+        loraMetadata,
+      );
+      if (blockedReason) throw new Error(blockedReason);
+      return post<Comparison>("/api/comparisons/run", {
+        ...(next.sessionId ? { sessionId: next.sessionId } : {}),
+        ...(next.parentJobId ? { parentJobId: next.parentJobId } : {}),
+        ...(next.parentItemId ? { parentItemId: next.parentItemId } : {}),
         variants: variants.map(({ input, references }, index) => {
-          const profile = profileOf(input);
+          const profile = listedProfileOf(input);
+          const hasReferences = Boolean(references.length || input.referenceAssets.length);
+          const loras = generationLoras(input, profile, hasReferences, loraMetadata);
+          const backend = profileForBackend(
+            profile,
+            input.profileBackend,
+            hasReferences,
+            loras.some(activeLora),
+          );
           return {
             label: labels[index],
             input: generationInput(
               {
                 ...input,
                 count: 1,
-                negative: usesNegative(profile) ? input.negative : "",
+                negative: usesNegative(backend) ? input.negative : "",
               },
               profile,
               references,
+              loraMetadata,
             ),
           };
         }),
-      }),
+      });
+    },
     onSuccess: (comparison) => {
       client.setQueryData(["comparison", comparison.id], comparison);
       for (const queryKey of [queueQuery.queryKey, galleryKey, ["comparisons"]])

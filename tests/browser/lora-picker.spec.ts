@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   closeLoras,
   create,
+  expandComposer,
   fixtures,
   openLoraChoices,
   pressGenerate,
@@ -261,6 +262,59 @@ test("LoRA stack ordering is preserved in submitted inputs", async ({ page }, te
       ? ["soft-style.safetensors", "detail.safetensors"]
       : ["detail.safetensors", "soft-style.safetensors"],
   );
+});
+
+test("An incompatible LoRA stays staged across a reload and runs again on its original model", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const fast = {
+    ...profiles[2],
+    capabilities: { ...profiles[2].capabilities, lora: false },
+    options: { ...profiles[2].options, loras: [] },
+  };
+  await serveProfiles(page, [profiles[0], fast]);
+  await create(page);
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("An ink bird");
+  await openLoraChoices(page);
+  await page.getByRole("button", { name: "Detail Slider", exact: true }).click();
+  await showLoraStack(page);
+  const strength = page.getByRole("textbox", { name: "Detail Slider Strength", exact: true });
+  await strength.fill("0.65");
+  await closeLoras(page);
+
+  const model = page.getByRole("combobox", { name: "Model", exact: true });
+  await model.click();
+  await page.getByRole("option", { name: /^Image Fast\b/ }).click();
+  const chip = page.getByRole("button", { name: "Choose LoRAs", exact: true });
+  await expect(chip).toContainText("1 Unavailable");
+  await page.reload();
+  await expect(chip).toHaveAccessibleDescription("Unavailable on this model: Detail Slider");
+  await chip.click();
+  const enabled = page.getByRole("switch", { name: "Enable Detail Slider", exact: true });
+  await expect(enabled).toBeDisabled();
+  await expect(enabled).not.toBeChecked();
+  await expect(strength).toBeDisabled();
+  await expect(strength).toHaveValue("0.65");
+  await closeLoras(page);
+  await pressGenerate(page);
+  await expect.poll(() => state.jobs.length).toBe(1);
+  expect(state.jobs[0].input.loras).toEqual([]);
+
+  await expandComposer(page);
+  await model.click();
+  await page.getByRole("option", { name: /^Image Quality\b/ }).click();
+  await expect(chip).toHaveText("LoRAs");
+  await chip.click();
+  await expect(enabled).toBeEnabled();
+  await expect(enabled).toBeChecked();
+  await expect(strength).toHaveValue("0.65");
+  await closeLoras(page);
+  await pressGenerate(page);
+  await expect.poll(() => state.jobs.length).toBe(2);
+  expect(state.jobs[1].input.loras).toEqual([
+    { name: "detail.safetensors", strength: 0.65, enabled: true, triggers: true },
+  ]);
 });
 
 test("LoRAs without a family show under All Families", async ({ page }) => {

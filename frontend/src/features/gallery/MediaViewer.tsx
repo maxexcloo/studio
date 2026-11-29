@@ -39,6 +39,7 @@ import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./Me
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
 import { setMembers, setPosition } from "./resultSets";
 import type { SwipeDirection } from "./swipe";
+import type { ItemChange } from "./useItemChange";
 import { type Iteration, useMediaIteration } from "./useMediaAction";
 import { useMediaRating } from "./useMediaRating";
 import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
@@ -408,16 +409,17 @@ export function MediaViewer({
           ? `${currentIndex + 1} / ${Math.max(total ?? 0, viewable.length)}`
           : undefined;
   const promptDrafts = useRef(new Map<string, string>());
+  const proposals = useRef(new Map<string, ItemChange<string>>());
   const iteration = useMediaIteration(item);
   const rememberQueued = (job: string) => setQueued((runs) => [...runs, { job, from: item.id }]);
   // The run belongs to the item it started on, even once the viewer has moved on.
-  function iterate(next: Iteration, onQueued?: () => void) {
+  function iterate(next: Iteration, onQueued?: () => void, onRejected?: () => void) {
     void iteration.mutateAsync(next).then(
       (job) => {
         rememberQueued(job);
         onQueued?.();
       },
-      () => {},
+      () => onRejected?.(),
     );
   }
   const pending = iteration.variables;
@@ -869,6 +871,7 @@ export function MediaViewer({
                         compare={compare}
                         iterate={iterate}
                         promptDrafts={promptDrafts.current}
+                        proposals={proposals.current}
                         pending={pending}
                         onCompare={() => {
                           if (!compare && phone && quiet && hasRelatedThumbnails) setChrome("full");

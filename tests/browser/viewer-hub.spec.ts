@@ -289,7 +289,20 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await page.keyboard.press("Escape");
   await expect(review).toBeHidden();
-  await surface.getByRole("button", { name: "Run", exact: true }).click();
+  const endpoint = /\/api\/sessions\/[^/]+\/generations$/;
+  const refused = "The editor is temporarily unavailable.";
+  let reject = true;
+  await page.route(endpoint, (route) =>
+    reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
+  );
+  const run = surface.getByRole("button", { name: "Run", exact: true });
+  await run.click();
+  await expect(page.getByText(refused, { exact: false })).toBeVisible();
+  await expect(field).toHaveValue("An amber bird at night");
+  await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveText("Edit");
+  expect(state.jobs).toHaveLength(1);
+  reject = false;
+  await run.click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
     operation: "refine",
@@ -340,6 +353,35 @@ test("Report's reasons fix the image as a new version and dislike the original",
     .toEqual(["Rewrite the prompt to fix this issue, keeping everything else: Hands"]);
   await expect.poll(() => state.jobs.length).toBe(2);
   await expect.poll(() => state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
+});
+
+test("Retrying a report records the issue without queuing another accepted replacement", async ({
+  page,
+}) => {
+  const asked: unknown[] = [];
+  const { state } = await seedFix(page, asked);
+  const reason = "The rating could not be saved.";
+  let refuse = true;
+  await page.route("**/api/gallery/favorite", (route) =>
+    refuse ? route.fulfill({ status: 409, json: { error: reason } }) : route.fallback(),
+  );
+  const report = page.getByRole("dialog", { name: "Report Issue", exact: true });
+  const send = async () => {
+    await viewerAction(page, "Report", "Other Issue…");
+    await report.getByText("Hands", { exact: true }).click();
+    await report.getByRole("button", { name: "Fix & Recreate", exact: true }).click();
+  };
+  await send();
+  await expect(report.getByText(reason, { exact: true })).toBeVisible();
+  expect(state.jobs).toHaveLength(2);
+  await report.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(report).toBeHidden();
+  refuse = false;
+  await send();
+  await expect(report).toBeHidden();
+  expect(asked).toHaveLength(1);
+  expect(state.jobs).toHaveLength(2);
+  expect(state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
 
 test("Report can inspect the displayed image before sending a reviewed fix", async ({ page }) => {
@@ -1424,6 +1466,11 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
     }),
   );
 
+  const source = viewer.getByRole("textbox", { name: "Prompt", exact: true });
+  if (isMobile) await source.click();
+  const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
+  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
+  await closeTextEditor(page, "Prompt");
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await expect(review).toHaveAttribute("aria-checked", "false");
@@ -1439,7 +1486,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   expect(asked[0]).toMatchObject({
     profileId: "video:test",
     theme: "living",
-    source: "An amber bird",
+    source: "An amber bird at dawn",
     extend: false,
     assetId: "asset-hub",
   });
