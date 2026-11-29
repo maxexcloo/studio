@@ -108,6 +108,28 @@ async function confirmPass(page: Page, reason = "Not My Taste") {
   await menu.getByRole("menuitem", { name: reason, exact: true }).click();
 }
 
+test("Dream keeps the result only after Edit can prepare its draft", async ({ page }) => {
+  await fixtures(page);
+  const dream = await serveDream(page, { unseen: [dreamItem("one"), dreamItem("two")] });
+  await page.route("**/api/reference-assets/from-gallery", (route) =>
+    route.fulfill({ status: 503, json: { error: "The reference could not be prepared." } }),
+  );
+  await page.goto("/dream");
+  await current(page).getByRole("button", { name: "View", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  await dreamAction(page, "Edit");
+  await expect(page.getByRole("alert")).toHaveText("The reference could not be prepared.");
+  await expect(preview.getByRole("img", { name: "Dream prompt one" })).toBeVisible();
+  expect(verdicts(dream)).not.toContain("POST /api/dream/one/keep");
+
+  await page.unroute("**/api/reference-assets/from-gallery");
+  await dreamAction(page, "Edit");
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "Dream prompt one",
+  );
+  expect(verdicts(dream)).toContain("POST /api/dream/one/keep");
+});
+
 test("The Dream deck judges results with keys, a drag and its buttons", async ({
   page,
   isMobile,

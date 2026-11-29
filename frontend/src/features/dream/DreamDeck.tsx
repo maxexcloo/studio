@@ -129,12 +129,14 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
       // Liking an unseen result keeps it (backend/domain/dream.ts).
       if (verdict === "like")
         return post("/api/gallery/favorite", { ids: [item.id], rating: "liked" });
+      const prepared =
+        verdict === "animate" || verdict === "refine"
+          ? await mediaDraft(item, verdict, client)
+          : undefined;
       await post(dreamItemPath(item, "keep"));
-      // As the viewer's Animate in Composer and Edit, staged in the composer for review.
-      if (verdict === "animate" || verdict === "refine") {
-        const { draft } = await mediaDraft(item, verdict, client);
-        setDraft(draft);
-        openComposer(verdict === "animate" ? "video" : "image");
+      if (prepared) {
+        setDraft(prepared.draft);
+        openComposer(prepared.draft.input.kind);
       }
     },
     // A verdict and its Undo run in order.
