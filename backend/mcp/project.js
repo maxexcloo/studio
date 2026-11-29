@@ -25,11 +25,14 @@ const numberedRun =
   /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
 
 function requestedSetName(title, request) {
-  return (
-    title &&
-    request &&
-    new RegExp(`(?<![\\p{L}\\p{N}])${escape(title)}(?![\\p{L}\\p{N}])`, "iu").test(request)
-  );
+  if (!title || !request) return false;
+  const name = escape(title);
+  const quoted = `(?:["“]${name}["”]|['‘]${name}['’])`;
+  const target = String.raw`(?:it|this(?:\s+(?:set|series))?|(?:the|that|our|my)\s+(?:set|series))`;
+  const direct = String.raw`(?:call|name|title|label)\s+${target}\s+(?:as\s+)?(?:${quoted}|${name}(?=\s*(?:[.!?,;:]|$)))`;
+  const assignment = String.raw`(?:use|keep|choose)\s+(?:${quoted}|${name})\s+as\s+(?:the|this)\s+(?:set|series)\s+(?:name|title)\b`;
+  const affirmative = String.raw`(?<!\b(?:don't|don’t|do not|never|not|avoid)\s+(?:ever\s+)?)`;
+  return new RegExp(String.raw`\b${affirmative}(?:${direct}|${assignment})`, "iu").test(request);
 }
 
 /** A numbered run label only names the set when the person asked for that name. */

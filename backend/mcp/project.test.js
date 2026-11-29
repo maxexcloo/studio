@@ -130,6 +130,16 @@ test("set names persist per account and conversation while explicit names take p
   assert.equal(keptChoices(reloaded.read("bob", "chat"), input).args.title, undefined);
   assert.equal(keptChoices(reloaded.read("alice", ""), input).args.title, undefined);
   assert.equal(keptChoices({ title: "Kromafine Variety Batch 2" }, input).args.title, undefined);
+  choices.remember("alice", "snow", {
+    title: "Snowy Alley",
+    request: 'Do not name the set "Snowy Alley".',
+  });
+  assert.equal(keptChoices(reloaded.read("alice", "snow"), input).args.title, undefined);
+  choices.remember("alice", "snow", {
+    title: "Snowy Alley",
+    request: "Use “Snowy Alley” as the set name.",
+  });
+  assert.equal(keptChoices(reloaded.read("alice", "snow"), input).args.title, "Snowy Alley");
   assert.equal(
     keptChoices(reloaded.read("alice", "chat"), { ...input, title: "my chosen name" }).args.title,
     "my chosen name",

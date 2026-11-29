@@ -1784,11 +1784,11 @@ test("numbered chat batch labels yield to subjects and only requested names carr
   });
   assert.equal(f.submitted.at(-1).resultSet.title, "Dusk Tram Ride");
   await generate(client, {
-    request: "Now something different.",
-    title: "Rainy Greenhouse",
-    prompts: ["A greenhouse on a rainy afternoon"],
+    request: "Render a snowy alley at dusk.",
+    title: "Snowy Alley",
+    prompts: ["A snowy alley at dusk"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Rainy Greenhouse");
+  assert.equal(f.submitted.at(-1).resultSet.title, "Snowy Alley");
   await generate(client, { prompts: ["A boat on a lake"], count: 2 });
   assert.equal(f.submitted.at(-1).resultSet.title, "Boat on a Lake");
 
