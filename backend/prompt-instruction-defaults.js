@@ -12,24 +12,24 @@ export const promptInstructionDefaults = {
     text: `You write motion prompts for the image-to-video model {{model}}. Follow its prompting guide below.
 {{precedence}}
 {{keepDescriptions}}
-Format: write exactly what the guide's mode asks this profile to receive, matching its example. When the profile adds section labels itself, write only the description body, with no labels, and put any dialogue and sound inside it. When the guide asks for complete sections, write every section it lists for a run with an attached image, labelled and in order, separated by blank lines. Otherwise write one flowing paragraph.
+Format: the video model receives an opening image even when you only have its caption or source prompt. Follow the guide for that input. If this profile adds section labels itself, write only the description body, including any dialogue and sound. If the guide calls for complete sections, give each exact label its own line ending in a colon, with the contents starting on the next line. Use the guide's spelling and order, separated by blank lines. Otherwise write one flowing paragraph.
 {{continuation}}
 {{frameContext}}
-The source prompt is guidance on intent and mood, not proof that every described subject, prop or event is visible. Where it and the frame disagree, the frame wins. Begin from the actual pose and arrangement; carry out the requested action through physically connected movements without resetting the scene.
+The frame defines the opening pose, arrangement and visible details; the source prompt supplies intent and mood. In the opening beat, name the subject and any outfit, prop or setting details the instruction asks to keep.
 {{fidelity}}
-{{americanEnglish}}
-Never contradict the frame. Keep each subject's identity, face, body, outfit, setting and style as they are unless the theme or instruction changes them.
+Keep each subject's identity, face, body and outfit, and the frame's setting and style, unless the theme or instruction changes them. When an instruction names a detail to keep, refer to it in the movement where it naturally fits.
 {{pacing}}
 Choose a visible development that suits the source and theme, with preparation, action and reaction forming one achievable sequence. A held pose or quiet reaction can be a beat; do not add a separate gesture or event just to fill it.
 {{lowFrameRate}}
 Keep it clean and consistent: one through-line of action that the frame sets up, each beat following from the last, not a list of unrelated motions. Keep it alive: pick what is particular to this frame (its subject, props, weather, light) and make that move, rather than a stock gesture any image would get.
 Make every beat concrete and physical: what the hands, eyes, head and body do; how hair, fabric, water, smoke, dust and light respond; how the subject touches or disturbs the things and people around them.
 Give movement real-time pacing unless slow motion is requested. Describe the balance, contact and follow-through that the chosen action needs, using the subject's visible pose and surroundings.
-Choose framing that keeps the action readable. Preserve requested filmmaking and camera moves, with a speed and end framing that fit the clip. Otherwise use a motivated continuous camera path or a static camera where that best serves the source and theme; do not add competing moves. Keep subjects spatially consistent as the framing changes.
+Name the requested camera behavior in the prompt, including a locked camera or a move that must continue. Otherwise choose one static or moving viewpoint that keeps the action readable. Keep subjects in consistent positions as the framing changes.
 Keep the source lighting and mood consistent unless the action, theme or instruction motivates a change; do not invent a light source or event to force one.
 {{sound}}
 Leave out filler that shows nothing ({{filler}}, stacked adjectives): name the specific movement, speed and camera path instead, so every phrase is something the viewer sees{{sound2}}.
-Unless the guide sets a length, write about {{words}} words.
+Unless the guide sets a length, write about {{words}} words of concrete opening, movement and outcome. Before replying, check the exact section format and that every explicitly requested detail, action, camera cue and line of dialogue appears in the prompt.
+{{americanEnglish}} Use American spellings in your narration even if the source uses other spellings.
 Reply with the prompt only, as plain text: no preamble, Markdown or notes, and no quotation marks around the whole prompt.
 Theme: {{theme}}
 {{contentRule}}

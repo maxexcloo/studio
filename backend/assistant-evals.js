@@ -219,19 +219,37 @@ export function scoreAnimate(item, output) {
     camera.some((word) => lower(text).includes(word)),
     `None of ${camera.join(", ")}`,
   );
-  if (expect.silent) check("no dialogue", !quotedText(text).length, "A quoted line");
-  else
+  const spoken = [
+    ...quotedText(text),
+    ...Array.from(text.matchAll(/<d>(?:\[[^\]]+\]\s*)?([^<]+)<\/d>/g), ([, line]) => line.trim()),
+  ];
+  if (expect.silent || expect.noDialogue) check("no dialogue", !spoken.length, "A spoken line");
+  if (!expect.silent)
     check(
       "sound",
       soundWords.some((word) => lower(text).includes(word)),
       "No sound cue",
     );
-  if (expect.dialogue)
+  if (expect.dialogue) {
+    const count = spoken.filter((line) => line === expect.dialogue).length;
     check(
-      "dialogue",
-      quotedText(text).length || /<d>[^<]+<\/d>/.test(text),
-      "No quoted or <d> line",
+      `preserves dialogue "${expect.dialogue}"`,
+      expect.dialogueCount === undefined ? count > 0 : count === expect.dialogueCount,
+      count ? `Spoken ${count} times` : "Missing",
     );
+  }
+  if (expect.sequence?.length) {
+    let remaining = lower(text);
+    for (const beat of expect.sequence) {
+      const phrases = [beat].flat().map(lower);
+      const [match] = phrases
+        .map((phrase) => ({ at: remaining.indexOf(phrase), length: phrase.length }))
+        .filter(({ at }) => at >= 0)
+        .sort((a, b) => a.at - b.at);
+      check(`shows "${phrases[0]}" in order`, match, "Missing or out of order");
+      if (match) remaining = remaining.slice(match.at + match.length);
+    }
+  }
   const filler = animateFiller.filter((word) => hasPhrase(text, word));
   check("no filler", !filler.length, filler.join(", "));
   check("American spelling", !spelling(text).length, spelling(text).join(", "));
