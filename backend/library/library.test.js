@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -7,8 +8,11 @@ import test from "node:test";
 const outputDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "studio-output-")));
 const dataDir = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), "studio-data-")));
 process.env.STUDIO_DATA_DIR = dataDir;
+process.env.STUDIO_MEDIA_DIR = outputDir;
 const store = await import("../gallery/store.js");
 const { setGallery } = await import("../fixtures/gallery.js");
+const { mediaPath, mediaUrls } = await import("../media-paths.js");
+const { fillVideoMetadata } = await import("./library.js");
 test.after(() => {
   for (const folder of [outputDir, dataDir]) fs.rmSync(folder, { recursive: true, force: true });
 });
@@ -87,3 +91,41 @@ test("search looks through prompts, set titles, models and LoRAs; ratings filter
   store.setGalleryRatings(["s1", "s2"], null);
   assert.deepEqual([rated("liked"), ids(null)], [[], ["s1", "s2", "s3"]]);
 });
+
+test(
+  "older videos get their saved playback length even when their dimensions are already recorded",
+  { skip: spawnSync("ffmpeg", ["-version"], { stdio: "ignore" }).status !== 0 },
+  async () => {
+    const recorded = (filename, fields = {}) => ({
+      id: filename,
+      ...mediaUrls(filename, "studio"),
+      status: "done",
+      type: "video",
+      createdAt: new Date().toISOString(),
+      settings: { frames: 12, fps: 24 },
+      ...fields,
+    });
+    const joined = recorded("legacy-joined.mp4", { width: 32, height: 18, rating: "liked" });
+    const missingSize = recorded("legacy-size.mp4", { playbackDurationMs: 1000 });
+    const complete = recorded("complete.mp4", { width: 32, height: 18, playbackDurationMs: 1000 });
+    const fixture = new URL("../../tests/browser/media/dream-preview.mp4", import.meta.url);
+    for (const { id } of [joined, missingSize]) {
+      const file = mediaPath(id, "studio");
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.copyFileSync(fixture, file);
+    }
+    setGallery([joined, missingSize, complete]);
+    assert.equal(await fillVideoMetadata(), 2);
+    const savedJoin = store.galleryItem(joined.id);
+    assert.equal(savedJoin.playbackDurationMs, 1000);
+    assert.equal(savedJoin.rating, "liked");
+    assert.deepEqual(savedJoin.settings, { frames: 12, fps: 24 });
+    const savedSize = store.galleryItem(missingSize.id);
+    assert.deepEqual(
+      [savedSize.width, savedSize.height, savedSize.playbackDurationMs],
+      [32, 18, 1000],
+    );
+    assert.equal(store.galleryItem(complete.id).playbackDurationMs, 1000);
+    assert.equal(await fillVideoMetadata(), 0);
+  },
+);
