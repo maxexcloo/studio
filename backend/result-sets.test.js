@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findDirectRoute } from "./domain/direct-route.ts";
-import { Store } from "./domain/store.ts";
+import { Store, queuePriority } from "./domain/store.ts";
 import { openDatabase } from "./persistence/runtime.ts";
 import { createPromptStage, writingRequest } from "./prompt-stage.js";
 import { registerResultSetRoutes, setPrompts } from "./result-sets.js";
@@ -41,8 +41,8 @@ test("More Like This Set queues two written variations after the set's last, wit
   const app = { post() {} };
   registerResultSetRoutes(app, {
     store,
-    admit: async (input, account, scope) => {
-      admitted.push({ input, scope });
+    admit: async (input, account, scope, origin) => {
+      admitted.push({ input, scope, origin });
       return { status: 200, payload: { jobId: `new-${admitted.length}` } };
     },
     item: (ownerId, id) =>
@@ -67,6 +67,11 @@ test("More Like This Set queues two written variations after the set's last, wit
   assert.equal(input.profileId, "image:test");
   assert.equal(input.clientJobId, undefined);
   assert.equal(input.assistant, undefined);
+  await route.run({ userId: "alice", credential: "mcp-token" }, { body: { itemId: "puppy:0" } });
+  assert.deepEqual(
+    admitted.slice(-2).map(({ origin }) => origin.priority),
+    [queuePriority.mcp, queuePriority.mcp],
+  );
   // Only the owner's own set item continues.
   assert.equal((await route.run({ userId: "bob" }, { body: { itemId: "puppy:0" } })).status, 404);
 });

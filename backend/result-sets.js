@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { recreationPrompt } from "../shared/media.ts";
 import { directRoute } from "./domain/direct-route.ts";
+import { queuePriority } from "./domain/store.ts";
 import { recreateSource } from "./gallery/recreate.js";
 
 const variations = 2;
@@ -150,7 +151,10 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
           parentJobId: job.id,
           parentItemId: found.id,
         },
-        { queueSet },
+        {
+          queueSet,
+          ...(account?.credential === "mcp-token" ? { priority: queuePriority.mcp } : {}),
+        },
       );
       if (result.status >= 400)
         return jobIds.length ? { status: 200, payload: { jobIds } } : result;

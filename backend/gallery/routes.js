@@ -551,14 +551,18 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
   // link that only its own account can open.
   const selections = new Map();
   const selectionLife = 10 * 60 * 1000;
-  app.post("/api/gallery/export", (req, res) => {
+  directRoute(app, "POST", "/api/gallery/export", (account, { body }) => {
     const now = Date.now();
     for (const [token, entry] of selections) if (entry.expires < now) selections.delete(token);
-    const ids = new Set((Array.isArray(req.body?.ids) ? req.body.ids : []).map(String));
-    if (!ids.size) return res.status(400).json({ error: "Select something to download." });
+    const ids = new Set((Array.isArray(body?.ids) ? body.ids : []).map(String));
+    if (!ids.size) return { status: 400, payload: { error: "Select something to download." } };
     const token = crypto.randomUUID();
-    selections.set(token, { ids, ownerId: ownerIdForRequest(req), expires: now + selectionLife });
-    res.json({ href: `/api/gallery/export?selection=${token}` });
+    selections.set(token, {
+      ids,
+      ownerId: ownerIdForRequest({ studioAccount: account }),
+      expires: now + selectionLife,
+    });
+    return { status: 200, payload: { href: `/api/gallery/export?selection=${token}` } };
   });
   app.get("/api/gallery/export", (req, res) => {
     let ids = null;

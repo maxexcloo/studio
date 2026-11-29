@@ -83,15 +83,31 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Dislike hides; delete removes files. Edit metadata on one result; empty text clears. Jobs select all outputs unless output_index is set.",
+    "Dislike hides; delete removes files. Jobs select all outputs unless output_index is set. save_frame defaults to last.",
     {
-      action: z.enum(["like", "dislike", "clear_rating", "delete", "clear_failed", "metadata"]),
+      action: z.enum([
+        "like",
+        "dislike",
+        "clear_rating",
+        "delete",
+        "clear_failed",
+        "metadata",
+        "export",
+        "more_image",
+        "more_set",
+        "save_frame",
+        "review",
+        "unreview",
+      ]),
       results: z.array(result).min(1).max(maxResults).optional(),
       output_index: z.number().int().min(0).max(999).optional(),
+      frame_ms: z.number().int().nonnegative().optional(),
       title: z.string().max(resultMetadataLimits.title).optional(),
       notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index, title, notes }, signal) => {
+    async ({ action, results, output_index, frame_ms, title, notes }, signal) => {
+      if (frame_ms !== undefined && action !== "save_frame")
+        throw new Error("frame_ms is for save_frame.");
       if (action === "clear_failed") {
         if (results) throw new Error("clear_failed takes no results.");
         const { cleared = 0 } = await api("POST", "/api/gallery/errors/clear", {}, signal);
@@ -113,25 +129,83 @@ export function registerManageTools({
         )
       ).flat();
       const ids = [...new Set(picks.map((pick) => pick.jobId))];
-      const urls = [];
-      for (const id of ids) {
-        const { items = [] } = await api(
-          "GET",
-          `/api/gallery/jobs/${encodeURIComponent(id)}`,
-          undefined,
+      const found = await Promise.all(
+        ids.map(async (id) => {
+          const { items = [] } = await api(
+            "GET",
+            `/api/gallery/jobs/${encodeURIComponent(id)}`,
+            undefined,
+            signal,
+          );
+          const wanted = picks.filter((pick) => pick.jobId === id).map((pick) => pick.index);
+          return items.filter(
+            (item) =>
+              item.url && (wanted.includes(undefined) || wanted.includes(outputIndex(item))),
+          );
+        }),
+      );
+      const items = [...new Map(found.flat().map((item) => [item.url, item])).values()];
+      const urls = items.map(({ url }) => url);
+      if (!urls.length) throw new Error("None of these results has that output in the gallery.");
+      media.noteNumbers(items);
+      const changed = items.map((item) => media.refOf(item.jobId, outputIndex(item)) || item.jobId);
+      if (action === "export") {
+        const ready = items.filter((item) => item.status === "done");
+        if (!ready.length) throw new Error("Choose finished results to export.");
+        const { href } = await api(
+          "POST",
+          "/api/gallery/export",
+          { ids: ready.map(({ id }) => id) },
           signal,
         );
-        const wanted = picks.filter((pick) => pick.jobId === id).map((pick) => pick.index);
-        for (const item of items)
-          if (
-            item.url &&
-            (wanted.includes(undefined) || wanted.includes(outputIndex(item))) &&
-            !urls.includes(item.url)
-          )
-            urls.push(item.url);
+        return mcpJson({ link: new URL(href, media.publicUrl).href, count: ready.length });
       }
-      if (!urls.length) throw new Error("None of these results has that output in the gallery.");
-      const changed = ids.map((id) => media.refOf(id) || id);
+      if (["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)) {
+        if (items.length !== 1 || items[0].status !== "done")
+          throw new Error("Choose one finished result by its number.");
+        const [item] = items;
+        if (action === "save_frame") {
+          if (item.type !== "video") throw new Error("Choose a video to save a frame.");
+          const { asset, itemId } = await api(
+            "POST",
+            "/api/gallery/frame",
+            {
+              galleryItemId: item.id,
+              frame: frame_ms ?? "last",
+            },
+            signal,
+          );
+          media.adopt(owner, refs, { assets: [asset.id] });
+          return mcpJson({
+            reference_asset_id: asset.id,
+            link: `${media.publicUrl}/images/${encodeURIComponent(itemId)}`,
+          });
+        }
+        if (action === "review" || action === "unreview") {
+          const reviewed = action === "review";
+          await api(
+            "POST",
+            `/api/gallery/library-review/${encodeURIComponent(item.id)}`,
+            { reviewed },
+            signal,
+          );
+          return mcpJson({ reviewed, result: changed[0] });
+        }
+        const { jobIds } = await api(
+          "POST",
+          "/api/result-sets/more",
+          {
+            itemId: item.id,
+            scope: action === "more_image" ? "image" : "set",
+          },
+          signal,
+        );
+        media.adopt(owner, refs, { jobs: jobIds });
+        return mcpJson({
+          jobs: jobIds.map((job_id) => ({ job_id, link: media.pageUrl(owner, job_id) })),
+          note: "Queued. Share the links and end the turn.",
+        });
+      }
       if (action === "metadata") {
         if (urls.length !== 1) throw new Error("Choose one result for its title or notes.");
         const path = `/api/gallery/items/${encodeURIComponent(urls[0])}`;
@@ -167,7 +241,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Manage the queue. Pause holds new work. cancel_all defaults to this chat. Move to position 0 goes next.",
+    "Pause holds new work. cancel_all defaults to this chat. Position 0 goes next.",
     {
       action: z.enum([
         "list",
@@ -314,7 +388,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Review Dream or Inbox. Status gives deck IDs. Pass or undo all comparison sides. Sets use set_id and item_ids; Inbox uses proposal_id.",
+    "Review Dream and Inbox. Status gives IDs. Pass or undo all comparison sides. Use set_id or proposal_id.",
     {
       action: z.enum([
         "status",

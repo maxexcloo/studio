@@ -173,7 +173,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "List profiles, readiness and features. include_cards adds Library cards. Named profiles show guides, defaults, controls, references and LoRAs. Search LoRAs across profiles unless narrowed.",
+    "List profiles, readiness and features. include_cards adds cards. Named profiles include guides, controls and LoRAs. LoRA search spans profiles.",
     {
       include_cards: z.boolean().default(false),
       kind: z.enum(["all", "image", "video"]).default("all"),
@@ -184,17 +184,14 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         .string()
         .max(200)
         .optional()
-        .describe('Words from a LoRA\'s name, title or trigger; "all" lists every one.'),
+        .describe('LoRA name, title or trigger words; "all" lists all.'),
       // Clients validate against the published schema, so extra names are dropped here, not rejected.
       lora_names: z
         .array(z.string().min(1))
         .transform((names) => names.slice(0, 5))
         .optional(),
       lora_page: z.number().int().min(1).max(1000).default(1),
-      full_guide: z
-        .boolean()
-        .optional()
-        .describe("The whole prompting guide; rarely needed beyond its gist."),
+      full_guide: z.boolean().optional().describe("Full guide instead of the gist."),
     },
     async ({
       kind,

@@ -7830,6 +7830,16 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     record("delete", (req) => ({ ok: true, removed: req.body.ids })),
   );
   f.app.post("/api/gallery/errors/clear", record("clear", { ok: true, cleared: 2 }));
+  f.app.post(
+    "/api/gallery/export",
+    record("export", { href: "/api/gallery/export?selection=test" }),
+  );
+  f.app.post(
+    "/api/gallery/frame",
+    record("frame", { asset: { id: "frame-asset" }, itemId: "frame-item" }),
+  );
+  f.app.post("/api/gallery/library-review/:id", record("review", { ok: true }));
+  f.app.post("/api/result-sets/more", record("more", { jobIds: ["related-result"] }));
   f.app.patch(
     "/api/gallery/items/:id/metadata",
     record("metadata", (req) => ({
@@ -7852,7 +7862,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // Gallery: like one output, dislike it, delete both, clear failed items; each with the caller's own credential.
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "like", results: [id], output_index: 1 })),
-    { liked: 1, results: ["#1"] },
+    { liked: 1, results: ["#2"] },
   );
   assert.deepEqual(seen.at(-1).body, { ids: ["/comfy/view?filename=b.png"], rating: "liked" });
   const { outputs } = data(await call(mine, "status", { job_id: id }));
@@ -7886,7 +7896,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // A pick such as "1b" names one output by its letter, beside another ref's.
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "like", results: ["#1b", "result 1 a"] })),
-    { liked: 2, results: ["#1"] },
+    { liked: 2, results: ["#1", "#2"] },
   );
   assert.deepEqual(seen.at(-1).body, {
     ids: ["/comfy/view?filename=a.png", "/comfy/view?filename=b.png"],
@@ -7894,6 +7904,36 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   });
   assert.equal(data(await call(mine, "gallery", { action: "delete", results: [id] })).deleted, 2);
   assert.deepEqual(data(await call(mine, "gallery", { action: "clear_failed" })), { cleared: 2 });
+  const exported = data(await call(mine, "gallery", { action: "export", results: ["#1b"] }));
+  assert.equal(exported.link, "https://studio.example.test/api/gallery/export?selection=test");
+  assert.deepEqual(seen.at(-1).body, { ids: [`${id}-1`] });
+  for (const action of ["review", "unreview"]) {
+    await call(mine, "gallery", { action, results: ["#1b"] });
+    assert.equal(seen.at(-1).path, `/api/gallery/library-review/${id}-1`);
+    assert.deepEqual(seen.at(-1).body, { reviewed: action === "review" });
+  }
+  for (const scope of ["image", "set"]) {
+    const more = data(await call(mine, "gallery", { action: `more_${scope}`, results: ["#1b"] }));
+    assert.equal(more.jobs[0].job_id, "related-result");
+    assert.deepEqual(seen.at(-1).body, { itemId: `${id}-1`, scope });
+  }
+  const clip = jobId(await generate(mine, { kind: "video", profile_id: videoProfile.id }));
+  Object.assign(f.jobs.get(clip), {
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=loop.mp4" }],
+  });
+  await failure(mine, "gallery", { action: "save_frame", results: ["#1"] });
+  await failure(other, "gallery", { action: "save_frame", results: [clip] });
+  const frame = data(
+    await call(mine, "gallery", { action: "save_frame", results: [clip], frame_ms: 0 }),
+  );
+  assert.deepEqual(frame, {
+    reference_asset_id: "frame-asset",
+    link: "https://studio.example.test/images/frame-item",
+  });
+  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: 0 });
+  await call(mine, "gallery", { action: "save_frame", results: [clip] });
+  assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: "last" });
   // Reuse upscale enlarges a finished output by its gallery item.
   const upscaled = data(
     await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "high" }),
