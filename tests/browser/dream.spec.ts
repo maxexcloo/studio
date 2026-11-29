@@ -617,13 +617,14 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await card.getByRole("button", { name: "View", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
+  const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
   await expect(header.getByText("Library Result 0", { exact: true })).toHaveCount(0);
-  await expect(preview.getByText("Library Result 0", { exact: true })).toBeVisible();
-  await expect(preview.getByText(/^Archipelago( · |$)/)).toBeVisible();
-  await expect(preview.locator("time")).toHaveAttribute("datetime", stamp);
+  await expect(caption.getByText("Library Result 0", { exact: true })).toBeVisible();
+  await expect(caption.getByText(/^Archipelago( · |$)/)).toBeVisible();
+  await expect(caption.locator("time")).toHaveAttribute("datetime", stamp);
   await preview.getByRole("button", { name: "Accept", exact: true }).click();
 
-  await expect(preview.getByText("Library Result 1", { exact: true })).toBeVisible();
+  await expect(caption.getByText("Library Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
   await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
   await expandAssistantMenu(page.getByRole("menu").first(), "Suggestions");

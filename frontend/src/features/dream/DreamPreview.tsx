@@ -165,7 +165,11 @@ export function CardText({
     <LibraryCaption item={item} full={full} />
   );
   return (
-    <div className={classes.overlay}>
+    <div
+      className={classes.overlay}
+      role={ref ? "group" : undefined}
+      aria-label={ref ? "Result Caption" : undefined}
+    >
       {controls ? (
         <Group ref={ref} wrap="nowrap" align="flex-end" gap={0}>
           <Box flex={1} miw={0}>
