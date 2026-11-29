@@ -3,7 +3,13 @@ import test from "node:test";
 
 import type { GenerationInput } from "../../types";
 import type { Draft } from "../generation/GenerationProvider";
-import { draftVariants, loraInputs, setVariants, strengthInputs, variantLabels } from "./inputs.ts";
+import {
+  draftVariants,
+  loraInputs,
+  loraVariantCount,
+  setVariants,
+  variantLabels,
+} from "./inputs.ts";
 
 const input: GenerationInput = {
   kind: "image",
@@ -28,14 +34,14 @@ const input: GenerationInput = {
 };
 
 test("LoRA comparisons add candidates to an existing stack without changing its settings or references", () => {
-  const variants = loraInputs(
-    input,
-    [
-      { name: "first.safetensors", strength: 0.8 },
-      { name: "second.safetensors", strength: 1.2 },
+  const variants = loraInputs(input, {
+    axis: "LoRA",
+    loras: [
+      { name: "first.safetensors", strengths: [0.8] },
+      { name: "second.safetensors", strengths: [1.2] },
     ],
-    true,
-  );
+    without: true,
+  });
   assert.equal(variants.length, 3);
   assert.deepEqual(variants[0], input);
   for (const variant of variants) {
@@ -52,20 +58,55 @@ test("LoRA comparisons add candidates to an existing stack without changing its 
   );
 });
 
-test("strength comparisons can choose an unpicked LoRA and keep another LoRA's trigger choices", () => {
-  const variants = strengthInputs(input, "new.safetensors", [0, 0.6, 1]);
-  assert.deepEqual(variants[0], input);
+test("mixed strength comparisons keep enabled adapters and their trigger choices", () => {
+  const compare = {
+    axis: "LoRA Strength" as const,
+    mix: true,
+    loras: [
+      { name: "new.safetensors", strengths: [0.6, 1] },
+      { name: "support.safetensors", strengths: [1.2, 1.8] },
+    ],
+    without: true,
+  };
+  const disabled = { name: "disabled.safetensors", strength: 1, enabled: false };
+  const variants = loraInputs({ ...input, loras: [...input.loras, disabled] }, compare);
+  assert.equal(variants.length, 5);
+  assert.deepEqual(variants[0].loras, []);
   assert.deepEqual(
-    variants.slice(1).map((variant) => variant.loras[1]),
+    variants.slice(1).map((variant) => variant.loras.map(({ strength }) => strength)),
     [
-      { name: "new.safetensors", strength: 0.6, enabled: true, triggers: true },
-      { name: "new.safetensors", strength: 1, enabled: true, triggers: true },
+      [0.6, 1.2],
+      [0.6, 1.8],
+      [1, 1.2],
+      [1, 1.8],
     ],
   );
-  const own = strengthInputs(input, "support.safetensors", [0, 1.2]);
-  assert.deepEqual(own[0].loras, []);
-  assert.equal(own[1].loras[0].triggers, false);
+  assert.ok(variants.slice(1).every((variant) => variant.loras[1].triggers === false));
   for (const variant of variants) assert.deepEqual({ ...variant, loras: input.loras }, input);
+  const over = {
+    ...compare,
+    loras: compare.loras.map((lora) => ({ ...lora, strengths: [1, 2, 3, 4, 5, 6] })),
+  };
+  assert.equal(loraVariantCount(over), 37);
+  assert.deepEqual(loraInputs(input, over), []);
+});
+
+test("comparison names list active LoRAs only, with a title for the baseline", () => {
+  const names = { profile: () => "Model", lora: (name: string) => name };
+  const variants = [
+    [],
+    [{ name: "First", strength: 0.8, enabled: true }],
+    [
+      { name: "First", strength: 0, enabled: true },
+      { name: "Second", strength: 1.2, enabled: true },
+      { name: "Disabled", strength: 1.1, enabled: false },
+    ],
+  ].map((loras) => ({ input: { ...input, loras }, references: [] }));
+  assert.deepEqual(variantLabels(variants, names), [
+    "Without Selected LoRAs",
+    "First 0.8",
+    "Second 1.2",
+  ]);
 });
 
 test("every variant runs on the draft's settings, changing only what is compared", () => {

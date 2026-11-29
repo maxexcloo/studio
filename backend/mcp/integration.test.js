@@ -13,6 +13,7 @@ import express from "express";
 import sharp from "sharp";
 
 import { composePrompt, withCharacter } from "../../shared/characters.ts";
+import { compareVariants, letter } from "../../shared/compare.ts";
 import { pausedReason } from "../../shared/queue.ts";
 import { startDemoWorker } from "../fixtures/demo-worker.js";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
@@ -5835,11 +5836,11 @@ test("variants offers lettered options of a result, records the pick and takes l
   f.app.post("/api/comparisons/variants", (req, res) => {
     runs.push(req.body);
     const variants = req.body.variants.map(({ label, prompt }, index) => {
-      const id = `variant-${index}`;
-      const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [] };
+      const id = `variant-${index + (runs.length - 1) * compareVariants.max}`;
+      const name = `${letter(index)} · ${label}`;
+      const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [], name };
       job.settings = { prompt, profileId: imageProfile.id };
       f.jobs.set(id, job);
-      const name = `${String.fromCharCode(65 + index)} · ${label}`;
       return { jobId: id, label: name, item: { jobId: id, index: 0, number: f.numbered(job) } };
     });
     res.status(201).json({ id: "fox-options", axis: req.body.axis, variants });
@@ -5849,7 +5850,7 @@ test("variants offers lettered options of a result, records the pick and takes l
     res.json({
       vote: req.body.jobId,
       axis: "lighting",
-      variants: [{ jobId: req.body.jobId, label: "B · Golden Dusk" }],
+      variants: [{ jobId: req.body.jobId, label: f.jobs.get(req.body.jobId).name }],
       proposal: { projectId: "foxes", name: "Foxes" },
     });
   });
@@ -5914,6 +5915,17 @@ test("variants offers lettered options of a result, records the pick and takes l
     uploads,
   );
   assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, "fixture-reference-variant-0-0");
+
+  const more = await call(client, "variants", {
+    result: "#1",
+    axis: "lighting",
+    options: Array.from({ length: compareVariants.max }, (_, index) => ({
+      label: `Light ${index + 1}`,
+      prompt: `A fox in light ${index + 1}`,
+    })),
+  });
+  assert.match(texts(more), /^Queued options A–Z of #1, varying lighting/);
+  assert.equal(data(await call(client, "variants", { pick: "option Z" })).picked, "Z · Light 26");
 });
 
 test("aspect picks the profile's own preset and resolution its long edge", async (t) => {
@@ -8412,22 +8424,30 @@ test("axis varies one thing at one seed, one image each, as a lettered side-by-s
     ]),
     [0, 0.6, 0.8, 1].map((strength) => [recipe.prompts[0], "0", 1, strength, 0.6]),
   );
-  const other = { ...imageProfile, id: "fixture-image-other", label: "Other" };
-  await f.profiles([imageProfile, other]);
+  const comparisonProfiles = [
+    imageProfile,
+    ...Array.from({ length: 10 }, (_, index) => ({
+      ...imageProfile,
+      id: `fixture-image-other-${index}`,
+      label: `Other ${index}`,
+    })),
+  ];
+  await f.profiles(comparisonProfiles);
+  const profile_ids = comparisonProfiles.map(({ id }) => id);
   const models = await call(client, "generate", {
     prompts: ["A cat"],
-    profile_ids: [imageProfile.id, other.id],
+    profile_ids,
     axis: "profile",
     seed: 9,
   });
   assert.equal(models.isError, undefined);
   assert.deepEqual(
     f.submitted.splice(0).map((body) => [body.profileId, body.seed, body.count]),
-    [
-      [imageProfile.id, "9", 1],
-      [other.id, "9", 1],
-    ],
+    profile_ids.map((id) => [id, "9", 1]),
   );
+  const refused = await call(client, "generate", { prompts: ["A cat"], profile_ids });
+  assert.equal(refused.isError, true);
+  assert.match(texts(refused), /up to 10 profile_ids for a generation without an axis/);
   await failure(client, "generate", { prompts: ["A cat"], axis: "hair colour" });
   assert.equal(f.submitted.length, 0);
 });

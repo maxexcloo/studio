@@ -86,7 +86,7 @@ const numberPattern = /^\s*#?\s*(\d{1,9})\s*$/;
 /** A conversation's own result number from before Studio's ("result 3", "r3"), which older chats still use. */
 const chatNumberPattern = /^\s*(?:result|r)\s*#?\s*(\d{1,7})\s*$/i;
 /** A lettered option of the conversation's latest variants ("B", "option B"). */
-const letterPattern = /^\s*(?:option\s+)?([A-J])\s*$/i;
+const letterPattern = /^\s*(?:option\s+)?([A-Z])\s*$/i;
 // One output of a result by its letter, as a chat lists picks: "#12b", "result 2 c", "2c".
 const outputPattern = /^\s*(result\s*|r\s*)?#?\s*(\d{1,9})\s*([a-j])\s*$/i;
 // A conversation's set ("set 3"), one item of it, counting each model's prompts in turn ("set 3 2"),

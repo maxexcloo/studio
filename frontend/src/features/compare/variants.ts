@@ -191,9 +191,9 @@ export function useStageComparison() {
   const { setDraft } = useGenerationActions();
   const client = useQueryClient();
   const openComposer = useOpenComposer();
-  const open = (draft: Draft) => {
+  const open = (draft: Draft, options?: { returnToSource?: boolean }) => {
     setDraft(draft);
-    openComposer("image");
+    openComposer("image", options);
   };
   const [seeds] = useRemembered("compare-seeds", "4");
   return {
@@ -207,11 +207,12 @@ export function useStageComparison() {
         compare: { axis: "Seed", seeds: moreSeeds([], Number(seeds) - 1) },
       });
     },
-    again: async (items: MediaItem[]) => {
+    again: async (items: MediaItem[], options?: { returnToSource?: boolean }) => {
       const drafts = await Promise.all(items.map((item) => exactDraft(item, client)));
-      open(setVariants(drafts[0], drafts));
+      open(setVariants(drafts[0], drafts), options);
     },
-    useThis: async (item: MediaItem) => open(await exactDraft(item, client)),
+    useThis: async (item: MediaItem) =>
+      open(await exactDraft(item, client), { returnToSource: true }),
     testLora: async (name: string, prompt: string) => {
       const [models, info] = await Promise.all([
         client.fetchQuery(modelsQuery),
@@ -228,8 +229,8 @@ export function useStageComparison() {
         references: [],
         compare: {
           axis: "LoRA Strength",
-          lora: name,
-          strengths: loraStrengthSweep(info.loras[name]),
+          loras: [{ name, strengths: loraStrengthSweep(info.loras[name]).filter(Boolean) }],
+          without: true,
         },
       });
     },

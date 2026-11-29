@@ -120,7 +120,9 @@ test("Every compared variant runs on the composer's settings, changing only the 
   ).toHaveAttribute("aria-pressed", "true");
   expect(run.vote).toBe(run.jobIds[1]);
   expect(state.gallery.find((item) => item.jobId === run.jobIds[1]).rating).toBe("liked");
-  await page.getByRole("button", { name: "Use Image Fast · 4 Steps", exact: true }).click();
+  await page
+    .getByRole("button", { name: "Use This Image: Image Fast · 4 Steps", exact: true })
+    .click();
   await expect(page).toHaveURL(/\/images$/);
   await expect(prompt(page)).toHaveValue("A silver fox");
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toContainText(
@@ -158,7 +160,7 @@ test("Compare ▾ varies each line of the prompt, then seeds", async ({ page }) 
   expect(requests.every((variant: any) => /^Seed \d+$/.test(variant.label))).toBe(true);
 });
 
-test("Compare ▾ builds variants across a LoRA's strengths and across models", async ({ page }) => {
+test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ page }) => {
   const state = await fixtures(page);
   await create(page);
   await prompt(page).fill("A copper fox");
@@ -169,24 +171,34 @@ test("Compare ▾ builds variants across a LoRA's strengths and across models", 
     .click();
   await closeLoras(page);
 
-  const strengths = await axis(page, "LoRA Strength");
-  await strengths.getByRole("combobox", { name: "LoRA", exact: true }).click();
-  await page.getByRole("option", { name: "Detail Slider", exact: true }).click();
-  // Only strengths within the LoRA's range are offered, starting from its default and neighbours.
-  const values = strengths.getByRole("group", { name: "Strengths", exact: true });
-  await expect(strengths.getByText("Supports -3 to 10.", { exact: true })).toBeVisible();
-  const chip = (name: string) => values.getByRole("checkbox", { name, exact: true });
-  for (const name of ["Without LoRA", "-2", "0.8", "2"]) await expect(chip(name)).toBeChecked();
-  await values.getByText("-2", { exact: true }).click();
-  await expect(chip("-2")).not.toBeChecked();
-  await values.getByText("10", { exact: true }).click();
+  const setup = await axis(page, "LoRA Strength");
+  await setup.getByRole("checkbox", { name: "Detail Slider", exact: true }).check();
+  await setup.getByRole("checkbox", { name: "Soft Style", exact: true }).check();
+  const detail = setup.getByRole("group", { name: "Detail Slider", exact: true });
+  const soft = setup.getByRole("group", { name: "Soft Style", exact: true });
+  await expect(detail.getByText("Supports -3 to 10.", { exact: true })).toBeVisible();
+  const detailAll = detail.getByRole("checkbox", { name: "Select All Strengths", exact: true });
+  const softAll = soft.getByRole("checkbox", { name: "Select All Strengths", exact: true });
+  await detailAll.check();
+  await expect(detail.getByRole("checkbox", { name: "10", exact: true })).toBeChecked();
+  await setup.getByRole("checkbox", { name: "Mix Selected LoRAs", exact: true }).check();
+  await expectVariantCount(page, 25);
+  await expect(submitCompare(page)).not.toHaveAttribute("aria-disabled", "true");
+  // An oversized set is visible as selected and stays blocked until enough strengths are removed.
+  await softAll.check();
+  await expect(
+    setup.getByText("65 variants · choose 2–26. Everything else follows the composer.", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(submitCompare(page)).toHaveAttribute("aria-disabled", "true");
+  await detailAll.uncheck();
+  await detail.getByText("0.8", { exact: true }).click();
+  await detail.getByText("2", { exact: true }).click();
+  await softAll.uncheck();
+  await soft.getByText("1", { exact: true }).click();
   await done(page);
-  await expectVariantCount(page, 4);
-
-  // Another axis replaces it, on the composer's own LoRA stack and seed.
-  const models = await axis(page, "Model");
-  await models.getByRole("checkbox", { name: "Image Fast", exact: true }).check();
-  await done(page);
+  await expectVariantCount(page, 3);
   await runComparison(page);
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   const requests = state.comparisons[0].requests;
@@ -195,11 +207,28 @@ test("Compare ▾ builds variants across a LoRA's strengths and across models", 
       variant.label,
       variant.input.profileId,
       variant.input.prompt,
-      variant.input.loras.length,
+      variant.input.loras.map((lora: any) => [lora.name, lora.strength]),
     ]),
   ).toEqual([
-    ["Image Quality · 20 Steps", "image:test", "A copper fox", 1],
-    ["Image Fast · 4 Steps", "image:fast", "A copper fox", 1],
+    ["Without Selected LoRAs", "image:test", "A copper fox", []],
+    [
+      "Detail Slider 0.8, Soft Style 1",
+      "image:test",
+      "A copper fox",
+      [
+        ["detail.safetensors", 0.8],
+        ["soft-style.safetensors", 1],
+      ],
+    ],
+    [
+      "Detail Slider 2, Soft Style 1",
+      "image:test",
+      "A copper fox",
+      [
+        ["detail.safetensors", 2],
+        ["soft-style.safetensors", 1],
+      ],
+    ],
   ]);
   expect(requests[0].input.seed).toBe(requests[1].input.seed);
 });
@@ -258,8 +287,12 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
   const loras = await axis(page, "LoRA");
   await loras.getByRole("checkbox", { name: "Detail Slider", exact: true }).check();
   await loras.getByRole("checkbox", { name: "Soft Style", exact: true }).check();
+  await loras
+    .getByRole("group", { name: "Detail Slider Strengths", exact: true })
+    .getByText("2", { exact: true })
+    .click();
   await done(page);
-  await expectVariantCount(page, 3);
+  await expectVariantCount(page, 4);
   // Resolution replaces the LoRA comparison, which left the composer's own stack empty.
   const resolutions = await axis(page, "Resolution");
   const sizes = resolutions.getByRole("group", { name: "Resolutions", exact: true });
@@ -356,7 +389,7 @@ test("Test in the Library LoRA menu sweeps a LoRA's strength in the composer", a
       variant.input.loras.map((lora: any) => [lora.name, lora.strength]),
     ]),
   ).toEqual([
-    ["Detail Slider Off", []],
+    ["Without Selected LoRA", []],
     ["Detail Slider -2", [["detail.safetensors", -2]]],
     ["Detail Slider 0.8", [["detail.safetensors", 0.8]]],
     ["Detail Slider 2", [["detail.safetensors", 2]]],
@@ -671,7 +704,10 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
       return Math.round(row.scrollLeft) === row.clientWidth;
     }),
   ).toBe(true);
-  await expect(page.getByText("2 of 3", { exact: true })).toBeVisible();
+  await expect(page.getByText("Image 2 of 3", { exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Use This Image: B · Golden Dusk", exact: true }),
+  ).toBeVisible();
 
   await page.getByText("Split", { exact: true }).click();
   await page.getByRole("combobox", { name: "Second Variant", exact: true }).click();

@@ -52,6 +52,11 @@
   );
 }
 
+.track,
+.scrollFooter {
+  --scroll-media-height: max(var(--compare-min-height), 100dvh - var(--compare-chrome));
+}
+
 /* Scroll: one variant per swipe, snapping to each, as large as the viewport's height allows. */
 .track {
   display: flex;
@@ -65,31 +70,22 @@
   flex: 0 0 100%;
   min-width: 0;
   scroll-snap-align: start;
-  padding-inline: max(
-    0px,
-    (
-        100% - max(var(--compare-min-height), 100dvh - var(--compare-chrome)) *
-          var(--variant-aspect)
-      ) /
-      2
-  );
+  padding-inline: max(0px, (100% - var(--scroll-media-height) * var(--variant-aspect)) / 2);
 }
 
-/* Split: the variant choices and labels span the fitted image's width, below its label row. */
-.splitColumn {
-  --split-height: max(16rem, 100dvh - 17rem);
-  width: min(
-    100%,
-    (
-        var(--split-height) - var(--mantine-font-size-xs) * var(--mantine-line-height-xs) -
-          var(--mantine-spacing-sm)
-      ) *
-      var(--split-aspect)
-  );
+.scrollFooter {
+  width: min(100%, max(18rem, var(--scroll-media-height) * var(--variant-aspect)));
   margin-inline: auto;
 }
 
-/* Choosing two of more variants takes a row of selects above the split. */
+/* Split: the variant choices and labels span the fitted image's width. */
+.splitColumn {
+  --split-height: max(16rem, 100dvh - 17rem);
+  width: min(100%, var(--split-height) * var(--split-aspect));
+  margin-inline: auto;
+}
+
+/* Choosing two from more than two variants adds a row of selects below the split. */
 .splitColumn[data-choosing] {
   --split-height: max(16rem, 100dvh - 21.5rem);
 }
