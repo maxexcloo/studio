@@ -75,6 +75,10 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/(?:characters|outfits|scenes)$/],
   ["POST", /^\/api\/(?:characters|outfits|scenes)\/references$/],
   ["PUT", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["PATCH", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["DELETE", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
+  ["GET", /^\/api\/card-inbox$/],
+  ["POST", /^\/api\/card-inbox\/[\w-]+\/(?:accept|dismiss)$/],
   ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],

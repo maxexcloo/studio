@@ -1893,6 +1893,78 @@ test("cards updates a card named by name, keeping the fields and images left out
   assert.equal(created.length, 1);
   assert.match(created[0].referenceIds[0], /\S/);
   assert.notEqual(created[0].referenceIds[0], "#1");
+  const copy = { action: "create", kind: "characters", name: "Nora", image_ids: ["kept"] };
+  await failure(await f.client("bob"), "cards", copy);
+  await call(client, "cards", copy);
+  assert.deepEqual(created[1].referenceIds, ["kept"]);
+  const assets = { portrait: "kept" };
+  const approved = data(await call(client, "cards", { ...args, views: assets }));
+  assert.deepEqual(approved.character.views, assets);
+  assert.deepEqual(saved.at(-1)[1].views, assets);
+  f.app.patch("/api/characters/:id", (req, res) =>
+    res.json({ character: { ...f.characters[0], rating: req.body.rating } }),
+  );
+  const rate = (rating) =>
+    call(client, "cards", { action: "set_rating", kind: "characters", id: "Mara", rating });
+  assert.equal(data(await rate("liked")).character.rating, "liked");
+  assert.equal(data(await rate(null)).character.rating, null);
+  f.app.delete("/api/characters/:id", (req, res) => {
+    assert.equal(req.params.id, "chr-mara");
+    res.json({ ok: true });
+  });
+  const remove = { action: "delete", kind: "characters" };
+  await failure(client, "cards", remove);
+  assert.deepEqual(data(await call(client, "cards", { ...remove, id: "chr-mara" })), {
+    deleted: "Mara",
+  });
+});
+
+test("cards reviews owned Library Inbox suggestions with their exact sources", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const source = { id: "source-4", thumbnailUrl: "/thumbnail" };
+  const suggestion = {
+    id: "outfit-suggestion",
+    kind: "outfits",
+    name: "Workshop Coat",
+    description: "Grey canvas coat.",
+    provenance: "inferred",
+  };
+  const owns = (req, res, next) =>
+    req.headers.authorization === `Bearer ${userToken}`
+      ? next()
+      : res.status(404).json({ error: "That suggestion is no longer available." });
+  f.app.get("/api/card-inbox", owns, (_req, res) =>
+    res.json({ suggestions: [{ ...suggestion, source }] }),
+  );
+  const actions = [];
+  f.app.post("/api/card-inbox/:id/:review", owns, (req, res) => {
+    actions.push([req.params.id, req.params.review, req.body]);
+    res.json({ ok: true });
+  });
+  const mine = await f.client("", userToken);
+  const other = await f.client("", adminToken);
+  const inbox = { action: "inbox" };
+  assert.deepEqual(data(await call(mine, "cards", inbox)).suggestions, [
+    { ...suggestion, source_id: source.id, source: "https://studio.example.test/images/source-4" },
+  ]);
+  assert.deepEqual(data(await call(mine, "cards", { ...inbox, kind: "scenes" })).suggestions, []);
+  const selected = { id: suggestion.id, source_id: source.id };
+  await failure(other, "cards", { ...selected, action: "accept" });
+  await failure(mine, "cards", { id: suggestion.id, action: "dismiss" });
+  assert.equal(data(await call(mine, "cards", { ...selected, action: "dismiss" })).ok, true);
+  assert.equal(
+    data(await call(mine, "cards", { ...selected, action: "accept", name: "Canvas Coat" })).ok,
+    true,
+  );
+  assert.deepEqual(actions, [
+    [suggestion.id, "dismiss", { sourceId: source.id }],
+    [suggestion.id, "accept", { sourceId: source.id, name: "Canvas Coat" }],
+  ]);
 });
 
 test("cards improves a typed description, then saves a new card with lettered reference candidates the chat picks from", async (t) => {
@@ -1928,7 +2000,14 @@ test("cards improves a typed description, then saves a new card with lettered re
     });
     res.status(201).json({
       ok: true,
-      character: { id: "chr-mara", ...req.body, references: [], candidates: "mara-candidates" },
+      character: {
+        id: "chr-mara",
+        ...req.body,
+        references: [],
+        ...(req.body.view
+          ? { viewCandidates: { [req.body.view]: "mara-candidates" } }
+          : { candidates: "mara-candidates" }),
+      },
       comparison: { id: "mara-candidates", variants },
     });
   });
@@ -1958,6 +2037,17 @@ test("cards improves a typed description, then saves a new card with lettered re
   // The user's letter picks a candidate, which Studio adds to the card's images.
   data(await call(client, "variants", { pick: "C" }));
   assert.deepEqual(votes, [["mara-candidates", { jobId: "candidate-2", by: "chat" }]]);
+  const portrait = data(
+    await call(client, "cards", {
+      action: "references",
+      kind: "characters",
+      name: "Mara",
+      description: "red-haired woman in her thirties",
+      view: "portrait",
+    }),
+  );
+  assert.equal(made.at(-1).view, "portrait");
+  assert.match(portrait.character.view_candidates.portrait, /\/compare\/mara-candidates$/);
 });
 
 test("create_characters saves each card with its story and queues its portrait, refusing a name in use before queueing", async (t) => {

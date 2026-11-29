@@ -173,7 +173,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "List profiles, readiness and account features. include_cards adds Characters, Outfits and Scenes. profile_id or profile_ids shows guides, defaults, controls, references and LoRAs. Search LoRAs across profiles unless narrowed.",
+    "List profiles, readiness and features. include_cards adds Library cards. Named profiles show guides, defaults, controls, references and LoRAs. Search LoRAs across profiles unless narrowed.",
     {
       include_cards: z.boolean().default(false),
       kind: z.enum(["all", "image", "video"]).default("all"),

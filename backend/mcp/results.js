@@ -109,7 +109,7 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Find gallery results by words, filename or look. Filter by rating, model, LoRA, aspect or date. uploads: true returns reference_asset_ids; omit query for unnamed chat attachments.",
+    "Search the gallery by words, filename or look. uploads: true returns reference_asset_ids; omit query for unnamed attachments.",
     {
       query: z.string().trim().max(200).default(""),
       kind: z.enum(["image", "video"]).optional(),

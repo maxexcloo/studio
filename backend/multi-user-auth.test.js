@@ -370,7 +370,7 @@ test("gateway identities map to accounts only through administrator links, and S
     ["PUT", "/api/outfits/out-1"],
   ])
     assert.equal(internal(method, routePath)?.userId, artist.id, `${method} ${routePath}`);
-  assert.equal(internal("DELETE", "/api/characters/chr-1"), null);
+  assert.equal(internal("DELETE", "/api/characters"), null);
   assert.equal(internal("GET", "/api/accounts/admin"), null);
   assert.equal(mcpAccount(artist.id, undefined, "POST", "/api/generate"), null);
 
@@ -700,6 +700,11 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const app = {};
   const reviewedRoutes = [
     ["GET", "/api/assistant"],
+    ["GET", "/api/card-inbox"],
+    ["POST", "/api/card-inbox/:id/accept"],
+    ["POST", "/api/card-inbox/:id/dismiss"],
+    ["PATCH", "/api/characters/:id"],
+    ["DELETE", "/api/outfits/:id"],
     ["GET", "/api/comparisons/:id"],
     ["PUT", "/api/comparisons/:id/rating"],
     ["POST", "/api/comparisons/recreate"],
