@@ -388,11 +388,13 @@ test("LoRA suggestions read the selected backend's catalogue and reference mode"
       profileBackend: "comfyui",
       hasReferences: true,
       prompt: "a snowy cabin",
+      negative: "lit windows",
     }),
   });
   assert.equal(response.status, 200);
   assert.deepEqual(available, ["cabin.safetensors"]);
   assert.deepEqual(requested.profile.loraBase, referenceBase);
+  assert.equal(requested.negative, "lit windows");
   assert.equal(requested.writer.uncensored, true);
 });
 

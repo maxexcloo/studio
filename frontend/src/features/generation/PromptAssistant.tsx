@@ -351,6 +351,7 @@ export function usePromptAssistant({
       profileBackend: GenerationInput["profileBackend"];
       hasReferences: boolean;
       prompt: string;
+      negative: string;
     }) => {
       const abort = new AbortController();
       controller.current = abort;
@@ -371,7 +372,7 @@ export function usePromptAssistant({
         current.hasReferences !== source.hasReferences
       )
         return;
-      if (current.input.prompt !== source.prompt) {
+      if (current.input.prompt !== source.prompt || current.input.negative !== source.negative) {
         setLoraFeedback({ message: "Your prompt changed. Try again to use the current text." });
         return;
       }
@@ -433,6 +434,7 @@ export function usePromptAssistant({
                 profileBackend: input.profileBackend,
                 hasReferences,
                 prompt: input.prompt,
+                negative: input.negative,
               });
             },
           }

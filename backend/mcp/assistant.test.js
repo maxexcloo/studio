@@ -191,10 +191,15 @@ test("the tools call the shared engine with the account credential, and Generate
   );
   assert.deepEqual(
     data(
-      await call(client, "suggest_loras", { prompt: "a cabin", profile_id: profile.id }),
+      await call(client, "suggest_loras", {
+        prompt: "a cabin",
+        profile_id: profile.id,
+        negative_prompt: "lit windows",
+      }),
     ).loras.map((item) => [item.name, item.triggers]),
     [["glow.safetensors", ["glowfx"]]],
   );
+  assert.equal(f.asked.at(-1).body.negative, "lit windows");
   assert.equal(
     data(await call(client, "rewrite_prompt", { prompt: "fail", profile_id: profile.id }))
       .unchanged,

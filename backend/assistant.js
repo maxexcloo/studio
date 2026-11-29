@@ -452,6 +452,14 @@ function captionReply(parsed, raw = "") {
   return { text, tags };
 }
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
+const isSlider = ({ name, info }) =>
+  info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
+const loraKeywords = (name, info) =>
+  new Set([
+    ...meaningful(loraName(name, info)),
+    ...cleanTriggers(info.triggers).flatMap(meaningful),
+    ...(info.tags || []).flatMap(meaningful),
+  ]);
 
 /** A LoRA's suggested strength: the publisher's recommendation, a "Strength 0.7" note, else 1. */
 function suggestedStrength(info) {
@@ -477,11 +485,7 @@ export function preFilterLoras({ profile, prompt, loras = [], liked = [], limit 
   const scored = [];
   for (const { name, info = {} } of loras) {
     if (!name || isRole(info) || loraRejection(info, profile)) continue;
-    const strong = new Set([
-      ...meaningful(loraName(name, info)),
-      ...cleanTriggers(info.triggers).flatMap(meaningful),
-      ...(info.tags || []).flatMap(meaningful),
-    ]);
+    const strong = loraKeywords(name, info);
     const weak = new Set(meaningful(info.description).filter((word) => !strong.has(word)));
     let score = 0;
     for (const word of asked) score += strong.has(word) ? 1 : weak.has(word) ? 0.5 : 0;
@@ -1040,11 +1044,12 @@ export function createAssistant(
   /**
    * LoRA suggestions for a prompt: the deterministic pre-filter, ranked by the model as JSON (at
    * most `limit`, only from the candidates). Without candidates there is no call; without a usable
-   * reply the pre-filter's best come back.
+   * reply only non-slider keyword matches come back.
    */
   async function matchLoras({
     profile = {},
     prompt,
+    negative,
     loras = [],
     liked = [],
     limit = 4,
@@ -1065,11 +1070,21 @@ export function createAssistant(
     const listed = candidates.map(({ name, info }) => ({
       name,
       title: loraName(name, info),
+      type: isSlider({ name, info }) ? "slider" : info.type,
       triggers: cleanTriggers(info.triggers),
       tags: (info.tags || []).slice(0, 10),
       about: one(info.description, 200),
+      guidance: one(info.guidance, 200) || undefined,
       strength: strengthRange(info) || undefined,
     }));
+    const positive = one(prompt, maxPromptCharacters);
+    const excluded =
+      profile.capabilities?.negativePrompt !== false && one(negative, maxPromptCharacters);
+    const sliderRule = listed.some(({ type }) => type === "slider")
+      ? `
+Check each slider's exact target against the full positive and negative prompts. Omit it if any sentence says the target is covered, hidden, out of frame, too small to see, or the effect itself should be avoided. An eyelid slider needs visible eyes. A skin-detail slider needs bare skin at the exact spot. A coat covering the shoulders rules out a skin-detail slider for those shoulders. A negative prompt excluding shoulder freckles rules out that effect even on bare shoulders. A mention of the same area is insufficient. Leave the shot unchanged.
+For sliders, use this exact entry shape: {"name": "candidate name", "evidence": "bare shoulders", "strength": 0.8, "reason": "short reason"}. Evidence must be a verbatim phrase from the positive prompt establishing that the target itself is visible. If you cannot quote that evidence, omit the slider. Use a nonzero strength.`
+      : "";
     const system = promptInstruction("suggest-loras", {
       model: profile.label || profile.id || "in use",
       limit,
@@ -1081,8 +1096,11 @@ export function createAssistant(
         call: "loras",
         model,
         messages: [
-          { role: "system", content: system },
-          { role: "user", content: `Prompt: ${one(prompt, maxPromptCharacters)}` },
+          { role: "system", content: system + sliderRule },
+          {
+            role: "user",
+            content: `Prompt: ${positive}${excluded ? `\nNegative prompt: ${excluded}` : ""}`,
+          },
         ],
         temperature: 0.2,
         signal,
@@ -1098,14 +1116,25 @@ export function createAssistant(
       for (const item of picked) {
         const found = byName.get(String(item?.name || ""));
         if (!found || result.some((entry) => entry.name === found.name)) continue;
+        const slider = isSlider(found);
+        const evidence = typeof item.evidence === "string" ? one(item.evidence, 240) : "";
+        if (slider) {
+          const keywords = loraKeywords(found.name, found.info);
+          if (
+            !evidence ||
+            !positive.toLowerCase().includes(evidence.toLowerCase()) ||
+            !meaningful(evidence).some((word) => !keywords.has(word))
+          )
+            continue;
+        }
         const strength = Number(item.strength);
-        result.push(
-          suggestion(
-            found,
-            item.reason || "Fits the prompt",
-            Number.isFinite(strength) ? strength : suggestedStrength(found.info),
-          ),
+        const pick = suggestion(
+          found,
+          item.reason || "Fits the prompt",
+          Number.isFinite(strength) ? strength : suggestedStrength(found.info),
         );
+        if (slider && pick.strength === 0) continue;
+        result.push(pick);
         if (result.length >= limit) break;
       }
       return { loras: result, source: "assistant", model, ms: now() - started };
@@ -1113,6 +1142,7 @@ export function createAssistant(
       rethrowCancel(error);
       return {
         loras: candidates
+          .filter((item) => !isSlider(item))
           .slice(0, limit)
           .map((item) => suggestion(item, "Matches words in your prompt")),
         source: "prefilter",

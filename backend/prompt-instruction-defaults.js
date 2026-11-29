@@ -773,7 +773,7 @@ Reply with JSON only: {"steps": [{"label": "<label>", "brief": "<short brief>", 
     area: "Compose",
     suggestions: true,
     text: `You choose LoRAs (style and subject adapters) for the model {{model}}.
-From the candidates only, pick at most {{limit}} that clearly help the prompt; none is fine. Reply with JSON only: {"loras": [{"name": "...", "strength": 0.8, "reason": "short reason"}]}, best first.
+From the candidates only, pick at most {{limit}} that clearly help the prompt; none is fine. Reply with JSON only, best first. Each entry has "name", "strength" and a short "reason". A slider entry also includes the verbatim "evidence" phrase required by the slider rules. Return {"loras": []} when none fits.
 Strengths stay within a candidate's range when it has one; otherwise use 0.6 to 1.
 Candidates: {{candidates}}`,
   },
