@@ -355,6 +355,44 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.equal(batchVote.body.vote, winner.jobId);
   assert.equal(batchVote.body.winnerItemId, "w-1");
   assert.deepEqual(votes.at(-1), ["alice", "w-1", "w-0"]);
+  const replay = findDirectRoute(app, "POST", `/api/comparisons/${batch.body.id}/again`)!;
+  const replayRequest = (userId: string) =>
+    replay.run(
+      { userId, role: "user", credential: "mcp-token" },
+      {
+        params: replay.params,
+        query: {},
+        body: { chat: { conversationId: "comparison-chat", turnId: "repeat" } },
+      },
+    );
+  assert.equal((await replayRequest("bob")).status, 404);
+  const again = await replayRequest("alice");
+  assert.equal(again.status, 201);
+  assert.ok("payload" in again);
+  const saved = again.payload as {
+    id: string;
+    sourceComparisonId: string;
+    variants: { jobId: string; label: string }[];
+  };
+  assert.equal(saved.sourceComparisonId, batch.body.id);
+  const repeats = saved.variants.map(
+    ({ jobId, label }) => [store.job("alice", jobId)!, label] as const,
+  );
+  assert.deepEqual(
+    repeats.map(([job, label]) => [
+      job.parentItemId,
+      job.input.seed,
+      job.input.profileId,
+      job.priority,
+      label,
+    ]),
+    [
+      ["w-1", "8", "flux", queuePriority.mcp, "Variant A"],
+      ["w-0", run.body.seed, "flux", queuePriority.mcp, "Variant B"],
+    ],
+  );
+  assert.ok(repeats.every(([job]) => job.exactReferences && job.queueSet === saved.id));
+  assert.equal((await request(`/${importComparison.body.id}/again`, {})).status, 400);
   const changedVote = await request(`/${batch.body.id}/vote`, { itemId: "w-0" }, "PUT");
   assert.equal(changedVote.body.winnerItemId, "w-0");
   const clearedVote = await request(`/${batch.body.id}/vote`, { itemId: null }, "PUT");

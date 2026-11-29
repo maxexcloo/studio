@@ -31,6 +31,7 @@ export function registerVariantsTool({
     variants,
     vote,
     winnerItemId,
+    sourceComparisonId,
   }) => ({
     id,
     link: link(id),
@@ -39,6 +40,7 @@ export function registerVariantsTool({
     rating,
     variants: variants.length,
     has_winner: Boolean(winnerItemId || vote),
+    ...(sourceComparisonId ? { source_comparison: link(sourceComparisonId) } : {}),
   });
   const shown = (comparison) => {
     const items = comparison.variants.map(({ item }) => item).filter(Boolean);
@@ -80,7 +82,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Compare saved results. List or open by comparison_id; pick a letter, rate, or clear with null. Vary one axis at a result's seed.",
+    "Compare results. Open by comparison_id. again reruns; pick votes; rating rates. Null clears. Vary one axis at the source seed.",
     {
       result: z.string().min(1).optional(),
       results: z
@@ -98,8 +100,12 @@ export function registerVariantsTool({
       comparison_id: z.string().trim().min(1).optional(),
       cursor: z.number().int().nonnegative().optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
+      again: z.boolean().optional(),
     },
-    async ({ result, results, axis, options, pick, comparison_id, cursor, rating }, signal) => {
+    async (
+      { result, results, axis, options, pick, comparison_id, cursor, rating, again },
+      signal,
+    ) => {
       if (comparison_id) {
         if (
           result ||
@@ -107,10 +113,34 @@ export function registerVariantsTool({
           axis ||
           options ||
           cursor !== undefined ||
-          (pick !== undefined && rating !== undefined)
+          [pick !== undefined, rating !== undefined, Boolean(again)].filter(Boolean).length > 1
         )
           throw new Error("Choose one saved comparison action.");
         const path = `${comparisonPath}/${encodeURIComponent(comparison_id)}`;
+        if (again) {
+          const compared = await api(
+            "POST",
+            `${path}/again`,
+            chat ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } } : {},
+            signal,
+          );
+          const jobs = compared.variants.map(({ jobId }) => jobId);
+          const result = shown(compared);
+          for (const { jobId, item } of compared.variants)
+            media.recordPrompt(jobId, {
+              kind: "image",
+              set: compared.id,
+              ...(item?.resultSet ? { resultSet: item.resultSet } : {}),
+              ...(chat ? { chat } : {}),
+              ...(turn ? { turn } : {}),
+            });
+          media.offer(owner, refs, compared.id, jobs);
+          return mcpJson({
+            ...result,
+            ...(compared.skipped ? { skipped: compared.skipped } : {}),
+            note: "Queued. Share the comparison link and end the turn.",
+          });
+        }
         if (rating !== undefined)
           return mcpJson(await api("PUT", `${path}/rating`, { rating }, signal));
         if (pick === null)
@@ -126,6 +156,7 @@ export function registerVariantsTool({
         }
         return mcpJson(shown(comparison));
       }
+      if (again) throw new Error("Pass comparison_id to run it again.");
       if (results) {
         if (result || options || pick !== undefined || rating !== undefined || cursor !== undefined)
           throw new Error("Pass results and an optional axis for a new comparison.");

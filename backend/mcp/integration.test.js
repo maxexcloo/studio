@@ -6740,6 +6740,19 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
     res.status(404).json({ error: "That comparison is unavailable." });
   };
   f.app.get("/api/comparisons/:id", owns, (_req, res) => res.json(comparison));
+  f.app.post("/api/comparisons/:id/again", owns, (_req, res) => {
+    const repeated = {
+      ...comparison,
+      id: "clip-study-repeated",
+      sourceComparisonId: comparison.id,
+      variants: comparison.variants.map(({ label }, index) => {
+        const jobId = `repeated-${index}`;
+        f.jobs.set(jobId, { id: jobId, owner: job.owner, status: "running", kind: "image" });
+        return { jobId, label, item: { id: `${jobId}-0`, jobId, status: "pending" } };
+      }),
+    };
+    res.status(201).json(repeated);
+  });
   const votes = [];
   f.app.put("/api/comparisons/:id/vote", owns, (req, res) => {
     votes.push(req.body.itemId);
@@ -6786,6 +6799,15 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   assert.deepEqual(votes, [`${job.id}-2`, `${job.id}-1`, null]);
   assert.equal((await actions({ comparison_id, rating: "liked" })).rating, "liked");
   assert.equal((await actions({ comparison_id, rating: null })).rating, null);
+  await failure(bob, "variants", { comparison_id, again: true });
+  await failure(current, "variants", { comparison_id, again: true, pick: "A" });
+  const repeated = await actions({ comparison_id, again: true });
+  assert.equal(repeated.id, "clip-study-repeated");
+  assert.equal(repeated.source_comparison, `https://studio.example.test/compare/${comparison_id}`);
+  assert.deepEqual(
+    repeated.variants.map(({ status }) => status),
+    ["pending", "pending"],
+  );
 });
 
 test("Review waits for a result due within the wait, and says plainly when one isn't ready", async (t) => {
