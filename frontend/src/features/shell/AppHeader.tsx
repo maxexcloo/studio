@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Button,
   FloatingIndicator,
   Group,
@@ -142,6 +143,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
 export function AppHeader({ mode }: { mode: string }) {
   const { appearance } = useAppearance();
   const phone = usePhone();
+  const location = useLocation();
   return (
     <Group
       h="100%"
@@ -176,6 +178,18 @@ export function AppHeader({ mode }: { mode: string }) {
       </Group>
       <ModeSwitcher mode={mode} />
       <Group gap={phone ? 0 : "xs"} wrap="nowrap" className={classes.end}>
+        <Tooltip label="Library">
+          <ActionIcon
+            component={Link}
+            to="/library"
+            state={{ backgroundLocation: location }}
+            aria-label="Library"
+            variant="subtle"
+            color="gray"
+          >
+            <icons.library size={20} />
+          </ActionIcon>
+        </Tooltip>
         <AppearanceMenu />
         <HeaderOptions />
       </Group>

@@ -236,10 +236,20 @@ test("The creative modes leave Status and Actions usable at each layout", async 
     await openTheme(page);
     await expect(page.getByRole("radiogroup", { name: "Animations", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await more.click();
-    await page.getByRole("menuitem", { name: "Library", exact: true }).click();
+    await page.getByRole("link", { name: "Library", exact: true }).click();
     await expect(page.getByRole("dialog", { name: /^Library/ })).toBeVisible();
     await page.getByRole("button", { name: "Close Library", exact: true }).click();
     await expect(page).toHaveURL(/\/images$/);
+    await more.click();
+    const install = page.getByRole("menuitem", { name: "Install Studio", exact: true });
+    if (width === 375) {
+      await install.click();
+      const hint = page.getByRole("dialog", { name: "Install Studio", exact: true });
+      await expect(hint).toContainText("Add to Home Screen");
+      await hint.getByRole("button", { name: "Done", exact: true }).click();
+    } else {
+      await expect(more).toHaveAttribute("aria-expanded", "true");
+      await page.keyboard.press("Escape");
+    }
   }
 });
