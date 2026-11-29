@@ -233,6 +233,34 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   expect(starts).toBe(2);
 });
 
+test("Single sign-on returns the browser to the Studio page that requested it", async ({
+  page,
+}) => {
+  await fixtures(page);
+  let signedIn = false;
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({
+      json: {
+        mode: "multi-user",
+        signedIn,
+        oidc: { label: "Pocket ID" },
+        ...(signedIn && { account: { id: "admin", role: "administrator" } }),
+      },
+    }),
+  );
+  await page.route("**/api/accounts/oidc/start", (route) => {
+    signedIn = true;
+    return route.fulfill({
+      contentType: "text/html",
+      body: '<script>location.replace("/")</script>',
+    });
+  });
+
+  await page.goto("/library#outfits");
+  await expect(page).toHaveURL(/\/library#outfits$/);
+  await expect(page.getByRole("region", { name: "Library: Outfits", exact: true })).toBeVisible();
+});
+
 test("A group without Dream hides it and leaves its route for Images", async ({ page }) => {
   await fixtures(page);
   await signIn(page, { id: "member", role: "user", features: { dream: false } });

@@ -13,6 +13,7 @@ import {
 } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
+import { useNavigate } from "react-router";
 
 import { api, post } from "../../api";
 import type { Account } from "../../types";
@@ -52,11 +53,21 @@ export const ownAccountQuery = queryOptions({
   queryKey: ["own-account"],
   queryFn: () => api<{ account: Account; mcp?: McpTokenStatus }>("/api/accounts/me"),
 });
-// Set while Studio sends the browser to single sign-on, so a return still signed out shows the form.
+// Remember the page in this tab through the sign-in redirect.
 const oidcAttempt = "studio-oidc-attempt";
+const oidcStart = "/api/accounts/oidc/start";
+
+function rememberSignInDestination() {
+  if (sessionStorage.getItem(oidcAttempt)) return;
+  const destination = new URL(window.location.href);
+  destination.searchParams.delete("password");
+  destination.searchParams.delete("sign-in");
+  sessionStorage.setItem(oidcAttempt, destination.pathname + destination.search + destination.hash);
+}
 
 export function AccountGate({ children }: { children: ReactNode }) {
   const client = useQueryClient();
+  const navigate = useNavigate();
   const status = useAccount();
   const [username, setUsername] = useState(""),
     [password, setPassword] = useState("");
@@ -91,11 +102,23 @@ export function AccountGate({ children }: { children: ReactNode }) {
     !outcome &&
     !query.has("password");
   useEffect(() => {
-    if (status.data?.signedIn) sessionStorage.removeItem(oidcAttempt);
+    if (status.data?.signedIn) {
+      const path = sessionStorage.getItem(oidcAttempt);
+      sessionStorage.removeItem(oidcAttempt);
+      if (path?.startsWith("/")) {
+        const destination = URL.canParse(path, window.location.origin)
+          ? new URL(path, window.location.origin)
+          : undefined;
+        if (destination?.origin === window.location.origin)
+          void navigate(destination.pathname + destination.search + destination.hash, {
+            replace: true,
+          });
+      }
+    }
     if (!toOidc) return;
-    sessionStorage.setItem(oidcAttempt, "1");
-    window.location.replace("/api/accounts/oidc/start");
-  }, [toOidc, status.data?.signedIn]);
+    rememberSignInDestination();
+    window.location.replace(oidcStart);
+  }, [navigate, toOidc, status.data?.signedIn]);
   const signIn = useMutation({
     meta: { inlineError: true },
     mutationFn: () =>
@@ -156,7 +179,13 @@ export function AccountGate({ children }: { children: ReactNode }) {
               )}
               {status.data?.oidc && (
                 <>
-                  <Button component="a" href="/api/accounts/oidc/start" variant="default" fullWidth>
+                  <Button
+                    component="a"
+                    href={oidcStart}
+                    variant="default"
+                    fullWidth
+                    onClick={rememberSignInDestination}
+                  >
                     Sign In with {status.data.oidc.label}
                   </Button>
                   <Divider label="Or Continue with Email" labelPosition="center" />
