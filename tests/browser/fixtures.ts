@@ -256,6 +256,7 @@ export async function fixtures(page: Page) {
       loras: true,
       tileCaptions: false,
       uncensoredModels: true,
+      usageStatistics: false,
     } as Record<string, unknown>,
     saved: [] as string[],
     grants: { loras: false, uncensoredModels: false },
@@ -294,6 +295,7 @@ export async function fixtures(page: Page) {
       }
       return respond(preferences);
     }
+    if (path === "/api/usage-statistics") return respond({ totals: [] });
     if (path === "/api/settings/deployment") {
       if (method === "POST") {
         const setting = [...Object.values(deploymentDream), ...Object.values(deploymentWork)].find(

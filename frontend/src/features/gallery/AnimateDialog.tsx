@@ -85,6 +85,7 @@ export function AnimateDialog({
     instruction: pickedTheme ? undefined : instruction.trim() || undefined,
   };
   const ideas = useChangeSuggestions({
+    surface: "animate",
     query: motionIdeasQuery(item),
     fresh: () => askMotionIdeas(item, true),
     enabled: asking && offered,

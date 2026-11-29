@@ -78,6 +78,8 @@ export interface Action {
   heading?: boolean;
   /** Runs as its options show, so they load only when wanted (an item's suggestions). */
   onOpen?: () => void;
+  /** An observer mounted only while this option is visible. */
+  whenShown?: ReactNode;
 }
 /** Groups are separated by dividers, in menus and bars alike. */
 export type ActionGroups = Action[][];
@@ -242,7 +244,7 @@ function MenuRows({
     selectionTrigger.current?.focus();
   };
   const childUid = useId();
-  return shown(groups).map((group, index) => (
+  const rows = shown(groups).map((group, index) => (
     <Fragment key={group[0].id}>
       {index > 0 && <Menu.Divider />}
       {group.map((action, position) => {
@@ -410,6 +412,10 @@ function MenuRows({
       })}
     </Fragment>
   ));
+  return [
+    <Fragment key="visible-options">{groups.flat().map(({ whenShown }) => whenShown)}</Fragment>,
+    ...rows,
+  ];
 }
 
 /** Phone action menus follow the visible room as the keyboard or browser chrome moves. */

@@ -707,3 +707,47 @@ test("Review stays off after editing and Reset, while an explicit opt-in preserv
   });
   await expect(viewer.getByLabel("Proposed Action", { exact: true })).toHaveCount(0);
 });
+
+test("Usage statistics count visible Suggestions and selections without sending result context", async ({
+  page,
+}) => {
+  const state = await openViewer(page);
+  state.preferences.preferences.usageStatistics = true;
+  await serveTemplates(page);
+  const asked = await suggest(page);
+  const events: unknown[] = [];
+  await page.route("**/api/usage-statistics", (route) => {
+    events.push(route.request().postDataJSON());
+    return route.fulfill({ status: 204 });
+  });
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
+  const menu = await viewerChangeMenu(page);
+  await expect.poll(() => asked.some((body) => body.action === "edit")).toBe(true);
+  await expect(menu.getByRole("menuitem", { name: "Suggestions", exact: true })).toBeEnabled();
+  expect(events).toEqual([]);
+
+  await expandAssistantMenu(menu, "Suggestions");
+  await expect
+    .poll(() => events)
+    .toEqual([
+      {
+        action: "suggestions-opened",
+        surface: "viewer",
+        outcome: "ready",
+        wait: expect.any(String),
+      },
+    ]);
+  await menu.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
+  await expect
+    .poll(() => events)
+    .toEqual([
+      {
+        action: "suggestions-opened",
+        surface: "viewer",
+        outcome: "ready",
+        wait: expect.any(String),
+      },
+      { action: "suggestion-picked", surface: "viewer", outcome: "selected", wait: "none" },
+    ]);
+});

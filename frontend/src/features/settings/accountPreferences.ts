@@ -18,6 +18,7 @@ export interface Preferences {
   loras: boolean;
   tileCaptions: boolean;
   uncensoredModels: boolean;
+  usageStatistics: boolean;
   /** Which unfinished work the gallery shows; unsaved, none. */
   galleryWork?: GalleryWorkPreference;
   /** The header's Appearance settings; unsaved, the browser's. */

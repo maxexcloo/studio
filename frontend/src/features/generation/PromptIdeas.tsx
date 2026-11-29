@@ -8,6 +8,7 @@ import { compareNames } from "../../ui/DataTable";
 import { useGroupFeature } from "../auth/AccountGate";
 import { appliedCardIds } from "../characters/cardParts";
 import { draftSuggestionContext, promptIdeasQuery } from "../taste/suggestions";
+import { recordUsage } from "../usage/recordUsage";
 import { suggested } from "./AskChange";
 import { assistantQuery } from "./PromptAssistant";
 
@@ -64,6 +65,12 @@ export function usePromptIdeas({
       label: idea.label,
       description: idea.brief,
       onClick: () => {
+        recordUsage(client, {
+          action: "suggestion-picked",
+          surface: "composer",
+          outcome: "selected",
+          wait: "none",
+        });
         setPicked({ before: base, after: idea.prompt, label: idea.label });
         onChange(idea.prompt);
         // The next empty prompt opens with a new set.
@@ -74,6 +81,7 @@ export function usePromptIdeas({
     suggestions: offered
       ? {
           ...suggested(options, {
+            surface: "composer",
             loading: ideas.isFetching,
             answered: Boolean(ideas.data || ideas.error),
             failure: ideas.error?.message || ideas.data?.reason,

@@ -49,6 +49,7 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/prompts$/],
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],
+  ["POST", /^\/api\/usage-statistics$/],
   ["POST", /^\/api\/prompts\/(clear|enabled|forget|pin)$/],
   ["GET", /^\/api\/loras\/[^/]+$/],
   ["POST", /^\/api\/loras\/library\/ops$/],

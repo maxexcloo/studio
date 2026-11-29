@@ -140,6 +140,7 @@ export function usePromptAssistant({
   const context = asking?.context ?? draftSuggestionContext(input, references);
   const base = asking?.prompt ?? "";
   const suggestions = useChangeSuggestions({
+    surface: "draft",
     query: draftStepsQuery(context, base),
     fresh: () => askDraftSteps(context, base, true),
     enabled: Boolean(asking && base.trim()),

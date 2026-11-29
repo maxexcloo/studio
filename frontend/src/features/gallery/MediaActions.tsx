@@ -459,6 +459,7 @@ export function useMediaActions(
   // Load the image's saved motions when its Animate menu opens.
   const [motionsFor, setMotionsFor] = useState<string>();
   const motions = useChangeSuggestions({
+    surface: "animate",
     query: motionIdeasQuery(item),
     fresh: () => askMotionIdeas(item, true),
     enabled: motionsFor === item.id,
@@ -531,6 +532,7 @@ export function useMediaActions(
     const requested = suggestions?.id === item.id && suggestions.mode === mode;
     const prompt = requested ? suggestions.prompt : undefined;
     return {
+      surface: "viewer" as const,
       query: nextStepsQuery(item, prompt, mode),
       fresh: () => askNextSteps(item, true, prompt, mode),
       enabled: assistedChanges && requested,
@@ -897,6 +899,7 @@ export function useMediaDialogs(
   const imageAction = item.type === "image" ? customChange?.mode : undefined;
   const templates = item.type === "image" ? (assistant?.changes ?? []) : [];
   const customSuggestions = useChangeSuggestions({
+    surface: "viewer",
     query: nextStepsQuery(item, undefined, imageAction),
     fresh: () => askNextSteps(item, true, undefined, imageAction),
     enabled: change.available && Boolean(customChange),
