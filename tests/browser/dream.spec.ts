@@ -608,7 +608,11 @@ test("Undo steps back through Pass, Super Like and Accept", async ({ page }) => 
     ]);
 });
 
-test("Holding Pass opens the Pass Reason context menu", async ({ page }) => {
+test("Holding Pass opens the Pass Reason menu at the press point", async ({
+  page,
+  browserName,
+  isMobile,
+}) => {
   await fixtures(page);
   const dream = await serveDream(page, { unseen: ["one", "two"].map((id) => dreamItem(id)) });
   await page.goto("/dream");
@@ -616,13 +620,34 @@ test("Holding Pass opens the Pass Reason context menu", async ({ page }) => {
     .getByRole("group", { name: "Dream Actions" })
     .getByRole("button", { name: "Pass", exact: true })
     .boundingBox())!;
-  await page.mouse.move(pass.x + pass.width / 2, pass.y + pass.height / 2);
-  await page.mouse.down();
-  try {
-    await expect(page.getByRole("menu", { name: "Pass Reason", exact: true })).toBeVisible();
-  } finally {
-    await page.mouse.up();
+  const x = pass.x + pass.width / 2;
+  const y = pass.y + pass.height / 2;
+  const menu = page.getByRole("menu", { name: "Pass Reason", exact: true });
+  const touch =
+    isMobile && browserName === "chromium" ? await page.context().newCDPSession(page) : undefined;
+  if (touch) {
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+  } else {
+    await page.mouse.move(x, y);
+    await page.mouse.down();
   }
+  try {
+    await expect(menu).toBeVisible();
+    await expect
+      .poll(async () => {
+        const box = (await menu.boundingBox())!;
+        return Math.min(Math.abs(box.y - y), Math.abs(box.y + box.height - y));
+      })
+      .toBeLessThan(18);
+  } finally {
+    if (touch) {
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await touch.detach();
+    } else {
+      await page.mouse.up();
+    }
+  }
+  expect(dream.requests).toEqual([]);
   await confirmPass(page, "Glitch");
   await expect(current(page).getByRole("img", { name: "Dream prompt two" })).toBeVisible();
   await expect.poll(() => dream.requests.at(-1)?.body).toEqual({ ids: ["one"], reason: "glitch" });
