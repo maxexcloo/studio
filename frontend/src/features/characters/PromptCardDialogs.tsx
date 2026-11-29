@@ -1,23 +1,13 @@
-import { ActionIcon, Alert, Button, Menu, getDefaultZIndex } from "@mantine/core";
+import { Alert, Button } from "@mantine/core";
 import { useState } from "react";
 
 import { cardKinds } from "../../../../shared/characters";
-import { menuWidth } from "../../theme";
 import type { ReferenceAsset } from "../../types";
-import { ActionMenuItems } from "../../ui/ActionBar";
-import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
-import { icons } from "../../ui/icons";
-import { PopupTooltip } from "../../ui/PopupTooltip";
-import { itemAction, itemActionGroups } from "../gallery/itemActions";
+import { DialogFooter } from "../../ui/ConfirmDialog";
+import { useDeleteCardDialog } from "./CardActions";
 import { CardDialog, CardFields, CardForm, useReferenceAction } from "./CardImages";
-import {
-  type PromptCard,
-  type PromptCardKind,
-  useDeletePromptCard,
-  useSavePromptCard,
-} from "./queries";
+import { type PromptCard, type PromptCardKind, useSavePromptCard } from "./queries";
 import type { CardNamed } from "./useCardFrom";
-import { useCardRating } from "./useCardRating";
 
 /** Each kind's words: its name in titles, and what its description should hold. */
 export const promptCardText = {
@@ -47,14 +37,9 @@ export function usePromptCardDialogs(
     references?: ReferenceAsset[];
     named?: CardNamed;
   }>();
-  const [deleting, setDeleting] = useState<PromptCard | null>(null);
-  const deletion = useDeletePromptCard(kind);
+  const deletion = useDeleteCardDialog(kind, noun, onLayer);
   const closeEditor = () => {
     setEditing(undefined);
-    onLayer(false);
-  };
-  const closeDelete = () => {
-    setDeleting(null);
     onLayer(false);
   };
   return {
@@ -62,11 +47,7 @@ export function usePromptCardDialogs(
       setEditing({ card, references, named });
       onLayer(true);
     },
-    remove: (card: PromptCard) => {
-      deletion.reset();
-      setDeleting(card);
-      onLayer(true);
-    },
+    remove: deletion.remove,
     dialogs: (
       <>
         <CardDialog
@@ -85,18 +66,7 @@ export function usePromptCardDialogs(
             />
           )}
         </CardDialog>
-        <ConfirmDialog
-          opened={deleting !== null}
-          title={`Delete ${noun}`}
-          action="Delete"
-          pending={deletion.isPending}
-          error={deletion.error?.message}
-          zIndex={getDefaultZIndex("overlay")}
-          onConfirm={() => deleting && deletion.mutate(deleting.id, { onSuccess: closeDelete })}
-          onClose={closeDelete}
-        >
-          {`Delete ${deleting?.name}?`}
-        </ConfirmDialog>
+        {deletion.dialog}
       </>
     ),
   };
@@ -153,45 +123,5 @@ function PromptCardForm({
         </Button>
       </DialogFooter>
     </CardForm>
-  );
-}
-
-/** An outfit's or scene's ⋯ menu: Edit, then Delete. */
-export function PromptCardMenu({
-  kind,
-  card,
-  onEdit,
-  onDelete,
-  withinPortal = true,
-}: {
-  kind: PromptCardKind;
-  card: PromptCard;
-  onEdit: () => void;
-  onDelete: () => void;
-  /** Off inside a popover, so choosing an item is not a press outside it. */
-  withinPortal?: boolean;
-}) {
-  const ratings = useCardRating(kind, card);
-  return (
-    <Menu position="bottom-end" width={menuWidth} withinPortal={withinPortal}>
-      <PopupTooltip label="Actions">
-        <Menu.Target>
-          <ActionIcon variant="default" aria-label={`Actions for ${card.name}`}>
-            <icons.more size={14} />
-          </ActionIcon>
-        </Menu.Target>
-      </PopupTooltip>
-      <Menu.Dropdown>
-        <ActionMenuItems
-          groups={[
-            [{ id: "edit", label: "Edit", icon: icons.edit, onClick: onEdit }],
-            ...itemActionGroups([
-              ...ratings,
-              itemAction("delete", { label: "Delete", onClick: onDelete }),
-            ]),
-          ]}
-        />
-      </Menu.Dropdown>
-    </Menu>
   );
 }

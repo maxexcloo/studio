@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { PickerGrid, PickerTile } from "../generation/Picker";
+import { CardMenu } from "./CardActions";
 import { type CardSort, listedCards } from "./cardListing";
 import {
   type CardParts,
@@ -12,7 +13,7 @@ import {
   removeCard,
   withPromptCard,
 } from "./cardParts";
-import { PromptCardMenu, promptCardText, usePromptCardDialogs } from "./PromptCardDialogs";
+import { promptCardText, usePromptCardDialogs } from "./PromptCardDialogs";
 import { type PromptCard, type PromptCardKind, promptCardsQuery } from "./queries";
 
 /**
@@ -75,7 +76,7 @@ export function PromptCardChoices({
                 placeholder={kind === "outfits" ? icons.outfit : icons.scene}
                 onToggle={() => toggle(card)}
                 action={
-                  <PromptCardMenu
+                  <CardMenu
                     kind={kind}
                     card={card}
                     withinPortal={false}

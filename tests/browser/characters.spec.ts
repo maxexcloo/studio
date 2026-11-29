@@ -851,6 +851,25 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
     ["Raincoat", raincoat],
     ["Gala", "an emerald gown and gold heels"],
   ]);
+
+  await page.goto("/library#scenes");
+  const choose = async (name: string, action: string) => {
+    await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
+    await page.getByRole("menuitem", { name: action, exact: true }).click();
+  };
+  await choose("Harbour", "Edit");
+  const scene = page.getByRole("dialog", { name: "Edit Scene", exact: true });
+  await scene.getByRole("textbox", { name: "Name", exact: true }).fill("Morning Harbour");
+  await scene.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(scene).toBeHidden();
+  await choose("Morning Harbour", "Like");
+  await expect.poll(() => state.scenes[0]?.rating).toBe("liked");
+  await choose("Morning Harbour", "Delete");
+  const deletion = page.getByRole("dialog", { name: "Delete Scene", exact: true });
+  await deletion.getByRole("button", { name: "Delete", exact: true }).click();
+  await expect(deletion).toBeHidden();
+  await expect(page.getByText("No Scenes", { exact: true })).toBeVisible();
+  expect(state.outfits).toHaveLength(2);
 });
 
 test("Face Check lists a character's results worst first and recreates drifted ones", async ({
