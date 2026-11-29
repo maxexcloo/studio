@@ -40,8 +40,8 @@ function ProjectEditor({
       typing={typing}
       pending={save.isPending}
       error={save.error?.message}
-      onSubmit={({ name, brief, constraints, cards }) =>
-        save.mutate({ name, brief, constraints, cards }, { onSuccess: onClose })
+      onSubmit={({ name, brief, constraints, cards, animationTheme }) =>
+        save.mutate({ name, brief, constraints, cards, animationTheme }, { onSuccess: onClose })
       }
       onClose={project ? onClose : undefined}
     />

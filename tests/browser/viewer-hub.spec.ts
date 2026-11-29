@@ -833,7 +833,7 @@ test("Recreating in the composer returns to the source viewer on close and submi
   await expect(page).toHaveURL(source);
   await expect(viewer).toBeVisible();
   await openComposer();
-  await pressGenerate(page);
+  await pressGenerate(page, "Generate Images");
   await expect.poll(() => state.jobs.length).toBe(3);
   await expect(page).toHaveURL(source);
   await expect(viewer).toBeVisible();

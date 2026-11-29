@@ -1874,8 +1874,10 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   }
   await expect(avoid).toHaveValue("people");
   await useLoras(editor, false);
-  await editor.getByRole("combobox", { name: "Animation Theme", exact: true }).click();
+  const theme = editor.getByRole("combobox", { name: "Animation Theme", exact: true });
+  await theme.click();
   await editor.getByRole("option", { name: "Cinematic Camera", exact: true }).click();
+  await expect(theme).toHaveValue("Cinematic Camera");
   await create.click();
   await expect(editor).toBeHidden();
   const harbour = page.getByRole("region", { name: "Harbour", exact: true });
