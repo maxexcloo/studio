@@ -718,6 +718,16 @@ export async function fixtures(page: Page) {
         ? respond({ item })
         : respond({ error: "That item is no longer in the gallery." }, 404);
     }
+    const metadata = path.match(/^\/api\/gallery\/items\/([^/]+)\/metadata$/);
+    if (metadata && method === "PATCH") {
+      const item = gallery.find((entry) => entry.id === decodeURIComponent(metadata[1]));
+      if (!item || item.status !== "done")
+        return respond({ error: "That result is unavailable." }, 404);
+      const resultMetadata = { title: body.title.trim(), notes: body.notes.trim() };
+      if (resultMetadata.title || resultMetadata.notes) item.resultMetadata = resultMetadata;
+      else delete item.resultMetadata;
+      return respond({ item });
+    }
     if (path.startsWith("/api/gallery/items/")) {
       const item = gallery.find((i) => i.id === decodeURIComponent(path.split("/")[4]));
       return item
@@ -752,6 +762,7 @@ export async function fixtures(page: Page) {
       const unreviewed = url.searchParams.get("unreviewed") === "1";
       const finished = unrated || unreviewed || url.searchParams.get("finished") === "1";
       const since = url.searchParams.get("since");
+      const search = url.searchParams.get("q") || "";
       const items = gallery.filter(
         (i) =>
           (url.searchParams.get("select") !== "failed" || i.status === "failed") &&
@@ -759,7 +770,10 @@ export async function fixtures(page: Page) {
           (!unrated || !i.rating) &&
           (!unreviewed || !i.libraryReviewedAt) &&
           (!since || Date.parse(i.createdAt) >= Date.parse(since)) &&
-          (!url.searchParams.get("q") || i.prompt.includes(url.searchParams.get("q"))) &&
+          (!search ||
+            i.prompt?.includes(search) ||
+            i.resultMetadata?.title.includes(search) ||
+            i.resultMetadata?.notes.includes(search)) &&
           (!url.searchParams.get("type") || i.type === url.searchParams.get("type")) &&
           Boolean(i.uploaded) === (url.searchParams.get("uploads") === "1") &&
           (rating
