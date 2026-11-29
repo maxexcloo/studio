@@ -1082,6 +1082,11 @@ const dream = createDream({
     return { ...dreamCatalogue(models), preferred: defaultSides(models.profiles) };
   },
   cloudHeld: cloudLocalOnly,
+  returnsAfterSwap: (resource) => {
+    if (!resource.startsWith("worker:")) return false;
+    const worker = workerById(resource.slice("worker:".length));
+    return Boolean(worker && runtime?.controller.returnsAfterSwap(worker.url));
+  },
   online: async (kind, backend) => {
     if (backend === "cloud") {
       const profiles = (await directCloud?.profiles().catch(() => [])) || [];

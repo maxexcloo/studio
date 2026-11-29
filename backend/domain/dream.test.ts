@@ -112,6 +112,7 @@ function fixture(t: TestContext, catalogue = profiles) {
       ]),
     ) as Record<string, DreamAccess | null>,
     onlineCalls: [] as { kind: string; backend: string }[],
+    returning: new Set<string>(),
     /** Whether cloud work holds back near its usage limit. */
     cloudHeld: false,
     probed: new Map<string, number>(),
@@ -270,6 +271,7 @@ function fixture(t: TestContext, catalogue = profiles) {
         media: reach(state.online[backend === "cloud" ? "cloud" : kind]),
       };
     },
+    returnsAfterSwap: (resource) => state.returning.has(resource),
     cloudHeld: async () => state.cloudHeld,
     slots: () => state.slots,
     text: () => ({ side: "cloud", uncensored: false }),
@@ -1427,8 +1429,16 @@ test("Dream skips unavailable accounts and offline services, logging each reason
   state.online.image = true;
   await dream.tick();
   assert.equal(dreamJobs("alice")[0].status, "queued");
-  // A waiting job whose worker goes offline steps aside, and Dream tries again once it is back.
+  // The same waiting job survives an automatic swap.
+  state.returning.add("worker:image");
   state.online.image = "parked";
+  await dream.tick();
+  assert.deepEqual(
+    dreamJobs("alice").map((job) => job.status),
+    ["queued"],
+  );
+  // A manual stop has no automatic return and cancels the waiting job.
+  state.returning.clear();
   await dream.tick();
   assert.deepEqual(
     dreamJobs("alice").map((job) => job.status),

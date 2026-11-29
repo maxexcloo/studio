@@ -240,6 +240,15 @@ export class RuntimeController {
       ? "automatic"
       : "paused";
   }
+
+  /** The administrator's worker will return when the automatic swap ends. */
+  returnsAfterSwap(url: string): boolean {
+    const address = url.replace(/\/+$/, "");
+    return this.workloads.some(
+      (workload) =>
+        this.record.home?.includes(workload.id) && workload.url.replace(/\/+$/, "") === address,
+    );
+  }
   /** A swap has ended once the placement is the administrator's again. */
   private settleHome() {
     const { home, desired } = this.record;
