@@ -1995,6 +1995,47 @@ test("A recreation-heavy deck varies one liked result before returning to an act
   assert.equal(next?.dream?.projectId, project.id);
 });
 
+test("Dream varies a different axis when a previous variation has no Gallery tile yet", async (t) => {
+  const { dream, state, store, live } = fixture(t);
+  await dream.save("alice", { enabled: true, videos: false, mixNew: 0, mixComparisons: 0 });
+  state.slots = 1;
+  const session = store.createSession("alice", "Gallery").id;
+  for (const prompt of ["A weaver repairs a basket", "A lighthouse shines over rough seas"]) {
+    const job = store.enqueue(
+      "alice",
+      session,
+      { kind: "image", profileId: "flux", prompt },
+      "image",
+    );
+    store.save({ ...job, status: "completed" });
+    state.items.push({
+      id: `${job.id}-liked`,
+      jobId: job.id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      rating: "liked",
+      prompt,
+    });
+  }
+  state.items.push({
+    id: "recreated",
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    dream: { arm: "recreate", state: "kept", at: "", prompt: "", why: "" },
+  });
+  await dream.tick();
+  const [first] = live("alice");
+  assert.equal(first?.dream?.arm, "continue:scene");
+  // An admitted job can be waiting for its worker before Studio has a Gallery tile for it.
+  state.items = state.items.filter(({ jobId }) => jobId !== first.id);
+  state.slots = 2;
+  await dream.tick();
+  const second = live("alice").find(({ id }) => id !== first.id);
+  assert.equal(second?.dream?.arm, "continue:outfit");
+});
+
 test("Projects share turns by how their results fare, with a floor for new ones; paused ones take none", () => {
   const stats = new Map([
     ["strong", { kept: 18, liked: 6, discarded: 2, review: 8.5 }],
