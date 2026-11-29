@@ -976,17 +976,24 @@ export function registerGenerateTools({
           ? profileFromRequest(
               localUnlessAsked(await media.profiles(kind || "image", owner), { request }),
               request,
-              wanted,
+              input.tier,
             )
           : null;
       const fits = fromRequest && (fromRequest.profile.mediaInputs || []).length >= references;
-      if (fits) modelNamed = true;
+      if (fits) {
+        modelNamed = true;
+        if (!input.tier && wanted)
+          remembered.kept = remembered.kept.filter((choice) => choice !== wanted);
+      }
       // The model this chat chose earlier, unless this call names another, a tier or a character.
       const keptId = choices[kind || "image"]?.profile_id;
       let keptModel = null;
       if (args.profile_id === undefined && !fits && keptId && !input.tier && !card)
         try {
-          const candidate = namedInTier(await media.profiles(kind || "all", owner), keptId);
+          const candidate = namedInTier(
+            localUnlessAsked(await media.profiles(kind || "all", owner), { request }),
+            keptId,
+          );
           const profile = media.runProfile(candidate.profile, {
             references: references > 0,
             loras: Boolean(args.loras?.length),
@@ -1058,8 +1065,6 @@ export function registerGenerateTools({
       throw new Error("These models cannot hold a seed for a controlled comparison.");
     if (axis && several && targets.length < compareVariants.min)
       throw new Error(`Compare at least ${compareVariants.min} models.`);
-    const namedProfile =
-      input.profile_id !== undefined && targets.length === 1 ? targets[0].profile.id : undefined;
     // Each target as the backend its run uses, whose sizes and slots then apply; a combined
     // profile's reply names it for a run with LoRAs or one that leaves the default backend.
     targets = targets.map((target) => {
@@ -1300,8 +1305,17 @@ export function registerGenerateTools({
         ],
       };
     }
-    // Only a call that queues teaches the chat's later calls (a refused or previewed one doesn't).
-    chatChoices.remember(owner, conversation, input, namedProfile);
+    const recordAccepted = (entry) => {
+      if (!entry.queued.jobs.length) return;
+      accepted.entries.push(entry);
+      if (accepted.entries.length === 1)
+        chatChoices.remember(
+          owner,
+          conversation,
+          { ...input, kind: entry.profile.kind },
+          modelNamed && targets.length === 1 ? entry.profile.id : undefined,
+        );
+    };
     // A call of several results, or one the chat titled or described, is one titled set, with the
     // character it was made with and the chat's context; the gallery titles each prompt's results
     // by titles, by a one-prompt call's title, or by its prompt where they are missing.
@@ -1378,7 +1392,7 @@ export function registerGenerateTools({
           ).queued,
         };
         sets.push(set);
-        if (set.queued.jobs.length) accepted.entries.push(set);
+        recordAccepted(set);
       }
       const number = recordSet(sets);
       accepted.set = number;
@@ -1410,8 +1424,7 @@ export function registerGenerateTools({
     const submission = await submit(profile, plan, recordOf({ plan }), {
       validate: project && projectFit(project),
     });
-    if (submission.queued.jobs.length)
-      accepted.entries.push({ profile, plan, queued: submission.queued });
+    recordAccepted({ profile, plan, queued: submission.queued });
     const number = recordSet([{ plan, queued: submission.queued }]);
     accepted.set = number;
     return withSet(
