@@ -35,6 +35,11 @@ Theme: {{theme}}
 {{contentRule}}
 Prompting guide: {{guide}}`,
   },
+  "animate-action": {
+    label: "Animate Visible Action",
+    area: "Gallery",
+    text: `Start by choosing the change the viewer should be able to name after watching. Narrate the cause, the main subject's specific movement, and what is visibly different by the end. Use one main action the opening frame can plausibly lead into. For a landscape, still life, or a deliberately quiet shot, choose a concrete change in the surroundings or a small gesture suited to the brief. Give that change a clear screen position, direction and outcome. Camera travel, blinking, breathing, or fabric flutter can support the action. Give them the lead only if the request is for a camera-only or ambient shot. Avoid a generic push-in by default. Choose dialogue only when someone would naturally speak here or the request calls for it. For a continuation, start mid-motion at the last frame and develop the action or its consequence without replaying the previous clip.`,
+  },
   "animate-frame-described": {
     label: "Animate from Caption",
     area: "Gallery",

@@ -1,6 +1,7 @@
 // Where Studio uses each prompt instruction, named as people know it, for Library › Prompting.
 export const promptInstructionUsedBy = {
   animate: "Animate and Extend",
+  "animate-action": "Animate and Extend",
   "animate-frame-described": "Animate, from the frame's caption",
   "animate-frame-seen": "Animate, when the model sees the frame",
   "animate-frame-unknown": "Animate, from the prompt alone",

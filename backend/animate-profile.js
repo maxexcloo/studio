@@ -180,9 +180,27 @@ export function dreamVideoProfile(profiles, options) {
       `Dream's last video on ${profile.label || profile.id} failed; it waits to try again.`,
     );
   }
+  // Keep the usual model mix when several can come close to the requested length.
+  const seconds = options.seconds || 0;
+  const lengths = healthy.map((profile) => ({
+    profile,
+    length: dreamVideoLength(profile, seconds),
+  }));
+  const target =
+    seconds && options.preferLength !== false
+      ? Math.min(...lengths.map(({ length }) => Math.abs(seconds - length.seconds)))
+      : 0;
+  const fitting =
+    seconds && options.preferLength !== false
+      ? lengths.filter(({ length }) => Math.abs(seconds - length.seconds) <= target + 0.5)
+      : lengths;
+  const eligible = fitting.map(({ profile }) => profile);
   const profile =
-    (!extend && choose?.(healthy)) || healthy.find((item) => item.id === defaultId) || healthy[0];
-  return withSize({ profile, frames: dreamFrames(profile, options.seconds) }, width, height);
+    (!extend && choose?.(eligible)) ||
+    eligible.find((item) => item.id === defaultId) ||
+    eligible[0];
+  const { input } = fitting.find((entry) => entry.profile === profile).length;
+  return withSize({ profile, length: input }, width, height);
 }
 
 /**
@@ -205,6 +223,22 @@ export function dreamFrames(profile, seconds = 0) {
   const steps = (length < 5 ? Math.ceil : Math.floor)((target - offset) / step);
   const fitted = Math.max(min, Math.min(max, offset + steps * step));
   return (fitted - offset) % step ? frames : fitted;
+}
+function dreamVideoLength(profile, seconds) {
+  const run = { ...profile, ...profile.imageModes?.reference };
+  if (run.capabilities?.duration === true) {
+    const { min = 1, max = Infinity, step = 1, offset = min } = run.constraints?.duration ?? {};
+    const value = seconds
+      ? Math.min(max, Math.max(min, offset + Math.round((seconds - offset) / step) * step))
+      : Number(run.defaults?.duration) || 0;
+    return { input: value ? { duration: value } : {}, seconds: value };
+  }
+  const frames = dreamFrames(run, seconds);
+  const fps = Number(run.defaults?.fps);
+  return {
+    input: frames ? { frames } : {},
+    seconds: fps > 0 ? (frames ?? Number(run.defaults?.frames ?? 0)) / fps : 0,
+  };
 }
 const withSize = (choice, width, height) =>
   width > 0 && height > 0 ? { ...choice, size: frameSize(choice.profile, width, height) } : choice;
