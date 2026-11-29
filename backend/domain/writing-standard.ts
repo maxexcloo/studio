@@ -132,3 +132,14 @@ export function storyContext(context: unknown) {
     ? `Story context, to stay consistent with; it never overrides the source prompt or adds what the prompt doesn't call for: ${parts.join("; ")}`
     : "";
 }
+
+/** The story the submission supplied, or the context of the account-owned result it came from. */
+export function generationStory(
+  context: unknown,
+  source?: {
+    resultSet?: { context?: unknown };
+    dream?: { cardContext?: unknown };
+  },
+) {
+  return storyContext(context ?? source?.resultSet?.context ?? source?.dream?.cardContext);
+}

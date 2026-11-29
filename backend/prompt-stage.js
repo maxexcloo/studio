@@ -16,7 +16,7 @@ import { mayUseFeature, promptWriter } from "./account-policy.js";
 import { promptAssistantOff } from "./assistant-routes.js";
 import { dreamRequest } from "./domain/dream.ts";
 import { tasteLines } from "./domain/taste.ts";
-import { storyContext } from "./domain/writing-standard.ts";
+import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { writeSetPrompt } from "./prompt-set.js";
 import { sheetRequest, writeSheetPrompt } from "./prompt-sheet.js";
@@ -66,6 +66,7 @@ export function createPromptStage({
   frame,
   caption = () => "",
   setPrompts,
+  resultItem = () => undefined,
   taste = () => noTaste,
 }) {
   return async (job, stream) => {
@@ -80,8 +81,10 @@ export function createPromptStage({
     if (!listed) throw new Error("The model is no longer available to this account.");
     const profile = runProfile(listed, job.input.profileBackend);
     const writer = job.dream ? dream().text(job.ownerId) : promptWriter(access);
-    // The story an MCP chat gave its result set, which its variations and clips keep to.
-    const story = storyContext(job.input.resultSet?.context);
+    const story = generationStory(
+      job.input.resultSet?.context,
+      job.parentItemId ? resultItem(job.ownerId || "", job.parentItemId) : undefined,
+    );
     if (writing.kind === "set")
       return writeSetPrompt({
         engine,
