@@ -34,6 +34,7 @@ import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
+import { galleryItemQuery } from "../gallery/queries";
 import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
@@ -303,9 +304,11 @@ export function DreamPreview({
   const closeIfTop = closeWhenTop(id, close);
   const phone = usePhone();
   const [details, setDetails] = useState(false);
+  const [originalFor, setOriginalFor] = useState<string>();
   // A tap shows or hides all the chrome at once: the top bar, the card's text and the verdicts.
   const [bare, setBare] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const choices = useRef<HTMLDivElement>(null);
   const cycleChrome = () => {
     // Hiding the chrome removes any focused control in it; the stage keeps the shortcuts working.
     if (!bare) stage.current?.focus({ preventScroll: true });
@@ -317,28 +320,51 @@ export function DreamPreview({
   const [fittedArea, setFittedArea] = useState<HTMLElement | null>(null);
   const stageRef = useMergedRef(stage, setPlaybackRoot);
   const items = card.kind === "pair" || card.kind === "set" ? card.items : undefined;
-  const item = (
+  const current = (
     card.kind === "pair" || card.kind === "set" ? card.items[side] : card.item
   ) as DreamItem;
+  const sourceId = !items && current.type === "image" ? current.parentItemId : undefined;
+  const original = useQuery({
+    ...galleryItemQuery(sourceId ?? ""),
+    enabled: Boolean(sourceId),
+    select: ({ item }) =>
+      item.id !== current.id && item.type === "image" && item.status === "done" && item.url
+        ? item
+        : undefined,
+  }).data;
+  const originalShown = originalFor === current.id ? original : undefined;
+  const showingOriginal = Boolean(originalShown);
+  const item = (originalShown ?? current) as DreamItem;
   const { play, controls } = useDreamPlayback(
     stage,
     !!playbackRoot && item.type === "video",
     item.id,
   );
-  const previous = items?.[side - 1];
-  const next = items?.[side + 1];
+  const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
+  const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
     if (layerAbove(stage.current) || (phone && details)) return false;
     if (direction === "down") closeIfTop();
     else if (direction === "up") setDetails(true);
     else if (direction === "left" ? next : previous) {
-      setSide(side + (direction === "left" ? 1 : -1));
+      if (items) setSide(side + (direction === "left" ? 1 : -1));
+      else setOriginalFor(direction === "right" ? current.id : undefined);
       return true;
     }
     return false;
   }
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
   useLayoutEffect(() => strip.arrived(), [item.id]);
+  const selectorCount = items?.length;
+  useLayoutEffect(() => {
+    const row = choices.current;
+    const label = row?.querySelector<HTMLInputElement>("input:checked")?.labels?.[0];
+    if (!row || !label) return;
+    const outer = row.getBoundingClientRect();
+    const inner = label.getBoundingClientRect();
+    if (inner.left < outer.left) row.scrollLeft += inner.left - outer.left;
+    else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
+  }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
@@ -353,7 +379,7 @@ export function DreamPreview({
       layerAbove(stage.current, event)
     )
       return;
-    if (event.key === "u" || event.key === "z") return undo();
+    if ((event.key === "u" || event.key === "z") && !showingOriginal) return undo();
     if (event.key === "c") return cycleChrome();
     const direction = previewKeys[event.key];
     if (!direction) return;
@@ -388,7 +414,11 @@ export function DreamPreview({
             tabIndex={-1}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
-              bare ? undefined : ({ "--overlay-space": `${overlay.height}px` } as CSSProperties)
+              bare
+                ? undefined
+                : ({
+                    "--overlay-space": items || sourceId ? "7rem" : `${overlay.height}px`,
+                  } as CSSProperties)
             }
             onClick={(event) => {
               if (
@@ -399,7 +429,10 @@ export function DreamPreview({
             }}
           >
             <SwipeCard key={card.key} depth={0} full fly={fly} label={label} hints={{}}>
-              <div ref={strip.ref} className={viewerClasses.mediaStrip}>
+              <div
+                ref={strip.ref}
+                className={`${viewerClasses.mediaStrip} ${classes.previewStrip}`}
+              >
                 <Neighbour item={previous} side="previous" />
                 <section
                   ref={setFittedArea}
@@ -409,7 +442,11 @@ export function DreamPreview({
                       ? sideLabel(card, side)
                       : card.kind === "set"
                         ? `Result ${side + 1}`
-                        : undefined
+                        : original
+                          ? showingOriginal
+                            ? "Original Image"
+                            : "Current Image"
+                          : undefined
                   }
                 >
                   <PreviewFace item={item} swipe={strip.gesture} onTap={cycleChrome} bare={bare} />
@@ -422,7 +459,7 @@ export function DreamPreview({
                 ref={overlay.ref}
                 controls={controls}
                 item={item}
-                dreamt={card.kind !== "library"}
+                dreamt={!showingOriginal && card.kind !== "library"}
                 title={
                   card.kind === "set"
                     ? card.title
@@ -446,10 +483,32 @@ export function DreamPreview({
             className={classes.previewButtons}
             hidden={bare}
             data-actions-hidden={(phone && details) || undefined}
+            data-source-image={showingOriginal || undefined}
             inert={phone && details}
           >
+            {original && (
+              <Group gap="xs" justify="center" mb="xs">
+                <SegmentedControl
+                  aria-label="Image Versions"
+                  value={showingOriginal ? "original" : "current"}
+                  onChange={(value) =>
+                    setOriginalFor(value === "original" ? current.id : undefined)
+                  }
+                  data={[
+                    { value: "original", label: "Original" },
+                    { value: "current", label: "Current" },
+                  ]}
+                />
+              </Group>
+            )}
             {items && (
-              <Group gap="xs" wrap="nowrap" mb="xs" className={classes.previewChoices}>
+              <Group
+                ref={choices}
+                gap="xs"
+                wrap="nowrap"
+                mb="xs"
+                className={classes.previewChoices}
+              >
                 <SegmentedControl
                   aria-label={card.kind === "pair" ? "Comparison Results" : "Set Results"}
                   mih={card.kind === "pair" ? "2.5rem" : undefined}
@@ -511,7 +570,7 @@ export function DreamPreview({
               card={card}
               quickRating={quickRating}
               act={act}
-              hidden={false}
+              hidden={showingOriginal}
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
               trailing={
@@ -528,7 +587,9 @@ export function DreamPreview({
           </div>
         </div>
         <ViewerDetails item={item} opened={details} phone={phone} close={() => setDetails(false)}>
-          <DreamWhy item={item} question={card.kind === "pair" ? card.question : undefined} />
+          {!showingOriginal && (
+            <DreamWhy item={item} question={card.kind === "pair" ? card.question : undefined} />
+          )}
         </ViewerDetails>
       </div>
     </Modal>

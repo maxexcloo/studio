@@ -1522,6 +1522,85 @@ test("Discarded Dream results can be viewed and accepted after all, or deleted a
   ]);
 });
 
+test("A recreated Dream image can swipe back to its liked original", async ({
+  page,
+  isMobile,
+  browserName,
+}) => {
+  const state = await fixtures(page);
+  state.gallery.push({
+    ...dreamItem("liked-original", { prompt: "Original clockmaker" }),
+    dream: undefined,
+    rating: "liked",
+  });
+  const dream = await serveDream(page, {
+    unseen: [
+      dreamItem("recreated", {
+        prompt: "Recreated clockmaker",
+        parentItemId: "liked-original",
+      }),
+    ],
+  });
+  await page.goto("/dream");
+  await page.getByRole("button", { name: "View", exact: true }).click();
+  const viewer = page.getByRole("dialog");
+  const versions = viewer.getByRole("radiogroup", { name: "Image Versions", exact: true });
+  const currentImage = viewer.getByRole("img", { name: "Recreated clockmaker", exact: true });
+  const originalImage = viewer.getByRole("img", { name: "Original clockmaker", exact: true });
+  await expect(versions.getByRole("radio", { name: "Current", exact: true })).toBeChecked();
+  if (isMobile && browserName === "chromium") await drag(page, currentImage, 160);
+  else await page.keyboard.press("ArrowLeft");
+  await expect(originalImage).toBeInViewport();
+  await expect(versions.getByRole("radio", { name: "Original", exact: true })).toBeChecked();
+  await expect(viewer.getByRole("button", { name: "Accept", exact: true })).toBeHidden();
+  expect(verdicts(dream)).toEqual([]);
+  if (isMobile && browserName === "chromium") await drag(page, originalImage, -160);
+  else await page.keyboard.press("ArrowRight");
+  await expect(currentImage).toBeInViewport();
+  await viewer.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toEqual(["POST /api/dream/recreated/keep"]);
+});
+
+test("The fullscreen comparison keeps the active result in its bottom selector", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const labels = [
+    "Low strength with soft portrait lighting",
+    "Moderate strength with soft portrait lighting",
+    "Higher strength with soft portrait lighting",
+  ];
+  const sides = labels.map((label, side) =>
+    dreamItem(`long-choice-${side}`, {
+      dream: {
+        prompt: "A clockmaker in her workshop",
+        why: "",
+        at: stamp,
+        state: "unseen",
+        pair: { id: "strengths", side, size: 3, question: "Which Strength?", label },
+      },
+    }),
+  );
+  await serveDream(page, { unseen: sides });
+  await page.goto("/dream");
+  await page.getByRole("button", { name: `View A · ${labels[0]}`, exact: true }).click();
+  const viewer = page.getByRole("dialog");
+  const options = viewer.getByRole("radiogroup", { name: "Comparison Results", exact: true });
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("ArrowRight");
+  const final = options.getByRole("radio", { name: `C · ${labels[2]}`, exact: true });
+  await expect(final).toBeChecked();
+  await expect
+    .poll(() =>
+      final.evaluate((element: HTMLInputElement) => {
+        const label = element.labels?.[0]?.getBoundingClientRect();
+        const row = element.closest('[role="radiogroup"]')?.parentElement?.getBoundingClientRect();
+        return Boolean(label && row && label.right <= row.right + 1 && label.left >= row.left - 1);
+      }),
+    )
+    .toBe(true);
+});
+
 test("The preview swipes between comparison sides and Super Likes the shown image", async ({
   page,
   isMobile,

@@ -169,6 +169,7 @@ test("Every compared variant runs on the composer's settings, changing only the 
     ["Image Fast · 4 Steps", "image:fast", "A silver fox", ["detail.safetensors"], 1],
   ]);
   expect(run.requests[0].input.seed).toBe(run.requests[1].input.seed);
+  await expect(page.getByRole("radio", { name: "Side by Side", exact: true })).toBeChecked();
   await expect(page.getByRole("heading", { name: "Which Model?", exact: true })).toBeVisible();
 
   // Picking the winner likes it without touching the composer; Use This takes one there.
