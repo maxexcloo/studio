@@ -16,7 +16,11 @@ import { useFlash } from "../../ui/useFlash";
 import { useGroupFeature } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
 import { useStartCard } from "../characters/useCardFrom";
-import { comparisonMembersQuery, comparisonOf } from "../compare/queries";
+import {
+  type ComparisonLocationState,
+  comparisonMembersQuery,
+  comparisonOf,
+} from "../compare/queries";
 import { useStageComparison } from "../compare/variants";
 import {
   assistMenu,
@@ -75,7 +79,7 @@ import { useRecreateAction } from "./useRecreate";
 import { useTryAgain } from "./useTryAgain";
 import { VariationDialog, keepAndVaryAction } from "./VariationDialog";
 import { type VideoEdit, useVideoEdit } from "./videoEdits";
-import { type GalleryState, galleryKind, viewerPath } from "./viewerLink";
+import { type GalleryState, galleryKind, viewerPath, viewerPathId } from "./viewerLink";
 import type { ViewerAsk, ViewerChange, ViewerDraftActions } from "./ViewerPrompt";
 
 /**
@@ -619,7 +623,14 @@ export function useMediaActions(
             icon: icons.compareSideBySide,
             onClick: () => {
               onApplied();
-              navigate(`/compare/${comparison}`);
+              const { pathname, search, hash } = location;
+              navigate(`/compare/${encodeURIComponent(comparison)}`, {
+                state: {
+                  fromResult: viewerPathId(pathname)
+                    ? { id: item.id, path: pathname + search + hash }
+                    : undefined,
+                } satisfies ComparisonLocationState,
+              });
             },
           },
         ]

@@ -548,9 +548,13 @@ test("Compare from a result keeps its seed, and Compare Again brings every varia
     .click();
   await expect(viewer.getByText(/^Seed \d+ · /).first()).toBeVisible();
   // The viewer's AI menu opens the comparison the image belongs to.
+  const resultUrl = page.url();
   await viewerAction(page, "Discover");
   await page.getByRole("menuitem", { name: "Open Comparison", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/compare-2$/);
+  await page.getByRole("link", { name: "Back to Result", exact: true }).click();
+  await expect(page).toHaveURL(resultUrl);
+  await expect(viewer.getByText(/^Seed \d+ · /).first()).toBeVisible();
 });
 
 test("Compare Selected sets chosen images side by side, number keys pick the winner and the gallery finds it", async ({
