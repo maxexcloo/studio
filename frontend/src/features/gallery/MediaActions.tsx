@@ -624,14 +624,13 @@ export function useMediaActions(
             label: "Open Comparison",
             icon: icons.compareSideBySide,
             onClick: () => {
-              onApplied();
               const { pathname, search, hash } = location;
+              const fromResult = viewerPathId(pathname)
+                ? { id: item.id, path: pathname + search + hash }
+                : undefined;
+              if (!fromResult) onApplied();
               navigate(`/compare/${encodeURIComponent(comparison)}`, {
-                state: {
-                  fromResult: viewerPathId(pathname)
-                    ? { id: item.id, path: pathname + search + hash }
-                    : undefined,
-                } satisfies ComparisonLocationState,
+                state: { fromResult } satisfies ComparisonLocationState,
               });
             },
           },
