@@ -374,6 +374,7 @@ export function MediaViewer({
   useLayoutEffect(() => {
     if (shownId.current !== item.id) {
       setReplacement(null);
+      setSheet(false);
       setVersion(null);
       if (document.activeElement === document.body && !layerAbove(stage.current))
         stage.current?.focus({ preventScroll: true });
@@ -874,9 +875,7 @@ export function MediaViewer({
                           setCompare(!compare);
                         }}
                         onDelete={() => setDeleting(true)}
-                        onReportQueued={(job) => {
-                          rememberQueued(job);
-                        }}
+                        onQueued={rememberQueued}
                         onRetried={onRetried}
                         onVersionChange={(id, active) => {
                           if (shownId.current === id) setVersion({ id, active });

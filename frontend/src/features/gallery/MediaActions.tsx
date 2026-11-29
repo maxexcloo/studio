@@ -296,8 +296,9 @@ export function useMediaActions(
   // Runs from the item, also the viewer's own, share its pending state.
   const running = iteration.variables?.kind;
   const stage = useStageComparison();
+  const changedPrompt = draft?.changedPrompt;
   const variants = useItemMutation(item.id, "compare", {
-    mutationFn: () => stage.fromItem(item).then(() => onApplied()),
+    mutationFn: () => stage.fromItem(item, changedPrompt).then(() => onApplied("composer")),
   });
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
   const settingsText = useSettingsText(item);
@@ -305,7 +306,6 @@ export function useMediaActions(
   const reference = useReferenceAction(item, onApplied);
   const cards = useCardActions(item, onApplied);
   const recreate = useRecreateAction(item, onApplied);
-  const changedPrompt = draft?.changedPrompt;
   const variationPrompt = changedPrompt ?? (typedPrompt(item) || item.prompt || "");
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
   const recreateAction = item.uploaded
@@ -666,7 +666,7 @@ export function useMediaActions(
                   id: "edit-image",
                   label: "Edit in Composer",
                   icon: icons.edit,
-                  disabled: action.isPending,
+                  disabled: noEdits || action.isPending,
                   onClick: () =>
                     action.mutate({
                       operation: "refine",
@@ -838,7 +838,7 @@ export function useMediaActions(
 export function useMediaDialogs(
   item: MediaItem,
   iterate?: (iteration: Iteration) => void,
-  onReportQueued?: (jobId: string) => void,
+  onQueued?: (jobId: string) => void,
 ) {
   const [animating, setAnimating] = useState<AnimateRequest | null>(null);
   const [reporting, setReporting] = useState(false);
@@ -886,7 +886,7 @@ export function useMediaDialogs(
         prompt: string,
         onApplied: (destination?: "composer") => void,
       ) => setVarying({ direction, prompt, onApplied }),
-      onReportQueued,
+      onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
     },
     dialogs: (
@@ -897,7 +897,7 @@ export function useMediaDialogs(
         {animating && (
           <AnimateDialog
             item={item}
-            iterate={iterate}
+            onQueued={onQueued}
             {...animating}
             onClose={() => setAnimating(null)}
           />
@@ -929,11 +929,7 @@ export function useMediaDialogs(
           />
         )}
         {reporting && (
-          <ReportIssueDialog
-            item={item}
-            onQueued={onReportQueued}
-            onClose={() => setReporting(false)}
-          />
+          <ReportIssueDialog item={item} onQueued={onQueued} onClose={() => setReporting(false)} />
         )}
         {varying && (
           <VariationDialog item={item} {...varying} onClose={() => setVarying(undefined)} />

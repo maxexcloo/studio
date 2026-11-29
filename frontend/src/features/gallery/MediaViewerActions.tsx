@@ -50,7 +50,7 @@ interface ItemActionsProps {
   onApplied: (destination?: "composer") => void;
   onCompare: () => void;
   onDelete: () => void;
-  onReportQueued: (jobId: string) => void;
+  onQueued: (jobId: string) => void;
   onRetried: (jobId: string) => void;
   onVersionChange: (id: string, active: boolean) => void;
   /** Holds the current actions for the viewer's keyboard shortcuts. */
@@ -85,13 +85,13 @@ function ItemActions({
   onApplied,
   onCompare,
   onDelete,
-  onReportQueued,
+  onQueued,
   onRetried,
   onVersionChange,
   shortcuts,
 }: ItemActionsProps) {
   const transfer = useMediaTransfer(item, true);
-  const { handlers, dialogs } = useMediaDialogs(item, iterate, onReportQueued);
+  const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
   const prompt = useViewerPrompt(item, iterate, promptDrafts);
   const groups = useMediaActions(item, {
     transfer,

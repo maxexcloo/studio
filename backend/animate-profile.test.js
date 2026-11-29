@@ -211,3 +211,23 @@ test("A chosen Dream clip length reaches the job and is clamped to the profile's
   assert.equal(dreamFrames(profile, 0), 121);
   assert.equal(dreamFrames({ defaults: { duration: 6 } }, 8), undefined);
 });
+
+test("Dream favours models that can reach the requested length and applies duration controls", () => {
+  const short = video("short", "LTX", {
+    defaults: { frames: 121, fps: 24 },
+    constraints: { frames: { min: 17, max: 161, step: 8, offset: 1 } },
+  });
+  const long = video("long", "H3", {
+    defaults: { frames: 192, fps: 24 },
+    constraints: { frames: { min: 124, max: 345, step: 17, offset: 5 } },
+  });
+  const cloud = { ...grok, capabilities: { duration: true } };
+  const choices = { seconds: 15, backend: "local", unavailable: new Set(), defaultId: short.id };
+  const picked = dreamVideoProfile([short, long, cloud], choices);
+  assert.equal(picked.profile.id, long.id);
+  assert.deepEqual(picked.length, { frames: 345 });
+  const extended = dreamVideoProfile([short, long], { ...choices, extend: short.id });
+  assert.deepEqual(extended.length, { frames: 161 });
+  const cloudPick = dreamVideoProfile([short, long, cloud], { ...choices, backend: "cloud" });
+  assert.deepEqual(cloudPick.length, { duration: 15 });
+});

@@ -558,6 +558,56 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
   );
 });
 
+test("Details opens the exact comparison variant and keeps the result set accessible", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const resultSet = { id: "owl-comparison", title: "Owl Studies" };
+  const items = ["A tin owl", "A glass owl"].map((prompt, index) => ({
+    id: `owl-${index}`,
+    jobId: `owl-job-${index}`,
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt,
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+    resultSet: { ...resultSet, index },
+  }));
+  state.gallery.push(...items);
+  state.comparisons.push({
+    id: resultSet.id,
+    jobIds: items.map(({ jobId }) => jobId),
+    requests: items.map(({ prompt }) => ({ input: { prompt } })),
+    labels: ["Variant A", "Variant B"],
+    vote: null,
+  });
+  await page.goto("/compare/owl-comparison");
+  await page.getByText("Scroll", { exact: true }).click();
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open image: Glass Owl", exact: true }).click();
+  const resultURL = page.url();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const details = viewer.getByRole("button", { name: "Generation Details", exact: true });
+  await details.click();
+  await expect(page.getByRole("link", { name: "Owl Studies", exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Open Comparison", exact: true }).click();
+  await expect(page.getByText("Image 2 of 2", { exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Show in Gallery", exact: true })).toBeVisible();
+
+  const tile = page.getByRole("button", { name: "Open Variant B", exact: true });
+  await tile.click();
+  await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
+  await expect(tile).toBeFocused();
+  await page.getByRole("link", { name: "Back to Result", exact: true }).click();
+  await expect(page).toHaveURL(resultURL);
+  await expect(
+    viewer.getByRole("group", { name: "Viewer Header" }).getByText("Glass Owl", { exact: true }),
+  ).toBeVisible();
+});
+
 test("Recreate On runs each selected image again on another model beside its original", async ({
   page,
 }) => {
@@ -729,6 +779,13 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
   );
   await page.mouse.up();
   await expect(slider).toHaveAttribute("aria-valuenow", "75");
+  const splitVariant = page.getByRole("button", { name: "Open C · Midday", exact: true });
+  await splitVariant.click();
+  await page
+    .getByRole("dialog", { name: "Generation", exact: true })
+    .getByRole("button", { name: "Close Generation", exact: true })
+    .click();
+  await expect(splitVariant).toBeFocused();
   await page.getByText("Side by Side", { exact: true }).click();
 
   // Picking one proposes it for the chat's project brief in Dream Suggestions.

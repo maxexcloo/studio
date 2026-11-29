@@ -678,6 +678,7 @@ const assistantEngine = registerAssistantRoutes(app, {
   workloadModels,
   frame: (req, id) => assistant.image(req.studioAccount, id),
   caption: (req, id) => assistant.caption(req.studioAccount, id),
+  sourceResult: (account, id) => resultItem(ownerIdForRequest({ studioAccount: account }), id),
   profiles: assistant.profiles,
   guide: assistant.guide,
   loras: assistant.loras,
@@ -802,6 +803,7 @@ const promptStage = createPromptStage({
   frame: assistant.image,
   caption: assistant.caption,
   setPrompts: (job) => setPrompts(store, job, resultItem),
+  resultItem,
   taste: (ownerId) => taste.area(ownerId, "writing"),
 });
 // The generation queue (generation-queue.js): local workers, the direct cloud and upscales.

@@ -233,7 +233,10 @@ export async function writeAnimatePrompt({
   const image = (await engine.supportsVision(writer)) ? await frame() : null;
   const description = image ? "" : String((await caption()) || "").trim();
   const known = image ? "seen" : description ? "described" : "unknown";
-  const system = animateInstructions({ profile, guide, writing, clip, known, explicit });
+  const system = [
+    animateInstructions({ profile, guide, writing, clip, known, explicit }),
+    promptInstruction("animate-action"),
+  ].join("\n");
   const reply = await engine.chat({
     call: "animate",
     model,

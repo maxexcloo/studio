@@ -742,23 +742,12 @@ const recentMotionPrompts = 5;
  * Animate's Custom instruction for Dream's clips (prompt-animate.js): one shot that tells a small
  * story in its `turn`'s beat, knowing what the still was made for and the clips Dream made lately.
  */
-const motionInstruction = (
-  uncensored: boolean,
-  turn: number,
-  { title = "", why = "", recent = [] as string[] } = {},
-) =>
+const motionInstruction = (uncensored: boolean, turn: number, context: string) =>
   promptInstruction("dream-motion", {
     beat: motionBeat(turn),
     expressions: naturalFaces(),
     extendedThemes: uncensored ? promptInstruction("extended-themes-motion") : "",
-    context: [
-      title && `The still is titled "${title}".`,
-      why && `Dream made it for: ${why}`,
-      recent.length &&
-        `Recent clips, whose action, camera and lines this one should not repeat:\n${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
-    ]
-      .filter(Boolean)
-      .join("\n"),
+    context,
   });
 
 const kindOf = (value: { kind?: unknown; type?: unknown }): Kind =>
@@ -960,6 +949,7 @@ export function createDream(options: {
       backend: "local" | "cloud";
       /** Seconds per clip; 0 is Auto. */
       seconds: number;
+      preferLength?: boolean;
       allowUncensored: boolean;
       unavailable: ReadonlySet<string>;
       choose?: (profiles: DreamProfile[]) => DreamProfile | undefined;
@@ -967,7 +957,7 @@ export function createDream(options: {
   ): Promise<{
     profile: DreamProfile;
     size?: { width: number; height: number };
-    frames?: number;
+    length: { frames?: number; duration?: number };
   }>;
   /** The account's character, outfit and scene cards, or null where it may not use Characters. */
   cards(ownerId: string): Record<CardKind, Character[]> | null;
@@ -3645,21 +3635,31 @@ export function createDream(options: {
       .filter((job) => job.dream && kindOf(job.input) === "video");
     // Written as the viewer's Animate writes it (prompt-animate.js): seeing the frame and knowing
     // the clip's length, sound and the profile's prompt format.
+    const title = clean(item.title, 120);
+    const why = clean(item.dream?.why, 240);
+    const brief = clean(project?.brief.description, 450);
+    const avoid = clean(project?.brief.avoid, 250);
+    const recent = recentClips
+      .slice(-recentMotionPrompts)
+      .map((job) => clean(job.input.prompt, 240))
+      .filter(Boolean);
+    const context = [
+      title && `The source is titled "${title}".`,
+      why && `Dream made it for: ${why}`,
+      brief && `Keep the action consistent with this project brief: ${brief}`,
+      avoid && `The project asks to avoid: ${avoid}`,
+      recent.length &&
+        `Recent clips. Choose a different action, camera path or spoken line when the frame allows:
+${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
+    ]
+      .filter(Boolean)
+      .join("\n");
     const writing = {
       kind: "animate",
       theme: theme?.id || "custom",
-      ...(theme
-        ? {}
-        : {
-            instruction: motionInstruction(Boolean(uncensored), recentClips.length, {
-              title: clean(item.title, 120),
-              why: clean(item.dream?.why, 240),
-              recent: recentClips
-                .slice(-recentMotionPrompts)
-                .map((job) => clean(job.input.prompt, 240))
-                .filter(Boolean),
-            }),
-          }),
+      instruction: theme
+        ? context
+        : motionInstruction(Boolean(uncensored), recentClips.length, context),
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(extend ? { extend: true } : {}),
     };
@@ -3667,7 +3667,7 @@ export function createDream(options: {
       {
         ...profile.defaults,
         ...choice.size,
-        ...(choice.frames ? { frames: choice.frames } : {}),
+        ...choice.length,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,
@@ -3775,6 +3775,7 @@ export function createDream(options: {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
         seconds: record.settings.videoSeconds,
+        preferLength: false,
         allowUncensored,
         ...size,
         unavailable: failing,
@@ -3805,7 +3806,7 @@ export function createDream(options: {
       {
         ...profile.defaults,
         ...choice.size,
-        ...(choice.frames ? { frames: choice.frames } : {}),
+        ...choice.length,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,

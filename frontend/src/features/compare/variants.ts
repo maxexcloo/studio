@@ -198,14 +198,17 @@ export function useStageComparison() {
   const [seeds] = useRemembered("compare-seeds", "4");
   return {
     // A result's exact settings, compared across seeds from its own.
-    fromItem: async (item: MediaItem) => {
+    fromItem: async (item: MediaItem, prompt?: string) => {
       const draft = await exactDraft(item, client);
       const seed = ownSeed(draft.input.seed) || randomSeed();
-      open({
-        ...draft,
-        input: { ...draft.input, seed },
-        compare: { axis: "Seed", seeds: moreSeeds([], Number(seeds) - 1) },
-      });
+      open(
+        {
+          ...draft,
+          input: { ...draft.input, seed, prompt: prompt ?? draft.input.prompt },
+          compare: { axis: "Seed", seeds: moreSeeds([], Number(seeds) - 1) },
+        },
+        { returnToSource: true },
+      );
     },
     again: async (items: MediaItem[], options?: { returnToSource?: boolean }) => {
       const drafts = await Promise.all(items.map((item) => exactDraft(item, client)));

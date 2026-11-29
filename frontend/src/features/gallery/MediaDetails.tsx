@@ -15,7 +15,7 @@ import {
 import { useQuery } from "@tanstack/react-query";
 import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router";
+import { Link, useLocation, useMatch } from "react-router";
 
 import { guidingRoles } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
@@ -29,7 +29,11 @@ import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { identityNote } from "../characters/identity";
 import { charactersQuery, promptCardsQuery } from "../characters/queries";
 import { useStartCard } from "../characters/useCardFrom";
-import { comparisonMembersQuery, comparisonOf } from "../compare/queries";
+import {
+  type ComparisonLocationState,
+  comparisonMembersQuery,
+  comparisonOf,
+} from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { backendLabel, isProfile, profileForBackend } from "../generation/payload";
@@ -41,7 +45,7 @@ import { mediaProfileName, mediaTitle, modelSummary } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
 import { derivations } from "./versions";
-import { type GalleryState, followed, galleryPath, viewerPath } from "./viewerLink";
+import { type GalleryState, followed, galleryPath, viewerPath, viewerPathId } from "./viewerLink";
 
 import classes from "./MediaDetails.module.css";
 
@@ -670,7 +674,8 @@ function galleryReference(id: string, items: MediaItem[]) {
 /** A link's click that `open` shows in this viewer instead, leaving other clicks to the link. */
 const openHere =
   (item: MediaItem, open?: (item: MediaItem) => void) => (event: React.MouseEvent) => {
-    if (!open || event.button || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    if (!open || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+      return;
     event.preventDefault();
     open(item);
   };
@@ -904,6 +909,8 @@ export function MediaDetails({
     chatAddress.hash = "";
   }
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
+  const { pathname, search, hash } = useLocation();
+  const currentComparison = useMatch("/compare/:id")?.params.id;
   const flow = Boolean(
     related.sourceId || related.original || related.versions.length || related.derived.length,
   );
@@ -948,26 +955,37 @@ export function MediaDetails({
           </Anchor>
         ),
       ],
-      // A comparison's result links to its comparison.
       [
-        comparison ? "Comparison" : "Set",
-        comparison ? (
-          <Anchor key="set" component={Link} to={`/compare/${comparison}`} size="sm">
-            {set?.title || "Open Comparison"}
+        "Comparison",
+        comparison && comparison !== currentComparison && (
+          <Anchor
+            component={Link}
+            to={`/compare/${encodeURIComponent(comparison)}`}
+            state={
+              {
+                fromResult: viewerPathId(pathname)
+                  ? { id: item.id, path: pathname + search + hash }
+                  : undefined,
+              } satisfies ComparisonLocationState
+            }
+            size="sm"
+          >
+            Open Comparison
           </Anchor>
-        ) : (
-          set?.id &&
-          set.title && (
-            <Anchor
-              key="set"
-              component={Link}
-              to={galleryPath(item.type)}
-              state={{ set: set.id } satisfies GalleryState}
-              size="sm"
-            >
-              {set.title}
-            </Anchor>
-          )
+        ),
+      ],
+      [
+        "Set",
+        set?.id && (
+          <Anchor
+            key="set"
+            component={Link}
+            to={galleryPath(item.type)}
+            state={{ set: set.id } satisfies GalleryState}
+            size="sm"
+          >
+            {set.title || "Open Result Set"}
+          </Anchor>
         ),
       ],
       [
