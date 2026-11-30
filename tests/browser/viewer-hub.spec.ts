@@ -167,13 +167,13 @@ test("The viewer's prompt field runs an edited prompt with the item's settings a
   } else {
     await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
     const closeDetails = page.getByRole("button", { name: "Close Details", exact: true });
-    const edit = viewer.getByRole("button", { name: "Assistant", exact: true });
+    const assistant = viewer.getByRole("button", { name: "Assistant", exact: true });
     await expect(closeDetails).toBeVisible();
     await expect(field).toBeHidden();
-    await expect(edit).toBeHidden();
+    await expect(assistant).toBeHidden();
     await closeDetails.click();
-    await expect(edit).toBeInViewport();
-    await edit.click();
+    await expect(assistant).toBeInViewport();
+    await mediaAssistantCategory(page, "Edit", viewer);
     await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
     await expect(viewer).toBeHidden();
   }

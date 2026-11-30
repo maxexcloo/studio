@@ -526,9 +526,10 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
   const menu = await viewerChangeMenu(page, "Recreate");
-  await expect(menu.getByRole("menuitem").first()).toHaveText("Review Prompt");
-  await expect(menu.getByRole("menuitem", { name: steps[0].label, exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem").last()).toHaveText("Recreate in Composer");
+  const options = menu.getByRole("group", { name: "Recreate", exact: true });
+  await expect(options.getByRole("menuitem").first()).toHaveText("Review Prompt");
+  await expect(options.getByRole("menuitem", { name: steps[0].label, exact: true })).toBeVisible();
+  await expect(options.getByRole("menuitem").last()).toHaveText("Recreate in Composer");
   await menu.getByRole("menuitem", { name: "Lighting & Weather", exact: true }).click();
   const template = menu.getByRole("menuitem", { name: "Softer Shadows", exact: true });
   await expect(template).toHaveAccessibleDescription("Gentler contrast.");

@@ -168,11 +168,12 @@ function ItemSuggestions({
   ];
   const loading = change.pending || iteration.isPending || compare.isPending || prepare.isPending;
   const assistantAction = itemAssistant([
-    imageAnimation.action,
+    imageAnimation.action && { ...imageAnimation.action, drillDown: true },
     change.available && {
       id: "suggestions",
       label: "Suggestions",
       icon: icons.assistant,
+      drillDown: true,
       onOpen: () => setRequested(true),
       menu: assistMenu({
         suggestions,
@@ -211,7 +212,6 @@ function ItemSuggestions({
         </PopupTooltip>
         <Menu.Dropdown>
           <ActionMenuItems
-            drillDown={assistantAction?.drillDown}
             leading={
               change.available &&
               card.kind === "pair" && <Menu.Label>{sideLabel(card, side)}</Menu.Label>

@@ -358,7 +358,7 @@ export function ViewerPrompt({
         readOnly={ask.pending || running || change?.action === "upscale"}
         onChange={setPrompt}
         onKeyDown={keys}
-        tools={suggestions ? [suggestions] : undefined}
+        tools={suggestions ? [suggestions] : []}
         editorToolsOnly
         reset={change ? prompt : original}
         send={send}
