@@ -657,10 +657,25 @@ export class RuntimeController {
       await this.until(operation, this.timeouts.start, async () => {
         const states = await this.states();
         const pending = plan.start.filter((id) => states.get(id)!.ready === 0);
-        if (pending.length)
-          return pending
-            .map((id) => `Waiting for ${label(id)}: ${states.get(id)!.reason ?? "Starting."}`)
-            .join(" ");
+        if (!pending.length) return;
+        const queue = this.queue;
+        if (swap && queue) {
+          const workers = plan.target.filter((id) => isComfy(this.workload(id)));
+          if (
+            workers.every(
+              (id) =>
+                !this.active.get(id) &&
+                !Number.isFinite(queue.waitingTier(id, { includeModelWait: true })),
+            )
+          ) {
+            for (const id of workers) this.wanted.delete(id);
+            this.comfyUsedAt = this.now() - swapIdleMs;
+            throw new Error(noSwapWork);
+          }
+        }
+        return pending
+          .map((id) => `Waiting for ${label(id)}: ${states.get(id)!.reason ?? "Starting."}`)
+          .join(" ");
       });
       Object.assign(operation, { status: "completed", progress: "Done." });
     } catch (error) {
@@ -898,11 +913,14 @@ export class RuntimeController {
             until: this.now() + swapSettleMs,
             reason: "Studio switched the GPUs back moments ago.",
           };
-        else if (!back && status === "failed" && error !== noSwapWork)
-          this.swapHold = {
-            until: this.now() + swapRetryMs,
-            reason: `Studio couldn't switch the GPUs (${error}) and tries again in ${minutes(swapRetryMs)}.`,
-          };
+        else if (!back && status === "failed") {
+          if (error === noSwapWork && this.record.home) void this.swapOnDemand().catch(() => {});
+          else if (error !== noSwapWork)
+            this.swapHold = {
+              until: this.now() + swapRetryMs,
+              reason: `Studio couldn't switch the GPUs (${error}) and tries again in ${minutes(swapRetryMs)}.`,
+            };
+        }
       });
     } finally {
       this.claimed = false;
