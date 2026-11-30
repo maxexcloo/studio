@@ -1093,10 +1093,15 @@ test("Fresh concept retries reject liked prompt copies and show the rejected con
 test("Dream's fresh images move away from visually repeated results across separate runs", async (t) => {
   const { dream, state, dreamOnce } = fixture(t);
   await dream.save("alice", { enabled: true, mixComparisons: 0, mixExisting: 0 });
+  const trailCaption =
+    "Two runners on a bright mountain trail. They wear waterproof jackets, trail shoes and daypacks. " +
+    "A winding path passes pale rocks and a clear stream. Wind blows the grass as the pair crosses " +
+    "a wooden bridge, with several bands of pine trees on the hillside behind them. " +
+    "The wide ground-level framing shows both runners, with restrained smiles.";
   for (const [id, jobId, description] of [
     ["a", "first", "A face centred in a tight portrait with a blurred grey backdrop."],
     ["b", "second", "A head and shoulders centred against a grey wall."],
-    ["c", "third", "Two runners on a bright mountain trail."],
+    ["c", "third", trailCaption],
     ["d", "third", "Two runners on the same sunny mountain trail."],
     ["project", "fourth", "A pottery class lit by one window."],
   ])
@@ -1123,7 +1128,7 @@ test("Dream's fresh images move away from visually repeated results across separ
   const [alike, observations] = user.split("Other recent rendered shots");
   assert.match(alike, /Recent images that came out alike[\s\S]*centred in a tight portrait/);
   assert.doesNotMatch(alike, /mountain trail/);
-  assert.match(observations, /mountain trail/);
+  assert.match(observations, /wide ground-level framing.*restrained smiles/);
   assert.doesNotMatch(observations, /pottery class/);
   assert.equal(state.calls.length, 1);
 });

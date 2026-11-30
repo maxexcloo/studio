@@ -2349,10 +2349,8 @@ export function createDream(options: {
                       !dreamSet(item) &&
                       (projectItems || (!item.dream?.projectId && !item.dream?.draft)),
                   )
-                  .map((item) => clean(item.caption?.text, 240))
-                  .filter(
-                    (caption) => caption && !repeats.some((repeat) => repeat.startsWith(caption)),
-                  )
+                  .map((item) => clean(item.caption?.text, captionCharacters))
+                  .filter((caption) => caption && !repeats.includes(caption))
                   .slice(0, 3)
               : [];
             const passed = options
