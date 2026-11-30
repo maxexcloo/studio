@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Alert,
   Anchor,
+  Box,
   Button,
   Group,
   SegmentedControl,
@@ -74,16 +75,22 @@ function variantRuns(variants: Comparison["variants"]) {
     return {
       backend: typeof settings?.profileBackend === "string" ? settings.profileBackend : "",
       checkpoint: modelFile(settings?.modelName),
+      profile: settings?.profileName,
     };
   });
-  const varies = (field: keyof (typeof runs)[number]) =>
-    new Set(runs.map((run) => run[field]).filter(Boolean)).size > 1;
-  const backendVaries = varies("backend");
-  const checkpointVaries = varies("checkpoint");
-  return runs.map(({ backend, checkpoint }) =>
+  const backendVaries = new Set(runs.map(({ backend }) => backend).filter(Boolean)).size > 1;
+  return runs.map(({ backend, checkpoint, profile }) =>
     [
       backendVaries && backend && `Backend: ${backendLabel(backend)}`,
-      checkpointVaries && checkpoint && `Checkpoint: ${checkpoint}`,
+      // A filename adds detail when two runs share a model name, or when a name is unavailable.
+      checkpoint &&
+        runs.some(
+          (other) =>
+            other.checkpoint &&
+            other.checkpoint !== checkpoint &&
+            (!profile || !other.profile || other.profile === profile),
+        ) &&
+        `Checkpoint: ${checkpoint}`,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -257,7 +264,8 @@ export function ComparePage() {
       {
         value: item.id,
         label,
-        src: source.displayUrl || source.url,
+        // Split zoom inspects actual pixels and only mounts the two selected images.
+        src: source.url,
         width: source.width,
         height: source.height,
         run: runDetails(index),
@@ -303,9 +311,10 @@ export function ComparePage() {
     </Tooltip>
   );
   // Sized like the Gallery's view menu beside its toolbar, not a page heading.
+  const name = comparisonTitle({ title, axis, dream });
   const heading = (
-    <Title order={1} fz={phone ? "sm" : "md"} fw={600} lh={1.2}>
-      {comparisonTitle({ title, axis, dream })}
+    <Title order={1} fz={phone ? "sm" : "md"} fw={600} lh={1.2} lineClamp={1} title={name}>
+      {name}
     </Title>
   );
   const layoutSwitch = (
@@ -347,19 +356,19 @@ export function ComparePage() {
         ))}
     </Group>
   );
-  const useVariant = (index: number) => {
+  const useVariant = (index: number, compact = false) => {
     const { item, label } = variants[index];
     if (item?.status !== "done") return null;
     const action = item.type === "image" ? "Use This Image" : "Use This Video";
     return (
       <Button
         variant="default"
-        size="xs"
+        size={compact ? "compact-xs" : "xs"}
         aria-label={`${action}: ${label}`}
         disabled={use.isPending}
         onClick={() => use.mutate(item)}
       >
-        {action}
+        {compact ? "Use" : action}
       </Button>
     );
   };
@@ -367,7 +376,14 @@ export function ComparePage() {
     const { item, label } = variants[index];
     return (
       <Stack gap={4}>
-        <VariantHeading label={label} />
+        {phone && layout === "side" ? (
+          <Group justify="space-between" wrap="nowrap" gap="xs">
+            <VariantHeading label={label} />
+            {useVariant(index, true)}
+          </Group>
+        ) : (
+          <VariantHeading label={label} />
+        )}
         {runDetails(index)}
         {!prompt && item?.prompt && (
           <Text size="xs" c="dimmed" lineClamp={3}>
@@ -395,15 +411,15 @@ export function ComparePage() {
     );
   };
   return (
-    <Stack ref={page} gap="md" className={classes.page} {...hold.handlers}>
+    <Stack ref={page} gap={phone ? "sm" : "md"} className={classes.page} {...hold.handlers}>
       {phone ? (
         // Phones: back, title and summary beside the actions, then the layout switch full width.
         <Stack gap="xs">
           <Group justify="space-between" wrap="nowrap" gap="xs">
-            <Group gap="xs" wrap="nowrap" miw={0}>
+            <Group gap="xs" wrap="nowrap" miw={0} flex={1}>
               {backButton}
               {galleryButton}
-              <Stack gap={0} miw={0}>
+              <Stack gap={0} miw={0} flex={1}>
                 {heading}
                 <Text size="xs" c="dimmed" truncate>
                   {summary}
@@ -479,6 +495,7 @@ export function ComparePage() {
                   item={item}
                   hold={hold}
                   caption="none"
+                  large
                   label={`Open ${label}`}
                   className={classes.tile}
                   onOpen={() => item.status === "done" && openItem(item)}
@@ -525,7 +542,7 @@ export function ComparePage() {
               )}
               {layout === "side" && (
                 <>
-                  {useVariant(index)}
+                  {!phone && useVariant(index)}
                   {details(index)}
                 </>
               )}
@@ -767,7 +784,7 @@ function Variants({
 function VariantHeading({ label }: { label: string }) {
   const [title, ...rest] = label.split(" · ");
   return (
-    <div title={label}>
+    <Box miw={0} title={label}>
       <Text size="sm" fw={600} truncate>
         {title}
       </Text>
@@ -776,6 +793,6 @@ function VariantHeading({ label }: { label: string }) {
           {rest.join(" · ")}
         </Text>
       )}
-    </div>
+    </Box>
   );
 }
