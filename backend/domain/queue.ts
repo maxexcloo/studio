@@ -194,9 +194,9 @@ const loadCost = (job: OwnedJob, warm: OwnedJob[]) => {
   return model && warm.some((other) => modelOf(other.input) === model) ? 1 : 2;
 };
 const reuseBypassLimit = 3;
-const tier = (job: OwnedJob) => job.priority ?? queuePriority.manual;
+const tier = (job: Pick<OwnedJob, "priority">) => job.priority ?? queuePriority.manual;
 /** Images precede videos, with Studio, MCP and Dream in that order within each kind. */
-export const mediaRank = (job: OwnedJob) =>
+export const mediaRank = (job: Pick<OwnedJob, "input" | "priority">) =>
   tier(job) + (job.input.kind === "video" ? queuePriority.dream + 1 : 0);
 /** A local video job: on a worker, not a cloud provider. */
 const localVideo = (job: OwnedJob) =>
