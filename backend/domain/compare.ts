@@ -486,7 +486,7 @@ export function registerCompareRoutes(
     items: GalleryItem[],
     body: Record<string, any>,
     exactReferences = false,
-    repeat?: { id: string; sources: { job: OwnedJob; item: GalleryItem }[] },
+    repeat?: { id: string; sources: { job: OwnedJob; item: GalleryItem; choice: string }[] },
   ): Promise<DomainResponse> {
     const { variants, sessionId, parentJobId, parentItemId, axis, projectId, preview } = body || {};
     if (
@@ -554,13 +554,13 @@ export function registerCompareRoutes(
         const checked = await options.validate(input, account ?? undefined);
         if (checked.status >= 400) return checked;
         const loras = checked.payload.loras ?? input.loras;
-        const sourceItemId = repeat?.sources[index]?.item.id;
+        const source = repeat?.sources[index];
         planned.push({
           label: String(variant.label).trim(),
           prompt: input.prompt,
           profileId: input.profileId,
-          ...(sourceItemId ? { sourceItemId } : {}),
-          ...(sourceItemId && Array.isArray(input.referenceAssets)
+          ...(source ? { sourceItemId: source.item.id, sourceChoice: source.choice } : {}),
+          ...(source && Array.isArray(input.referenceAssets)
             ? { referenceAssets: input.referenceAssets }
             : {}),
           ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
@@ -643,18 +643,35 @@ export function registerCompareRoutes(
     if (!("variants" in answer.payload)) return answer;
     const { axis, projectId, variants, winnerItemId } = answer.payload;
     const ready = variants
-      .filter(({ item }) => item?.status === "done")
-      .sort((a, b) => Number(b.item?.id === winnerItemId) - Number(a.item?.id === winnerItemId));
+      .map((variant, index) => ({ ...variant, choice: letter(index) }))
+      .filter(({ item }) => item?.status === "done");
     if (!sized(ready) || variants.some(({ item }) => item?.type === "video"))
       return {
         status: 400,
         payload: { error: `Choose a comparison with ${range} finished images.` },
       };
+    let selected = ready;
+    if (body?.choices !== undefined) {
+      const choices =
+        typeof body.choices === "string" && /^[A-Za-z]+$/.test(body.choices)
+          ? body.choices.toUpperCase()
+          : "";
+      const letters = new Set(choices);
+      selected = ready.filter(({ choice }) => letters.has(choice));
+      if (!sized(selected) || selected.length !== choices.length)
+        return {
+          status: 400,
+          payload: { error: "Choose distinct letters of at least two finished variants." },
+        };
+    }
+    selected.sort(
+      (a, b) => Number(b.item?.id === winnerItemId) - Number(a.item?.id === winnerItemId),
+    );
     const ownerId = account?.userId || "";
-    const sources: { item: GalleryItem; job: OwnedJob }[] = [];
+    const sources: { item: GalleryItem; job: OwnedJob; choice: string }[] = [];
     const chat = storedChatRecord(body?.chat);
     const reruns = [];
-    for (const [index, { item, label }] of ready.entries()) {
+    for (const [index, { item, label, choice: sourceChoice }] of selected.entries()) {
       const job = item?.jobId && store.job(ownerId, item.jobId);
       if (!item || !job || !job.input.profileId || job.operation === "upscale")
         return {
@@ -670,7 +687,7 @@ export function registerCompareRoutes(
       } = job.input;
       const settings = item.settings ?? {};
       const choice = letter(index);
-      sources.push({ job, item });
+      sources.push({ job, item, choice: sourceChoice });
       reruns.push({
         label: label
           .replace(/^Variant [A-Z]$/, `Variant ${choice}`)
