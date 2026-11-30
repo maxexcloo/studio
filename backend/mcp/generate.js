@@ -471,7 +471,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxGenerationImages} images per call. For suggestions use preview, which queues nothing, then wait. See models for controls. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview suggestions and wait. Controls: models. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -563,6 +563,7 @@ export function registerGenerateTools({
         .optional()
         .describe("Song Guide start frame. Default 0; negative frames count from the end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
+      mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
       // A character's name or id (models with include_cards lists them).
@@ -1336,6 +1337,17 @@ export function registerGenerateTools({
       });
     }
     if (preview) {
+      if (args.mask_selection)
+        for (const { profile, plan } of plans) {
+          const active = plan.reference_asset_ids?.length
+            ? { ...profile, ...profile.imageModes?.reference }
+            : profile;
+          assertAdjustable(active, {
+            mask_selection: plan.mask_selection,
+            reference_asset_ids: plan.reference_asset_ids,
+            reference_role: plan.reference_role,
+          });
+        }
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans });
@@ -1347,7 +1359,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${lines.join("\n")}`,
+            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${args.mask_selection ? `Mask: ${args.mask_selection} of the first reference.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
       };

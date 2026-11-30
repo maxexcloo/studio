@@ -411,6 +411,7 @@ async function fixture(
     res.json({ asset: assets.get(req.params.id) }),
   );
   app.get("/api/reference-assets/:id/media", (_req, res) => res.type("png").send(png));
+  app.post("/api/reference-assets/:id/subject-mask", (_req, res) => res.type("png").send(png));
   // The account's character cards (backend/cards.js), set by a test.
   const characters = [];
   const outfits = [];
@@ -3247,6 +3248,53 @@ test("a chat image becomes the linked person's Upload and is refused for anyone 
   assert.equal(match.reference_asset_id, asset.id);
   await generate(client, { reference_asset_ids: [match.reference_asset_id] });
   assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, asset.id);
+});
+
+test("MCP selects a subject or background mask on an owned edit reference", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client("alice");
+  const profile = {
+    ...imageProfile,
+    capabilities: { ...imageProfile.capabilities, inpaint: true },
+  };
+  await f.profiles([profile]);
+  const detail = data(await call(client, "models", { profile_id: profile.id }));
+  assert.deepEqual(detail.controls.mask_selection.options, ["subject", "background"]);
+  const { asset } = data(await call(client, "upload", { content_base64: png.toString("base64") }));
+  const args = {
+    profile_id: profile.id,
+    prompts: ["A landscape"],
+    reference_asset_ids: [asset.id],
+    mask_selection: "background",
+  };
+  const maskRequests = () => f.requests.filter(({ path }) => path.endsWith("/subject-mask"));
+  assert.match(
+    texts(await call(client, "generate", { ...args, preview: true })),
+    /Mask: background/,
+  );
+  await failure(client, "generate", { ...args, preview: true, reference_asset_ids: [] });
+  await failure(await f.client("bob"), "generate", args);
+  assert.equal(maskRequests().length, 0);
+  assert.equal(f.submitted.length, 0);
+
+  await generate(client, { ...args, mask_selection: "subject" });
+  await generate(client, args);
+  assert.deepEqual(
+    maskRequests().map(({ path }) => path),
+    Array(2).fill(`/reference-assets/${asset.id}/subject-mask`),
+  );
+  const [subject, background] = await Promise.all(
+    f.submitted.map(({ inpaint }) =>
+      sharp(Buffer.from(inpaint.mask.split(",")[1], "base64"))
+        .raw()
+        .toBuffer(),
+    ),
+  );
+  assert.deepEqual(subject, await sharp(png).raw().toBuffer());
+  assert.deepEqual(
+    background,
+    subject.map((channel) => 255 - channel),
+  );
 });
 
 test("identical uploads sharing an upstream asset id preserve access for both uploading owners", async (t) => {
