@@ -17,6 +17,7 @@ interface RouteInput {
   params: Record<string, string>;
   query: Record<string, unknown>;
   body?: any;
+  fromMcp?: boolean;
   /** Ends work the caller no longer waits for, where a route sets it up (the assistant's). */
   stop?: AbortSignal;
 }

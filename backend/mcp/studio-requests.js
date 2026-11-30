@@ -87,7 +87,13 @@ export function createMcpDomainRequest({ app, admit, ownsItem }) {
       if (method === "POST" && routePath === "/api/generate") return await generate(body, account);
       const found = findDirectRoute(app, method, routePath);
       if (!found) throw new Error(`Studio has no route ${method} ${routePath}.`);
-      return await found.run(account, { params: found.params, query, body, stop: signal });
+      return await found.run(account, {
+        params: found.params,
+        query,
+        body,
+        stop: signal,
+        fromMcp: true,
+      });
     } catch (error) {
       // As Express answers a route that throws.
       logger.error(`MCP request ${method} ${routePath} failed`, error);

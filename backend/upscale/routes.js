@@ -9,6 +9,7 @@ import { recordBelongsToAccount } from "../account-ownership.js";
 import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
 import { getCustomWorkflow } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";
+import { queuePriority } from "../domain/store.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";
 import { referenceAssetForAccount, stageReferenceAssetsForAccount } from "../references.js";
 import {
@@ -158,7 +159,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
    * Queues a smart upscale of one of the account's gallery items on a worker with Upscale, answering
    * `{ status, payload }` as the route sends it.
    */
-  async function queueUpscale(account, request) {
+  async function queueUpscale(account, request, fromMcp) {
     const target = request.target === undefined ? 0 : Number(request.target);
     if (target !== 0 && !upscaleTargets.includes(target)) {
       return {
@@ -320,12 +321,14 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       [
         {
           input: {
+            kind,
             prompt: item.prompt || "",
             galleryItemId: item.id,
             upscaleBody: { ...body, engine },
             upscalePlan: plan,
           },
           operation: "upscale",
+          origin: fromMcp ? { priority: queuePriority.mcp } : undefined,
           parentJobId: parent?.id,
           resource: `worker:${worker}`,
         },
@@ -341,8 +344,8 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     };
   }
 
-  directRoute(app, "POST", "/api/upscale", (account, { body }) =>
-    queueUpscale(account, body || {}),
+  directRoute(app, "POST", "/api/upscale", (account, { body, fromMcp }) =>
+    queueUpscale(account, body || {}, fromMcp || account?.credential === "mcp-token"),
   );
 
   directRoute(app, "POST", "/api/upscale/toggle", (account, { body }) => {
