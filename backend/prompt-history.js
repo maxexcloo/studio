@@ -239,6 +239,14 @@ export const promptHistoryEnabled = (kind = "positive", ownerId = "") =>
   historyFor(kind, ownerId).promptHistoryEnabled();
 export const recordPrompt = (text, kind = "positive", ownerId = "") =>
   historyFor(kind, ownerId).recordPrompt(text);
+export function recordGenerationPrompts({ prompt, negative, ownerId }) {
+  try {
+    recordPrompt(prompt, "positive", ownerId);
+    if (negative) recordPrompt(negative, "negative", ownerId);
+  } catch {
+    /* a run matters more than its history */
+  }
+}
 export const setPromptLiked = (text, liked, kind = "positive", ownerId = "") =>
   historyFor(kind, ownerId).setPromptLiked(text, liked);
 export const forgetPrompts = (texts, keep = new Set(), kind = "positive", ownerId = "") =>

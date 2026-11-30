@@ -32,7 +32,7 @@ import { loraInfos } from "./lora/info.js";
 import { withLoraTriggers } from "./lora/prompts.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { loraAllowed } from "./model/catalogue.js";
-import { recordPrompt } from "./prompt-history.js";
+import { recordGenerationPrompts } from "./prompt-history.js";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import { referenceExistsForAccount, stageReferenceAssetsForAccount } from "./references.js";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
@@ -362,12 +362,7 @@ export function createGenerationSubmission({
     // A Dream job's results stay out of the gallery until kept (domain/dream.ts); only its queue record sets this.
     if (job.dream) body.dream = { state: "unseen", ...job.dream };
     else delete body.dream;
-    try {
-      recordPrompt(body.prompt, "positive", body.ownerId);
-      recordPrompt(body.negative, "negative", body.ownerId);
-    } catch {
-      /* a run matters more than its history */
-    }
+    recordGenerationPrompts(body);
     // The one place every path (composer, Compare, Dream, MCP) gets its LoRAs' trigger words,
     // never the prompt field: history and `typedPrompt` keep what was typed, the run and its
     // gallery record the prompt that ran.
