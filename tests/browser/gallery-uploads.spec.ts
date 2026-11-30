@@ -281,7 +281,12 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   baseURL,
   page,
 }) => {
-  await fixtures(page);
+  const { preferences } = await fixtures(page);
+  const feedPath = "/r/alpine";
+  preferences.preferences.redlibFeeds = [
+    { id: "alpine", name: "Alpine", path: feedPath },
+    { id: "weekend", name: "Weekend", path: feedPath },
+  ];
   const origin = "https://redlib.example.test";
   const native = "https://reddit.example.test";
   const postPath = "/comments/alpine123?sort=new";
@@ -343,6 +348,15 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
   );
   await expect(importPost).toBeDisabled();
+  for (const name of ["Alpine", "Weekend"]) {
+    await browser.getByRole("combobox", { name: "Redlib Feed" }).click();
+    await page.getByRole("option", { name, exact: true }).click();
+    await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+      "src",
+      origin + feedPath,
+    );
+    await expect(browser.getByText("Open a post to import its media.")).toBeVisible();
+  }
   const frame = page.frameLocator('iframe[title="Redlib"]');
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();

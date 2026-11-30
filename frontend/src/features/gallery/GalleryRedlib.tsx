@@ -224,7 +224,7 @@ export function GalleryRedlib({
           <Modal.Body>
             {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
             <Box
-              key={feedPath}
+              key={selected?.id ?? ""}
               component="iframe"
               ref={frame}
               title="Redlib"
