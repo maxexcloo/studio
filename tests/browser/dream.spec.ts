@@ -228,7 +228,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(centre.x, centre.y);
   await page.mouse.down();
-  await page.mouse.move(centre.x - 20, centre.y, { steps: 4 });
+  await page.mouse.move(centre.x - 20, centre.y);
   await page.mouse.up();
   await expect(
     current(page).getByRole("img", { name: "Dream prompt four", exact: true }),
