@@ -123,8 +123,7 @@ const rateInstructions = (kind, count) =>
 const backgroundCalls = new Set(["caption", "enrich", "review", "title"]);
 const backgroundSlots = 2;
 
-// The `reasoning_effort` each call sends: `none` where it wants a structured (JSON) answer or a
-// few words, and null (the model's default) where it writes prose.
+// Default reasoning: `none` for structured or short replies, the model's default for prose.
 const reasoningEfforts = {
   animate: null,
   caption: "none",
@@ -731,6 +730,7 @@ export function createAssistant(
   async function send({
     model,
     call,
+    reasoningEffort = call ? reasoningEfforts[call] : null,
     messages,
     temperature = 0.7,
     // Reasoning models spend part of this on thinking before the reply.
@@ -758,14 +758,13 @@ export function createAssistant(
       onThinking?.(text);
     };
     const timer = AbortSignal.timeout(ms ?? timeoutMs);
-    const effort = call ? reasoningEfforts[call] : null;
     const body = {
       model,
       messages,
       temperature,
       max_tokens: maxTokens,
       stream,
-      ...(effort ? { reasoning_effort: effort } : {}),
+      ...(reasoningEffort ? { reasoning_effort: reasoningEffort } : {}),
       ...(call === "enrich" && { response_format: { type: "json_object" } }),
     };
     let response;

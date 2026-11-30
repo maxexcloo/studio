@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { createAssistant } from "./assistant.js";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
 import { loadMcpPrompting } from "./mcp/prompting.js";
@@ -125,6 +126,41 @@ test("an unknown modifier is a 400, and an uncensored one needs Uncensored Model
     issue({ uncensoredModels: true }, { theme: "cinematic", modifiers: ["uncensored-modifier"] }),
     undefined,
   );
+});
+
+test("H3 Animate disables thinking on the two verified DeepSeek Flash routes", async () => {
+  for (const [shape, model, expected] of [
+    [shapes.wrapped, "cloud/deepseek-flash", "none"],
+    [shapes.sections, "cloud/deepseek-flash-uncensored", "none"],
+    [shapes.grok, "cloud/deepseek-flash", undefined],
+    [shapes.wrapped, "cloud/other", undefined],
+  ]) {
+    const sent = [];
+    const engine = createAssistant(
+      {
+        STUDIO_ASSISTANT_URL: "http://bifrost.invalid",
+        STUDIO_ASSISTANT_KEY: "fixture-key",
+        STUDIO_ASSISTANT_CLOUD_MODEL: model,
+      },
+      {
+        log: {},
+        fetchImpl: async (url, options) => {
+          if (!url.endsWith("/chat/completions")) return Response.json({ data: [] });
+          sent.push(JSON.parse(options.body));
+          return Response.json({
+            choices: [{ message: { content: "The skater rolls forward." } }],
+          });
+        },
+      },
+    );
+    await writeAnimatePrompt({
+      engine,
+      ...shape,
+      writing: { theme: "action", source: "A skater on concrete" },
+    });
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].reasoning_effort, expected);
+  }
 });
 
 test("quiet source motion and explicit dialogue keep their own scope within a short clip", async () => {
