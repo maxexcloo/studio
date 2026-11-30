@@ -93,7 +93,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/jobs\/[\w-]+\/cancel$/],
   ["GET", /^\/api\/gallery\/jobs\/[\w-]+$/],
   // The search tool: the account's own gallery search.
-  ["GET", /^\/api\/gallery$/],
+  ["GET", /^\/api\/gallery(?:\/collections)?$/],
   ["GET", /^\/api\/gallery\/items\/[^/]+$/],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
   ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],
