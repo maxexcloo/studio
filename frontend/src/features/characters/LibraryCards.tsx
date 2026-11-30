@@ -1,4 +1,4 @@
-import { Alert, Text } from "@mantine/core";
+import { Alert, Button, Group, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -72,7 +72,7 @@ function CardList<T extends CharacterCard | PromptCard>({
   records,
   busy,
   error,
-  actionError,
+  fromGallery,
   onNew,
   children,
 }: Omit<ListProps, "active"> & {
@@ -80,7 +80,7 @@ function CardList<T extends CharacterCard | PromptCard>({
   records?: T[];
   busy: boolean;
   error?: Error | null;
-  actionError?: Error | null;
+  fromGallery: ReturnType<typeof useCardFrom>;
   onNew: () => void;
   children: (card: T, selection: ReturnType<typeof useCardSelection>) => ReactNode;
 }) {
@@ -115,7 +115,16 @@ function CardList<T extends CharacterCard | PromptCard>({
         />
       </SectionHeader>
       {selection.bar}
-      {actionError && <Alert color="red">{actionError.message}</Alert>}
+      {fromGallery.error && (
+        <Alert color="red">
+          <Group justify="space-between">
+            <Text size="sm">{fromGallery.error.message}</Text>
+            <Button variant="default" size="compact-sm" onClick={fromGallery.retry}>
+              Retry
+            </Button>
+          </Group>
+        </Alert>
+      )}
       {error ? (
         <Alert color="red">{error.message}</Alert>
       ) : busy ? (
@@ -151,7 +160,7 @@ function Characters({ active, ...props }: ListProps) {
         records={listing.data}
         busy={listing.isPending}
         error={listing.error}
-        actionError={start.error}
+        fromGallery={start}
         onNew={() => dialogs.edit()}
         {...props}
       >
@@ -217,7 +226,7 @@ function PromptCards({ active, kind, ...props }: ListProps & { kind: PromptCardK
         records={listing.data}
         busy={listing.isPending}
         error={listing.error}
-        actionError={start.error}
+        fromGallery={start}
         onNew={() => dialogs.edit()}
         {...props}
       >

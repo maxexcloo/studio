@@ -43,7 +43,12 @@ export function useCardFrom(
       state: { ...location.state, cardFrom: undefined, cardNamed: undefined },
     });
   }, [active, from, location.key]);
-  return take;
+  return {
+    error: take.error,
+    retry: () => {
+      if (take.variables) take.mutate(take.variables);
+    },
+  };
 }
 
 /**

@@ -633,13 +633,27 @@ for (const source of ["Chat", "Dream"] as const)
         ? { resultSet: { id: "set-ivo", title: "Forge Tales", index: 0, context } }
         : { dream: { state: "kept", cardContext: context } }),
     });
+    const attempts: { galleryItemId: string }[] = [];
+    if (source === "Chat")
+      await page.route("**/api/reference-assets/from-gallery", (route) => {
+        attempts.push(route.request().postDataJSON());
+        return attempts.length === 1
+          ? route.fulfill({ status: 503, json: { error: "Temporary link failure" } })
+          : route.fallback();
+      });
     await page.goto("/images");
     await page
       .getByRole("button", { name: "Open image: Tall Smith at the Forge", exact: true })
       .click();
     await viewerChangeMenu(page);
+    const resultUrl = page.url();
     await saveToLibrary(page, "Character");
     await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
+    if (source === "Chat") {
+      const error = page.getByRole("alert").filter({ hasText: "Temporary link failure" });
+      await error.getByRole("button", { name: "Retry", exact: true }).click();
+      await expect(error).toBeHidden();
+    }
     const editor = page.getByRole("dialog", { name: "New Character", exact: true });
     await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
     await expect(
@@ -652,6 +666,14 @@ for (const source of ["Chat", "Dream"] as const)
       description: "tall smith, shaved head",
       referenceIds: ["asset-ivo"],
     });
+    if (source === "Chat") {
+      await page.goBack();
+      await expect(page).toHaveURL(resultUrl);
+      await page.goForward();
+      await expect(page.getByRole("listitem", { name: "Ivo", exact: true })).toBeVisible();
+      await expect(editor).toBeHidden();
+      expect(attempts).toEqual([{ galleryItemId: "ivo" }, { galleryItemId: "ivo" }]);
+    }
   });
 
 test("A member sees only their cards and Presets in the Library, and a group without Characters only Presets", async ({
