@@ -13,8 +13,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { buffer } from "node:stream/consumers";
 
-import { zipBuffer } from "../gallery/export.js";
+import { ZipFile } from "yazl";
+
 import { writeBytesFile } from "../json-store.js";
 import { hashOf, validId } from "./store.js";
 
@@ -140,10 +142,14 @@ export function buildExport({
 }
 
 /** Builds the archive, keeps it under `<data>/exports` and records what it held. */
-export function writeExport({ dataDir, ...options }) {
+export async function writeExport({ dataDir, ...options }) {
   const now = options.now || new Date();
   const built = buildExport({ ...options, now });
-  const archive = zipBuffer(built.files);
+  const zip = new ZipFile();
+  for (const { body, name, date } of built.files)
+    zip.addBuffer(Buffer.from(body), name, { compress: false, mtime: date });
+  zip.end();
+  const archive = await buffer(zip.outputStream);
   const name = `studio-profiles-${now.toISOString().replace(/[:.]/g, "-")}.zip`;
   const dir = path.join(dataDir, "exports");
   writeBytesFile(path.join(dir, name), archive, { mode: 0o600 });
