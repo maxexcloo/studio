@@ -70,7 +70,6 @@ import {
   exactPromptInstructions,
   fullBodyPerson,
   promptListProblem,
-  repeatedSetProblem,
   requestedCount,
 } from "./prompt-checks.js";
 import { compactGuide } from "./prompting.js";
@@ -119,11 +118,8 @@ const theme = z
 /** A run's size: the shape the chat named, else the profile's starting canvas. */
 const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
 const jobCount = z.number().int().min(1).max(maxJobsPerCall);
-/**
- * What each chat turn has queued, `{ images, sets }`, so the turn stops at the number its request
- * asked for and its later calls bring new prompts.
- */
-const turnRuns = new Map();
+/** How many images each chat turn has queued towards the user's requested count. */
+const turnImages = new Map();
 const turnGenerates = new Map();
 const outputCount = (jobs) => jobs.reduce((total, job) => total + (job.images || 1), 0);
 const setTitle = z.string().trim().min(1).max(80);
@@ -636,15 +632,10 @@ export function registerGenerateTools({
           entry.at = Date.now();
           const images = outputCount(accepted.entries.flatMap(({ queued }) => queued.jobs));
           if (turn && images) {
-            const run = turnRuns.get(turnKey) || { images: 0, sets: [] };
-            run.images += images;
-            run.sets.push({
-              number: accepted.set,
-              prompts: accepted.entries.flatMap(({ plan }) => plan.prompts || []),
-            });
-            turnRuns.delete(turnKey);
-            if (turnRuns.size >= 1000) turnRuns.delete(turnRuns.keys().next().value);
-            turnRuns.set(turnKey, run);
+            const total = (turnImages.get(turnKey) || 0) + images;
+            turnImages.delete(turnKey);
+            if (turnImages.size >= 1000) turnImages.delete(turnImages.keys().next().value);
+            turnImages.set(turnKey, total);
           }
           // The chat's context, kept for Dream (Settings › Taste › Chat Notes) with the results it came with.
           const text = [input.context?.series, input.context?.notes]
@@ -980,10 +971,7 @@ export function registerGenerateTools({
       const instructed = exactPromptInstructions(prompt);
       if (instructed) throw new Error(instructed);
     }
-    // Each call of a turn ("200 more") brings new ideas rather than repeating the turn's earlier sets.
-    const listProblem =
-      promptListProblem(args.prompts) ||
-      repeatedSetProblem(args.prompts, turnRuns.get(turnKey)?.sets || []);
+    const listProblem = promptListProblem(args.prompts);
     if (listProblem) throw new Error(listProblem);
     // Checked before any prompt is written, so an oversized call costs nothing and says how to split.
     assertJobCount(args.prompts?.length || 1, args.count ?? 1, maxGenerationImages);
@@ -1187,7 +1175,7 @@ export function registerGenerateTools({
       throw new Error(
         `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${card.name}'s face: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
       );
-    const queued = turnRuns.get(turnKey)?.images || 0;
+    const queued = turnImages.get(turnKey) || 0;
     const remaining = requested - queued;
     const outputsPerCount = targets.length * args.prompts.length;
     const singleImage = outputsPerCount === 1 && targets[0].profile.kind === "image";
