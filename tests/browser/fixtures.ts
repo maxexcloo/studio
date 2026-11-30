@@ -1724,7 +1724,7 @@ export async function serveDream(
     loraScores: options.taste?.loraScores ?? [],
     updatedAt: "",
     signals: options.taste?.signals ?? 0,
-    writer: false,
+    writer: options.taste?.writer === true,
     preferences: (options.taste?.preferences ?? {}) as Record<string, any>,
     learnt: Object.fromEntries(
       Object.entries(fields).map(([key, none]) => [key, options.taste?.[key] ?? none]),
