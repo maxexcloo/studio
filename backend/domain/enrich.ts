@@ -1,13 +1,11 @@
 import type { Review } from "../../shared/projects.ts";
-import { galleryItem, hasGalleryMedia } from "../gallery/store.js";
 import { type Caption, type CaptionItem, captionRecord } from "./captions.ts";
-import { type CardSource, type InferredCards, mayInferCards } from "./card-inference.ts";
 import type { ModelImage } from "./model-content.ts";
 import { reviewRecord } from "./review.ts";
 import type { SavedResultSteps } from "./suggestions.ts";
 import type { PromptWriter } from "./taste.ts";
 
-export interface EnrichItem extends CaptionItem, CardSource {
+export interface EnrichItem extends CaptionItem {
   /** Where an imported upload came from (gallery/reddit.js); its title is a hint. */
   source?: { title?: string };
 }
@@ -21,7 +19,6 @@ interface EnrichWriter {
     image: ModelImage;
     prompt?: string;
     caption: boolean;
-    cards: boolean;
     title: boolean;
     brief: string;
     describe: boolean;
@@ -34,7 +31,6 @@ interface EnrichWriter {
   }): Promise<{
     model: string;
     caption?: { text: string; tags: string[] };
-    cards?: InferredCards;
     title?: string;
     review?: { score: number; miss: string };
     prompt?: string;
@@ -44,7 +40,6 @@ interface EnrichWriter {
 /** What one read saved on the item, as the gallery keeps it. */
 export interface Enriched extends SavedResultSteps {
   caption?: Caption;
-  cardSuggestions?: InferredCards;
   title?: string;
   review?: Review;
   suggestedPrompt?: string;
@@ -52,8 +47,7 @@ export interface Enriched extends SavedResultSteps {
 
 /**
  * Reads a finished image once for every Background AI task it still needs: its caption, title,
- * self-review, an image's next steps and, without a prompt of its own, a suggested prompt. A new
- * generation's first caption can also propose Library cards. Each
+ * self-review, an image's next steps and, without a prompt of its own, a suggested prompt. Each
  * task's own idle work (captions, titles, review, next steps, suggested prompts) decides whether
  * the item needs it, under that task's switch, and does whatever this leaves undone. A read
  * happens for a caption, a review or the saved suggestions. A title or suggested prompt alone
@@ -112,12 +106,10 @@ export function createEnricher<Item extends EnrichItem>(options: {
         if (!image) throw new Error("no image to read");
         const ownerId = item.ownerId || "";
         const stepsTask = steps ? options.steps.task(item) : undefined;
-        const cards = caption && !item.caption && mayInferCards(item, now());
         const reply = await writer.enrich({
           image,
           prompt: item.prompt,
           caption,
-          cards,
           title: title && !known,
           brief,
           describe,
@@ -136,17 +128,6 @@ export function createEnricher<Item extends EnrichItem>(options: {
         if (signal.aborted) return done;
         const { model } = reply;
         if (reply.caption) done.caption = captionRecord({ ...reply.caption, model }, now());
-        if (cards && done.caption && reply.cards) {
-          const source = galleryItem(item.id, ownerId);
-          if (
-            source &&
-            source.jobId === item.jobId &&
-            !source.caption &&
-            mayInferCards(source, now()) &&
-            hasGalleryMedia(source)
-          )
-            done.cardSuggestions = reply.cards;
-        }
         if (reply.title) done.title = reply.title;
         if (reply.review) done.review = reviewRecord({ ...reply.review, model }, brief, now());
         if (reply.prompt) done.suggestedPrompt = reply.prompt;
