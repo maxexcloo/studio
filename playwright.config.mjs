@@ -5,14 +5,18 @@ const port = Number(process.env.STUDIO_TEST_PORT || 8790);
 const chromiumLaunchOptions = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH
   ? { executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH }
   : {};
+const sharedTest = /(?:^|\s)@shared(?:$|\s)/;
+
 export default defineConfig({
   forbidOnly: Boolean(process.env.CI),
   fullyParallel: true,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: [
+    [process.env.CI ? "github" : "list"],
+    ...(process.env.GITHUB_STEP_SUMMARY ? [["./tests/browser/timing.ts"]] : []),
+  ],
   retries: process.env.CI ? 1 : 0,
   testDir: "./tests/browser",
-  // CI runners have two CPUs; more browser workers starve Linux WebKit and time out. Local runs
-  // share the machine with agents and previews, so they run one test at a time.
+  // Keep browser workers low on CI to avoid starving Linux WebKit and timing out.
   workers: process.env.CI ? 2 : 1,
   projects: [
     // Only the phones are touch screens: a touch-capable context reports a coarse pointer, which
@@ -23,6 +27,7 @@ export default defineConfig({
     },
     {
       name: "phone",
+      grepInvert: sharedTest,
       use: {
         viewport: { width: 390, height: 844 },
         hasTouch: true,
@@ -32,6 +37,7 @@ export default defineConfig({
     },
     {
       name: "phone-webkit",
+      grepInvert: sharedTest,
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 844 },

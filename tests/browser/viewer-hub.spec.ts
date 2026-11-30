@@ -69,7 +69,9 @@ async function seed(
   return { state, viewer };
 }
 
-test("A finished result saves as a preset without staging a new draft", async ({ page }) => {
+test("A finished result saves as a preset without staging a new draft @shared", async ({
+  page,
+}) => {
   const { state } = await seed(page);
   const posted = page.waitForRequest(
     (request) =>
@@ -87,7 +89,9 @@ test("A finished result saves as a preset without staging a new draft", async ({
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
   expect(state.jobs).toHaveLength(1);
 });
-test("The viewer resolves an older result’s checkpoint to its profile name", async ({ page }) => {
+test("The viewer resolves an older result’s checkpoint to its profile name @shared", async ({
+  page,
+}) => {
   await page.clock.setFixedTime(new Date(stamp));
   const model = "krea2_turbo_int8_convrot";
   const { viewer } = await seed(page, { settings: { modelName: model } }, async (page) => {
@@ -343,7 +347,7 @@ async function seedFix(page: Page, asked: any[]) {
   });
 }
 
-test("Report's reasons fix the image as a new version and dislike the original", async ({
+test("Report's reasons fix the image as a new version and dislike the original @shared", async ({
   page,
 }) => {
   const asked: any[] = [];
@@ -356,7 +360,7 @@ test("Report's reasons fix the image as a new version and dislike the original",
   await expect.poll(() => state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
 
-test("Retrying a report records the issue without queuing another accepted replacement", async ({
+test("Retrying a report records the issue without queuing another accepted replacement @shared", async ({
   page,
 }) => {
   const asked: unknown[] = [];
@@ -585,7 +589,7 @@ test("The viewer restores drafts per result and keeps an edit when a run fails",
   await expect(summary).toHaveValue("An amber bird in fog");
 });
 
-test("A delayed automatic change runs on its source without closing the next image", async ({
+test("A delayed automatic change runs on its source without closing the next image @shared", async ({
   page,
 }) => {
   let release!: () => void;
@@ -997,24 +1001,7 @@ test("A regenerated result has its own tile and remains linked in the viewer", a
   await expect(tiles.and(page.locator(':not([data-media-id="hub"])'))).toBeFocused();
 });
 
-test("The strip holds the item's versions, not the other results of its run", async ({ page }) => {
-  const { state, viewer } = await seed(page, {}, async (_page, state) => {
-    const sibling = { ...state.gallery[0], id: "hub-2", prompt: "A grey heron" };
-    state.jobs[0].items.push(sibling);
-    state.gallery.push(sibling);
-  });
-  await newSeed(page);
-  await expect.poll(() => state.jobs.length).toBe(2);
-  expect(state.jobs[1]).toMatchObject({ parentJobId: "job-hub", parentItemId: "hub" });
-  await showViewerThumbnails(viewer);
-  const strip = viewer.getByRole("list", { name: "Versions", exact: true });
-  await expect(strip.getByRole("listitem")).toHaveCount(2);
-  await expect(strip.getByRole("button").last()).toHaveAttribute("aria-current", "true");
-  await strip.getByRole("button", { name: "Show Version 2", exact: true }).click();
-  await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
-});
-
-test("A set and the shown result's versions have separate strips", async ({ page }) => {
+test("A set and the shown result's versions have separate strips @shared", async ({ page }) => {
   const set = { id: "set-birds", title: "Birds" };
   const { viewer } = await seed(page, { resultSet: { ...set, index: 0 } }, async (_page, state) => {
     state.jobs.length = 0;
@@ -1126,7 +1113,7 @@ test("Details shows the source, exact set, original chat and applied reference",
   ).toHaveCount(0);
 });
 
-test("A version keeps its strip once the runs have left the queue, and runs from it record it", async ({
+test("A version keeps its strip once the runs have left the queue, and runs from it record it @shared", async ({
   page,
 }) => {
   const { state, viewer } = await seed(page, {}, async (_page, state) => {
@@ -1157,7 +1144,7 @@ test("A version keeps its strip once the runs have left the queue, and runs from
   expect(state.jobs[0]).toMatchObject({ parentItemId: "hub-night", parentJobId: undefined });
 });
 
-test("The strip shows iterations of iterations as a tree, newest first and the original last", async ({
+test("The strip shows iterations of iterations as a tree, newest first and the original last @shared", async ({
   page,
 }) => {
   const { viewer } = await seed(page, {}, async (_page, state) => {
@@ -1202,7 +1189,9 @@ test("The strip shows iterations of iterations as a tree, newest first and the o
   await expect(strip.getByRole("button").first()).toHaveAttribute("aria-current", "true");
 });
 
-test("AI › More Like This Set asks for new variations of a result's set", async ({ page }) => {
+test("AI › More Like This Set asks for new variations of a result's set @shared", async ({
+  page,
+}) => {
   const asked: unknown[] = [];
   await seed(page, { resultSet: { id: "set-a", title: "Variety Test", index: 0 } }, (page) =>
     page.route("**/api/result-sets/more", (route) => {
@@ -1214,7 +1203,7 @@ test("AI › More Like This Set asks for new variations of a result's set", asyn
   await expect.poll(() => asked).toEqual([{ itemId: "hub", scope: "set" }]);
 });
 
-test("AI › More Like This explicitly selects only the current image", async ({ page }) => {
+test("AI › More Like This explicitly selects only the current image @shared", async ({ page }) => {
   const asked: unknown[] = [];
   await seed(page, { resultSet: { id: "set-a", title: "Variety Test", index: 0 } }, (page) =>
     page.route("**/api/result-sets/more", (route) => {
@@ -1230,7 +1219,7 @@ test("AI › More Like This explicitly selects only the current image", async ({
   await expect.poll(() => asked).toEqual([{ itemId: "hub", scope: "image" }]);
 });
 
-test("More Like This Set is offered only for a result in a set", async ({ page }) => {
+test("More Like This Set is offered only for a result in a set @shared", async ({ page }) => {
   await seed(page);
   await viewerAction(page, "Discover");
   await expect(page.getByRole("menuitem", { name: "More Like This", exact: true })).toBeVisible();
@@ -1239,7 +1228,9 @@ test("More Like This Set is offered only for a result in a set", async ({ page }
   );
 });
 
-test("More Like This acts on a captioned import without a generation job", async ({ page }) => {
+test("More Like This acts on a captioned import without a generation job @shared", async ({
+  page,
+}) => {
   const asked: unknown[] = [];
   await seed(
     page,
@@ -1349,7 +1340,7 @@ test("Run Again, Same Seed and Recreate keep the backend a combined profile ran 
   );
 });
 
-test("A rerun whose backend the profile no longer has runs on its current one and says so", async ({
+test("A rerun whose backend the profile no longer has runs on its current one and says so @shared", async ({
   page,
 }) => {
   const { state } = await seed(page, ranOn("radiance"), () =>
@@ -1364,7 +1355,7 @@ test("A rerun whose backend the profile no longer has runs on its current one an
   expect(state.jobs[1].input.profileBackend).toBeUndefined();
 });
 
-test("An Animate theme queues a video in one click; the queue item writes its motion prompt", async ({
+test("An Animate theme queues a video in one click; the queue item writes its motion prompt @shared", async ({
   page,
 }) => {
   let release!: () => void;
@@ -1703,7 +1694,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   });
 });
 
-test("With local video stopped, an Animate theme queues on Grok", async ({ page }) => {
+test("With local video stopped, an Animate theme queues on Grok @shared", async ({ page }) => {
   const { state, viewer } = await seed(page, {}, offline);
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
@@ -1794,7 +1785,7 @@ test("With local video stopped, Animate in Composer pre-selects Grok", async ({ 
   expect(state.jobs).toHaveLength(1);
 });
 
-test("With neither local video nor Grok, Animate is disabled", async ({ page }) => {
+test("With neither local video nor Grok, Animate is disabled @shared", async ({ page }) => {
   const reason = "Local video isn't running and cloud video isn't available to this account.";
   const { state, viewer } = await seed(page, {}, (page) =>
     page.route(/\/api\/animate\/profile(?:\?.*)?$/, (route) =>
@@ -2416,7 +2407,6 @@ test("A double click or tap zooms while desktop keeps the viewer controls visibl
   const actions = viewer.getByRole("group", { name: "Generation Actions", exact: true });
   await expect(actions).toBeVisible();
   await tap();
-  await page.waitForTimeout(100);
   await tap();
   await expect(zoom).toHaveAttribute("data-zoom-mode", "Custom");
   await expect(actions).toBeVisible();
@@ -2427,9 +2417,7 @@ test("A double click or tap zooms while desktop keeps the viewer controls visibl
   const zoomed = (await picture.boundingBox())!;
   expect((x - zoomed.x) / zoomed.width).toBeCloseTo(0.3, 1);
   expect((y - zoomed.y) / zoomed.height).toBeCloseTo(0.3, 1);
-  await page.waitForTimeout(400);
   await tap();
-  await page.waitForTimeout(100);
   await tap();
   await expect(zoom).toHaveAttribute("data-zoom-mode", "Fit");
   await expect

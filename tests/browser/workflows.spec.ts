@@ -57,10 +57,6 @@ test("Images and Videos tabs keep an expanding bottom composer", async ({ page }
   expect(state.jobs[1].input.profileId).toBe("image:fast");
   if (testInfo.project.use.isMobile)
     await expect(page.getByRole("dialog", { name: "Generate" })).toBeHidden();
-  await page.screenshot({
-    path: `/tmp/studio-rewrite-${testInfo.project.name}.png`,
-    fullPage: false,
-  });
   await page.getByRole("link", { name: "Videos", exact: true }).first().click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByRole("heading", { name: "Videos", exact: true })).toHaveCount(1);
