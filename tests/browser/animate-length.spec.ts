@@ -85,7 +85,7 @@ for (const review of [false, true]) {
           request.url().endsWith("/api/suggestions") &&
           request.method() === "POST" &&
           request.postDataJSON()?.itemId === "length-bird" &&
-          request.postDataJSON()?.surface === "animate",
+          request.postDataJSON()?.includeMenus === true,
       );
       await tile.focus();
       await tile.press("Shift+F10");

@@ -596,18 +596,27 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await serveDream(page, { library });
   const asked: string[] = [];
   await page.route("**/api/suggestions", (route) => {
-    const { itemId, action, surface } = route.request().postDataJSON();
+    const { itemId, includeMenus, action, surface } = route.request().postDataJSON();
     if (surface === "composer") return route.fallback();
-    asked.push(`${itemId}:${action || surface}`);
+    asked.push(`${itemId}:${includeMenus ? "prepared" : action || surface}`);
+    const suggestions = [
+      {
+        label: "Closer Crop",
+        brief: "Fill the frame with the subject",
+        request: "crop closer",
+      },
+    ];
     return route.fulfill({
       json: {
-        suggestions: [
-          {
-            label: "Closer Crop",
-            brief: "Fill the frame with the subject",
-            request: "crop closer",
+        suggestions,
+        ...(includeMenus && {
+          resultMenus: {
+            viewer: suggestions,
+            edit: suggestions,
+            recreate: suggestions,
+            animate: suggestions,
           },
-        ],
+        }),
       },
     });
   });
@@ -619,9 +628,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   const warmed = (count: number, visited: number) =>
     [
       ...library.slice(0, count).map(({ id }) => `${id}:viewer`),
-      ...library
-        .slice(0, visited)
-        .flatMap(({ id }) => ["recreate", "edit", "animate"].map((mode) => `${id}:${mode}`)),
+      ...library.slice(0, visited).map(({ id }) => `${id}:prepared`),
     ].sort();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(6, 1));
   expect(asked.slice(0, 2)).toEqual(["review-0:viewer", "review-1:viewer"]);

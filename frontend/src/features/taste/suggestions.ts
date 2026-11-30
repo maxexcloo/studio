@@ -114,6 +114,25 @@ export const motionIdeasQuery = (result: Result, savedOnly = false) =>
     ...cached,
   });
 
+export const preparedResultMenusQuery = (result: Result) =>
+  queryOptions({
+    queryKey: [...resultSuggestionsKey(result.id), "prepared", result.jobId],
+    queryFn: ({ signal }) =>
+      post<Suggestions<NextStep>>(
+        "/api/suggestions",
+        { surface: "viewer", ...resultIds(result), savedOnly: true, includeMenus: true },
+        signal,
+      ),
+    ...cached,
+  });
+
+export const resultMenuKeys = (result: Result) => ({
+  viewer: nextStepsQuery(result).queryKey,
+  edit: nextStepsQuery(result, undefined, "edit").queryKey,
+  recreate: nextStepsQuery(result, undefined, "recreate").queryKey,
+  animate: motionIdeasQuery(result).queryKey,
+});
+
 export async function keepResultMenus(
   client: QueryClient,
   key: QueryKey,
@@ -124,14 +143,9 @@ export async function keepResultMenus(
   const result = { id, jobId: typeof jobId === "string" ? jobId : undefined };
   await client.cancelQueries({ queryKey: resultSuggestionsKey(id) });
   void client.invalidateQueries({ queryKey: resultSuggestionsKey(id), refetchType: "none" });
-  client.setQueryData(nextStepsQuery(result).queryKey, { suggestions: menus.viewer });
-  client.setQueryData(nextStepsQuery(result, undefined, "edit").queryKey, {
-    suggestions: menus.edit,
-  });
-  client.setQueryData(nextStepsQuery(result, undefined, "recreate").queryKey, {
-    suggestions: menus.recreate,
-  });
-  client.setQueryData(motionIdeasQuery(result).queryKey, { suggestions: menus.animate });
+  const keys = resultMenuKeys(result);
+  for (const menu of ["viewer", "edit", "recreate", "animate"] as const)
+    client.setQueryData(keys[menu], { suggestions: menus[menu] });
 }
 
 /** Short changes for the composer's draft prompt; `fresh` asks for different ones. */

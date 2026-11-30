@@ -348,16 +348,25 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
     if (body.surface === "composer") return route.fallback();
     if (body.surface === "change")
       return route.fulfill({ json: { suggestions: [], reason: "No matching change" } });
-    asked.push(`${body.itemId}:${body.action || body.surface}`);
+    asked.push(`${body.itemId}:${body.includeMenus ? "prepared" : body.action || body.surface}`);
+    const suggestions = [
+      ...Array.from({ length: maxSuggestions - 1 }, (_, index) => ({
+        label: `Idea ${index + 1}`,
+        request: `try direction ${index + 1}`,
+      })),
+      { label: "Later Light", request: "change the light" },
+    ];
     return route.fulfill({
       json: {
-        suggestions: [
-          ...Array.from({ length: maxSuggestions - 1 }, (_, index) => ({
-            label: `Idea ${index + 1}`,
-            request: `try direction ${index + 1}`,
-          })),
-          { label: "Later Light", request: "change the light" },
-        ],
+        suggestions,
+        ...(body.includeMenus && {
+          resultMenus: {
+            viewer: suggestions,
+            edit: suggestions,
+            recreate: suggestions,
+            animate: suggestions,
+          },
+        }),
       },
     });
   });
@@ -370,9 +379,7 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
     results
       .slice(0, count)
       .flatMap(({ id }, index) =>
-        (index < currentCount ? ["viewer", "recreate", "edit", "animate"] : ["viewer"]).map(
-          (mode) => `${id}:${mode}`,
-        ),
+        (index < currentCount ? ["viewer", "prepared"] : ["viewer"]).map((mode) => `${id}:${mode}`),
       )
       .sort();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(6, 1));

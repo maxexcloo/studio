@@ -520,7 +520,7 @@ test("Viewer navigation warms the next result while an abandoned preload is unan
       return (
         body.itemId === id &&
         body.surface === "viewer" &&
-        body.action === "recreate" &&
+        body.includeMenus === true &&
         body.savedOnly === true
       );
     });
