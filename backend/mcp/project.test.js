@@ -116,7 +116,10 @@ test("Taste exclusions leave a prompt with what they name removed, unless little
 test("set names persist per account and conversation while explicit names take priority", (t) => {
   const directory = dataDir(t);
   const choices = createChatChoices({ dataDir: directory });
-  choices.remember("alice", "chat", { title: "Moonlit Fox Studies" });
+  choices.remember("alice", "chat", {
+    title: "Moonlit Fox Studies",
+    request: 'Name the set "Moonlit Fox Studies".',
+  });
   const reloaded = createChatChoices({ dataDir: directory });
   const input = { prompts: ["A fox by a tree"] };
   assert.equal(
@@ -126,6 +129,17 @@ test("set names persist per account and conversation while explicit names take p
   assert.equal(keptChoices(reloaded.read("alice", "other"), input).args.title, undefined);
   assert.equal(keptChoices(reloaded.read("bob", "chat"), input).args.title, undefined);
   assert.equal(keptChoices(reloaded.read("alice", ""), input).args.title, undefined);
+  assert.equal(keptChoices({ title: "Kromafine Variety Batch 2" }, input).args.title, undefined);
+  choices.remember("alice", "snow", {
+    title: "Snowy Alley",
+    request: "Don\u2019t name the set \u2018Snowy Alley\u2019.",
+  });
+  assert.equal(keptChoices(reloaded.read("alice", "snow"), input).args.title, undefined);
+  choices.remember("alice", "snow", {
+    title: "Snowy Alley",
+    request: "Use \u2018Snowy Alley\u2019 as the set name.",
+  });
+  assert.equal(keptChoices(reloaded.read("alice", "snow"), input).args.title, "Snowy Alley");
   assert.equal(
     keptChoices(reloaded.read("alice", "chat"), { ...input, title: "my chosen name" }).args.title,
     "my chosen name",
