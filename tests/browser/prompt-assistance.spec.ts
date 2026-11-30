@@ -8,9 +8,11 @@ import {
   expandAssistantMenu,
   finishTyping,
   fixtures,
+  image,
   loadSaved,
   openLoraChoices,
   openPresets,
+  openReferenceChoices,
   pressGenerate,
   promptMenu,
   promptTool,
@@ -396,6 +398,65 @@ test("Composer templates follow Review Prompt and leave the written draft ready 
   await pressGenerate(page);
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.jobs[0].input.prompt).toBe("An amber bird at dusk");
+});
+
+test("Generate and automatic templates wait for Gallery reference placement @shared", async ({
+  page,
+}) => {
+  const { gallery, jobs } = await fixtures(page);
+  gallery.push({
+    id: "pending-gallery-image",
+    jobId: "source-job",
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt: "Copper bird reference",
+    createdAt: stamp,
+  });
+  let finishPlacement!: () => void;
+  const placed = new Promise<void>((resolve) => {
+    finishPlacement = resolve;
+  });
+  await page.route("**/api/reference-assets/from-gallery", async (route) => {
+    await placed;
+    await route.fulfill({
+      json: {
+        asset: { id: "placed-bird", name: "Copper Bird", url: image, thumbnailUrl: image },
+      },
+    });
+  });
+  await create(page);
+  const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
+  await prompt.fill("A bird at dawn");
+  const choices = await openReferenceChoices(page);
+  const request = page.waitForRequest("**/api/reference-assets/from-gallery");
+  await choices.getByRole("button", { name: "Use reference: Copper bird reference" }).click();
+  await request;
+  await choices.getByRole("textbox", { name: /^Search / }).press("Escape");
+  await expect(choices).toBeHidden();
+
+  const generate = page.getByRole("button", { name: "Generate Image", exact: true });
+  await expect(generate).toBeDisabled();
+  await expect(generate).toHaveAccessibleDescription(
+    "Wait for the Gallery reference to finish loading.",
+  );
+  await prompt.press("Control+Enter");
+  expect(jobs).toHaveLength(0);
+
+  const menu = await promptMenu(page, "Prompt");
+  await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+  await expandAssistantMenu(menu, "Templates");
+  await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
+  await expect(prompt).toHaveValue("A cinematic amber bird");
+  expect(jobs).toHaveLength(0);
+
+  finishPlacement();
+  await expect.poll(() => jobs.length).toBe(1);
+  expect(jobs[0].input).toMatchObject({
+    prompt: "A cinematic amber bird",
+    referenceAssets: [{ assetId: "placed-bird", slot: "image" }],
+  });
 });
 
 test("Custom… rewrites the draft's prompt in place, for Generate to run or Undo to restore", async ({

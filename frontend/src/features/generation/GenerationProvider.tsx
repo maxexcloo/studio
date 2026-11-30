@@ -96,6 +96,7 @@ export interface Draft {
    */
   compare?: Comparing;
 }
+export type DraftSubmission = { draft: Draft; prepare?: () => Promise<Draft> };
 /** One compared variant's settings, as it runs. */
 export interface Variant {
   input: GenerationInput;

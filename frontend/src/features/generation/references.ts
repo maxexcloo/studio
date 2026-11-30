@@ -1,4 +1,5 @@
 import {
+  type QueryClient,
   keepPreviousData,
   queryOptions,
   useInfiniteQuery,
@@ -191,9 +192,39 @@ type ReferenceList = {
 
 type GalleryReference = Pick<MediaItem, "id" | "type"> & { frame?: number };
 const galleryPlacementKey = ["gallery-reference-placement"];
+export const composerGalleryPlacement = {
+  mutationKey: [...galleryPlacementKey, "composer"],
+  exact: true,
+};
+export const galleryPlacementPendingReason = "Wait for the Gallery reference to finish loading.";
+
+/** A template can finish writing while its references are still being placed. */
+export function waitForComposerGalleryPlacement(client: QueryClient) {
+  if (!client.isMutating(composerGalleryPlacement)) return;
+  const cache = client.getMutationCache();
+  return new Promise<void>((resolve, reject) => {
+    const unsubscribe = cache.subscribe(({ type, mutation }) => {
+      if (
+        type !== "updated" ||
+        !mutation ||
+        !cache.findAll(composerGalleryPlacement).includes(mutation)
+      )
+        return;
+      if (mutation.state.status === "error") {
+        unsubscribe();
+        reject(
+          new Error("A Gallery reference could not be added. Add it again before generating."),
+        );
+      } else if (!client.isMutating(composerGalleryPlacement)) {
+        unsubscribe();
+        resolve();
+      }
+    });
+  });
+}
 
 /** Taps, drops and pastes fill the chosen target, else the next empty slot. */
-export function useReferencePlacement(list: ReferenceList) {
+export function useReferencePlacement(list: ReferenceList, composer = false) {
   const client = useQueryClient();
   const upload = useMutation({
     mutationKey: ["reference-upload"],
@@ -214,12 +245,27 @@ export function useReferencePlacement(list: ReferenceList) {
   });
   // A video gives one frame: `frame` milliseconds in, or its last.
   const gallery = useMutation({
-    mutationKey: galleryPlacementKey,
-    mutationFn: ({ id, type, frame }: GalleryReference) =>
-      post<{ asset: ReferenceAsset }>("/api/reference-assets/from-gallery", {
-        galleryItemId: id,
-        ...(type === "video" ? { frame: frame ?? "last" } : {}),
-      }),
+    mutationKey: composer ? composerGalleryPlacement.mutationKey : galleryPlacementKey,
+    mutationFn: async ({
+      item: { id, type, frame },
+      chosen,
+      onAdded,
+    }: {
+      item: GalleryReference;
+      chosen?: ReferenceTarget | null;
+      onAdded?: (count: number) => void;
+    }) => {
+      const { asset } = await post<{ asset: ReferenceAsset }>(
+        "/api/reference-assets/from-gallery",
+        {
+          galleryItemId: id,
+          ...(type === "video" ? { frame: frame ?? "last" } : {}),
+        },
+      );
+      const count = place(asset, chosen);
+      if (count !== undefined) onAdded?.(count);
+      else if (composer) throw new Error("The draft no longer has room for the Gallery reference.");
+    },
   });
   // A gallery reference arrives after a render, perhaps one that moved the draft to another profile.
   const latest = useRef(list);
@@ -248,13 +294,7 @@ export function useReferencePlacement(list: ReferenceList) {
     chosen?: ReferenceTarget | null,
     onAdded?: (count: number) => void,
   ) {
-    void gallery.mutateAsync(item).then(
-      ({ asset }) => {
-        const count = place(asset, chosen);
-        if (count !== undefined) onAdded?.(count);
-      },
-      () => {},
-    );
+    gallery.mutate({ item, chosen, onAdded });
   }
   return {
     place,
@@ -271,11 +311,14 @@ export function useReferenceFiles() {
 }
 
 export function useGalleryReference(itemId?: string) {
-  const placement = useReferencePlacement(useReferenceList());
+  const placement = useReferencePlacement(useReferenceList(), true);
   const pending = useIsMutating({
-    mutationKey: galleryPlacementKey,
+    ...composerGalleryPlacement,
     predicate: (mutation) =>
-      Boolean(itemId && (mutation.state.variables as GalleryReference | undefined)?.id === itemId),
+      Boolean(
+        itemId &&
+        (mutation.state.variables as { item: GalleryReference } | undefined)?.item.id === itemId,
+      ),
   });
   return {
     mutate: (item: GalleryReference, options?: { onSuccess?: () => void }) =>

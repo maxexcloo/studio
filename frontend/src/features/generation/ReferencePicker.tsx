@@ -120,7 +120,7 @@ export function ReferencePicker({
       references.indexOf(asset),
     );
   const [adding, setAdding] = usePickerChoices(phone && opened, !references.length);
-  const placement = useReferencePlacement(list);
+  const placement = useReferencePlacement(list, true);
   // An img2img start image's Strength is the profile's denoise, where the profile maps one.
   const startSlot =
     profile?.kind === "image" ? startImageSlot({ ...profile, mediaInputs: slots }) : undefined;
