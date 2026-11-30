@@ -117,13 +117,15 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect.poll(() => second.rating).toBe("disliked");
-  await expect(deck.getByText("No Results to Review")).toBeVisible();
+  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(remaining).toHaveText("0 Left");
   await deck.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => second.rating).toBeUndefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
   await deck.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
-  await expect(deck.getByText("No Results to Review")).toBeVisible();
+  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(remaining).toHaveText("0 Left");
   await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(remaining).toHaveText("1 Left");
