@@ -370,12 +370,15 @@ jobs:
           persist-credentials: false
       - name: Assign Version
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           latest="$(git tag --list 'v*' --sort=-v:refname | head -1)"
           # Runs can finish out of order; never release a commit the latest release already includes.
           if [ -n "$latest" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$latest"; then
             echo "::notice::$latest already includes $GITHUB_SHA."
-            if [ "$(git rev-parse "$latest^{commit}")" = "$GITHUB_SHA" ]; then
+            if [ "$(git rev-parse "$latest^{commit}")" = "$GITHUB_SHA" ] &&
+              gh release view "$latest" --repo "$GITHUB_REPOSITORY" >/dev/null; then
               echo "released=${latest#v}" >> "$GITHUB_OUTPUT"
             fi
             exit 0
