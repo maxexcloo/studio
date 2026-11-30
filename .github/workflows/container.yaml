@@ -119,8 +119,9 @@ jobs:
           # Allow runners to start while the frontend builds. Keep a bounded fallback for free quotas.
           for _ in {1..6}; do
             admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN/jobs" --jq '
-              if any(.jobs[]; .status == "completed" and (.runner_name // "") == "") then "unavailable"
-              elif (.jobs | length) == 3 and all(.jobs[]; (.runner_name // "") != "") then "ready"
+              def started: .status == "in_progress" or .conclusion == "success" or (.runner_name // "") != "";
+              if any(.jobs[]; .status == "completed" and (started | not)) then "unavailable"
+              elif (.jobs | length) == 3 and all(.jobs[]; started) then "ready"
               else "waiting" end
             ')" || admission=
             case "$admission" in
