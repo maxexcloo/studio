@@ -4,8 +4,8 @@ export const usageStatisticsSetting = "STUDIO_USAGE_STATISTICS";
 const suggestionSurfaces = ["animate", "composer", "draft", "dream", "viewer"] as const;
 export type SuggestionUsageSurface = (typeof suggestionSurfaces)[number];
 
-export const usageWaits = ["under-1s", "1-to-5s", "5-to-15s", "15s-plus"] as const;
-export type UsageWait = (typeof usageWaits)[number];
+const usageWaits = ["under-1s", "1-to-5s", "5-to-15s", "15s-plus"] as const;
+type UsageWait = (typeof usageWaits)[number];
 
 export type UsageEvent =
   | {

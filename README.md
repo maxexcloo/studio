@@ -2,8 +2,6 @@
 
 Studio is a workspace for generating and refining images and videos with ComfyUI, Radiance or cloud providers. Chat clients can use the same workspace through MCP.
 
-Create with models, LoRAs and reference images, compare variations in the viewer, and organise reusable Characters, Scenes and Outfits in the Library. Dream makes ideas to review when the queue is free.
-
 ## Run With Docker
 
 On Linux with Docker Engine and an amd64 host, start a local Studio with a named volume.

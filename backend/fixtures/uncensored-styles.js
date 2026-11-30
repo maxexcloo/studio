@@ -5,7 +5,7 @@
 // the real house text. Kept to the ids some tests already read ("uncensored").
 import { createPromptStyleStore } from "../prompt-styles.js";
 
-export const uncensoredStyleFixtures = Object.freeze([
+const uncensoredStyleFixtures = Object.freeze([
   {
     id: "uncensored",
     kind: "improve",

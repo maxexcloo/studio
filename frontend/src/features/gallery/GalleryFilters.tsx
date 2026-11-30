@@ -63,12 +63,12 @@ export const ratingChoices: { value: GalleryReviewRating; label: string }[] = [
   { value: "liked", label: "Liked" },
   { value: "disliked", label: "Disliked" },
 ];
-export const viewedChoices = [
+const viewedChoices = [
   { value: "", label: "All" },
   { value: "unviewed", label: "Unviewed" },
   { value: "viewed", label: "Viewed" },
 ] as const;
-export type GalleryViewed = (typeof viewedChoices)[number]["value"];
+type GalleryViewed = (typeof viewedChoices)[number]["value"];
 
 /** The date filter's choices, and Review's times; each reaches back from the start of today. */
 export const galleryDates: {
@@ -119,7 +119,7 @@ export function appendGalleryFilters(params: URLSearchParams, filters: GalleryFi
 }
 
 /** When a date choice starts. */
-export function dateCutoff(date: Exclude<GalleryDate, "">) {
+function dateCutoff(date: Exclude<GalleryDate, "">) {
   const since = new Date();
   since.setHours(0, 0, 0, 0);
   since.setDate(since.getDate() - galleryDates.find((option) => option.value === date)!.days);

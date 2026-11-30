@@ -14,7 +14,7 @@ import { DreamAnimate, DreamReport } from "./DreamReviewActions";
 
 import classes from "./DreamPage.module.css";
 
-export const passReasonLabels = {
+const passReasonLabels = {
   taste: "Not My Taste",
   similar: "Too Similar",
   glitch: "Glitch",

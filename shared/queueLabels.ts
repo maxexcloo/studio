@@ -15,7 +15,7 @@ interface QueueLabelInput {
   };
 }
 
-export interface QueueLabelJob {
+interface QueueLabelJob {
   operation?: string;
   dream?: boolean | object;
   input?: QueueLabelInput;

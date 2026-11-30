@@ -62,7 +62,7 @@ export interface TasteAreaSetting {
   taste: boolean;
   guidance: string;
 }
-export type TasteAreas = Record<TasteArea, TasteAreaSetting>;
+type TasteAreas = Record<TasteArea, TasteAreaSetting>;
 const tasteAreaDefaults: TasteAreas = {
   dream: { taste: true, guidance: "" },
   suggestions: { taste: true, guidance: "" },
