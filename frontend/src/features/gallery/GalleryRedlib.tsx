@@ -20,6 +20,7 @@ import {
   type RedlibFeed,
   maxRedlibFeeds,
   redlibFeedPath,
+  redlibPagePath,
   redlibPostId,
 } from "../../../../shared/redlib";
 import { post } from "../../api";
@@ -51,11 +52,13 @@ function inspectPost(url: string, checkMetadata: boolean) {
 }
 
 export function GalleryRedlib({
+  initialPath,
   origin,
   site,
   upload,
   onClose,
 }: {
+  initialPath: string;
   origin: string;
   site: string;
   upload: ReturnType<typeof useGalleryUpload>;
@@ -65,7 +68,7 @@ export function GalleryRedlib({
   const dialog = useId();
   const addDialog = useId();
   const phone = usePhone();
-  const [feedId, setFeedId] = useState("");
+  const [feedId, setFeedId] = useState<string>();
   const [postId, setPost] = useState<string>();
   const [currentPath, setCurrentPath] = useState<string>();
   const [metadataFor, setMetadataFor] = useState<string>();
@@ -81,7 +84,7 @@ export function GalleryRedlib({
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
   const path = redlibFeedPath(link.trim());
-  const feedPath = selected?.path ?? "/";
+  const feedPath = feedId === undefined ? initialPath : (selected?.path ?? "/");
   const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
   const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });
   const metadata = useQuery({
@@ -106,7 +109,8 @@ export function GalleryRedlib({
         : metadata.data
           ? "AI Metadata Could not Be Verified"
           : null;
-  const openUrl = new URL(currentPath ?? (postId ? `/comments/${postId}` : feedPath), site).href;
+  const openPath = currentPath ?? (postId ? `/comments/${postId}` : feedPath);
+  const openUrl = `/images?${new URLSearchParams({ redlib: openPath })}`;
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === name.trim().toLowerCase());
   const browse = (id: string) => {
     setFeedId(id);
@@ -126,15 +130,7 @@ export function GalleryRedlib({
         return;
       setConnected(true);
       setPost(data.postId ?? undefined);
-      const path = typeof data.path === "string" && data.path.length <= 8192 ? data.path : "";
-      setCurrentPath(
-        path.startsWith("/") &&
-          !path.startsWith("//") &&
-          URL.canParse(path, origin) &&
-          new URL(path, origin).origin === origin
-          ? path
-          : undefined,
-      );
+      setCurrentPath(redlibPagePath(data.path));
     };
     window.addEventListener("message", identify);
     return () => window.removeEventListener("message", identify);
@@ -165,12 +161,15 @@ export function GalleryRedlib({
             <Select
               aria-label="Redlib Feed"
               data={[
+                ...(feedId === undefined && initialPath !== "/"
+                  ? [{ value: "current", label: "Opened Link" }]
+                  : []),
                 { value: "", label: "Front Page" },
                 ...feeds.map(({ id, name }) => ({ value: id, label: name })),
               ]}
               allowDeselect={false}
-              value={selected?.id ?? ""}
-              onChange={(id) => id !== null && id !== feedId && browse(id)}
+              value={selected?.id ?? (feedId === undefined && initialPath !== "/" ? "current" : "")}
+              onChange={(id) => id !== null && id !== "current" && id !== feedId && browse(id)}
               size="sm"
               flex={1}
               miw={0}
@@ -225,7 +224,7 @@ export function GalleryRedlib({
           <Modal.Body>
             {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
             <Box
-              key={selected?.id ?? ""}
+              key={feedPath}
               component="iframe"
               ref={frame}
               title="Redlib"
@@ -237,7 +236,7 @@ export function GalleryRedlib({
                 setPost(undefined);
                 setCurrentPath(undefined);
                 frame.current?.contentWindow?.postMessage(
-                  { type: "studio:redlib:identify" },
+                  { type: "studio:redlib:identify", site },
                   origin,
                 );
               }}

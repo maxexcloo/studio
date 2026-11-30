@@ -284,6 +284,8 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await fixtures(page);
   const origin = "https://redlib.example.test";
   const native = "https://reddit.example.test";
+  const postPath = "/comments/alpine123?sort=new";
+  const wrappedPost = "/images?" + new URLSearchParams({ redlib: postPath });
   const studioOrigin = new URL(baseURL!).origin;
   const imported: string[] = [];
   const inspections: boolean[] = [];
@@ -295,12 +297,13 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     return route.fulfill({
       contentType: "text/html",
       headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
-      body: `<a href="/comments/alpine123">Alpine Post</a>
-        <a href="/comments/alpine123" target="_blank" rel="noopener">Open Post in New Tab</a><script>
+      body: `<a href="${postPath}">Alpine Post</a>
+        <a href="${postPath}" target="_blank" rel="noopener">Open Post in New Tab</a><script>
+        if (self === top) location.replace(${JSON.stringify(studioOrigin + wrappedPost)});
         addEventListener("message", event => {
           if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
             || event.data?.type !== "studio:redlib:identify") return;
-          parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname }, event.origin);
+          parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname + location.search }, event.origin);
         });
       </script>`,
     });
@@ -344,14 +347,15 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();
   const tab = await opened;
-  await expect(tab).toHaveURL(`${origin}/comments/alpine123`);
+  await expect(tab).toHaveURL(studioOrigin + wrappedPost);
   await tab.close();
-  await frame.getByRole("link", { name: "Alpine Post", exact: true }).click();
+  await page.goto(wrappedPost);
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute("src", origin + postPath);
   await expect(importPost).toBeEnabled();
   await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveAttribute(
     "href",
-    `${native}/comments/alpine123`,
+    wrappedPost,
   );
   expect(inspections).toEqual([false]);
   await browser.getByRole("button", { name: "Check AI Metadata" }).click();

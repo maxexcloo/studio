@@ -3,7 +3,9 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { useRef, useState } from "react";
+import { useLocation, useSearchParams } from "react-router";
 
+import { redlibPagePath } from "../../../../shared/redlib";
 import { api, failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems } from "../../ui/ActionBar";
@@ -146,7 +148,15 @@ export function useGalleryUpload(onUploaded: () => void) {
 export function GalleryImport({ upload }: { upload: ReturnType<typeof useGalleryUpload> }) {
   const phone = usePhone();
   const [importing, setImporting] = useState(false);
-  const [browsingRedlib, setBrowsingRedlib] = useState(false);
+  const location = useLocation();
+  const [params, setParams] = useSearchParams();
+  const redlibPage = redlibPagePath(params.get("redlib"));
+  const setRedlibPage = (page?: string) => {
+    const next = new URLSearchParams(params);
+    if (page) next.set("redlib", page);
+    else next.delete("redlib");
+    void setParams(next, { replace: true, state: location.state });
+  };
   const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
@@ -195,7 +205,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                         icon: icons.link,
                         onClick: () => {
                           upload.link.reset();
-                          setBrowsingRedlib(true);
+                          setRedlibPage("/");
                         },
                       },
                     ]
@@ -238,12 +248,14 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           />
         </Menu.Dropdown>
       </Menu>
-      {browsingRedlib && redlibOrigin && (
+      {redlibPage && separateRedlib && (
         <GalleryRedlib
+          key={redlibPage}
+          initialPath={redlibPage}
           origin={redlibOrigin}
           site={redlibUrl ?? redlibOrigin}
           upload={upload}
-          onClose={() => setBrowsingRedlib(false)}
+          onClose={() => setRedlibPage()}
         />
       )}
       <Modal
