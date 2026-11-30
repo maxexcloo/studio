@@ -22,7 +22,8 @@ export function useDreamAnimate(item: MediaItem) {
     manualPrompt: true,
     onRun: (request) => iteration.mutate(request),
     onReview: open,
-    onEdit: (profileId) => open({ theme: "custom", manual: true, profileId }),
+    onEdit: (profileId, instruction) =>
+      open({ theme: "custom", manual: true, profileId, instruction }),
   });
   return {
     action: item.type === "image" ? animate : null,

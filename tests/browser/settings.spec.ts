@@ -138,7 +138,7 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
     });
   });
   await page.goto("/settings#studio");
-  const row = page.getByRole("region", { name: "Catch Up", exact: true });
+  const row = page.getByRole("region", { name: "Maintenance", exact: true });
   const start = row.getByRole("button", { name: "Catch Up Gallery Captions", exact: true });
   const whose = row.getByRole("radiogroup", { name: "Whose Images", exact: true });
   const choose = (name: string) => whose.locator("label").filter({ hasText: name }).click();
@@ -986,7 +986,7 @@ test("Settings › Studio switches follow at once and settle back after a failed
   });
   await page.goto("/settings#studio");
   const toggle = page
-    .getByRole("region", { name: "Background AI", exact: true })
+    .getByRole("region", { name: "Gallery Metadata", exact: true })
     .getByRole("switch", { name: "Gallery Captions", exact: true });
   await expect(toggle).toBeChecked();
   await toggle.click({ force: true });

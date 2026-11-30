@@ -27,7 +27,6 @@ export interface Preferences {
   loras: boolean;
   tileCaptions: boolean;
   uncensoredModels: boolean;
-  usageStatistics: boolean;
   /** Which unfinished work the gallery shows; unsaved, none. */
   galleryWork?: GalleryWorkPreference;
   /** Per-account settings from the settled controls in media action menus. */
@@ -44,6 +43,7 @@ export interface Preferences {
 }
 interface PreferencesStatus {
   preferences: Preferences;
+  collectUsageStatistics: boolean;
   /** The preferences the account has saved itself. */
   saved: (keyof Preferences)[];
   /** What the account's role or group grants, which it may turn off for itself. */

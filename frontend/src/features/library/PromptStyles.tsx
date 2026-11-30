@@ -20,12 +20,18 @@ import { api, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import {
+  FilterChoices,
+  SectionHeader,
+  SectionToolbar,
+  ToolbarAction,
+} from "../../ui/SectionToolbar";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { type PromptStyle, type PromptStyleList, promptStylesQuery } from "./queries";
+import { VersionsDialog } from "./Versions";
 
 const path = "/api/profiles/prompt-styles";
 const audiences = [
@@ -68,6 +74,22 @@ function newId(label: string, taken: string[]) {
 }
 
 type Kind = PromptStyle["kind"];
+const menuKinds = {
+  animate: "Animate",
+  change: "Edit & Recreate",
+  improve: "Improve Prompt",
+} satisfies Record<Kind, string>;
+const menus = [
+  { value: "animate", label: "Animate" },
+  { value: "edit", label: "Edit" },
+  { value: "improve", label: "Improve Prompt" },
+  { value: "recreate", label: "Recreate" },
+];
+
+function usedIn(style: PromptStyle): readonly string[] {
+  return style.kind === "change" ? (style.actions ?? ["edit", "recreate"]) : [style.kind];
+}
+
 /** A style's ID is unique within its menu; a refetch replaces the objects an open dialog holds. */
 const same = (a: PromptStyle, b: PromptStyle) => a.id === b.id && a.kind === b.kind;
 
@@ -131,6 +153,19 @@ function StyleEditor({
       >
         <Stack>
           {mutation.error && <Alert color="red">{mutation.error.message}</Alert>}
+          {!style && (
+            <Input.Wrapper label="Template Type">
+              <SegmentedControl
+                aria-label="Template Type"
+                fullWidth
+                data={Object.entries(menuKinds).map(([value, label]) => ({ value, label }))}
+                value={draft.kind}
+                onChange={(kind) =>
+                  change({ kind: kind as Kind, actions: undefined, modifier: undefined })
+                }
+              />
+            </Input.Wrapper>
+          )}
           {draft.kind === "change" && (
             <Input.Wrapper label="Show In">
               <SegmentedControl
@@ -207,24 +242,23 @@ function StyleEditor({
   );
 }
 
-/** Library › Templates: one menu's templates (Animate, Edit & Recreate or Improve Prompt), by name. */
-export function PromptTemplates({
-  kind,
-  label,
-  heading,
-}: {
-  kind: Kind;
-  label: string;
-  heading: ReactNode;
-}) {
+export function PromptTemplates({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
   const list = useQuery(promptStylesQuery);
   const [query, setQuery] = useState("");
+  const [menu, setMenu] = useState<string | null>(null);
+  const [versionsFrom, setVersionsFrom] = useState<string>();
+  const [restoring, setRestoring] = useState<{ version: number; baseHash: string }>();
   const [editing, setEditing] = useState<PromptStyle | null | undefined>();
   const [deleting, setDeleting] = useState<PromptStyle | null>(null);
   const { save, refresh } = useSaveStyles();
   const styles = list.data?.styles || [];
   const phone = usePhone();
+  const includedMenus = menus.filter(({ value }) =>
+    styles.some((style) => usedIn(style).includes(value)),
+  );
+  const menuFilter = includedMenus.some(({ value }) => value === menu) ? menu : null;
+  const visibleStyles = styles.filter((style) => !menuFilter || usedIn(style).includes(menuFilter));
   // Switches apply at once, showing the change before the save answers.
   const apply = useMutation({
     mutationFn: (next: PromptStyle[]) => {
@@ -244,15 +278,50 @@ export function PromptTemplates({
     },
   });
   const approve = useMutation({ mutationFn: () => post(`${path}/approve`), onSettled: refresh });
+  const restore = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (choice: NonNullable<typeof restoring>) =>
+      post<PromptStyleList>(`${path}/revert`, choice),
+    onSuccess: (saved) => {
+      client.setQueryData(promptStylesQuery.queryKey, saved);
+      refresh();
+      setRestoring(undefined);
+    },
+  });
   return (
     <Stack gap="md">
       <SectionHeader heading={heading}>
         <SectionToolbar
-          label={label}
+          label="Templates"
           query={query}
           onQueryChange={setQuery}
+          filters={
+            includedMenus.length > 1 && (
+              <FilterChoices
+                label="Used In"
+                data={includedMenus}
+                value={menuFilter}
+                onChange={setMenu}
+              />
+            )
+          }
+          filterCount={Number(Boolean(menuFilter))}
+          onClearFilters={() => setMenu(null)}
           actions={
-            <ToolbarAction label="New Template" icon={icons.add} onClick={() => setEditing(null)} />
+            <>
+              <Button
+                variant="default"
+                disabled={!list.data?.meta?.version}
+                onClick={() => setVersionsFrom(list.data?.hash)}
+              >
+                Versions…
+              </Button>
+              <ToolbarAction
+                label="New Template"
+                icon={icons.add}
+                onClick={() => setEditing(null)}
+              />
+            </>
           }
         />
       </SectionHeader>
@@ -270,13 +339,18 @@ export function PromptTemplates({
         <Alert color="red">{list.error.message}</Alert>
       ) : (
         <DataTable
-          label={label}
-          rows={styles.filter((style) => style.kind === kind)}
+          label="Templates"
+          rows={visibleStyles}
           rowKey={(style) => `${style.kind}:${style.id}`}
           rowName={(style) => style.label}
           loading={list.isPending && "Loading Templates"}
           query={query}
-          searchText={(style) => [style.label, style.description, style.instruction]}
+          searchText={(style) => [
+            style.label,
+            style.description,
+            style.instruction,
+            menuKinds[style.kind],
+          ]}
           empty="No Templates"
           initialSort={{ key: "name", descending: false }}
           columns={[
@@ -331,6 +405,18 @@ export function PromptTemplates({
                 />
               ),
             },
+            {
+              key: "menu",
+              header: "Used In",
+              sortValue: (style) => menuKinds[style.kind],
+              cell: (style) => (
+                <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
+                  {usedIn(style)
+                    .map((id) => menus.find(({ value }) => value === id)?.label)
+                    .join(" & ")}
+                </Text>
+              ),
+            },
           ]}
           rowActions={(style) => (
             <>
@@ -352,11 +438,41 @@ export function PromptTemplates({
       {editing !== undefined && (
         <StyleEditor
           style={editing}
-          kind={kind}
+          kind={
+            menuFilter === "animate" || menuFilter === "improve"
+              ? menuFilter
+              : menuFilter === null
+                ? "improve"
+                : "change"
+          }
           styles={styles}
           close={() => setEditing(undefined)}
         />
       )}
+      {versionsFrom && (
+        <VersionsDialog
+          name="Templates"
+          path={`${path}/versions`}
+          current={list.data?.meta?.version}
+          load={async (version) => version}
+          onRestore={(version) => {
+            restore.reset();
+            setRestoring({ version, baseHash: versionsFrom });
+          }}
+          close={() => setVersionsFrom(undefined)}
+        />
+      )}
+      <ConfirmDialog
+        opened={Boolean(restoring)}
+        title="Restore Template Version"
+        action="Restore"
+        pending={restore.isPending}
+        error={restore.error?.message}
+        onConfirm={() => restoring && restore.mutate(restoring)}
+        onClose={() => setRestoring(undefined)}
+      >
+        Replace the active templates with version {restoring?.version}?
+      </ConfirmDialog>
       <ConfirmDialog
         opened={!!deleting}
         title="Delete Template"

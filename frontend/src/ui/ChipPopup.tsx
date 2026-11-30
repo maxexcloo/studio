@@ -110,6 +110,7 @@ export function ChipPopup({
   wide = false,
   position = "top-start",
   trap = true,
+  covered = false,
   withinPortal = true,
   floating = false,
   spacious = !floating,
@@ -135,6 +136,8 @@ export function ChipPopup({
   position?: PopoverProps["position"];
   /** Off while a confirmation over the popup owns focus and clicks. */
   trap?: boolean;
+  /** A phone dialog over this sheet owns interaction and accessibility. */
+  covered?: boolean;
   /** Off for a popup inside another, so pressing in it is not outside its parent. */
   withinPortal?: boolean;
   /** A popover on phones too, instead of a full-screen sheet. */
@@ -186,7 +189,13 @@ export function ChipPopup({
         >
           <Modal.Overlay />
           {/* Modal.Content drops onKeyDown, so the phone popup listens in the capture phase. */}
-          <Modal.Content {...layer} {...swipe} onKeyDownCapture={onKeyDown}>
+          <Modal.Content
+            {...layer}
+            {...swipe}
+            inert={covered}
+            aria-hidden={covered || undefined}
+            onKeyDownCapture={onKeyDown}
+          >
             {/* The sheet itself takes focus, so its search doesn't raise the keyboard. */}
             <FocusTrap.InitialFocus />
             <Modal.Header className={classes.sheetHeader}>

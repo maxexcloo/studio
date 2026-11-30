@@ -7,9 +7,9 @@ import {
   type UsageTotal,
   isUsageEvent,
   usageDays,
+  usageStatisticsSetting,
 } from "../shared/usage-statistics.ts";
-import { ownerIdForRequest } from "./account-ownership.js";
-import { accountPreferences } from "./account-preferences.js";
+import { flagEnabled } from "./deployment-settings.js";
 import { requireAdmin } from "./route-access.js";
 
 const dayMs = 86_400_000;
@@ -52,7 +52,7 @@ export function registerUsageStatisticsRoutes(
   statistics: ReturnType<typeof createUsageStatistics>,
 ) {
   app.post("/api/usage-statistics", (req, res) => {
-    if (!accountPreferences(ownerIdForRequest(req)).usageStatistics) return res.sendStatus(204);
+    if (!flagEnabled(usageStatisticsSetting)) return res.sendStatus(204);
     if (!isUsageEvent(req.body)) return res.status(400).json({ error: "Invalid usage event." });
     statistics.record(req.body);
     return res.sendStatus(204);

@@ -1,4 +1,5 @@
 export const usageDays = 30;
+export const usageStatisticsSetting = "STUDIO_USAGE_STATISTICS";
 
 const suggestionSurfaces = ["animate", "composer", "draft", "dream", "viewer"] as const;
 export type SuggestionUsageSurface = (typeof suggestionSurfaces)[number];

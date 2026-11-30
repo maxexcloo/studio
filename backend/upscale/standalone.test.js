@@ -9,7 +9,7 @@ import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
 
 import { Store } from "../domain/store.ts";
-import { writeGalleryRows } from "../persistence/gallery-rows.ts";
+import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { standaloneInfo } from "./standalone.js";
 

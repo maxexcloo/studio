@@ -732,4 +732,10 @@ test("compare runs queue one seeded set, read back per owner and record the star
     ),
     stacks,
   );
+
+  store.save({ ...store.job("alice", other.jobId)!, status: "completed" });
+  gallery = gallery.filter(({ id }) => id !== "o-0");
+  const afterDelete = await request(`/${run.body.id}`);
+  assert.equal(afterDelete.body.variants[0].item.id, "w-0");
+  assert.equal(afterDelete.body.variants[1].item, null);
 });

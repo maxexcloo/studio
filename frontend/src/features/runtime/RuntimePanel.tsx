@@ -14,6 +14,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { BenchmarkResults } from "./Benchmarks";
+import { CloudCredits } from "./CloudCredits";
 import { RuntimeHistory, RuntimeWorkloads } from "./RuntimeWorkloads";
 
 const services = [
@@ -273,12 +274,9 @@ export function RuntimePanel() {
           </Text>
         </>
       )}
-      {runtime.configured && (
-        <>
-          <BenchmarkResults />
-          <RuntimeHistory />
-        </>
-      )}
+      {runtime.configured && <BenchmarkResults />}
+      <CloudCredits usage={status.data.cloud} />
+      {runtime.configured && <RuntimeHistory />}
     </Stack>
   );
 }

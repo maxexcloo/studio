@@ -1,4 +1,5 @@
 import type { CardKind, ResultContext } from "../../shared/characters";
+import type { DreamInputs } from "../../shared/dream";
 import type { LoraBase } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
@@ -118,6 +119,7 @@ export interface GenerationInput extends Record<string, unknown> {
       text: string;
       ownsText: boolean;
       cardReferenceIds?: string[];
+      selectedReferenceId?: string;
       references?: Pick<ReferenceAsset, "id" | "slot">[];
     }
   >;
@@ -176,16 +178,8 @@ export interface MediaItem {
   resultMetadata?: ResultMetadata;
   /** What the image shows, from Gallery Captions; older captions have no tags. */
   caption?: { text: string; tags?: string[]; model?: string; at?: string };
-  /** Face Check's comparison with the character whose image made it (backend/domain/face-check.ts). */
-  identity?: {
-    characterId: string;
-    score: number | null;
-    faces: number;
-    drifted: boolean;
-    checkedAt: string;
-  };
-  /** Face Check's automatic redo of its source result, whose face drifted (backend/domain/face-redo.ts). */
-  faceRedo?: boolean;
+  /** The character recorded on a previously checked result. */
+  identity?: { characterId: string };
   /** A prompt that would recreate an item made without one (an upload); Recreate uses it. */
   suggestedPrompt?: string;
   /** Self-review against its project's brief (backend/domain/review.ts). */
@@ -220,6 +214,23 @@ export interface MediaItem {
     source?: string;
     character?: { id: string; name: string };
     context?: ResultContext;
+  };
+  dream?: {
+    prompt: string;
+    why: string;
+    brief?: string;
+    cardContext?: ResultContext;
+    at: string;
+    state: "unseen" | "kept" | "discarded";
+    decidedAt?: string;
+    /** How Dream made it; a clip animates a still or extends a video. */
+    arm?: string;
+    uncensored?: true;
+    /** One side of a comparison: alike but for what `question` asks about. */
+    pair?: { id: string; side: 0 | 1 | 2; size?: 3; question: string; label: string };
+    projectId?: string;
+    /** What fed it, where Dream recorded that. */
+    inputs?: DreamInputs;
   };
   /** The result this one was made from, kept from its run (backend/version-sources.js `resultSource`). */
   parentItemId?: string;

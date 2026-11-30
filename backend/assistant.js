@@ -11,11 +11,11 @@ import {
   loraStrengthRange,
 } from "../shared/profiles.ts";
 import { maxPromptCharacters } from "../shared/queue.ts";
+import { isAestheticPreset } from "../shared/suggestions.ts";
 import { replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
 import { logger } from "./crash-log.js";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
-import { inferredCards } from "./domain/card-inference.ts";
 import { userContent } from "./domain/model-content.ts";
 import { reviewInstructions, reviewReply } from "./domain/review.ts";
 import {
@@ -147,7 +147,7 @@ const reasoningEfforts = {
 };
 const maxCandidates = 20;
 const maxCardIdeas = 10;
-const maxExamples = 6;
+const maxRewriteExamples = 3;
 const lookupTtlMs = 10 * 60_000;
 const failedLookupTtlMs = 60_000;
 
@@ -565,14 +565,14 @@ function rewriteInstructions({
     negativeAdvice: negative ? promptInstruction("rewrite-positive-prompt") : "",
     likedExamples: examples.length
       ? promptInstruction("use-liked-rewrite-examples", {
-          likedPrompts: examples.map((example) => JSON.stringify(one(example, 400))).join(" "),
+          likedPrompts: examples.map((example) => JSON.stringify(one(example, 160))).join(" "),
         })
       : "",
     guide: writerGuide(guide) || "(none; write a clear, specific natural-language prompt)",
     style: override || preset.instruction,
     customInstruction: preset.custom ? `Instruction: ${JSON.stringify(instruction)}` : "",
     story: storyContext(context ? { notes: context } : null),
-    contentRule: contentRule(explicit || Boolean(preset.uncensored)),
+    contentRule: contentRule(explicit),
   });
 }
 
@@ -909,24 +909,32 @@ export function createAssistant(
     profile = {},
     guide = null,
     prompt,
-    preset: presetId = promptStyleStore().defaultId(),
+    preset: presetId,
     instruction = "",
     context = "",
     explicit = false,
     references = [],
     stack = [],
-    examples = [],
+    likedExamples,
     taste = [],
     negative = false,
     writer,
     signal,
+    onStart,
     onDelta,
   } = {}) {
-    const preset = promptStyleStore().style("improve", presetId);
+    const styles = promptStyleStore();
+    const presets = styles.usable("improve");
+    const id = presetId ? String(presetId) : styles.defaultId(explicit, presets);
+    const preset = presets.find((entry) => entry.id === id);
     const notes = String(context || "")
       .trim()
       .slice(0, maxContextNotes);
     if (!preset) throw new AssistantError("Choose a known preset.", { status: 400 });
+    if (preset.uncensored && !explicit)
+      throw new AssistantError(`${preset.label} needs Uncensored Models for this account.`, {
+        status: 403,
+      });
     const asked = String(instruction || "")
       .trim()
       .slice(0, maxInstructionCharacters);
@@ -952,6 +960,9 @@ export function createAssistant(
     } else {
       // The person's writing taste (Settings › Taste) follows the prompt, as Animate's does.
       if (taste.length) user = [`Prompt: ${original}`, ...taste].join("\n");
+      const examples = isAestheticPreset(preset.id)
+        ? await likedExamples?.(maxRewriteExamples)
+        : [];
       system = rewriteInstructions({
         profile,
         guide,
@@ -962,7 +973,7 @@ export function createAssistant(
         references: images.length,
         vision,
         stack,
-        examples: examples.slice(0, maxExamples),
+        examples: examples?.slice(0, maxRewriteExamples) || [],
         negative,
       });
     }
@@ -972,6 +983,7 @@ export function createAssistant(
       vision,
       referencesRead: vision && images.length > 0,
     };
+    onStart?.();
     try {
       const reply = await chat({
         call: "rewrite",
@@ -1304,7 +1316,7 @@ Prompt: ${context}`
   /**
    * One read of a finished image for every gallery task it still needs (domain/enrich.ts): its
    * caption, a title from its `prompt`, a review against `brief`, a suggested `prompt` for one
-   * without its own (`describe`), proposals for Library cards, and the viewer's next `steps` (the
+   * without its own (`describe`), and the viewer's next `steps` (the
    * caller's instructions and context, its reply left to the caller). Answers the tasks whose
    * replies were usable; throws AssistantError when none was. The caller checks the model reads
    * images.
@@ -1313,7 +1325,6 @@ Prompt: ${context}`
     image,
     prompt = "",
     caption = false,
-    cards = false,
     title = false,
     brief = "",
     describe = false,
@@ -1325,19 +1336,6 @@ Prompt: ${context}`
   } = {}) {
     const tasks = [
       caption && ["caption", captionInstructions(), '{"text": "...", "tags": ["..."]}'],
-      caption &&
-        cards && [
-          "cards",
-          promptInstruction("infer-gallery-cards", { americanEnglish }),
-          JSON.stringify(
-            Object.fromEntries(
-              Object.values(cardKinds).map(({ name }) => [
-                name,
-                { name: "...", description: "...", evidence: "..." },
-              ]),
-            ),
-          ),
-        ],
       title &&
         prompt && [
           "title",
@@ -1389,11 +1387,7 @@ Prompt: ${context}`
     const read = { model };
     if (caption) {
       const value = captionReply(parsed.caption);
-      if (value) {
-        read.caption = value;
-        const proposals = cards && inferredCards(parsed.cards);
-        if (proposals) read.cards = proposals;
-      }
+      if (value) read.caption = value;
     }
     if (title && prompt) {
       const value = typeof parsed.title === "string" && replyTitle(parsed.title);

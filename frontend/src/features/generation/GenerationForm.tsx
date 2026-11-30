@@ -21,7 +21,7 @@ import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
-import { recordUsage, sharesUsageStatistics } from "../usage/recordUsage";
+import { collectsUsageStatistics, recordUsage } from "../usage/recordUsage";
 import {
   GenerationEditor,
   blockedProps,
@@ -58,7 +58,7 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
-    onMutate: () => (sharesUsageStatistics(client) ? performance.now() : undefined),
+    onMutate: () => (collectsUsageStatistics(client) ? performance.now() : undefined),
     onSettled: (_jobId, error, staged, started) => {
       if (started === undefined) return;
       const next = staged ?? draft;

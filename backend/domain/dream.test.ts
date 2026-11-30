@@ -831,7 +831,7 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   const explored = await dreamOnce();
   assert.equal(explored?.input.profileId, "flux");
   assert.equal(explored?.dream?.arm, "explore:profile");
-  assert.match(state.calls.at(-1)!.system, /change at least two/);
+  assert.match(state.calls.at(-1)!.system, /change at least two/i);
   assert.equal((explored?.input.writing as { explore?: boolean })?.explore, true);
   assert.equal(explored?.dream?.why, "Trying FLUX for the first time · You like foxes.");
   // The next explores a concept from a Library import, on its profile with its LoRAs, for
@@ -956,7 +956,7 @@ test("Each new idea sees a few drawn tastes and liked prompts from outside Dream
   const { user } = state.calls.at(-1)!;
   assert.match(user, /\nLikes: [^,\n]+, [^,\n]+\n/);
   assert.match(user, /\nPreferred Styles: [^,\n]+\n/);
-  assert.match(user, /Liked prompts:\n- a kite\n/);
+  assert.match(user, /Liked prompts:\n- a kite(?:\n|$)/);
   assert.doesNotMatch(user, /dreamt lantern/);
   // What fed the idea stays on it for its Details.
   const inputs = job?.dream?.inputs;
@@ -970,7 +970,8 @@ test("Each new idea sees a few drawn tastes and liked prompts from outside Dream
   const explored = await dreamOnce();
   const fresh = state.calls.at(-1)!.user;
   assert.match(fresh, /Liked prompts:\n\(none yet\)/);
-  assert.match(fresh, /How recent prompts open; open this one differently, in your own words:\n- /);
+  assert.match(fresh, /Recent Dream ideas to avoid repeating:\n- /);
+  assert.equal(fresh.match(/dream 1/g)?.length, 1);
   assert.equal(explored?.dream?.inputs?.prompts, undefined);
 });
 
@@ -1002,13 +1003,17 @@ test("A project's idea avoids its own recent ideas and sees its own likes; other
   await dreamOnce();
   const inProject = state.calls.at(-1)!.user;
   assert.match(inProject, /Liked prompts:\n- tide pools by the sea at dusk\n/);
-  assert.match(inProject, /Recent Dream ideas to avoid:\n- Tide Pools\n/);
+  assert.match(inProject, /Recent Dream ideas to avoid repeating:\n- Tide Pools(?:\n|$)/);
+  assert.equal(inProject.match(/tide pools by the sea at dusk/g)?.length, 1);
   assert.doesNotMatch(inProject, /kite|Snow Fox|fox in snow/);
   projects.update("alice", beach.id, { paused: true }, "you");
   await dreamOnce();
   const outside = state.calls.at(-1)!.user;
   assert.match(outside, /Liked prompts:\n- a kite over the dunes\n/);
-  assert.match(outside, /Recent Dream ideas to avoid:\n- Snow Fox\n/);
+  assert.match(
+    outside,
+    /Recent Dream ideas to avoid repeating:\n- Snow Fox: a fox in snow(?:\n|$)/,
+  );
   assert.doesNotMatch(outside, /Tide Pools|Storm Sea|tide pools/);
 });
 
@@ -1028,10 +1033,7 @@ test("Fresh concepts rotate inspirations without overriding a model experiment",
     assert.ok(job);
     assert.equal((job.input.writing as { explore?: boolean }).explore, true);
     seen.push((job.input.writing as { inspiration: string }).inspiration);
-    assert.match(
-      state.calls.at(-1)!.system,
-      /Give the image a distinct silhouette and arrangement/,
-    );
+    assert.match(state.calls.at(-1)!.system, /distinct silhouette/);
     assert.match(
       state.calls.at(-1)!.system,
       /Do not copy its complete concept or merely paraphrase it/,
@@ -1425,7 +1427,7 @@ test("More Like This permits close iterations while keeping species and source i
   const next = await dreamOnce();
   assert.equal(next?.input.prompt, iteration);
   assert.match(state.calls.at(-1)!.system, /including species and breed/);
-  assert.doesNotMatch(state.calls.at(-1)!.system, /change at least two/);
+  assert.doesNotMatch(state.calls.at(-1)!.system, /change at least two/i);
   assert.doesNotMatch(state.calls.at(-1)!.user, /Recent Dream ideas to avoid/);
 });
 
@@ -2222,7 +2224,7 @@ test("Dream varies a project after its chat hands it over, with the source setti
   ]);
   assert.deepEqual(handedOff?.input.referenceAssets, [{ assetId: "character", slot: "reference" }]);
   const call = state.calls.at(-1)!;
-  assert.match(call.system, /change only the scene/);
+  assert.match(call.system, /Change only the scene/);
   assert.match(call.system, /brief steer/);
   assert.match(call.user, /- Avoid: crowds/);
   assert.match(call.user, /Seed prompt: a fox on a beach at dawn/);
@@ -2289,7 +2291,7 @@ test("Three independent likes, in the gallery or Super Likes, seed a concept and
   assert.equal(passed.rating, undefined);
   assert.ok(!taste.read("alice").signals.some((signal) => signal.kind === "discard"));
   assert.doesNotMatch(String((await dreamOnce())?.dream?.arm), /^continue:/);
-  assert.match(state.calls.at(-1)!.user, /passed as too similar recently/);
+  assert.match(state.calls.at(-1)!.user, /Passed as too similar:/);
 
   state.clock += 15 * 86_400_000;
   state.rolls = [99, 0];
@@ -2732,7 +2734,7 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
   const tried = (await dreamOnce())!;
   assert.deepEqual(loras(tried), [["ink.safetensors", 1]]);
   assert.equal(tried.dream?.arm, "explore:lora");
-  assert.match(state.calls.at(-1)!.system, /change at least two/);
+  assert.match(state.calls.at(-1)!.system, /change at least two/i);
   assert.equal((tried.input.writing as { explore?: boolean }).explore, true);
   assert.match(String(tried.dream?.why), /^Testing ink · /);
   // Without LoRA access nothing is added.
@@ -4103,7 +4105,7 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   }
   // Each result moves on to a later time and a new place, hearing the ones before it.
   const written = state.calls.slice(-4);
-  assert.match(written[0].system, /result 1 of 4 in a series/);
+  assert.match(written[0].system, /Write image 1 of 4/);
   assert.match(
     written[0].user,
     /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs: fox.safetensors\nPlace: Pier: a pier over dark water\nTime: dusk/,
