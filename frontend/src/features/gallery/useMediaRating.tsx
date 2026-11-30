@@ -114,7 +114,11 @@ export function useRatings(inlineError = false) {
           },
         },
         (data) => {
-          if (!data?.pages) return data;
+          if (
+            !Array.isArray(data?.pages) ||
+            !data.pages.every((page) => Array.isArray(page?.items))
+          )
+            return data;
           const removed = new Set(
             data.pages.flatMap(({ items }) =>
               items.filter((item) => wanted.has(item.id)).map(({ id }) => id),
