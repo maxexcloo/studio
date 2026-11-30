@@ -11,14 +11,10 @@ import { TextBox } from "../../ui/TextBox";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
-import {
-  assistMenu,
-  instructionTemplates,
-  requestTool,
-  useChangeSuggestions,
-} from "../generation/AskChange";
+import { assistMenu, requestTool, useChangeSuggestions } from "../generation/AskChange";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askMotionIdeas, motionIdeasQuery } from "../taste/suggestions";
+import { animateThemeActions } from "./animateThemes";
 import {
   type AnimateRequest,
   animateProfileQuery,
@@ -75,15 +71,16 @@ export function AnimateDialog({
   const assistant = useQuery(assistantQuery);
   const available = Boolean(assistant.data?.available);
   const offered = available && item.type === "image";
-  const templates = instructionTemplates(
+  const templates = animateThemeActions(
     offeredThemes,
-    (text, _actions, id) => {
-      setInstruction(text);
+    (id) => {
       setPickedTheme(id);
       animate({ theme: id });
     },
     iteration.isPending,
   );
+  const themeLabel = offeredThemes.find(({ id }) => id === pickedTheme)?.label;
+  const canAnimate = Boolean(pickedTheme || instruction.trim()) && !iteration.isPending;
   const changeInstruction = (text: string) => {
     setInstruction(text);
     setPickedTheme(undefined);
@@ -177,12 +174,12 @@ export function AnimateDialog({
             {queueError}
             <TextBox
               aria-label="Instruction"
-              placeholder="What should happen in the video?"
+              placeholder={themeLabel ?? "What should happen in the video?"}
               autosize={!phone}
               minRows={3}
               data-autofocus={!phone || undefined}
               inline
-              value={instruction}
+              value={pickedTheme ? "" : instruction}
               onChange={changeInstruction}
               tools={
                 offered || templates.length
@@ -194,7 +191,7 @@ export function AnimateDialog({
                   ? [
                       {
                         label: review ? "Write Prompt" : "Animate",
-                        disabled: !instruction.trim() || iteration.isPending,
+                        disabled: !canAnimate,
                         onSubmit: () => animate(),
                       },
                     ]
@@ -203,7 +200,7 @@ export function AnimateDialog({
             />
             {!phone && (
               <DialogFooter onCancel={onClose}>
-                <Button type="submit" disabled={!instruction.trim() || iteration.isPending}>
+                <Button type="submit" disabled={!canAnimate}>
                   {review ? "Write Prompt" : "Animate"}
                 </Button>
               </DialogFooter>

@@ -2,11 +2,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { MediaItem } from "../../types";
-import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { assistMenu, useChangeSuggestions } from "../generation/AskChange";
-import { type AssistantOption, assistantQuery } from "../generation/PromptAssistant";
+import { assistantQuery } from "../generation/PromptAssistant";
 import { askMotionIdeas, motionIdeasQuery } from "../taste/suggestions";
+import { animateThemeActions } from "./animateThemes";
 import { itemAction } from "./itemActions";
 import { useActionProfile } from "./mediaProfiles";
 import {
@@ -63,15 +63,6 @@ export function useAnimateAction(
       onReview({ ...request, ...choice });
     else onRun({ kind: "animate", ...request, ...choice });
   };
-  const templateItem = (template: AssistantOption): Action => ({
-    id: `animate-${template.id}`,
-    label: `${template.label}${template.id === "custom" ? "…" : ""}`,
-    description: template.id === "custom" ? undefined : template.description,
-    icon: template.id === "custom" ? icons.custom : undefined,
-    marker: template.uncensored ? icons.uncensored : undefined,
-    disabled,
-    onClick: () => pick({ theme: template.id }),
-  });
   // The menu opens a read of this result's saved motion ideas, when offered.
   const [motionsFor, setMotionsFor] = useState<string>();
   const motions = useChangeSuggestions({
@@ -110,10 +101,19 @@ export function useAnimateAction(
         ...reviewItems,
       ],
       suggestions: motionsOffered ? motions : undefined,
-      templates: templates.filter((template) => template.id !== "custom").map(templateItem),
-      custom: manualPrompt
-        ? []
-        : templates.filter((template) => template.id === "custom").map(templateItem),
+      templates: animateThemeActions(templates, (theme) => pick({ theme }), disabled),
+      custom:
+        !manualPrompt && templates.some(({ id }) => id === "custom")
+          ? [
+              {
+                id: "animate-custom",
+                label: "Custom…",
+                icon: icons.custom,
+                disabled,
+                onClick: () => pick({ theme: "custom" }),
+              },
+            ]
+          : [],
       last: [
         {
           id: video ? "extend" : manualPrompt ? "animate-prompt" : "animate-composer",

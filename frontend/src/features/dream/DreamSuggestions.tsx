@@ -14,6 +14,7 @@ import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useStageComparison } from "../compare/variants";
 import { AnimateDialog } from "../gallery/AnimateDialog";
+import { animateThemeActions } from "../gallery/animateThemes";
 import { useItemChange } from "../gallery/useItemChange";
 import {
   type AnimateRequest,
@@ -159,16 +160,7 @@ function ItemSuggestions({
     ...(item.type === "image"
       ? changeTemplateChoices(assistant?.changes ?? [], send, change.pending)
       : []),
-    ...(canExtend ? videoThemes : [])
-      .filter((theme) => theme.id !== "custom")
-      .map((theme): Action => ({
-        id: `animate:${theme.id}`,
-        label: theme.label,
-        description: theme.description,
-        marker: theme.uncensored ? icons.uncensored : undefined,
-        disabled: !animateProfile.data,
-        onClick: () => animate(theme.id),
-      })),
+    ...(canExtend ? animateThemeActions(videoThemes, animate, !animateProfile.data) : []),
   ];
   const loading = change.pending || iteration.isPending || compare.isPending || prepare.isPending;
   // Nothing to suggest for this result: the control greys out.

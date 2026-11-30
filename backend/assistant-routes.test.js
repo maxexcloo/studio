@@ -366,7 +366,10 @@ test("Uncensored needs Uncensored Models, whatever the profile, and runs on the 
   // Uncensored Models add the uncensored styles to every menu without taking any away.
   const menus = (status) =>
     [status.presets, status.themes, status.changes].map((list) => list.map((style) => style.id));
-  const general = menus(await get("/api/assistant", "user"));
+  const status = await get("/api/assistant", "user");
+  const general = menus(status);
+  assert.ok(status.themes.some((theme) => theme.id === "action" && theme.description));
+  assert.ok(status.themes.every((theme) => !Object.hasOwn(theme, "instruction")));
   menus(await get("/api/assistant", "uncensored")).forEach((ids, index) =>
     assert.deepEqual(
       ids.filter((id) => general[index].includes(id)),

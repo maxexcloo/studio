@@ -285,13 +285,12 @@ export function registerAssistantRoutes(
             promptStyleStore()
               .usable(kind)
               .filter((style) => uncensored || !style.uncensored)
-              .map(({ id, label, description, instruction, actions, system, uncensored }) => ({
+              .map(({ id, label, description, actions, system, uncensored }) => ({
                 id,
                 label,
                 description,
                 ...(system ? { system } : {}),
                 ...(uncensored ? { uncensored } : {}),
-                ...(kind === "animate" ? { instruction } : {}),
                 ...(kind === "change" && actions ? { actions } : {}),
                 ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
                   ? { group: changeTemplateGroups[id] }

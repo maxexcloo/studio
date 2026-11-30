@@ -48,7 +48,7 @@ interface AssistantStatus {
   /** Improve Prompt's styles, then Custom. */
   presets: AssistantOption[];
   /** Animate's themes, then Custom. */
-  themes: (AssistantOption & { instruction?: string })[];
+  themes: AssistantOption[];
   /** Fixed AI edits and recreations. */
   changes: AssistantChangeOption[];
   /** Animate's modifiers, enabled accounts only, alphabetically; none to offer when empty. */
