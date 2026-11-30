@@ -38,10 +38,15 @@ test.after(() => {
   fs.rmSync(scratch, { recursive: true, force: true });
 });
 
-const { saveImportedWorkflow } = await import("./custom-workflows.js");
+const { customImageBatchSize, saveImportedWorkflow } = await import("./custom-workflows.js");
+const { createGenerationAdmission } = await import("./domain/admission.ts");
+const { Store } = await import("./domain/store.ts");
+const { openDatabase } = await import("./persistence/runtime.ts");
 const { customWorkflowGraph } = await import("./graphs.js");
 const { loraCatalogue, loraInfos } = await import("./lora/info.js");
 const { withLoraTriggers } = await import("./lora/prompts.js");
+const { McpMedia } = await import("./mcp/media.js");
+const { inferModels } = await import("./model/models.js");
 const { createModelCatalogue } = await import("./model/catalogue.js");
 const { imageRequest, radianceInfo } = await import("./providers/radiance.ts");
 const { sanitizeGenerateBody } = await import("./validation.js");
@@ -76,6 +81,94 @@ for (const [id, model] of [
     },
   });
 }
+
+test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four", async (t) => {
+  const defaults = { model: "flux-3-image-klein-iq8r", width: 1024, height: 1024 };
+  const { profileId } = saveImportedWorkflow({
+    studio: {
+      id: "flux-native-batch",
+      kind: "image",
+      family: "flux3",
+      defaults,
+      controls: Object.fromEntries(
+        ["model", "prompt", "width", "height", "seed", "count"].map((input) => [
+          input,
+          { node: "1", input },
+        ]),
+      ),
+    },
+    graph: {
+      1: {
+        class_type: "RadianceImageGenerate",
+        inputs: { ...defaults, prompt: "", seed: 0, count: 1 },
+      },
+      2: { class_type: "SaveImage", inputs: { images: ["1", 0], filename_prefix: "studio" } },
+    },
+  });
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const admit = createGenerationAdmission({
+    store,
+    queue: { tick: async () => {} },
+    validate: async () => ({ status: 200, payload: {} }),
+    resourceFor: async () => "worker:radiance",
+    pendingItems: () => [],
+    revision: () => 0,
+    imageBatchSize: customImageBatchSize,
+  });
+  const response = await admit({
+    kind: "image",
+    profileId,
+    workflow: profileId,
+    prompt: "A lighthouse",
+    seed: 7,
+    count: 8,
+  });
+  assert.equal(response.status, 200);
+  const radiance = [{ id: defaults.model, state: "cold" }];
+  const models = inferModels(radianceInfo(radiance), { radiance });
+  const media = new McpMedia({
+    dataDir: scratch,
+    publicUrl: url,
+    async domainRequest(method, route, input, owner) {
+      if (method === "POST") {
+        assert.equal(route, "/api/generate");
+        const { queueSet, queueBatch, ...body } = input;
+        return admit(body, { userId: owner, role: "user" }, undefined, { queueSet, queueBatch });
+      }
+      return { status: 200, payload: route === "/api/models?cached=1" ? models : {} };
+    },
+  });
+  const mcp = await media.queue("mcp", {
+    profile_id: profileId,
+    prompts: ["A lighthouse"],
+    seed: 7,
+    count: 8,
+  });
+  assert.equal(mcp.status, "queued");
+  assert.deepEqual(
+    mcp.jobs.map(({ images }) => images),
+    [4, 4],
+  );
+
+  for (const owner of ["", "mcp"]) {
+    const jobs = store.jobs(owner);
+    assert.equal(jobs.length, 2);
+    assert.ok(jobs[0].queueBatch && jobs[1].queueBatch === jobs[0].queueBatch);
+    const requests = await Promise.all(
+      jobs.map(
+        async ({ input }) => imageRequest((await customWorkflowGraph(input))[1].inputs).body,
+      ),
+    );
+    assert.deepEqual(
+      requests.map(({ n, seed }) => [n, seed]),
+      [
+        [4, 7],
+        [4, 11],
+      ],
+    );
+  }
+});
 
 test("a cold Radiance profile retains installed LoRAs and catalogue triggers without waking another model or worker", async () => {
   const name = "styles/ink.safetensors";

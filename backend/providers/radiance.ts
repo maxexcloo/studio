@@ -1,4 +1,6 @@
 import { Agent, FormData, fetch as undiciFetch } from "undici";
+
+import { maxImageCount } from "../../shared/resolution.ts";
 /**
  * Radiance as a worker: Studio calls its OpenAI-style media API directly. A profile's Radiance
  * backend stays a one-node graph (RadianceImageGenerate or RadianceVideoGenerate beside its save
@@ -31,14 +33,21 @@ export const radianceVideoNode = "RadianceVideoGenerate";
 export const radianceSizeStep = 32;
 const radianceImageSizeStep = 16;
 const isMossImage = (model: string) => /^(?:moss-image|kromoss|juggernaut-moss)(?:-|$)/.test(model);
+const isFlux3Image = (model: string) => /^flux-3-(?:image-)?klein(?:-|$)/.test(model);
+
+/** Radiance's MOSS and FLUX 3 architectures expose one and four image lanes respectively. */
+export function radianceImageBatchSize(model: unknown, family: unknown) {
+  if (family === "moss_image" || isMossImage(String(model))) return 1;
+  if (family === "flux3" || isFlux3Image(String(model))) return 4;
+  return maxImageCount;
+}
 export const isRadianceNode = (classType: unknown) =>
   classType === radianceImageNode || classType === radianceVideoNode;
 
 export function radianceNodeSizeStep(classType: unknown, model: unknown) {
   if (!isRadianceNode(classType)) return 0;
   const id = String(model);
-  return classType === radianceImageNode &&
-    (isMossImage(id) || /^flux-3-(?:image-)?klein(?:-|$)/.test(id))
+  return classType === radianceImageNode && (isMossImage(id) || isFlux3Image(id))
     ? radianceImageSizeStep
     : radianceSizeStep;
 }
