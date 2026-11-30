@@ -48,6 +48,8 @@ export type OwnedJob = Omit<QueueJob, "dream"> &
     ownerId: string;
     resource: string;
     cancelRequested?: boolean;
+    /** A stop requested after this many minutes without progress. */
+    stallTimeout?: number;
     cleared?: boolean;
     replacementJobId?: string;
     /** Its failure won't change on a retry (`JobObservation.permanent`). */
@@ -1068,6 +1070,7 @@ export function publicJob({
   ownerId: _ownerId,
   resource: _resource,
   cancelRequested,
+  stallTimeout,
   cleared: _cleared,
   replacementJobId: _replacementJobId,
   memoryRecovery: _memoryRecovery,
@@ -1086,7 +1089,9 @@ export function publicJob({
   return {
     ...job,
     input,
-    ...(cancelRequested && activeStatuses.has(job.status) && job.status !== "saving"
+    ...((cancelRequested || stallTimeout) &&
+    activeStatuses.has(job.status) &&
+    job.status !== "saving"
       ? { cancelling: true }
       : {}),
     ...(priority === queuePriority.dream ? { dream: true } : {}),

@@ -32,6 +32,7 @@ const png = await sharp({ create: { width: 32, height: 32, channels: 3, backgrou
   .toBuffer();
 const records = new Map();
 const store = {
+  job: () => undefined,
   providerRecord: (_, id) => structuredClone(records.get(id)),
   saveProviderRecord: (_, id, value) => records.set(id, structuredClone(value)),
 };
@@ -345,7 +346,7 @@ test("FastH3 saves the effective schedule when the fixed steps were absent from 
   assert.equal(galleryItems({ jobId: id })[0].settings.steps, 8);
 });
 
-test("Stop deletes a running video and records it cancelled without saving", async () => {
+test("Stop saves a video that has already finished before deleting its provider ID", async () => {
   const id = "stop-video";
   const body = { ...bodyFor(id), kind: "video" };
   pending(id, body);
@@ -363,23 +364,64 @@ test("Stop deletes a running video and records it cancelled without saving", asy
     pollMs: 1,
     client: {
       video: async (videoId) => {
-        calls.push(["read", videoId]);
-        if (calls.length === 2) jobs.set(id, { ...jobs.get(id), status: "cancelling" });
+        calls.push("read");
+        if (calls.length === 2) {
+          jobs.set(id, { ...jobs.get(id), status: "cancelling" });
+          return { id: videoId, status: "completed" };
+        }
         return { id: videoId, status: "in_progress", steps_done: 2, steps_total: 10 };
       },
-      videoContent: () => {
-        throw new Error("must not download");
+      videoContent: async () => {
+        calls.push("content");
+        return new Uint8Array([1, 2, 3]);
       },
-      deleteVideo: async (videoId) => calls.push(["delete", videoId]),
+      deleteVideo: async () => {
+        assert.equal(galleryItems({ jobId: id })[0].status, "done");
+        calls.push("delete");
+      },
     },
   });
-  assert.deepEqual(calls, [
-    ["read", "stopped-video"],
-    ["read", "stopped-video"],
-    ["delete", "stopped-video"],
-  ]);
+  assert.deepEqual(calls, ["read", "read", "content", "delete"]);
+  assert.equal(jobs.get(id).status, "done");
+  assert.equal(galleryItems({ jobId: id })[0].status, "done");
+});
+
+test("Stopping a Radiance video waits for idle after the accepted ID is deleted", async () => {
+  const id = "stop-active-video";
+  const body = { ...bodyFor(id), kind: "video" };
+  pending(id, body);
+  jobs.set(id, { ...jobs.get(id), status: "cancelling" });
+  records.set(id, { body, video: true, videoId: id, values: {}, outputs: [] });
+  let deleted = false;
+  let idle = false;
+  const checks = [];
+  const client = {
+    video: async () => {
+      if (deleted)
+        throw Object.assign(new Error("Radiance: no model holds the video"), { status: 404 });
+      return { id, status: "in_progress" };
+    },
+    deleteVideo: async (videoId) => {
+      assert.equal(videoId, id);
+      assert.equal(deleted, false);
+      deleted = true;
+    },
+    idle: async () => {
+      checks.push(idle);
+      return idle;
+    },
+  };
+  const options = { store, recovered: true, pollMs: 1, client };
+  await runRadianceJob(id, body, worker, options);
+  assert.deepEqual(checks, [false]);
+  assert.equal(jobs.has(id), false);
+  assert.equal(records.get(id).videoId, id);
+
+  idle = true;
+  jobs.set(id, { status: "cancelling" });
+  await runRadianceJob(id, body, worker, options);
+  assert.deepEqual(checks, [false, true]);
   assert.equal(jobs.get(id).status, "cancelled");
-  assert.equal(galleryItems({ jobId: id })[0].status, "cancelled");
 });
 
 test("a missing remote video fails explicitly without a replacement generation", async () => {
@@ -512,8 +554,8 @@ test("a restarted Studio resumes an interrupted Radiance image under the same ID
   assert.deepEqual(submitted, []);
   assert.equal(store.job("", image.id).status, "starting");
   assert.equal(store.job("", video.id).status, "starting");
-  // One whose request has long since timed out doesn't wait for a worker that never idles.
-  assert.equal(store.job("", stale.id).retried, true);
+  assert.equal(store.job("", stale.id).status, "starting");
+  assert.equal(store.job("", stale.id).retried, undefined);
   assert.equal(store.job("", cancelled.id).cancelRequested, true);
   idle = true;
   await queue.tick();
@@ -522,6 +564,7 @@ test("a restarted Studio resumes an interrupted Radiance image under the same ID
   assert.equal(store.job("", image.id).retried, true);
   assert.equal(store.job("", image.id).input.seed, "0");
   assert.equal(store.job("", cancelled.id).status, "cancelled");
+  assert.equal(store.job("", stale.id).retried, true);
 
   await new GenerationQueue(store, adapter).tick();
   assert.equal(submitted.filter((id) => id === image.id).length, 1);

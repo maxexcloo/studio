@@ -231,11 +231,9 @@ const localVideo = (job: OwnedJob) =>
 const videoWaitReason = "Waiting for another video to finish.";
 const videoModelReason = "Waiting for the running video to finish before loading another model.";
 const dreamVideoModelIdleMinutes = 2;
-/**
- * How long a run may show no progress before it is given up: an image a worker reports on, 10
- * minutes; anything else (a video's longer steps, a cloud provider, recovery, a cancellation the
- * worker hasn't confirmed), 30 minutes, longer than any one provider request may take.
- */
+const stalledStopReason = (minutes: number) =>
+  `No progress for ${minutes} min. Waiting for confirmation that the generation stopped.`;
+/** When to request a stop: 10 minutes for a local image, 30 for longer runs and recovery. */
 const stallMinutes = (job: OwnedJob) =>
   job.input.kind !== "video" &&
   job.resource.startsWith("worker:") &&
@@ -590,14 +588,14 @@ export class GenerationQueue {
         job = saveObservation(latest, {
           reason: "Recovering the recorded generation; it will not be submitted again.",
         });
-        if (this.stalled(job)) await this.giveUpStalled(job);
+        if (this.stalled(job)) await this.stopStalled(job);
         return;
       }
       const latest = this.store.job(job.ownerId, job.id)!;
       if (terminalStatuses.has(latest.status)) return;
       if (observed.restartInterrupted) {
-        if (latest.cancelRequested || latest.retried) {
-          const stopped = this.store.save({
+        if (latest.cancelRequested || latest.stallTimeout || latest.retried) {
+          await this.finishStopped({
             ...latest,
             status: latest.cancelRequested ? "cancelled" : "failed",
             reason: latest.cancelRequested
@@ -605,7 +603,6 @@ export class GenerationQueue {
               : observed.reason || "Interrupted by restart.",
             progress: undefined,
           });
-          await this.adapter.settled?.(stopped);
         } else {
           const { seed } = observed.restartInterrupted;
           const retry = this.store.save({
@@ -625,7 +622,14 @@ export class GenerationQueue {
         }
         return;
       }
-      const observation = { ...observed, reason: observed.reason || "" };
+      const observation = {
+        ...observed,
+        reason:
+          observed.reason ||
+          (latest.stallTimeout && !terminalStatuses.has(observed.status)
+            ? stalledStopReason(latest.stallTimeout)
+            : ""),
+      };
       job = { ...latest, ...observation };
       if (observed.status === "completed") {
         job = this.store.save(this.saving(job));
@@ -638,15 +642,19 @@ export class GenerationQueue {
         }
         this.goneSaves.delete(job.id);
         // A cancellation that raced saving cannot discard already saved results.
-        const completed = this.store.save({ ...job, ...saved, status: savedStatus(saved) });
+        const completed = this.store.save({
+          ...job,
+          ...saved,
+          status: savedStatus(saved),
+          stallTimeout: undefined,
+        });
         this.noteCompleted(completed);
         await this.adapter.settled?.(completed);
+      } else if (terminalStatuses.has(job.status)) {
+        await this.finishStopped(job);
       } else {
         job = saveObservation(latest, observation);
-        if (terminalStatuses.has(job.status)) {
-          this.progressSeen.delete(job.id);
-          await this.adapter.settled?.(job);
-        } else if (this.stalled(job)) await this.giveUpStalled(job);
+        if (this.stalled(job)) await this.stopStalled(job);
       }
     } catch (error) {
       const latest = this.store.job(job.ownerId, job.id)!;
@@ -654,7 +662,7 @@ export class GenerationQueue {
       job = saveObservation(latest, {
         reason: `Waiting for the recorded generation: ${(error as Error).message}`,
       });
-      if (this.stalled(job)) await this.giveUpStalled(job);
+      if (this.stalled(job)) await this.stopStalled(job);
     } finally {
       this.observing.delete(initial.id);
       const latest = this.store.job(initial.ownerId, initial.id);
@@ -1009,7 +1017,12 @@ export class GenerationQueue {
    * worker from all other work). Saving work has its outputs and keeps trying.
    */
   private stalled(job: OwnedJob) {
-    if (job.operation === "upscale" || !["starting", "running"].includes(job.status)) return false;
+    if (
+      job.operation === "upscale" ||
+      (!job.cancelRequested && job.resource.startsWith("provider:")) ||
+      !["starting", "running"].includes(job.status)
+    )
+      return false;
     const { value, max, node, phase } = (job.progress ?? {}) as Record<string, unknown>;
     const key = JSON.stringify([job.status, value, max, node, phase]);
     const seen = this.progressSeen.get(job.id);
@@ -1020,28 +1033,53 @@ export class GenerationQueue {
     return this.now() - seen.at >= stallMinutes(job) * 60_000;
   }
 
-  /**
-   * Interrupts a stalled run on its worker and fails it with why, then queues it once more on
-   * another worker, a free one first; its tier, set and Dream origin go with it.
-   */
-  private async giveUpStalled(job: OwnedJob) {
-    const minutes = stallMinutes(job);
-    logWarning("Run stalled", { job: job.id, worker: job.resource, minutes });
+  /** Requests a stall stop without releasing a slot or lease on an unconfirmed response. */
+  private async stopStalled(job: OwnedJob) {
+    const minutes = job.stallTimeout ?? stallMinutes(job);
     this.progressSeen.delete(job.id);
-    // A cancellation its worker never confirmed ends as cancelled.
-    if (job.cancelRequested) {
-      await this.end(job.ownerId, job.id, "");
+    if (!job.cancelRequested && !job.stallTimeout) {
+      logWarning("Run stalled", { job: job.id, worker: job.resource, minutes });
+      job = this.store.save({ ...job, stallTimeout: minutes, reason: stalledStopReason(minutes) });
+    }
+    let outcome;
+    try {
+      outcome = await this.adapter.cancel(job);
+    } catch (error) {
+      logWarning("Could not confirm stalled generation stopped", {
+        job: job.id,
+        reason: (error as Error).message,
+      });
       return;
     }
-    await Promise.resolve(this.adapter.cancel(job)).catch(() => undefined);
-    const failed = this.store.save({
-      ...this.store.job(job.ownerId, job.id)!,
-      status: "failed",
-      progress: undefined,
-      reason: `Stopped: no progress for ${minutes} min.`,
+    const latest = this.store.job(job.ownerId, job.id)!;
+    if (
+      outcome?.status === "cancelled" &&
+      !terminalStatuses.has(latest.status) &&
+      latest.status !== "saving"
+    )
+      await this.finishStopped({
+        ...latest,
+        status: "cancelled",
+        progress: undefined,
+        reason: outcome.reason || "Cancelled.",
+      });
+  }
+
+  /** Finalises confirmed provider work, and retries an automatic stall on another worker once. */
+  private async finishStopped(job: OwnedJob) {
+    this.progressSeen.delete(job.id);
+    const minutes = !job.cancelRequested && !job.permanent && job.stallTimeout;
+    const finished = this.store.save({
+      ...job,
+      stallTimeout: undefined,
+      ...(minutes && {
+        status: "failed",
+        reason: `Stopped: no progress for ${minutes} min.`,
+        progress: undefined,
+      }),
     });
-    await this.adapter.settled?.(failed);
-    if (job.retried) return;
+    await this.adapter.settled?.(finished);
+    if (!minutes || job.retried) return;
     const busy = new Set(
       this.store
         .openJobs()
@@ -1053,7 +1091,7 @@ export class GenerationQueue {
     );
     const target = others.find((resource) => !busy.has(resource)) ?? others[0];
     if (!target) return;
-    const retry = this.again(failed, target);
+    const retry = this.again(finished, target);
     if (retry)
       logEvent("Retry for stalled job", {
         job: job.id,
@@ -1237,13 +1275,19 @@ export class GenerationQueue {
       throw error;
     }
     const latest = this.store.job(ownerId, id)!;
-    if (outcome?.status !== "cancelled" || terminalStatuses.has(latest.status)) return latest;
+    if (
+      outcome?.status !== "cancelled" ||
+      terminalStatuses.has(latest.status) ||
+      latest.status === "saving"
+    )
+      return latest;
     logWarning(`Cancelled job ${id} without its worker: ${outcome.reason}`);
     const cancelled = this.store.save({
       ...latest,
       status: "cancelled",
       progress: undefined,
       reason: outcome.reason || unreachableCancelReason,
+      stallTimeout: undefined,
     });
     await this.adapter.settled?.(cancelled);
     return cancelled;
@@ -1262,6 +1306,7 @@ export class GenerationQueue {
       status: "cancelled",
       progress: undefined,
       reason: "Ended by an administrator.",
+      stallTimeout: undefined,
     });
     await this.adapter.settled?.(abandoned);
     return abandoned;
@@ -1280,6 +1325,7 @@ export class GenerationQueue {
       status: job.cancelRequested ? "cancelled" : "failed",
       progress: undefined,
       reason: job.cancelRequested ? "Cancelled." : reason,
+      stallTimeout: undefined,
     });
     await this.adapter.settled?.(ended);
     return ended;
