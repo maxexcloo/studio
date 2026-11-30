@@ -1759,7 +1759,7 @@ test("a call of several results is one titled set, each prompt titled by the cha
     request: "Generate images of a tiny owl in the snow please",
     prompts: ["A snowy owl", "Two owls"],
   });
-  assert.equal(f.submitted.at(-1).resultSet.title, "Snowy Owl");
+  assert.equal(f.submitted.at(-1).resultSet.title, "Snowy Owl & Two Owls");
   assert.notEqual(f.submitted.at(-1).resultSet.id, sets[0].id);
   await generate(client, { prompts: ["A lone tree"], count: 1 });
   assert.equal(f.submitted.at(-1).resultSet, undefined);
@@ -1831,10 +1831,18 @@ test("numbered chat batch labels yield to subjects and only requested names carr
     prompts: ["A tram crossing a foggy bridge at dusk", "A piano on a beach"],
   });
   const [tram, piano] = f.submitted.slice(-2).map(({ resultSet }) => resultSet);
-  assert.equal(tram.title, "Tram Crossing a Foggy Bridge");
+  assert.equal(tram.title, "Tram Crossing & Piano on a Beach");
   assert.equal(tram.variation, undefined);
   assert.equal(piano.id, tram.id);
   assert.equal(piano.variation, "Test Set 7");
+  await generate(client, {
+    request: "Give me an image of a lighthouse.",
+    title: "Image 1",
+    titles: ["Untitled"],
+    prompts: ["A wide establishing shot of a lighthouse in rough seas"],
+  });
+  assert.equal(f.submitted.at(-1).resultSet.title, "Lighthouse in Rough Seas");
+  assert.equal(f.submitted.at(-1).resultSet.variation, undefined);
   await generate(client, {
     request: "Render a snowy alley at dusk.",
     title: "Snowy Alley",
@@ -2330,8 +2338,8 @@ test("models lists the account's characters, and generate applies one by name: i
   assert.deepEqual(
     f.submitted.slice(-2).map(({ resultSet }) => [resultSet.title, resultSet.variation]),
     [
-      ["Mara by Firelight", "Mara by Firelight"],
-      ["Mara by Firelight", "Cliffside Watch"],
+      ["Mara by Firelight & Cliffside Watch", "Mara by Firelight"],
+      ["Mara by Firelight & Cliffside Watch", "Cliffside Watch"],
     ],
   );
   // Make Sheet queues in Studio, which writes its prompt; the reply links its one result.

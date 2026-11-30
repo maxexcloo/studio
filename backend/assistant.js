@@ -12,7 +12,7 @@ import {
 } from "../shared/profiles.ts";
 import { maxPromptCharacters } from "../shared/queue.ts";
 import { isAestheticPreset } from "../shared/suggestions.ts";
-import { replyTitle, titleRule } from "../shared/titles.ts";
+import { promptWords, replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
 import { logger } from "./crash-log.js";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
@@ -1394,7 +1394,8 @@ Prompt: ${context}`
       if (value) read.caption = value;
     }
     if (title && prompt) {
-      const value = typeof parsed.title === "string" && replyTitle(parsed.title);
+      const value =
+        typeof parsed.title === "string" && (replyTitle(parsed.title) || promptWords(prompt));
       if (value) read.title = value;
     }
     if (brief) {
@@ -1578,7 +1579,7 @@ Prompt: ${context}`
       // Titles answer in seconds; one stuck upstream gives way to the next item instead.
       timeout: 30_000,
     });
-    const text = replyTitle(reply.text);
+    const text = replyTitle(reply.text) || promptWords(prompt);
     if (!text) throw new AssistantError("unusable reply");
     return { title: text, model };
   }

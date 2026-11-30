@@ -1196,6 +1196,11 @@ test("Collections page finished account-owned chats and sets with a recent cover
   assert.deepEqual((await read(undefined)).collections, []);
 
   setGallery([
+    result("original-batch", {
+      createdAt: "2026-10-31T00:00:00Z",
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "original-batch", title: "Batch 1", index: 0 },
+    }),
     result("coast", {
       createdAt: "2026-11-01T00:00:00Z",
       chat: { conversationId: "chat-one" },
@@ -1212,11 +1217,13 @@ test("Collections page finished account-owned chats and sets with a recent cover
   const [chat] = (await read(owner, { q: "coast" })).collections;
   assert.deepEqual(
     { title: chat.title, subject: chat.subject, url: chat.url, count: chat.count },
-    { title: "Coastal Study", subject: "Winter Breakwater", url: "/files/winter.png", count: 2 },
+    { title: "Coastal Study", subject: "Winter Breakwater", url: "/files/winter.png", count: 3 },
   );
   const filtered = await read(owner, { q: "coast", rating: "liked" });
   assert.deepEqual(
     filtered.collections.map(({ title, count }) => ({ title, count })),
     [{ title: "Coastal Study", count: 1 }],
   );
+  const [batch] = (await read(owner, { group: "sets", q: "Batch 1" })).collections;
+  assert.equal(batch.title, "Batch 1");
 });

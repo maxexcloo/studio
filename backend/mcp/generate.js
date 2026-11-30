@@ -33,7 +33,7 @@ import {
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
-import { promptWords } from "../../shared/titles.ts";
+import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { logWarning } from "../crash-log.js";
 import { maxResultCaption } from "../gallery/records.js";
@@ -117,6 +117,23 @@ const theme = z
   .describe(`One of ${themeIds().join(", ")}.`);
 /** A run's size: the shape the chat named, else the profile's starting canvas. */
 const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
+/** Name a varied set from two of its subjects when the chat did not give it an overall name. */
+function setTitleForPrompts(prompts, titles) {
+  const subjects = [
+    ...new Set(
+      prompts
+        .map((prompt, index) => descriptiveSetTitle(titles?.[index]) || promptWords(prompt))
+        .filter(Boolean),
+    ),
+  ];
+  if (subjects.length < 2) return subjects[0];
+  const combined = subjects
+    .slice(0, 2)
+    .map((subject) => shortTitle(subject, 4))
+    .join(" & ");
+  return combined.length <= 80 ? combined : subjects[0];
+}
+
 const jobCount = z.number().int().min(1).max(maxJobsPerCall);
 /** How many images each chat turn has queued towards the user's requested count. */
 const turnImages = new Map();
@@ -512,12 +529,12 @@ export function registerGenerateTools({
         .describe("First LoRA. sweep uses Library defaults. 0 omits."),
       title: setTitle
         .optional()
-        .describe("Keep the user's name, otherwise subject + detail, Title Case."),
+        .describe("Shared subject + detail, Title Case. Keep the user's name."),
       titles: z
         .array(setTitle)
         .max(maxGenerationImages)
         .optional()
-        .describe("Distinct titles in Title Case. Preserve names."),
+        .describe("Subject + distinct detail. Keep requested names."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxGenerationImages)
@@ -1433,9 +1450,9 @@ export function registerGenerateTools({
       id: crypto.randomUUID(),
       title:
         title ||
-        descriptiveSetTitle(args.titles?.[0], request) ||
+        (args.prompts.length === 1 && descriptiveSetTitle(args.titles?.[0], request)) ||
+        ((!card || args.titles?.some(Boolean)) && setTitleForPrompts(args.prompts, args.titles)) ||
         card?.name ||
-        promptWords(args.prompts[0]) ||
         "Untitled Generation",
       source: actor.client || "MCP",
       ...(card ? { character: { id: card.id, name: card.name } } : {}),
