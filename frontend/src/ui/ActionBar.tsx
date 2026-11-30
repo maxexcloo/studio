@@ -69,8 +69,6 @@ export interface Action {
    * so a control with options has no click of its own.
    */
   menu?: ActionGroups;
-  /** Keep this branch and deeper choices within the surrounding menu. */
-  drillDown?: boolean;
   /** A setting between a few values (Cloud or Local), a segmented control in menus. */
   choice?: {
     value: string;
@@ -151,14 +149,11 @@ function useSideMenus() {
 export function ActionMenuItems({
   groups,
   leading,
-  drillDown = false,
 }: {
   groups: ActionGroups;
   leading?: ReactNode;
-  drillDown?: boolean;
 }) {
-  const preferSideMenus =
-    useSideMenus() && !drillDown && groups.some((group) => group.some(({ menu }) => menu));
+  const preferSideMenus = useSideMenus() && groups.some((group) => group.some(({ menu }) => menu));
   const [scrolling, setScrolling] = useState(false);
   const content = useRef<HTMLDivElement>(null);
   const [path, setPath] = useState<string[]>([]);
@@ -208,12 +203,15 @@ export function ActionMenuItems({
       groups={items}
       uid={uid}
       onSelected={level ? goBack : undefined}
-      sideMenus={sideMenus}
-      drill={(id, keyboard) => {
-        const active = document.activeElement;
-        if (keyboard || active?.closest("[data-menu-dropdown]")) focus.current = backId;
-        setPath([...path.slice(0, levels.length), id]);
-      }}
+      drill={
+        sideMenus
+          ? undefined
+          : (id, keyboard) => {
+              const active = document.activeElement;
+              if (keyboard || active?.closest("[data-menu-dropdown]")) focus.current = backId;
+              setPath([...path.slice(0, levels.length), id]);
+            }
+      }
     />
   );
   if (!level)
@@ -224,16 +222,7 @@ export function ActionMenuItems({
       </div>
     );
   return (
-    <div
-      className={classes.menuPage}
-      onKeyDown={(event) => {
-        if (event.key !== "ArrowLeft" || event.defaultPrevented) return;
-        if ((event.target as Element).closest('input, [role="switch"], [role="radiogroup"]'))
-          return;
-        event.preventDefault();
-        goBack();
-      }}
-    >
+    <div className={classes.menuPage}>
       <Menu.Item
         id={backId}
         aria-label="Back"
@@ -261,14 +250,12 @@ function MenuRows({
   groups,
   uid,
   drill,
-  sideMenus = true,
   onSelected,
   visible = true,
 }: {
   groups: ActionGroups;
   uid: string;
   drill?: (id: string, keyboard: boolean) => void;
-  sideMenus?: boolean;
   onSelected?: () => void;
   visible?: boolean;
 }) {
@@ -324,7 +311,7 @@ function MenuRows({
             ref: radioMenu ? selectionTrigger : undefined,
             ...described(action, describedBy),
           };
-          if (!drill || (sideMenus && !action.drillDown)) {
+          if (!drill) {
             const leaf = !action.menu.some((group) => group.some((option) => option.menu));
             return (
               <Menu.Sub
@@ -386,11 +373,6 @@ function MenuRows({
               aria-expanded={false}
               closeMenuOnClick={false}
               onClick={(event) => drill(id, event.detail === 0)}
-              onKeyDown={(event) => {
-                if (event.key !== "ArrowRight" || disabled) return;
-                event.preventDefault();
-                drill(id, true);
-              }}
             >
               {itemLabel(action, describedBy)}
             </Menu.Item>
@@ -522,7 +504,7 @@ function OptionsMenu({
     >
       {target}
       <Menu.Dropdown ref={dropdown}>
-        <ActionMenuItems key={opening} groups={action.menu!} drillDown={action.drillDown} />
+        <ActionMenuItems key={opening} groups={action.menu!} />
       </Menu.Dropdown>
     </Menu>
   );

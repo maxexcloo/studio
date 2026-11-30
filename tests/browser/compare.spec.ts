@@ -478,7 +478,6 @@ test("Compare from a result keeps its seed, and Compare Again brings every varia
   // Off the menu, so no submenu opens under the pointer and takes the next click as outside it.
   await page.mouse.move(0, 0);
   await expect(page.getByRole("menu")).toHaveCount(1);
-  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
   await page.getByRole("menuitem", { name: "Compare in Composer", exact: true }).click();
   // It compares seeds from the result's own, on its exact settings.

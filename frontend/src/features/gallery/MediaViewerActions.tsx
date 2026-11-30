@@ -9,7 +9,7 @@ import { useMediaActions, useMediaDialogs } from "./MediaActions";
 import { useMediaTransfer } from "./mediaShare";
 import type { ItemChange, QueueIteration } from "./useItemChange";
 import type { Iteration } from "./useMediaAction";
-import { ViewerPrompt, useViewerPrompt, useViewerSuggestions } from "./ViewerPrompt";
+import { ViewerPrompt, useViewerPrompt } from "./ViewerPrompt";
 
 import classes from "./MediaViewer.module.css";
 
@@ -96,12 +96,10 @@ function ItemActions({
   const transfer = useMediaTransfer(item, true);
   const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
   const prompt = useViewerPrompt(item, iterate, promptDrafts, proposals);
-  const suggestions = useViewerSuggestions(prompt);
   const groups = useMediaActions(item, {
     transfer,
     compare,
     draft: prompt.draft,
-    suggestionsAction: suggestions,
     iterate,
     onApplied,
     onCompare,
@@ -116,12 +114,7 @@ function ItemActions({
     <>
       {(item.jobId || prompt.ask.available) && (
         <Box className={classes.promptRow} miw={0}>
-          <ViewerPrompt
-            state={prompt}
-            suggestions={suggestions}
-            iterate={iterate}
-            pending={pending}
-          />
+          <ViewerPrompt state={prompt} iterate={iterate} pending={pending} />
         </Box>
       )}
       <ViewerActionGroups groups={groups} labelled={namedItemActions} />

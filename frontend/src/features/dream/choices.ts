@@ -3,7 +3,6 @@ import type { LucideIcon } from "lucide-react";
 import { letter } from "../../../../shared/compare";
 import type { Action, ActionGroups } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
-import { itemAssistant } from "../gallery/itemActions";
 import type { ViewerActions } from "../gallery/MediaViewerActions";
 import type { DeckCard, PairDeckCard } from "./deck";
 import { type PairAnswer, comparisonVotes } from "./queries";
@@ -124,7 +123,9 @@ export function comparisonViewerChoices(
 }
 
 /**
- * A project result's media assistant and verdicts, with Accept as the filled action.
+ * A result's choices as the viewer's action groups, on one row in the item bar's order: Animate and
+ * Edit, then Recreate ▾ holding More Like This and Variations, then the ratings, Accept the filled
+ * one.
  */
 export function viewerChoices(
   card: DeckCard,
@@ -137,15 +138,19 @@ export function viewerChoices(
   );
   const pick = (...ids: string[]) => ids.flatMap((id) => all.filter((choice) => choice.id === id));
   const dream = pick("more-like-this", "variations");
-  const assistant = itemAssistant([
-    animate,
-    ...pick("edit").map((action) => ({ ...action, disabled: pending })),
-    dream.length > 0 && { id: "recreate", label: "Recreate", icon: icons.recreate, menu: [dream] },
-  ]);
-  const groups: ActionGroups = [assistant ? [assistant] : [], pick("discard", "like", "keep")];
+  const groups: ActionGroups = [
+    [
+      ...(animate ? [animate] : []),
+      ...pick("edit").map((action) => ({ ...action, disabled: pending })),
+      ...(dream.length
+        ? [{ id: "recreate", label: "Recreate", icon: icons.recreate, menu: [dream] }]
+        : []),
+    ],
+    pick("discard", "like", "keep"),
+  ];
   return {
     label: "Dream Actions",
     groups,
-    labelled: ["assistant", "discard", "like", "keep"],
+    labelled: ["animate", "edit", "recreate", "discard", "like", "keep"],
   };
 }

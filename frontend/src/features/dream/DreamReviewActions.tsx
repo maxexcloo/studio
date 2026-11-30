@@ -33,6 +33,18 @@ export function useDreamAnimate(item: MediaItem) {
   };
 }
 
+export function DreamAnimate({ item }: { item: MediaItem }) {
+  const { action, dialog } = useDreamAnimate(item);
+  return (
+    action && (
+      <>
+        <ActionBarGroups groups={[[action]]} />
+        {dialog}
+      </>
+    )
+  );
+}
+
 export function DreamReport({ item }: { item: MediaItem }) {
   const [open, setOpen] = useState(false);
   const report = useReportAction(item, { onCustom: () => setOpen(true), rateSource: false });
