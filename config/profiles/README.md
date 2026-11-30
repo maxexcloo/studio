@@ -105,7 +105,9 @@ explicit slot IDs when references are reordered.
 ### Reference Roles
 
 A slot's `role` says where its reference goes (`start`, `end` or a plain
-`reference`) or what it guides: `identity`, `layout` (Pose/Layout) or `style`.
+`reference`) or what it guides: `identity`, `layout` (Pose/Layout), `outfit`,
+`pose` or `style`. Use Outfit or Pose only where the mapped input guides that
+aspect of an edit.
 A guiding slot may map the graph input that sets how strongly it guides, such
 as an IP-Adapter's `weight` or `StyleModelApply`'s `strength`; the composer then
 offers a Strength for it, and MCP `generate` takes `reference_strengths`:

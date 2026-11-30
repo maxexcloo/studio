@@ -99,7 +99,7 @@ function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
   const raw = Array.isArray(meta.mediaInputs) ? meta.mediaInputs : [];
   const normalized = raw
     .map((item, index) => {
-      // Only a guiding slot (Identity, Pose/Layout, Style) takes a strength.
+      // Only a guiding slot takes a strength.
       const strength = Object.hasOwn(guidingRoles, item?.role)
         ? strengthConfig(item.strength, graph)
         : null;

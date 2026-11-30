@@ -109,6 +109,8 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
           control: { node: "6", input: "image" },
           strength: { node: "3", input: "strength" },
         },
+        { id: "clothes", role: "outfit", control: { node: "7", input: "image" } },
+        { id: "stance", role: "pose", control: { node: "8", input: "image" } },
       ],
     },
     graph: {
@@ -118,9 +120,11 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
       4: { class_type: "LoadImage", inputs: { image: "c.png" } },
       5: { class_type: "ApplyPulid", inputs: { weight: 0.9 } },
       6: { class_type: "LoadImage", inputs: { image: "d.png" } },
+      7: { class_type: "LoadImage", inputs: { image: "outfit.png" } },
+      8: { class_type: "LoadImage", inputs: { image: "pose.png" } },
     },
   });
-  const [start, style, face, extra] = workflow.mediaInputs;
+  const [start, style, face, extra, outfit, pose] = workflow.mediaInputs;
   assert.equal(start.role, "start");
   assert.equal(start.strength, undefined);
   // An unlabelled guiding slot reads as its role; its default is the graph's saved value.
@@ -144,6 +148,10 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
   });
   assert.equal(extra.role, "reference");
   assert.equal(extra.strength, undefined);
+  assert.equal(outfit.role, "outfit");
+  assert.equal(outfit.label, "Outfit");
+  assert.equal(pose.role, "pose");
+  assert.equal(pose.label, "Pose");
 });
 
 test("prepared recipe metadata preserves conditioning and exact adapter identities", () => {

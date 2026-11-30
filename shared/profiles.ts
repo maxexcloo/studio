@@ -319,5 +319,7 @@ export const isCloudVideoProfile = (
 export const guidingRoles: Readonly<Record<string, string>> = Object.freeze({
   identity: "Identity",
   layout: "Pose/Layout",
+  outfit: "Outfit",
+  pose: "Pose",
   style: "Style",
 });
