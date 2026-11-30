@@ -4084,21 +4084,39 @@ test("a chat accepts an explicit batch larger than a number mentioned in the req
   );
 });
 
-test("a chat can queue another batch with distinct prompts in the same turn", async (t) => {
-  const f = await fixture(t);
+test("a chat can queue related variants and changed settings across batches in one turn", async (t) => {
+  const f = await fixture(t, { generateDedupeMs: 60_000 });
   const client = await chat(t, f, "alice", "conversation-a", "turn-1");
-  const ask = (prompts) =>
+  const base =
+    "A brass telescope on a striped tripod beneath a stone arch at a hilltop observatory";
+  const front = "seen from the front";
+  const side = "seen from the side";
+  const ask = (prompts, seed = 3) =>
     call(client, "generate", {
       profile_id: imageProfile.id,
+      base,
       prompts,
+      seed,
       count: 1,
-      request: "make 3 more images",
+      request: "Make four images of the observatory, changing the camera or seed.",
     });
-  assert.notEqual((await ask(["A lake at dawn", "A pier in fog"])).isError, true);
-  const repeated = await ask(["A pier in fog"]);
-  assert.match(texts(repeated), /prompt 1 repeats set 1/);
-  assert.equal(data(await ask(["A heron in reeds", "A boat at night"])).accepted, 2);
-  assert.equal(f.submitted.length, 4);
+  const firstPrompts = [front, "seen from directly above"];
+  const first = data(await ask(firstPrompts));
+  assert.equal(first.accepted, 2);
+  // Transport retries share the original acknowledgement without creating any more jobs.
+  assert.deepEqual(data(await ask(firstPrompts)).jobs, first.jobs);
+  assert.equal(f.submitted.length, 2);
+  assert.equal(data(await ask([side])).accepted, 1);
+  assert.equal(data(await ask([front], 9)).accepted, 1);
+  assert.deepEqual(
+    f.submitted.map(({ prompt, seed }) => [prompt, seed]),
+    [
+      [`${base}, ${front}`, "3"],
+      [`${base}, seen from directly above`, "4"],
+      [`${base}, ${side}`, "3"],
+      [`${base}, ${front}`, "9"],
+    ],
+  );
 });
 
 test("parallel batches in one chat turn require the latest request", async (t) => {

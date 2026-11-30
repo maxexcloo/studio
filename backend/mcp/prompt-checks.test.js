@@ -5,7 +5,6 @@ import {
   exactPromptInstructions,
   fullBodyPerson,
   promptListProblem,
-  repeatedSetProblem,
   requestedCount,
 } from "./prompt-checks.js";
 
@@ -105,18 +104,6 @@ test("a prompt list must hold distinct prompts and must not be broken JSON", () 
   );
   // A list whose JSON broke (a stray token before the closing bracket) would run as one prompt.
   assert.match(promptListProblem(['["A tree", "A flower"先后]']), /isn't valid JSON/);
-});
-
-test("prompts repeating an earlier set are refused with the set they repeat", () => {
-  const earlier = [{ number: 2, prompts: ["A red fox naps in fresh snow beside a pine tree"] }];
-  assert.match(
-    repeatedSetProblem(
-      ["A lighthouse at dusk", "A red fox naps in the fresh snow by a pine tree"],
-      earlier,
-    ),
-    /^prompt 2 repeats set 2\./,
-  );
-  assert.equal(repeatedSetProblem(["A heron wades through reeds at dawn"], earlier), "");
 });
 
 test("an omitted count can use a number mentioned in the request", () => {
