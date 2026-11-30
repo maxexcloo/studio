@@ -5,7 +5,7 @@ import { cardKinds } from "../../../../shared/characters";
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { useDeleteCardDialog } from "./CardActions";
-import { CardDialog, CardFields, CardForm, useReferenceAction } from "./CardImages";
+import { CardDialog, CardFields, CardForm } from "./CardImages";
 import { type PromptCard, type PromptCardKind, useSavePromptCard } from "./queries";
 import type { CardNamed } from "./useCardFrom";
 
@@ -13,12 +13,12 @@ import type { CardNamed } from "./useCardFrom";
 export const promptCardText = {
   outfits: {
     noun: "Outfit",
-    hint: "Clothes and footwear. Without footwear, the image's shoes or bare feet carry over.",
+    hint: "Describe the clothing and footwear to reuse.",
     placeholder: "A yellow raincoat, dark jeans and black rubber boots",
   },
   scenes: {
     noun: "Scene",
-    hint: "Place, light and time. Replaces a character image's own background.",
+    hint: "Describe the location, lighting and time of day to reuse.",
     placeholder: "A rainy city street at night under neon signs",
   },
 } as const;
@@ -95,8 +95,6 @@ function PromptCardForm({
     description: description.trim(),
     referenceIds: images.map((asset) => asset.id),
   });
-  const generate = useReferenceAction(kind, card?.id, fields, onClose);
-  const error = save.error || generate.error;
   return (
     <CardForm onSubmit={() => save.mutate(fields(), { onSuccess: onClose })}>
       <CardFields
@@ -108,12 +106,12 @@ function PromptCardForm({
         hint={hint}
         placeholder={placeholder}
         max={cardKinds[kind].images.max}
-        note="Optional, to recognise it by."
+        note="Optional. Helps you recognise the card."
         images={images}
         onImages={setImages}
       />
-      {error && <Alert color="red">{error.message}</Alert>}
-      <DialogFooter pending={save.isPending} onCancel={onClose} leading={generate.button()}>
+      {save.error && <Alert color="red">{save.error.message}</Alert>}
+      <DialogFooter pending={save.isPending} onCancel={onClose}>
         <Button
           type="submit"
           loading={save.isPending}

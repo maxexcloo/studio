@@ -169,6 +169,7 @@ export function CardFields({
         images={images}
         value={description}
         onChange={onDescription}
+        label={kind === "characters" ? undefined : "Prompt"}
         hint={hint}
         placeholder={placeholder}
       />
@@ -182,11 +183,13 @@ export function CardFields({
  * reads, suggests others (useCardIdeas).
  */
 export function CardDescription({
+  label = "Description",
   hint,
   placeholder,
   images,
   ...props
 }: Omit<Parameters<typeof useCardIdeas>[0], "field"> & {
+  label?: string;
   hint?: string;
   placeholder?: string;
 }) {
@@ -199,7 +202,7 @@ export function CardDescription({
   return (
     <>
       <TextBox
-        label="Description"
+        label={label}
         description={hint}
         placeholder={placeholder}
         autosize
@@ -453,7 +456,9 @@ function CardImages({
   onChange: (images: ReferenceAsset[]) => void;
 }) {
   const phone = usePhone();
-  const layout = { mediaInputs: [{ id: "image", label: max > 1 ? "Images" : "Image", max }] };
+  const cover = kind !== "characters";
+  const noun = cover ? "Cover" : "Images";
+  const layout = { mediaInputs: [{ id: "image", label: noun, max }] };
   const images = value.map((asset) =>
     asset.slot === "image" ? asset : { ...asset, slot: "image" },
   );
@@ -509,8 +514,7 @@ function CardImages({
       }}
     />
   );
-  const rated = images.filter((asset) => ratings[asset.id]);
-  const noun = max > 1 ? "Images" : "Image";
+  const rated = cover ? [] : images.filter((asset) => ratings[asset.id]);
   return (
     <Input.Wrapper
       size="md"
@@ -544,14 +548,14 @@ function CardImages({
                 pictureItem({
                   ...each,
                   url: each.url || each.thumbnailUrl,
-                  name: `${noun} ${index + 1}`,
+                  name: cover ? "Cover" : `Image ${index + 1}`,
                 }),
               ),
               images.indexOf(asset),
             )
           }
         />
-        {assistant.vision && images.length > 0 && (
+        {!cover && assistant.vision && images.length > 0 && (
           <Group gap="xs">
             <Button
               {...chipProps}
@@ -601,7 +605,7 @@ function CardImages({
           setPicking(false);
           setChosen(null);
         })}
-        title="Add Images"
+        title={`Add ${noun}`}
         size="xl"
         fullScreen={phone}
         returnFocus={false}

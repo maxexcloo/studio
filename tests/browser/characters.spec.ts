@@ -811,6 +811,17 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   page,
 }) => {
   const state = await fixtures(page);
+  state.gallery.push({
+    id: "gala-cover",
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt: "An emerald dress",
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+  });
   const raincoat = "a yellow raincoat and black rubber boots";
   const harbour = "a foggy harbour at dawn";
   state.outfits.push({ id: "outfit-1", name: "Raincoat", description: raincoat, references: [] });
@@ -836,15 +847,23 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   const editor = page.getByRole("dialog", { name: "New Outfit", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Gala");
   await editor
-    .getByRole("textbox", { name: "Description", exact: true })
+    .getByRole("textbox", { name: "Prompt", exact: true })
     .last()
     .fill("an emerald gown and gold heels");
+  await editor.getByRole("button", { name: "Add Cover", exact: true }).click();
+  const cover = page.getByRole("dialog", { name: "Add Cover", exact: true });
+  await cover.getByRole("button", { name: "Add image: An emerald dress", exact: true }).click();
+  await cover.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(cover).toBeHidden();
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
   expect(state.outfits.map((card) => [card.name, card.description])).toEqual([
     ["Raincoat", raincoat],
     ["Gala", "an emerald gown and gold heels"],
   ]);
+
+  expect(state.outfits[1].referenceIds).toEqual(["asset-gala-cover"]);
+  expect(state.comparisons).toEqual([]);
 
   const search = page.getByRole("textbox", { name: "Search Cards", exact: true });
   const searchButton = page.getByRole("button", { name: "Search Cards", exact: true });
