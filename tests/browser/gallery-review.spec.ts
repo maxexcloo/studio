@@ -245,8 +245,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   );
   await page.goto("/images/review");
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await deck.getByRole("button", { name: "Rating", exact: true }).click();
-  await page.getByRole("menuitem", { name: "All", exact: true }).click();
+  await reviewFilters(page, ["Rating", "All"]);
   await deck.getByRole("button", { name: "Sort Review", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
