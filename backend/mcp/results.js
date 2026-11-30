@@ -2,7 +2,7 @@
 import { z } from "zod";
 
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
-import { galleryCollectionSortLabels } from "../../shared/gallery-sort.ts";
+import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
@@ -120,7 +120,9 @@ export function registerResultTools({
     {
       query: z.string().trim().max(200).default(""),
       group: z.enum(["chats", "sets"]).optional(),
-      sort: z.enum(Object.keys(galleryCollectionSortLabels)).optional(),
+      sort: z
+        .enum(Object.keys({ ...galleryCollectionSortLabels, ...gallerySortLabels }))
+        .optional(),
       kind: z.enum(["image", "video"]).optional(),
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
@@ -146,6 +148,8 @@ export function registerResultTools({
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
       if (group) {
         if (args.origin) throw new Error("Origin filters individual results. Omit group.");
+        if (sort && !Object.hasOwn(galleryCollectionSortLabels, sort))
+          throw new Error("Choose a sort for Chats or Sets.");
         const { query, kind = "image", cursor, limit, viewed, before, after } = args;
         if (summary || args.uploads || args.model || args.lora || args.aspect)
           throw new Error("Grouped search uses query, kind, rating, viewed, dates and sort.");
@@ -182,7 +186,9 @@ export function registerResultTools({
           ...(nextOffset !== null && { cursor: String(nextOffset) }),
         });
       }
-      if (sort) throw new Error("Pass group to sort chats or sets.");
+      if (sort && (args.uploads || summary)) throw new Error("Omit sort for uploads or summaries.");
+      if (sort && !Object.hasOwn(gallerySortLabels, sort))
+        throw new Error("Choose newest, oldest, liked or disliked for individual results.");
       if (summary) {
         const found = await media.searchSummary(owner, { ...args, rating }, { signal });
         const list = (entries) =>
@@ -200,7 +206,7 @@ export function registerResultTools({
       const { hits, total, cursor } = await media.search(
         owner,
         refs,
-        { ...args, rating },
+        { ...args, rating, sort },
         { signal },
       );
       if (!hits.length)
@@ -304,7 +310,7 @@ export function registerResultTools({
           {
             type: "text",
             text: [
-              `${counted}, newest first${cursor ? `; pass cursor "${cursor}" for more` : ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
+              `${counted}, ${gallerySortLabels[sort ?? "newest"].toLowerCase()}${cursor ? `; pass cursor "${cursor}" for more` : ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
               comparisonContext(comparisons),
             ]
               .filter(Boolean)
