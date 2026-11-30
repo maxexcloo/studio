@@ -14,7 +14,6 @@ import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
 import { useGroupFeature } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
 import { useStartCard } from "../characters/useCardFrom";
 import {
   type ComparisonLocationState,
@@ -41,6 +40,7 @@ import {
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference } from "../generation/references";
+import { useActionSetting } from "../settings/accountPreferences";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { AnimateDialog } from "./AnimateDialog";
 import { videoGif } from "./download";
@@ -387,7 +387,7 @@ export function useMediaActions(
       : [];
   const { menu: editProfiles, profileId: selectedEdit, profiles } = useActionProfile("image");
   // Recreate makes as many as the original did until a count is chosen.
-  const [savedCount, setRecreateCount] = useRemembered<number | null>("recreate-count", null);
+  const [savedCount, setRecreateCount] = useActionSetting("recreate-count");
   const original = profiles?.find((profile) =>
     item.settings?.profileId
       ? isProfile(profile, item.settings.profileId)

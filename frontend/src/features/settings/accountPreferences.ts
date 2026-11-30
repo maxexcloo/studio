@@ -1,12 +1,17 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
+import {
+  type ActionSettings,
+  actionSettingDefaults,
+  validActionSetting,
+} from "../../../../shared/action-settings";
 import { animationModifierIds } from "../../../../shared/animate";
 import type { Appearance } from "../../../../shared/appearance";
 import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
 import { accountQuery, useAccount } from "../auth/AccountGate";
-import { useRememberedKey } from "../auth/useRemembered";
+import { rememberedKey } from "../auth/useRemembered";
 import { galleryKey } from "../gallery/queries";
 import type { SavedGalleryView } from "../gallery/SavedViews";
 import { modelsQuery } from "../generation/GenerationProvider";
@@ -24,6 +29,8 @@ export interface Preferences {
   usageStatistics: boolean;
   /** Which unfinished work the gallery shows; unsaved, none. */
   galleryWork?: GalleryWorkPreference;
+  /** Per-account settings from the settled controls in media action menus. */
+  actionSettings?: Partial<ActionSettings>;
   /** The Animate modifiers checked in action menus and available for a Dream animation. */
   animateModifiers?: string[];
   /** The header's Appearance settings; unsaved, the browser's. */
@@ -45,26 +52,66 @@ export const preferencesQuery = queryOptions({
   queryFn: () => api<PreferencesStatus>("/api/preferences"),
 });
 
+const saveKey = ["save-preferences"] as const;
+type PreferencePatch = Partial<Preferences> & {
+  initialActionSettings?: Partial<ActionSettings>;
+  initialAnimateModifiers?: string[];
+};
+
 /**
  * Saves preferences at once; a failure refetches the saved ones and reports through the default
  * notification, or `inlineError` where a dialog shows it.
  */
 export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], inlineError = false) {
   const client = useQueryClient();
+  const owner = useAccount().data?.account?.id;
+  const sameAccount = () => client.getQueryData(accountQuery.queryKey)?.account?.id === owner;
   return useMutation({
+    mutationKey: saveKey,
+    scope: { id: `preferences:${owner ?? ""}` },
     meta: { inlineError },
-    mutationFn: (patch: Partial<Preferences> & { initialAnimateModifiers?: string[] }) =>
-      api<PreferencesStatus>("/api/preferences", {
+    mutationFn: (patch: PreferencePatch) => {
+      if (!sameAccount()) throw new DOMException("The account changed.", "AbortError");
+      return api<PreferencesStatus>("/api/preferences", {
         method: "PATCH",
         body: JSON.stringify(previousGalleryViews ? { ...patch, previousGalleryViews } : patch),
-      }),
-    onMutate: ({ initialAnimateModifiers: _initial, ...patch }) =>
+      });
+    },
+    onMutate: ({
+      initialActionSettings: _actions,
+      initialAnimateModifiers: _modifiers,
+      ...patch
+    }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
-        (status) => status && { ...status, preferences: { ...status.preferences, ...patch } },
+        (status) =>
+          status && {
+            ...status,
+            preferences: {
+              ...status.preferences,
+              ...patch,
+              ...(patch.actionSettings && {
+                actionSettings: { ...status.preferences.actionSettings, ...patch.actionSettings },
+              }),
+            },
+          },
       ),
     onSuccess: (status, patch) => {
-      client.setQueryData(preferencesQuery.queryKey, status);
+      if (!sameAccount()) return;
+      client.setQueryData(preferencesQuery.queryKey, (current) => {
+        if (client.isMutating({ mutationKey: saveKey }) <= 1 || !current) return status;
+        const { actionSettings, animateModifiers } = current.preferences;
+        return {
+          ...status,
+          preferences: {
+            ...status.preferences,
+            ...(actionSettings && {
+              actionSettings: { ...status.preferences.actionSettings, ...actionSettings },
+            }),
+            ...(animateModifiers && { animateModifiers }),
+          },
+        };
+      });
       // Model choices change what the account may use everywhere.
       if ("loras" in patch || "uncensoredModels" in patch)
         for (const queryKey of [accountQuery.queryKey, modelsQuery.queryKey])
@@ -75,37 +122,73 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
       // The gallery shows the unfinished work the account chose.
       if ("galleryWork" in patch) void client.invalidateQueries({ queryKey: galleryKey });
     },
-    onError: () => client.invalidateQueries({ queryKey: preferencesQuery.queryKey }),
+    onError: () => {
+      if (sameAccount() && client.isMutating({ mutationKey: saveKey }) <= 1)
+        return client.invalidateQueries({ queryKey: preferencesQuery.queryKey });
+    },
   });
 }
 
-/** Carry the browser's old Animate selection once, without overwriting an account choice. */
-export function useCarryAnimateModifiers() {
+/** The action's current setting, shared across every surface and device for the account. */
+export function useActionSetting<K extends keyof ActionSettings>(name: K) {
+  const settings = useQuery(preferencesQuery).data?.preferences.actionSettings;
+  const { mutate } = useSavePreferences();
+  return [
+    settings && Object.hasOwn(settings, name)
+      ? (settings[name] as ActionSettings[K])
+      : actionSettingDefaults[name],
+    (value: ActionSettings[K]) => mutate({ actionSettings: { [name]: value } }),
+  ] as const;
+}
+
+/** Read earlier device choices once, using the account's settings wherever it already has one. */
+export function useCarryActionSettings() {
   const account = useAccount().data;
   const signedIn = !!account && (account.mode !== "multi-user" || !!account.signedIn);
   const { data } = useQuery({ ...preferencesQuery, enabled: signedIn });
-  const key = useRememberedKey("animate-modifiers");
   const { mutate } = useSavePreferences();
+  const owner = account?.account?.id ?? "local";
   const attempted = useRef("");
   useEffect(() => {
-    if (!signedIn || !data) return;
-    const saved = localStorage.getItem(key);
-    if (saved === null) return;
-    if (data.preferences.animateModifiers !== undefined) {
-      localStorage.removeItem(key);
-      return;
-    }
-    if (attempted.current === key) return;
-    attempted.current = key;
-    try {
-      const selection: unknown = JSON.parse(saved);
-      if (Array.isArray(selection)) {
-        mutate({ initialAnimateModifiers: animationModifierIds(selection) });
-        return;
+    if (!signedIn || !data || attempted.current === owner) return;
+    attempted.current = owner;
+    const keys = new Set<string>();
+    const read = (name: string): unknown => {
+      const key = rememberedKey(name, owner);
+      const value = localStorage.getItem(key);
+      if (value === null) return;
+      keys.add(key);
+      try {
+        return JSON.parse(value);
+      } catch {
+        return undefined;
       }
-    } catch {}
-    localStorage.removeItem(key);
-  }, [data, key, mutate, signedIn]);
+    };
+    const engines = read("upscale-engine") as { image?: unknown; video?: unknown } | undefined;
+    const modifiers = read("animate-modifiers");
+    const initialActionSettings = Object.fromEntries(
+      Object.keys(actionSettingDefaults).flatMap((name) => {
+        const value =
+          name === "upscale-engine-image"
+            ? engines?.image
+            : name === "upscale-engine-video"
+              ? engines?.video
+              : read(name);
+        return !Object.hasOwn(data.preferences.actionSettings || {}, name) &&
+          validActionSetting(name, value)
+          ? [[name, value]]
+          : [];
+      }),
+    );
+    const initialAnimateModifiers =
+      data.preferences.animateModifiers === undefined && Array.isArray(modifiers)
+        ? animationModifierIds(modifiers)
+        : undefined;
+    const retire = () => keys.forEach((key) => localStorage.removeItem(key));
+    if (Object.keys(initialActionSettings).length || initialAnimateModifiers)
+      mutate({ initialActionSettings, initialAnimateModifiers }, { onSuccess: retire });
+    else retire();
+  }, [data, mutate, owner, signedIn]);
 }
 
 /** Phone captions stay hidden unless the account's Tile Captions preference is on. */

@@ -222,6 +222,7 @@ export function makePendingItems(id, body) {
 export function generationSettings(body) {
   const providerModel = String(body.modelName || body.model || "");
   const grok = providerModel.startsWith("grok-imagine-");
+  const steps = Number(body.steps);
   const settings = {
     comfyBackend: body.comfyBackend || defaultWorkerId(),
     workflow: body.workflow || "",
@@ -241,7 +242,7 @@ export function generationSettings(body) {
     ...(body.typedPrompt !== undefined ? { typedPrompt: String(body.typedPrompt) } : {}),
     ...(!grok
       ? {
-          steps: Number(body.steps || 0),
+          ...(steps > 0 && { steps }),
           // A distilled profile takes no CFG (backend/validation.js), so none is recorded for it.
           ...(body.cfg !== undefined && body.cfg !== null ? { cfg: Number(body.cfg || 0) } : {}),
           sampler: body.sampler || "",

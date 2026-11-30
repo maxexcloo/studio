@@ -3805,6 +3805,7 @@ test("a chat accepts an explicit batch larger than a number mentioned in the req
     count: 3,
   });
   assert.equal(data(first).accepted, 6);
+  assert.match(texts(first), /Queue any further requested batches, then share the links/);
   const next = await call(client, "generate", {
     request,
     prompts: ["A market under lanterns"],
@@ -4633,7 +4634,7 @@ test("Generate returns at once with each set's ETA", async (t) => {
   assert.equal(data(video).status, "queued");
   assert.equal(data(video).eta_seconds, 300);
   assert.match(texts(video), /^Queued on Fixture Video, ready in about 5 min\. /);
-  assert.match(texts(video), /Share the links/);
+  assert.match(texts(video), /Share the links/i);
   // Three 12 s images: the first job's end time, then two more runs by the set's estimate, outlast 30 s.
   const f = await fixture(t, { jobEtaMs: 12_000 });
   await f.profiles(guidedCatalogue());
