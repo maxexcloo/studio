@@ -856,7 +856,10 @@ test("enrich reads the image once for each task asked and keeps only usable answ
   assert.match(system.content, /"caption": \{"text".*"review": \{"score"/s);
   assert.match(user.content[0].text, /Prompt: Old red barn.*Brief:\nSubjects: the sea/s);
   assert.match(user.content[0].text, /For the steps:\nStart at the red barn\./);
-  assert.deepEqual(user.content.map(({ type }) => type), ["text", "image_url"]);
+  assert.deepEqual(
+    user.content.map(({ type }) => type),
+    ["text", "image_url"],
+  );
 
   const unusable = fakeGateway(() => json("{}"));
   await assert.rejects(
