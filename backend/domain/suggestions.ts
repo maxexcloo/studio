@@ -1313,6 +1313,7 @@ export function createSuggestions({
         action?: unknown;
         cardIds?: unknown;
         savedOnly?: unknown;
+        includeMenus?: unknown;
       },
       {
         prepared,
@@ -1478,21 +1479,42 @@ export function createSuggestions({
       const field =
         surface === "animate" ? "motionIdeas" : action ? (`${action}Steps` as const) : "nextSteps";
       const sourceMetadata = metadataKey(source);
-      const previous = source?.[field];
-      const saved = !edited && previous?.sourceMetadata === sourceMetadata ? previous : undefined;
       const guidance = drafted ? tasteGuidance(ownerId) : undefined;
       const exclusions = guidance?.exclusions ?? explicitExclusions(taste.exclusions(ownerId));
       const preferences = guidance?.preferences ?? [];
       const guidanceKey = guidance?.key ?? JSON.stringify(exclusions);
       if (edited)
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
-      const savedChoices =
-        saved && Boolean(saved.uncensored) === uncensored
+      const savedChoicesFor = (field: SavedField) => {
+        const saved = source?.[field];
+        return !edited &&
+          saved &&
+          saved.sourceMetadata === sourceMetadata &&
+          Boolean(saved.uncensored) === uncensored
           ? saved.steps
-              .filter(unlike(fixed(surface === "animate" ? "animate" : "change")))
+              .filter(unlike(fixed(field === "motionIdeas" ? "animate" : "change")))
               .filter(allowedIdea(exclusions))
               .slice(0, maxSuggestions)
           : [];
+      };
+      const savedChoices = savedChoicesFor(field);
+      if (
+        body.savedOnly === true &&
+        body.includeMenus === true &&
+        source?.type === "image" &&
+        !edited &&
+        !fresh
+      ) {
+        return {
+          suggestions: savedChoices,
+          resultMenus: {
+            viewer: savedChoicesFor("nextSteps"),
+            edit: savedChoicesFor("editSteps"),
+            recreate: savedChoicesFor("recreateSteps"),
+            animate: savedChoicesFor("motionIdeas"),
+          },
+        };
+      }
       if (!fresh && savedChoices.length) return { suggestions: savedChoices };
       if (body.savedOnly === true) return { suggestions: [] };
       if (!edited && source?.type === "image" && (surface === "viewer" || surface === "animate")) {

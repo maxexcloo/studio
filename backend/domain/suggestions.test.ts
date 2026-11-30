@@ -674,6 +674,22 @@ test("one image write prepares every menu and refreshing any menu replaces all f
   assert.deepEqual(labels(await read(false)), batch(1));
   assert.equal(calls.length, 1, "all four cold requests share one write");
   assert.equal(calls[0][1].images, 1);
+  const prepared = await suggestions.suggest("alice", {
+    ...result,
+    surface: "viewer",
+    savedOnly: true,
+    includeMenus: true,
+  });
+  assert.deepEqual(
+    [
+      prepared.resultMenus?.viewer,
+      prepared.resultMenus?.edit,
+      prepared.resultMenus?.recreate,
+      prepared.resultMenus?.animate,
+    ].map((menu) => menu?.map(({ label }) => label)),
+    batch(1),
+  );
+  assert.equal(calls.length, 1, "a bundled prepared read never writes new ideas");
 
   for (const menu of menus) {
     const refreshed = await suggestions.suggest("alice", { ...result, ...menu, fresh: true });

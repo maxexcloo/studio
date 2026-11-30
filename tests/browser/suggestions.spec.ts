@@ -361,7 +361,14 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
     const body = route.request().postDataJSON();
     if (body.surface !== "viewer" && body.surface !== "change") return route.fallback();
     if (body.surface === "viewer") {
-      suggestionActions.push(body.action);
+      suggestionActions.push(body.includeMenus ? "prepared" : body.action);
+      if (body.includeMenus)
+        return route.fulfill({
+          json: {
+            suggestions: steps,
+            resultMenus: { viewer: steps, edit: steps, recreate: steps, animate: [] },
+          },
+        });
       return route.fulfill({ json: { suggestions: steps } });
     }
     asked.push(body);
@@ -389,7 +396,7 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
     await viewer.getByRole("button", { name: "AI", exact: true }).click();
     return page.getByRole("menu").first();
   };
-  await expect.poll(() => suggestionActions).toEqual(["recreate", "edit"]);
+  await expect.poll(() => suggestionActions).toEqual(["prepared"]);
   let menu = await openAI();
   await expect(menu.getByText("Apply As", { exact: true })).toHaveCount(0);
   await expect(menu.getByRole("radio", { name: "Recreate", exact: true })).toBeChecked();
@@ -404,7 +411,7 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
   await backToActionMenu(menu);
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
-  expect(suggestionActions).toEqual(["recreate", "edit"]);
+  expect(suggestionActions).toEqual(["prepared"]);
   await expect(prompt).toHaveValue(steps[0].prompt);
   expect(asked).toEqual([
     expect.objectContaining({
@@ -437,7 +444,7 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
   await backToActionMenu(menu);
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
-  expect(suggestionActions).toEqual(["recreate", "edit"]);
+  expect(suggestionActions).toEqual(["prepared"]);
   await expect(prompt).toHaveValue(instruction);
   await expect(viewer.getByLabel("Proposed Action", { exact: true })).toHaveText("Edit");
   expect(asked.at(-1)).toMatchObject({
@@ -581,10 +588,13 @@ test("Animate offers motions written for the image, then its templates and Custo
   const asked: any[] = [];
   await page.route("**/api/suggestions", (route) => {
     const body = route.request().postDataJSON();
-    if (body.surface !== "animate") return route.fallback();
+    if (body.surface !== "animate" && !body.includeMenus) return route.fallback();
     asked.push(body);
+    const animate = motion.map((m) => ({ ...m, prompt: m.request }));
     return route.fulfill({
-      json: { suggestions: motion.map((m) => ({ ...m, prompt: m.request })) },
+      json: body.includeMenus
+        ? { suggestions: [], resultMenus: { viewer: [], edit: [], recreate: [], animate } }
+        : { suggestions: animate },
     });
   });
   await page.goto("/images");
@@ -592,11 +602,11 @@ test("Animate offers motions written for the image, then its templates and Custo
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeVisible();
   const warmed = {
-    surface: "animate",
+    surface: "viewer",
     jobId: "job-hub",
-    fresh: false,
     itemId: "hub",
     savedOnly: true,
+    includeMenus: true,
   };
   await expect.poll(() => asked).toEqual([warmed]);
   await viewerAction(page, "Animate");

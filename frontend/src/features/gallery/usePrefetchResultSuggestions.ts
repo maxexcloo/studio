@@ -3,7 +3,7 @@ import { useEffect, useRef } from "react";
 
 import type { MediaItem } from "../../types";
 import { assistantQuery } from "../generation/PromptAssistant";
-import { motionIdeasQuery, nextStepsQuery } from "../taste/suggestions";
+import { nextStepsQuery, preparedResultMenusQuery, resultMenuKeys } from "../taste/suggestions";
 import { canSuggestChangeForItem } from "./useItemChange";
 
 export const reviewSuggestionCount = 5;
@@ -11,21 +11,13 @@ export const reviewSuggestionCount = 5;
 type Prefetch = { key: QueryKey; request: Promise<void> };
 const savedKey = (key: QueryKey) => [...key, "saved"];
 
-const specificQueries = (item: MediaItem) =>
-  item.type === "image"
-    ? [
-        nextStepsQuery(item, undefined, "recreate", true),
-        nextStepsQuery(item, undefined, "edit", true),
-        motionIdeasQuery(item, true),
-      ]
-    : [];
-
 export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: MediaItem[]) {
   const client = useQueryClient();
   const available = useQuery({ ...assistantQuery, enabled: !!current }).data?.available;
   const pending = useRef<Prefetch | undefined>(undefined);
 
   useEffect(() => {
+    const prepared = current?.type === "image" ? preparedResultMenusQuery(current) : null;
     const queries =
       available && current && canSuggestChangeForItem(current)
         ? [
@@ -36,7 +28,7 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
               ?.filter((item) => item.id !== current.id && canSuggestChangeForItem(item))
               .slice(0, reviewSuggestionCount)
               .map((item) => nextStepsQuery(item, undefined, undefined, true)) ?? []),
-            ...specificQueries(current),
+            ...(prepared ? [prepared] : []),
           ]
         : [];
     const previous = pending.current;
@@ -56,20 +48,26 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
         // Reorder the remaining work after navigation, with only one background write at a time.
         await pending.current?.request;
         if (cancelled) return;
-        const active = client.getQueryState(query.queryKey);
-        if (active?.data || active?.fetchStatus === "fetching") continue;
+        const keys = query === prepared && current ? resultMenuKeys(current) : null;
+        const missing = (key: QueryKey) => {
+          const state = client.getQueryState(key);
+          return !state?.data && state?.fetchStatus !== "fetching";
+        };
+        if (!(keys ? Object.values(keys).some(missing) : missing(query.queryKey))) continue;
         const preload = [...query.queryKey, "saved"];
         const entry = {
           key: preload,
           request: client.fetchQuery({ ...query, queryKey: preload }).then(
             (answer) => {
-              const current = client.getQueryState(query.queryKey);
-              if (
-                answer.suggestions.length &&
-                !current?.data &&
-                current?.fetchStatus !== "fetching"
-              )
+              if (keys && answer.resultMenus) {
+                for (const menu of ["viewer", "edit", "recreate", "animate"] as const) {
+                  const suggestions = answer.resultMenus[menu];
+                  if (suggestions.length && missing(keys[menu]))
+                    client.setQueryData(keys[menu], { suggestions });
+                }
+              } else if (!keys && answer.suggestions.length && missing(query.queryKey)) {
                 client.setQueryData(query.queryKey, answer);
+              }
             },
             () => undefined,
           ),
