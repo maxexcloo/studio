@@ -123,8 +123,8 @@ test("Assistance Undo restores only its changes while keeping later edits and Lo
     route.fulfill({
       json: {
         available: true,
-        defaultPreset: "improve",
-        presets: [{ id: "improve", label: "Improve" }],
+        defaultPreset: "enhance",
+        presets: [{ id: "enhance", label: "Enhance" }],
         loras: true,
       },
     }),

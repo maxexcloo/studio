@@ -433,8 +433,8 @@ export async function fixtures(page: Page) {
     if (path === "/api/assistant")
       return respond({
         available: true,
-        defaultPreset: "improve",
-        presets: [{ id: "improve", label: "Improve" }],
+        defaultPreset: "enhance",
+        presets: [{ id: "enhance", label: "Enhance" }],
         themes: [
           { id: "action", label: "Action" },
           { id: "cinematic", label: "Cinematic Camera" },
