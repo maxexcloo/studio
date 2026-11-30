@@ -6,7 +6,7 @@ import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { logEvent, logWarning } from "./crash-log.js";
-import { getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
+import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
 import { createGenerationQueueAdapter } from "./domain/generation-adapter.ts";
 import { GenerationQueue, mediaRank, modelOf, routeAdapters } from "./domain/queue.ts";
@@ -332,6 +332,7 @@ export function createGenerationQueue({
     store,
     {
       ...generationAdapter,
+      imageBatchSize: customImageBatchSize,
       dreamImageSwitchMinutes,
       dreamIdleWait: (job) => dream().idleWaitForJob(job),
       dreamResidentModel: (job) => {

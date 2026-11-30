@@ -1948,6 +1948,39 @@ test("pending cancellation avoids submission and failed retries get distinct IDs
   }
 });
 
+test("retry splits an old image count into provider-sized jobs only once", () => {
+  const { store, queue, adapter } = fixture();
+  try {
+    const session = store.createSession("alice");
+    const inputs = { kind: "image" as const, prompt: "A bird", seed: "7", count: 5 };
+    const copy = store.enqueue("alice", session.id, inputs, "image");
+    const failed = store.save({ ...copy, status: "failed" });
+    adapter.imageBatchSize = () => 2;
+    const retry = queue.retry("alice", failed.id)!;
+    const restored = new GenerationQueue(store, adapter);
+    assert.equal(restored.retry("alice", failed.id, true)?.id, retry.id);
+    assert.equal(store.job("alice", failed.id)?.cleared, true);
+    assert.deepEqual(
+      store
+        .openJobs("alice")
+        .map(({ input, queueBatch, queueSet, galleryAt }) => [
+          input.count,
+          input.seed,
+          queueBatch,
+          queueSet,
+          galleryAt,
+        ]),
+      [
+        [2, "7", retry.id, retry.id, failed.createdAt],
+        [2, "9", retry.id, retry.id, failed.createdAt],
+        [1, "11", retry.id, retry.id, failed.createdAt],
+      ],
+    );
+  } finally {
+    store.close();
+  }
+});
+
 test("a manual retry and Radiance recovery share one durable replacement in either order", async (t) => {
   for (const automaticFirst of [false, true]) {
     await t.test(automaticFirst ? "recovery first" : "manual first", () => {
