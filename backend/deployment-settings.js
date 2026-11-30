@@ -61,8 +61,8 @@ export const catalogueFlags = [
   ),
   flag(
     "STUDIO_NEXT_STEPS",
-    "Next Steps",
-    "The assistant model prepares suggestions for finished images and videos while Studio is idle. It can also write them when a menu opens or for a draft.",
+    "Background Suggestions",
+    "Prepare suggestions as images and videos finish and retry missing ones while Studio is idle. You can still request suggestions from a menu.",
   ),
   flag(
     "STUDIO_PROMPT_IDEAS",
