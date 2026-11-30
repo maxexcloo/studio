@@ -28,7 +28,7 @@ test("Settings follow the settled section order and run maintenance and worker r
   // Personal, then Administration, each by name, with About last.
   const order = [
     "Account",
-    "Dream Preferences",
+    "Dream",
     "Preferences",
     "Taste",
     "Dream Policy",

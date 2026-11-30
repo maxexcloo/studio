@@ -1359,7 +1359,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await pick("Models", "Studio Image");
   await pick("Models", "Motion Quality");
   await pick("LoRAs", "Detail Slider");
-  const show = page.getByRole("group", { name: "Show", exact: true });
+  const show = page.getByRole("group", { name: "Origin", exact: true });
   await show.getByRole("button", { name: "Dream", exact: true }).click();
   await show.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Up to 1K", exact: true }).click();
@@ -1626,9 +1626,8 @@ test("Gallery Dates jumps past unloaded pages and scrolls either way from the ch
   await scrubber.press("End");
   await expect(scrubber).toHaveAttribute("aria-valuetext", `${dayHeading(days[3])} · 60 results`);
 
-  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
-  await expect(page.getByRole("button", { name: "Gallery View" })).toBeInViewport();
-  await (await toolbarSearch(page)).fill("Browse Result 0");
+  await page.keyboard.press("/");
+  await page.getByRole("textbox", { name: "Search Gallery", exact: true }).fill("Browse Result 0");
   await expect.poll(() => searchedDates).toBe(true);
   await expect(page.getByRole("button", { name: "Open image: Browse Result 0" })).toBeVisible();
   await expect(scrubber).toBeHidden();

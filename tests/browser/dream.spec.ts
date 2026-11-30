@@ -818,7 +818,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   expect(dream.settings.paused).toBe(true);
 
   await page.goto("/settings#dream");
-  const settings = page.getByRole("region", { name: "Settings: Dream Preferences", exact: true });
+  const settings = page.getByRole("region", { name: "Settings: Dream", exact: true });
   const reuse = settings.getByRole("switch", { name: "Run on Loaded Model", exact: true });
   await expect(reuse).toBeChecked();
   await reuse.click({ force: true });
@@ -893,7 +893,7 @@ test("Dream settings an administrator forces stay locked for the account @shared
   await expect(page.getByText("Set by an administrator.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn On", exact: true })).toHaveCount(0);
   await page.goto("/settings#dream");
-  const settings = page.getByRole("region", { name: "Settings: Dream Preferences", exact: true });
+  const settings = page.getByRole("region", { name: "Settings: Dream", exact: true });
   await expect(settings.getByRole("switch", { name: "Dream", exact: true })).toBeDisabled();
   await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeEnabled();
 });
@@ -1171,7 +1171,7 @@ test("Dream navigation orders its views and History shows retained activity and 
   await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("Dream Preferences say why Dream can't run @shared", async ({ page }) => {
+test("Dream settings explain why Dream can't run @shared", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, { reason: "The text model is offline.", unseen: [dreamItem("fox")] });
   await page.goto("/dream");
@@ -1180,7 +1180,7 @@ test("Dream Preferences say why Dream can't run @shared", async ({ page }) => {
   await page.goto("/settings#dream");
   await expect(
     page
-      .getByRole("region", { name: "Settings: Dream Preferences", exact: true })
+      .getByRole("region", { name: "Settings: Dream", exact: true })
       .getByRole("status", { name: "Dream Status" }),
   ).toContainText("The text model is offline.");
 });

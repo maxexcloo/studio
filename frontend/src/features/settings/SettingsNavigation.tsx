@@ -15,7 +15,7 @@ const settingSections = {
     group: "Personal",
   },
   dream: {
-    label: "Dream Preferences",
+    label: "Dream",
     description: "Choose what Dream makes for you and how much it can make each day.",
     icon: icons.dream,
     group: "Personal",
