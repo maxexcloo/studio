@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -99,6 +100,52 @@ test("a gallery saves each image and lists the ones that aren't images", async (
   assert.equal(result.items.length, 2);
   assert.deepEqual(result.failed, [{ image: 3, error: "It isn't a PNG, JPEG or WebP image." }]);
   assert.ok(!redlib.asked.some((url) => url.includes("in-a-comment")), "only the post's media");
+});
+
+test("Reddit video imports the packaged MP4 and keeps the post source", async (t) => {
+  try {
+    execFileSync("ffmpeg", ["-version"], { stdio: "ignore" });
+  } catch {
+    return t.skip("ffmpeg unavailable");
+  }
+  const file = path.join(temporary, "post.mp4");
+  execFileSync("ffmpeg", [
+    "-v",
+    "error",
+    "-f",
+    "lavfi",
+    "-i",
+    "color=c=blue:s=64x64:r=12:d=0.5",
+    "-f",
+    "lavfi",
+    "-i",
+    "sine=frequency=440:sample_rate=44100:duration=0.5",
+    "-c:v",
+    "libx264",
+    "-c:a",
+    "aac",
+    "-shortest",
+    file,
+  ]);
+  const videoPath = "/packaged/clip/dl/m2-res_360p.mp4?m=DASHPlaylist.mpd&v=1";
+  const redlib = fakeRedlib({
+    "/comments/clip": page(
+      "Birdsong",
+      `<video><source src="/hls/clip/HLSPlaylist.m3u8" type="application/vnd.apple.mpegurl">
+      <source src="${videoPath.replace("&", "&#38;")}" type="video/mp4"></video>`,
+    ),
+    [videoPath]: new Response(fs.readFileSync(file), { headers: { "content-type": "video/mp4" } }),
+  });
+  const result = await importRedditPost("https://redd.it/clip", "acct", { fetch: redlib.fetch });
+  assert.deepEqual(redlib.asked, [
+    "https://redlib.example.test/comments/clip",
+    `https://redlib.example.test${videoPath}`,
+  ]);
+  assert.deepEqual(result.failed, []);
+  const [item] = result.items;
+  assert.equal(item.type, "video");
+  assert.ok(item.durationMs > 0);
+  assert.deepEqual(item.source, { url: "https://www.reddit.com/comments/clip", title: "Birdsong" });
 });
 
 test("a post without images says so", async () => {

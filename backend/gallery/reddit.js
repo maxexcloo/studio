@@ -1,10 +1,10 @@
 import { imageMimes } from "../reference-names.js";
-import { maxUploadBytes, saveUpload } from "../references.js";
+import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.js";
 
 /**
- * Import from Reddit: a post's images saved as the caller's uploads, each recording the post's link
+ * Import from Reddit: a post's media saved as the caller's uploads, each recording the post's link
  * and title (`source`). Every request goes to the owner's Redlib front end (STUDIO_REDLIB_URL),
- * which serves a post as HTML and proxies its images under its own `/img/` and `/preview/` paths,
+ * which serves a post as HTML and proxies its images and video,
  * so Studio never fetches another host.
  */
 function redlib() {
@@ -66,8 +66,8 @@ const decode = (text) =>
       : (entities[name.toLowerCase()] ?? whole),
   );
 
-/** A Redlib post page's title and full-size image paths (one for an image post, each of a gallery's). */
-function redditPostImages(html) {
+/** A Redlib post page's title and its own media paths. */
+function redditPostMedia(html) {
   const heading = html.match(/<h1 class="post_title">([\s\S]*?)<\/h1>/)?.[1] || "";
   // The flair is a link inside the heading.
   const title = decode(
@@ -81,7 +81,14 @@ function redditPostImages(html) {
   const paths = [...media.matchAll(/<a href="(\/(?:img|preview)\/[^"]+)"/g)].map((match) =>
     decode(match[1]),
   );
-  return { title, paths: [...new Set(paths)] };
+  const video = [...media.matchAll(/<source\b[^>]*>/gi)]
+    .map(([tag]) =>
+      /\btype="video\/mp4"/i.test(tag)
+        ? tag.match(/\bsrc="(\/(?:packaged|vid)\/[^"]+)"/i)?.[1]
+        : undefined,
+    )
+    .find(Boolean);
+  return { title, paths: [...new Set(paths)], video: video && decode(video) };
 }
 
 /** Reads a response's body, refusing one longer than `limit` bytes as it arrives. */
@@ -124,27 +131,38 @@ async function fromRedlib(fetcher, route) {
   }
 }
 
+const responseMime = (response) =>
+  (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+
 /**
- * Saves a Reddit post's images as `ownerId`'s uploads. Resolves to the post's title, the saved
- * items and each image that failed with its reason; a post without images is an error.
+ * Saves a Reddit post's attached media as `ownerId`'s uploads. Reports any failed gallery images.
  */
 export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fetch } = {}) {
   const route = redditPostPath(link);
   const page = await fromRedlib(fetcher, route);
-  const { title, paths } = redditPostImages(
+  const { title, paths, video } = redditPostMedia(
     (await cappedBody(page, maxPageBytes, "That Reddit page is too large.")).toString(),
   );
-  if (!paths.length) throw new Error("That Reddit post has no images.");
   const source = { url: new URL(route, "https://www.reddit.com").href, title };
+  if (!paths.length) {
+    if (!video) throw new Error("That Reddit post has no images or downloadable video.");
+    const response = await fromRedlib(fetcher, video);
+    const mime = responseMime(response);
+    if (mime !== "video/mp4") {
+      await response.body?.cancel();
+      throw new Error("That Reddit video isn't an MP4.");
+    }
+    const name = `${(title || "Reddit video").slice(0, 150)}.mp4`;
+    const upload = await readStreamUpload(response.body, { name, mime });
+    const { item } = await saveUpload({ ...upload, source }, ownerId);
+    return { title, items: [item], failed: [] };
+  }
   const items = [];
   const failed = [];
   for (const [index, imagePath] of paths.entries()) {
     try {
       const response = await fromRedlib(fetcher, imagePath);
-      const mime = String(response.headers.get("content-type") || "")
-        .split(";")[0]
-        .trim()
-        .toLowerCase();
+      const mime = responseMime(response);
       if (!imageMimes.includes(mime)) throw new Error("It isn't a PNG, JPEG or WebP image.");
       const buffer = await cappedBody(
         response,
