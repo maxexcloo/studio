@@ -472,10 +472,15 @@ export class RadianceClient {
 
   async models(signal?: AbortSignal): Promise<RadianceModel[]> {
     const answer = await (await this.call("GET", "/v1/models", undefined, signal)).json();
-    return (answer?.data || []).map((model: Values) => ({
-      id: String(model.id),
-      state: String(model.state || ""),
-    }));
+    return (answer?.data || []).map((model: Values) => {
+      const guide = model.capabilities?.video_guide_audio;
+      return {
+        id: String(model.id),
+        state: String(model.state || ""),
+        ...(Number.isSafeInteger(model.loads) ? { loads: model.loads } : {}),
+        ...(typeof guide === "boolean" ? { capabilities: { video_guide_audio: guide } } : {}),
+      };
+    });
   }
 
   /** The fleet's recorded per-card busy fractions, aligned to Unix timestamps in seconds. */
