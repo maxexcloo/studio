@@ -1,12 +1,24 @@
 # syntax=docker/dockerfile:1
-ARG ROCM_BASE=docker.io/rocm/pytorch:rocm7.2.4_ubuntu24.04_py3.12_pytorch_release_2.9.1
-FROM ${ROCM_BASE}
+ARG BASE_IMAGE=docker.io/library/ubuntu:24.04
+FROM ${BASE_IMAGE}
 
+ARG ROCM_VERSION=7.2.4
 ENV HSA_TOOLS_DISABLE_REGISTER=1 \
+    LD_LIBRARY_PATH=/opt/rocm/lib \
+    PATH=/opt/venv/bin:/opt/rocm/bin:${PATH} \
     PYTORCH_CUDA_ALLOC_CONF=backend:native
 RUN apt-get update \
-    && apt-get install --yes --no-install-recommends ca-certificates ffmpeg git jq libgl1 libglib2.0-0t64 \
-    && rm -rf /var/lib/apt/lists/*
+    && apt-get install --yes --no-install-recommends ca-certificates curl ffmpeg gcc git jq libgl1 libglib2.0-0t64 libjpeg-dev python3-dev python3-venv \
+    && curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key -o /etc/apt/keyrings/rocm.asc \
+    && printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.asc] https://repo.radeon.com/rocm/apt/%s noble main\n' "$ROCM_VERSION" > /etc/apt/sources.list.d/rocm.list \
+    && apt-get update \
+    && apt-get install --yes --no-install-recommends rocm-ml-libraries \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/venv
+RUN python3 -m pip install --no-cache-dir --find-links "https://repo.radeon.com/rocm/manylinux/rocm-rel-${ROCM_VERSION}/" \
+    "torch==2.9.1+rocm${ROCM_VERSION}.lw.git39497456" \
+    "torchvision==0.24.0+rocm${ROCM_VERSION}.gitb919bd0c" \
+    "triton==3.5.1+rocm${ROCM_VERSION}.gita272dfa8"
 COPY worker/sources.json /opt/studio/sources.json
 RUN set -eu; \
     source="$(jq -cer '.[] | select(.path | endswith("/ComfyUI-SeedVR2_VideoUpscaler"))' /opt/studio/sources.json)"; \
@@ -22,7 +34,7 @@ WORKDIR /opt/studio
 COPY worker/upscale/*.py ./upscale/
 COPY LICENSE NOTICE ./
 RUN test ! -e /root/ComfyUI \
-    && python3 -c 'import aiohttp, torch; from upscale.server import app_for; assert torch.version.hip' \
+    && python3 -c 'import aiohttp, torch, torchvision, triton; from upscale.server import app_for; assert torch.version.hip' \
     && python3 /opt/seedvr2/inference_cli.py --help >/dev/null \
     && command -v ffprobe \
     && encoders="$(ffmpeg -hide_banner -encoders)" \
