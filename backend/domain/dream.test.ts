@@ -999,13 +999,34 @@ test("A project's idea avoids its own recent ideas and sees its own likes; other
     prompt: "tide pools by the sea at dusk",
     dream: { prompt: "", why: "", at: "", state: "kept", projectId: beach.id },
   });
+  for (const [id, caption, projectId] of [
+    ["gorge-a", "Granite gorge in a wide shot.", undefined],
+    ["gorge-b", "Granite gorge seen from the trail.", undefined],
+    ["beach-a", "Pebbled cove in a tight crop.", beach.id],
+    ["beach-b", "Pebbled cove seen from the headland.", beach.id],
+  ])
+    generated({
+      id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      prompt: caption,
+      caption: { text: caption },
+      dream: { prompt: "", why: "", at: "", state: "kept", projectId },
+    });
+  state.likeness = (a, b) =>
+    [a.id, b.id].every((id) => String(id).startsWith("gorge-")) ||
+    [a.id, b.id].every((id) => String(id).startsWith("beach-"))
+      ? 0.95
+      : 0;
   state.replies = [{ prompt: "the sea under a storm", title: "Storm Sea" }];
   await dreamOnce();
   const inProject = state.calls.at(-1)!.user;
   assert.match(inProject, /Liked prompts:\n- tide pools by the sea at dusk\n/);
   assert.match(inProject, /Recent Dream ideas to avoid repeating:\n- Tide Pools(?:\n|$)/);
   assert.equal(inProject.match(/tide pools by the sea at dusk/g)?.length, 1);
-  assert.doesNotMatch(inProject, /kite|Snow Fox|fox in snow/);
+  assert.match(inProject, /Recent images that came out alike[\s\S]*Pebbled cove/);
+  assert.doesNotMatch(inProject, /kite|Snow Fox|fox in snow|Granite gorge/);
   projects.update("alice", beach.id, { paused: true }, "you");
   await dreamOnce();
   const outside = state.calls.at(-1)!.user;
@@ -1014,7 +1035,8 @@ test("A project's idea avoids its own recent ideas and sees its own likes; other
     outside,
     /Recent Dream ideas to avoid repeating:\n- Snow Fox: a fox in snow(?:\n|$)/,
   );
-  assert.doesNotMatch(outside, /Tide Pools|Storm Sea|tide pools/);
+  assert.match(outside, /Recent images that came out alike[\s\S]*Granite gorge/);
+  assert.doesNotMatch(outside, /Tide Pools|Storm Sea|tide pools|Pebbled cove/);
 });
 
 test("Fresh concepts rotate inspirations without overriding a model experiment", async (t) => {

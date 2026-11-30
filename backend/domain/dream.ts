@@ -2046,11 +2046,8 @@ export function createDream(options: {
       ...(aspect && area ? { width, height } : {}),
     };
   }
-  /**
-   * What Dream's latest unrelated image results that came out alike actually show.
-   */
-  function lookalikes(ownerId: string) {
-    const results = dreamResults(ownerId);
+  /** What the recent independent results that came out alike actually show. */
+  function lookalikes(results: DreamItem[]) {
     const alike = results.filter((item, index) =>
       results.some(
         (other, at) =>
@@ -2337,22 +2334,22 @@ export function createDream(options: {
                           })),
                   )
                 : [];
-            // More Like This follows its source; other ideas move away from what repeats.
-            const repeats = newConcept ? lookalikes(ownerId) : [];
-            const observations = newConcept
-              ? (projectItems ?? dreamResults(ownerId))
-                  .filter(
-                    (item) =>
-                      item.type === "image" &&
-                      item.status === "done" &&
-                      !item.dream?.pair &&
-                      !dreamSet(item) &&
-                      (projectItems || (!item.dream?.projectId && !item.dream?.draft)),
-                  )
-                  .map((item) => clean(item.caption?.text, captionCharacters))
-                  .filter((caption) => caption && !repeats.includes(caption))
-                  .slice(0, 3)
-              : [];
+            // A fresh idea varies renders from its own project or from outside projects.
+            const rendered = (newConcept ? (projectItems ?? dreamResults(ownerId)) : [])
+              .filter(
+                (item) =>
+                  item.type === "image" &&
+                  item.status === "done" &&
+                  !item.dream?.pair &&
+                  !dreamSet(item) &&
+                  (projectItems || (!item.dream?.projectId && !item.dream?.draft)),
+              )
+              .slice(0, diversity.results);
+            const repeats = lookalikes(rendered);
+            const observations = rendered
+              .map((item) => clean(item.caption?.text, captionCharacters))
+              .filter((caption) => caption && !repeats.includes(caption))
+              .slice(0, 3);
             const passed = options
               .gallery(ownerId, { rating: "disliked", limit: avoidDislikes })
               .map((item) => subjectOf(item.title, item.prompt || item.dream?.prompt))
