@@ -8661,6 +8661,67 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   assert.equal(f.requests.at(-1).account, upload.owner);
 });
 
+test("MCP previews an owned image's saved Edit or Recreate template without queuing work", async (t) => {
+  const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken
+        ? plainAccount
+        : value === otherToken
+          ? { ...plainAccount, userId: "stable-other" }
+          : null,
+  });
+  const id = crypto.randomUUID();
+  f.jobs.set(id, {
+    id,
+    owner: `Bearer ${userToken}`,
+    kind: "image",
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=window.png" }],
+  });
+  f.app.post("/api/suggestions", (req, res) =>
+    res.json({
+      suggestions: [
+        {
+          action: req.body.actions[0],
+          prompt: "Side light on a leaded window.",
+          ...(req.body.actions[0] === "edit" && { profileBackend: "radiance" }),
+        },
+      ],
+    }),
+  );
+  const mine = await f.client("", userToken);
+  const other = await f.client("", otherToken);
+  const request = { action: "fix_prompt", results: [id], template_id: "relight" };
+  const suggestions = () => f.requests.filter(({ path }) => path === "/suggestions");
+  await failure(other, "gallery", request);
+  await failure(mine, "gallery", { ...request, issue: "Too dim" });
+  assert.deepEqual(suggestions(), []);
+
+  for (const mode of ["edit", "recreate"]) {
+    const proposed = data(await call(mine, "gallery", { ...request, mode }));
+    assert.deepEqual(proposed, {
+      result: "#1",
+      template_id: "relight",
+      preview: true,
+      action: mode,
+      prompt: "Side light on a leaded window.",
+      ...(mode === "edit" && { profile_backend: "radiance" }),
+    });
+    assert.deepEqual(suggestions().at(-1).body, {
+      jobId: id,
+      itemId: `${id}-0`,
+      surface: "change",
+      templateId: "relight",
+      actions: [mode],
+    });
+    assert.equal(suggestions().at(-1).authorization, `Bearer ${userToken}`);
+  }
+  assert.equal(f.submitted.length, 0);
+});
+
 test("MCP resolves a finished browser job by UUID through the caller's Gallery", async (t) => {
   const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
   const otherAccount = { ...plainAccount, userId: "stable-other" };
