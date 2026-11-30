@@ -373,6 +373,59 @@ test("Gallery Review orders before paging and continues when its cursor is revie
   assert.deepEqual([...ids(first), ...ids(rest)], ids(shuffled));
 });
 
+test("Review Variety mixes origin, model and age before revisiting a set, keeping its cursor after a verdict", async () => {
+  const ownerId = "variety-account";
+  const base = {
+    createdAt: "2026-11-01T00:00:00.000Z",
+    chat: { conversationId: "chat" },
+    model: "frequent-model",
+  };
+  const candidate = (jobId, fields = {}) => ({ ...item(ownerId, jobId), ...base, ...fields });
+  const set = Array.from({ length: 8 }, (_, index) =>
+    candidate(`a-set-${index}`, { resultSet: { id: "batch", index } }),
+  );
+  const older = candidate("older", { createdAt: "2025-11-01T00:00:00.000Z" });
+  const lessUsedModel = candidate("less-used", { model: "another-model" });
+  const dream = candidate("dream", { chat: undefined, dream: { state: "kept" } });
+  const extras = Array.from({ length: 7 }, (_, index) => candidate(`extra-${index}`));
+  setGallery([
+    ...set,
+    ...extras,
+    older,
+    lessUsedModel,
+    dream,
+    candidate("seen"),
+    { ...candidate("other-account"), ownerId: "outside-variety" },
+  ]);
+  assert.equal(galleryStore.setGalleryViewed(ownerId, "seen-0"), true);
+  const read = (extra = {}) =>
+    call(routes["/api/gallery"], {
+      studioAccount: { userId: ownerId },
+      query: {
+        unreviewed: "1",
+        unrated: "1",
+        viewed: "unviewed",
+        sort: "variety",
+        reviewSeed: "gallery-variety",
+        ...extra,
+      },
+    });
+  const ids = ({ items }) => items.map(({ id }) => id);
+  assert.ok((await read({ reviewSeed: "" })).error);
+  const full = await read();
+  assert.notDeepEqual(ids(full), ids(await read({ reviewSeed: "different" })));
+  const first = await read({ limit: "4" });
+  assert.deepEqual(new Set(ids(first)), new Set([set[0].id, older.id, lessUsedModel.id, dream.id]));
+  assert.ok(full.items.findIndex(({ id }) => id === set[1].id) > extras.length);
+  assert.equal(full.totalApprox, set.length + extras.length + 3, JSON.stringify(ids(full)));
+  assert.deepEqual(ids(await read({ origin: "dream" })), [dream.id]);
+
+  assert.equal(galleryStore.setGalleryViewed(ownerId, first.items[0].id), true);
+  assert.equal(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true), true);
+  const next = await read({ cursor: first.nextCursor });
+  assert.deepEqual([...ids(first), ...ids(next)], ids(full));
+});
+
 test("viewed status keeps inspection, ratings and downstream evidence private to the account", async () => {
   const owner = "account-a";
   const opened = item(owner, "opened");

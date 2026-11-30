@@ -1,7 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
+import {
+  galleryCollectionSortLabels,
+  gallerySortLabels,
+  seededReviewSort,
+} from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
@@ -294,12 +298,12 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
     const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
-    const randomReview = unreviewed && requestedSort === "random";
-    const reviewSeed = randomReview ? one(query.reviewSeed) : "";
-    if (randomReview && !reviewSeedPattern.test(reviewSeed))
+    const seededReview = unreviewed && seededReviewSort(requestedSort);
+    const reviewSeed = seededReview ? one(query.reviewSeed) : "";
+    if (seededReview && !reviewSeedPattern.test(reviewSeed))
       return { status: 400, payload: { error: "Invalid library review seed." } };
     const sort =
-      randomReview || Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
+      seededReview || Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
     if ((dates || window) && (query.similar || !["newest", "oldest"].includes(sort)))
       return {
         status: 400,
