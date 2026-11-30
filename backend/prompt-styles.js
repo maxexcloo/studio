@@ -182,8 +182,11 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
       .styles.filter((style) => style.kind === "animate" && style.enabled && style.modifier)
       .sort((a, b) => a.label.localeCompare(b.label, undefined, { numeric: true }));
 
-  /** The style a rewrite uses when none is asked for: Enhance where enabled, else the first. */
-  const defaultId = () => (style("improve", defaultPreset) || usable("improve")[0]).id;
+  /** The style a rewrite uses when none is asked for: Enhance where eligible, else the first. */
+  const defaultId = (uncensored = false, presets = usable("improve")) => {
+    const eligible = presets.filter((entry) => uncensored || !entry.uncensored);
+    return (eligible.find((entry) => entry.id === defaultPreset) || eligible[0]).id;
+  };
 
   return {
     file,
