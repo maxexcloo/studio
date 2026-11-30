@@ -154,6 +154,28 @@
   touch-action: none;
 }
 
+.playback {
+  position: absolute;
+  inset-inline: calc(var(--mantine-spacing-sm) + env(safe-area-inset-left))
+    calc(var(--mantine-spacing-sm) + env(safe-area-inset-right));
+  bottom: var(--mantine-spacing-sm);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+  z-index: 1;
+  pointer-events: none;
+}
+
+.playback > * {
+  pointer-events: auto;
+}
+
+.playback[data-progress-hidden] .playbackProgress:not(:focus, :active) {
+  opacity: 0;
+  pointer-events: none;
+}
+
 /* Running work's status fills the stage, so a swipe anywhere on it navigates. */
 .status {
   position: absolute;

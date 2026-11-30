@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { mediaTitle } from "../../frontend/src/features/gallery/mediaLabels";
@@ -1905,9 +1907,9 @@ test("Near-misses beside the viewer's controls keep it open; the empty stage clo
   await expect(viewer).toBeHidden();
 });
 
-test("An opened video plays with sound and reveals its controls on pointer movement", async ({
+test("An opened video plays with sound and its scrubber seeks in the viewer", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
       (window as any).played = { muted: this.muted };
@@ -1915,12 +1917,14 @@ test("An opened video plays with sound and reveals its controls on pointer movem
     };
   });
   const state = await fixtures(page);
+  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
   state.gallery.push({
     id: "clip",
     jobId: "job-clip",
     type: "video",
     status: "done",
-    url: "/test-media/clip.mp4",
+    url: `data:video/${format};base64,${clip}`,
     thumbnailUrl: image,
     prompt: "A rolling wave",
     width: 1280,
@@ -1930,11 +1934,31 @@ test("An opened video plays with sound and reveals its controls on pointer movem
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).played)).toEqual({ muted: false });
-  // Its controls stay hidden until a pointer moves over it.
-  const video = page.getByRole("dialog", { name: "Generation", exact: true }).locator("video");
-  await expect(video).not.toHaveAttribute("controls");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const video = viewer.locator("video");
+  const progress = viewer.getByRole("slider", { name: "Video Progress", exact: true });
   await video.hover();
-  await expect(video).toHaveAttribute("controls");
+  await expect(progress).toBeEnabled();
+  const box = (await progress.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 4, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + (3 * box.width) / 4, y, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      video.evaluate((element: HTMLVideoElement) => element.currentTime / element.duration),
+    )
+    .toBeGreaterThan(0.6);
+  await progress.press("Home");
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeLessThan(0.1);
+  await progress.press("ArrowRight");
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0);
+  await expect(viewer).toBeVisible();
 });
 
 test("An opened video the browser won't play shows its still and its controls", async ({
@@ -1959,10 +1983,11 @@ test("An opened video the browser won't play shows its still and its controls", 
   });
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
-  const video = page.getByRole("dialog", { name: "Generation", exact: true }).locator("video");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const video = viewer.locator("video");
   await expect(video).toHaveAttribute("poster", image);
-  await expect(video).toHaveAttribute("controls");
-  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("slider", { name: "Video Progress", exact: true })).toBeAttached();
   await expect(video).toHaveJSProperty("muted", false);
 });
 
