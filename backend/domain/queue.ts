@@ -748,6 +748,7 @@ export class GenerationQueue {
         let costs = loadOrder(resource, next, fifo);
         const deferred = (heldBack.get(resource) ?? []).sort((a, b) => rank(a) - rank(b));
         const skipped: OwnedJob[] = [];
+        const photosWaitingForModel: OwnedJob[] = [];
         const showRemaining = () => {
           showOrder(next, (job) => JSON.stringify([resource, rank(job), costs.get(job.id)]));
           showOrder(
@@ -784,15 +785,29 @@ export class GenerationQueue {
               }
               continue;
             }
-            const delay = this.dreamDelay(job) || modelWait(job);
+            const idleDelay = this.dreamDelay(job);
+            const delay = idleDelay || modelWait(job);
             const residentModel = delay && (await this.adapter.dreamResidentModel?.(job));
             const notReady = !residentModel && delay;
             if (this.stopped) return;
             const current = this.store.job(job.ownerId, job.id);
             if (!current || !waitingNow(current) || this.store.queueHold()(current)) continue;
             job = current;
+            if (
+              localVideo(job) &&
+              tier(job) === queuePriority.dream &&
+              photosWaitingForModel.some((photo) => {
+                const latest = this.store.job(photo.ownerId, photo.id);
+                return latest?.resource === resource && waitingNow(latest, this.store.queueHold());
+              })
+            ) {
+              wait(job, "Waiting for images on this worker before starting a video.");
+              skipped.push(job);
+              continue;
+            }
             if (notReady) {
               wait(job, notReady);
+              if (job.input.kind === "image" && !idleDelay) photosWaitingForModel.push(job);
               skipped.push(job);
               continue;
             }

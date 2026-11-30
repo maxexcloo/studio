@@ -265,6 +265,43 @@ test("The model switch grace lets a queued Dream photo run between foreground vi
   assert.deepEqual(submitted, [first.id, photo.id, next.id]);
 });
 
+test("a Dream video waits for the model switch grace of earlier photos on its worker", async (t) => {
+  const { store, queue, adapter, submitted, observations } = fixture();
+  t.after(() => store.close());
+  let now = 0;
+  queue.now = () => now;
+  adapter.dreamImageSwitchMinutes = () => 5;
+  const session = store.createSession("alice").id;
+  const add = (kind: "image" | "video", model: string) =>
+    store.enqueue(
+      "alice",
+      session,
+      { kind, model },
+      "image",
+      undefined,
+      "worker:radiance",
+      undefined,
+      {
+        priority: queuePriority.dream,
+      },
+    );
+
+  const photo = add("image", "moss");
+  const video = add("video", "fasth3");
+  await queue.tick();
+  now += 2 * 60_000;
+  await queue.tick();
+  assert.deepEqual(submitted, []);
+  assert.match(store.job("alice", video.id)?.reason ?? "", /Waiting for images/);
+
+  now += 3 * 60_000;
+  await queue.tick();
+  assert.deepEqual(submitted, [photo.id]);
+  observations.set(photo.id, { status: "completed" });
+  await queue.tick();
+  assert.deepEqual(submitted, [photo.id, video.id]);
+});
+
 test("Readiness yields its worker lease to newly queued work with higher priority", async (t) => {
   const { manual, mcp, dream } = queuePriority;
   for (const [name, kind, priority, nextPriority, blocked] of [
