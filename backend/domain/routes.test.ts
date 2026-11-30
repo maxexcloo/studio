@@ -436,6 +436,40 @@ test("A queue delta updates positions of unchanged rows without listing other ac
   assert.deepEqual(delta.queueOrder, [second.id]);
 });
 
+test("Queue polling lists photos before videos across workers and origins", async (t) => {
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const session = store.createSession("alice").id;
+  const add = (kind: "image" | "video", priority: number) =>
+    store.enqueue("alice", session, { kind }, "image", undefined, `worker:${kind}`, undefined, {
+      priority,
+    }).id;
+  const images = [];
+  const videos = [];
+  for (const priority of [queuePriority.dream, queuePriority.mcp, queuePriority.manual]) {
+    videos.unshift(add("video", priority));
+    images.unshift(add("image", priority));
+  }
+  const queue = new GenerationQueue(store, {
+    eligible: async () => "Waiting for the worker.",
+  } as never);
+  const app = express();
+  app.use((req, _res, next) => {
+    Object.assign(req, { studioAccount: { userId: "alice" } });
+    next();
+  });
+  registerQueueRoutes(app, { store, queue, ...unused });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  await queue.tick();
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/queue`;
+  for (const suffix of ["", "?since=2099-01-01"]) {
+    const listing = (await (await fetch(url + suffix)).json()) as QueueResponse;
+    assert.deepEqual(listing.queueOrder, [...images, ...videos]);
+  }
+});
+
 test("A run from an item records it as its source, only when the item is the owner's", async () => {
   const store = new Store(openDatabase(":memory:"));
   const session = store.createSession("alice");

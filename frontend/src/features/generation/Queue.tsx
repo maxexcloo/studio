@@ -570,14 +570,15 @@ function groupedEntries(
 }
 
 /**
- * The queue's rows in dispatch order, with each set where its first shown job is. Dream's work is
- * one set of its own.
+ * The queue's rows in dispatch order, with each set where its first shown job is.
+ * Dream groups by media kind so its videos have their own place in the queue.
  */
 export function queueEntries(all: QueueJob[], waiting?: string[]): QueueEntry[] {
   return groupedEntries(
     all,
     jobsInDispatchOrder(all, waiting),
-    (job) => (job.dream ? "dream" : job.queueSet),
+    (job) =>
+      job.dream ? (job.input.kind === "video" ? "dream:video" : "dream:image") : job.queueSet,
     (members) => queueSetTitle(members),
   );
 }
