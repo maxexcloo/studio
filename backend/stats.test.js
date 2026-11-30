@@ -1,7 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { galleryStats, profileStats } from "./stats.js";
+import { Store, queuePriority } from "./domain/store.ts";
+import { temporaryFolder } from "./fixtures/temporary.js";
+import { runtimeDatabase } from "./persistence/runtime.ts";
+
+const dataDir = temporaryFolder("studio-stats-");
+process.env.STUDIO_DATA_DIR = dataDir;
+const { galleryStats, profileStats } = await import("./stats.js");
 
 const done = (extra = {}) => ({ status: "done", type: "image", durationMs: 1000, ...extra });
 
@@ -16,34 +22,67 @@ test("counts finished images and videos, cloud jobs, and local runs' GPU time", 
   assert.deepEqual(stats, { outputs: 4, images: 3, videos: 1, cloudJobs: 1, gpuMs: 1400 });
 });
 
-test("profile stats count the last 30 days and flag a profile failing most of its recent runs", () => {
-  const now = Date.parse("2026-10-26T12:00:00Z");
-  const run = (profileId, status, daysAgo, extra = {}) => ({
+test("profile health uses queue outcomes while gallery outputs supply ratings and timings", async () => {
+  const db = runtimeDatabase(dataDir);
+  const store = new Store(db);
+  const now = Date.now();
+  const at = (days) => new Date(now - days * 86_400_000).toISOString();
+  const session = store.createSession("owner");
+  const run = (profileId, status, daysAgo, { operation = "image", cleared } = {}) => {
+    const job = store.enqueue(
+      "owner",
+      session.id,
+      { profileId },
+      operation,
+      undefined,
+      "worker:test",
+      undefined,
+      { priority: queuePriority.dream },
+    );
+    store.save({ ...job, status, cleared });
+    db.prepare("UPDATE studio_queue SET created_at = ? WHERE id = ?").run(at(daysAgo), job.id);
+  };
+  const output = (id, profileId, rating, timing, status = "done") => ({
+    id,
     status,
-    createdAt: new Date(now - daysAgo * 86_400_000).toISOString(),
+    createdAt: at(1),
     settings: { profileId },
-    ...extra,
+    rating,
+    timing,
   });
-  const stats = profileStats(
-    [
-      run("steady", "done", 1, { rating: "liked", timing: { queueMs: 400_000, runMs: 9000 } }),
-      run("steady", "done", 2, { timing: { queueMs: 0, runMs: 11000 } }),
-      run("steady", "failed", 3),
-      run("steady", "cancelled", 1),
-      run("steady", "done", 40),
-      ...Array.from({ length: 5 }, (_, index) => run("broken", index ? "failed" : "done", index)),
-    ],
-    now,
-  );
+  run("steady", "completed", 1);
+  run("steady", "failed", 20);
+  run("steady", "cancelled", 1);
+  run("steady", "completed", 40);
+  run("steady", "failed", 1, { operation: "upscale" });
+  store.recordFinished("owner", session.id, { profileId: "steady" }, { outputs: [] });
+  for (let index = 0; index < 5; index++)
+    run("broken", index ? "failed" : "completed", index, { cleared: index > 0 });
+  const insert = db.prepare("INSERT INTO studio_gallery (key, value) VALUES (?, ?)");
+  for (const item of [
+    output("first", "steady", "liked", { queueMs: 400_000, runMs: 9000 }),
+    output("second", "steady", "disliked", { queueMs: 0, runMs: 11000 }),
+    output("third", "steady"),
+    output("failure", "broken", undefined, undefined, "failed"),
+  ])
+    insert.run(item.id, JSON.stringify(item));
+  const stats = await profileStats(store, now);
   assert.deepEqual(stats.steady, {
-    runs: 3,
+    runs: 2,
     failed: 1,
     liked: 1,
-    lastAt: new Date(now - 86_400_000).toISOString(),
+    rated: 2,
+    lastAt: at(1),
     medianQueueMs: 400_000,
     medianRunMs: 11000,
     failing: false,
   });
-  assert.equal(stats.broken.failing, true);
-  assert.equal(stats.broken.failed, 4);
+  assert.deepEqual(stats.broken, {
+    failing: true,
+    failed: 4,
+    lastAt: at(0),
+    liked: 0,
+    rated: 0,
+    runs: 5,
+  });
 });

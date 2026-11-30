@@ -1,7 +1,6 @@
-// Numbers for the About page, Settings › Users and per-profile health. Computed from the gallery
-// record only: nothing is tracked beyond what Studio already keeps about its own outputs.
+// Numbers for the About page, Settings › Users and per-profile health, from the queue and gallery.
 import { isCloudProfile } from "../shared/profiles.ts";
-import { galleryRuns } from "./gallery/store.js";
+import { galleryProfileOutputs } from "./gallery/store.js";
 
 /**
  * What these gallery items made: finished outputs, images and videos, the cloud jobs among them
@@ -31,63 +30,51 @@ export function galleryStats(items = []) {
 const dayMs = 86_400_000;
 const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
-/** The runs profileStats counts, those of its last 30 days, read a page per event loop turn. */
-export async function recentRuns() {
-  const runs = [];
-  for (const page of galleryRuns(Date.now() - 30 * dayMs)) {
-    runs.push(...page);
-    await new Promise((resolve) => setImmediate(resolve));
-  }
-  return runs;
+/** Completed and failed attempts over 30 days, flagged when at least half of five or more failed in the last week. */
+export function recentProfileRuns(store, now = Date.now()) {
+  return new Map(
+    store
+      .profileOutcomes(
+        new Date(now - 30 * dayMs).toISOString(),
+        new Date(now - 7 * dayMs).toISOString(),
+      )
+      .map(({ profileId, week, weekFailed, ...entry }) => [
+        profileId,
+        { ...entry, failing: week >= 5 && weekFailed / week >= 0.5 },
+      ]),
+  );
 }
 
-/**
- * Each profile's last 30 days: finished and failed runs (cancelled ones say nothing about the model),
- * how many finished ones were liked, the median time waiting in the queue and running, and `failing`
- * when at least half of five or more runs in the last week failed.
- */
-export function profileStats(items = [], now = Date.now()) {
-  const stats = new Map();
-  for (const item of items) {
-    if (item?.status !== "done" && item?.status !== "failed") continue;
-    const at = Date.parse(item.createdAt || "");
-    if (!(now - at < 30 * dayMs)) continue;
-    const profile = item.settings?.profileId;
-    if (!profile) continue;
-    const entry = stats.get(profile) || {
-      runs: 0,
-      failed: 0,
-      liked: 0,
-      queued: [],
-      ran: [],
-      week: 0,
-      weekFailed: 0,
-      lastAt: "",
-    };
-    entry.runs += 1;
-    if (item.status === "failed") entry.failed += 1;
-    else {
-      if (item.rating === "liked") entry.liked += 1;
-      const { queueMs, runMs } = item.timing || {};
+/** Add the saved outputs' ratings and timings, one gallery page per event loop turn. */
+export async function profileStats(store, now = Date.now()) {
+  const stats = recentProfileRuns(store, now);
+  const feedback = new Map();
+  for (const page of galleryProfileOutputs(now - 30 * dayMs)) {
+    for (const { profileId, rating, queueMs, runMs } of page) {
+      const entry = feedback.get(profileId) || { liked: 0, rated: 0, queued: [], ran: [] };
+      if (rating === "liked") entry.liked += 1;
+      if (rating === "liked" || rating === "disliked") entry.rated += 1;
       if (Number.isFinite(queueMs) && queueMs >= 0) entry.queued.push(queueMs);
       if (runMs > 0) entry.ran.push(runMs);
+      feedback.set(profileId, entry);
     }
-    if (now - at < 7 * dayMs) {
-      entry.week += 1;
-      if (item.status === "failed") entry.weekFailed += 1;
-    }
-    if (item.createdAt > entry.lastAt) entry.lastAt = item.createdAt;
-    stats.set(profile, entry);
+    await new Promise((resolve) => setImmediate(resolve));
   }
+  const profiles = new Set([...stats.keys(), ...feedback.keys()]);
   return Object.fromEntries(
-    [...stats].map(([profile, { queued, ran, week, weekFailed, ...entry }]) => [
-      profile,
-      {
-        ...entry,
-        ...(queued.length ? { medianQueueMs: median(queued) } : {}),
-        ...(ran.length ? { medianRunMs: median(ran) } : {}),
-        failing: week >= 5 && weekFailed / week >= 0.5,
-      },
-    ]),
+    [...profiles].map((profileId) => {
+      const runs = stats.get(profileId) || { runs: 0, failed: 0, lastAt: "", failing: false };
+      const { liked = 0, rated = 0, queued, ran } = feedback.get(profileId) || {};
+      return [
+        profileId,
+        {
+          ...runs,
+          liked,
+          rated,
+          ...(queued?.length ? { medianQueueMs: median(queued) } : {}),
+          ...(ran?.length ? { medianRunMs: median(ran) } : {}),
+        },
+      ];
+    }),
   );
 }

@@ -283,7 +283,6 @@ export function profileWithBackendOptions(profile, backendOptions) {
           maxLoras: loraRun.maxLoras,
           loraAdapter: loraRun.loraAdapter,
           loraBase: loraRun.loraBase,
-          loraNote: loraRun.loraNote,
         }
       : {};
   return { ...profile, ...loraFields, backendOptions };
@@ -573,13 +572,6 @@ export function inferModels(
       loraAdapter: workflow.loraStack?.adapter,
       loraBase: workflowLoraBase(workflow),
       backend: workflow.backend,
-      // Radiance composes the stack into a rank-limited adapter.
-      ...(workflow.loraStack?.adapter === "radiance-tags-v1"
-        ? {
-            loraNote:
-              "Radiance combines adapters at rank 64. Larger combinations can be approximate.",
-          }
-        : {}),
     });
     const reason = configuredOnly ? "" : unready(workflow);
     if (reason)
