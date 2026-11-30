@@ -10,6 +10,8 @@ test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { metadataFromJson, saveImportedWorkflow, validateGraph } =
   await import("./custom-workflows.js");
 const { customWorkflowGraph } = await import("./graphs.js");
+const { inpaintNodes } = await import("./inpaint.js");
+const { mcpControls } = await import("./mcp/controls.js");
 const { inferModels } = await import("./model/models.js");
 const { sanitizeGenerateBody } = await import("./validation.js");
 
@@ -94,6 +96,28 @@ test("custom profile discovery advertises installed LoRAs and compact mode capab
     inferModels(info).profiles.find((item) => item.id === "custom:no-loras").options.loras,
     [],
   );
+});
+
+test("a reference mode advertises inpainting and keeps the submitted mask", () => {
+  const withMaskNodes = {
+    ...info,
+    ...Object.fromEntries(inpaintNodes.map((name) => [name, list()])),
+  };
+  const model = "custom:mode-test";
+  const profile = inferModels(withMaskNodes).profiles.find((item) => item.id === model);
+  const reference = { ...profile, ...profile.imageModes.reference };
+  assert.deepEqual(mcpControls(reference).mask_selection?.options, ["subject", "background"]);
+  const mask = "data:image/png;base64,fixture";
+  const request = {
+    kind: "image",
+    workflow: model,
+    model,
+    prompt: "A scene",
+    referenceAssets: [{ slot: "reference", assetId: "image" }],
+    inpaint: { mask },
+  };
+  assert.equal(sanitizeGenerateBody(request, withMaskNodes).inpaint?.mask, mask);
+  assert.equal(sanitizeGenerateBody(request, info).inpaint, null);
 });
 
 test("mode selection reaches final graphs, preserves fixed generation denoise and binds reference LoRAs", async () => {
