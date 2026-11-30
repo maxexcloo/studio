@@ -1048,7 +1048,10 @@ test("media and administrator credentials discover only their own friendly tools
     /call reuse with its ref and your revised prompt, not a new generate/,
   );
   // Slow jobs hand back at once; Result runs only on the user's request.
-  assert.match(media.getInstructions(), /share the links and end the turn: one round per turn/);
+  assert.match(
+    media.getInstructions(),
+    /Queue requested work in batches, then share links and stop/,
+  );
   assert.match(
     media.getInstructions(),
     /Call result only when the user asks to see results, never in the background/,
@@ -3792,7 +3795,29 @@ test("a conversation keeps its LoRAs off and count where a later generate leaves
   assert.match(texts(unknown), /"made-up" isn't an image Studio knows/);
 });
 
-test("a chat turn stops at the number of images asked for and its later calls bring new prompts", async (t) => {
+test("a chat accepts an explicit batch larger than a number mentioned in the request", async (t) => {
+  const f = await fixture(t);
+  const client = await chat(t, f, "alice", "batch-size-chat", "batch-size-turn");
+  const request = "Generate three images for each of these scenes.";
+  const first = await call(client, "generate", {
+    request,
+    prompts: ["A garden in rain", "A lighthouse in fog"],
+    count: 3,
+  });
+  assert.equal(data(first).accepted, 6);
+  const next = await call(client, "generate", {
+    request,
+    prompts: ["A market under lanterns"],
+    count: 3,
+  });
+  assert.equal(data(next).accepted, 3);
+  assert.deepEqual(
+    f.submitted.map(({ count }) => count),
+    [3, 3, 3],
+  );
+});
+
+test("a chat can queue another batch with distinct prompts in the same turn", async (t) => {
   const f = await fixture(t);
   const client = await chat(t, f, "alice", "conversation-a", "turn-1");
   const ask = (prompts) =>
@@ -3805,13 +3830,11 @@ test("a chat turn stops at the number of images asked for and its later calls br
   assert.notEqual((await ask(["A lake at dawn", "A pier in fog"])).isError, true);
   const repeated = await ask(["A pier in fog"]);
   assert.match(texts(repeated), /prompt 1 repeats set 1/);
-  const over = await ask(["A heron in reeds", "A boat at night"]);
-  assert.match(texts(over), /asked for 3 images and this turn has queued 2; queue at most 1 more/);
-  assert.notEqual((await ask(["A heron in reeds"])).isError, true);
-  assert.equal(f.submitted.length, 3);
+  assert.equal(data(await ask(["A heron in reeds", "A boat at night"])).accepted, 2);
+  assert.equal(f.submitted.length, 4);
 });
 
-test("parallel calls in one chat turn share its total and require the latest request", async (t) => {
+test("parallel batches in one chat turn require the latest request", async (t) => {
   const f = await fixture(t);
   const client = await chat(t, f, "alice", "road-chat", "road-turn");
   const run = (prompts) =>
@@ -3824,11 +3847,11 @@ test("parallel calls in one chat turn share its total and require the latest req
     run(["A gravel trail", "A city avenue"]),
     run(["A forest path", "A railway crossing"]),
   ]);
-  assert.equal(f.submitted.length, 2);
-  assert.equal(batches.filter((reply) => reply.isError).length, 1);
-  assert.match(texts(batches.find((reply) => reply.isError)), /queue at most 1 more/);
-  assert.equal(data(await run(["A beach boardwalk"])).accepted, 1);
-  assert.equal(f.submitted.length, 3);
+  assert.deepEqual(
+    batches.map((reply) => data(reply).accepted),
+    [2, 2],
+  );
+  assert.equal(f.submitted.length, 4);
 });
 
 test("a chat uses the model newly named in the request and remembers only accepted choices", async (t) => {
@@ -5685,7 +5708,7 @@ test('a family name such as "flux 3" picks its Fast profile, and near misses lis
   assert.match(texts(near), /Closest: qwen-fast .*krea-fast/);
 });
 
-test("one Generate call queues one job per prompt, reads count beside equal prompts as one each and says how to fix an excess", async (t) => {
+test("Generate applies count to each prompt and explains the per-call limit", async (t) => {
   const f = await fixture(t, { jobEtaMs: 1000 });
   const client = await f.client();
   const prompts = ["A plush bear", "A plush fox", "A plush owl", "A plush whale"];
@@ -5698,8 +5721,9 @@ test("one Generate call queues one job per prompt, reads count beside equal prom
   );
   assert.deepEqual(
     result.structuredContent.jobs.map((job) => job.ref),
-    ["#1", "#2", "#3", "#4"],
+    ["#1", "#5", "#9", "#13"],
   );
+  assert.equal(result.structuredContent.accepted, 16);
   assert.ok(performance.now() - started < 5000);
   // Over a batch, the set queues in batches, one result set numbered throughout.
   const split = await call(client, "generate", {
@@ -5804,7 +5828,7 @@ for (const batch of [true, false])
     assert.equal(new Set(f.submitted.map((job) => job.clientJobId)).size, f.submitted.length);
   });
 
-test("explicit image totals override ambiguous count shorthand and the saved account count", async (t) => {
+test("explicit counts take precedence and an omitted count can use the request", async (t) => {
   const f = await fixture(t);
   const client = await f.client();
   const onePrompt = await call(client, "generate", {
@@ -5826,17 +5850,16 @@ test("explicit image totals override ambiguous count shorthand and the saved acc
   });
   assert.equal(data(repeated).accepted, 25);
   const complete = await call(client, "generate", {
-    request: "Make two images",
+    request: "Make two images per scene",
     prompts: themes.slice(0, 2),
     count: 2,
   });
-  assert.equal(data(complete).accepted, 2);
+  assert.equal(data(complete).accepted, 4);
   const incomplete = await call(client, "generate", {
     request: "Make six images",
     prompts: themes,
   });
-  assert.equal(incomplete.isError, true);
-  assert.match(texts(incomplete), /asked for 6 more images.*give 5/);
+  assert.equal(data(incomplete).accepted, 5);
 });
 
 test("a Generate count is one batched job where the profile batches, else a job per image", async (t) => {

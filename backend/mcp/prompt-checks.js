@@ -108,17 +108,3 @@ export function requestedCount(request) {
   ).exec(String(request || ""));
   return match ? numberOf(match[1]) : 0;
 }
-
-/**
- * The refusal when a chat turn would queue more images than its request asked for, or '':
- * `queued` is what the turn has queued already and `adding` this call's images.
- */
-export function turnCountProblem(request, queued, adding) {
-  const requested = requestedCount(request);
-  if (!requested || queued + adding <= requested) return "";
-  const left = requested - queued;
-  const asked = `the user asked for ${requested} image${requested === 1 ? "" : "s"}`;
-  return left > 0
-    ? `${asked} and this turn has queued ${queued}; queue at most ${left} more.`
-    : `${asked} and this turn has queued them all. Share the links and end the turn.`;
-}
