@@ -383,8 +383,8 @@ jobs:
           # Runs can finish out of order; never release a commit the latest release already includes.
           if [ -n "$latest" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$latest"; then
             echo "::notice::$latest already includes $GITHUB_SHA."
-            if [ "$(git rev-parse "$latest^{commit}")" = "$GITHUB_SHA" ] &&
-              gh release view "$latest" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            if [ "$(git rev-parse "$latest^{commit}")" = "$GITHUB_SHA" ]; then
+              gh release view "$latest" --repo "$GITHUB_REPOSITORY" >/dev/null
               echo "released=${latest#v}" >> "$GITHUB_OUTPUT"
             fi
             exit 0
@@ -501,9 +501,13 @@ jobs:
             exit 0
           fi
           repo=$KUBELAB_REPOSITORY
-          if [ -n "$RETRY" ] &&
-            docker buildx imagetools inspect "$IMAGE_NAME-worker:$VERSION" >/dev/null 2>&1; then
-            WORKER=true
+          if [ -n "$RETRY" ]; then
+            if result="$(docker buildx imagetools inspect "$IMAGE_NAME-worker:$VERSION" 2>&1)"; then
+              WORKER=true
+            elif [[ "$result" != *": not found" ]]; then
+              echo "::error::Couldn't check the worker image for $VERSION."
+              exit 1
+            fi
           fi
           gh auth setup-git
           git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
