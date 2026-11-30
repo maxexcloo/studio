@@ -1287,7 +1287,6 @@ registerDreamRoutes(app, {
 // Dream yields to idle background work, so review and captions can run before it reaches its caps.
 const studioIdle = () => !store.hasOpenOwnWork();
 // Gallery work (captions, image search, titles, suggested prompts, next steps) may run while busy.
-const galleryIdle = () => flagEnabled("STUDIO_GALLERY_WHILE_BUSY") || studioIdle();
 // A gone or disabled account's gallery never reaches the text model.
 function promptAssistantOwner(ownerId) {
   if (!multiUserEnabled) return true;
@@ -1307,7 +1306,7 @@ const captioner = createCaptioner({
   enabled: () => flagEnabled("STUDIO_GALLERY_CAPTIONS"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1330,7 +1329,7 @@ const selfReview = createReview({
   enabled: () => flagEnabled("STUDIO_SELF_REVIEW"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1345,7 +1344,7 @@ const imageSearch = createImageSearch({
   enabled: () => flagEnabled("STUDIO_IMAGE_SEARCH"),
   encoder: createSiglip({ dataDir, fetch: hfFetch }),
   vectors: createImageVectors(runtimeDatabase(dataDir), siglipVersion),
-  idle: galleryIdle,
+  idle: studioIdle,
   items: idleItems,
   changes: galleryChangeCount,
   // Dream's repeat check also uses images that have not been shown in the gallery.
@@ -1364,7 +1363,7 @@ const titler = createTitler({
   enabled: () => flagEnabled("STUDIO_GALLERY_TITLES"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   titled: sameTitle,
@@ -1372,12 +1371,13 @@ const titler = createTitler({
   visible: (item) => filterVisibleGallery([item]).length > 0,
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
 });
+registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, requireAdmin });
 // Suggested prompts (domain/suggested-prompts.ts) for items without one, such as uploads; Recreate uses them.
 const suggester = createPromptSuggester({
   enabled: () => flagEnabled("STUDIO_SUGGESTED_PROMPTS"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptWriterOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1391,7 +1391,7 @@ const suggester = createPromptSuggester({
 const nextSteps = createNextStepWork({
   enabled: () => Boolean(assistantEngine) && flagEnabled("STUDIO_NEXT_STEPS"),
   suggestions,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptWriterOwner,
   items: (since, after) =>
     eachGalleryItem(
@@ -1410,6 +1410,7 @@ const nextSteps = createNextStepWork({
       ? Boolean(item.url && hasGalleryMedia(item))
       : filterVisibleGallery([item]).length > 0,
 });
+registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, requireAdmin });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
 // suggested prompt a result still needs; each task's own work above is the backfill.
 const enricher = createEnricher({

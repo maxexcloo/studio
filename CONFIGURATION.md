@@ -185,7 +185,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_ENV_FILE`                   | Settings file read on startup                                                               | `/data/.env` in the image, else `.env`       |                        |
 | `STUDIO_GALLERY_CAPTIONS`           | Caption and tag new images for gallery search                                               | `1`                                          | Studio                 |
 | `STUDIO_GALLERY_TITLES`             | Title finished images and videos                                                            | `1`                                          | Studio                 |
-| `STUDIO_GALLERY_WHILE_BUSY`         | Run gallery work while Studio is generating                                                 | `0`                                          | Studio                 |
 | `STUDIO_IMAGE_SEARCH`               | Gallery search also finds images that look like the words                                   | `1`                                          | Studio                 |
 | `STUDIO_KUBERNETES_GPUS`            | GPUs per node pool, as JSON                                                                 | required with `STUDIO_KUBERNETES_NAMESPACES` |                        |
 | `STUDIO_KUBERNETES_NAMESPACES`      | Namespaces whose labelled deployments Studio controls ([Runtime Control](#runtime-control)) | none: no runtime control                     |                        |
