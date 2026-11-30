@@ -1032,10 +1032,11 @@ test("media and administrator credentials discover only their own friendly tools
   // Studio owns the chat rules, so clients need no prompt prefix: tool use, following the user and short replies.
   assert.match(
     media.getInstructions(),
-    /^Studio makes images and videos\. Follow the selected model's guide/,
+    /prompting guide decides length, format, and wording conventions/,
   );
-  assert.match(media.getInstructions(), /Follow each tool's reply briefly/);
-  assert.match(media.getInstructions(), /Studio runs submitted prompts as written/);
+  assert.match(media.getInstructions(), /Follow tool replies briefly/);
+  assert.match(media.getInstructions(), /Studio runs prompts as written/);
+  assert.match(media.getInstructions(), /profile_backend.*profile_ids.*generate.*variants/);
   // A chat keeps the user's own description.
   assert.match(media.getInstructions(), /Translate figurative visual shorthand/);
   assert.match(
@@ -1047,8 +1048,8 @@ test("media and administrator credentials discover only their own friendly tools
     /including any supplied age and ethnicity.*Do not infer age or ethnicity from appearance/,
   );
   // Slow jobs hand back at once; Result runs only on the user's request.
-  assert.match(media.getInstructions(), /Queue requested work in batches, share links and stop/);
-  assert.match(media.getInstructions(), /if a tool is missing or fails, say so/);
+  assert.match(media.getInstructions(), /Queue in batches, share links, then stop/);
+  assert.match(media.getInstructions(), /Report missing or failed tools/);
   assert.match(tools.find((tool) => tool.name === "result").description, /only when the user asks/);
   // Reuse names one result by its ref or job id; "all" belongs to Result alone, and a link id is only a fallback.
   const reuse = tools.find((tool) => tool.name === "reuse");
@@ -1271,15 +1272,14 @@ test("Models and Generate follow the run's backend: its sizes, reference limit a
     },
     mediaInputs: slots(4),
   };
-  await f.profiles([
-    {
-      ...radiance,
-      backendOptions: [
-        { id: "comfyui", label: "ComfyUI", references: 10, ready: false, profile: comfy },
-        { id: "radiance", label: "Radiance", references: 4, ready: true, profile: radiance },
-      ],
-    },
-  ]);
+  const combined = {
+    ...radiance,
+    backendOptions: [
+      { id: "comfyui", label: "ComfyUI", references: 10, ready: false, profile: comfy },
+      { id: "radiance", label: "Radiance", references: 4, ready: true, profile: radiance },
+    ],
+  };
+  await f.profiles([combined]);
   const client = await f.client();
   assert.deepEqual(data(await call(client, "models", { kind: "image" })).image, [
     "custom:qwen — Qwen · Fast",
@@ -1290,6 +1290,50 @@ test("Models and Generate follow the run's backend: its sizes, reference limit a
   assert.deepEqual(detail.references.by_backend, { ComfyUI: 10, Radiance: 4 });
   assert.deepEqual(detail.controls.aspect.options, { "16:9": "1344×768" });
   assert.equal(detail.defaults.size, "1008×1344");
+  // An explicit Radiance catalogue finds combined profiles even when they default to ComfyUI.
+  const plainRadiance = { ...radiance, id: "native-radiance", label: "Native Radiance" };
+  await f.profiles(
+    [
+      {
+        ...comfy,
+        backendOptions: [
+          { id: "comfyui", label: "ComfyUI", ready: true, profile: comfy },
+          { id: "radiance", label: "Radiance", ready: true, profile: radiance },
+        ],
+      },
+      plainRadiance,
+      { ...comfy, id: "comfy-only" },
+      { ...plainRadiance, id: "not-ready", ready: false, readyReason: "Missing files." },
+      { ...plainRadiance, id: "other-account" },
+      { ...videoProfile, backend: "radiance" },
+    ],
+    { visibleTo: (_account, profile) => profile.id !== "other-account" },
+  );
+  const lookup = { kind: "image", profile_backend: "radiance" };
+  const found = data(await call(client, "models", lookup));
+  assert.deepEqual(found, {
+    image: ["custom:qwen — Qwen · Fast", "native-radiance — Native Radiance"],
+    profile_backend: "radiance",
+    needs_setup: { "not-ready": "Missing files." },
+  });
+  const radianceDetails = data(
+    await call(client, "models", { ...lookup, profile_ids: ["custom:qwen", "native-radiance"] }),
+  );
+  assert.deepEqual(
+    radianceDetails.profiles.map(({ id }) => id),
+    ["custom:qwen", "native-radiance"],
+  );
+  assert.equal(radianceDetails.profiles[0].backend, "radiance");
+  assert.equal(radianceDetails.profiles[0].references.max, 4);
+  assert.deepEqual(radianceDetails.profiles[0].controls.aspect.options, { "16:9": "1344×768" });
+  const wrongBackend = await call(client, "models", { ...lookup, profile_id: "comfy-only" });
+  assert.equal(wrongBackend.isError, true);
+  assert.match(texts(wrongBackend), /No ready Radiance profile matches comfy-only/);
+  const mistakenLoRA = data(await call(client, "models", { lora_query: "Radiance" }));
+  assert.deepEqual(mistakenLoRA.loras, []);
+  assert.match(mistakenLoRA.loras_note, /profile_backend "radiance"/);
+
+  await f.profiles([combined]);
   // Five references are past Radiance's four slots: refused, naming the limit.
   const uploaded = [];
   for (let index = 0; index < 5; index++)

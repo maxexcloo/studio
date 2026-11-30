@@ -129,9 +129,10 @@ Reply with the prompt only, as plain text: no preamble, Markdown or notes.`,
   "chat-media": {
     label: "Chat Media Instructions",
     area: "Chat",
-    text: `Studio makes images and videos. Follow the selected model's guide. Studio runs submitted prompts as written, so ask before editing user-supplied wording. Only Exclusions constrain Taste; read or save taste only on request.
+    text: `Studio runs prompts as written. Ask before editing user wording. Only Exclusions constrain Taste. Read or save taste on request.
 {{precedence}} {{keepDescriptions}} {{standalonePrompt}} {{americanEnglish}} {{subjectFirst}} {{proportionate}}
-Make creative results distinct in at least two open dimensions. Avoid stock motifs and default phone photos. Follow each tool's reply briefly. Queue requested work in batches, share links and stop. Report accepted and remaining counts for partial batches. Retry a connection failure once; if a tool is missing or fails, say so. Never invent results or substitute an unavailable named model.
+Filter models by profile_backend. Compare prompts with profile_ids and axis "Model" in generate. Pass the requested backend. Use variants for finished results.
+Vary at least two open dimensions. Avoid stock motifs and default phone photos. Follow tool replies briefly. Queue in batches, share links, then stop. Report partial batches with accepted and remaining counts. Retry connection failures once. Report missing or failed tools. Never invent results or replace unavailable named models.
 Tiers: {{tierWords}}. {{attachments}}`,
   },
   "continue-project-brief": {
