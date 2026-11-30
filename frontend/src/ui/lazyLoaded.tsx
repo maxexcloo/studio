@@ -8,15 +8,17 @@ import { reloadOnce } from "./reloadOnce";
  */
 export function lazyLoaded<Props extends object>(load: () => Promise<ComponentType<Props>>) {
   let loaded: ComponentType<Props> | undefined;
-  const preload = () =>
-    load().then(
-      (component) => (loaded = component),
-      (error: unknown) => {
+  const loadComponent = () => load().then((component) => (loaded = component));
+  // A failed speculative load must not reload the current page.
+  const preload = () => loadComponent().catch(() => {});
+  const Lazy = lazy(() =>
+    loadComponent()
+      .then((component) => ({ default: component }))
+      .catch((error: unknown) => {
         reloadOnce();
         throw error;
-      },
-    );
-  const Lazy = lazy(() => preload().then((component) => ({ default: component })));
+      }),
+  );
   function Loaded(props: Props) {
     const [Shown] = useState(() => loaded || Lazy);
     return <Shown {...props} />;

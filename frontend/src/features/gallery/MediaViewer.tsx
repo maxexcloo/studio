@@ -55,8 +55,6 @@ import classes from "./MediaViewer.module.css";
 export const [MediaComparison, loadMediaComparison] = lazyLoaded(() =>
   import("./MediaComparison").then((module) => module.MediaComparison),
 );
-// Comparing loads once the page is idle, so its first use shows at once.
-(window.requestIdleCallback || setTimeout)(() => void loadMediaComparison());
 
 // Versions don't depend on progress, so the viewer skips the queue's progress polls; the strips
 // read progress themselves.

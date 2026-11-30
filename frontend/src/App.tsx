@@ -4,7 +4,9 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
-import { GalleryPage } from "./features/gallery/GalleryPage";
+import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
+import { loadMediaComparison } from "./features/gallery/MediaViewer";
+import { loadZoomImage } from "./features/gallery/zoomImage";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
@@ -60,17 +62,23 @@ function Workspace() {
   const remembered = overlay && sections[overlay];
   const resumeSection =
     !location.hash && (overlay !== "library" || remembered !== "#inbox") && remembered;
-  // The other modes, a comparison's page, Library and Settings load once the first mode is up and
-  // the page is idle, so opening them never shows their loader.
+  // Warm the other modes, panels and media tools once the signed-in workspace is idle.
   useEffect(() => {
     const preload = () => {
       void loadCompare();
       void loadDream();
       void loadLibrary();
       void loadSettings();
+      void loadReview();
+      void loadMediaComparison();
+      void loadZoomImage();
     };
-    if (window.requestIdleCallback) window.requestIdleCallback(preload, { timeout: 3000 });
-    else setTimeout(preload, 1000);
+    if (window.requestIdleCallback) {
+      const handle = window.requestIdleCallback(preload, { timeout: 3000 });
+      return () => window.cancelIdleCallback(handle);
+    }
+    const handle = window.setTimeout(preload, 1000);
+    return () => window.clearTimeout(handle);
   }, []);
   const background = location.state?.backgroundLocation || {
     pathname: "/images",

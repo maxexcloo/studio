@@ -125,8 +125,7 @@ type GalleryView = "gallery" | "uploads" | GalleryRouteView | `saved:${string}`;
 const [GalleryReview, loadReview] = lazyLoaded(() =>
   import("./GalleryReview").then((module) => module.GalleryReview),
 );
-// Review loads once the page is idle, so opening it doesn't wait for its code.
-(window.requestIdleCallback || setTimeout)(() => void loadReview());
+export { loadReview };
 
 /**
  * Links already shared (in chats too) carried the viewer's item and the gallery's state as query
