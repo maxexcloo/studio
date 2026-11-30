@@ -40,10 +40,26 @@ export function GalleryReview({
 }) {
   const id = useId();
   const [time, setTime] = useState("");
-  const [filters, setFilters] = useState<GalleryFilterValues>({
-    ...listing.filters,
-    rating: listing.filters.rating || "unrated",
+  const { viewed: galleryViewed, ...initialFilters } = listing.filters;
+  const [choices, setChoices] = useState<Omit<GalleryFilterValues, "viewed">>({
+    ...initialFilters,
+    rating: initialFilters.rating || "unrated",
   });
+  const [rememberedViewed, rememberViewed] = useRemembered<GalleryFilterValues["viewed"] | null>(
+    "gallery-review-viewed",
+    null,
+  );
+  const filters: GalleryFilterValues = {
+    ...choices,
+    viewed:
+      rememberedViewed ??
+      (galleryViewed ||
+        (choices.rating === "liked" || choices.rating === "disliked" ? "" : "unviewed")),
+  };
+  const setFilters = ({ viewed, ...next }: GalleryFilterValues) => {
+    setChoices(next);
+    if (viewed !== filters.viewed) rememberViewed(viewed);
+  };
   const [search, setSearch] = useState(listing.search);
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
   const [sort, setSort] = useRemembered<GalleryReviewSort>("gallery-review-sort", "newest");
@@ -107,7 +123,8 @@ export function GalleryReview({
             chips,
             chipsInPhonePanel: true,
             clear: () => {
-              setFilters({ ...emptyGalleryFilters, rating: "unrated" });
+              setFilters({ ...emptyGalleryFilters, rating: "unrated", viewed: filters.viewed });
+              rememberViewed(null);
               setTime("");
             },
             panel: (

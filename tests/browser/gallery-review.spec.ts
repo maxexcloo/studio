@@ -112,13 +112,13 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
   await expect.poll(() => second.rating).toBe("disliked");
-  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(deck.getByText("No Results to Review")).toBeVisible();
   await deck.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => second.rating).toBeUndefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
   await deck.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
-  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(deck.getByText("No Results to Review")).toBeVisible();
   await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
@@ -185,13 +185,18 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const newest = result("newest", "Newest Bird", "2026-11-03T00:00:00Z");
   const middle = result("middle", "Middle Bird", "2026-11-02T00:00:00Z");
   const oldest = result("oldest", "Oldest Bird", "2026-11-01T00:00:00Z");
-  state.gallery.push(newest, middle, oldest);
+  state.gallery.push(newest, middle, oldest, {
+    ...result("already-seen", "Previously Viewed Bird", "2026-11-04T00:00:00Z"),
+    viewed: true,
+  });
   const seeds: string[] = [];
+  const viewed: (string | null)[] = [];
   await page.route(/\/api\/gallery\?/, (route) => {
     const params = new URL(route.request().url()).searchParams;
     const order = params.get("sort");
     if (order !== "random" && order !== "variety") return route.fallback();
     seeds.push(params.get("reviewSeed") || "");
+    viewed.push(params.get("viewed"));
     const ordered = order === "variety" ? [newest, oldest, middle] : [middle, newest, oldest];
     const results = ordered.filter(({ id }) =>
       state.gallery.some((item) => item.id === id && !item.libraryReviewedAt),
@@ -218,10 +223,11 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   expect(state.gallery[0].rating).toBeUndefined();
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
+  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
+  await reviewFilters(page, ["Viewed Status", "Viewed"]);
+  await expect(card.getByText("Previously Viewed Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Unviewed"]);
   await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
-  await reviewFilters(page, ["Viewed Status", "Viewed"]);
-  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "All"]);
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
@@ -240,6 +246,7 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
   await page.reload();
   await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
+  expect(viewed.at(-1)).toBeNull();
   await sort.click();
   await expect(page.getByRole("menuitemradio", { name: "Random", exact: true })).toHaveAttribute(
     "aria-checked",
@@ -275,7 +282,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   );
   await page.goto("/images/review");
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await reviewFilters(page, ["Rating", "All"]);
+  await reviewFilters(page, ["Rating", "All"], ["Viewed Status", "All"]);
   await deck.getByRole("button", { name: "Sort Review", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Oldest First", exact: true }).click();
   const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
