@@ -8,7 +8,7 @@ import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
 import { plural } from "../../ui/plural";
 import { useIsAdmin } from "../auth/AccountGate";
-import { servicesStatusQuery } from "../runtime/RuntimePanel";
+import { servicesStatusQuery } from "../runtime/ServiceHealth";
 import { useWorkloadStart } from "../runtime/WorkloadStart";
 import { ChipOption, ChipSelect, type ChipSelectProps } from "./ChipSelect";
 import {

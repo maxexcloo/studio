@@ -35,14 +35,9 @@ import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
 import { BenchmarkDialog, benchmarksQuery, workloadSuites } from "./Benchmarks";
+import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
 import { LogDialog, LogText, PodLog, logTime, useRequester } from "./RuntimeLogs";
 
-export const runtimeStatusQuery = queryOptions({
-  queryKey: ["runtime-status"],
-  queryFn: () => api<RuntimeStatus>("/api/runtime"),
-  // Follow a running change closely; otherwise refresh with the service status.
-  refetchInterval: (query) => (query.state.data?.operation ? 2000 : 15000),
-});
 export const runtimeQueueQuery = queryOptions({
   queryKey: ["runtime-queue"],
   queryFn: () => api<RuntimeQueueStatus>("/api/runtime/queue"),
@@ -51,33 +46,6 @@ export const runtimeQueueQuery = queryOptions({
       ? 2000
       : 15000,
 });
-/** Applies a previewed placement; the signature proves nothing changed since the preview. */
-export const applyPlacement = (plan: RuntimePreview) =>
-  post<RuntimeOperation>("/api/runtime/apply", {
-    workloads: plan.target,
-    signature: plan.signature,
-  });
-
-/** What a previewed placement stops, starts and keeps, for its confirmation. */
-export function PlacementChanges({
-  preview,
-  label,
-}: {
-  preview: RuntimePreview;
-  label: (id: string) => string;
-}) {
-  const names = (ids: string[]) => (ids.length ? ids.map(label).join(", ") : "None");
-  return (
-    <Stack gap={4}>
-      <Text size="sm">Stop: {names(preview.stop)}</Text>
-      <Text size="sm">Start: {names(preview.start)}</Text>
-      <Text size="sm">Keep: {names(preview.keep)}</Text>
-      <Text size="xs" c="dimmed">
-        Accepted work on the stopping workloads finishes and saves first.
-      </Text>
-    </Stack>
-  );
-}
 
 const phaseColour = (phase: WorkloadPhase) =>
   ({

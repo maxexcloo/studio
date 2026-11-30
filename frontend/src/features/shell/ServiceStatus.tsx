@@ -27,7 +27,11 @@ import { useSwipeClose } from "../../ui/useSwipeClose";
 import { useIsAdmin } from "../auth/AccountGate";
 import { Queue, QueueActions, queueEntries, useQueue } from "../generation/Queue";
 import { useModelDownloads } from "../library/useModelDownloads";
-import { ServiceHealthSummary, serviceSummary, servicesStatusQuery } from "../runtime/RuntimePanel";
+import {
+  ServiceHealthSummary,
+  serviceSummary,
+  servicesStatusQuery,
+} from "../runtime/ServiceHealth";
 
 import classes from "./ServiceStatus.module.css";
 
