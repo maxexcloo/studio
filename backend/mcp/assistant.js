@@ -13,6 +13,8 @@ import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtim
 import { promptStyleStore } from "../prompt-styles.js";
 import { mcpJson } from "./media.js";
 
+export const templateCataloguePath = "/api/assistant?templates=1";
+
 const maxRemembered = 512;
 const rememberMs = 6 * 60 * 60 * 1000;
 const maxReferences = 4;
@@ -107,10 +109,6 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       .usable("improve")
       .filter((style) => !style.custom)
       .map((style) => style.id);
-  const uncensored = promptStyleStore()
-    .usable("improve")
-    .filter((style) => style.uncensored)
-    .map((style) => style.id);
   const prompt = z.string().trim().min(1).max(maxPromptCharacters);
   const profileId = z
     .string()
@@ -136,7 +134,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "rewrite_prompt",
     "rewrite prompt",
-    `Rewrite a prompt for a profile with a preset (${presetIds().join(", ")}${uncensored.length ? `; ${uncensored.join(", ")} need${uncensored.length === 1 ? "s" : ""} Uncensored Models, which models lists among the account's features` : ""}), the way Studio's magic button does. Only when the user asks to improve, rewrite or restyle a prompt; generate already writes prompts from requests. A vision model reads reference_asset_ids from upload. Show the result; pass it to generate in prompts.`,
+    "Rewrite only when asked. Use models with templates: true for preset IDs except Custom. Vision reads reference_asset_ids. Show the result before using it in generate.",
     {
       prompt,
       profile_id: profileId,
