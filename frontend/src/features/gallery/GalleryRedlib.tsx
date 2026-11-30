@@ -12,7 +12,7 @@ import {
   Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
@@ -20,6 +20,7 @@ import {
   type RedlibFeed,
   maxRedlibFeeds,
   redlibFeedPath,
+  redlibMultiListName,
   redlibPagePath,
   redlibPostId,
 } from "../../../../shared/redlib";
@@ -53,12 +54,14 @@ function inspectPost(url: string, checkMetadata: boolean) {
 
 export function GalleryRedlib({
   initialPath,
+  multiOrigin,
   origin,
   site,
   upload,
   onClose,
 }: {
   initialPath: string;
+  multiOrigin?: string;
   origin: string;
   site: string;
   upload: ReturnType<typeof useGalleryUpload>;
@@ -82,8 +85,16 @@ export function GalleryRedlib({
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
+  const resolveFeed = useMutation({
+    meta: { inlineError: true },
+    mutationFn: (url: string) => post<{ path: string }>("/api/gallery/import/reddit/feed", { url }),
+  });
   const selected = feeds.find(({ id }) => id === feedId);
   const path = redlibFeedPath(link.trim());
+  const listName = redlibMultiListName(link.trim(), multiOrigin);
+  const suggestedName = listName?.slice(0, 80);
+  const feedName = name.trim() || suggestedName;
+  const adding = resolveFeed.isPending || save.isPending;
   const feedPath = feedId === undefined ? initialPath : (selected?.path ?? "/");
   const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
   const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });
@@ -111,7 +122,7 @@ export function GalleryRedlib({
           : null;
   const openPath = currentPath ?? (postId ? `/comments/${postId}` : feedPath);
   const openUrl = `/images?${new URLSearchParams({ redlib: openPath })}`;
-  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === name.trim().toLowerCase());
+  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName?.toLowerCase());
   const browse = (id: string) => {
     setFeedId(id);
     setPost(undefined);
@@ -183,6 +194,7 @@ export function GalleryRedlib({
                 disabled={!preferences.data || feeds.length >= maxRedlibFeeds}
                 onClick={() => {
                   save.reset();
+                  resolveFeed.reset();
                   setName("");
                   setLink("");
                   setEditing(true);
@@ -316,18 +328,22 @@ export function GalleryRedlib({
         opened={editing}
         fullScreen={phone}
         title="New Redlib Feed"
-        onClose={closeWhenTop(addDialog, () => !save.isPending && setEditing(false))}
-        closeButtonProps={{ "aria-label": "Close", disabled: save.isPending }}
+        onClose={closeWhenTop(addDialog, () => !adding && setEditing(false))}
+        closeButtonProps={{ "aria-label": "Close", disabled: adding }}
       >
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if (!path || !name.trim() || nameUsed || save.isPending) return;
-            const feed = { id: crypto.randomUUID(), name: name.trim(), path };
-            saveFeeds([...feeds, feed], () => {
-              browse(feed.id);
-              setEditing(false);
-            });
+            if ((!path && !listName) || !feedName || nameUsed || adding) return;
+            const add = (path: string) => {
+              const feed = { id: crypto.randomUUID(), name: feedName, path };
+              saveFeeds([...feeds, feed], () => {
+                browse(feed.id);
+                setEditing(false);
+              });
+            };
+            if (path) add(path);
+            else resolveFeed.mutate(link.trim(), { onSuccess: ({ path }) => add(path) });
           }}
         >
           <Stack>
@@ -335,26 +351,41 @@ export function GalleryRedlib({
               label="Name"
               value={name}
               maxLength={80}
-              required
+              placeholder={suggestedName}
+              disabled={adding}
+              required={!listName}
               error={nameUsed ? "A feed already uses this name." : undefined}
               onChange={(event) => setName(event.currentTarget.value)}
             />
             <TextInput
               label="Redlib Feed Link"
-              description="Paste the browsing link from Redlib Multi."
+              description={
+                multiOrigin ? "Paste a Redlib feed or Redlib Multi list link." : undefined
+              }
               type="url"
+              disabled={adding}
               required
               value={link}
               error={
-                link.trim() && !path
-                  ? "Enter a Redlib subreddit or multi-subreddit link."
+                link.trim() && !path && !listName
+                  ? multiOrigin
+                    ? "Enter a Redlib feed or Redlib Multi list link."
+                    : "Enter a Redlib subreddit or multi-subreddit link."
                   : undefined
               }
-              onChange={(event) => setLink(event.currentTarget.value)}
+              onChange={(event) => {
+                resolveFeed.reset();
+                setLink(event.currentTarget.value);
+              }}
             />
-            {save.error && <Alert color="red">{save.error.message}</Alert>}
-            <DialogFooter pending={save.isPending} onCancel={() => setEditing(false)}>
-              <Button type="submit" disabled={!path || !name.trim() || nameUsed || save.isPending}>
+            {(resolveFeed.error || save.error) && (
+              <Alert color="red">{(resolveFeed.error || save.error)?.message}</Alert>
+            )}
+            <DialogFooter pending={adding} onCancel={() => setEditing(false)}>
+              <Button
+                type="submit"
+                disabled={(!path && !listName) || !feedName || nameUsed || adding}
+              >
                 Create
               </Button>
             </DialogFooter>

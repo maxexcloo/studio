@@ -10,6 +10,7 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_REDLIB_URL = "https://redlib.example.test";
+process.env.STUDIO_REDLIB_MULTI_URL = "https://lists.example.test";
 process.env.STUDIO_REDLIB_EMBED_URL = "https://embedded-redlib.example.test";
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { importRedditPost, inspectRedditPost, redditPostPath } = await import("./reddit.js");
@@ -28,6 +29,36 @@ function setupRoutes(fetchReddit) {
   return (method, path, userId, options = {}) =>
     findDirectRoute(app, method, path).run({ userId }, { params: {}, query: {}, ...options });
 }
+
+test("Redlib Multi links resolve only configured lists into complete feed paths", async () => {
+  const calls = [];
+  let response = Response.json({ revision: 4, subreddits: ["aiArt", "photos"] });
+  const call = setupRoutes(async (url, options) => {
+    calls.push([url.href, options.redirect, options.headers]);
+    return response;
+  });
+  const resolve = (url) =>
+    call("POST", "/api/gallery/import/reddit/feed", "viewer", { body: { url } });
+  assert.equal((await resolve("https://other.example.test/photos")).status, 400);
+  assert.equal((await resolve("https://token@lists.example.test/photos")).status, 400);
+  assert.equal(calls.length, 0);
+
+  const link = "https://lists.example.test/My-Photos/?view=all";
+  assert.deepEqual(await resolve(link), { status: 200, payload: { path: "/r/aiart+photos" } });
+  assert.deepEqual(calls, [
+    ["https://lists.example.test/api/lists/My-Photos", "manual", undefined],
+  ]);
+
+  response = Response.json({ revision: 0, subreddits: [] });
+  assert.match((await resolve(link)).payload.error, /empty or doesn't exist/);
+  response = Response.redirect("https://another.example.test/");
+  assert.equal((await resolve(link)).status, 400);
+  response = Response.json({
+    revision: 5,
+    subreddits: Array.from({ length: 400 }, (_, index) => `photographyimages${index}`),
+  });
+  assert.match((await resolve(link)).payload.error, /too large for one feed/);
+});
 
 const picture = (background) =>
   sharp({ create: { width: 24, height: 16, channels: 3, background } })
