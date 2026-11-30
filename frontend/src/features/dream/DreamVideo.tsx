@@ -51,15 +51,13 @@ export const DreamVideoSlots = createContext<Slots | null>(null);
 export const useVideoSlots = () => useState(videoSlots)[0];
 
 export function DreamVideo({ item, slots }: { item: MediaItem; slots: Slots }) {
-  const source = mediaSource(item);
-  const src = playbackUrl(source.url);
+  const { url, thumbnailUrl } = mediaSource(item);
+  const src = playbackUrl(url);
   useLayoutEffect(() => {
     const video = document.createElement("video");
     video.playsInline = true;
     video.muted = true;
     video.preload = "auto";
-    video.setAttribute("aria-label", item.prompt || "Dream video");
-    if (source.thumbnailUrl) video.poster = source.thumbnailUrl;
     video.src = src;
     video.addEventListener("error", () => (video.hidden = true));
     const cleanup = videoLifecycle(video);
@@ -69,7 +67,14 @@ export function DreamVideo({ item, slots }: { item: MediaItem; slots: Slots }) {
       slots.player(item.id);
       cleanup();
     };
-  }, [item.id, item.prompt, slots, source.thumbnailUrl, src]);
+  }, [item.id, slots, src]);
+  useLayoutEffect(() => {
+    const video = slots.video(item.id);
+    if (!video) return;
+    video.setAttribute("aria-label", item.prompt || "Dream video");
+    if (thumbnailUrl) video.poster = thumbnailUrl;
+    else video.removeAttribute("poster");
+  }, [item.id, item.prompt, slots, src, thumbnailUrl]);
   return null;
 }
 
