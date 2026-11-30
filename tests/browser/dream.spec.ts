@@ -2928,6 +2928,7 @@ test("Dream keeps the player when a video poster and description arrive", async 
 for (const surface of ["Dream", "Gallery Review"] as const) {
   test(`${surface} keeps the same player and playhead through fullscreen and Back`, async ({
     page,
+    isMobile,
   }, testInfo) => {
     const state = await fixtures(page);
     const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
@@ -2957,12 +2958,19 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
     const player = card.locator("video");
     const controls = card.getByRole("group", { name: "Video Controls", exact: true });
     const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
+    const bottomGap = async (slider: Locator, media: Locator) => {
+      const [track, frame] = await Promise.all([slider.boundingBox(), media.boundingBox()]);
+      return track && frame ? Math.abs(track.y + track.height - frame.y - frame.height) : Infinity;
+    };
     await expect(progress).toBeEnabled();
+    await expect.poll(() => bottomGap(progress, card)).toBeLessThan(2);
     await expect(player).toHaveJSProperty("paused", false);
     await controls.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(player).toHaveJSProperty("paused", true);
     await progress.press("Home");
-    await progress.press("ArrowRight");
+    const track = (await progress.boundingBox())!;
+    if (isMobile) await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height / 2);
+    else await progress.click({ position: { x: track.width / 2, y: track.height / 2 } });
     await expect
       .poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime))
       .toBeGreaterThan(0);
@@ -2981,9 +2989,11 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
       pausedAt,
       2,
     );
-    await expect(
-      preview.getByRole("slider", { name: "Video Progress", exact: true }),
-    ).toBeEnabled();
+    const fullscreenProgress = preview.getByRole("slider", { name: "Video Progress", exact: true });
+    await expect(fullscreenProgress).toBeEnabled();
+    await expect
+      .poll(() => bottomGap(fullscreenProgress, preview.locator('[data-full="true"]')))
+      .toBeLessThan(2);
     await preview
       .getByRole("group", { name: "Video Controls", exact: true })
       .getByRole("button", { name: "Play", exact: true })

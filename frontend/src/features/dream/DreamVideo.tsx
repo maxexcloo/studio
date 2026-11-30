@@ -7,6 +7,8 @@ import { videoLifecycle } from "../gallery/videoPlayback";
 import { VideoControls } from "../gallery/VideoPlayButton";
 import { VideoProgress } from "../gallery/VideoProgress";
 
+import classes from "./DreamPage.module.css";
+
 export type VideoSlot = "deck" | "preview";
 type Player = Partial<Record<VideoSlot, HTMLElement>> & { video?: HTMLVideoElement };
 
@@ -307,7 +309,11 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
   return {
     play: refused,
     progress: playing && (
-      <VideoProgress video={progressVideo} seek={(time) => control.current?.seek(time)} />
+      <VideoProgress
+        video={progressVideo}
+        seek={(time) => control.current?.seek(time)}
+        className={classes.videoProgress}
+      />
     ),
     controls: playing && (
       <VideoControls paused={stopped} onPlayPause={playPause} muted={silent} onSound={toggle} />

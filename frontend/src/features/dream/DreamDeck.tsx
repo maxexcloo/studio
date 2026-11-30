@@ -557,22 +557,19 @@ export function DreamDeck({
           playing &&
           card.kind === "pair" &&
           videos.length > 0 && (
-            <>
-              <Group justify="flex-end" gap="xs" wrap="nowrap">
-                <SegmentedControl
-                  aria-label="Comparison Audio"
-                  size="xs"
-                  value={String(audioSide)}
-                  onChange={(side) => setAudio({ key: card.key, side: Number(side) })}
-                  data={card.items.map((_, index) => ({
-                    label: `Audio ${letter(index)}`,
-                    value: String(index),
-                  }))}
-                />
-                {playback.controls}
-              </Group>
-              {playback.progress}
-            </>
+            <Group justify="flex-end" gap="xs" wrap="nowrap">
+              <SegmentedControl
+                aria-label="Comparison Audio"
+                size="xs"
+                value={String(audioSide)}
+                onChange={(side) => setAudio({ key: card.key, side: Number(side) })}
+                data={card.items.map((_, index) => ({
+                  label: `Audio ${letter(index)}`,
+                  value: String(index),
+                }))}
+              />
+              {playback.controls}
+            </Group>
           )
         }
         view={
@@ -647,10 +644,10 @@ export function DreamDeck({
               title={card.kind === "set" ? card.title : undefined}
               full={sideways}
               controls={playing ? playback.controls : undefined}
-              progress={playing ? playback.progress : undefined}
             />
           </>
         )}
+        {playing && playback.progress}
       </SwipeCard>
     );
   };
