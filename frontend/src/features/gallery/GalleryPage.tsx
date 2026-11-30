@@ -29,6 +29,7 @@ import {
   useNavigate,
 } from "react-router";
 
+import { comparisonMemberIds } from "../../../../shared/compare";
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import { terminalStatuses } from "../../../../shared/queue";
 import { failure } from "../../api";
@@ -950,18 +951,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     ...comparisonMembersQuery,
     enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
   }).data?.comparisons;
-  const comparisonMembers = useMemo(() => {
-    const items = new Set<string>();
-    const jobs = new Set<string>();
-    for (const { itemIds, jobIds } of comparisons ?? []) {
-      for (const [index, jobId] of jobIds.entries()) {
-        const itemId = itemIds?.[index];
-        if (itemId) items.add(itemId);
-        else jobs.add(jobId);
-      }
-    }
-    return { items, jobs };
-  }, [comparisons]);
+  const comparisonMembers = useMemo(() => comparisonMemberIds(comparisons ?? []), [comparisons]);
   const view = (
     <ViewMenu<GalleryView>
       label="Gallery View"

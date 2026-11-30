@@ -144,6 +144,7 @@ export function GalleryReview({
                 onChange={setFilters}
                 rating
                 viewed
+                comparison
                 datePicker={
                   <FilterChoices
                     label="Time"

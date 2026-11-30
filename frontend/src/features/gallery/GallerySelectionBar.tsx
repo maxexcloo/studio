@@ -21,6 +21,7 @@ import { itemAction, itemActionGroups, namedItemActions } from "./itemActions";
 import { useActionProfile } from "./mediaProfiles";
 import { prepareMediaShare } from "./mediaShare";
 import { finished } from "./MediaTile";
+import { galleryKey } from "./queries";
 import { RecreateOnDialog } from "./RecreateOnDialog";
 import { useUpscaleMany } from "./UpscaleControls";
 import type { GallerySelection } from "./useGallerySelection";
@@ -146,6 +147,7 @@ export function GallerySelectionBar({
       }),
     onSuccess: (comparison) => {
       settle();
+      void client.invalidateQueries({ queryKey: galleryKey, refetchType: "none" });
       void client.invalidateQueries({ queryKey: ["comparisons"] });
       navigate(`/compare/${comparison.id}`);
     },
