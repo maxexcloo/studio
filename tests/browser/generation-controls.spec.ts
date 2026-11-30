@@ -1031,6 +1031,7 @@ test("Image presets draw at the chosen resolution within profile constraints", a
     ...profiles[0],
     aspectPresets: [
       { label: "Square", w: 1024, h: 1024 },
+      { label: "Portrait", w: 768, h: 1024 },
       { label: "Landscape", w: 1536, h: 1024 },
     ],
     constraints: {
@@ -1042,7 +1043,7 @@ test("Image presets draw at the chosen resolution within profile constraints", a
   await create(page);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A wide landscape");
   const aspect = page.getByRole("button", { name: "Aspect", exact: true });
-  await expect(aspect).toHaveText("Square · 1K");
+  await expect(aspect).toHaveText("Portrait · 1K");
   await aspect.click();
   // The profile's default size opens on its presets; Custom holds only Width and Height.
   const resolution = page.getByRole("radiogroup", { name: "Resolution", exact: true });
@@ -1051,16 +1052,16 @@ test("Image presets draw at the chosen resolution within profile constraints", a
   await expect(resolution.getByRole("radio", { name: "Presets", exact: true })).toBeChecked();
   await expect(width).toBeHidden();
   await resolution.locator("label").filter({ hasText: "Custom" }).click();
-  await expect(width).toHaveValue("1024");
+  await expect(width).toHaveValue("768");
   await expect(sizes).toBeHidden();
   await width.fill("1216");
   await aspect.click();
   const actions = page.getByRole("group", { name: "Generation Actions", exact: true });
   await actions.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(aspect).toHaveText("Square · 1K");
+  await expect(aspect).toHaveText("Portrait · 1K");
   await aspect.click();
   await expect(resolution.getByRole("radio", { name: "Presets", exact: true })).toBeChecked();
-  await expect(sizes.getByRole("button", { name: /Square/ })).toHaveAttribute(
+  await expect(sizes.getByRole("button", { name: /Portrait/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -1479,6 +1480,12 @@ test("A model with its own resolutions offers them with its aspects in the size 
       h: 1024,
       sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } },
     },
+    {
+      label: "3:4",
+      w: 864,
+      h: 1152,
+      sizes: { "1k": { w: 864, h: 1152 }, "2k": { w: 1728, h: 2304 } },
+    },
   ];
   await serveProfiles(page, [
     {
@@ -1489,7 +1496,9 @@ test("A model with its own resolutions offers them with its aspects in the size 
     ...profiles.slice(1),
   ]);
   await create(page);
-  await page.getByRole("button", { name: "Aspect", exact: true }).click();
+  const aspect = page.getByRole("button", { name: "Aspect", exact: true });
+  await expect(aspect).toHaveText("3:4 · 1K");
+  await aspect.click();
   await expect(page.getByRole("radiogroup", { name: "Resolution", exact: true })).toBeVisible();
   // Each aspect shows the size the model draws at the chosen resolution, in the standard order.
   const sizes = page.getByRole("group", { name: "Aspect Presets", exact: true });
@@ -1497,7 +1506,7 @@ test("A model with its own resolutions offers them with its aspects in the size 
   await expect(sizes.getByRole("button").last()).toHaveAccessibleName("16:9 1280 × 720");
   await page.getByText("2K", { exact: true }).click();
   await page.getByRole("button", { name: "16:9 2816 × 1584", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Aspect", exact: true })).toHaveText("16:9 · 2K");
+  await expect(aspect).toHaveText("16:9 · 2K");
 });
 
 test("A default that gave way to the other side says so on queuing", async ({ page }) => {

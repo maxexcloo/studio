@@ -116,7 +116,7 @@ const theme = z
       context.addIssue({ code: "custom", message: `Use one of ${themeIds().join(", ")}` });
   })
   .describe(`One of ${themeIds().join(", ")}.`);
-/** A run's size: the shape the chat named as the profile's preset, else the profile's own canvas. */
+/** A run's size: the shape the chat named, else the profile's starting canvas. */
 const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
 const jobCount = z.number().int().min(1).max(maxJobsPerCall);
 /**
