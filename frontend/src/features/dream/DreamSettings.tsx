@@ -97,7 +97,7 @@ export function DreamPreferences() {
             {dream.data.reason}
           </Text>
         )}
-        {toggle("enabled", "Dream", "Make new media from your taste while Studio is idle.")}
+        {toggle("enabled", "Dream", "Make new media while Studio is idle.")}
         {number(
           "pauseAfterUnseen",
           "Pause After Unseen",

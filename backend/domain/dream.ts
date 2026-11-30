@@ -2281,7 +2281,7 @@ export function createDream(options: {
               .map((item) => item.prompt || item.dream?.prompt || "") ?? [],
           notes,
           shots,
-          taste: { guidance: taste.guidance, prefer: taste.prefer, learnt: taste.learnt },
+          taste,
           exclusions,
           avoid,
           drawnLikes,

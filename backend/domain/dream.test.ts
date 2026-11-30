@@ -88,7 +88,11 @@ function fixture(t: TestContext, catalogue = profiles) {
     closeRuntimeDatabase(dataDir);
     fs.rmSync(dataDir, { recursive: true, force: true });
   });
-  const taste = createTaste({ dataDir, writer: () => null });
+  const taste = createTaste({
+    dataDir,
+    writer: () => null,
+    areas: () => ({ dream: { taste: state.tasteOn } }),
+  });
   const projects = createProjects({
     cards: (ownerId) => (ownerId === "alice" ? state.cards : null),
     dataDir,
@@ -123,6 +127,7 @@ function fixture(t: TestContext, catalogue = profiles) {
       boolean | "parked"
     >,
     slots: 1,
+    tasteOn: true,
     prompts: 0,
     writingRefusal: "",
     replies: [] as {
@@ -985,6 +990,10 @@ test("Each new idea sees a few drawn tastes and liked renders from outside Dream
   assert.match(fresh, /Recent Dream ideas to avoid repeating:\n- /);
   assert.equal(fresh.match(/dream 1/g)?.length, 1);
   assert.equal(explored?.dream?.inputs?.prompts, undefined);
+  state.tasteOn = false;
+  const withoutTaste = await dreamOnce();
+  assert.equal(withoutTaste?.dream?.inputs?.tasteOff, true);
+  assert.equal(withoutTaste?.dream?.inputs?.prompts, undefined);
 });
 
 test("A project's idea avoids its own recent ideas and sees its own likes; other ideas keep the account's", async (t) => {

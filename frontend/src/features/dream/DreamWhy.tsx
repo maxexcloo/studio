@@ -19,7 +19,7 @@ function source(arm = "") {
         : "New ground";
   if (kind === "continue") return `Varies a liked image's ${axis}`;
   const kinds: Record<string, string> = {
-    exploit: "Familiar ground from your taste",
+    exploit: "Familiar ground",
     series: "Series from a liked image",
     recreate: "Recreates a liked image",
     animate: "Animates an image",
@@ -90,6 +90,11 @@ export function DreamWhy({ item, question }: { item: DreamItem; question?: strin
         </Text>
       )}
       {inputs.project && <Row label="Project">{inputs.project}</Row>}
+      {inputs.tasteOff && (
+        <Text size="xs" c="dimmed">
+          Taste was off when this idea was written.
+        </Text>
+      )}
       {inputs.likes && <Row label="Likes">{inputs.likes.join(", ")}</Row>}
       {inputs.styles && <Row label="Styles">{inputs.styles.join(", ")}</Row>}
       {inputs.feature && <Row label="Featured Tag">{inputs.feature}</Row>}

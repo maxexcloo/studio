@@ -249,6 +249,8 @@ export interface DreamLikedPrompt {
 }
 /** What fed a Dream result, kept on it as it was made and listed in its Details. */
 export interface DreamInputs {
+  /** The account's Dream Taste switch was off when this idea was written. */
+  tasteOff?: true;
   /** The taste's likes and styles drawn for the idea, and the caption tag it featured. */
   likes?: string[];
   styles?: string[];
