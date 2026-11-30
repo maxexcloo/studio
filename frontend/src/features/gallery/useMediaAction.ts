@@ -210,6 +210,7 @@ export async function mediaDraft(
       })
     ).asset;
   const saved = foreign ? {} : source?.input || item.settings || {};
+  const { steps: recordedSteps, ...recordedSettings } = item.settings || {};
   // The first reference slot of the backend a run with references uses.
   const firstSlot = profileForBackend(profile, editBackend, true)?.mediaInputs?.[0]?.id || "image";
   const recordedReferences = foreign
@@ -312,7 +313,11 @@ export async function mediaDraft(
           ? editProfile.imageModes?.reference?.defaults
           : foreign
             ? {}
-            : { ...source?.input, ...item.settings }),
+            : {
+                ...source?.input,
+                ...recordedSettings,
+                ...(Number(recordedSteps) > 0 && { steps: Number(recordedSteps) }),
+              }),
         ...(operation !== "image" && !takesDenoise && { denoise: undefined }),
         ...(operation === "refine" && { loras }),
         ...(timing ? { duration: timing.duration, frames: timing.frames, fps: timing.fps } : {}),
