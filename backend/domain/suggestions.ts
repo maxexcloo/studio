@@ -46,13 +46,10 @@ type ImageChange = Extract<ChangeAction, "edit" | "recreate">;
 type SuggestionSurface = "composer" | "viewer" | "animate" | "change" | "draft";
 // The viewer's next steps and Animate's motion ideas may send the image along.
 type Writer = TasteWriter<ReturnType<typeof userContent>>;
-// `count` records the requested count so older saved menus refresh once, even if a reply is short.
 // `uncensored` marks steps worded explicitly, so a change of Uncensored Models writes them again.
 type SavedSteps = {
   steps: NextStep[];
   at: string;
-  count?: number;
-  revision?: number;
   sourceMetadata?: string;
   uncensored?: true;
 };
@@ -104,14 +101,8 @@ type DraftReference = { image?: ModelImage; caption?: string };
 const surfaces = new Set<SuggestionSurface>(["composer", "viewer", "animate", "change", "draft"]);
 const cacheMs = 10 * 60_000;
 const cacheLimit = 500;
-const suggestionRevision = { image: 6, video: 4 } as const;
-const motionRevision = 6;
 type SavedField = "nextSteps" | "editSteps" | "recreateSteps" | "motionIdeas";
 export type SavedResultSteps = Partial<Record<SavedField, SavedSteps>>;
-const savedRevision = (field: SavedField, item?: SuggestionItem) =>
-  field === "motionIdeas"
-    ? motionRevision
-    : suggestionRevision[item?.type === "video" ? "video" : "image"];
 const metadataKey = (item?: SuggestionItem) => {
   const context = resultEditorialContext(item?.resultMetadata);
   return context ? createHash("sha256").update(context).digest("hex") : undefined;
@@ -561,15 +552,12 @@ export function createSuggestions({
   }
 
   const savedSteps = (
-    revision: number,
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
     sourceMetadata?: string,
   ): SavedSteps => ({
     steps: steps as NextStep[],
     at: new Date(now()).toISOString(),
-    count: maxSuggestions,
-    revision,
     ...(sourceMetadata && { sourceMetadata }),
     ...(uncensored ? { uncensored } : {}),
   });
@@ -579,11 +567,7 @@ export function createSuggestions({
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
   ) {
-    save(
-      source,
-      field,
-      savedSteps(savedRevision(field, source), steps, uncensored, metadataKey(source)),
-    );
+    save(source, field, savedSteps(steps, uncensored, metadataKey(source)));
   }
 
   async function write(
@@ -1087,8 +1071,7 @@ export function createSuggestions({
             ["recreateSteps", recreate],
             ["motionIdeas", motion],
           ] as const) {
-            if (steps.length)
-              kept[field] = savedSteps(savedRevision(field, source), steps, uncensored, context);
+            if (steps.length) kept[field] = savedSteps(steps, uncensored, context);
           }
           return kept;
         },
@@ -1346,14 +1329,13 @@ export function createSuggestions({
       if (edited)
         source = { ...source!, prompt: body.prompt as string, suggestedPrompt: undefined };
       const savedChoices =
-        saved?.revision === savedRevision(field, source) && Boolean(saved.uncensored) === uncensored
+        saved && Boolean(saved.uncensored) === uncensored
           ? saved.steps
               .filter(unlike(fixed(surface === "animate" ? "animate" : "change")))
               .filter(allowedIdea(exclusions))
               .slice(0, maxSuggestions)
           : [];
-      if (!fresh && (saved?.count ?? 0) >= maxSuggestions && savedChoices.length)
-        return { suggestions: savedChoices };
+      if (!fresh && savedChoices.length) return { suggestions: savedChoices };
       if (body.savedOnly === true) return { suggestions: [] };
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
