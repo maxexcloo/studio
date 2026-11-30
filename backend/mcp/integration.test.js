@@ -8744,11 +8744,25 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/suggestions/inspect",
     record("inspect", { status: "issue", issue: "The lantern handle is broken." }),
   );
+  const resultMenus = {
+    viewer: [{ label: "Warmer Light", request: "Warm the light." }],
+    edit: [{ label: "Brass Handle", request: "Change the handle to brass." }],
+    recreate: [{ label: "Wider View", request: "Show more of the pier." }],
+    animate: [{ label: "Flicker", request: "The flame flickers." }],
+  };
   f.app.post(
     "/api/suggestions",
-    record("fix_prompt", {
-      suggestions: [{ action: "recreate", prompt: "A lantern with a continuous brass handle." }],
-    }),
+    record("suggestions", (req) =>
+      req.body.savedOnly
+        ? req.body.itemId.endsWith("-1")
+          ? { suggestions: resultMenus.viewer, resultMenus }
+          : { suggestions: [] }
+        : {
+            suggestions: [
+              { action: "recreate", prompt: "A lantern with a continuous brass handle." },
+            ],
+          },
+    ),
   );
   const setContext = { scene: { name: "Harbour Steps" }, notes: "Keep the tide in view." };
   const contextualFields = {
@@ -8828,8 +8842,26 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await failure(mine, "gallery", { action: "inspect", results: [id] });
   await failure(other, "gallery", { action: "inspect", results: [id], output_index: 1 });
   await failure(other, "gallery", { action: "fix_prompt", results: [id], issue: "Broken handle" });
+  await failure(other, "gallery", { action: "suggestions", results: [id], output_index: 1 });
+  await failure(mine, "gallery", { action: "suggestions", results: [id] });
   assert.equal(seen.length, beforeDeniedInspection);
   const results = ["#1b"];
+  assert.deepEqual(data(await call(mine, "gallery", { action: "suggestions", results })), {
+    result: "#2",
+    menus: resultMenus,
+  });
+  assert.deepEqual(seen.at(-1).body, {
+    jobId: id,
+    itemId: `${id}-1`,
+    surface: "viewer",
+    savedOnly: true,
+    includeMenus: true,
+  });
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(data(await call(mine, "gallery", { action: "suggestions", results: ["#1a"] })), {
+    result: "#1",
+    menus: { viewer: [] },
+  });
   const found = data(await call(mine, "gallery", { action: "inspect", results }));
   assert.deepEqual(found, {
     status: "issue",

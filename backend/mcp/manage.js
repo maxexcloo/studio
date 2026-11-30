@@ -98,6 +98,7 @@ export function registerManageTools({
         "lineage",
         "export",
         "inspect",
+        "suggestions",
         "fix_prompt",
         "more_image",
         "more_set",
@@ -177,6 +178,28 @@ export function registerManageTools({
           ? `${uploadResultPrefix}${item.id}`
           : media.refOf(item.jobId, outputIndex(item)) || item.jobId,
       );
+      if (action === "suggestions") {
+        const [item] = items;
+        if (items.length !== 1 || item.status !== "done")
+          throw new Error("Choose one finished result by its number.");
+        const { suggestions, resultMenus, reason } = await api(
+          "POST",
+          "/api/suggestions",
+          {
+            jobId: item.jobId || undefined,
+            itemId: item.id,
+            surface: "viewer",
+            savedOnly: true,
+            includeMenus: true,
+          },
+          signal,
+        );
+        return mcpJson({
+          result: changed[0],
+          menus: resultMenus ?? { viewer: suggestions },
+          ...(reason ? { reason } : {}),
+        });
+      }
       if (action === "inspect" || action === "fix_prompt") {
         const [item] = items;
         if (items.length !== 1 || item.type !== "image" || item.status !== "done")
