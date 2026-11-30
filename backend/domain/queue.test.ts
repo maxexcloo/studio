@@ -265,6 +265,80 @@ test("The model switch grace lets a queued Dream photo run between foreground vi
   assert.deepEqual(submitted, [first.id, photo.id, next.id]);
 });
 
+test("Readiness yields its worker lease to newly queued work with higher priority", async (t) => {
+  const { manual, mcp, dream } = queuePriority;
+  for (const [name, kind, priority, nextPriority, blocked] of [
+    ["Studio photo before MCP photo", "image", mcp, manual],
+    ["Dream photo before Studio video", "video", manual, dream],
+    ["Video proceeds if the new photo cannot run", "video", manual, dream, true],
+  ] as const) {
+    await t.test(name, async () => {
+      const { store, queue, adapter, submitted, observations } = fixture();
+      const checking = deferred();
+      const available = deferred();
+      const released: string[] = [];
+      const session = store.createSession("alice");
+      const enqueue = (kind: "image" | "video", priority: number, resource = "worker:shared") =>
+        store.enqueue(
+          "alice",
+          session.id,
+          { kind },
+          kind === "video" ? "animate" : "image",
+          undefined,
+          resource,
+          undefined,
+          { priority },
+        );
+      const job = enqueue(kind, priority);
+      const held = new Set<string>();
+      adapter.eligible = async (candidate) => {
+        if (candidate.resource !== job.resource) return;
+        assert.equal(held.size, 0);
+        held.add(candidate.id);
+        if (candidate.id === job.id) {
+          checking.resolve();
+          await available.promise;
+        } else if (blocked) return "That model is unavailable.";
+      };
+      adapter.releaseAdmission = (candidate) => {
+        assert.equal(held.delete(candidate.id), true);
+        released.push(candidate.id);
+      };
+      adapter.settled = async (candidate) => {
+        held.delete(candidate.id);
+      };
+      const pass = queue.tick();
+      try {
+        await checking.promise;
+        const next = enqueue("image", nextPriority);
+        const independent = enqueue("image", manual, "worker:other");
+        await queue.tick();
+        assert.deepEqual(submitted, [independent.id]);
+
+        available.resolve();
+        await pass;
+        if (blocked) {
+          assert.deepEqual(released, [job.id, next.id]);
+          assert.deepEqual(submitted, [independent.id, job.id]);
+          assert.equal(store.job("alice", next.id)?.status, "waiting");
+        } else {
+          assert.deepEqual(released, [job.id]);
+          assert.deepEqual(submitted, [independent.id, next.id]);
+          assert.equal(store.job("alice", job.id)?.providerJobId, undefined);
+          observations.set(next.id, { status: "completed" });
+          await queue.tick();
+          assert.deepEqual(submitted, [independent.id, next.id, job.id]);
+        }
+      } finally {
+        available.resolve();
+        await pass;
+        queue.stop();
+        store.close();
+      }
+    });
+  }
+});
+
 test("Waiting positions reflect the spare slot's reordered list during eligibility", async () => {
   const { store, queue, adapter, submitted } = fixture();
   const checking = deferred();
