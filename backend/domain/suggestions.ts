@@ -1702,7 +1702,7 @@ export function createNextStepWork(options: {
   suggestions: Pick<SuggestionService, "prepare">;
   idle(): boolean;
   allowed(ownerId: string): boolean;
-  items(since?: number, after?: SuggestionItem): Iterable<SuggestionItem>;
+  items(since?: number, after?: SuggestionItem, ownerId?: string): Iterable<SuggestionItem>;
   changes?(): number;
   visible(item: SuggestionItem): boolean;
   now?: () => number;

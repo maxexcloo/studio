@@ -561,6 +561,7 @@ export function createIdleWork<Item extends IdleItem>(options: {
 
 interface Request {
   body?: Record<string, unknown>;
+  query?: Record<string, unknown>;
 }
 interface Response {
   status(code: number): Response;
@@ -571,7 +572,8 @@ type Handler = (req: Request, res: Response) => unknown;
 /**
  * An administrator's pass in Settings › Studio, such as Gallery Captions at
  * `/api/gallery/captions`: its status there, and `/start` (with a `scope`, Out of Date when none)
- * and `/stop`. A personal route gets its owner from the authenticated request.
+ * and `/stop`. In account mode `owner` selects a user ID or `me`. The dedicated personal route
+ * always uses the authenticated account.
  */
 export function registerIdlePassRoutes(
   app: {
@@ -583,27 +585,42 @@ export function registerIdlePassRoutes(
     work,
     requireAdmin,
     owner,
+    accounts,
   }: {
     work: Pick<ReturnType<typeof createIdleWork>, "status" | "startPass" | "stopPass">;
     requireAdmin(req: Request, res: Response): boolean;
     owner?(req: Request): string;
+    accounts?: { own(req: Request): string; has(id: string): boolean };
   },
 ) {
+  function passOwner(req: Request, res: Response) {
+    if (owner) return owner(req);
+    const selected = req.query?.owner;
+    if (selected === undefined) return undefined;
+    if (selected === "me" && accounts) return accounts.own(req);
+    if (typeof selected === "string" && accounts?.has(selected)) return selected;
+    res.status(400).json({ error: "Choose an account for this catch-up pass." });
+    return null;
+  }
   app.get(route, async (req, res) => {
-    if (requireAdmin(req, res)) res.json(await work.status(owner?.(req)));
+    if (!requireAdmin(req, res)) return;
+    const ownerId = passOwner(req, res);
+    if (ownerId !== null) res.json(await work.status(ownerId));
   });
   app.post(`${route}/start`, async (req, res) => {
     if (!requireAdmin(req, res)) return;
     const scope = (req.body?.scope ?? "outdated") as PassScope;
     if (!passScopes.includes(scope))
       return res.status(400).json({ error: `Choose a scope: ${passScopes.join(", ")}.` });
-    const ownerId = owner?.(req);
+    const ownerId = passOwner(req, res);
+    if (ownerId === null) return;
     work.startPass(scope, ownerId);
     res.json(await work.status(ownerId));
   });
   app.post(`${route}/stop`, async (req, res) => {
     if (!requireAdmin(req, res)) return;
-    const ownerId = owner?.(req);
+    const ownerId = passOwner(req, res);
+    if (ownerId === null) return;
     work.stopPass(ownerId);
     res.json(await work.status(ownerId));
   });

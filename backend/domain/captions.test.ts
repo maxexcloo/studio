@@ -328,7 +328,7 @@ test("a stopped pass stays stopped across a restart; a running one resumes", asy
   assert.equal((await resumed.status()).state, "finished");
 });
 
-test("a personal caption pass uses the signed-in owner, survives restart and keeps its own progress", async () => {
+test("an account-scoped caption pass checks permissions, survives restart and keeps its own progress", async () => {
   const { state, captioner, make } = fixture([
     image("other", "bob", { caption: old }),
     image("mine", "alice", { caption: old }),
@@ -338,32 +338,58 @@ test("a personal caption pass uses the signed-in owner, survives restart and kee
 
   type Handler = Parameters<Parameters<typeof registerIdlePassRoutes>[0]["post"]>[1];
   const handlers = new Map<string, Handler>();
-  const route = "/api/gallery/captions/me";
+  const route = "/api/gallery/captions";
   const app = {
     get: (path: string, handler: Handler) => handlers.set(path, handler),
     post: (path: string, handler: Handler) => handlers.set(path, handler),
   };
+  let admin = true;
   registerIdlePassRoutes(app, route, {
     work: captioner,
-    requireAdmin: () => true,
-    owner: ownerIdForRequest,
+    requireAdmin: (_req, res) => {
+      if (!admin) res.status(403).json({ error: "Administrators only." });
+      return admin;
+    },
+    accounts: { own: ownerIdForRequest, has: (id) => ["alice", "bob"].includes(id) },
   });
-  const request = async (path: string, userId: string, body?: Record<string, unknown>) => {
+  const request = async (
+    path: string,
+    userId: string,
+    owner: string,
+    body?: Record<string, unknown>,
+  ) => {
     let reply: unknown;
-    const req = { studioAccount: { userId }, body };
-    const res = { status: () => res, json: (value: unknown) => (reply = value) };
+    let status = 200;
+    const req = { studioAccount: { userId }, query: { owner }, body };
+    const res = {
+      status: (code: number) => {
+        status = code;
+        return res;
+      },
+      json: (value: unknown) => (reply = value),
+    };
     await handlers.get(route + path)!(req, res);
+    if (status !== 200) throw Object.assign(new Error("Pass request rejected"), { status });
     return reply as Awaited<ReturnType<typeof captioner.status>>;
   };
 
-  const started = await request("/start", "alice", { scope: "outdated", ownerId: "bob" });
+  admin = false;
+  await assert.rejects(request("/start", "bob", "alice"), { status: 403 });
+  admin = true;
+  await assert.rejects(request("/start", "bob", "unknown"), { status: 400 });
+  assert.equal((await captioner.status()).active, false);
+  const own = await request("/start", "alice", "me", { scope: "outdated", ownerId: "bob" });
+  assert.equal(state.saved?.pass?.ownerId, "alice");
+  assert.equal(own.active, true);
+  await request("/stop", "alice", "me");
+  const started = await request("/start", "bob", "alice", { scope: "outdated" });
   assert.equal(state.saved?.pass?.ownerId, "alice");
   assert.deepEqual(started.scopes, { all: 2, outdated: 2, missing: 1 });
   assert.equal(started.active, true);
-  const other = await request("", "bob");
+  const other = await request("", "bob", "me");
   assert.deepEqual([other.active, other.blocked, other.done, other.remaining], [false, true, 0, 1]);
-  await assert.rejects(request("/stop", "bob"), { status: 409 });
-  await assert.rejects(request("/start", "bob"), { status: 409 });
+  await assert.rejects(request("/stop", "bob", "me"), { status: 409 });
+  await assert.rejects(request("/start", "bob", "me"), { status: 409 });
   assert.throws(() => captioner.stopPass(), { status: 409 });
   await captioner.settled();
 

@@ -113,21 +113,27 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
     scopes: { all: 15, outdated: 12, missing: 1 },
   };
   const mineRunning = { ...mineIdle, state: "running", active: true, done: 3, remaining: 9 };
-  const status = { all: idle, mine: mineIdle };
+  const memberIdle = {
+    ...idle,
+    remaining: 5,
+    total: 5,
+    scopes: { all: 9, outdated: 5, missing: 2 },
+  };
+  const status = { all: idle, me: mineIdle, member: memberIdle };
   const actions: unknown[] = [];
   await page.route("**/api/gallery/captions**", (route) => {
-    const path = new URL(route.request().url()).pathname.split("/");
-    const key = path.includes("me") ? "mine" : "all";
-    const action = path.at(-1);
-    const runningPass = key === "mine" ? mineRunning : running;
+    const url = new URL(route.request().url());
+    const key = (url.searchParams.get("owner") ?? "all") as keyof typeof status;
+    const action = url.pathname.split("/").at(-1);
+    const runningPass = key === "me" ? mineRunning : running;
     if (action === "start") status[key] = runningPass;
     if (action === "stop")
       status[key] = { ...runningPass, state: "stopped", active: false, perMinute: 0 };
     if (route.request().method() === "POST")
       actions.push([key, action, route.request().postDataJSON()]);
-    const other = status[key === "mine" ? "all" : "mine"];
+    const blocked = Object.entries(status).some(([owner, pass]) => owner !== key && pass.active);
     return route.fulfill({
-      json: other.active
+      json: blocked
         ? {
             ...status[key],
             blocked: true,
@@ -140,18 +146,22 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
   await page.goto("/settings#studio");
   const row = page.getByRole("region", { name: "Maintenance", exact: true });
   const start = row.getByRole("button", { name: "Catch Up Gallery Captions", exact: true });
-  const whose = row.getByRole("radiogroup", { name: "Whose Images", exact: true });
-  const choose = (name: string) => whose.locator("label").filter({ hasText: name }).click();
-  // One row covers every account's images or only the administrator's own.
+  const whose = row.getByRole("combobox", { name: "Gallery Captions Users", exact: true });
+  const choose = async (name: string) => {
+    await whose.click();
+    await page.getByRole("option", { name, exact: true }).click();
+  };
   await expect(row.getByText("Ready · 9,000 to caption", { exact: true })).toBeVisible();
-  await choose("Mine");
+  await choose("member@example.test");
+  await expect(row.getByText("Ready · 5 to caption", { exact: true })).toBeVisible();
+  await choose("My User");
   await expect(row.getByText("Ready · 12 to caption", { exact: true })).toBeVisible();
   await start.click();
   await expect(row.getByRole("progressbar", { name: "Caption Progress" })).toBeVisible();
-  await expect(whose.getByRole("radio", { name: "Everyone", exact: true })).toBeDisabled();
+  await expect(whose).toBeDisabled();
   await row.getByRole("button", { name: "Stop Gallery Captions", exact: true }).click();
   await expect(row.getByText("Stopped · 3 of 12", { exact: true })).toBeVisible();
-  await choose("Everyone");
+  await choose("All Users");
   await expect(row.getByText("Ready · 9,000 to caption", { exact: true })).toBeVisible();
   await row.getByRole("combobox", { name: "Images to Caption", exact: true }).click();
   await page.getByRole("option", { name: "Missing (7,000)", exact: true }).click();
@@ -166,8 +176,8 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
   await expect(row.getByText("Stopped · 120 of 7,000", { exact: true })).toBeVisible();
   await expect(start).toBeEnabled();
   expect(actions).toEqual([
-    ["mine", "start", { scope: "outdated" }],
-    ["mine", "stop", {}],
+    ["me", "start", { scope: "outdated" }],
+    ["me", "stop", {}],
     ["all", "start", { scope: "missing" }],
     ["all", "stop", {}],
   ]);
