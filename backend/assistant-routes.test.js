@@ -19,7 +19,7 @@ const { findDirectRoute } = await import("./domain/direct-route.ts");
 // A synthetic Uncensored preset/theme, so an account with Uncensored Models has one to see: the
 // live deployment's own uncensored wording is not test data.
 const { seedUncensoredStyles } = await import("./fixtures/uncensored-styles.js");
-seedUncensoredStyles(dir);
+const styleStore = seedUncensoredStyles(dir);
 
 const environment = {
   STUDIO_ASSISTANT_URL: "http://bifrost.invalid:4000",
@@ -51,6 +51,7 @@ const accounts = {
 };
 const encoder = new TextEncoder();
 const calls = [];
+const likes = [];
 const fetchImpl = async (url, options = {}) => {
   if (url.endsWith("/v1/models"))
     return Response.json({
@@ -121,9 +122,15 @@ registerAssistantRoutes(app, {
   guide: (profile) =>
     profile.id === uncensored.id
       ? { summary: "Tags.", negative: { effect: "none" } }
-      : { summary: "Lead with light." },
+      : { summary: "Lead with light.", presets: { guide: "Keep the custom guide layout." } },
   loras: async () => loras,
-  liked: async () => ({ examples: ["a liked prompt"], loras: [] }),
+  liked: async (_req, profile, limit) => {
+    likes.push({ profile: profile.id, limit });
+    return {
+      examples: [`a liked prompt ${"x".repeat(200)} omitted ending`, "two", "three", "four"],
+      loras: [],
+    };
+  },
   // Prompt Writing uses this account's taste, with its guidance and exclusions.
   taste: () => ({
     on: true,
@@ -189,6 +196,9 @@ test("A project brief suggestion can fill an empty field and responds only with 
 
 test("the assistant is for every account, and only for profiles the account may use", async () => {
   const status = await get("/api/assistant", "user");
+  const relight = status.changes.find(({ id }) => id === "relight");
+  assert.equal(relight.group, "Lighting & Weather");
+  assert.equal("instruction" in relight, false);
   assert.deepEqual(
     [status.available, status.uncensored, status.loras, status.presets.map((preset) => preset.id)],
     [
@@ -226,6 +236,7 @@ test("the assistant is for every account, and only for profiles the account may 
     ).status,
     404,
   );
+  const previouslyLookedUp = likes.length;
   const json = await post(
     "/api/assistant/rewrite",
     { profileId: plain.id, prompt: "a cabin", preset: "concise" },
@@ -236,11 +247,8 @@ test("the assistant is for every account, and only for profiles the account may 
     [JSON.parse(json.text).prompt, JSON.parse(json.text).source],
     ["A cabin at dusk.", "assistant"],
   );
-  assert.match(
-    calls.at(-1).messages[0].content,
-    /a liked prompt/,
-    "liked prompts are style examples",
-  );
+  assert.equal(likes.length, previouslyLookedUp);
+  assert.doesNotMatch(calls.at(-1).messages[0].content, /a liked prompt/);
   assert.equal(
     JSON.stringify(calls.at(-1).messages[1].content).includes(
       "Prompt: a cabin\\nTheir guidance: Keep it photographic.\\nNever include these or anything equivalent: smoking",
@@ -248,6 +256,41 @@ test("the assistant is for every account, and only for profiles the account may 
     true,
     "the writing taste follows the prompt",
   );
+
+  const styled = await post(
+    "/api/assistant/rewrite",
+    { profileId: plain.id, prompt: "a cabin", preset: "cinematic" },
+    "user",
+  );
+  assert.equal(styled.status, 200);
+  assert.deepEqual(likes.slice(previouslyLookedUp), [{ profile: plain.id, limit: 3 }]);
+  const system = calls.at(-1).messages[0].content;
+  assert.match(system, /"a liked prompt x{145}" "two" "three"/);
+  assert.doesNotMatch(system, /omitted ending|"four"/);
+});
+
+test("change template details reflect the saved instruction and its account and action gates", async (t) => {
+  const read = (id, action, account = "user") =>
+    fetch(`${base}/api/assistant/change-templates/${id}?action=${action}`, {
+      headers: { "x-test-account": account },
+    });
+  const original = await read("relight", "edit");
+  assert.equal(original.status, 200);
+  assert.equal(original.headers.get("cache-control"), "no-store");
+  assert.match((await original.json()).instruction, /framing and setting\.$/);
+  assert.equal((await read("repair-detail", "recreate")).status, 404);
+  assert.equal((await read("uncensored", "edit")).status, 404);
+  assert.equal((await read("uncensored", "edit", "uncensored")).status, 200);
+
+  const current = styleStore.list().styles;
+  t.after(() => styleStore.save(current));
+  styleStore.save(
+    current.map((entry) =>
+      entry.id === "relight" ? { ...entry, instruction: "Use light from the left window." } : entry,
+    ),
+  );
+  const saved = await read("relight", "edit");
+  assert.equal((await saved.json()).instruction, "Use light from the left window.");
 });
 
 test("a rewrite streams as server-sent events: deltas, then the final result", async () => {
@@ -275,6 +318,39 @@ test("a rewrite streams as server-sent events: deltas, then the final result", a
   );
 });
 
+test("omitted presets agree across the menu, JSON and streaming when saved presets change", async (t) => {
+  const { styles } = styleStore.list();
+  styleStore.save(styles.filter((style) => style.kind !== "improve" || style.uncensored));
+  t.after(() => styleStore.save(styles));
+  const body = { profileId: plain.id, prompt: "a cabin" };
+  for (const [account, expected] of [
+    ["user", "guide"],
+    ["uncensored", "uncensored"],
+  ]) {
+    const status = await get("/api/assistant", account);
+    assert.equal(status.defaultPreset, expected);
+    assert.ok(status.presets.some((preset) => preset.id === expected));
+    const json = await post("/api/assistant/rewrite", body, account);
+    assert.equal(json.status, 200);
+    assert.equal(JSON.parse(json.text).preset, expected);
+    if (account === "user")
+      assert.match(calls.at(-1).messages[0].content, /Keep the custom guide layout/);
+
+    const streamed = await post("/api/assistant/rewrite", { ...body, stream: true }, account);
+    assert.equal(streamed.status, 200);
+    assert.match(streamed.type, /text\/event-stream/);
+    assert.match(streamed.text, new RegExp(`event: done\ndata: .*"preset":"${expected}"`));
+  }
+  const blocked = await post(
+    "/api/assistant/rewrite",
+    { ...body, preset: "uncensored", stream: true },
+    "user",
+  );
+  assert.equal(blocked.status, 403);
+  assert.match(blocked.type, /application\/json/);
+  assert.match(blocked.text, /needs Uncensored Models/);
+});
+
 test("Uncensored needs Uncensored Models, whatever the profile, and runs on the uncensored alias", async () => {
   assert.equal(
     (
@@ -290,7 +366,10 @@ test("Uncensored needs Uncensored Models, whatever the profile, and runs on the 
   // Uncensored Models add the uncensored styles to every menu without taking any away.
   const menus = (status) =>
     [status.presets, status.themes, status.changes].map((list) => list.map((style) => style.id));
-  const general = menus(await get("/api/assistant", "user"));
+  const status = await get("/api/assistant", "user");
+  const general = menus(status);
+  assert.ok(status.themes.some((theme) => theme.id === "action" && theme.description));
+  assert.ok(status.themes.every((theme) => !Object.hasOwn(theme, "instruction")));
   menus(await get("/api/assistant", "uncensored")).forEach((ids, index) =>
     assert.deepEqual(
       ids.filter((id) => general[index].includes(id)),

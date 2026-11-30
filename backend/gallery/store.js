@@ -78,7 +78,7 @@ function bumpRevision() {
 }
 
 // Bumped by changes that can move items into, out of or across a list. Idle work's enrichment
-// (titles, captions, suggestions, reviews, face checks) leaves it be: a kept list picks those up
+// (titles, captions, suggestions, reviews) leaves it be: a kept list picks those up
 // when it next expires. An account's lists wait only for its own changes and those of no known
 // owner (delete markers).
 let listVersion = 0;
@@ -92,7 +92,6 @@ const enrichment = new Set([
   "caption",
   "cardSuggestions",
   "editSteps",
-  "identity",
   "motionIdeas",
   "nextSteps",
   "recreateSteps",
@@ -146,8 +145,7 @@ const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
  * items and `turnId` one turn of a chat; `ids` match items' ids, `named` their id, URL or gallery key
  * and `idPrefix` the start of their id; `since` keeps items made from then on (ms) and every
  * pending one, `before` those made by then; `limit` (galleryItems) reads only that many; `prompt` matches the prompt exactly and `titled` keeps
- * items with a title. `characterId` keeps results Face Check compared with that character
- * (domain/face-check.ts).
+ * items with a title.
  */
 function where(query = {}) {
   const terms = [];
@@ -238,8 +236,6 @@ function where(query = {}) {
     );
   if (query.prompt !== undefined) add("json_extract(value, '$.prompt') = ?", query.prompt);
   if (query.titled) add("json_extract(value, '$.title') IS NOT NULL");
-  if (query.characterId)
-    add("json_extract(value, '$.identity.characterId') = ?", String(query.characterId));
   if (query.since) {
     const pending =
       (query.status === undefined || [query.status].flat().includes("pending")) &&
@@ -359,22 +355,34 @@ export function galleryCollectionCounts(ownerId, type) {
 }
 
 /** The latest listed result covers each saved chat or set. */
-export function galleryCollections(ownerId, type, group, search, sort, offset, limit) {
+export function galleryCollections(ownerId, type, group, search, sort, offset, limit, filters) {
   const chats = group === "chats";
   const grouping = chats ? chatConversation : "set_id";
   // The first named result gives a chat its title. Later results can still update its cover.
   const title = chats
-    ? `first_value(${chatTitle}) OVER (PARTITION BY ${grouping}
-        ORDER BY (${chatTitle}) IS NULL, created_ms, job_id, item_index, item_id)`
-    : setTitle;
+    ? `first_value(name) OVER (PARTITION BY id
+        ORDER BY name IS NULL, created_ms, job_id, item_index, item_id)`
+    : "name";
+  const scoped = where({
+    ownerId,
+    type,
+    status: "done",
+    uploaded: false,
+    unlisted: filters.rating === "disliked",
+  });
+  const matches = where(filters);
+  const matched = matches.sql.slice("WHERE ".length) || "1";
   const rows = statement(
-    `WITH ranked AS (
-       SELECT key, ${grouping} AS id, gallery_ms AS at,
-         count(*) OVER (PARTITION BY ${grouping}) AS count,
-         ${title} AS title,
-         row_number() OVER (PARTITION BY ${grouping} ORDER BY ${order}) AS position
+    `WITH members AS (
+       SELECT ${positionColumns}, ${grouping} AS id, created_ms,
+         ${chats ? chatTitle : setTitle} AS name, (${matched}) AS matched
        FROM studio_gallery
-       WHERE ${listedCollections} AND ${grouping} IS NOT NULL
+       ${scoped.sql} AND json_extract(value, '$.url') <> '' AND ${grouping} IS NOT NULL
+     ), ranked AS (
+       SELECT key, id, gallery_ms AS at, sum(matched) OVER (PARTITION BY id) AS count,
+         ${title} AS title,
+         row_number() OVER (PARTITION BY id ORDER BY matched DESC, ${order}) AS position
+       FROM members
      ), collections AS (
        SELECT ranked.id, at, count,
          CASE WHEN json_extract(value, '$.upscaleActive') THEN
@@ -386,15 +394,24 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
          coalesce(ranked.title, ?) AS title,
          coalesce(${coverSubject}, ${setTitle}) AS subject
        FROM ranked JOIN studio_gallery USING (key)
-       WHERE position = 1
+       WHERE position = 1 AND count > 0
      )
-     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject
+     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject,
+       sum(count) OVER () AS total
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,
-  ).all(ownerId, type, chats ? "Untitled Chat" : "Untitled Set", search, limit + 1, offset);
+  ).all(
+    ...matches.params,
+    ...scoped.params,
+    chats ? "Untitled Chat" : "Untitled Set",
+    search,
+    limit + 1,
+    offset,
+  );
   return {
-    collections: rows.slice(0, limit),
+    collections: rows.slice(0, limit).map(({ total: _total, ...row }) => row),
+    total: rows[0]?.total ?? 0,
     nextOffset: rows.length > limit ? offset + limit : null,
   };
 }

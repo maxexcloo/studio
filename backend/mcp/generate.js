@@ -132,7 +132,11 @@ const chatContext = z
     outfit: cardContext.optional(),
     scene: cardContext.optional(),
     series: z.string().optional().describe("The user's theme, shared across sets."),
-    notes: z.string().max(maxContextNotes).optional(),
+    notes: z
+      .string()
+      .max(maxContextNotes)
+      .optional()
+      .describe("Facts worth keeping for the series."),
   })
   .describe("Subject and context for Dream.");
 const promptList = z.array(z.string().trim().min(1)).min(1).max(maxSplitJobs);
@@ -460,7 +464,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxSplitJobs} images per call. preview queues nothing. See models for controls. Omit model, count, tier, size and LoRAs unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxSplitJobs} images per call. For suggestions use preview, which queues nothing, then wait. See models for controls. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -468,9 +472,14 @@ export function registerGenerateTools({
         .min(1)
         .max(4000)
         .optional()
-        .describe("Latest user message and total."),
+        .describe("Latest user message in their words, including the total."),
       // Models sometimes send the list as one string; clients reject what the published schema doesn't allow.
-      prompts: z.union([promptList, promptListText.pipe(promptList)]).optional(),
+      prompts: z
+        .union([promptList, promptListText.pipe(promptList)])
+        .optional()
+        .describe(
+          'Finished, distinct creative prompts. "N sets of K" uses N prompts and count K. Repeat only for seed variation or exact wording the user requested.',
+        ),
       base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
       axis: z
         .string()
@@ -478,7 +487,7 @@ export function registerGenerateTools({
         .min(1)
         .max(40)
         .optional()
-        .describe("Compare prompts, models or strengths at one seed."),
+        .describe("Compare one axis: prompts, models or strengths at one seed."),
       strengths: z
         .union([
           z.literal("sweep"),
@@ -486,12 +495,14 @@ export function registerGenerateTools({
         ])
         .optional()
         .describe("First LoRA. sweep uses Library defaults. 0 omits."),
-      title: setTitle.optional().describe("Subject + detail, Title Case."),
+      title: setTitle
+        .optional()
+        .describe("Keep the user's name, otherwise subject + detail, Title Case."),
       titles: z
         .array(setTitle)
         .max(maxSplitJobs)
         .optional()
-        .describe("Distinct titles, Title Case."),
+        .describe("Keep the user's names, otherwise distinct titles in Title Case."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxSplitJobs)
@@ -504,7 +515,7 @@ export function registerGenerateTools({
         .describe(
           `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
         ),
-      kind: z.enum(["image", "video"]).optional(),
+      kind: z.enum(["image", "video"]).optional().describe("Image or video, as requested."),
       tier: tier.optional(),
       profile_id: z.string().min(1).optional().describe("ID, label or words."),
       profile_ids: z
@@ -520,7 +531,7 @@ export function registerGenerateTools({
           message: `Pass at most ${maxLoras} enabled LoRAs.`,
         })
         .optional()
-        .describe(`Up to ${maxLoras} enabled. Zero disables.`),
+        .describe(`Only when asked or clearly wanted. Up to ${maxLoras} enabled. Zero disables.`),
       reference_asset_ids: z
         .array(z.string().min(1))
         .max(16)
@@ -1566,7 +1577,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. reference returns asset. Sets: only, add, swap. runs_on only if asked.",
+    "Follow up on one finished result by ref. Pass a revised prompt for changes. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. reference returns asset. Sets: only, add, swap. runs_on only if asked.",
     {
       ...output,
       job_id: z

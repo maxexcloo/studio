@@ -13,6 +13,10 @@ import { useMutation, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useLocation, useNavigate, useSearchParams } from "react-router";
 
+import {
+  type GalleryCollectionSort,
+  galleryCollectionSortLabels,
+} from "../../../../shared/gallery-sort";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
 import { EmptyState } from "../../ui/EmptyState";
@@ -20,8 +24,10 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
-import { ViewMenu } from "../../ui/ViewMenu";
+import { FilterChoices } from "../../ui/SectionToolbar";
+import { useRemembered } from "../auth/useRemembered";
 import { ratingChoices } from "../gallery/GalleryFilters";
+import { GalleryToolbar } from "../gallery/GalleryToolbar";
 import { itemAction } from "../gallery/itemActions";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { MediaTile } from "../gallery/MediaTile";
@@ -31,7 +37,6 @@ import { type Comparison, againItems, comparisonTitle, comparisonsQuery } from "
 import { useStageComparison } from "./variants";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
-import filterClasses from "../gallery/GalleryFilters.module.css";
 import galleryClasses from "../gallery/GalleryPage.module.css";
 import tileClasses from "../gallery/MediaTileActions.module.css";
 
@@ -43,11 +48,23 @@ export function ComparisonList({ view }: { view: ReactNode }) {
   const navigate = useNavigate();
   const location = useLocation();
   const [params, setParams] = useSearchParams();
+  const query = params.get("q") || "";
+  const update = (name: string, value: string) => {
+    const next = new URLSearchParams(params);
+    if (value) next.set(name, value);
+    else next.delete(name);
+    setParams(next, { replace: true, state: location.state });
+  };
+  const [sort, setSort] = useRemembered<GalleryCollectionSort>(
+    "gallery-comparisons-sort",
+    "newest",
+  );
   const requested = params.get("rating");
   const rating =
     ratingChoices.find(({ value }) => value === requested && value !== "all")?.value ?? "all";
   const { columns } = useGalleryColumns();
   const comparisons = useQuery(comparisonsQuery);
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   // The winner, else the first variant with media, else the first still in the gallery, is the cover.
   const cards = (comparisons.data?.comparisons || []).flatMap((comparison) => {
     const rated = comparison.rating || "unrated";
@@ -65,9 +82,41 @@ export function ComparisonList({ view }: { view: ReactNode }) {
         : cover.resultSet?.id === comparison.id
           ? comparison.variants.find(({ item }) => item === cover)!.label
           : mediaTitle(cover);
+    const text = [
+      title,
+      comparison.prompt,
+      ...comparison.variants.map(({ label }) => label),
+      ...items.map((item) => item.prompt),
+    ]
+      .join(" ")
+      .toLowerCase();
+    if (!words.every((word) => text.includes(word))) return [];
     // The card's thumbs rate the comparison, so the cover shows no rating of its own.
     return [{ comparison, cover: { ...cover, rating: undefined }, title }];
   });
+  cards.sort((left, right) => {
+    const date = (left.comparison.createdAt || "").localeCompare(right.comparison.createdAt || "");
+    const count = left.comparison.variants.length - right.comparison.variants.length;
+    const name = left.title.localeCompare(right.title);
+    return {
+      newest: -date,
+      oldest: date,
+      most: -count || -date,
+      fewest: count || -date,
+      name,
+      nameReverse: -name,
+    }[sort];
+  });
+  const count = { image: 0, video: 0 };
+  for (const { comparison } of cards)
+    for (const { item } of comparison.variants)
+      if (item?.url && (item.type === "image" || item.type === "video")) count[item.type]++;
+  const results = [
+    count.image && plural(count.image, "Image"),
+    count.video && plural(count.video, "Video"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Holding a card's tile opens its menu, which is keyed by the cover's ID.
   const [menu, setMenu] = useState<string | null>(null);
   const hold = useHoldToSelect(
@@ -83,21 +132,42 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     <Stack gap="sm" className={galleryClasses.page}>
       <VisuallyHidden component="h1">Comparisons</VisuallyHidden>
       <div className={toolbarClasses.band}>
-        <Group gap="xs" mih={44} wrap="nowrap" className={filterClasses.mode}>
-          {view}
-          <div className={filterClasses.chips} />
-          <ViewMenu
-            label="Rating"
-            value={rating}
-            groups={[ratingChoices]}
-            onChange={(value) =>
-              setParams(value === "all" ? {} : { rating: value }, {
-                replace: true,
-                state: location.state,
-              })
-            }
-          />
-        </Group>
+        <GalleryToolbar
+          view={view}
+          query={query}
+          onQueryChange={(value) => update("q", value)}
+          searchLabel="Search Comparisons"
+          results={results || undefined}
+          sort={{
+            label: "Sort Comparisons",
+            groups: [galleryCollectionSortLabels],
+            value: sort,
+            onChange: setSort,
+          }}
+          tileSize
+          filters={{
+            label: "Comparison Filters",
+            chips:
+              rating === "all"
+                ? []
+                : [
+                    {
+                      key: "rating",
+                      label: ratingChoices.find(({ value }) => value === rating)!.label,
+                      remove: () => update("rating", ""),
+                    },
+                  ],
+            clear: () => update("rating", ""),
+            panel: (
+              <FilterChoices
+                label="Rating"
+                data={ratingChoices.filter(({ value }) => value !== "all")}
+                value={rating === "all" ? null : rating}
+                onChange={(value) => update("rating", value ?? "")}
+              />
+            ),
+          }}
+        />
       </div>
       {comparisons.isPending ? (
         <LoadingState fill label="Loading Comparisons" />

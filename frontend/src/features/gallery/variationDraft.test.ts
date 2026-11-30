@@ -75,3 +75,54 @@ test("keeps identity wording, references and seed while freeing each direction's
     assert.equal(variant.input.referenceAssets[0].strength, 0.7);
   }
 });
+
+test("a saved identity link keeps its character reference in a manual variation", () => {
+  const reference = {
+    id: "identity-asset",
+    name: "Portrait",
+    thumbnailUrl: "",
+    width: 100,
+    height: 100,
+    slot: "look",
+  };
+  const input: GenerationInput = {
+    kind: "image",
+    profileId: "custom:identity",
+    prompt: "Waiting at a harbour.",
+    negative: "",
+    width: 1024,
+    height: 768,
+    steps: 20,
+    cfg: 5,
+    seed: "",
+    count: 1,
+    fps: 24,
+    frames: 1,
+    loras: [],
+    referenceAssets: [{ assetId: reference.id, slot: reference.slot }],
+  };
+  const profile = {
+    defaults: {},
+    mediaInputs: [{ id: reference.slot, role: "style" }],
+  } as Profile;
+  const [variant] = variationVariants(
+    { input, references: [reference], sessionId: "source-session", operation: "image" },
+    profile,
+    undefined,
+    { identity: { characterId: "rae" } },
+    [
+      {
+        id: "rae",
+        name: "Rae",
+        description: "Rae with short black hair and brown eyes",
+        referenceIds: [reference.id],
+        references: [reference],
+        createdAt: "",
+        updatedAt: "",
+        missing: 0,
+      },
+    ],
+    [{ request: "style", label: "New Style", prompt: "A painted harbour.", action: "recreate" }],
+  );
+  assert.deepEqual(variant?.input.referenceAssets, input.referenceAssets);
+});

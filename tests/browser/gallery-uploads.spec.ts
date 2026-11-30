@@ -171,7 +171,6 @@ test("A Recreate template on an upload queues a new version of the upload", asyn
           {
             id: "night",
             label: "After Dark",
-            instruction: "Show the same scene at night.",
             actions: ["recreate"],
           },
         ],
@@ -184,15 +183,16 @@ test("A Recreate template on an upload queues a new version of the upload", asyn
     expect(body).toMatchObject({
       itemId: "imported-barn",
       actions: ["recreate"],
-      request: "Show the same scene at night.",
+      templateId: "night",
     });
+    expect(body).not.toHaveProperty("request");
     return route.fulfill({
       json: {
         suggestions: [
           {
             action: "recreate",
             label: "After Dark",
-            request: body.request,
+            request: "Show the same scene at night.",
             prompt: "A barn at night",
           },
         ],

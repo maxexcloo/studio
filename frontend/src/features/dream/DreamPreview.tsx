@@ -10,7 +10,7 @@ import {
   Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
-import { useElementSize, useMergedRef } from "@mantine/hooks";
+import { useElementSize } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import {
   type CSSProperties,
@@ -19,6 +19,7 @@ import {
   type Ref,
   type RefObject,
   Suspense,
+  useCallback,
   useId,
   useLayoutEffect,
   useRef,
@@ -342,7 +343,12 @@ export function DreamPreview({
   const overlay = useElementSize();
   const [playbackRoot, setPlaybackRoot] = useState<HTMLDivElement | null>(null);
   const [fittedArea, setFittedArea] = useState<HTMLElement | null>(null);
-  const stageRef = useMergedRef(stage, setPlaybackRoot);
+  const stageRef = useCallback((view: HTMLDivElement | null) => {
+    stage.current = view;
+    setPlaybackRoot(view);
+    // Keyboard navigation works as soon as the preview opens, before the dialog focuses Close.
+    view?.focus({ preventScroll: true });
+  }, []);
   const items = card.kind === "pair" || card.kind === "set" ? card.items : undefined;
   const current = (
     card.kind === "pair" || card.kind === "set" ? card.items[side] : card.item

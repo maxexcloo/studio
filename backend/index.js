@@ -10,7 +10,7 @@ import path from "node:path";
 import express from "express";
 import sharp from "sharp";
 
-import { cardKinds, characterImageIds } from "../shared/characters.ts";
+import { cardKinds } from "../shared/characters.ts";
 import {
   isCloudProfile,
   loraDefaultStrength,
@@ -82,8 +82,6 @@ import { createDreamDigest } from "./domain/dream-digest.ts";
 import { registerDreamRoutes } from "./domain/dream-routes.ts";
 import { createDream } from "./domain/dream.ts";
 import { createEnricher } from "./domain/enrich.ts";
-import { createFaceCheck } from "./domain/face-check.ts";
-import { createFaceRedo } from "./domain/face-redo.ts";
 import { registerIdlePassRoutes } from "./domain/idle-work.ts";
 import { createImageSearch, createImageVectors } from "./domain/image-search.ts";
 import { createInbox } from "./domain/inbox.ts";
@@ -218,7 +216,6 @@ import { createPromptStage } from "./prompt-stage.js";
 import { promptStyleStore } from "./prompt-styles.js";
 import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
-import { createFaces } from "./providers/faces.ts";
 import { studioCloudProfiles } from "./providers/profiles.ts";
 import { createSiglip, siglipVersion } from "./providers/siglip.ts";
 import { workerLoads } from "./queue-eta.js";
@@ -826,7 +823,6 @@ const queueRuntime = createGenerationQueue({
   completed: (items) => {
     void enrichCompleted(items);
     void imageSearch.completed(items);
-    void faceCheck.completed(items);
     void characterSheets.completed(items);
     if (items.some((item) => item.dream)) dream.wake();
   },
@@ -1291,7 +1287,6 @@ registerDreamRoutes(app, {
 // Dream yields to idle background work, so review and captions can run before it reaches its caps.
 const studioIdle = () => !store.hasOpenOwnWork();
 // Gallery work (captions, image search, titles, suggested prompts, next steps) may run while busy.
-const galleryIdle = () => flagEnabled("STUDIO_GALLERY_WHILE_BUSY") || studioIdle();
 // A gone or disabled account's gallery never reaches the text model.
 function promptAssistantOwner(ownerId) {
   if (!multiUserEnabled) return true;
@@ -1311,7 +1306,7 @@ const captioner = createCaptioner({
   enabled: () => flagEnabled("STUDIO_GALLERY_CAPTIONS"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1334,7 +1329,7 @@ const selfReview = createReview({
   enabled: () => flagEnabled("STUDIO_SELF_REVIEW"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1349,7 +1344,7 @@ const imageSearch = createImageSearch({
   enabled: () => flagEnabled("STUDIO_IMAGE_SEARCH"),
   encoder: createSiglip({ dataDir, fetch: hfFetch }),
   vectors: createImageVectors(runtimeDatabase(dataDir), siglipVersion),
-  idle: galleryIdle,
+  idle: studioIdle,
   items: idleItems,
   changes: galleryChangeCount,
   // Dream's repeat check also uses images that have not been shown in the gallery.
@@ -1359,47 +1354,6 @@ const imageSearch = createImageSearch({
   persist: (document) => writeRuntimeDocument(dataDir, "image-search", document),
 });
 registerIdlePassRoutes(app, "/api/gallery/embeddings", { work: imageSearch, requireAdmin });
-// Face check (domain/face-check.ts): results made with a character, compared by face with its image.
-const faceCheck = createFaceCheck({
-  enabled: () => flagEnabled("STUDIO_FACE_CHECK"),
-  // Studio's Hugging Face fetch (mirror, token and proxy) only for Hugging Face; GitHub plainly.
-  faces: createFaces({
-    dataDir,
-    fetch: (url, init) =>
-      url.startsWith("https://huggingface.co/") ? hfFetch(url, init) : fetch(url, init),
-  }),
-  idle: galleryIdle,
-  items: idleItems,
-  changes: galleryChangeCount,
-  visible: (item) => filterVisibleGallery([item]).length > 0,
-  characters: (ownerId) =>
-    listCards("characters", ownerId).map((card) => ({
-      id: card.id,
-      referenceIds: characterImageIds(card),
-    })),
-  image: galleryStill,
-  reference: async (ownerId, assetId) =>
-    (await bytesForReferenceAccount(ownerId ? { userId: ownerId } : undefined, assetId)).buffer,
-  save: (item, identity) => {
-    updateGalleryJob(galleryKey(item), { identity });
-    if (identity.drifted) void faceRedo(item, identity);
-  },
-  load: runtimeLoad("face-check"),
-  persist: (document) => writeRuntimeDocument(dataDir, "face-check", document),
-});
-registerIdlePassRoutes(app, "/api/gallery/faces", { work: faceCheck, requireAdmin });
-// Face redo (domain/face-redo.ts): a drifted result made with a character runs once more, new seed.
-const faceRedo = createFaceRedo({
-  enabled: () => flagEnabled("STUDIO_FACE_REDO"),
-  account: (ownerId) => {
-    if (!multiUserEnabled) return undefined;
-    const account = ownerId ? accountAccessForId(ownerId) : null;
-    return account?.authenticated ? account : null;
-  },
-  job: (ownerId, jobId) => store.job(ownerId, jobId),
-  sessionJobs: (ownerId, sessionId) => store.jobs(ownerId, sessionId),
-  admit: admitGeneration,
-});
 onGalleryFilesDeleted((items) => imageSearch.forget(items));
 // The title the owner already has for the same prompt (another result of its run, Run Again).
 const sameTitle = (item) =>
@@ -1409,7 +1363,7 @@ const titler = createTitler({
   enabled: () => flagEnabled("STUDIO_GALLERY_TITLES"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptAssistantOwner,
   items: idleItems,
   titled: sameTitle,
@@ -1417,12 +1371,13 @@ const titler = createTitler({
   visible: (item) => filterVisibleGallery([item]).length > 0,
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
 });
+registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, requireAdmin });
 // Suggested prompts (domain/suggested-prompts.ts) for items without one, such as uploads; Recreate uses them.
 const suggester = createPromptSuggester({
   enabled: () => flagEnabled("STUDIO_SUGGESTED_PROMPTS"),
   writer: assistantEngine,
   text: textWriter,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptWriterOwner,
   items: idleItems,
   changes: galleryChangeCount,
@@ -1436,7 +1391,7 @@ const suggester = createPromptSuggester({
 const nextSteps = createNextStepWork({
   enabled: () => Boolean(assistantEngine) && flagEnabled("STUDIO_NEXT_STEPS"),
   suggestions,
-  idle: galleryIdle,
+  idle: studioIdle,
   allowed: promptWriterOwner,
   items: (since, after) =>
     eachGalleryItem(
@@ -1455,6 +1410,7 @@ const nextSteps = createNextStepWork({
       ? Boolean(item.url && hasGalleryMedia(item))
       : filterVisibleGallery([item]).length > 0,
 });
+registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, requireAdmin });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
 // suggested prompt a result still needs; each task's own work above is the backfill.
 const enricher = createEnricher({
@@ -1498,7 +1454,6 @@ const backgroundWork = [
   captioner,
   selfReview,
   imageSearch,
-  faceCheck,
   titler,
   suggester,
   nextSteps,

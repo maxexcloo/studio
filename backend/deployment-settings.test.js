@@ -12,7 +12,7 @@ process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_DEFAULT_IMAGE_PROFILE = "deployment-profile";
 delete process.env.STUDIO_GALLERY_CAPTIONS;
 delete process.env.STUDIO_IMAGE_SEARCH;
-delete process.env.STUDIO_GALLERY_WHILE_BUSY;
+delete process.env.STUDIO_SELF_REVIEW;
 delete process.env.STUDIO_RETIRED_SETTING;
 delete process.env.STUDIO_DEFAULT_TEXT_PROFILE;
 writeRuntimeDocument(temporary, "settings", {
@@ -40,19 +40,14 @@ test("values report their source, only deployment values are locked and retired 
     locked: false,
   });
   assert.equal(settings.flagEnabled("STUDIO_IMAGE_SEARCH"), true, "Image Search starts on");
-  assert.equal(
-    settings.flagEnabled("STUDIO_GALLERY_WHILE_BUSY"),
-    false,
-    "Run While Busy starts off",
-  );
 });
 
 test("a switch saves only when it differs from its default", () => {
-  settings.saveFlag("STUDIO_GALLERY_WHILE_BUSY", true);
-  assert.equal(settings.flagEnabled("STUDIO_GALLERY_WHILE_BUSY"), true);
-  settings.saveFlag("STUDIO_GALLERY_WHILE_BUSY", false);
-  assert.equal(settings.flagEnabled("STUDIO_GALLERY_WHILE_BUSY"), false);
-  assert.equal(readRuntimeDocument(temporary, "settings").STUDIO_GALLERY_WHILE_BUSY, undefined);
+  settings.saveFlag("STUDIO_SELF_REVIEW", false);
+  assert.equal(settings.flagEnabled("STUDIO_SELF_REVIEW"), false);
+  settings.saveFlag("STUDIO_SELF_REVIEW", true);
+  assert.equal(settings.flagEnabled("STUDIO_SELF_REVIEW"), true);
+  assert.equal(readRuntimeDocument(temporary, "settings").STUDIO_SELF_REVIEW, undefined);
 });
 
 test("saving writes SQLite, refuses deployment values and clears back to the default", () => {

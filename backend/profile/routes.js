@@ -326,7 +326,7 @@ export function registerProfileRoutes(
     }),
   );
   route("GET", "/api/profiles/prompt-styles/versions", () => ({
-    versions: promptStyles().versions(),
+    versions: saved(promptStyles().versions()),
   }));
   route("GET", "/api/profiles/prompt-styles/versions/:n", (_account, { params }) => ({
     version: promptStyles().version(versionNumber(params.n)),

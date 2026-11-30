@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { readGalleryRows, writeGalleryRows } from "./gallery-rows.ts";
+import { readGalleryRows, writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, readRuntimeDocument, runtimeDatabase } from "./runtime.ts";
 
 test("Studio refuses a folder still on JSON; on current storage, sign-in and gallery edits persist across restarts", (t) => {
@@ -62,7 +62,7 @@ test("Studio refuses a folder still on JSON; on current storage, sign-in and gal
     import {verifyLocalAccount,createAccountSession,accountSession} from './backend/account-store.js';
     import {galleryItems,putGalleryItems} from './backend/gallery/store.js';
     import {runtimeDatabase} from './backend/persistence/runtime.ts';
-    import {readGalleryRows} from './backend/persistence/gallery-rows.ts';
+    import {readGalleryRows} from './backend/fixtures/gallery-rows.ts';
     const account=await verifyLocalAccount('authority.example','fixture password for authority');
     assert.ok(account?.userId);
     const session=createAccountSession(account.userId);

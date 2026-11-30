@@ -1,4 +1,14 @@
-import { Alert, Button, Group, Image, Paper, Stack, Text, TextInput } from "@mantine/core";
+import {
+  Alert,
+  Button,
+  Checkbox,
+  Group,
+  Image,
+  Paper,
+  Stack,
+  Text,
+  TextInput,
+} from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
@@ -15,6 +25,14 @@ import { CardDialog, CardForm } from "../characters/CardImages";
 import { followed, viewerPath } from "../gallery/viewerLink";
 import { type CardSuggestion, cardInboxQuery } from "./queries";
 
+type Decision = "accept" | "dismiss";
+const inboxDecisions = ["inbox-decisions"] as const;
+const decide = (
+  { id, source }: CardSuggestion,
+  action: Decision,
+  edits?: { name: string; description: string },
+) => post(`/api/card-inbox/${id}/${action}`, { sourceId: source.id, ...edits });
+
 function ReviewSuggestion({
   suggestion,
   close,
@@ -26,12 +44,10 @@ function ReviewSuggestion({
   const [description, setDescription] = useState(suggestion.description);
   const client = useQueryClient();
   const review = useMutation({
+    mutationKey: inboxDecisions,
     meta: { inlineError: true },
-    mutationFn: (action: "accept" | "dismiss") =>
-      post(`/api/card-inbox/${suggestion.id}/${action}`, {
-        sourceId: suggestion.source.id,
-        ...(action === "accept" && { name, description }),
-      }),
+    mutationFn: (action: Decision) =>
+      decide(suggestion, action, action === "accept" ? { name, description } : undefined),
     onSuccess: (_result, action) => {
       close();
       client.setQueryData(cardInboxQuery.queryKey, (current) =>
@@ -39,7 +55,10 @@ function ReviewSuggestion({
       );
       if (action === "accept") void client.invalidateQueries({ queryKey: [suggestion.kind] });
     },
-    onSettled: () => client.invalidateQueries({ queryKey: cardInboxQuery.queryKey }),
+    onSettled: () => {
+      if (client.isMutating({ mutationKey: inboxDecisions }) === 1)
+        void client.invalidateQueries({ queryKey: cardInboxQuery.queryKey });
+    },
   });
 
   return (
@@ -68,7 +87,7 @@ function ReviewSuggestion({
         pending={review.isPending}
         onCancel={close}
         secondary={[
-          { label: "Dismiss", disabled: review.isPending, onClick: () => review.mutate("dismiss") },
+          { label: "Decline", disabled: review.isPending, onClick: () => review.mutate("dismiss") },
         ]}
       >
         <Button type="submit" disabled={review.isPending || !name.trim() || !description.trim()}>
@@ -80,19 +99,108 @@ function ReviewSuggestion({
 }
 
 export function LibraryInbox({ heading, active }: { heading: ReactNode; active: boolean }) {
+  const client = useQueryClient();
   const inbox = useQuery({ ...cardInboxQuery, enabled: active });
   const [search, setSearch] = useState("");
   const [reviewing, setReviewing] = useState<CardSuggestion | null>(null);
+  const [selection, setSelection] = useState<string[]>([]);
+  const [failure, setFailure] = useState("");
+  const review = useMutation({
+    mutationKey: inboxDecisions,
+    mutationFn: async ({ cards, action }: { cards: CardSuggestion[]; action: Decision }) => {
+      const results = await Promise.allSettled(cards.map((card) => decide(card, action)));
+      return results.flatMap((result, index) =>
+        result.status === "rejected" ? [{ card: cards[index], reason: result.reason }] : [],
+      );
+    },
+    onMutate: async ({ cards }) => {
+      setFailure("");
+      const ids = new Set(cards.map(({ id }) => id));
+      await client.cancelQueries({ queryKey: cardInboxQuery.queryKey });
+      client.setQueryData(cardInboxQuery.queryKey, (current) =>
+        current?.filter(({ id }) => !ids.has(id)),
+      );
+    },
+    onSuccess: (failures, { cards, action }) => {
+      const failed = new Set(failures.map(({ card }) => card.id));
+      const succeeded = cards.filter(({ id }) => !failed.has(id));
+      const removed = new Set(succeeded.map(({ id }) => id));
+      setSelection((current) => current.filter((id) => !removed.has(id)));
+      if (failures.length) {
+        client.setQueryData(cardInboxQuery.queryKey, (current) => [
+          ...failures.map(({ card }) => card),
+          ...(current ?? []).filter(({ id }) => !failed.has(id)),
+        ]);
+        const { reason } = failures[0];
+        setFailure(
+          failures.length === 1 && reason instanceof Error
+            ? reason.message
+            : `Couldn't review ${failures.length} suggestions. Try again.`,
+        );
+      }
+      if (action === "accept")
+        for (const kind of new Set(succeeded.map((card) => card.kind)))
+          void client.invalidateQueries({ queryKey: [kind] });
+    },
+    onSettled: () => {
+      if (client.isMutating({ mutationKey: inboxDecisions }) === 1)
+        void client.invalidateQueries({ queryKey: cardInboxQuery.queryKey });
+    },
+  });
   const query = search.trim().toLowerCase();
   const suggestions = inbox.data?.filter(({ name, kind, description }) =>
     `${name} ${cardKinds[kind].name} ${description}`.toLowerCase().includes(query),
   );
+  const selected = inbox.data?.filter(({ id }) => selection.includes(id)) ?? [];
+  const visible = suggestions?.map(({ id }) => id) ?? [];
+  const allVisible = visible.length > 0 && visible.every((id) => selection.includes(id));
   const close = () => setReviewing(null);
   return (
     <Stack gap="md">
       <SectionHeader heading={heading} singleLine>
         <SectionToolbar label="Inbox" query={search} onQueryChange={setSearch} />
       </SectionHeader>
+      {(visible.length > 0 || selected.length > 0) && (
+        <Group gap="sm" justify="space-between">
+          <Checkbox
+            label="Select All"
+            checked={allVisible}
+            indeterminate={!allVisible && visible.some((id) => selection.includes(id))}
+            disabled={!visible.length}
+            onChange={() =>
+              setSelection((current) =>
+                allVisible
+                  ? current.filter((id) => !visible.includes(id))
+                  : [...new Set([...current, ...visible])],
+              )
+            }
+          />
+          {selected.length > 0 && (
+            <Group gap="xs">
+              <Text size="sm" c="dimmed">
+                {selected.length} Selected
+              </Text>
+              <Button size="compact-sm" variant="subtle" onClick={() => setSelection([])}>
+                Clear
+              </Button>
+              <Button
+                size="compact-sm"
+                variant="default"
+                onClick={() => review.mutate({ cards: selected, action: "dismiss" })}
+              >
+                Decline Selected
+              </Button>
+              <Button
+                size="compact-sm"
+                onClick={() => review.mutate({ cards: selected, action: "accept" })}
+              >
+                Accept Selected
+              </Button>
+            </Group>
+          )}
+        </Group>
+      )}
+      {failure && <Alert color="red">{failure}</Alert>}
       {inbox.isError ? (
         <Alert color="red">{inbox.error.message}</Alert>
       ) : inbox.isPending ? (
@@ -104,6 +212,17 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
           {suggestions.map((suggestion) => (
             <Paper key={suggestion.id} p="sm" withBorder>
               <Group gap="sm" align="flex-start" wrap="nowrap">
+                <Checkbox
+                  aria-label={`Select ${suggestion.name}`}
+                  checked={selection.includes(suggestion.id)}
+                  onChange={({ currentTarget }) =>
+                    setSelection((current) =>
+                      currentTarget.checked
+                        ? [...current, suggestion.id]
+                        : current.filter((id) => id !== suggestion.id),
+                    )
+                  }
+                />
                 <Image
                   src={suggestion.source.thumbnailUrl}
                   alt=""
@@ -132,8 +251,25 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
                     >
                       View Source
                     </Button>
-                    <Button size="compact-sm" onClick={() => setReviewing(suggestion)}>
+                    <Button
+                      size="compact-sm"
+                      variant="subtle"
+                      onClick={() => setReviewing(suggestion)}
+                    >
                       Review
+                    </Button>
+                    <Button
+                      size="compact-sm"
+                      variant="default"
+                      onClick={() => review.mutate({ cards: [suggestion], action: "dismiss" })}
+                    >
+                      Decline
+                    </Button>
+                    <Button
+                      size="compact-sm"
+                      onClick={() => review.mutate({ cards: [suggestion], action: "accept" })}
+                    >
+                      Accept
                     </Button>
                   </Group>
                 </Stack>

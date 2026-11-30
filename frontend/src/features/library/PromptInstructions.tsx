@@ -24,7 +24,6 @@ import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { LibraryDate } from "./LibraryDate";
-import { type InstructionSection, instructionAreas } from "./LibraryNavigation";
 import { type PromptInstruction, promptInstructionsPath, promptInstructionsQuery } from "./queries";
 import { VersionTitle, VersionsDialog } from "./Versions";
 
@@ -213,18 +212,52 @@ function InstructionEditor({
   );
 }
 
-/** One instruction type's Library › Prompting page. */
-export function PromptInstructions({
-  section,
-  heading,
-}: {
-  section: InstructionSection;
-  heading: ReactNode;
-}) {
-  const { area } = instructionAreas[section];
-  const label = `${area} Instructions`;
+// Keep shared rules out of the main list, with past edits still available for review.
+const workflows = new Set([
+  "animate",
+  "caption-gallery",
+  "card-ideas",
+  "character-sheet",
+  "chat-admin",
+  "chat-media",
+  "describe-card",
+  "describe-character",
+  "describe-outfit",
+  "describe-scene",
+  "describe-upload",
+  "draft-guide",
+  "draft-profile",
+  "dream-continue",
+  "dream-motion",
+  "dream-negative",
+  "dream-series",
+  "enrich-gallery",
+  "flux3-edit",
+  "flux3-text",
+  "gallery-title",
+  "group-issues",
+  "improve-card",
+  "inspect-image",
+  "negative",
+  "project-brief",
+  "review-gallery",
+  "rewrite",
+  "suggest-composer",
+  "suggest-draft",
+  "suggest-loras",
+  "suggest-motion",
+  "suggest-projects",
+  "suggest-viewer",
+  "summarise-taste",
+  "vary-result-set",
+  "write-change",
+]);
+
+export function PromptInstructions({ heading }: { heading: ReactNode }) {
+  const label = "Instructions";
   const list = useQuery(promptInstructionsQuery);
   const [query, setQuery] = useState("");
+  const [area, setArea] = useState<string | null>(null);
   const [suggests, setSuggests] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
@@ -232,7 +265,11 @@ export function PromptInstructions({
     restored?: string;
   } | null>(null);
   const [versions, setVersions] = useState<PromptInstruction | null>(null);
-  const inArea = (list.data?.instructions ?? []).filter((instruction) => instruction.area === area);
+  const available = (list.data?.instructions ?? []).filter(
+    ({ id, version }) => workflows.has(id) || version !== null,
+  );
+  const areas = [...new Set(available.map(({ area }) => area))].sort(compareNames);
+  const inArea = area ? available.filter((instruction) => instruction.area === area) : available;
   // Writes is a filter and a column only where the page holds both kinds.
   const mixed = new Set(inArea.map(({ suggestions }) => Boolean(suggestions))).size > 1;
   const writes = ({ suggestions }: PromptInstruction) =>
@@ -256,7 +293,7 @@ export function PromptInstructions({
           label={label}
           query={query}
           onQueryChange={setQuery}
-          {...((mixed || edits) && {
+          {...((mixed || edits || areas.length > 1) && {
             filters: (
               <>
                 {edits && (
@@ -269,6 +306,9 @@ export function PromptInstructions({
                     value={edited}
                     onChange={setEdited}
                   />
+                )}
+                {areas.length > 1 && (
+                  <FilterChoices label="Workflow" data={areas} value={area} onChange={setArea} />
                 )}
                 {mixed && (
                   <FilterChoices
@@ -283,8 +323,12 @@ export function PromptInstructions({
                 )}
               </>
             ),
-            filterCount: Number(mixed && suggests !== null) + Number(edits && edited !== null),
+            filterCount:
+              Number(area !== null) +
+              Number(mixed && suggests !== null) +
+              Number(edits && edited !== null),
             onClearFilters: () => {
+              setArea(null);
               setSuggests(null);
               setEdited(null);
             },
@@ -301,7 +345,7 @@ export function PromptInstructions({
           rowName={({ label }) => label}
           loading={list.isPending && `Loading ${label}`}
           query={query}
-          searchText={({ label, text, usedBy }) => [label, usedBy, text]}
+          searchText={({ area, label, text, usedBy }) => [label, area, usedBy, text]}
           empty={`No ${label}`}
           initialSort={{ key: mixed ? "writes" : "name", descending: false }}
           columns={[

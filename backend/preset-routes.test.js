@@ -252,6 +252,7 @@ test("the preset list leaves legacy recipes for an explicit, retryable migration
   const recipes = readRuntimeDocument(dir, "presets");
   const list = await api("/api/presets");
   assert.equal(list.body.presets.find((item) => item.id === "43").prompt, recipes[0].prompt);
+  assert.equal((await presets.resolvePreset("43")).prompt, recipes[0].prompt);
   assert.equal(
     galleryRows().some((item) => item.id === "civitai:43"),
     false,
