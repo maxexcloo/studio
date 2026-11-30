@@ -2,6 +2,7 @@ import { clientOf } from "./access.js";
 import { ownerIdForRequest } from "./account-ownership.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { accountForRequest, multiUserEnabled } from "./multi-user-auth.js";
+import { subjectMask } from "./providers/subject-mask.ts";
 import {
   bytesForReferenceAccount,
   readMultipartUpload,
@@ -116,6 +117,40 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       return { status: 404, payload: { ok: false, error: "That reference image is gone." } };
     }
   });
+
+  directRoute(
+    app,
+    "POST",
+    "/api/reference-assets/:id/subject-mask",
+    async (account, { params, stop }) => {
+      const refusal = !account && localRefusal(account);
+      if (refusal) return refusal;
+      let buffer;
+      try {
+        ({ buffer } = await bytesForReferenceAccount(account, params.id));
+      } catch {
+        return { status: 404, payload: { ok: false, error: "That reference image is gone." } };
+      }
+      try {
+        const content = await subjectMask(buffer, stop);
+        return {
+          status: 200,
+          content,
+          mime: "image/png",
+          headers: { "Cache-Control": "no-store" },
+        };
+      } catch {
+        return {
+          status: 503,
+          payload: {
+            ok: false,
+            error: "Studio couldn't select the subject. Try again or paint the mask.",
+          },
+        };
+      }
+    },
+    { stopOnDisconnect: true },
+  );
 
   // Saved reference details carry this address; it leads to the reference's gallery thumbnail.
   app.get("/api/reference-assets/:id/thumbnail", (req, res) => {

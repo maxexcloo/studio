@@ -56,6 +56,7 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/loras\/library\/ops$/],
   ["GET", /^\/api\/reference-assets\/[^/]+(\/(media|thumbnail))?$/],
   ["POST", /^\/api\/reference-assets\/(upload|from-gallery)$/],
+  ["POST", /^\/api\/reference-assets\/[^/]+\/subject-mask$/],
   // Character, outfit and scene cards are the requester's own, behind the Characters feature (cards.js).
   ["GET", /^\/api\/card-inbox$/],
   ["POST", /^\/api\/card-inbox\/[\w-]+\/(accept|dismiss)$/],

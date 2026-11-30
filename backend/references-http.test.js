@@ -99,6 +99,11 @@ test(
     const upload = (await uploaded.json()).asset;
     const metadata = (id) => api(`/api/reference-assets/${encodeURIComponent(id)}`);
     assert.deepEqual((await metadata(upload.id)).asset, upload);
+    assert.equal(
+      (await request("/api/reference-assets/missing/subject-mask", "POST")).status,
+      404,
+      "members can reach subject selection with their own session",
+    );
     // The installed app's share target saves the image and opens the composer with it.
     const share = (headers, file = new Blob([bytes], { type: "image/png" })) => {
       const shared = new FormData();
@@ -194,7 +199,10 @@ test(
     assert.equal(legacy.url, imageAsset.url);
     assert.equal(legacy.width, imageAsset.width);
     cookie = administratorCookie;
-    for (const id of [upload.id, imageAsset.id, lastFrame.id])
-      assert.equal((await request(`/api/reference-assets/${encodeURIComponent(id)}`)).status, 404);
+    for (const id of [upload.id, imageAsset.id, lastFrame.id]) {
+      const route = `/api/reference-assets/${encodeURIComponent(id)}`;
+      assert.equal((await request(route)).status, 404);
+      assert.equal((await request(`${route}/subject-mask`, "POST")).status, 404);
+    }
   },
 );
