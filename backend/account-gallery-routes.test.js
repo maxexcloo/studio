@@ -1151,6 +1151,17 @@ test("comparison filters page exact saved and Dream results within the account",
     standalone.items.map((row) => row.id),
     ["only-compared-by-other-0", "unchosen"],
   );
+
+  assert.equal(galleryStore.setGalleryViewed(ownerId, batch.id), true);
+  const review = { unreviewed: "1", viewed: "unviewed", limit: "10" };
+  const variety = await read({ ...review, sort: "variety", reviewSeed: "compared-review" });
+  assert.deepEqual(
+    new Set(variety.items.map(({ id }) => id)),
+    new Set(["comparison-job-0", dream.id]),
+  );
+  const count = await read({ ...review, count: "1" });
+  assert.equal(count.totalApprox, variety.items.length);
+  assert.equal(count.items, undefined);
 });
 
 test("origin filters narrow queued and running tiles without hiding matching unfinished work", async () => {
