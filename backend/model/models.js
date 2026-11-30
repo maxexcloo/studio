@@ -371,6 +371,17 @@ export function inferModels(
     // FLUX.3 [klein] repaints a mask on Radiance too, where its profile permits.
     const radianceInpaint =
       radianceQwen || (radianceImage && loraFamilyId(workflow.family) === "flux3");
+    const reference = workflow.imageModes?.reference ?? workflow;
+    // A mask needs a reference and, on ComfyUI, an image and the nodes that stitch it back.
+    const inpaint =
+      workflow.kind === "image" &&
+      workflow.capabilities.inpaint !== false &&
+      reference.capabilities.inpaint !== false &&
+      Boolean(reference.mediaInputs?.length || reference.controls?.startImage) &&
+      (radianceImage
+        ? radianceInpaint
+        : imageSaves(reference.graph).length > 0 &&
+          (configuredOnly || !missingNodes(info, inpaintNodes).length));
     if (radianceImage) {
       // A model whose worker lists its two-GPU `-refs` twin takes the twin's sizes.
       const model = String(defaults.model || "");
@@ -542,27 +553,25 @@ export function inferModels(
           const { width, height, ...defaults } = variant.defaults;
           return [
             mode,
-            { ...variant, defaults: { ...defaults, ...dimensionDefaults({ width, height }) } },
+            {
+              ...variant,
+              ...(mode === "reference" && workflow.kind === "image"
+                ? {
+                    capabilities: {
+                      ...variant.capabilities,
+                      inpaint,
+                      inpaintStitch: !radianceImage,
+                    },
+                  }
+                : {}),
+              defaults: { ...defaults, ...dimensionDefaults({ width, height }) },
+            },
           ];
         }),
       ),
       capabilities: {
         ...workflow.capabilities,
-        // A mask needs an image the graph takes in and, on ComfyUI, a saved image to stitch into
-        // and the stitch's core nodes (checked once a worker answers).
-        inpaint:
-          workflow.kind === "image" &&
-          workflow.capabilities.inpaint !== false &&
-          Boolean(
-            workflow.mediaInputs?.length ||
-            workflow.controls?.startImage ||
-            // Radiance's Qwen may take its image only in Reference mode.
-            (radianceQwen && workflow.imageModes?.reference?.mediaInputs?.length),
-          ) &&
-          (radianceImage
-            ? radianceInpaint
-            : imageSaves(workflow.graph).length > 0 &&
-              (configuredOnly || !missingNodes(info, inpaintNodes).length)),
+        inpaint,
         // Mask strength and edge softness shape ComfyUI's stitch; Radiance repaints the mask exactly.
         inpaintStitch: !radianceImage,
         transparent: radianceQwen,
