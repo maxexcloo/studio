@@ -1,4 +1,4 @@
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-query";
 
 import {
   type Change,
@@ -7,6 +7,7 @@ import {
   type ImageInspection,
   type NextStep,
   type PromptIdea,
+  type ResultSuggestionMenus,
   type Suggestions,
   maxSuggestionReferences,
 } from "../../../../shared/suggestions";
@@ -112,6 +113,26 @@ export const motionIdeasQuery = (result: Result, savedOnly = false) =>
     queryFn: ({ signal }) => askMotionIdeas(result, false, signal, savedOnly),
     ...cached,
   });
+
+export async function keepResultMenus(
+  client: QueryClient,
+  key: QueryKey,
+  menus: ResultSuggestionMenus,
+) {
+  const [, scope, id, , jobId] = key;
+  if (scope !== "result" || typeof id !== "string") return;
+  const result = { id, jobId: typeof jobId === "string" ? jobId : undefined };
+  await client.cancelQueries({ queryKey: resultSuggestionsKey(id) });
+  void client.invalidateQueries({ queryKey: resultSuggestionsKey(id), refetchType: "none" });
+  client.setQueryData(nextStepsQuery(result).queryKey, { suggestions: menus.viewer });
+  client.setQueryData(nextStepsQuery(result, undefined, "edit").queryKey, {
+    suggestions: menus.edit,
+  });
+  client.setQueryData(nextStepsQuery(result, undefined, "recreate").queryKey, {
+    suggestions: menus.recreate,
+  });
+  client.setQueryData(motionIdeasQuery(result).queryKey, { suggestions: menus.animate });
+}
 
 /** Short changes for the composer's draft prompt; `fresh` asks for different ones. */
 export const askDraftSteps = (

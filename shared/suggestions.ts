@@ -35,10 +35,11 @@ export type VariationDirection = (typeof variationDirections)[number];
 export const exploreDirections: VariationDirection[] = ["scene", "outfit", "style"];
 /** Varying one direction alone writes this many variations of it, to compare. */
 export const directionVariants = 4;
+export type ResultSuggestionMenus = Record<"viewer" | ImageChangeAction | "animate", NextStep[]>;
 /** `POST /api/suggestions`: none, with the reason, where the account or the text model can't. */
 export type Suggestions<T = PromptIdea> =
-  | { suggestions: T[]; reason?: undefined; notice?: string }
-  | { suggestions: []; reason: string; notice?: undefined };
+  | { suggestions: T[]; reason?: undefined; notice?: string; resultMenus?: ResultSuggestionMenus }
+  | { suggestions: []; reason: string; notice?: undefined; resultMenus?: undefined };
 
 export type ImageInspection =
   | { status: "issue"; issue: string }

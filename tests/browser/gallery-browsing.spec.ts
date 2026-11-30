@@ -1626,6 +1626,8 @@ test("Gallery Dates jumps past unloaded pages and scrolls either way from the ch
   await scrubber.press("End");
   await expect(scrubber).toHaveAttribute("aria-valuetext", `${dayHeading(days[3])} · 60 results`);
 
+  await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+  await expect(page.getByRole("button", { name: "Gallery View" })).toBeInViewport();
   await (await toolbarSearch(page)).fill("Browse Result 0");
   await expect.poll(() => searchedDates).toBe(true);
   await expect(page.getByRole("button", { name: "Open image: Browse Result 0" })).toBeVisible();
