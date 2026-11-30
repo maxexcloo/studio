@@ -3785,6 +3785,53 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     settings?: GenerationInput;
     reword?: boolean;
   };
+  /** Complete, settled trials show whether changing one adapter's strength affected the choice. */
+  function strengthVerdicts(ownerId: string, history: DreamItem[]) {
+    const pairs = new Map<string, DreamItem[]>();
+    for (const item of history) {
+      const pair = item.dream?.pair;
+      if (pair?.axis !== "strength" || item.status !== "done") continue;
+      const sides = pairs.get(pair.id) ?? [];
+      sides.push(item);
+      pairs.set(pair.id, sides);
+    }
+    const contributes = tasteVerdicts(ownerId);
+    const verdicts = new Map<string, number>();
+    for (const sides of pairs.values()) {
+      if (!completeComparison(orderedSides(sides)) || !sides.every(contributes)) continue;
+      const decidedAt = sides[0].dream?.decidedAt;
+      if (!decidedAt || sides.some(({ dream }) => dream?.decidedAt !== decidedAt)) continue;
+      const together = sides.every(({ dream }) => dream?.comparison);
+      const kept = sides.filter(({ dream }) => dream?.state === "kept").length;
+      const similar = sides.every(
+        ({ dream }) =>
+          dream?.state === "discarded" && dream.passReason === "similar" && !dream.singlePass,
+      );
+      const evidence =
+        similar || (together && kept === sides.length) ? 1 : together && kept ? -1 : 0;
+      if (!evidence) continue;
+
+      const [baseline, ...others] = sides.map(
+        ({ settings }) =>
+          new Map(requestedLoras(settings || {}).map(({ name, strength }) => [name, strength])),
+      );
+      const names = [...baseline.keys()];
+      if (
+        others.some(
+          (stack) => stack.size !== names.length || names.some((name) => !stack.has(name)),
+        )
+      )
+        continue;
+      const changed = names.filter((name) =>
+        others.some((stack) => stack.get(name) !== baseline.get(name)),
+      );
+      if (changed.length !== 1) continue;
+      const [adapter] = changed;
+      verdicts.set(adapter, (verdicts.get(adapter) || 0) + evidence);
+    }
+    return verdicts;
+  }
+
   /** The ways a base can vary in one thing, with a third option where it is distinct. */
   function pairOptions(
     ownerId: string,
@@ -3813,6 +3860,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       third?: Side;
       wide?: boolean;
       trials?: string[];
+      weight?: number;
     }[] = [];
     const others = profiles.filter((entry) => kindOf(entry) === "image" && entry.id !== profile.id);
     if (others.length) {
@@ -3850,14 +3898,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         return alternatives.length ? [pick(alternatives)] : [];
       });
     if (loras.length || added.length) {
-      const tested = new Map<string, number>();
-      for (const item of options.gallery(ownerId, {
+      const history = options.gallery(ownerId, {
         dreamState: poolStates,
         dreamPair: true,
         type: "image",
         limit: diversity.results,
-      }))
-        for (const { name } of requestedLoras(item.settings || {}).filter(activeLora))
+      });
+      const verdicts = strengthVerdicts(ownerId, history);
+      const tested = new Map<string, number>();
+      for (const item of history)
+        for (const { name } of requestedLoras(item.settings || {}))
           tested.set(name, (tested.get(name) || 0) + 1);
       const trialOrder = (candidates: DreamLora[]) =>
         shuffled(candidates).sort((a, b) => (tested.get(a.name) || 0) - (tested.get(b.name) || 0));
@@ -3940,6 +3990,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           question: "Which LoRA Strength?",
           axis: "strength",
           trials: [lora.name],
+          // A single tie means little. Keep at least a quarter of the draw weight.
+          weight: pairWeights.strength / Math.max(1, Math.min(4, verdicts.get(lora.name) || 0)),
           sides: [
             same(`${options.loraName(lora.name)} ${lora.strength}`, lora.strength, {
               loras: stack,
@@ -4003,7 +4055,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     if (!base) return null;
     const choices = pairOptions(ownerId, base, profiles);
     const draw = (offered: typeof choices) =>
-      drawn(offered.map((choice) => [choice, pairWeights[choice.axis]]))!;
+      drawn(offered.map((choice) => [choice, choice.weight ?? pairWeights[choice.axis]]))!;
     let picked = draw(choices);
     const sliders = (picked.trials ?? []).filter(options.loraSlider);
     if (sliders.length) {
