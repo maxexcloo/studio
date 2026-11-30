@@ -11,8 +11,8 @@ import {
   type ResultSuggestionMenus,
   type Suggestions,
   maxSuggestionReferences,
-} from "../../../../shared/suggestions";
-import { post } from "../../api";
+} from "../../../../shared/suggestions.ts";
+import { post } from "../../api.ts";
 import type { GenerationInput, MediaItem, ReferenceAsset } from "../../types";
 
 export function draftSuggestionContext(
@@ -30,11 +30,10 @@ export function draftSuggestionContext(
 
 type DraftContext = ReturnType<typeof draftSuggestionContext>;
 
-// Studio caches each answer for ten minutes too; a failed ask isn't retried, but a reply with
-// none (its reason) is asked again when next wanted.
+// Saved-only reads can find no prepared ideas. Let a later request fetch then.
 const cached = {
-  staleTime: (query: { state: { data?: { reason?: string } } }) =>
-    query.state.data?.reason ? 0 : 10 * 60_000,
+  staleTime: (query: { state: { data?: Suggestions<unknown> } }) =>
+    query.state.data?.suggestions.length ? 10 * 60_000 : 0,
 } as const;
 
 /** The composer's AI menu offers ideas for an empty prompt or a draft with applied cards. */
