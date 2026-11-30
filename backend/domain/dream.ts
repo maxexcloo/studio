@@ -2539,6 +2539,9 @@ export function createDream(options: {
         idle = "Dream is waiting for the next image in the project series.";
         continue;
       }
+      const openingSet =
+        series &&
+        (store.job(ownerId, `${series.id}-0`)?.input.resultSet as DreamResultSet | undefined);
       const next = steer || series ? null : await seriesNext(ownerId, record, catalogue.profiles);
       if (next) {
         const refused = await seriesJob(ownerId, record, access, next);
@@ -2801,7 +2804,12 @@ export function createDream(options: {
         ...(set && project
           ? {
               clientJobId: `${set.id}-${set.index}`,
-              resultSet: { id: set.id, title: set.title, index: set.index, source: "dream" },
+              resultSet: {
+                id: set.id,
+                title: openingSet?.id === set.id ? openingSet.title : set.title,
+                index: set.index,
+                source: "dream",
+              },
             }
           : {}),
         loras,

@@ -389,7 +389,7 @@ function fixture(t: TestContext, catalogue = profiles) {
         prompt: String(job.input.prompt),
         createdAt: new Date(state.clock).toISOString(),
         settings: { profileId: input.profileId },
-        resultSet: input.resultSet as DreamItem["resultSet"],
+        resultSet: job.input.resultSet as DreamItem["resultSet"],
         ...(job.dream ? { dream: { state: "unseen" as const, ...job.dream } } : {}),
       });
       return result;
@@ -4438,6 +4438,43 @@ test("Dream sometimes animates with an account's checked modifiers without chang
   const extension = await dreamOnce();
   assert.equal(extension?.dream?.arm, "extend");
   assert.equal(modifiersOf(extension), undefined);
+});
+
+test("Two series from one Dream project keep the title of each opening shot", async (t) => {
+  const fx = fixture(t);
+  const { dream, state, dreamOnce } = fx;
+  const request = await serve(t, fx);
+  await dream.save("alice", { enabled: true, dailyImages: 4, dailyVideos: 0 });
+  await request("/projects", {
+    name: "Winter Journey",
+    brief: { description: "A fox explores the coast in winter." },
+    constraints: { ranges: { count: { max: 2 } } },
+  });
+  state.replies = [
+    { prompt: "a red fox by a snow-covered lighthouse", title: "Snowbound Lighthouse" },
+    { prompt: "the fox descends the icy cliffs", title: "Icy Cliffs" },
+    { prompt: "an abandoned boat in a frozen harbour", title: "Icebound Harbour" },
+    { prompt: "drifting snow hides the old pier", title: "Vanishing Pier" },
+  ];
+
+  const sets = [];
+  for (let i = 0; i < 4; i++) {
+    const job = await dreamOnce();
+    assert.ok(job);
+    sets.push(job.input.resultSet as { id: string; title: string; index: number });
+  }
+  assert.deepEqual(
+    sets.map(({ title, index }) => [title, index]),
+    [
+      ["Snowbound Lighthouse", 0],
+      ["Snowbound Lighthouse", 1],
+      ["Icebound Harbour", 0],
+      ["Icebound Harbour", 1],
+    ],
+  );
+  assert.equal(sets[0].id, sets[1].id);
+  assert.equal(sets[2].id, sets[3].id);
+  assert.notEqual(sets[0].id, sets[2].id);
 });
 
 test("A project makes a series within the image quota and animates only its liked shots with its theme", async (t) => {

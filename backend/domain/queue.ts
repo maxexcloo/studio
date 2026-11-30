@@ -2,7 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
 import type { ResultContext } from "../../shared/characters.ts";
-import { type DreamInputs, dreamTimingSettings } from "../../shared/dream.ts";
+import { type DreamInputs, type DreamResultSet, dreamTimingSettings } from "../../shared/dream.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import {
   type GenerationInput,
@@ -13,6 +13,7 @@ import {
   pendingStatuses,
   terminalStatuses,
 } from "../../shared/queue.ts";
+import { promptWords } from "../../shared/titles.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
 import { logFailure } from "./log-failure.ts";
@@ -130,6 +131,11 @@ const writeWaitReason = "Waiting for another prompt to be written.";
 
 /** The job once its prompt is written: the prompt runs, its record keeps the thinking, and it queues. */
 export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
+  const set = job.input.resultSet as DreamResultSet | undefined;
+  const setTitle =
+    job.dream?.projectId && set?.source === "dream" && job.id === `${set.id}-0`
+      ? (written.title || promptWords(written.prompt)).slice(0, 80)
+      : "";
   return {
     ...job,
     status: "queued",
@@ -138,6 +144,7 @@ export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
     input: {
       ...job.input,
       prompt: written.prompt,
+      ...(setTitle && { resultSet: { ...set, title: setTitle } }),
       writing: {
         ...(job.input.writing as PromptWriting),
         prompt: written.prompt,
