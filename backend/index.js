@@ -1442,6 +1442,7 @@ const nextSteps = createNextStepWork({
         since: Math.max(since ?? 0, Date.now() - 24 * 60 * 60_000),
         status: "done",
         uploaded: false,
+        withoutNextSteps: true,
         unlistedFirst: true,
       },
       after && galleryKey(after),
