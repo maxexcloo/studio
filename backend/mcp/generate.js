@@ -481,13 +481,13 @@ export function registerGenerateTools({
         .min(1)
         .max(4000)
         .optional()
-        .describe("Latest user message in their words, including the total."),
+        .describe("Latest user wording and total."),
       // Models sometimes send the list as one string; clients reject what the published schema doesn't allow.
       prompts: z
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
         .describe(
-          'Finished, distinct creative prompts. "N sets of K" uses N prompts and count K. Repeat only for seed variation or exact wording the user requested.',
+          'Distinct finished prompts. "N sets of K" uses N prompts and count K. Repeat for seed variation or requested exact wording.',
         ),
       base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
       axis: z
@@ -511,7 +511,7 @@ export function registerGenerateTools({
         .array(setTitle)
         .max(maxGenerationImages)
         .optional()
-        .describe("Keep the user's names, otherwise distinct titles in Title Case."),
+        .describe("Distinct titles in Title Case. Preserve names."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxGenerationImages)
@@ -528,7 +528,7 @@ export function registerGenerateTools({
         .describe(
           `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
         ),
-      kind: z.enum(["image", "video"]).optional().describe("Image or video, as requested."),
+      kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
       profile_id: z.string().min(1).optional().describe("ID, label or words."),
       profile_ids: z
@@ -565,6 +565,7 @@ export function registerGenerateTools({
         .optional()
         .describe("Song Guide start frame. Default 0; negative frames count from the end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
+      mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
@@ -836,6 +837,7 @@ export function registerGenerateTools({
       args.reference_asset_ids = await Promise.all(
         args.reference_asset_ids.map((id) => referenceAsset(id, signal)),
       );
+    if (args.mask_asset_id) media.own(owner, args.mask_asset_id, "assets");
     const rememberReferences = () => {
       if (Array.isArray(input.reference_asset_ids))
         chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
@@ -979,17 +981,18 @@ export function registerGenerateTools({
     const named = args.reference_asset_ids || [];
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
-    const eligible = args.mask_selection
-      ? (candidate) => {
-          const active = media.runProfile(candidate, {
-            references: true,
-            loras: Boolean(args.loras?.length),
-          });
-          return Boolean(
-            mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
-          );
-        }
-      : undefined;
+    const eligible =
+      args.mask_selection || args.mask_asset_id
+        ? (candidate) => {
+            const active = media.runProfile(candidate, {
+              references: true,
+              loras: Boolean(args.loras?.length),
+            });
+            return Boolean(
+              mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
+            );
+          }
+        : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
     // A model named by profile_id or in the request is used even for a character.
@@ -1359,12 +1362,13 @@ export function registerGenerateTools({
       });
     }
     if (preview) {
-      if (args.mask_selection)
+      if (args.mask_selection || args.mask_asset_id)
         for (const { profile, plan } of plans) {
           const active = plan.reference_asset_ids?.length
             ? { ...profile, ...profile.imageModes?.reference }
             : profile;
           assertAdjustable(active, {
+            mask_asset_id: plan.mask_asset_id,
             mask_selection: plan.mask_selection,
             reference_asset_ids: plan.reference_asset_ids,
             reference_role: plan.reference_role,
@@ -1373,6 +1377,9 @@ export function registerGenerateTools({
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans });
+      const mask = args.mask_asset_id
+        ? `asset ${args.mask_asset_id}`
+        : args.mask_selection && `${args.mask_selection} of the first reference`;
       const lines = plans.map(
         ({ profile, plan }) =>
           `${profile.label || profile.id}: ${[...new Set(plan.prompts)].map((prompt) => shortPrompt(prompt)).join(" | ")}${strengthOptions ? ` (LoRA: ${strengthOptions.map(({ label }) => label).join(", ")})` : ""}`,
@@ -1381,7 +1388,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${args.mask_selection ? `Mask: ${args.mask_selection} of the first reference.\n\n` : ""}${lines.join("\n")}`,
+            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
       };

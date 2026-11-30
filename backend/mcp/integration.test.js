@@ -3314,6 +3314,46 @@ test("MCP selects a subject or background mask on an owned edit reference", asyn
   );
 });
 
+test("MCP uses an uploaded PNG mask without reading another account's asset", async (t) => {
+  const f = await fixture(t);
+  const profile = {
+    ...imageProfile,
+    capabilities: { ...imageProfile.capabilities, inpaint: true },
+  };
+  await f.profiles([profile]);
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const upload = async (client) =>
+    data(await call(client, "upload", { content_base64: png.toString("base64") })).asset.id;
+  const reference = await upload(alice);
+  const mask = await upload(alice);
+  const foreign = await upload(bob);
+  const args = {
+    profile_id: profile.id,
+    prompts: ["A landscape with a white gate"],
+    reference_asset_ids: [reference],
+    mask_asset_id: mask,
+  };
+  assert.match(texts(await call(alice, "generate", { ...args, preview: true })), /Mask: asset/);
+  await failure(alice, "generate", { ...args, preview: true, mask_asset_id: foreign });
+  await failure(alice, "generate", { ...args, mask_selection: "subject" });
+  assert.equal(f.submitted.length, 0);
+  await generate(alice, args);
+  assert.deepEqual(f.submitted[0].inpaint, {
+    mask: `data:image/png;base64,${png.toString("base64")}`,
+  });
+  assert.deepEqual(
+    f.submitted[0].referenceAssets.map((ref) => ref.assetId),
+    [reference],
+  );
+  assert.ok(
+    f.requests.some(
+      ({ method, path }) => method === "GET" && path === `/reference-assets/${mask}/media`,
+    ),
+  );
+  assert.ok(!f.requests.some(({ path }) => path.endsWith("/subject-mask")));
+});
+
 test("a requested mask skips an incompatible preferred model while keeping an explicit choice", async (t) => {
   const f = await fixture(t);
   const client = await chat(t, f, "alice", "mask-model-choice");
