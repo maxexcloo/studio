@@ -25,7 +25,7 @@ import {
 } from "../../shared/dream.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
-import { resultMetadataLimits } from "../../shared/result-metadata.ts";
+import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
@@ -313,6 +313,7 @@ export function registerManageTools({
         return mcpJson({
           number: item.number,
           title: item.resultMetadata?.title ?? "",
+          display_title: resultDisplayTitle(item),
           notes: item.resultMetadata?.notes ?? "",
           ...(item.title && { generated_title: item.title }),
           ...(item.source?.title && { source_title: item.source.title }),
@@ -340,7 +341,7 @@ export function registerManageTools({
             if (error.status !== 404) throw error;
           });
           if (!source) return mcpJson({ ...lineage, source_unavailable: true });
-          const title = source.resultMetadata?.title || source.title;
+          const title = resultDisplayTitle(source);
           if (source.jobId) {
             media.adopt(owner, refs, { jobs: [source.jobId] });
             media.own(owner, source.jobId);

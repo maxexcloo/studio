@@ -8353,11 +8353,11 @@ test("Gallery exports or deletes an owned video upload itself, separate from its
   assert.equal(found.result, "upload:upload-clip");
   assert.equal(found.reference_asset_id, "frame-reference");
   assert.match(texts(search), /upload:upload-clip/);
-  assert.equal(
-    data(await call(alice, "gallery", { action: "metadata", results: [found.result] }))
-      .source_title,
-    upload.source.title,
+  const metadata = data(
+    await call(alice, "gallery", { action: "metadata", results: [found.result] }),
   );
+  assert.equal(metadata.source_title, upload.source.title);
+  assert.equal(metadata.display_title, upload.source.title);
   await failure(bob, "gallery", { action: "metadata", results: [found.result] });
   assert.deepEqual(
     f.requests.findLast(({ path }) => path === "/reference-assets/from-gallery").body,
@@ -8477,7 +8477,13 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   const contextualFields = {
     title: "Brass Lantern",
     caption: { text: "A brass lantern on a stone step.", tags: ["lantern", "stone"] },
-    resultSet: { id: "set-a", title: "Study", caption: "A lantern study.", context: setContext },
+    resultSet: {
+      id: "set-a",
+      title: "Study",
+      variation: "Lantern at the Tide Line",
+      caption: "A lantern study.",
+      context: setContext,
+    },
   };
   f.app.patch(
     "/api/gallery/items/:id/metadata",
@@ -8503,7 +8509,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
               resultMetadata: { notes: "Earlier notes." },
             }
           : req.params.id === `${id}-0`
-            ? { id: `${id}-0`, jobId: id, index: 0, number: 1, title: "First Study" }
+            ? {
+                id: `${id}-0`,
+                jobId: id,
+                index: 0,
+                number: 1,
+                title: "First Study",
+                resultSet: { source: "compare", variation: "Seed 42" },
+              }
             : { number: 17, resultMetadata: { notes: "Earlier notes." } },
     })(req, res);
   });
@@ -8571,6 +8584,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   const metadata = {
     number: 17,
     title: "",
+    display_title: "Lantern at the Tide Line",
     notes: "Earlier notes.",
     generated_title: "Brass Lantern",
     caption: "A brass lantern on a stone step.",
@@ -8584,7 +8598,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "metadata", results: ["#1b"], title: "New Study" })),
-    { ...metadata, title: "New Study" },
+    { ...metadata, title: "New Study", display_title: "New Study" },
   );
   assert.equal(decodeURIComponent(seen.at(-1).path), `/api/gallery/items/${id}-1/metadata`);
   assert.deepEqual(seen.at(-1).body, { title: "New Study" });
