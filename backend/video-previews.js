@@ -655,7 +655,11 @@ function playbackPlan(local, key, stat) {
       if (known) return known;
       if (stat.size > maxSourceBytes) throw new Error("This video is too large to play here.");
       const { stderr } = await run(["-i", local], { timeout: 15_000 });
-      const plan = !playsOnIos(stderr) ? "encode" : (await indexFirst(local)) ? "original" : "remux";
+      const plan = !playsOnIos(stderr)
+        ? "encode"
+        : (await indexFirst(local))
+          ? "original"
+          : "remux";
       // A probe that didn't get to read the file decides nothing for next time.
       if (/Input #0/.test(stderr)) {
         await fs.promises.mkdir(dir, { recursive: true });
