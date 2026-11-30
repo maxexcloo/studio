@@ -282,9 +282,9 @@ test("change template details reflect the saved instruction and its account and 
   assert.equal((await read("uncensored", "edit")).status, 404);
   assert.equal((await read("uncensored", "edit", "uncensored")).status, 200);
 
-  const current = styles.list().styles;
-  t.after(() => styles.save(current));
-  styles.save(
+  const current = styleStore.list().styles;
+  t.after(() => styleStore.save(current));
+  styleStore.save(
     current.map((entry) =>
       entry.id === "relight" ? { ...entry, instruction: "Use light from the left window." } : entry,
     ),
