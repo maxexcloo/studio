@@ -16,6 +16,7 @@ import {
   maxProjectProfiles,
   projectAspects,
   projectBriefTextFields,
+  projectNameKey,
   projectRangeInputs,
 } from "../../shared/projects.ts";
 import { type Resolution, resolutions } from "../../shared/resolution.ts";
@@ -294,10 +295,10 @@ export function createProjects({
   }
   /** Refuses a name another of the account's projects has, in any case. */
   function checkName(record: ProjectsRecord, name: string | undefined, id?: string) {
-    const key = (text: string) => text.normalize("NFKC").toLowerCase();
+    if (!name) return;
+    const key = projectNameKey(name);
     if (
-      name &&
-      record.projects.some((project) => project.id !== id && key(project.name) === key(name))
+      record.projects.some((project) => project.id !== id && projectNameKey(project.name) === key)
     )
       throw failure(`You already have a project named ${name}.`, 409);
   }
@@ -393,6 +394,7 @@ export function createProjects({
       const project = find(record, id);
       if (!project.previous) throw failure("There is nothing to undo.", 409);
       const { change, ...previous } = project.previous;
+      if (previous.name !== project.name) checkName(record, previous.name, id);
       assign(project, previous);
       project.changes = (project.changes || []).map((entry) =>
         entry.id === change ? { ...entry, undone: true as const } : entry,
