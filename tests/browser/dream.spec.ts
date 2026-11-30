@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { dreamItem, fixtures, serveDream, stamp } from "./fixtures";
+import { dreamItem, fixtures, mediaAssistantCategory, serveDream, stamp } from "./fixtures";
 
 /** Opens a route-backed Dream view from its menu. */
 async function showView(page: Page, name: string | RegExp) {
@@ -101,9 +101,10 @@ const current = (page: Page) => page.getByRole("group", { name: "Current Dream",
 /** Clicks an action in full screen's Dream bar, whose Recreate ▾ holds More Like This and Variations. */
 async function dreamAction(page: Page, name: string) {
   const actions = page.getByRole("group", { name: "Dream Actions" });
-  if (!["More Like This", "Variations"].includes(name))
+  if (!["Edit", "More Like This", "Variations"].includes(name))
     return actions.getByRole("button", { name, exact: true }).click();
-  await actions.getByRole("button", { name: "Recreate", exact: true }).click();
+  if (name === "Edit") return mediaAssistantCategory(page, "Edit", actions);
+  await mediaAssistantCategory(page, "Recreate", actions);
   await page.getByRole("menuitem", { name, exact: true }).click();
 }
 const verdicts = (state: Awaited<ReturnType<typeof serveDream>>) =>
@@ -183,7 +184,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
 
   // Undo stands before the card’s round verdict buttons.
   const bar = page.getByRole("group", { name: "Dream Actions" });
-  const dreamActions = ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "Suggestions"];
+  const dreamActions = ["Undo", "Report", "Pass", "Super Like", "Accept", "Assistant"];
   await expectActions(bar, dreamActions);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeDisabled();
@@ -382,10 +383,11 @@ test("Library Review sends the selected template ID and the available actions", 
   await page.goto("/dream/library");
   const suggest = page
     .getByRole("group", { name: "Dream Actions" })
-    .getByRole("button", { name: "Suggestions", exact: true });
+    .getByRole("button", { name: "Assistant", exact: true });
   for (const choice of choices) {
     await suggest.click();
     const menu = page.getByRole("menu").first();
+    await menu.getByRole("menuitem", { name: "Suggestions", exact: true }).click();
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
@@ -429,8 +431,8 @@ test("Suggest can queue a variation of a library import without a job or prompt 
   const actions = page.getByRole("group", { name: "Dream Actions" });
   await expect(actions.getByRole("button").first()).toHaveAccessibleName("Undo");
   const suggest = actions.getByRole("button").last();
-  await expect(suggest).toHaveAccessibleName("Suggestions");
-  await suggest.click();
+  await expect(suggest).toHaveAccessibleName("Assistant");
+  await mediaAssistantCategory(page, "Suggestions", actions);
   const submitted = page.waitForRequest(
     (request) =>
       request.method() === "POST" &&
@@ -482,7 +484,7 @@ test("Keep & Vary accepts a Dream card and stages four variations of one thing t
     return route.fulfill({ json: { suggestions: poses } });
   });
   await page.goto("/dream");
-  await page.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
   const vary = page.getByRole("menuitem", { name: "Keep & Vary", exact: true });
   const pose = page.getByRole("menuitem", { name: "Vary Pose", exact: true });
   await vary.click();
@@ -570,7 +572,7 @@ test("Dream video Suggestions can stage an extension from the current clip @shar
   });
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  await page.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Extend in Composer", exact: true }).click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect
@@ -645,7 +647,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await expect(header.getByText("Library Result 1", { exact: true })).toBeVisible();
   await expect(caption).toHaveCount(0);
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await mediaAssistantCategory(page, "Suggestions", preview);
   await expect(
     page.getByRole("menuitem", { name: "Closer Crop", exact: true }),
   ).toHaveAccessibleDescription("Fill the frame with the subject");
@@ -785,7 +787,7 @@ test("Projects show what is new in each since the last visit, and the viewer jud
   if (!isMobile)
     await expect(
       viewer.getByRole("group", { name: "Dream Actions" }).getByRole("button"),
-    ).toHaveText(["Animate", "Edit", "Recreate", "Pass", "Super Like", "Accept"]);
+    ).toHaveText(["Assistant", "Pass", "Super Like", "Accept"]);
   await dreamAction(page, "Accept");
   await expect(viewer.getByRole("img", { name: "Dream prompt shore" })).toBeVisible();
   await dreamAction(page, "Pass");
@@ -1263,7 +1265,7 @@ test("Dream Set Animate uses the cover or the member shown without a verdict", a
   await page.goto("/dream");
   const deckActions = page.getByRole("group", { name: "Dream Actions", exact: true });
   const queue = async (actions: Locator, source: string) => {
-    await actions.getByRole("button", { name: "Animate", exact: true }).click();
+    await mediaAssistantCategory(page, "Animate", actions);
     if (source === "middle") {
       await page.getByRole("menuitem", { name: "Steady Dolly", exact: true }).click();
     } else {
@@ -1401,15 +1403,14 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
     "A",
     "B",
     "Accept",
-    "Animate",
-    "Suggestions",
+    "Assistant",
   ]);
 
   // A side opens in the preview; closing it returns to the same comparison.
   await pair.getByRole("button", { name: "View B · 40 Steps", exact: true }).click();
   const viewer = page.getByRole("dialog");
   const answers = viewer.getByRole("group", { name: "Dream Actions" });
-  for (const name of ["Pass Both", "Pass", "Super Like", "Accept", "Accept Both", "Suggestions"])
+  for (const name of ["Pass Both", "Pass", "Super Like", "Accept", "Accept Both", "Assistant"])
     await expect(answers.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
   await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1480,17 +1481,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await page.goto("/dream");
   const card = page.getByRole("group", { name: "Which Style?", exact: true });
   const actions = page.getByRole("group", { name: "Comparison Answers" });
-  await expectActions(actions, [
-    "Undo",
-    "Report",
-    "Pass",
-    "A",
-    "B",
-    "C",
-    "Accept",
-    "Animate",
-    "Suggestions",
-  ]);
+  await expectActions(actions, ["Undo", "Report", "Pass", "A", "B", "C", "Accept", "Assistant"]);
   await drag(page, card, 140);
   await expect.poll(() => dream.requests[0]?.body).toEqual({ answer: "both" });
   await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -1507,8 +1498,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
     "Super Like",
     "Accept",
     "Accept All",
-    "Animate",
-    "Suggestions",
+    "Assistant",
   ])
     await expect(previewActions.getByRole("button", { name, exact: true })).toBeInViewport({
       ratio: 1,
@@ -1557,9 +1547,11 @@ test("Comparison suggestions use the side shown in fullscreen @shared", async ({
   const request = page.waitForRequest(
     (req) => req.url().endsWith("/api/suggestions") && req.method() === "POST",
   );
-  await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await mediaAssistantCategory(page, "Suggestions", preview);
   await expect(page.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Back", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Edit Comparison", exact: true })).toBeVisible();
+  await page.getByRole("menuitem", { name: "Suggestions", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Closer Crop", exact: true })).toBeVisible();
   expect((await request).postDataJSON()).toMatchObject({
     surface: "viewer",
@@ -1825,8 +1817,7 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
     "Super Like",
     "Accept",
     "Accept Both",
-    "Animate",
-    "Suggestions",
+    "Assistant",
   ]);
   await answers.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect(viewer).toBeHidden();

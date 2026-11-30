@@ -11,6 +11,7 @@ import {
   combinedImageProfile,
   fixtures,
   image,
+  mediaAssistantCategory,
   pressGenerate,
   profiles,
   promptMenu,
@@ -166,13 +167,13 @@ test("The viewer's prompt field runs an edited prompt with the item's settings a
   } else {
     await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
     const closeDetails = page.getByRole("button", { name: "Close Details", exact: true });
-    const edit = viewer.getByRole("button", { name: "Edit", exact: true });
+    const assistant = viewer.getByRole("button", { name: "Assistant", exact: true });
     await expect(closeDetails).toBeVisible();
     await expect(field).toBeHidden();
-    await expect(edit).toBeHidden();
+    await expect(assistant).toBeHidden();
     await closeDetails.click();
-    await expect(edit).toBeInViewport();
-    await edit.click();
+    await expect(assistant).toBeInViewport();
+    await mediaAssistantCategory(page, "Edit", viewer);
     await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
     await expect(viewer).toBeHidden();
   }
@@ -276,7 +277,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
       profileId: "image:fast",
     },
   ]);
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await viewerAction(page, "Suggestions");
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveCount(0);
@@ -284,7 +285,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveText("Recreate");
   expect(asked.at(-1)).toMatchObject({ actions: ["recreate"], request: "make it night" });
   expect(asked.at(-1)).not.toHaveProperty("profileId");
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await viewerAction(page, "Suggestions");
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await askForChange("Edit");
   await expect(field).toHaveValue("An amber bird at night");
@@ -502,7 +503,7 @@ test("Edit offers the image's next steps as changes, and picking one asks at onc
     },
   ]);
   // Undo restores the prompt before the suggestion.
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewerAction(page, "Suggestions");
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
 });
@@ -639,9 +640,9 @@ test("A delayed automatic change runs on its source without closing the next ima
     const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(picture).toBeVisible();
     await expect(prompt).toHaveValue("An ivory fox");
-    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).not.toHaveAttribute(
-      "data-loading",
-    );
+    await expect(
+      viewer.getByRole("button", { name: "Assistant", exact: true }),
+    ).not.toHaveAttribute("data-loading");
     release();
     await expect.poll(() => state.jobs.length).toBe(2);
     expect(state.jobs[1]).toMatchObject({
@@ -678,11 +679,6 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
   if (testInfo.project.use.isMobile) {
     await field.focus();
     await expect.poll(height).toBeLessThan(line * 1.5);
-    const ai = (await viewer.getByRole("button", { name: "AI", exact: true }).boundingBox())!;
-    const send = (await viewer
-      .getByRole("button", { name: "Generate", exact: true })
-      .boundingBox())!;
-    expect(Math.abs(ai.y + ai.height / 2 - send.y - send.height / 2)).toBeLessThan(4);
     await field.click();
     const editor = page.getByRole("dialog", { name: "Prompt", exact: true });
     await expect(editor).toBeVisible();
@@ -709,7 +705,7 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
   await expect(summary).toHaveCount(0);
   // The viewer's action menu keeps the prompt expanded with its edit.
   await field.fill(`${prompt} in autumn`);
-  await viewer.getByRole("button", { name: "Edit", exact: true }).click();
+  await viewerAction(page, "Edit");
   await expect(page.getByRole("menuitem", { name: "Edit in Composer", exact: true })).toBeVisible();
   await expect.poll(height).toBeGreaterThan(line * 1.5);
   await expect(field).toHaveValue(`${prompt} in autumn`);
@@ -729,7 +725,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
   const { state } = await seed(page);
   await viewerAction(page, "Animate");
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
-  await expect(page.getByRole("menu", { name: "Animate", exact: true })).toBeHidden();
+  await expect(page.getByRole("menu", { name: "Assistant", exact: true })).toBeHidden();
   const dialog = page.getByRole("dialog", { name: "Custom Animation", exact: true });
   const phone = testInfo.project.use.isMobile;
   const field = dialog.getByRole("textbox", { name: "Instruction", exact: true });
@@ -857,7 +853,8 @@ test("The viewer prompt offers suggestions for review beside the field and in th
     }),
   );
   const suggest = async (surface: typeof viewer) => {
-    await surface.getByRole("button", { name: "AI", exact: true }).click();
+    if (surface === viewer) await viewerAction(page, "Suggestions");
+    else await surface.getByRole("button", { name: "AI", exact: true }).click();
     await page.getByRole("menuitem", { name: "At Dusk", exact: true }).click();
     await expect(surface.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
       "An amber bird at dusk",
@@ -866,7 +863,7 @@ test("The viewer prompt offers suggestions for review beside the field and in th
   const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   await suggest(viewer);
   expect(state.jobs).toHaveLength(1);
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewerAction(page, "Suggestions");
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(prompt).toHaveValue("An amber bird");
   let editor = viewer;
@@ -1285,7 +1282,7 @@ test("One key runs a viewer action: R runs again, P opens the composer", async (
   test.skip(Boolean(testInfo.project.use.isMobile), "Phones have no keyboard shortcuts.");
   const { state, viewer } = await seed(page);
   // The keys act through the bar's own actions, so wait for it.
-  await expect(viewer.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Assistant", exact: true })).toBeVisible();
   await viewer.getByRole("img", { name: "An amber bird", exact: true }).focus();
   await page.keyboard.press("r");
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1368,7 +1365,7 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
     }),
   );
 
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
   const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
   await expect(themes).toBeDisabled();
@@ -1437,7 +1434,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
     .getByRole("button", { name: `Open image: ${mediaTitle({ prompt: bird })}`, exact: true })
     .click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
-  const animate = viewer.getByRole("button", { name: "Animate", exact: true });
+  const animate = viewer.getByRole("button", { name: "Assistant", exact: true });
   // Desktop uses the arrows, Chromium phones swipe and WebKit phones take the arrow keys.
   const { isMobile, browserName } = testInfo.project.use;
   const touch = isMobile && browserName !== "webkit" && (await page.context().newCDPSession(page));
@@ -1470,7 +1467,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
         .click();
     await expect(shown).toBeVisible();
   }
-  await animate.click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
@@ -1522,7 +1519,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
   await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
   await closeTextEditor(page, "Prompt");
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await expect(review).toHaveAttribute("aria-checked", "false");
   await review.click();
@@ -1570,7 +1567,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   // The choice is remembered; Cancel queues nothing.
   // The viewer opens again from the URL.
   await page.reload();
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await expect(review).toHaveAttribute("aria-checked", "true");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect(prompt).toHaveValue("The bird lifts off.");
@@ -1677,7 +1674,7 @@ test("Animate can pick a compatible profile over the saved default route", async
       });
     });
   });
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   const profileMenu = page.getByRole("menuitem", { name: "Model", exact: true });
   await profileMenu.click();
   await expect(page.getByRole("menuitemradio", { name: "Automatic", exact: true })).toBeChecked();
@@ -1697,7 +1694,7 @@ test("Animate can pick a compatible profile over the saved default route", async
 test("With local video stopped, an Animate theme queues on Grok @shared", async ({ page }) => {
   const { state, viewer } = await seed(page, {}, offline);
 
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1740,13 +1737,13 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
-  await viewer.getByRole("button", { name: "Recreate", exact: true }).click();
+  await viewerAction(page, "Recreate");
   await page.getByRole("menuitem", { name: "Run Again", exact: true }).click();
   await expect(
     page.getByText(/The original reference for this video is unavailable/),
   ).toBeVisible();
   expect(state.jobs).toHaveLength(0);
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await expect(
     page.getByRole("menuitem", { name: "Extend in Composer", exact: true }),
   ).toBeVisible();
@@ -1763,7 +1760,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
     },
   });
   // The frame showing is saved as an image, or becomes a reference in the composer.
-  await viewer.getByRole("button", { name: "Edit", exact: true }).click();
+  await viewerAction(page, "Edit");
   await page.getByRole("menuitem", { name: "Save Frame as Image", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Saved to Uploads", exact: true })).toBeVisible();
   expect(state.referenceRequests.at(-1)).toEqual({ save: true, galleryItemId: "clip", frame: 0 });
@@ -1776,7 +1773,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
 test("With local video stopped, Animate in Composer pre-selects Grok", async ({ page }) => {
   const { state, viewer } = await seed(page, {}, offline);
 
-  await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await mediaAssistantCategory(page, "Animate", viewer);
   await page.getByRole("menuitem", { name: "Animate in Composer", exact: true }).click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toContainText(
@@ -1794,7 +1791,8 @@ test("With neither local video nor Grok, Animate is disabled @shared", async ({ 
   );
 
   // Nothing can animate it, so the whole Animate menu is greyed out.
-  await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeDisabled();
+  await viewer.getByRole("button", { name: "Assistant", exact: true }).click();
+  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeDisabled();
   expect(state.jobs).toHaveLength(1);
 });
 
@@ -2738,17 +2736,9 @@ test("Fullscreen viewer preserves media interaction and closes on the surroundin
   if (phone) {
     // Phone actions remain accessible as icons on one row.
     const bar = dialog.getByRole("group", { name: "Generation Actions", exact: true });
-    const row = [
-      "Animate",
-      "Edit",
-      "Recreate",
-      "Upscale",
-      "Discover",
-      "Share",
-      "Like",
-      "Dislike",
-      "Delete",
-    ].map((name) => bar.getByRole("button", { name, exact: true }));
+    const row = ["Assistant", "Upscale", "Discover", "Share", "Like", "Dislike", "Delete"].map(
+      (name) => bar.getByRole("button", { name, exact: true }),
+    );
     await expect
       .poll(async () => {
         const boxes = await Promise.all(row.map((control) => control.boundingBox()));
@@ -2759,13 +2749,11 @@ test("Fullscreen viewer preserves media interaction and closes on the surroundin
         return bottom - top;
       })
       .toBeGreaterThan(0);
-    for (const name of ["Animate", "Edit"]) {
-      await expect(bar.getByRole("button", { name, exact: true })).toHaveText("");
-      await viewerAction(page, name);
-      const menu = page.getByRole("menu", { name, exact: true });
-      await expect(menu).toBeVisible();
+    await expect(bar.getByRole("button", { name: "Assistant", exact: true })).toHaveText("");
+    for (const name of ["Animate", "Edit"] as const) {
+      await expect(await mediaAssistantCategory(page, name, dialog)).toBeVisible();
       await page.keyboard.press("Escape");
-      await expect(menu).toBeHidden();
+      await expect(page.getByRole("menu", { name: "Assistant", exact: true })).toBeHidden();
     }
   }
   await viewerAction(page, "Share");
@@ -3006,7 +2994,7 @@ test("The desktop viewer bar keeps its actions on one row in a narrow window", a
     const box = (await viewer.getByRole("button", { name, exact: true }).boundingBox())!;
     return Math.round(box.y + box.height / 2);
   };
-  await expect.poll(() => middle("Delete")).toBe(await middle("Animate"));
+  await expect.poll(() => middle("Delete")).toBe(await middle("Assistant"));
 });
 
 test("Phone viewer shows Report beside Delete and Similar under Discover", async ({

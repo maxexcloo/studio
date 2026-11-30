@@ -4,6 +4,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import type { ChangeRequest, ImageChangeAction } from "../../../../shared/suggestions";
 import type { MediaItem } from "../../types";
+import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { useRemembered } from "../auth/useRemembered";
@@ -193,37 +194,13 @@ export function useViewerPrompt(
 
 type ViewerPromptState = ReturnType<typeof useViewerPrompt>;
 
-/** The prompt field, at the top of the viewer's action bar. At rest it is one line; focused, all. */
-export function ViewerPrompt({
-  state,
-  iterate,
-  pending,
-}: {
-  state: ViewerPromptState;
-  iterate: QueueIteration;
-  pending?: Iteration;
-}) {
-  const {
-    item,
-    original,
-    prompt,
-    setPrompt,
-    clearSubmitted,
-    field,
-    ask,
-    templates,
-    custom,
-    draft,
-    openCustom,
-    reviewPrompt,
-    setReview,
-  } = state;
+/** Prompt suggestions shared by the viewer and its phone text editor. */
+export function useViewerSuggestions(state: ViewerPromptState): Action | undefined {
+  const { item, ask, draft, templates, openCustom, reviewPrompt, setReview } = state;
   const change = ask.proposal;
   const [mode, setMode] = useRemembered<ViewerChange>("viewer-prompt-change", "recreate");
   const { menu: editProfiles, profileId: selectedEdit } = useActionProfile("image");
   const editProfileId = mode === "edit" ? selectedEdit : undefined;
-  const generate = ask.freshSeed && change?.action !== "edit";
-  const running = pending?.kind === "prompt" || (pending?.kind === "animate" && Boolean(change));
   const [requested, setRequested] = useState<{ itemId: string; prompt?: string }>();
   const queried = requested?.itemId === item.id && requested;
   const base = queried ? queried.prompt : undefined;
@@ -238,74 +215,90 @@ export function ViewerPrompt({
     disabled: ask.pending || !queried,
     onPick: pick,
   });
-  const tools = ask.available
-    ? [
-        {
-          id: "viewer-changes",
-          label: "AI",
-          heading: false,
-          icon: icons.assistant,
-          menu: [
-            ...proposalUndo(change && ask.undo),
-            ...assistMenu({
-              settings: [
-                ...(imageAction
-                  ? [
-                      {
-                        id: "viewer-prompt-change",
-                        label: "Suggestion Action",
-                        disabled: ask.pending,
-                        choice: {
-                          value: mode,
-                          options: [
-                            { value: "edit", label: "Edit" },
-                            { value: "recreate", label: "Recreate" },
-                          ],
-                          onChange: (value: string) =>
-                            setMode(value === "edit" ? "edit" : "recreate"),
-                        },
+  return ask.available
+    ? {
+        id: "viewer-changes",
+        label: "Suggestions",
+        heading: false,
+        icon: icons.assistant,
+        menu: [
+          ...proposalUndo(change && ask.undo),
+          ...assistMenu({
+            settings: [
+              ...(imageAction
+                ? [
+                    {
+                      id: "viewer-prompt-change",
+                      label: "Suggestion Action",
+                      disabled: ask.pending,
+                      choice: {
+                        value: mode,
+                        options: [
+                          { value: "edit", label: "Edit" },
+                          { value: "recreate", label: "Recreate" },
+                        ],
+                        onChange: (value: string) =>
+                          setMode(value === "edit" ? "edit" : "recreate"),
                       },
-                    ]
-                  : []),
-                ...(imageAction === "edit" ? editProfiles : []),
+                    },
+                  ]
+                : []),
+              ...(imageAction === "edit" ? editProfiles : []),
+              {
+                id: "review",
+                label: "Review Prompt",
+                icon: icons.review,
+                checked: reviewPrompt,
+                keepOpen: true,
+                disabled: ask.pending,
+                onClick: () => setReview(!reviewPrompt),
+              },
+            ],
+            suggestions,
+            ...changeTemplates(
+              templates,
+              pick,
+              () => openCustom(mode, editProfileId, undefined, true),
+              ask.pending,
+              imageAction,
+            ),
+            ...(item.type === "video" && {
+              custom: [
                 {
-                  id: "review",
-                  label: "Review Prompt",
-                  icon: icons.review,
-                  checked: reviewPrompt,
-                  keepOpen: true,
+                  id: "rewrite-video",
+                  label: "Rewrite Video Prompt…",
+                  icon: icons.custom,
                   disabled: ask.pending,
-                  onClick: () => setReview(!reviewPrompt),
+                  onClick: () => openCustom(mode, editProfileId, undefined, true),
                 },
               ],
-              suggestions,
-              ...changeTemplates(
-                templates,
-                pick,
-                () => openCustom(mode, editProfileId, undefined, true),
-                ask.pending,
-                imageAction,
-              ),
-              ...(item.type === "video" && {
-                custom: [
-                  {
-                    id: "rewrite-video",
-                    label: "Rewrite Video Prompt…",
-                    icon: icons.custom,
-                    disabled: ask.pending,
-                    onClick: () => openCustom(mode, editProfileId, undefined, true),
-                  },
-                ],
-              }),
-              last: [],
             }),
-          ],
-          onOpen: () => {
-            setRequested({ itemId: item.id, prompt: draft.suggestionPrompt });
-          },
+            last: [],
+          }),
+        ],
+        onOpen: () => {
+          setRequested({ itemId: item.id, prompt: draft.suggestionPrompt });
         },
-      ]
-    : [];
+      }
+    : undefined;
+}
+
+/** The prompt field, at the top of the viewer's action bar. At rest it is one line; focused, all. */
+export function ViewerPrompt({
+  state,
+  suggestions,
+  iterate,
+  pending,
+}: {
+  state: ViewerPromptState;
+  suggestions?: Action;
+  iterate: QueueIteration;
+  pending?: Iteration;
+}) {
+  const { original, prompt, setPrompt, clearSubmitted, field, ask, custom } = state;
+  const change = ask.proposal;
+  const generate = ask.freshSeed && change?.action !== "edit";
+  const running = pending?.kind === "prompt" || (pending?.kind === "animate" && Boolean(change));
   const submit = change
     ? {
         label: generate ? "Generate" : "Run",
@@ -365,7 +358,8 @@ export function ViewerPrompt({
         readOnly={ask.pending || running || change?.action === "upscale"}
         onChange={setPrompt}
         onKeyDown={keys}
-        tools={tools}
+        tools={suggestions ? [suggestions] : []}
+        editorToolsOnly
         reset={change ? prompt : original}
         send={send}
         busy={ask.pending ? "Asking for a Change…" : undefined}

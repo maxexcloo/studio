@@ -635,6 +635,7 @@ test("The chip composer offers supported sizes and settings, follows the output 
   await page
     .getByRole("button", { name: "Open image: Copper Bird", exact: true })
     .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });

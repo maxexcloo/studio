@@ -10,7 +10,7 @@ import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { type Choice, dreamChoices } from "./choices";
 import type { DeckCard } from "./deck";
-import { DreamAnimate, DreamReport } from "./DreamReviewActions";
+import { DreamReport } from "./DreamReviewActions";
 
 import classes from "./DreamPage.module.css";
 
@@ -30,7 +30,7 @@ const looks: Record<string, { glyph: ReactNode; color: MantineColor }> = {
   both: { glyph: <icons.keepAll size={28} strokeWidth={2.5} />, color: "green" },
 };
 
-/** Undo and Suggestions, the smaller bordered controls either side of the verdicts. */
+/** Undo and Assistant, the smaller bordered controls either side of the verdicts. */
 export const sideControl = { variant: "default", size: "lg", radius: "xl" } as const;
 export const sideIconSize = 20;
 
@@ -129,7 +129,7 @@ function PassButton({
   );
 }
 
-/** The deck's verdicts, with its smaller Undo and Suggestions controls on either side. */
+/** The deck's verdicts, with its smaller Undo and Assistant controls on either side. */
 export function DeckButtons({
   card,
   item,
@@ -226,7 +226,6 @@ export function DeckButtons({
           </Fragment>
         );
       })}
-      {!hidden && item.type === "image" && <DreamAnimate key={`animate:${item.id}`} item={item} />}
       {trailing}
     </div>
   );

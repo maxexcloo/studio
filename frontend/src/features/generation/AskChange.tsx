@@ -190,7 +190,11 @@ export function suggested(
     disabled: true,
   };
   const options = list.length
-    ? list.map((option) => (disabled ? { ...option, disabled: true } : option))
+    ? list.map((option) => ({
+        ...option,
+        icon: option.icon ?? icons.assistant,
+        ...(disabled && { disabled }),
+      }))
     : [waiting];
   if (surface && !disabled) {
     options[0] = {
@@ -297,7 +301,10 @@ export const assistMenu = ({
     ? templates
     : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  return [settings, suggestions?.options ?? [], choices, tail, ...others, last];
+  const marked = suggestions
+    ? choices.map((option) => (option.icon ? option : { ...option, icon: icons.templates }))
+    : choices;
+  return [settings, suggestions?.options ?? [], marked, tail, ...others, last];
 };
 
 function templateChoices<T extends AssistantChangeOption>(

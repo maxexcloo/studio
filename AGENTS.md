@@ -164,7 +164,9 @@ recur across features.
   `itemActions.ts` their labels, icons, groups and order; there is no ⋯ More.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
-  Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
+  The media Assistant, scrollable menus and phone menus move into their options and provide Back.
+  Gallery and Dream use the Assistant for media actions, with categories for the available tools.
+  Assistant menus share `assistMenu`:
   suggestions and templates share one list, with category submenus and
   Custom… and Refresh at the top level. An empty prompt offers only its ideas.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
@@ -267,8 +269,8 @@ recur across features.
   to the text the box had when typing began. Other phone text boxes open the
   shared full-screen editor, and AI tools stay beside the text before it
   opens. That editor shares the same tools row and keeps its heading and close
-  button. The viewer offers Suggestions and Templates beside the prompt and in
-  its editor. The tools menu stays
+  button. The viewer offers Suggestions and Templates in the media Assistant
+  and in its phone editor. The tools menu stays
   an anchored menu on phones, fitted to the visual viewport. A box without
   tools has no ⋯, Copy or Clear.
 - Respect safe areas and the phone keyboard. The viewport uses

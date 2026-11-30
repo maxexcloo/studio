@@ -538,6 +538,7 @@ test("Save to Library opens a Character from a Gallery image, named and describe
   await page
     .getByRole("button", { name: "Open image: Ranger in a Green Cloak", exact: true })
     .click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await saveToLibrary(page, "Character");
   await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
