@@ -700,7 +700,11 @@ test("compare runs queue one seeded set, read back per owner and record the star
   );
 
   const enabled = { name: "grain.safetensors", strength: 0.5 };
-  gallery.find((item) => item.id === "w-0")!.settings = {
+  const referenceAssets = [{ slot: "reference", assetId: "saved-reference" }];
+  const stackSource = gallery.find((item) => item.id === "w-0")!;
+  stackSource.negative = "Strong backlighting";
+  stackSource.settings = {
+    referenceAssets,
     loras: [
       enabled,
       { name: "disabled", strength: 1, enabled: false },
@@ -724,20 +728,24 @@ test("compare runs queue one seeded set, read back per owner and record the star
   const stackPreview = await request("/variants", { ...stackOptions, preview: true });
   assert.equal(stackPreview.status, 200);
   assert.deepEqual(
-    stackPreview.body.variants.map(({ prompt, seed, loras }: Record<string, unknown>) => [
-      prompt,
-      seed,
-      loras,
-    ]),
-    stacks.map((loras) => ["a fox", run.body.seed, loras]),
+    stackPreview.body.variants.map(
+      ({ prompt, seed, loras, referenceAssets }: Record<string, unknown>) => [
+        prompt,
+        seed,
+        loras,
+        referenceAssets,
+      ],
+    ),
+    stacks.map((loras) => ["a fox", run.body.seed, loras, referenceAssets]),
   );
   const stackRun = await request("/variants", stackOptions);
   assert.equal(stackRun.status, 201);
   assert.deepEqual(
-    stackRun.body.variants.map(
-      ({ jobId }: { jobId: string }) => store.job("alice", jobId)?.input.loras,
-    ),
-    stacks,
+    stackRun.body.variants.map(({ jobId }: { jobId: string }) => {
+      const job = store.job("alice", jobId)!;
+      return [job.input.loras, job.input.negative, job.input.referenceAssets, job.exactReferences];
+    }),
+    stacks.map((loras) => [loras, "Strong backlighting", referenceAssets, true]),
   );
 
   store.save({ ...store.job("alice", other.jobId)!, status: "completed" });

@@ -583,7 +583,7 @@ export function registerCompareRoutes(
           prompt: input.prompt,
           profileId: input.profileId,
           ...(source ? { sourceItemId: source.item.id, sourceChoice: source.choice } : {}),
-          ...(source && Array.isArray(input.referenceAssets)
+          ...(exactReferences && Array.isArray(input.referenceAssets)
             ? { referenceAssets: input.referenceAssets }
             : {}),
           ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
@@ -788,14 +788,17 @@ export function registerCompareRoutes(
     const seed = settings.seed ?? input.seed;
     const prompt = settings.typedPrompt || input.prompt || source.prompt;
     const savedLoras = settings.loras ?? input.loras;
-    return run(account, items, {
+    const derived = {
       variants: variants.map((variant, index) => ({
         label: [letter(index), String(variant.label || "").trim()].filter(Boolean).join(" · "),
         input: {
           ...input,
           ...(chat ? { chat } : {}),
           prompt: variant.prompt?.trim() ?? prompt,
+          negative: source.negative ?? input.negative,
+          profileId: settings.profileId || input.profileId,
           profileBackend: settings.profileBackend ?? input.profileBackend,
+          referenceAssets: settings.referenceAssets ?? input.referenceAssets,
           loras: (variant.loras ?? (Array.isArray(savedLoras) ? savedLoras : [])).filter(
             activeLora,
           ),
@@ -808,7 +811,8 @@ export function registerCompareRoutes(
       axis,
       projectId,
       preview,
-    });
+    };
+    return run(account, items, derived, true);
   });
   directRoute(app, "PUT", "/api/comparisons/:id/rating", (account, { params, body }) => {
     if (!galleryFor(account, {})) return galleryOff;
