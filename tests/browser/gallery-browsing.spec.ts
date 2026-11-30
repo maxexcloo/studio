@@ -1527,6 +1527,43 @@ test("The grid heads each day, and the date scrubber names the day while it scro
   expect(await page.getByRole("button", { name: /^Open image:/ }).count()).toBeLessThan(90);
 });
 
+test("Tapping a right-edge Dislike leaves the gallery in place", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Phone rating touch target");
+  const state = await fixtures(page);
+  const days = ["2025-04-04", "2025-04-03"];
+  state.gallery.push(
+    ...results(16).map((item, index) => ({
+      ...item,
+      createdAt: `${days[index < 8 ? 0 : 1]}T12:00:00Z`,
+      ...(index === 2 ? { width: 256 } : {}),
+    })),
+  );
+  await page.route("**/api/gallery/timeline?**", (route) =>
+    route.fulfill({ json: { days: days.map((day) => ({ day, count: 8, cursor: "" })) } }),
+  );
+  await page.goto("/images");
+  const dislike = page.getByRole("button", { name: "Dislike Browse Result 1", exact: true });
+  await dislike.focus();
+  const scrubber = page.getByRole("scrollbar", { name: "Gallery Dates", exact: true });
+  await expect(scrubber).toHaveAttribute("data-indexed", "true");
+  await page.evaluate(() => window.scrollTo(0, 1));
+  await expect(scrubber).toHaveAttribute("data-active", "true");
+  const scroll = await page.evaluate(() => window.scrollY);
+  const box = (await dislike.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width - 2, box.y + box.height / 2);
+  await expect.poll(() => state.gallery[1].rating).toBe("disliked");
+  await expect(
+    page.getByRole("button", { name: "Open image: Browse Result 2", exact: true }),
+  ).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+
+  await page.evaluate(() => window.scrollBy(0, 1));
+  await expect(scrubber).toHaveAttribute("data-active", "true");
+  const track = (await scrubber.boundingBox())!;
+  await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height * 0.75);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scroll + 1);
+});
+
 test("Gallery Dates jumps past unloaded pages and scrolls either way from the chosen date", async ({
   page,
 }) => {

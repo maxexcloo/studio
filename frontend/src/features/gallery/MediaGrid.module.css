@@ -10,7 +10,7 @@
   align-items: center;
 }
 
-/* The date scrubber's track: the right edge between the header and the composer. */
+/* Keep the date scrubber in the right gutter, clear of the tile controls. */
 .scrubber {
   --scrubber-thumb: 44px;
   container-type: size;
@@ -19,7 +19,7 @@
   right: 2px;
   top: calc(var(--app-shell-header-height) + var(--mantine-spacing-md));
   bottom: calc(6rem + env(safe-area-inset-bottom));
-  width: 28px;
+  width: min(28px, calc(var(--app-shell-padding) - 2px));
   pointer-events: none;
   opacity: 0;
   transition: opacity var(--studio-motion-duration) var(--studio-ease-enter);
