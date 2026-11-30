@@ -1196,6 +1196,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
     result("winter", {
       createdAt: "2026-11-02T00:00:00Z",
       url: "/files/winter.png",
+      rating: "liked",
       chat: { conversationId: "chat-one" },
       resultSet: { id: "winter", title: "Winter Breakwater", index: 0 },
     }),
@@ -1204,5 +1205,10 @@ test("Collections page finished account-owned chats and sets with a recent cover
   assert.deepEqual(
     { title: chat.title, subject: chat.subject, url: chat.url, count: chat.count },
     { title: "Coastal Study", subject: "Winter Breakwater", url: "/files/winter.png", count: 2 },
+  );
+  const filtered = await read(owner, { q: "coast", rating: "liked" });
+  assert.deepEqual(
+    filtered.collections.map(({ title, count }) => ({ title, count })),
+    [{ title: "Coastal Study", count: 1 }],
   );
 });
