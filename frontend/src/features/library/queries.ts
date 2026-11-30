@@ -16,8 +16,11 @@ export type CardSuggestion = {
 
 export const cardInboxQuery = queryOptions({
   queryKey: ["card-inbox"],
-  queryFn: async () =>
-    (await api<{ suggestions: CardSuggestion[] }>("/api/card-inbox")).suggestions,
+  queryFn: async () => {
+    const { suggestions } = await api<{ suggestions: CardSuggestion[] }>("/api/card-inbox");
+    // Navigation follows the server's list while local decisions optimistically update the rows.
+    return { suggestions, hasPendingSuggestions: suggestions.length > 0 };
+  },
 });
 
 /** The Library's model and LoRA catalogue, with the update check. */

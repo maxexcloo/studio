@@ -1,6 +1,10 @@
+import { useQuery } from "@tanstack/react-query";
+import { useLocation } from "react-router";
+
 import { icons } from "../../ui/icons";
 import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
+import { cardInboxQuery } from "./queries";
 
 // Inbox leads Personal, with Presets the default section when nothing is requested.
 export const librarySections = {
@@ -81,12 +85,13 @@ export const librarySections = {
 export function useLibraryNavigation() {
   const admin = useIsAdmin();
   const characters = useGroupFeature("characters");
+  const { hash } = useLocation();
+  const inbox = useQuery({ ...cardInboxQuery, enabled: characters, refetchOnMount: "always" });
+  const showInbox = hash === "#inbox" || !inbox.isSuccess || inbox.data.hasPendingSuggestions;
   return {
     admin,
-    options: visibleSections(
-      librarySections,
-      admin,
-      (key) => characters || (key !== "inbox" && key !== "cards"),
+    options: visibleSections(librarySections, admin, (key) =>
+      key === "inbox" ? characters && showInbox : key !== "cards" || characters,
     ),
   };
 }

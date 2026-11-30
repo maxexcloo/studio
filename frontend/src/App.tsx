@@ -50,12 +50,16 @@ function Workspace() {
       <Route path="*" element={element} />
     </Routes>
   );
-  // Opening Library or Settings returns to the section last shown there.
+  // The personal Inbox is a temporary stop. Opening Library resumes the last regular section.
   const [sections, setSections] = useRemembered("sections", noSections);
+  const rememberSection = overlay === "library" && location.hash === "#inbox" ? "" : location.hash;
   useEffect(() => {
-    if (overlay && location.hash) setSections((saved) => ({ ...saved, [overlay]: location.hash }));
-  }, [overlay, location.hash, setSections]);
-  const resumeSection = overlay && !location.hash && sections[overlay];
+    if (overlay && rememberSection)
+      setSections((saved) => ({ ...saved, [overlay]: rememberSection }));
+  }, [overlay, rememberSection, setSections]);
+  const remembered = overlay && sections[overlay];
+  const resumeSection =
+    !location.hash && (overlay !== "library" || remembered !== "#inbox") && remembered;
   // The other modes, a comparison's page, Library and Settings load once the first mode is up and
   // the page is idle, so opening them never shows their loader.
   useEffect(() => {
