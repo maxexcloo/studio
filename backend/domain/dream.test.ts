@@ -284,7 +284,7 @@ function fixture(t: TestContext, catalogue = profiles) {
         media: reach(state.online[backend === "cloud" ? "cloud" : kind]),
       };
     },
-    canResumeAutomatically: (resource) => state.returning.has(resource),
+    keepsWaitingWork: (resource) => state.returning.has(resource),
     cloudHeld: async () => state.cloudHeld,
     slots: () => state.slots,
     text: () => ({ side: "cloud", uncensored: false }),

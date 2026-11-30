@@ -40,12 +40,17 @@ function fixture(
   {
     store,
     withRadiance = false,
+    onDemand = false,
   }: {
     store?: RuntimeStore;
     withRadiance?: boolean;
+    onDemand?: boolean;
   } = {},
 ) {
-  const configured = withRadiance ? [...workloads, radiance] : workloads;
+  const workers = onDemand
+    ? workloads.map((item) => (item.id === "image" ? { ...item, backend: "seedvr2" } : item))
+    : workloads;
+  const configured = withRadiance ? [...workers, radiance] : workers;
   const kube = fakeKubernetes(
     configured.map((item) => ({
       namespace: item.namespace,
@@ -245,9 +250,9 @@ test("generation waits on a stopped workload and starts nothing", async () => {
   const { kube, controller } = fixture(["image", "video"]);
   await assert.rejects(controller.acquire("video-tp2"), {
     status: 503,
-    message: "Video-tp2 is stopped: an administrator can start it in Settings › Workers.",
+    message: "Waiting for Video-tp2 — approve its placement in Settings › Workers or MCP.",
   });
-  await assert.rejects(controller.acquire("text"), /Text is stopped/);
+  await assert.rejects(controller.acquire("text"), /Waiting for Text — approve its placement/);
   await controller.reconcile();
   assert.deepEqual(kube.log, []);
   assert.deepEqual((await controller.observe()).history, []);
@@ -384,11 +389,53 @@ test("history survives a restart and a change cut short is marked interrupted", 
   await first.controller.settled;
 });
 
-test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radiance returns when idle", async () => {
+test("queued ComfyUI work waits for approved placement while Radiance stays running", async () => {
   const { kube, controller, advance } = fixture(["radiance"], { withRadiance: true });
   await placeByHand(controller, ["radiance"]);
+  const lease = await controller.acquire("radiance");
+  try {
+    await assert.rejects(controller.acquire("image"), /approve its placement in Settings/);
+    advance(120_000);
+    await controller.swapOnDemand();
+    assert.equal((await controller.observe()).operation, undefined);
+    assert.ok(controller.keepsWaitingWork(workloads[0].url));
+    assert.deepEqual(kube.log, []);
+
+    const preview = await controller.previewStart(["image"]);
+    assert.deepEqual(preview.stop, ["radiance"]);
+    assert.deepEqual(preview.start, ["image"]);
+    assert.equal(preview.startApproval, true);
+    await controller.apply(preview.target, preview.signature, "account:admin");
+    assert.deepEqual(kube.log, []);
+  } finally {
+    lease.release();
+  }
+  await controller.settled;
+  assert.equal(
+    (await controller.observe()).workloads.find(({ id }) => id === "image")?.phase,
+    "running",
+  );
+  (await controller.acquire("image")).release();
+});
+
+test("an interrupted old automatic ComfyUI placement restores Radiance instead of starting ComfyUI", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller } = fixture([], { withRadiance: true, store });
+  await controller.reconcile();
+  await controller.settled;
+  assert.deepEqual(kube.log, ["scale radiance/radiance 1"]);
+  assert.deepEqual((await controller.observe()).placement, ["radiance"]);
+});
+
+test("waiting on-demand work swaps Radiance out after its accepted work, and Radiance returns when idle", async () => {
+  const { kube, controller, advance } = fixture(["radiance"], {
+    withRadiance: true,
+    onDemand: true,
+  });
+  await placeByHand(controller, ["radiance"]);
   assert.equal((await controller.observe()).swaps, "automatic");
-  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+  assert.equal(controller.keepsWaitingWork(radiance.url), false);
   const accepted = await controller.acquire("radiance");
   await assert.rejects(controller.acquire("image"), {
     status: 503,
@@ -412,8 +459,8 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   );
   const swapped = await controller.observe();
   assert.deepEqual(swapped.placement, ["radiance"]);
-  assert.equal(controller.canResumeAutomatically(radiance.url + "/"), true);
-  assert.equal(controller.canResumeAutomatically(workloads[0].url), true);
+  assert.equal(controller.keepsWaitingWork(radiance.url + "/"), true);
+  assert.equal(controller.keepsWaitingWork(workloads[0].url), true);
   assert.equal(swapped.workloads.find(({ id }) => id === "image")?.phase, "running");
   (await controller.acquire("image")).release();
   await assert.rejects(controller.acquire("radiance"), {
@@ -434,9 +481,9 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   const status = await controller.observe();
   assert.match(status.history[0].requestedBy, /^automatic: back to Radiance after 2 minutes/);
   assert.equal(status.swaps, "automatic");
-  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+  assert.equal(controller.keepsWaitingWork(radiance.url), false);
   assert.equal(status.workloads.find(({ id }) => id === "image")?.phase, "parked");
-  assert.equal(controller.canResumeAutomatically(workloads[0].url), true);
+  assert.equal(controller.keepsWaitingWork(workloads[0].url), true);
   (await controller.acquire("radiance")).release();
 });
 
@@ -449,12 +496,12 @@ test("a manual Radiance return keeps Dream's waiting work while the worker start
   await controller.apply(plan.target, plan.signature, "account:admin");
   try {
     assert.equal(kube.log.length, 0);
-    assert.equal(controller.canResumeAutomatically(radiance.url), true);
+    assert.equal(controller.keepsWaitingWork(radiance.url), true);
   } finally {
     lease.release();
     await controller.settled;
   }
-  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+  assert.equal(controller.keepsWaitingWork(radiance.url), false);
 });
 
 test("a placement by hand without Radiance pauses swaps until Radiance is placed again", async () => {
@@ -463,10 +510,10 @@ test("a placement by hand without Radiance pauses swaps until Radiance is placed
   store.write({ desired: ["image"], operations: [] });
   const { kube, controller } = fixture(["image"], { withRadiance: true, store });
   assert.equal((await controller.observe()).swaps, "paused");
-  assert.equal(controller.canResumeAutomatically(radiance.url), false);
-  assert.equal(controller.canResumeAutomatically(workloads[0].url), false);
+  assert.equal(controller.keepsWaitingWork(radiance.url), false);
+  assert.equal(controller.keepsWaitingWork(workloads[0].url), false);
   await assert.rejects(controller.acquire("video-tp2"), {
-    message: "Video-tp2 is stopped: an administrator can start it in Settings › Workers.",
+    message: "Waiting for Video-tp2 — approve its placement in Settings › Workers or MCP.",
   });
   await controller.swapOnDemand();
   await controller.reconcile();
@@ -478,13 +525,17 @@ test("a placement by hand without Radiance pauses swaps until Radiance is placed
 test("a Studio restart mid-swap keeps the swap, restores it and still returns to Radiance", async () => {
   const shared = sharedStore();
   let firstAlive = true;
-  const first = fixture(["radiance"], { withRadiance: true, store: shared(() => firstAlive) });
+  const first = fixture(["radiance"], {
+    withRadiance: true,
+    onDemand: true,
+    store: shared(() => firstAlive),
+  });
   await placeByHand(first.controller, ["radiance"]);
   await assert.rejects(first.controller.acquire("image"), /Studio is switching the GPUs/);
   while (!first.kube.log.includes("scale radiance/radiance 0")) await settle();
   firstAlive = false;
   // Studio restarts after stopping Radiance, before Image has started.
-  const second = fixture([], { withRadiance: true, store: shared() });
+  const second = fixture([], { withRadiance: true, onDemand: true, store: shared() });
   const status = await second.controller.observe();
   assert.equal(status.history[0].status, "interrupted");
   assert.equal(status.swaps, "automatic");
@@ -632,7 +683,7 @@ test("Radiance restarts without waiting for its work, which ends, and Cancel Que
 });
 
 test("a switch waiting on Radiance's work drops stale leases and stops waiting once Radiance is forced", async () => {
-  const { kube, controller } = fixture(["radiance"], { withRadiance: true });
+  const { kube, controller } = fixture(["radiance"], { withRadiance: true, onDemand: true });
   await placeByHand(controller, ["radiance"]);
   const stale = await controller.acquire("radiance");
   const { leases, queue, tiers } = fakeQueue([stale]);
@@ -656,8 +707,8 @@ test("a switch waiting on Radiance's work drops stale leases and stops waiting o
   assert.equal(controller.operation(running.id).status, "completed");
 });
 
-test("a swap whose ComfyUI work went away leaves Radiance running", async () => {
-  const { kube, controller } = fixture(["radiance"], { withRadiance: true });
+test("a swap whose on-demand work went away leaves Radiance running", async () => {
+  const { kube, controller } = fixture(["radiance"], { withRadiance: true, onDemand: true });
   await placeByHand(controller, ["radiance"]);
   const { tiers, queue } = fakeQueue();
   tiers.set("image", 0);
@@ -676,7 +727,7 @@ test("a swap whose ComfyUI work went away leaves Radiance running", async () => 
 });
 
 test("a cold swap returns as soon as its last waiting job goes away", async () => {
-  const { kube, controller } = fixture(["radiance"], { withRadiance: true });
+  const { kube, controller } = fixture(["radiance"], { withRadiance: true, onDemand: true });
   await placeByHand(controller, ["radiance"]);
   const { tiers, queue, modelWait } = fakeQueue();
   controller.useQueue(queue);
@@ -709,8 +760,8 @@ test("a cold swap returns as soon as its last waiting job goes away", async () =
   assert.match(status.history[0].requestedBy, /after the waiting work went away/);
 });
 
-test("a swap for ComfyUI work holds while Radiance has work of a higher tier waiting", async () => {
-  const { kube, controller } = fixture(["radiance"], { withRadiance: true });
+test("a swap for on-demand work holds while Radiance has work of a higher tier waiting", async () => {
+  const { kube, controller } = fixture(["radiance"], { withRadiance: true, onDemand: true });
   await placeByHand(controller, ["radiance"]);
   const { tiers, queue } = fakeQueue();
   controller.useQueue(queue);

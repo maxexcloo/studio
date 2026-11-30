@@ -289,13 +289,14 @@ test(
       const accepted = await api("/api/generate", input);
       const waiting = await waitFor(
         accepted.jobId,
-        (job) => job.status === "waiting" && /is stopped/.test(job.reason || ""),
+        (job) => job.status === "waiting" && /approve its placement/.test(job.reason || ""),
       );
       assert.equal(waiting.backend, "chosen");
       assert.deepEqual([waiting.input.width, waiting.input.height], [64, 64]);
       assert.equal(starts(), 0);
       // Work starts nothing itself; an administrator places the worker.
       const placement = await api("/api/runtime/preview", { workloads: ["chosen"] });
+      assert.equal(placement.startApproval, true);
       await api("/api/runtime/apply", { workloads: ["chosen"], signature: placement.signature });
       while (!starts()) await new Promise((resolve) => setTimeout(resolve, 50));
       await stop();

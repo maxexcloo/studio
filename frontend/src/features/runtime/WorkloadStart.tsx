@@ -9,12 +9,13 @@ import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placemen
 interface StartRequest {
   label: string;
   onReady: () => void;
-  preview?: RuntimePreview;
+  preview: RuntimePreview;
+  confirm: boolean;
 }
 
 /**
- * An administrator's explicit start of a stopped workload, such as a parked profile's: a free GPU starts
- * it at once, a switch that stops others asks first and names them. Progress follows the runtime
+ * An administrator's explicit start of a stopped workload. A switch that stops another workload or
+ * starts ComfyUI asks for approval. Progress follows the runtime
  * change until the workload is ready. `enabled` is the Settings › Workers permission.
  */
 export function useWorkloadStart(enabled: boolean) {
@@ -58,18 +59,18 @@ export function useWorkloadStart(enabled: boolean) {
   async function start(candidates: string[], name: string, onReady: () => void) {
     apply.reset();
     setOperationId("");
-    // Queued work swaps the GPUs itself; a placement by hand here would pause that.
-    if (status.data?.swaps === "automatic") return;
+    const needsApproval = (id: string) =>
+      status.data?.workloads.some((item) => item.id === id && item.startApproval);
+    if (status.data?.swaps === "automatic" && !candidates.some(needsApproval)) return;
     // A refused preview shows as the standard action notification.
     const plan = await preview.mutateAsync(candidates).catch(() => undefined);
     if (!plan) return;
     if (!plan.start.length && !plan.stop.length) return onReady();
-    const next = { label: name, onReady, preview: plan };
-    setRequest(next);
-    // Nothing stops: choosing the model is the explicit request.
-    if (!plan.stop.length) apply.mutate(plan);
+    const confirm = plan.stop.length > 0 || plan.startApproval === true;
+    setRequest({ label: name, onReady, preview: plan, confirm });
+    if (!confirm) apply.mutate(plan);
   }
-  const confirming = Boolean(request?.preview?.stop.length && !operationId && !apply.isSuccess);
+  const confirming = Boolean(request?.confirm && !operationId && !apply.isSuccess);
   const failure =
     apply.error?.message ||
     (outcome && outcome !== "running" && outcome !== "completed"

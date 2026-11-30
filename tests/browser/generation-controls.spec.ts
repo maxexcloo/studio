@@ -115,7 +115,7 @@ test("A supported video model queues the selected Gallery soundtrack and its fra
   expect(state.jobs[0].input.audioGuide).toEqual({ assetId: "shore-video", frame: -12 });
 });
 
-test("A parked profile reads as parked, and an administrator choosing it starts its worker", async ({
+test("A parked ComfyUI profile asks an administrator before starting its worker", async ({
   page,
 }) => {
   await fixtures(page);
@@ -144,7 +144,8 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
       json: {
         pools: [],
         history: [],
-        workloads: [],
+        swaps: "automatic",
+        workloads: [{ id: "image-p", label: "P", startApproval: true }],
       },
     }),
   );
@@ -152,12 +153,21 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
   await page.route("**/api/runtime/preview", (route) => {
     previews.push(route.request().postDataJSON());
     return route.fulfill({
-      json: { target: ["image-p"], stop: [], start: ["image-p"], keep: [], signature: "fixture" },
+      json: {
+        target: ["image-p"],
+        stop: [],
+        start: ["image-p"],
+        keep: [],
+        startApproval: true,
+        signature: "fixture",
+      },
     });
   });
-  await page.route("**/api/runtime/apply", (route) =>
-    route.fulfill({ status: 202, json: { id: "next", status: "running" } }),
-  );
+  let applies = 0;
+  await page.route("**/api/runtime/apply", (route) => {
+    applies += 1;
+    return route.fulfill({ status: 202, json: { id: "next", status: "running" } });
+  });
   await page.route("**/api/runtime/operations/next", (route) =>
     route.fulfill({ json: { id: "next", status: "running", progress: "Starting P." } }),
   );
@@ -167,6 +177,10 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
   const option = page.getByRole("option", { name: /Parked Image/ });
   await expect(option).toContainText("Stopped");
   await option.click();
+  const confirm = page.getByRole("dialog", { name: "Switch to Parked Image" });
+  await expect(confirm).toBeVisible();
+  expect(applies).toBe(0);
+  await confirm.getByRole("button", { name: "Switch", exact: true }).click();
   await expect(picker).toHaveAttribute("title", /Starting: Starting P\./);
   expect(previews).toEqual([{ start: ["image-p"] }]);
 });

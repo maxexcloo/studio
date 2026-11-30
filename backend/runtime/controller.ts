@@ -128,7 +128,10 @@ const wantedMs = 30_000;
 /** How long Radiance has had no work before Studio restarts it to free host memory. */
 const quietMs = 60_000;
 const isRadiance = (workload: Workload) => workload.backend === "radiance";
-const isComfy = (workload: Workload) => !isRadiance(workload);
+const isSwappable = (workload: Workload) => !isRadiance(workload);
+const needsStartApproval = (workload: Workload) =>
+  workload.backend === "comfyui" ||
+  (!workload.backend && (workload.kind === "image" || workload.kind === "video"));
 const sameSet = (a: string[], b: string[]) =>
   a.length === b.length && a.every((id) => b.includes(id));
 /** A store for a runtime document that lasts only as long as the process. */
@@ -153,8 +156,8 @@ export class RuntimeController {
   private active = new Map<string, number>();
   /** When waiting work last asked for each unplaced ComfyUI workload, in first-asked order. */
   private wanted = new Map<string, number>();
-  /** When ComfyUI work last waited or finished; a swap outlasts it by swapIdleMs. */
-  private comfyUsedAt: number;
+  /** When work on a temporary placement last waited or finished; a swap outlasts it by swapIdleMs. */
+  private swapUsedAt: number;
   /** Until when waiting ComfyUI work doesn't swap the GPUs, and why it waits. */
   private swapHold?: { until: number; reason: string };
   /** When work last started or finished on each workload. */
@@ -225,12 +228,12 @@ export class RuntimeController {
       }
     this.settleHome();
     if (interrupted) this.save();
-    this.comfyUsedAt = this.now();
+    this.swapUsedAt = this.now();
   }
 
   /**
-   * Radiance holds the GPUs while an administrator's placement includes it, and waiting ComfyUI
-   * work swaps in on demand (swapOnDemand). A placement without Radiance pauses swapping until
+   * Radiance holds the GPUs while an administrator's placement includes it, and eligible waiting work
+   * can swap in on demand (swapOnDemand). A placement without Radiance pauses swapping until
    * Radiance is placed again. Undefined without a Radiance workload or a placement.
    */
   get swaps(): "automatic" | "paused" | undefined {
@@ -241,15 +244,15 @@ export class RuntimeController {
       : "paused";
   }
 
-  /** A worker may already be starting, return to its placement, or start on demand. */
-  canResumeAutomatically(url: string): boolean {
+  /** Keep waiting jobs on workers that are starting, may return or can be started by approval. */
+  keepsWaitingWork(url: string): boolean {
     const address = url.replace(/\/+$/, "");
     return this.workloads.some(
       (workload) =>
         workload.url.replace(/\/+$/, "") === address &&
         (this.current?.start.includes(workload.id) ||
           this.record.home?.includes(workload.id) ||
-          (this.swaps === "automatic" && isComfy(workload))),
+          (this.swaps === "automatic" && isSwappable(workload))),
     );
   }
   /** A swap has ended once the placement is the administrator's again. */
@@ -394,6 +397,7 @@ export class RuntimeController {
           ...(workload.dashboardUrl ? { dashboardUrl: workload.dashboardUrl } : {}),
           acceptedOperations: this.active.get(workload.id) ?? 0,
           ...(isRadiance(workload) ? { radiance: true as const } : {}),
+          ...(needsStartApproval(workload) ? { startApproval: true as const } : {}),
           ...(load?.jobs.length ? { jobs: load.jobs } : {}),
           ...(load?.queued ? { queued: load.queued } : {}),
         };
@@ -444,11 +448,13 @@ export class RuntimeController {
       .update(JSON.stringify([[...target].sort(), holders]))
       .digest("hex")
       .slice(0, 16);
+    const start = target.filter((id) => states.get(id)!.replicas === 0);
     return {
       target,
       holders,
       stop: holders.filter((id) => !target.includes(id)),
-      start: target.filter((id) => states.get(id)!.replicas === 0),
+      start,
+      ...(start.some((id) => needsStartApproval(this.workload(id))) && { startApproval: true }),
       keep: target.filter((id) => states.get(id)!.replicas > 0),
       signature,
     };
@@ -660,7 +666,7 @@ export class RuntimeController {
         if (!pending.length) return;
         const queue = this.queue;
         if (swap && queue) {
-          const workers = plan.target.filter((id) => isComfy(this.workload(id)));
+          const workers = plan.target.filter((id) => isSwappable(this.workload(id)));
           if (
             workers.every(
               (id) =>
@@ -753,17 +759,20 @@ export class RuntimeController {
       );
     }
     const [workload] = choices;
-    if (
-      this.swaps === "automatic" &&
-      choices.every((item, index) => this.isParked(item, states[index]))
-    ) {
-      if (choices.every(isComfy)) {
-        this.wanted.set(workload.id, this.now());
-        this.comfyUsedAt = this.now();
+    const parked = choices.every((item, index) => this.isParked(item, states[index]));
+    if (parked && choices.every(needsStartApproval))
+      throw new RuntimeUnavailable(
+        `Waiting for ${workload.label} — approve its placement in Settings › Workers or MCP.`,
+      );
+    if (this.swaps === "automatic" && parked) {
+      const onDemand = choices.find((item) => isSwappable(item) && !needsStartApproval(item));
+      if (onDemand) {
+        this.wanted.set(onDemand.id, this.now());
+        this.swapUsedAt = this.now();
         void this.swapOnDemand().catch(() => {});
         const held = this.swapHold && this.swapHold.until > this.now();
         throw new RuntimeUnavailable(
-          `Waiting for ${workload.label} — ${held ? this.swapHold!.reason : "Studio is switching the GPUs."}`,
+          `Waiting for ${onDemand.label} — ${held ? this.swapHold!.reason : "Studio is switching the GPUs."}`,
         );
       }
       if (this.record.home)
@@ -772,7 +781,7 @@ export class RuntimeController {
         );
     }
     throw new RuntimeUnavailable(
-      choices.every((item, index) => this.isParked(item, states[index]))
+      parked
         ? parkedReason(workload.label)
         : `${workload.label} stopped outside Studio; Studio restores it once its GPUs are free.`,
     );
@@ -828,9 +837,22 @@ export class RuntimeController {
     this.claim();
     try {
       const states = await this.states();
-      const plan = this.plan(desired, states);
+      let plan = this.plan(desired, states);
+      const home = this.record.home?.filter((id) => states.has(id));
+      // Older temporary placements could start ComfyUI without approval. Restore home instead
+      // when an outside stop would otherwise start one of those workloads again.
+      if (
+        home &&
+        plan.start.some((id) => !home.includes(id) && needsStartApproval(this.workload(id)))
+      )
+        plan = this.plan(home, states);
       const startedHome = plan.stop.some((id) => this.record.home?.includes(id));
-      if (!startedHome && desired.every((id) => holds(states.get(id)!))) return;
+      if (
+        !startedHome &&
+        sameSet(desired, plan.target) &&
+        desired.every((id) => holds(states.get(id)!))
+      )
+        return;
       this.begin(
         "apply",
         plan,
@@ -844,10 +866,10 @@ export class RuntimeController {
   }
 
   /**
-   * While swaps are automatic, called by waiting ComfyUI work and every 30 seconds: place the
-   * ComfyUI workloads waiting work asks for, in the order it first asked, as many as fit, keeping
+   * While swaps are automatic, called by eligible waiting work and every 30 seconds: place the
+   * on-demand workloads waiting work asks for, in the order it first asked, as many as fit, keeping
    * placed ones that have work or are still asked for; what no longer fits, Radiance included,
-   * stops once its accepted work finishes, as in any change. Once no ComfyUI work has waited or
+   * stops once its accepted work finishes, as in any change. Once no on-demand work has waited or
    * run for swapIdleMs, the administrator's placement returns. A cancelled startup can return immediately.
    */
   async swapOnDemand(returnUnused = false) {
@@ -858,7 +880,7 @@ export class RuntimeController {
       for (const [id, at] of this.wanted) if (now - at > wantedMs) this.wanted.delete(id);
       const desired = this.record.desired ?? [];
       const home = this.record.home ?? desired;
-      const comfy = this.workloads.filter(isComfy).map((item) => item.id);
+      const comfy = this.workloads.filter(isSwappable).map((item) => item.id);
       const queue = this.queue;
       if (this.record.home && queue) {
         const homeTier = Math.min(...home.map((id) => queue.waitingTier(id)));
@@ -870,7 +892,7 @@ export class RuntimeController {
             return Number.isFinite(tier) && tier <= homeTier;
           })
         )
-          this.comfyUsedAt = now;
+          this.swapUsedAt = now;
       }
       let target: string[];
       if (this.wanted.size) {
@@ -882,11 +904,16 @@ export class RuntimeController {
         );
         target = desired.filter((id) => comfy.includes(id) && this.active.get(id));
         for (const id of [...placedFirst, ...desired])
-          if (!target.includes(id) && fits([...target, id])) target.push(id);
+          if (
+            !target.includes(id) &&
+            (home.includes(id) || !needsStartApproval(this.workload(id))) &&
+            fits([...target, id])
+          )
+            target.push(id);
       } else if (
         this.record.home &&
         !comfy.some((id) => this.active.get(id)) &&
-        (returnUnused || now - this.comfyUsedAt >= swapIdleMs)
+        (returnUnused || now - this.swapUsedAt >= swapIdleMs)
       )
         target = home;
       else return;
@@ -1005,7 +1032,7 @@ export class RuntimeController {
       release: () => {
         if (released) return;
         released = true;
-        if (held.some(isComfy)) this.comfyUsedAt = this.now();
+        if (held.some(isSwappable)) this.swapUsedAt = this.now();
         for (const { id } of held) {
           this.usedAt.set(id, this.now());
           const remaining = (this.active.get(id) ?? 1) - 1;
