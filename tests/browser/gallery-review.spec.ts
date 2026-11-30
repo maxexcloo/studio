@@ -152,7 +152,12 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
 
   await showGalleryView(page, "Review");
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
-  await expect(card.getByText("Other Bird", { exact: true })).toBeVisible();
+  const other = card.getByText("Other Bird", { exact: true });
+  await expect(other).toBeVisible();
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(other).toBeHidden();
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(other).toBeVisible();
   await page.getByRole("button", { name: "Review Filters", exact: true }).click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
   await origin.getByRole("button", { name: "Neither", exact: true }).click();
@@ -219,6 +224,13 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await deck.getByRole("button", { name: "Undo", exact: true }).click();
   await expect.poll(() => state.gallery[2].libraryReviewedAt).toBeUndefined();
   await expect(card.getByText("Oldest Bird", { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(card.getByText("Middle Bird", { exact: true })).toBeVisible();
+  await sort.click();
+  await expect(page.getByRole("menuitemradio", { name: "Random", exact: true })).toHaveAttribute(
+    "aria-checked",
+    "true",
+  );
 });
 
 test("Gallery Review runs Animate and Report while keeping the source, sort and Undo", async ({

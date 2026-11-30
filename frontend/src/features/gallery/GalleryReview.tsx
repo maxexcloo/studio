@@ -11,6 +11,7 @@ import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../sha
 import { EmptyState } from "../../ui/EmptyState";
 import { plural } from "../../ui/plural";
 import { FilterChoices } from "../../ui/SectionToolbar";
+import { useRemembered } from "../auth/useRemembered";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
 import {
   GalleryFilterPanel,
@@ -45,7 +46,7 @@ export function GalleryReview({
   });
   const [search, setSearch] = useState(listing.search);
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
-  const [sort, setSort] = useState<GalleryReviewSort>("newest");
+  const [sort, setSort] = useRemembered<GalleryReviewSort>("gallery-review-sort", "newest");
   const [seed] = useState(() => crypto.randomUUID());
   const times = [
     ...galleryDates,
@@ -173,7 +174,7 @@ function GalleryReviewDeck({
   }, [items.length, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
   return (
     <DreamDeck
-      key={`${sort}:${listing.filters.viewed}`}
+      key={JSON.stringify([sort, listing.filters])}
       quickRating
       items={[]}
       setDecided={setDecided}
