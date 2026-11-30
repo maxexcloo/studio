@@ -74,6 +74,7 @@ import {
   requestedCount,
 } from "./prompt-checks.js";
 import { compactGuide } from "./prompting.js";
+import { uploadResultPrefix } from "./reference-uploads.js";
 import { output, shortPrompt } from "./results.js";
 import {
   asksForCloud,
@@ -1685,7 +1686,7 @@ export function registerGenerateTools({
         .string()
         .min(1)
         .max(200)
-        .describe('Its number ("#12"), a variants letter ("B") or a job_id; never "all".'),
+        .describe("Number (#12), option (B), job ID or upload: for upscale. Never all."),
       mode: z
         .enum(["again", "animate", "compare", "extend", "reference", "upscale"])
         .default("again"),
@@ -1769,13 +1770,16 @@ export function registerGenerateTools({
       }
       if (only || add || swap)
         throw new Error('only, add and swap are for a set ref ("set 3"). Call reuse again.');
-      const found = await resolveOutput(job_id, signal);
-      const id = found.jobId;
-      if (found.index !== undefined && chosenIndex > 0 && found.index !== chosenIndex)
+      const upload = job_id.startsWith(uploadResultPrefix);
+      if (upload && (mode !== "upscale" || chosenIndex > 0))
+        throw new Error("Use an upload handle for mode upscale with no output_index.");
+      const found = upload ? null : await resolveOutput(job_id, signal);
+      const id = found?.jobId;
+      if (found?.index !== undefined && chosenIndex > 0 && found.index !== chosenIndex)
         throw new Error(
           `${job_id} already names one image; leave output_index out, or name the result's job with the image you want.`,
         );
-      const output_index = found.index ?? chosenIndex ?? 0;
+      const output_index = found?.index ?? chosenIndex ?? 0;
       // Other generation arguments don't affect the reference. Name them back and carry on to Generate.
       if (mode === "reference") {
         const ignored = Object.entries({
@@ -1834,17 +1838,22 @@ export function registerGenerateTools({
           throw new Error(
             "mode upscale takes a result and its upscale options only. Call reuse again.",
           );
-        media.own(owner, id);
-        const { items = [] } = await media.request(
-          "GET",
-          `/api/gallery/jobs/${encodeURIComponent(id)}`,
-          undefined,
-          owner,
-          { signal },
-        );
-        const item = items.find(
-          (entry) => (entry.index ?? 0) === output_index && entry.status === "done",
-        );
+        let item;
+        if (upload) {
+          item = await media.galleryUpload(owner, job_id, signal);
+        } else {
+          media.own(owner, id);
+          const { items = [] } = await media.request(
+            "GET",
+            `/api/gallery/jobs/${encodeURIComponent(id)}`,
+            undefined,
+            owner,
+            { signal },
+          );
+          item = items.find(
+            (entry) => (entry.index ?? 0) === output_index && entry.status === "done",
+          );
+        }
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         const quality = upscale_quality || "balanced";
@@ -1869,7 +1878,9 @@ export function registerGenerateTools({
           ...(plan?.estimatedWidth
             ? { size: `${plan.estimatedWidth}×${plan.estimatedHeight}` }
             : {}),
-          link: media.pageUrl(owner, id, output_index),
+          link: upload
+            ? `${media.publicUrl}/${item.type === "video" ? "videos" : "images"}/${encodeURIComponent(item.id)}`
+            : media.pageUrl(owner, id, output_index),
           note: "Queued. The upscale shows on this result in the gallery when it finishes; share the link and end your turn.",
         });
       }

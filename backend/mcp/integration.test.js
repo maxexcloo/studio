@@ -1052,7 +1052,7 @@ test("media and administrator credentials discover only their own friendly tools
   assert.match(reuse.description, /^Follow up on one finished result by ref/);
   assert.equal(
     reuse.inputSchema.properties.job_id.description,
-    'Its number ("#12"), a variants letter ("B") or a job_id; never "all".',
+    "Number (#12), option (B), job ID or upload: for upscale. Never all.",
   );
   assert.deepEqual(reuse.inputSchema.properties.mode.enum, [
     "again",
@@ -8324,7 +8324,7 @@ test("MCP Song Guide only queues owned Gallery video and carries through exact r
   assert.deepEqual(f.submitted[3].audioGuide, { assetId: `${jobId(first)}-0`, frame: -3 });
 });
 
-test("Gallery exports or deletes an owned video upload itself, separate from its frame reference", async (t) => {
+test("MCP Gallery actions use an owned upload itself, separate from its frame reference", async (t) => {
   const f = await fixture(t, {
     accountMode: true,
     authenticateGatewayIdentity: (user) => ({ ...plainAccount, userId: `${user}-account` }),
@@ -8351,6 +8351,13 @@ test("Gallery exports or deletes an owned video upload itself, separate from its
     res.json({ href: "/api/gallery/export?selection=test" }),
   );
   f.app.post("/api/gallery/delete", (req, res) => res.json({ removed: req.body.ids }));
+  f.app.post("/api/gallery/favorite", (_req, res) => res.json({ ok: true }));
+  f.app.post("/api/gallery/frame", (_req, res) =>
+    res.json({ asset: { id: "exported-frame" }, itemId: "frame-item" }),
+  );
+  f.app.post("/api/gallery/video-edit", (_req, res) => res.json({ jobId: "reversed-upload" }));
+  f.app.post("/api/upscale", (_req, res) => res.json({ jobId: "upscaled-upload", plan: {} }));
+  f.app.post("/api/upscale/toggle", (req, res) => res.json({ upscaleActive: req.body.active }));
   const alice = await f.client("alice");
   const bob = await f.client("bob");
 
@@ -8378,6 +8385,54 @@ test("Gallery exports or deletes an owned video upload itself, separate from its
     f.requests.some(({ path }) => path === "/gallery/export" || path === "/gallery/delete"),
     false,
   );
+
+  const uploadActions = [
+    {
+      action: "like",
+      result: { liked: 1, results: [found.result] },
+      body: { ids: [upload.url], rating: "liked" },
+    },
+    {
+      action: "save_frame",
+      frame_ms: 0,
+      result: {
+        reference_asset_id: "exported-frame",
+        link: "https://studio.example.test/images/frame-item",
+      },
+      body: { galleryItemId: upload.id, frame: 0 },
+    },
+    {
+      action: "reverse",
+      result: { job_id: "reversed-upload" },
+      body: { galleryItemId: upload.id, kind: "reverse" },
+    },
+    {
+      action: "show_original",
+      result: { result: found.result, upscale_active: false },
+      body: { galleryItemId: upload.id, active: false },
+    },
+  ];
+  for (const { result, body, ...args } of uploadActions) {
+    const selection = { ...args, results: [found.result] };
+    const before = f.requests.length;
+    await failure(bob, "gallery", selection);
+    assert.equal(
+      f.requests.slice(before).some(({ method }) => method === "POST"),
+      false,
+    );
+    const answer = data(await call(alice, "gallery", selection));
+    for (const [key, value] of Object.entries(result)) assert.deepEqual(answer[key], value);
+    assert.deepEqual(f.requests.at(-1).body, body);
+    assert.equal(f.requests.at(-1).account, upload.owner);
+  }
+  const upscale = { job_id: found.result, mode: "upscale", upscale_quality: "fast" };
+  await failure(bob, "reuse", upscale);
+  await failure(alice, "reuse", { ...upscale, output_index: 1 });
+  const queued = data(await call(alice, "reuse", upscale));
+  assert.equal(queued.job_id, "upscaled-upload");
+  assert.equal(queued.link, "https://studio.example.test/videos/upload-clip");
+  assert.deepEqual(f.requests.at(-1).body, { galleryItemId: upload.id, quality: "fast" });
+  assert.equal(f.requests.at(-1).account, upload.owner);
 
   const id = jobId(await generate(alice, { prompts: ["A lighthouse"] }));
   Object.assign(f.jobs.get(id), {
