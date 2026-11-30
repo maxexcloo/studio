@@ -9,6 +9,7 @@ import {
   closeLoras,
   closeTextEditor,
   combinedImageProfile,
+  expandAssistantMenu,
   fixtures,
   image,
   pressGenerate,
@@ -390,7 +391,9 @@ test("Retrying a report records the issue without queuing another accepted repla
   expect(state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
 
-test("Report can inspect the displayed image before sending a reviewed fix", async ({ page }) => {
+test("Report can inspect the displayed image before sending a reviewed fix", async ({
+  page,
+}, testInfo) => {
   const asked: any[] = [];
   const { state } = await seedFix(page, asked);
   const inspected: unknown[] = [];
@@ -408,6 +411,15 @@ test("Report can inspect the displayed image before sending a reviewed fix", asy
   // The finding fills the details in place, with Undo.
   const details = report.getByRole("textbox", { name: "Details", exact: true });
   await expect(details).toHaveValue("six toes");
+  if (testInfo.project.use.isMobile) {
+    await details.click();
+    const editor = page.getByRole("dialog", { name: "Details", exact: true });
+    await expect(editor.getByRole("textbox", { name: "Details", exact: true })).toBeFocused();
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(editor).toBeHidden();
+    await expect(details).toHaveValue("six toes");
+    await expect(report).toBeVisible();
+  }
   await promptMenu(report, "Details");
   await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeVisible();
   // Escape closes only the menu, not the dialog beneath it.
@@ -1370,6 +1382,7 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
+  await expandAssistantMenu(page, "Templates");
   const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
   await expect(themes).toBeDisabled();
   release();
@@ -1471,6 +1484,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
     await expect(shown).toBeVisible();
   }
   await animate.click();
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
@@ -1527,6 +1541,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await expect(review).toHaveAttribute("aria-checked", "false");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
@@ -1572,6 +1587,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await page.reload();
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(review).toHaveAttribute("aria-checked", "true");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect(prompt).toHaveValue("The bird lifts off.");
   await dialog
@@ -1685,6 +1701,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await localProfile.click();
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1698,6 +1715,7 @@ test("With local video stopped, an Animate theme queues on Grok @shared", async 
   const { state, viewer } = await seed(page, {}, offline);
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({

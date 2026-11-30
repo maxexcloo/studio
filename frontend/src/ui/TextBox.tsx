@@ -62,6 +62,7 @@ export function TextBox({
   reset,
   below,
   inline = false,
+  autoFocusEditor = false,
   oneLine = false,
   expandWithin,
   submit,
@@ -90,6 +91,8 @@ export function TextBox({
    * with its own sends (the Generate sheet).
    */
   inline?: boolean;
+  /** Focuses the full-screen field when the user opens it. */
+  autoFocusEditor?: boolean;
   /** Rests on one line, ending in an ellipsis, and shows its whole text while focused. */
   oneLine?: boolean;
   /** A one-line box stays expanded while its surrounding controls or their menus are in use. */
@@ -544,12 +547,13 @@ export function TextBox({
       })}
     />
   );
+  const showDone = editing && !submit && !send;
   const editor = (field: ReactNode) => (
     <div className={classes.editor} data-text-editor>
       {field}
       {below && <div className={classes.below}>{below}</div>}
       {/* Tools and form sends share the pinned row above the keyboard. */}
-      {(tools || send || submit || rightSection) && (
+      {(tools || send || submit || rightSection || showDone) && (
         <div className={`${classes.toolbar} ${classes.footerSurface}`} onMouseDown={keepFocus}>
           <div className={classes.editActions} role="group" aria-label={`${title} Tools`}>
             {(phone || !inside) && menu}
@@ -559,6 +563,11 @@ export function TextBox({
           <div className={classes.sends}>
             {edits.filter((action) => action.id === "clear").map(barEdit)}
             {!submit && send}
+            {showDone && (
+              <Button radius="xl" onPointerDown={(event) => event.preventDefault()} onClick={close}>
+                Done
+              </Button>
+            )}
             {submit?.map((each, index) => {
               const primary = index === submit.length - 1;
               const send = () => {
@@ -693,8 +702,7 @@ export function TextBox({
             }
             onKeyDownCapture={escape}
           >
-            {/* The keyboard waits until the text itself is tapped. */}
-            <FocusTrap.InitialFocus />
+            {!autoFocusEditor && <FocusTrap.InitialFocus />}
             <Modal.Header>
               <Modal.Title>{title}</Modal.Title>
               <Modal.CloseButton aria-label={`Close ${title}`} />
@@ -703,6 +711,7 @@ export function TextBox({
               {editor(
                 <Textarea
                   aria-label={title}
+                  data-autofocus={autoFocusEditor || undefined}
                   description={description}
                   placeholder={props.placeholder}
                   maxLength={props.maxLength}

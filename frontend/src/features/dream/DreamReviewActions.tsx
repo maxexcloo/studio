@@ -1,11 +1,41 @@
+import { ActionIcon, Menu } from "@mantine/core";
 import { useState } from "react";
 
 import type { MediaItem } from "../../types";
-import { ActionBarGroups } from "../../ui/ActionBar";
+import { type Action, OptionsMenu } from "../../ui/ActionBar";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { AnimateDialog } from "../gallery/AnimateDialog";
 import { ReportIssueDialog, useReportAction } from "../gallery/ReportIssueDialog";
 import { useAnimateAction } from "../gallery/useAnimateAction";
 import { type AnimateRequest, useMediaIteration } from "../gallery/useMediaAction";
+
+export const sideControl = { variant: "default", size: "lg", radius: "xl" } as const;
+export const sideIconSize = 20;
+
+function DeckActionMenu({ action }: { action: Action }) {
+  const { label, icon: Icon, disabled, loading } = action;
+  return (
+    <OptionsMenu
+      action={action}
+      position="top"
+      target={
+        <PopupTooltip label={label}>
+          <Menu.Target>
+            <ActionIcon
+              {...sideControl}
+              data-touch-target
+              aria-label={label}
+              disabled={disabled}
+              loading={loading}
+            >
+              {Icon && <Icon size={sideIconSize} />}
+            </ActionIcon>
+          </Menu.Target>
+        </PopupTooltip>
+      }
+    />
+  );
+}
 
 /** Animate stays on this result so the deck's verdicts, Undo and ordering are kept. */
 export function useDreamAnimate(item: MediaItem) {
@@ -38,7 +68,7 @@ export function DreamAnimate({ item }: { item: MediaItem }) {
   return (
     action && (
       <>
-        <ActionBarGroups groups={[[action]]} />
+        <DeckActionMenu action={action} />
         {dialog}
       </>
     )
@@ -51,7 +81,7 @@ export function DreamReport({ item }: { item: MediaItem }) {
   return (
     report && (
       <>
-        <ActionBarGroups groups={[[report]]} />
+        <DeckActionMenu action={report} />
         {open && (
           <ReportIssueDialog item={item} rateSource={false} onClose={() => setOpen(false)} />
         )}
