@@ -212,6 +212,8 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   await page.route("**/api/accounts/status", (route) =>
     route.fulfill({ json: { mode: "multi-user", signedIn: false, oidc: { label: "Pocket ID" } } }),
   );
+  // A speculative import can fail as the browser leaves for the provider.
+  await page.route("**/assets/DreamDeck-*.css", (route) => route.abort());
   let back = "/?sign-in=failed";
   await page.route("**/api/accounts/oidc/start", (route) =>
     // WebKit can't fulfil a redirect. Keep each simulated return fixed until the app renders it.
