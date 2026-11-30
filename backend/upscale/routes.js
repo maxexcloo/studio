@@ -260,12 +260,10 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
         imageName = staged?.comfyName || "";
         if (staged) {
           if (
-            !(
-              Number.isFinite(staged.width) &&
-              staged.width > 0 &&
-              Number.isFinite(staged.height) &&
-              staged.height > 0
-            )
+            !Number.isFinite(staged.width) ||
+            staged.width <= 0 ||
+            !Number.isFinite(staged.height) ||
+            staged.height <= 0
           )
             throw new Error("The source image dimensions could not be read.");
           upscaleItem = { ...item, width: staged.width, height: staged.height };

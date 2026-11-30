@@ -16,13 +16,13 @@ export default defineConfig({
   ],
   retries: process.env.CI ? 1 : 0,
   testDir: "./tests/browser",
-  // Keep browser workers low on CI to avoid starving Linux WebKit and timing out.
-  workers: process.env.CI ? 2 : 1,
+  workers: process.env.CI ? 3 : 1,
   projects: [
     // Only the phones are touch screens: a touch-capable context reports a coarse pointer, which
     // Studio treats as a touch screen (touch targets, no tooltips).
     {
       name: "desktop",
+      workers: 2,
       use: { viewport: { width: 1440, height: 1000 }, launchOptions: chromiumLaunchOptions },
     },
     {
@@ -38,6 +38,8 @@ export default defineConfig({
     {
       name: "phone-webkit",
       grepInvert: sharedTest,
+      // Linux WebKit times out when more workers contend for the runner.
+      workers: 2,
       use: {
         browserName: "webkit",
         viewport: { width: 390, height: 844 },
