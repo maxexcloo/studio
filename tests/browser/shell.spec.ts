@@ -196,6 +196,10 @@ test("Work that finishes while Studio is hidden counts in the title and app badg
   });
   state.jobs.push(job("mine"), job("dreamed", { dream: true }));
   await page.goto("/images");
+  await expect(page.getByRole("button", { name: "Open Status" })).toHaveAttribute(
+    "aria-description",
+    /Generating/,
+  );
   await expect(page).toHaveTitle("Studio");
   await page.evaluate(() => (window as any).setHidden(true));
   for (const entry of state.jobs) entry.status = "completed";
