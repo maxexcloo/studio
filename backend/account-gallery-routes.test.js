@@ -1162,6 +1162,14 @@ test("Collections page finished account-owned chats and sets with a recent cover
   assert.equal((await read(owner, { sort: "most" })).collections[0].id, "chat-one");
   assert.equal((await read(owner, { sort: "name" })).collections[0].title, "Coastal Study");
   assert.equal((await read(owner, { sort: "nameReverse" })).collections[0].title, "Untitled Chat");
+  const small = await read(owner, { limit: "1", offset: "1" });
+  assert.deepEqual(
+    small.collections.map(({ id }) => id),
+    ["chat-two"],
+  );
+  assert.equal(small.nextOffset, 2);
+  const older = await read(owner, { before: "2026-10-01T23:59:59.999Z" });
+  assert.equal(older.total, 24);
   const second = await read(owner, { offset: "24" });
   assert.equal(second.collections.length, 2);
   assert.equal(second.nextOffset, null);

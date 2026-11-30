@@ -461,23 +461,29 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
           : { chats: 0, sets: 0 },
       };
     const offset = Number(query.offset ?? 0);
+    const limit = Number(query.limit ?? 24);
     if (
       !["chats", "sets"].includes(group) ||
       typeof sort !== "string" ||
       !Object.hasOwn(galleryCollectionSortLabels, sort) ||
       !Number.isSafeInteger(offset) ||
-      offset < 0
+      offset < 0 ||
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 24
     )
       return { status: 400, payload: { error: "Choose a collection and sort order." } };
     const since = Date.parse(one(query.since));
+    const before = Date.parse(one(query.before));
     const filters = {
       ...(Number.isFinite(since) && { since }),
+      ...(Number.isFinite(before) && { before }),
       ...(["viewed", "unviewed"].includes(query.viewed) && { viewed: query.viewed === "viewed" }),
       ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
       ...(query.unrated === "1" && { unrated: true }),
     };
     const payload = ownedQuery(account)
-      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, 24, filters)
+      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, limit, filters)
       : { collections: [], nextOffset: null, total: 0 };
     return { status: 200, payload };
   });

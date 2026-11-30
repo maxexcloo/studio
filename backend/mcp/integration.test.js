@@ -4968,6 +4968,61 @@ test("Reuse follow-ups respect ownership", async (t) => {
   assert.equal(f.submitted.length, submitted);
 });
 
+test("Search lists owned Gallery collections and follows their pagination", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
+  });
+  const alice = await f.client("", userToken);
+  const bob = await f.client("", adminToken);
+  const first = { id: "coast & tide", title: "Coastal Study", subject: "Tide Pools", count: 2 };
+  const second = { id: "inland", title: "Inland Walk", count: 1 };
+  f.app.get("/api/gallery/collections", (req, res) => {
+    if (f.owner(req) !== `Bearer ${userToken}`)
+      return res.json({ collections: [], total: 0, nextOffset: null });
+    res.json({
+      collections: req.query.offset ? [second] : [first],
+      total: 3,
+      nextOffset: req.query.offset ? null : 1,
+    });
+  });
+  const args = {
+    group: "sets",
+    kind: "video",
+    query: "coast",
+    limit: 1,
+    sort: "most",
+    liked: true,
+    viewed: "viewed",
+    after: "2026-11-01",
+    before: "2026-11-29",
+  };
+  const page = data(await call(alice, "search", args));
+  assert.deepEqual(page, {
+    collections: [{ ...first, link: "https://studio.example.test/videos?set=coast+%26+tide" }],
+    result_count: 3,
+    cursor: "1",
+  });
+  assert.deepEqual(f.requests.findLast(({ path }) => path === "/gallery/collections").query, {
+    type: "video",
+    group: "sets",
+    q: "coast",
+    limit: "1",
+    sort: "most",
+    rating: "liked",
+    viewed: "viewed",
+    since: "2026-11-01",
+    before: "2026-11-29T23:59:59.999Z",
+  });
+  const next = data(await call(alice, "search", { ...args, cursor: page.cursor }));
+  assert.equal(next.collections[0].id, second.id);
+  assert.equal(next.cursor, undefined);
+  assert.deepEqual(data(await call(bob, "search", { group: "chats" })).collections, []);
+  await failure(alice, "search", { group: "sets", uploads: true });
+});
+
 test("Search finds the account's own finished work through the gallery search, and its refs work with Reuse and Review", async (t) => {
   const f = await fixture(t);
   const alice = await f.client("alice");
