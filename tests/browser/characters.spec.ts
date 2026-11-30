@@ -370,17 +370,17 @@ test("New Character saves a visual description and primary reference from the Re
   ).fill("red-haired ranger");
   await closeTextEditor(page, "Visual Description");
   await expect(description).toHaveValue("red-haired ranger");
-  const addImages = editor.getByRole("button", { name: "Add Reference", exact: true });
-  await addImages.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Add Images", exact: true });
+  const addReference = editor.getByRole("button", { name: "Add Reference", exact: true });
+  await addReference.press("Enter");
+  const picker = page.getByRole("dialog", { name: "Add References", exact: true });
   // Escape closes only the popup, leaving the card under it.
   await expect(picker).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await expect(editor).toBeVisible();
-  await expect(addImages).toBeFocused();
+  await expect(addReference).toBeFocused();
   await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Mara");
-  await addImages.click();
+  await addReference.click();
   // Upload is the Uploads tab's first tile, as in References, rather than a toolbar button.
   await expect(picker.getByRole("button", { name: "Upload Image", exact: true })).toHaveCount(0);
   await pickerTab(page, "Images", "Uploads");
