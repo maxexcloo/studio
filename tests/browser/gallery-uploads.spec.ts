@@ -24,7 +24,7 @@ test("An installed app share failure opens Composer and reports the failed file"
   await page.goto("/images?compose=1&shareFailed=1");
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
   await expect(
-    page.getByRole("alert").filter({ hasText: "Studio couldn’t add the shared file." }),
+    page.getByRole("alert").filter({ hasText: "Studio couldn't add the shared file." }),
   ).toBeVisible();
 });
 

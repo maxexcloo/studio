@@ -272,7 +272,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const shareFailed = state?.shareFailed;
   useEffect(() => {
     if (!shareFailed) return;
-    failure("Studio couldn’t add the shared file.");
+    failure("Studio couldn't add the shared file.");
     dropState("shareFailed");
   }, [shareFailed, dropState]);
   const removeSimilar = useCallback(() => dropState("similar", false), [dropState]);
