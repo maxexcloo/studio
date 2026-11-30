@@ -186,7 +186,7 @@ interface DreamPromptContext {
   projectIdeas: string[];
   notes: string[];
   shots: string[];
-  taste: { guidance: string; prefer: string; learnt: string };
+  taste: { on: boolean; guidance: string; prefer: string; learnt: string };
   exclusions: string[];
   avoid: string[];
   drawnLikes: string[];
@@ -566,6 +566,7 @@ export async function writeDreamPrompt({
         : undefined;
       const briefed = !reword && !series;
       const inputs: DreamInputs = {
+        ...(newConcept && !taste.on ? { tasteOff: true } : {}),
         ...(newConcept && drawnLikes.length ? { likes: drawnLikes } : {}),
         ...(newConcept && drawnStyles.length ? { styles: drawnStyles } : {}),
         ...(likedUsed.length ? { prompts: likedUsed } : {}),

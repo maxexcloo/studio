@@ -167,7 +167,13 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
       }),
       ...["two", "three", "four"].map((id) => dreamItem(id)),
       dreamItem("five", {
-        dream: { ...dreamItem("five").dream, brief: "Mist on the harbour's edge" },
+        dream: {
+          ...dreamItem("five").dream,
+          arm: "exploit",
+          why: "A familiar scene in quieter light.",
+          brief: "Mist on the harbour's edge",
+          inputs: { tasteOff: true },
+        },
       }),
     ],
   });
@@ -244,7 +250,12 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   await current(page).getByRole("button", { name: "View", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
   const details = await previewDetails(preview, isMobile);
-  await expect(details).toContainText("Because you like five.");
+  await expect(details).toContainText("A familiar scene in quieter light.");
+  await expect(details).toContainText("Taste was off when this idea was written.");
+  await expect(details.getByRole("link", { name: "View Taste" })).toHaveAttribute(
+    "href",
+    "/settings#taste",
+  );
   await expect(details.getByText("Mist on the harbour's edge", { exact: true })).toBeVisible();
   await expect(details.getByText("Dream prompt five", { exact: true }).last()).toBeVisible();
   await closeDetails(preview, details, isMobile);
