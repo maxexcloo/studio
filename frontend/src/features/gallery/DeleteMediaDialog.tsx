@@ -5,6 +5,7 @@ import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { plural } from "../../ui/plural";
+import { comparisonsQuery } from "../compare/queries";
 import { queueQuery } from "../generation/Queue";
 import { galleryKey } from "./queries";
 
@@ -53,7 +54,12 @@ export function DeleteMediaDialog({
       onDeleted([], selected);
     },
     onSettled: () => {
-      for (const queryKey of [galleryKey, ["gallery-filters"], queueQuery.queryKey])
+      for (const queryKey of [
+        galleryKey,
+        ["gallery-filters"],
+        comparisonsQuery.queryKey,
+        queueQuery.queryKey,
+      ])
         void cache.invalidateQueries({ queryKey });
     },
   });
