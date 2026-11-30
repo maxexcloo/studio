@@ -580,7 +580,7 @@ export function registerGenerateTools({
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
       // A character's name or id (models with include_cards lists them).
       character: z.string().min(1).optional(),
-      character_reference: z.string().trim().min(1).max(200).optional().describe("Card image ID."),
+      character_reference: z.string().trim().min(1).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).

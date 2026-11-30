@@ -2432,7 +2432,7 @@ test("a character's image goes into an Identity slot, on a profile Studio picks 
   };
   const face = await upload("mara.png");
   const pose = await upload("pose.png");
-  const alternate = await upload("alternate.png");
+  const alternate = `gallery:${"a".repeat(320)}`;
   f.characters.push({
     id: "chr-mara",
     name: "Mara",

@@ -750,7 +750,7 @@ export function registerManageTools({
       source_id: z.string().min(1).optional(),
       name: z.string().trim().min(1).max(maxCardName).optional(),
       description: z.string().trim().max(maxCardDescription).optional(),
-      image_ids: z.array(z.string().trim().min(1).max(200)).max(maxCharacterImages).optional(),
+      image_ids: z.array(z.string().trim().min(1)).max(maxCharacterImages).optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       view: z.enum(characterViews).optional(),
       views: z.record(z.string(), z.string()).optional(),
