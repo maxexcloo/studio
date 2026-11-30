@@ -491,9 +491,7 @@ test("Each profile and guide downloads as its own JSON file from its row menu", 
   }
 });
 
-test("Each Templates page lists its menu's templates by enabled and name, and edits them", async ({
-  page,
-}) => {
+test("Templates filters by use and restores a saved version", async ({ page }) => {
   await fixtures(page);
   const style = (id: string, kind: string, label: string, extra = {}) => ({
     id,
@@ -591,7 +589,7 @@ test("Each Templates page lists its menu's templates by enabled and name, and ed
   await page.getByRole("button", { name: "Versions…", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
   await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();
-  await versions.getByRole("menuitem", { name: "Restore…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Restore…", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Restore Template Version", exact: true });
   await confirm.getByRole("button", { name: "Restore", exact: true }).click();
   await expect(confirm).toBeHidden();
