@@ -704,7 +704,9 @@ test("a cold swap returns as soon as its last waiting job goes away", async () =
     "gone comfyui/image",
     "scale radiance/radiance 1",
   ]);
-  assert.deepEqual((await controller.observe()).placement, ["radiance"]);
+  const status = await controller.observe();
+  assert.deepEqual(status.placement, ["radiance"]);
+  assert.match(status.history[0].requestedBy, /after the waiting work went away/);
 });
 
 test("a swap for ComfyUI work holds while Radiance has work of a higher tier waiting", async () => {

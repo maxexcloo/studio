@@ -669,7 +669,6 @@ export class RuntimeController {
             )
           ) {
             for (const id of workers) this.wanted.delete(id);
-            this.comfyUsedAt = this.now() - swapIdleMs;
             throw new Error(noSwapWork);
           }
         }
@@ -849,9 +848,9 @@ export class RuntimeController {
    * ComfyUI workloads waiting work asks for, in the order it first asked, as many as fit, keeping
    * placed ones that have work or are still asked for; what no longer fits, Radiance included,
    * stops once its accepted work finishes, as in any change. Once no ComfyUI work has waited or
-   * run for swapIdleMs, the administrator's placement returns.
+   * run for swapIdleMs, the administrator's placement returns. A cancelled startup can return immediately.
    */
-  async swapOnDemand() {
+  async swapOnDemand(returnUnused = false) {
     if (this.swaps !== "automatic" || this.current || this.claimed) return;
     this.claim();
     try {
@@ -887,7 +886,7 @@ export class RuntimeController {
       } else if (
         this.record.home &&
         !comfy.some((id) => this.active.get(id)) &&
-        now - this.comfyUsedAt >= swapIdleMs
+        (returnUnused || now - this.comfyUsedAt >= swapIdleMs)
       )
         target = home;
       else return;
@@ -896,11 +895,14 @@ export class RuntimeController {
       this.record.home = home;
       const names = (ids: string[]) => ids.map((id) => this.workload(id).label).join(", ");
       const back = target === home;
+      const returnReason = returnUnused
+        ? "after the waiting work went away"
+        : `after ${minutes(swapIdleMs)} without waiting work`;
       const { id } = this.begin(
         "apply",
         this.plan(target, states),
         back
-          ? `automatic: back to ${names(home)} after ${minutes(swapIdleMs)} without waiting work`
+          ? `automatic: back to ${names(home)} ${returnReason}`
           : `automatic: switching to ${names(target)} for waiting work`,
         !back,
       );
@@ -914,7 +916,8 @@ export class RuntimeController {
             reason: "Studio switched the GPUs back moments ago.",
           };
         else if (!back && status === "failed") {
-          if (error === noSwapWork && this.record.home) void this.swapOnDemand().catch(() => {});
+          if (error === noSwapWork && this.record.home)
+            void this.swapOnDemand(true).catch(() => {});
           else if (error !== noSwapWork)
             this.swapHold = {
               until: this.now() + swapRetryMs,
