@@ -33,6 +33,7 @@ import { imageMimes } from "../reference-names.js";
 import {
   assertAdjustable,
   fitSize,
+  maxGenerationImages,
   maxJobsPerCall,
   mcpControls,
   mcpGenerationCount,
@@ -728,7 +729,11 @@ export class McpMedia {
       controls.autoUpscale = { quality: upscale_quality, faceDetail: face_detail };
     } else if (face_detail) throw new Error("Choose upscale_quality to enable face_detail.");
     const runs = count;
-    assertJobCount(prompts.length, runs);
+    assertJobCount(
+      prompts.length,
+      runs,
+      profile.kind === "image" ? maxGenerationImages : maxJobsPerCall,
+    );
     // Track each provider-sized run here, since admission reports only the first of a split Count.
     const batch =
       (profile.capabilities?.batch ?? profile.capabilities?.variations ?? profile.kind === "image")

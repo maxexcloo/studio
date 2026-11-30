@@ -42,6 +42,7 @@ import { recommendedNegative } from "../lora/prompts.js";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.js";
 import {
+  maxGenerationImages,
   maxJobsPerCall,
   maxSplitJobs,
   mcpControls,
@@ -139,7 +140,7 @@ const chatContext = z
       .describe("Facts worth keeping for the series."),
   })
   .describe("Subject and context for Dream.");
-const promptList = z.array(z.string().trim().min(1)).min(1).max(maxSplitJobs);
+const promptList = z.array(z.string().trim().min(1)).min(1).max(maxGenerationImages);
 /** A JSON array sent as one string, or a single prompt. */
 const promptListText = z.string().transform((text) => {
   try {
@@ -273,12 +274,17 @@ export function registerGenerateTools({
     const compare = submission.comparison
       ? `${publicUrl}/compare/${encodeURIComponent(submission.comparison)}`
       : "";
+    const shown =
+      submission.jobs.length > maxSplitJobs && links.set
+        ? submission.jobs.slice(0, maxJobsPerCall)
+        : submission.jobs;
     const pending = [
       ...(compare ? [`[Compare Side by Side](${compare})`] : []),
-      ...submission.jobs.map(
+      ...shown.map(
         ({ ref, link, images }) =>
           `[${ref[0].toUpperCase()}${ref.slice(1)}](${link})${images ? ` (${images} images)` : ""}`,
       ),
+      ...(shown.length < submission.jobs.length ? ["Open This Set for all results"] : []),
       scopeMarkdown(links, profile.kind),
     ].join(" · ");
     const message =
@@ -447,7 +453,7 @@ export function registerGenerateTools({
           : part;
         if (queued.error) break;
       }
-      if (prompts.length > size && !queued.error)
+      if (prompts.length > size && count <= maxJobsPerCall && !queued.error)
         queued.ignored = `${queued.ignored ? `${queued.ignored} ` : ""}Queued ${outputCount(queued.jobs)} images in batches of up to ${size * count}.`;
       return {
         queued,
@@ -464,7 +470,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxSplitJobs} images per call. For suggestions use preview, which queues nothing, then wait. See models for controls. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. For suggestions use preview, which queues nothing, then wait. See models for controls. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -500,17 +506,21 @@ export function registerGenerateTools({
         .describe("Keep the user's name, otherwise subject + detail, Title Case."),
       titles: z
         .array(setTitle)
-        .max(maxSplitJobs)
+        .max(maxGenerationImages)
         .optional()
         .describe("Keep the user's names, otherwise distinct titles in Title Case."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
-        .max(maxSplitJobs)
+        .max(maxGenerationImages)
         .optional()
         .describe("Per prompt or strength."),
       context: chatContext.optional(),
       preview: z.boolean().optional(),
-      count: jobCount
+      count: z
+        .number()
+        .int()
+        .min(1)
+        .max(maxGenerationImages)
         .optional()
         .describe(
           `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
@@ -941,7 +951,7 @@ export function registerGenerateTools({
       repeatedSetProblem(args.prompts, turnRuns.get(turnKey)?.sets || []);
     if (listProblem) throw new Error(listProblem);
     // Checked before any prompt is written, so an oversized call costs nothing and says how to split.
-    assertJobCount(args.prompts?.length || 1, args.count ?? 1, maxSplitJobs);
+    assertJobCount(args.prompts?.length || 1, args.count ?? 1, maxGenerationImages);
     const named = args.reference_asset_ids || [];
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
@@ -1101,15 +1111,20 @@ export function registerGenerateTools({
     const singleImage = outputsPerCount === 1 && targets[0].profile.kind === "image";
     if (singleImage && args.count === undefined && remaining > maxJobsPerCall)
       throw new Error(
-        `The user asked for ${remaining} more images. Pass up to ${maxJobsPerCall} repeats per prompt with count, or supply more distinct prompts to batch the images.`,
+        `The user asked for ${remaining} more images. For repeats of this prompt, pass count explicitly, up to ${maxGenerationImages}. For variety, supply distinct prompts.`,
       );
     const inferredCount = singleImage && remaining > 0 ? remaining : undefined;
     const count = (args.count ??= inferredCount ?? mcpGenerationCount);
     const jobs = outputsPerCount * count;
-    if (jobs > maxSplitJobs)
+    const limited = axis || targets.some(({ profile }) => profile.kind === "video");
+    if (limited) assertJobCount(1, count);
+    const max = limited ? maxSplitJobs : maxGenerationImages;
+    if (jobs > max)
       throw new Error(
-        `${targets.length} models × ${jobs / targets.length} images each would queue ${jobs}; one call queues at most ${maxSplitJobs}. Lower count, pass fewer profile_ids, or name a tier.`,
+        `${targets.length} models × ${jobs / targets.length} outputs each would queue ${jobs}; one call queues at most ${max}. Lower count, pass fewer profile_ids, or split the request.`,
       );
+    if (Number.isInteger(args.seed) && args.seed > Number.MAX_SAFE_INTEGER - (jobs - 1))
+      throw new Error("Choose a lower seed to leave room for the whole batch.");
     // A preview's prompts run as shown when the same call follows without preview.
     // Keyed by what the call runs, so references a preview named carry into the call that confirms it.
     const previewKey = `${refs || owner}\n${stableJson({ ...remembered.args, preview: undefined })}`;

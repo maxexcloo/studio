@@ -1062,8 +1062,8 @@ test("media and administrator credentials discover only their own friendly tools
   ]);
   // Schemas state the per-call limit their descriptions give.
   const generateSchema = tools.find((tool) => tool.name === "generate").inputSchema.properties;
-  assert.equal(generateSchema.count.maximum, 10);
-  assert.equal(generateSchema.prompts.anyOf[0].maxItems, 30);
+  assert.equal(generateSchema.count.maximum, 500);
+  assert.equal(generateSchema.prompts.anyOf[0].maxItems, 500);
   assert.match(generateSchema.title.description, /Title Case/);
   assert.match(generateSchema.title.description, /Keep the user's name/);
   assert.match(generateSchema.prompts.description, /"N sets of K" uses N prompts and count K/);
@@ -1581,7 +1581,7 @@ test("a prompt holding generation instructions is refused with the count to pass
   assert.equal(refused.isError, true);
   assert.match(
     texts(refused),
-    /^prompts run verbatim, and this one holds instructions \("five distinct amateur-snapshot variations"\)\. Call generate again with count: 5 \(1–10 per call\) and prompts set to just the plain prompt/,
+    /^prompts run verbatim, and this one holds instructions \("five distinct amateur-snapshot variations"\)\. Call generate again with count: 5 \(1–500 images per call\) and prompts set to just the plain prompt/,
   );
   assert.equal(f.submitted.length, 0);
   // A finished prompt that starts with a verb and a number runs as written.
@@ -2808,10 +2808,11 @@ test("invalid generation controls, references and excessive batches fail before 
     { profile_id: "unavailable-profile" },
     { prompts: [] },
     { prompts: [""] },
-    { prompts: Array.from({ length: 31 }, (_, index) => `Prompt ${index}`) },
+    { prompts: Array.from({ length: 501 }, (_, index) => `Prompt ${index}`) },
     { count: 0 },
-    { count: 11 },
-    { count: 8, prompts: ["One", "Two", "Three", "Four"] },
+    { count: 501 },
+    { count: 500, seed: Number.MAX_SAFE_INTEGER - 5 },
+    { count: 126, prompts: ["One", "Two", "Three", "Four"] },
     { cfg: 21 },
     { denoise: 1.1 },
     { sampler: "unsupported" },
@@ -2843,10 +2844,10 @@ test("invalid generation controls, references and excessive batches fail before 
       await call(client, "generate", {
         profile_id: imageProfile.id,
         prompts: ["A tree"],
-        count: 12,
+        count: 501,
       }),
     ),
-    "Fix the generate arguments: count: Too big: expected number to be <=10. count is at most 10 per prompt, and one call queues at most 30 images (prompts × count); split a bigger set into calls made one after another.",
+    "Fix the generate arguments: count: Too big: expected number to be <=500. One call queues at most 500 images (prompts × count); split a bigger set into calls made one after another.",
   );
   // A control that changes the result is refused where the profile has none; one it sets itself is left out.
   await f.profiles([{ ...imageProfile, capabilities: {} }]);
@@ -5886,14 +5887,14 @@ test("Generate applies count to each prompt and explains the per-call limit", as
   assert.equal(new Set(batches.map((body) => body.resultSet.id)).size, 1);
   assert.equal(new Set(batches.map((body) => body.queueSet)).size, 1);
   assert.notEqual(batches[0].queueSet, f.submitted[0].queueSet);
-  const excess = await call(client, "generate", { kind: "image", prompts, count: 8 });
+  const excess = await call(client, "generate", { kind: "image", prompts, count: 126 });
   assert.equal(excess.isError, true);
   assert.equal(
     texts(excess),
-    "count is images per prompt, so 4 prompts × count 8 would queue 32 images; one call queues at most 30. For 4 different images, pass the 4 prompts without count, or split them into calls whose prompts × count is at most 30.",
+    "count is images per prompt, so 4 prompts × count 126 would queue 504 images; one call queues at most 500. For 4 different images, pass the 4 prompts without count, or split them into calls whose prompts × count is at most 500.",
   );
   const generate = (await client.listTools()).tools.find((tool) => tool.name === "generate");
-  assert.match(generate.description, /at most 30 images per call\./);
+  assert.match(generate.description, /at most 500 images per call\./);
   assert.match(
     generate.inputSchema.properties.count.description,
     /default 1, or the account's default/,
@@ -5981,7 +5982,7 @@ test("explicit counts take precedence and an omitted count can use the request",
     prompts: ["A red fox at dawn"],
   });
   assert.equal(large.isError, true);
-  assert.match(texts(large), /asked for 20 more images.*up to 10 repeats per prompt/);
+  assert.match(texts(large), /asked for 20 more images.*pass count explicitly, up to 500/);
   const themes = ["A red kite", "A blue barn", "A grey owl", "A black cat", "A white gull"];
   const repeated = await call(client, "generate", {
     request: "Make 25 images",
@@ -6000,6 +6001,52 @@ test("explicit counts take precedence and an omitted count can use the request",
     prompts: themes,
   });
   assert.equal(data(incomplete).accepted, 5);
+});
+
+test("large image batches keep one set and provider-sized jobs", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const prompts = Array.from(
+    { length: 500 },
+    (_, index) => `A carved wooden bird beside marker ${index + 1}`,
+  );
+  const preview = await call(client, "generate", { prompts, preview: true });
+  assert.notEqual(preview.isError, true);
+  assert.equal(f.submitted.length, 0);
+  for (const count of [50, 500]) {
+    const start = f.submitted.length;
+    const names = prompts.slice(0, count).map((_, index) => `Wooden Bird ${index + 1}`);
+    const distinct = await call(client, "generate", {
+      prompts: prompts.slice(0, count),
+      titles: names,
+      seed: 20,
+    });
+    assert.equal(data(distinct).accepted, count);
+    assert.equal(data(distinct).jobs.length, count);
+    assert.match(texts(distinct), /Open This Set for all results/);
+    const batch = f.submitted.slice(start);
+    assert.deepEqual(
+      batch.map(({ resultSet, seed }) => [resultSet.index, resultSet.variation, seed]),
+      names.map((name, index) => [index, name, String(20 + index)]),
+    );
+    assert.equal(new Set(batch.map((job) => job.queueSet)).size, 1);
+  }
+  const start = f.submitted.length;
+  const repeats = await call(client, "generate", {
+    prompts: ["A carved wooden whale"],
+    count: 500,
+    seed: 30,
+  });
+  assert.equal(data(repeats).accepted, 500);
+  const jobs = f.submitted.slice(start);
+  assert.ok(jobs.every((job) => job.count >= 1 && job.count <= 8));
+  assert.equal(new Set(jobs.map((job) => job.queueSet)).size, 1);
+  let seed = 30;
+  for (const job of jobs) {
+    assert.equal(job.seed, String(seed));
+    seed += job.count;
+  }
+  assert.equal(seed, 530);
 });
 
 test("a Generate count is one batched job where the profile batches, else a job per image", async (t) => {
@@ -8040,11 +8087,11 @@ test("each_profile with a tier covers every ready model of that tier in one call
     kind: "image",
     each_profile: true,
     prompts: ["A lighthouse"],
-    count: 8,
+    count: 126,
   });
   assert.match(
     texts(many),
-    /^4 models × 8 images each would queue 32; one call queues at most 30\./,
+    /^4 models × 126 outputs each would queue 504; one call queues at most 500\./,
   );
   assert.equal(f.submitted.length, 1);
 });

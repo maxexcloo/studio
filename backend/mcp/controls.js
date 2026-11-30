@@ -26,8 +26,10 @@ import { keptTriggers } from "../lora/prompts.js";
 export const mcpGenerationCount = 1;
 /** Images one batch of a generate call queues: its prompts times count. */
 export const maxJobsPerCall = 10;
-/** Images one generate call may queue, in batches of maxJobsPerCall. */
+/** Standard tool and comparison limits, in batches of maxJobsPerCall. */
 export const maxSplitJobs = 3 * maxJobsPerCall;
+/** Images a generate call can submit across provider-sized runs. */
+export const maxGenerationImages = 500;
 
 const fixedRange = (range) =>
   Boolean(range) && Number.isFinite(range.min) && range.min === range.max;
@@ -91,9 +93,9 @@ export function mcpControls(profile) {
   }
   controls.count = {
     min: 1,
-    max: maxJobsPerCall,
+    max: profile.kind === "video" ? maxJobsPerCall : maxGenerationImages,
     default: mcpGenerationCount,
-    note: `prompts × count is at most ${maxSplitJobs} per call.`,
+    note: `prompts × count is at most ${profile.kind === "video" ? maxSplitJobs : maxGenerationImages} per call.`,
   };
   if (caps.seed !== false) controls.seed = { min: 0 };
   if (caps.steps !== false && !fixedRange(constraints.steps))
