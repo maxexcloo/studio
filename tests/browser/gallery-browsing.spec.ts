@@ -85,7 +85,9 @@ test("Gallery continues near the bottom and retains loaded results when the next
   await expect(retry).toBeHidden();
 });
 
-test("Select Failed can retry a cleared offscreen job and retains a refusal", async ({ page }) => {
+test("Select Failed can retry a cleared offscreen job and retains a refusal @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   const items = results(1_205);
   const failed = [602, 1_204].map((index) => {
@@ -283,7 +285,7 @@ test("Select All takes every match across pages, and the search and Liked stay w
   await expect(page.getByRole("group", { name: "Gallery Selection" })).toHaveCount(0);
 });
 
-test("Removing the Set filter clears selected items while keeping selection mode", async ({
+test("Removing the Set filter clears selected items while keeping selection mode @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -680,7 +682,7 @@ test("Touch scrolling cancels hold selection and a held tile remains selected af
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
 });
 
-test("Retry Selected deduplicates owned jobs and retains partial failures for another attempt", async ({
+test("Retry Selected deduplicates owned jobs and retains partial failures for another attempt @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -797,7 +799,10 @@ test("MCP set results appear individually and the viewer can jump along the set 
       createdAt: `2026-10-23T00:00:0${3 - position}.000Z`,
       resultSet: { ...set, index, ...(variation ? { variation } : {}) },
     })),
-    ...results(1),
+    {
+      ...results(1)[0],
+      resultSet: { id: "set-b", title: "Another Set", index: 0 },
+    },
   );
   await page.goto("/images");
   // The grid captions each result by its own title, or its prompt's first words.
@@ -830,7 +835,9 @@ test("MCP set results appear individually and the viewer can jump along the set 
   await expect(current).toHaveText(place(untitled, 2));
 });
 
-test("Running tiles show progress with Stop and Retry replaces a failed tile", async ({ page }) => {
+test("Running tiles show progress with Stop and Retry replaces a failed tile @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   const job = (id: string, status: string, extra = {}) => ({
     id,
@@ -863,7 +870,13 @@ test("Running tiles show progress with Stop and Retry replaces a failed tile", a
   );
   state.gallery.push(
     { ...results(1)[0], id: "live", jobId: "live-job", prompt: "Live study", status: "pending" },
-    { ...results(1)[0], id: "live-2", jobId: "live-job", prompt: "Live study", status: "pending" },
+    {
+      ...results(1)[0],
+      id: "live-2",
+      jobId: "live-job",
+      prompt: "Live study",
+      status: "pending",
+    },
     {
       ...results(1)[0],
       id: "failed",
@@ -911,7 +924,9 @@ test("Running tiles show progress with Stop and Retry replaces a failed tile", a
   expect(tiles.indexOf("retried")).toBeGreaterThan(tiles.indexOf("newest"));
 });
 
-test("A second dislike replaces the first Undo and restores only its result", async ({ page }) => {
+test("A second dislike replaces the first Undo and restores only its result @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   state.gallery.push(...results(2));
   await page.goto("/images");
@@ -1096,7 +1111,7 @@ test("Download takes a selection of any size as one archive", async ({ page }, t
   await expect(status).toHaveCount(0);
 });
 
-test("Offline views report the API error and support retry", async ({ page }) => {
+test("Offline views report the API error and support retry @shared", async ({ page }) => {
   await fixtures(page);
   let fails = true;
   await page.route("**/api/gallery?**", (route) =>
@@ -1170,7 +1185,7 @@ test("Gallery search closes cleanly and the status panel stops active and clears
   await expect(queue.getByText("Empty Queue", { exact: true })).toBeVisible();
 });
 
-test("Retry All retries every failed job in the queue", async ({ page }) => {
+test("Retry All retries every failed job in the queue @shared", async ({ page }) => {
   const state = await fixtures(page);
   for (const [id, status] of [
     ["failed-a", "failed"],
@@ -1261,9 +1276,17 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toBeVisible();
 });
 
-test("Uploads stay out of the main gallery until the Uploads view is opened", async ({ page }) => {
+test("Uploads stay out of the main gallery until the Uploads view is opened @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
-  const item = { type: "image", status: "done", url: image, thumbnailUrl: image, createdAt: stamp };
+  const item = {
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    createdAt: stamp,
+  };
   state.gallery.push(
     { ...item, id: "made", jobId: "job-made", prompt: "Made here" },
     { ...item, id: "uploaded", uploaded: true, prompt: "" },
@@ -1277,7 +1300,9 @@ test("Uploads stay out of the main gallery until the Uploads view is opened", as
   await expect(tile("made")).toHaveCount(0);
 });
 
-test("Model filters list each clean name once and find it by any part", async ({ page }) => {
+test("Model filters list each clean name once and find it by any part @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   await page.route("**/api/gallery/filters*", (route) =>
     route.fulfill({
@@ -1607,7 +1632,7 @@ test("Gallery Dates jumps past unloaded pages and scrolls either way from the ch
   await expect(scrubber).toBeHidden();
 });
 
-test("The Tags facet lists caption tags by name with counts and filters by them", async ({
+test("The Tags facet lists caption tags by name with counts and filters by them @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -1640,33 +1665,9 @@ test("The Tags facet lists caption tags by name with counts and filters by them"
   ).toBeVisible();
 });
 
-test("The viewer's set strip shows only its own set", async ({ page }) => {
-  const state = await fixtures(page);
-  // Newest first: set B's results, then set A's.
-  state.gallery.push(
-    ...[
-      ["b-0", "Set B", 0],
-      ["a-1", "Set A", 1],
-      ["a-0", "Set A", 0],
-    ].map(([id, title, index], position) => ({
-      ...results(1)[0],
-      id,
-      prompt: `Prompt ${id}`,
-      createdAt: `2026-10-23T00:00:0${3 - position}.000Z`,
-      resultSet: { id: title, title, index },
-    })),
-  );
-  await page.goto("/images");
-  await page.getByRole("button", { name: "Open image: Prompt a-1", exact: true }).click();
-  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
-  await showViewerThumbnails(viewer);
-  const strip = viewer.getByRole("list", { name: "Set: Set A", exact: true });
-  await expect(strip.getByRole("listitem")).toHaveCount(2);
-  await strip.getByRole("button", { name: "Show Prompt a-0 (2 of 2)", exact: true }).click();
-  await expect(viewer.getByRole("img", { name: "Prompt a-0", exact: true })).toBeVisible();
-});
-
-test("A result of work started elsewhere shows as soon as its job finishes", async ({ page }) => {
+test("A result of work started elsewhere shows as soon as its job finishes @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   state.gallery.push(...results(1));
   await page.goto("/images");
@@ -1759,7 +1760,9 @@ test("The open item is in the URL: Back closes the viewer and a link opens it", 
   await expect(page).toHaveURL(/\/images\/41$/);
 });
 
-test("A link to a missing result explains why the viewer could not open", async ({ page }) => {
+test("A link to a missing result explains why the viewer could not open @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   await page.goto("/images/999999999");
   await expect(page.getByText("That item is no longer in the gallery.")).toBeVisible();
@@ -1841,7 +1844,9 @@ test("Desktop gallery controls stay available while scrolling and rating changes
     .toEqual(["", "liked", false, false]);
 });
 
-test("Returning to Gallery resets filters while closing an image keeps them", async ({ page }) => {
+test("Returning to Gallery resets filters while closing an image keeps them @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   state.gallery.push({ ...results(1)[0], rating: "liked" });
   await page.goto("/images");
@@ -1867,7 +1872,7 @@ test("Returning to Gallery resets filters while closing an image keeps them", as
   ).toBeVisible();
 });
 
-test("A warmed gallery mode shows its own results while the destination refresh is held", async ({
+test("A warmed gallery mode shows its own results while the destination refresh is held @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -2021,7 +2026,7 @@ test("Incoming results wait behind New Results while scrolled, keeping loaded pa
   ).toBeVisible();
 });
 
-test("Work stopped elsewhere leaves the open Gallery when the queue refreshes", async ({
+test("Work stopped elsewhere leaves the open Gallery when the queue refreshes @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -2479,7 +2484,7 @@ test("Closing a disliked item focuses its next visible gallery neighbour", async
   ).toBeFocused();
 });
 
-test("Completing every held pending output refreshes one head page without walking history", async ({
+test("Completing every held pending output refreshes one head page without walking history @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -2801,7 +2806,7 @@ test("Comparison tiles and their variants open their menus by right-click, the M
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
 });
 
-test("Saved views keep a search, filters and sort with the account and show their counts", async ({
+test("Saved views keep a search, filters and sort with the account and show their counts @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);

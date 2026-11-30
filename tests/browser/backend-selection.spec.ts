@@ -1,6 +1,5 @@
 import { expect, test } from "@playwright/test";
 
-import { profileForBackend } from "../../frontend/src/features/generation/payload";
 import {
   closeLoras,
   closeReferences,
@@ -16,23 +15,6 @@ import {
   showReferenceStack,
   showUploads,
 } from "./fixtures";
-
-test("A backend projection uses only its own recipe and image modes", () => {
-  const model = combinedImageProfile();
-  delete model.backendOptions![0].profile!.recipe;
-  const profile = {
-    ...model,
-    recipe: { label: "Previous backend" },
-    editReferences: true,
-    keepsCharacters: true,
-    imageModes: { reference: { defaults: { cfg: 4 } } },
-  };
-  const selected = profileForBackend(profile, "comfyui")!;
-  expect(selected.recipe).toBeUndefined();
-  expect(selected.editReferences).toBeUndefined();
-  expect(selected.keepsCharacters).toBeUndefined();
-  expect(selected.imageModes).toBeUndefined();
-});
 
 test("Switching image backends changes reference capacity and preserves an oversized draft", async ({
   page,

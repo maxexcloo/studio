@@ -115,7 +115,7 @@ async function confirmPass(page: Page, reason = "Not My Taste") {
   await menu.getByRole("menuitem", { name: reason, exact: true }).click();
 }
 
-test("A Dream project's viewer keeps its source if Edit cannot prepare its draft", async ({
+test("A Dream project's viewer keeps its source if Edit cannot prepare its draft @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -401,7 +401,7 @@ test("Library Review sends each template with its declared action", async ({ pag
   }
 });
 
-test("Suggest can queue a variation of a library import without a job or prompt", async ({
+test("Suggest can queue a variation of a library import without a job or prompt @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -541,7 +541,9 @@ test("A video shows its recorded playback duration in Gallery and Dream", async 
   await expect(page.getByText("10.5 s", { exact: true })).toBeVisible();
 });
 
-test("Dream video Suggestions can stage an extension from the current clip", async ({ page }) => {
+test("Dream video Suggestions can stage an extension from the current clip @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   const dream = await serveDream(page, {
     unseen: [
@@ -568,7 +570,7 @@ test("Dream video Suggestions can stage an extension from the current clip", asy
   expect(dream.requests).toHaveLength(0);
 });
 
-test("Dream Library shows result details and preloads the next five Suggestions across pages", async ({
+test("Dream Library shows result details and preloads the next five Suggestions across pages @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -632,7 +634,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   expect([...asked].sort()).toEqual(warmed(7, 2));
 });
 
-test("Undo steps back through Pass, Super Like and Accept", async ({ page }) => {
+test("Undo steps back through Pass, Super Like and Accept @shared", async ({ page }) => {
   await fixtures(page);
   const dream = await serveDream(page, {
     unseen: ["one", "two", "three", "four"].map((id) => dreamItem(id)),
@@ -798,7 +800,9 @@ test("On a phone held sideways, a deck card's caption stands beside its media", 
   expect(like.y + like.height).toBeLessThanOrEqual(390);
 });
 
-test("Dream explains itself while off and saves its settings in Settings", async ({ page }) => {
+test("Dream explains itself while off and saves its settings in Settings @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   const dream = await serveDream(page, { enabled: false, uncensoredAvailable: true });
   await page.goto("/dream");
@@ -848,7 +852,7 @@ test("Dream explains itself while off and saves its settings in Settings", async
   await expect.poll(() => dream.settings.images).toBe(false);
 });
 
-test("Dream displays allocations and resets the exhausted kind from its toolbar", async ({
+test("Dream displays allocations and resets the exhausted kind from its toolbar @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -875,7 +879,9 @@ test("Dream displays allocations and resets the exhausted kind from its toolbar"
   });
 });
 
-test("Dream settings an administrator forces stay locked for the account", async ({ page }) => {
+test("Dream settings an administrator forces stay locked for the account @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   await serveDream(page, {
     enabled: false,
@@ -892,7 +898,7 @@ test("Dream settings an administrator forces stay locked for the account", async
   await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeEnabled();
 });
 
-test("Dream shows an enforced ceiling after a personal reset", async ({ page }) => {
+test("Dream shows an enforced ceiling after a personal reset @shared", async ({ page }) => {
   await fixtures(page);
   const dream = await serveDream(page);
   dream.settings.dailyImages = 10;
@@ -952,7 +958,7 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
   await expect(current(page)).toBeVisible();
 });
 
-test("Library Review stays available while Dream is off", async ({ page }) => {
+test("Library Review stays available while Dream is off @shared", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, {
     enabled: false,
@@ -1043,7 +1049,9 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   ).toBeVisible();
 });
 
-test("Taste Enabled switches an area at once and says what it changes", async ({ page }) => {
+test("Taste Enabled switches an area at once and says what it changes @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   await serveDream(page);
   await page.goto("/settings#taste");
@@ -1163,7 +1171,7 @@ test("Dream navigation orders its views and History shows retained activity and 
   await expect(page).toHaveURL(/\/dream$/);
 });
 
-test("Dream say why Dream can't run", async ({ page }) => {
+test("Dream settings explain why Dream can't run @shared", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, { reason: "The text model is offline.", unseen: [dreamItem("fox")] });
   await page.goto("/dream");
@@ -1177,7 +1185,7 @@ test("Dream say why Dream can't run", async ({ page }) => {
   ).toContainText("The text model is offline.");
 });
 
-test("An empty Dream deck says why nothing is new", async ({ page }) => {
+test("An empty Dream deck says why nothing is new @shared", async ({ page }) => {
   await fixtures(page);
   await serveDream(page, { reason: "The prompt assistant is not configured." });
   await page.goto("/dream");
@@ -1456,7 +1464,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "c" });
 });
 
-test("Comparison suggestions use the side shown in fullscreen", async ({ page }) => {
+test("Comparison suggestions use the side shown in fullscreen @shared", async ({ page }) => {
   await fixtures(page);
   const side = (id: string, index: 0 | 1) => {
     const item = dreamItem(id);
@@ -1497,7 +1505,7 @@ test("Comparison suggestions use the side shown in fullscreen", async ({ page })
   expect(dream.requests).toEqual([]);
 });
 
-test("This Week shows the best kept results, what worked, what was passed and what comes next", async ({
+test("This Week shows the best kept results, what worked, what was passed and what comes next @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -1765,7 +1773,9 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect.poll(() => dream.known.get("sb")?.rating).toBe("liked");
 });
 
-test("Dream comparison marks follow variants and Undo brings them back", async ({ page }) => {
+test("Dream comparison marks follow variants and Undo brings them back @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   const names = ["Soft", "Midday", "Warm"];
   const dream = await serveDream(page, {
@@ -1935,7 +1945,7 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
   expect(verdicts(dream)).toEqual([]);
 });
 
-test("A card heads with its subject and keeps how a clip was made in the reason", async ({
+test("A card heads with its subject and keeps how a clip was made in the reason @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -2008,7 +2018,7 @@ test("A comparison keeps its layout while its pictures load", async ({ page }) =
   expect(await page.evaluate(() => (window as any).relaid)).toBe(0);
 });
 
-test("The Dream tab counts the results waiting for a verdict, a comparison as one", async ({
+test("The Dream tab counts the results waiting for a verdict, a comparison as one @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -2035,7 +2045,7 @@ test("The Dream tab counts the results waiting for a verdict, a comparison as on
   await expect(tab).toHaveAccessibleDescription("3 Unseen");
 });
 
-test("Project results remain visible when the next page fails and can be retried", async ({
+test("Project results remain visible when the next page fails and can be retried @shared", async ({
   page,
 }) => {
   await fixtures(page);
@@ -2473,7 +2483,7 @@ test("The Inbox accepts, edits then accepts, declines with or without a reason a
   });
 });
 
-test("Projects shows and accepts new card proposals while the Inbox stays open", async ({
+test("Projects shows and accepts new card proposals while the Inbox stays open @shared", async ({
   page,
 }) => {
   await page.clock.install();
@@ -2773,7 +2783,9 @@ test("Dream keeps Images and Videos separate through deck, preview, history and 
     ]);
 });
 
-test("new Dream generations follow the active comparison and survive Undo", async ({ page }) => {
+test("new Dream generations follow the active comparison and survive Undo @shared", async ({
+  page,
+}) => {
   await fixtures(page);
   const dated = (id: string, day: number) =>
     dreamItem(id, {

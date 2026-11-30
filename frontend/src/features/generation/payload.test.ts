@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { GenerationInput, Profile } from "../../types.ts";
-import { generationInput } from "./payload.ts";
+import { generationInput, profileForBackend } from "./payload.ts";
 
 test("A generation omits incompatible LoRAs without changing the staged stack", () => {
   const compatible: Profile = {
@@ -49,4 +49,35 @@ test("A generation omits incompatible LoRAs without changing the staged stack", 
   assert.deepEqual(generationInput(draft, other, [], metadata).loras, [draft.loras[1]]);
   assert.deepEqual(generationInput(draft, compatible, [], metadata).loras, staged.loras);
   assert.deepEqual(draft, staged);
+});
+
+test("A backend projection uses only its own recipe and image modes", () => {
+  const comfyui: Profile = {
+    id: "image:ink",
+    label: "Ink",
+    kind: "image",
+    family: "ink",
+    model: "ink.safetensors",
+    workflow: "ink",
+    backend: "comfyui",
+    capabilities: {},
+    defaults: {},
+  };
+  const combined: Profile = {
+    ...comfyui,
+    backend: "radiance",
+    backendOptions: [
+      { id: "comfyui", label: "ComfyUI", ready: true, references: 0, profile: comfyui },
+    ],
+    recipe: { label: "Previous backend" },
+    editReferences: true,
+    keepsCharacters: true,
+    imageModes: { reference: { defaults: { cfg: 4 } } },
+  };
+  const selected = profileForBackend(combined, "comfyui");
+  assert.equal(selected?.backend, "comfyui");
+  assert.equal(selected.recipe, undefined);
+  assert.equal(selected.editReferences, undefined);
+  assert.equal(selected.keepsCharacters, undefined);
+  assert.equal(selected.imageModes, undefined);
 });

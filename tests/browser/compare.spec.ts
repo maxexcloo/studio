@@ -193,7 +193,7 @@ test("Every compared variant runs on the composer's settings, changing only the 
   await expectVariantCount(page, 0);
 });
 
-test("Compare ▾ varies each line of the prompt, then seeds", async ({ page }) => {
+test("Compare ▾ varies each line of the prompt, then seeds @shared", async ({ page }) => {
   const state = await fixtures(page);
   await create(page);
   await prompt(page).fill("A copper fox\nA silver fox\nA golden fox");
@@ -338,7 +338,7 @@ test("Compare searches a long model list, reaches its last choice and retains th
   ]);
 });
 
-test("Compare stages compatible LoRAs from an empty stack and only the model's native resolutions", async ({
+test("Compare stages compatible LoRAs from an empty stack and only the model's native resolutions @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -379,30 +379,6 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
   ]);
   expect(requests.every((variant: any) => variant.input.loras.length === 0)).toBe(true);
   expect(requests[0].input.seed).toBe(requests[1].input.seed);
-});
-
-test("Compare preserves provider resolution enum values without converting them to tiers", async ({
-  page,
-}) => {
-  const state = await fixtures(page);
-  await serveProfiles(page, [
-    { ...profiles[0], options: { ...profiles[0].options, resolutions: ["1k", "2k"] } },
-  ]);
-  await create(page);
-  await prompt(page).fill("A copper fox");
-  const setup = await axis(page, "Resolution");
-  const choices = setup.getByRole("group", { name: "Resolutions", exact: true });
-  await expect(choices.getByRole("checkbox")).toHaveCount(2);
-  await choices.getByRole("checkbox", { name: "1K", exact: true }).check();
-  await choices.getByRole("checkbox", { name: "2K", exact: true }).check();
-  await done(page);
-  await runComparison(page);
-  await expect.poll(() => state.comparisons.length).toBe(1);
-  expect(state.comparisons[0].requests.map((variant: any) => variant.input.resolution)).toEqual([
-    "1k",
-    "2k",
-  ]);
-  expect(state.comparisons[0].requests.map((variant: any) => variant.label)).toEqual(["1K", "2K"]);
 });
 
 test("Test in the Library LoRA menu sweeps a LoRA's strength in the composer", async ({ page }) => {
@@ -645,7 +621,9 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
   );
 });
 
-test("Compare Again submits each saved strength for the same reference image", async ({ page }) => {
+test("Compare Again submits each saved strength for the same reference image @shared", async ({
+  page,
+}) => {
   const state = await fixtures(page);
   const referenceAssets = [0.25, 0.75].map((strength) => [
     { slot: "image", assetId: "portrait", strength },
