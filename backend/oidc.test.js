@@ -39,7 +39,7 @@ function idToken(claims, { kid = "key-1", key = privateKey } = {}) {
   return `${header}.${payload}.${signature}`;
 }
 
-function provider(claimsFor) {
+function provider(claimsFor, settings = config) {
   const exchanges = [];
   const fetchImpl = async (url, init = {}) => {
     const target = String(url);
@@ -54,19 +54,28 @@ function provider(claimsFor) {
     if (target === `${issuer}/token`) {
       const body = new URLSearchParams(String(init.body));
       exchanges.push(body);
-      return Response.json({ id_token: claimsFor(body) });
+      return Response.json({
+        access_token: "test-token",
+        token_type: "Bearer",
+        id_token: claimsFor(body),
+      });
     }
     return new Response("not found", { status: 404 });
   };
-  return { client: createOidcClient(config, { fetchImpl }), exchanges };
+  return { client: createOidcClient(settings, { fetchImpl }), exchanges };
 }
 
 const nonceOf = (url) => new URL(url).searchParams.get("nonce");
+const callback = (state, expectedState = state) => ({
+  parameters: new URLSearchParams({ code: "code-1", state }),
+  expectedState,
+});
 const baseClaims = (nonce, extra = {}) => ({
   iss: issuer,
   aud: "studio",
   sub: "subject-1",
   exp: Math.floor(Date.now() / 1000) + 300,
+  iat: Math.floor(Date.now() / 1000),
   nonce,
   email: "n@excloo.com",
   email_verified: true,
@@ -88,7 +97,7 @@ test("configuration needs issuer, client and HTTPS callback", () => {
       STUDIO_OIDC_CLIENT_ID: "studio",
       STUDIO_OIDC_REDIRECT_URI: "https://studio.example.test/cb",
     }).issuer,
-    issuer,
+    `${issuer}/`,
   );
 });
 
@@ -115,23 +124,28 @@ test("a partial single sign-on configuration fails and names what is missing", (
 
 test("a PKCE sign-in verifies the signed identity token once", async () => {
   let nonce = "";
-  const { client, exchanges } = provider(() => idToken(baseClaims(nonce)));
+  const redirectUri = `${config.redirectUri}?source=studio`;
+  const { client, exchanges } = provider(() => idToken(baseClaims(nonce)), {
+    ...config,
+    redirectUri,
+  });
   const { url, state } = await client.start();
   nonce = nonceOf(url);
   const params = new URL(url).searchParams;
   assert.equal(params.get("code_challenge_method"), "S256");
-  assert.equal(params.get("redirect_uri"), config.redirectUri);
-  const identity = await client.finish({ code: "code-1", state, expectedState: state });
+  assert.equal(params.get("redirect_uri"), redirectUri);
+  const identity = await client.finish(callback(state));
   assert.deepEqual(
     [identity.subject, identity.email, identity.emailVerified],
     ["subject-1", "n@excloo.com", true],
   );
   const verifier = exchanges[0].get("code_verifier");
+  assert.equal(exchanges[0].get("redirect_uri"), redirectUri);
   assert.equal(
     crypto.createHash("sha256").update(verifier).digest("base64url"),
     params.get("code_challenge"),
   );
-  await assert.rejects(client.finish({ code: "code-1", state, expectedState: state }), /expired/);
+  await assert.rejects(client.finish(callback(state)), /expired/);
 });
 
 test("forged, mismatched or stale identity tokens are refused", async () => {
@@ -139,7 +153,8 @@ test("forged, mismatched or stale identity tokens are refused", async () => {
   for (const [label, make] of [
     ["wrong signature", (nonce) => idToken(baseClaims(nonce), { key: otherKey })],
     ["wrong audience", (nonce) => idToken(baseClaims(nonce, { aud: "someone-else" }))],
-    ["wrong issuer", (nonce) => idToken(baseClaims(nonce, { iss: "https://evil.example.test" }))],
+    ["wrong issuer", (nonce) => idToken(baseClaims(nonce, { iss: `${issuer}/` }))],
+    ["missing issued-at", (nonce) => idToken(baseClaims(nonce, { iat: undefined }))],
     [
       "expired",
       (nonce) => idToken(baseClaims(nonce, { exp: Math.floor(Date.now() / 1000) - 3600 })),
@@ -150,14 +165,11 @@ test("forged, mismatched or stale identity tokens are refused", async () => {
     const { client } = provider(() => make(nonce));
     const { url, state } = await client.start();
     nonce = nonceOf(url);
-    await assert.rejects(client.finish({ code: "c", state, expectedState: state }), Error, label);
+    await assert.rejects(client.finish(callback(state)), Error, label);
   }
   const { client } = provider(() => "");
   const { state } = await client.start();
-  await assert.rejects(
-    client.finish({ code: "c", state, expectedState: "a-different-browser" }),
-    /started elsewhere/,
-  );
+  await assert.rejects(client.finish(callback(state, "a-different-browser")), /started elsewhere/);
 });
 
 test("verified emails link to matching accounts; other identities become new accounts on the default group", async () => {
