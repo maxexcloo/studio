@@ -293,10 +293,12 @@ function publicStatus(req) {
   const account = multiUserEnabled ? accountForRequest(req) : null;
   const embed = process.env.STUDIO_REDLIB_EMBED_URL;
   const importFrom = process.env.STUDIO_REDLIB_URL;
+  const multi = process.env.STUDIO_REDLIB_MULTI_URL;
   const redlib =
     (account || !multiUserEnabled) && importFrom && embed
       ? {
           redlibEmbedUrl: new URL(embed).origin,
+          ...(multi && { redlibMultiUrl: new URL(multi).origin }),
           ...(importFrom.startsWith("https://") && { redlibUrl: new URL(importFrom).origin }),
         }
       : {};

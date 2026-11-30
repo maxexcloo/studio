@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { maxPromptCharacters } from "../../shared/queue.ts";
-import { redlibPostId } from "../../shared/redlib.ts";
+import { isRedlibFeedPath, redlibMultiListName, redlibPostId } from "../../shared/redlib.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.js";
 import { imageMimes } from "../reference-names.js";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.js";
@@ -143,6 +143,42 @@ async function cappedBody(response, limit, tooLarge) {
     chunks.push(chunk);
   }
   return Buffer.concat(chunks);
+}
+
+/** Copies a named Minilab list to a Redlib browsing path without sending account credentials. */
+export async function resolveRedlibMultiFeed(link, { fetch: fetcher = fetch, stop } = {}) {
+  const configured = process.env.STUDIO_REDLIB_MULTI_URL;
+  const origin = configured && new URL(configured).origin;
+  const name = redlibMultiListName(String(link || "").trim(), origin);
+  if (!name) throw new Error("Paste a link to a configured Redlib Multi list.");
+
+  const timeout = AbortSignal.timeout(5000);
+  const response = await fetcher(new URL(`/api/lists/${name}`, origin), {
+    redirect: "manual",
+    signal: stop ? AbortSignal.any([stop, timeout]) : timeout,
+  }).catch(() => {
+    throw new Error("Redlib Multi couldn't be reached.");
+  });
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new Error("Redlib Multi couldn't open that list.");
+  }
+  const data = JSON.parse(
+    await cappedBody(response, 64 * 1024, "That Redlib Multi list is too large for one feed."),
+  );
+  const list = data?.subreddits;
+  if (
+    !Array.isArray(list) ||
+    list.some((value) => typeof value !== "string" || !/^[a-z0-9_]{2,21}$/i.test(value))
+  )
+    throw new Error("Redlib Multi returned an invalid list.");
+  if (!list.length) throw new Error("That Redlib Multi list is empty or doesn't exist.");
+  const path = `/r/${list.join("+").toLowerCase()}`;
+  if (!isRedlibFeedPath(path))
+    throw new Error(
+      "That Redlib Multi list is too large for one feed. Split it in Redlib Multi first.",
+    );
+  return path;
 }
 
 /** GETs a Redlib path, following only redirects that stay on Redlib. */

@@ -289,13 +289,23 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   ];
   const origin = "https://redlib.example.test";
   const native = "https://reddit.example.test";
+  const multi = "https://lists.example.test";
+  const list = `${multi}/Local-Photos`;
+  const newFeedPath = "/r/alpine+landscape";
   const postPath = "/comments/alpine123?sort=new";
   const wrappedPost = "/images?" + new URLSearchParams({ redlib: postPath });
   const studioOrigin = new URL(baseURL!).origin;
   const imported: string[] = [];
   const inspections: boolean[] = [];
   await page.route("**/api/accounts/status", (route) =>
-    route.fulfill({ json: { mode: "single-user", redlibEmbedUrl: origin, redlibUrl: native } }),
+    route.fulfill({
+      json: {
+        mode: "single-user",
+        redlibEmbedUrl: origin,
+        redlibUrl: native,
+        redlibMultiUrl: multi,
+      },
+    }),
   );
   await page.context().route(`${origin}/**`, (route) => {
     const post = new URL(route.request().url()).pathname === "/comments/alpine123";
@@ -312,6 +322,10 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         });
       </script>`,
     });
+  });
+  await page.route("**/api/gallery/import/reddit/feed", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: list });
+    return route.fulfill({ json: { path: newFeedPath } });
   });
   await page.route("**/api/gallery/import/reddit/inspect", (route) => {
     const { url, checkMetadata } = route.request().postDataJSON();
@@ -357,6 +371,16 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     );
     await expect(browser.getByText("Open a post to import its media.")).toBeVisible();
   }
+  await browser.getByRole("button", { name: "Add Feed…" }).click();
+  const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
+  await addFeed.getByRole("textbox", { name: "Redlib Feed Link" }).fill(list);
+  await addFeed.getByRole("button", { name: "Create" }).click();
+  await expect(addFeed).toBeHidden();
+  await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local-Photos");
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + newFeedPath,
+  );
   const frame = page.frameLocator('iframe[title="Redlib"]');
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();

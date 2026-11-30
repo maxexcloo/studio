@@ -21,6 +21,14 @@ export function redlibFeedPath(link: string) {
   if (["http:", "https:"].includes(protocol) && isRedlibFeedPath(path)) return path.toLowerCase();
 }
 
+export function redlibMultiListName(link: string, origin?: string) {
+  if (!origin || !URL.canParse(link)) return;
+  const url = new URL(link);
+  if (url.origin !== origin || url.username || url.password) return;
+  const name = url.pathname.match(/^\/([a-z0-9_-]{1,128})\/?$/i)?.[1];
+  if (name && name.toLowerCase() !== "health") return name;
+}
+
 export function redlibPagePath(value: unknown) {
   if (
     typeof value !== "string" ||
