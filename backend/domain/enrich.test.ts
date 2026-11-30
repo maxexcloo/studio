@@ -50,6 +50,7 @@ function enricher({
   describe = false,
   next = false,
   titled = "",
+  beforeReply = async () => {},
 }) {
   const asked: Record<string, unknown>[] = [];
   const saved: [string, Enriched][] = [];
@@ -58,6 +59,7 @@ function enricher({
     writer: {
       enrich: async (request) => {
         asked.push(request);
+        await beforeReply();
         return {
           model: "vision",
           ...(request.caption ? { caption: { text: "A barn.", tags: ["barn"] } } : {}),
@@ -85,8 +87,31 @@ function enricher({
 const item: EnrichItem = { id: "barn", type: "image", status: "done", prompt: "A red barn" };
 
 test("a finished image is read once for its caption, title, review and next steps, each saved as the gallery keeps it", async () => {
-  const { work, asked, saved, held } = enricher({ brief: "Subjects: the sea", next: true });
-  const done = await work.completed([item]);
+  let start!: () => void;
+  let reply!: () => void;
+  const started = new Promise<void>((resolve) => {
+    start = resolve;
+  });
+  const replied = new Promise<void>((resolve) => {
+    reply = resolve;
+  });
+  const { work, asked, saved, held } = enricher({
+    brief: "Subjects: the sea",
+    next: true,
+    beforeReply: async () => {
+      start();
+      await replied;
+    },
+  });
+  const completing = work.completed([item]);
+  await started;
+  const preparing = work.preparingSteps(item);
+  reply();
+  assert.ok(preparing);
+  assert.equal(work.preparingSteps({ ...item, ownerId: "another-owner" }), undefined);
+  await preparing;
+  const done = await completing;
+  assert.equal(work.preparingSteps(item), undefined);
   assert.equal(asked.length, 1);
   assert.deepEqual(
     [asked[0].caption, asked[0].title, asked[0].brief, asked[0].describe, asked[0].steps],

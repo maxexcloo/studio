@@ -463,6 +463,7 @@ export function createSuggestions({
   image,
   save,
   ideas,
+  preparingSteps,
   cards = () => null,
   target = async () => null,
   draftReferences = async () => [],
@@ -484,6 +485,8 @@ export function createSuggestions({
   image: (item: SuggestionItem, upscaled?: boolean) => Promise<ModelImage | null>;
   /** Keeps the suggestions for this exact result. */
   save: (item: SuggestionItem, steps: SavedResultSteps) => void;
+  /** An automatic read currently preparing this result's menus, if any. */
+  preparingSteps?: (item: SuggestionItem) => Promise<void> | undefined;
   /** The Settings › Studio switch for the composer's prompt ideas (STUDIO_PROMPT_IDEAS). */
   ideas: () => boolean;
   cards?: (ownerId: string) => Record<CardKind, Card[]> | null;
@@ -1478,6 +1481,24 @@ export function createSuggestions({
           : undefined;
       const field =
         surface === "animate" ? "motionIdeas" : action ? (`${action}Steps` as const) : "nextSteps";
+      if (
+        source?.type === "image" &&
+        !prepared &&
+        !fresh &&
+        !edited &&
+        body.savedOnly !== true &&
+        !source[field]?.steps?.length
+      ) {
+        const pending = preparingSteps?.(source);
+        if (pending) {
+          await pending;
+          if (signal?.aborted) return empty("Suggestion writing was interrupted.");
+          source = sourceItem(ownerId, jobId, itemId);
+          if (!source) throw failure("Result not found.", 404);
+          if (source.status !== "done")
+            return empty("Next steps are offered for finished results.");
+        }
+      }
       const sourceMetadata = metadataKey(source);
       const guidance = drafted ? tasteGuidance(ownerId) : undefined;
       const exclusions = guidance?.exclusions ?? explicitExclusions(taste.exclusions(ownerId));

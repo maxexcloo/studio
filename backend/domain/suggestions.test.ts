@@ -29,6 +29,7 @@ function fixture(
     cards?: Parameters<typeof createSuggestions>[0]["cards"];
     target?: Parameters<typeof createSuggestions>[0]["target"];
     draftReferences?: Parameters<typeof createSuggestions>[0]["draftReferences"];
+    preparingSteps?: Parameters<typeof createSuggestions>[0]["preparingSteps"];
   } = {},
 ) {
   const calls: Message[][] = [];
@@ -139,6 +140,7 @@ function fixture(
       return available ? { mime: "image/jpeg", data: "AAAA" } : null;
     },
     save: (item, steps) => Object.assign(item, steps),
+    preparingSteps: options.preparingSteps,
     ideas: () => options.switches?.ideas ?? true,
     target:
       options.target ??
@@ -1283,7 +1285,12 @@ test("background work saves the complete menu bundle for each image", async () =
 });
 
 test("one image enrichment fills the saved menus, while a preload miss never writes", async () => {
-  const { calls, items, suggestions } = fixture({ fixed: { change: ["Closer Crop"] } });
+  const prepared = new EventEmitter();
+  const preparation = once(prepared, "menus").then(() => {});
+  const { calls, items, suggestions } = fixture({
+    fixed: { change: ["Closer Crop"] },
+    preparingSteps: () => preparation,
+  });
   const source = { ...items["alice:job-a"], ownerId: "alice", caption: undefined };
   items["alice:job-a"] = source;
   const task = suggestions.enrichTask(source);
@@ -1302,15 +1309,20 @@ test("one image enrichment fills the saved menus, while a preload miss never wri
     recreate: [{ label: "Night Crossing", request: "Set the scene at night." }],
     motion: [{ label: "Water Rises", request: "The harbour water rises around the pier." }],
   });
+  const opening = suggestions.suggest("alice", body);
+  const animating = suggestions.suggest("alice", { ...body, surface: "animate" });
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  const competingCalls = calls.length;
   Object.assign(source, kept);
-  const opened = await suggestions.suggest("alice", body);
+  prepared.emit("menus");
+  const [opened, motion] = await Promise.all([opening, animating]);
+  assert.equal(competingCalls, 0, "an open joins the bundle already being written");
   assert.deepEqual(opened.suggestions, kept.nextSteps?.steps);
   for (const action of ["edit", "recreate"] as const) {
     const answer = await suggestions.suggest("alice", { ...body, action, savedOnly: true });
     assert.deepEqual(answer.suggestions, kept[`${action}Steps`]?.steps);
     assert.ok(answer.suggestions.length);
   }
-  const motion = await suggestions.suggest("alice", { ...body, surface: "animate" });
   assert.deepEqual(motion.suggestions, kept.motionIdeas?.steps);
   assert.equal(motion.suggestions[0].prompt, motion.suggestions[0].request);
   assert.equal(calls.length, 0);
