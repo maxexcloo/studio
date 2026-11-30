@@ -500,11 +500,8 @@ export function registerMultiUserAuthRoutes(
     appendCookie(res, stateCookie(req, "", 0));
     res.setHeader("Cache-Control", "no-store");
     try {
-      if (req.query?.error)
-        throw new Error(`The provider declined: ${String(req.query.error).slice(0, 80)}`);
       const identity = await oidc.finish({
-        code: String(req.query?.code || ""),
-        state: String(req.query?.state || ""),
+        parameters: new URL(req.originalUrl, "http://localhost").searchParams,
         expectedState: cookieToken(req, oidcStateCookie),
       });
       const result = signInWithOidcIdentity(identity);
