@@ -2828,6 +2828,55 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   await expect(playerB).toHaveJSProperty("muted", false);
 });
 
+for (const surface of ["Gallery", "Gallery Review"] as const) {
+  test(`${surface} retries a video when the media connection returns`, async ({
+    page,
+  }, testInfo) => {
+    const state = await fixtures(page);
+    const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+    const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url));
+    const url = `/test-media/review-retry.${format}`;
+    state.gallery.push({
+      ...dreamItem("review-retry", { type: "video", url, width: 32, height: 18 }),
+      dream: undefined,
+    });
+    let available = false;
+    await page.route(`**${url}`, (route) => {
+      if (!available) return route.abort("failed");
+      const range = /^bytes=(\d+)-(\d*)$/.exec(route.request().headers().range ?? "");
+      const contentType = `video/${format}`;
+      if (!range) return route.fulfill({ contentType, body: clip });
+      const start = Number(range[1]);
+      const end = Math.min(Number(range[2] || clip.length - 1), clip.length - 1);
+      return route.fulfill({
+        status: 206,
+        contentType,
+        headers: {
+          "content-range": `bytes ${start}-${end}/${clip.length}`,
+          "accept-ranges": "bytes",
+        },
+        body: clip.subarray(start, end + 1),
+      });
+    });
+    const review = surface === "Gallery Review";
+    await page.goto(review ? "/videos/review" : "/videos/review-retry");
+    const card = review
+      ? page.getByRole("group", { name: "Current Gallery Video" })
+      : page.getByRole("dialog", { name: "Generation", exact: true });
+    const controls = card.getByRole("group", { name: "Video Controls", exact: true });
+    const play = review
+      ? controls.getByRole("button", { name: "Play", exact: true })
+      : card.getByRole("button", { name: "Play", exact: true }).filter({ hasText: "Play" });
+    await expect(play).toBeVisible();
+    available = true;
+    await play.click();
+    const player = card.locator("video");
+    await expect(player).toBeVisible();
+    await expect(player).toHaveJSProperty("paused", false);
+    await expect(card.getByRole("slider", { name: "Video Progress", exact: true })).toBeEnabled();
+  });
+}
+
 for (const surface of ["Dream", "Gallery Review"] as const) {
   test(`${surface} keeps the same player and playhead through fullscreen and Back`, async ({
     page,

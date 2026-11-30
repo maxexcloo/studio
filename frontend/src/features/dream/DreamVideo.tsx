@@ -143,10 +143,20 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
     };
     function showPlay() {
       blocked = true;
+      starting = false;
+      ++attempt;
       for (const video of videos) video.pause();
       setRetry({
         itemId,
         play: () => {
+          paused = false;
+          setHeld(undefined);
+          for (const video of videos) {
+            if (!video.isConnected || (!video.error && !failed.has(video))) continue;
+            failed.delete(video);
+            video.hidden = false;
+            video.load();
+          }
           const active = playable();
           start(
             active,
@@ -186,8 +196,13 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
       );
     }
     const advance = () => {
-      if (document.hidden || blocked || starting || paused) return;
+      if (document.hidden || blocked) return;
       const active = playable();
+      if (!active.length && (failed.size || videos.some((video) => video.error))) {
+        showPlay();
+        return;
+      }
+      if (starting || paused) return;
       if (
         active.length &&
         (started

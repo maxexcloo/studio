@@ -19,6 +19,7 @@ export function playVideo(
   silent: (value: boolean) => void,
 ) {
   let closed = false;
+  if (media.error) media.load();
   void media.play().catch(async (error: unknown) => {
     if (closed) return;
     if (media.muted || (error as { name?: string })?.name !== "NotAllowedError") {
