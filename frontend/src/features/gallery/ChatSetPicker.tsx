@@ -26,7 +26,10 @@ export function ChatSetPicker({
   const query = useQuery({ ...galleryChatSetsQuery(kind, chat, turn), enabled: opened });
   const sets = query.data?.sets ?? [];
   const byId = new Map(sets.map((set) => [set.id, set]));
-  const data = sets.map((set) => ({ value: set.id, label: set.title || "Untitled Set" }));
+  const data = sets.map((set) => ({
+    value: set.id,
+    label: [set.title || "Untitled Set", set.subject].filter(Boolean).join(" · "),
+  }));
   if (sets.length || setId) data.unshift({ value: allSets, label: "All Sets" });
 
   return (
@@ -52,7 +55,8 @@ export function ChatSetPicker({
         const set = byId.get(option.value);
         const description = set
           ? [
-              set.series !== set.title && set.series,
+              set.subject,
+              set.series !== set.title && set.series !== set.subject && set.series,
               set.at === null ? "" : formatDateTime(set.at),
               set.notes,
             ]
@@ -61,7 +65,7 @@ export function ChatSetPicker({
           : undefined;
         return (
           <ChipOption
-            label={option.label}
+            label={set ? set.title || "Untitled Set" : option.label}
             checked={checked}
             description={description}
             badges={

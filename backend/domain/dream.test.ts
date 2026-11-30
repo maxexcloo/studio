@@ -24,6 +24,7 @@ import {
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
+import { createPromptStyleStore } from "../prompt-styles.js";
 import { createGenerationAdmission } from "./admission.ts";
 import { createChatNotes } from "./chat-notes.ts";
 import { registerDreamRoutes } from "./dream-routes.ts";
@@ -143,6 +144,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     cards: { characters: [], outfits: [], scenes: [] } as Record<CardKind, Character[]> | null,
     /** The local video profile Dream would choose, or why none can. */
     video: "wan",
+    animateModifiers: {} as Record<string, string[]>,
     videoRefusal: "",
     ratingRefused: false,
     ratingTeaches: [] as boolean[],
@@ -341,6 +343,7 @@ function fixture(t: TestContext, catalogue = profiles) {
       state.durationReads.push(id);
       return state.probed.get(id);
     },
+    animateModifiers: (ownerId) => state.animateModifiers[ownerId] ?? [],
     // As Animate chooses: an Extend keeps its video's model.
     videoProfile: async (_ownerId, _account, choice) => {
       if (state.videoRefusal) throw new Error(state.videoRefusal);
@@ -4191,10 +4194,72 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   assert.equal(dream.read("alice").series, undefined);
 });
 
+const dreamModifier = {
+  kind: "animate",
+  id: "slow",
+  label: "Slow",
+  description: "Gradual movements.",
+  instruction: "Show deliberate movement.",
+  modifier: true,
+};
+
+test("Dream sometimes animates with an account's checked modifiers without changing continuity", async (t) => {
+  const { dream, dreamOnce, generated, state, dataDir } = fixture(t);
+  createPromptStyleStore({ dataDir }).save([
+    dreamModifier,
+    { ...dreamModifier, id: "disabled", enabled: false },
+    { ...dreamModifier, id: "explicit", uncensored: true },
+  ]);
+  state.animateModifiers.alice = ["explicit", "disabled", "slow"];
+  state.idleMinutes.video = 0;
+  for (const owner of state.owners) {
+    await dream.save(owner, { enabled: true, dailyImages: 0, videos: true, dailyVideos: 5 });
+    generated({
+      id: `still-${owner}`,
+      ownerId: owner,
+      type: "image",
+      status: "done",
+      prompt: "a liked still",
+      rating: "liked",
+    });
+  }
+  const modifiersOf = (job: Awaited<ReturnType<typeof dreamOnce>>) => {
+    assert.ok(job);
+    return (job.input.writing as { modifiers?: string[] }).modifiers;
+  };
+  assert.deepEqual(modifiersOf(await dreamOnce()), ["slow"]);
+  assert.equal(modifiersOf(await dreamOnce("bob")), undefined);
+  generated({
+    id: "second",
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    prompt: "another still",
+    rating: "liked",
+  });
+  state.rolls = [0, 99];
+  assert.equal(modifiersOf(await dreamOnce()), undefined);
+  generated({
+    id: "clip",
+    ownerId: "alice",
+    type: "video",
+    status: "done",
+    prompt: "a liked clip",
+    rating: "liked",
+    settings: { profileId: "wan" },
+  });
+  const extension = await dreamOnce();
+  assert.equal(extension?.dream?.arm, "extend");
+  assert.equal(modifiersOf(extension), undefined);
+});
+
 test("A project makes a series within the image quota and animates only its liked shots with its theme", async (t) => {
   const fx = fixture(t);
   const { dream, state, dreamOnce } = fx;
   const request = await serve(t, fx);
+  const styles = createPromptStyleStore({ dataDir: fx.dataDir });
+  styles.save([...styles.list().styles, dreamModifier]);
+  state.animateModifiers.alice = ["slow"];
   state.idleMinutes.video = 0;
   await dream.save("alice", {
     enabled: true,
@@ -4231,7 +4296,9 @@ test("A project makes a series within the image quota and animates only its like
   assert.equal(clip.input.kind, "video");
   assert.equal(clip.parentItemId, ids[1]);
   assert.equal(clip.dream?.projectId, project.id);
-  assert.equal((clip.input.writing as { theme: string }).theme, "reaction");
+  const writing = clip.input.writing as { theme: string; modifiers?: string[] };
+  assert.equal(writing.theme, "reaction");
+  assert.equal(writing.modifiers, undefined);
   assert.equal(await dreamOnce(), undefined);
 });
 

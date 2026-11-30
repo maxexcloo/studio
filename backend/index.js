@@ -1078,6 +1078,7 @@ const dream = createDream({
   projects: (ownerId) => projects.list(ownerId),
   chats: (ownerId) => projects.chats(ownerId),
   notes: (ownerId) => chatNotes.list(ownerId),
+  animateModifiers: (ownerId) => accountPreferences(ownerId).animateModifiers,
   owners: () => (multiUserEnabled ? listAccounts().map((account) => account.id) : [""]),
   // A group's Dream feature gates its routes and idle work alike.
   access: (ownerId) => {

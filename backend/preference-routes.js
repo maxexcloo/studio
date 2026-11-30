@@ -28,7 +28,12 @@ export function registerPreferenceRoutes(app) {
   });
   app.patch("/api/preferences", (req, res) => {
     const { grants, preferences } = show(req);
-    const { previousGalleryViews, ...patch } = req.body || {};
+    const { initialAnimateModifiers, previousGalleryViews, ...patch } = req.body || {};
+    if (initialAnimateModifiers !== undefined && !("animateModifiers" in patch)) {
+      if (preferences.animateModifiers === undefined)
+        patch.animateModifiers = initialAnimateModifiers;
+      else if (!Object.keys(patch).length) return res.json(show(req));
+    }
     if (
       patch.galleryViews !== undefined &&
       JSON.stringify(previousGalleryViews) !== JSON.stringify(preferences.galleryViews || [])

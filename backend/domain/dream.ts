@@ -68,6 +68,7 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { animateTheme } from "../prompt-animate.js";
+import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
 import { resolveImageMode, runProfile } from "../workflow-modes.js";
@@ -484,6 +485,8 @@ const ideaDraws = 3;
 const seriesShare = 2;
 /** Percent of videos that extend one of the account's videos rather than animate a still. */
 const extendShare = 35;
+/** Percent of standalone still animations that try a checked modifier when one is available. */
+const animateModifierShare = 25;
 /** Percent of videos that remaster a kept or liked clip, drawn only while one qualifies (`remaster`). */
 const remasterShare = 10;
 /** A remaster's frame has at least this many times its source's pixels, unless its model is a stronger tier. */
@@ -843,6 +846,8 @@ export function createDream(options: {
     itemId: string,
     frame?: "last",
   ): { id: string; source?: string };
+  /** The owner's checked Animate modifiers. */
+  animateModifiers?(ownerId: string): readonly string[];
   /** Measures the original video for older gallery records. */
   videoDuration(item: DreamItem): Promise<number | undefined>;
   /**
@@ -3401,6 +3406,20 @@ export function createDream(options: {
         ? selectedTheme
         : undefined;
     const uncensored = theme?.uncensored || uncensoredShare(record, access);
+    const checked = !extend && !project?.animationTheme && options.animateModifiers?.(ownerId);
+    const modifiers =
+      checked && checked.length
+        ? promptStyleStore({ dataDir: options.dataDir })
+            .modifiers()
+            .filter(
+              (modifier: { id: string; uncensored?: boolean }) =>
+                checked.includes(modifier.id) && (uncensored || !modifier.uncensored),
+            )
+        : [];
+    const modifier =
+      modifiers.length && chance(animateModifierShare)
+        ? modifiers[random(modifiers.length)]
+        : undefined;
     const recentClips = store
       .jobsSince(ownerId, new Date(now() - 7 * 86_400_000).toISOString())
       .filter((job) => job.dream && kindOf(job.input) === "video");
@@ -3440,6 +3459,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ? context
           : motionInstruction(Boolean(uncensored), recentClips.length, context),
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
+      ...(modifier ? { modifiers: [modifier.id] } : {}),
       ...(extend ? { extend: true } : {}),
     };
     if (continuation) {

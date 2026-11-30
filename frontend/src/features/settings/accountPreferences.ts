@@ -1,9 +1,12 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
+import { animationModifierIds } from "../../../../shared/animate";
 import type { Appearance } from "../../../../shared/appearance";
 import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
 import { accountQuery, useAccount } from "../auth/AccountGate";
+import { useRememberedKey } from "../auth/useRemembered";
 import { galleryKey } from "../gallery/queries";
 import type { SavedGalleryView } from "../gallery/SavedViews";
 import { modelsQuery } from "../generation/GenerationProvider";
@@ -21,6 +24,8 @@ export interface Preferences {
   usageStatistics: boolean;
   /** Which unfinished work the gallery shows; unsaved, none. */
   galleryWork?: GalleryWorkPreference;
+  /** The Animate modifiers checked in action menus and available for a Dream animation. */
+  animateModifiers?: string[];
   /** The header's Appearance settings; unsaved, the browser's. */
   appearance?: Partial<Appearance>;
   /** The gallery's saved views, in the order saved. */
@@ -48,12 +53,12 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError },
-    mutationFn: (patch: Partial<Preferences>) =>
+    mutationFn: (patch: Partial<Preferences> & { initialAnimateModifiers?: string[] }) =>
       api<PreferencesStatus>("/api/preferences", {
         method: "PATCH",
         body: JSON.stringify(previousGalleryViews ? { ...patch, previousGalleryViews } : patch),
       }),
-    onMutate: (patch) =>
+    onMutate: ({ initialAnimateModifiers: _initial, ...patch }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
         (status) => status && { ...status, preferences: { ...status.preferences, ...patch } },
@@ -72,6 +77,35 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
     },
     onError: () => client.invalidateQueries({ queryKey: preferencesQuery.queryKey }),
   });
+}
+
+/** Carry the browser's old Animate selection once, without overwriting an account choice. */
+export function useCarryAnimateModifiers() {
+  const account = useAccount().data;
+  const signedIn = !!account && (account.mode !== "multi-user" || !!account.signedIn);
+  const { data } = useQuery({ ...preferencesQuery, enabled: signedIn });
+  const key = useRememberedKey("animate-modifiers");
+  const { mutate } = useSavePreferences();
+  const attempted = useRef("");
+  useEffect(() => {
+    if (!signedIn || !data) return;
+    const saved = localStorage.getItem(key);
+    if (saved === null) return;
+    if (data.preferences.animateModifiers !== undefined) {
+      localStorage.removeItem(key);
+      return;
+    }
+    if (attempted.current === key) return;
+    attempted.current = key;
+    try {
+      const selection: unknown = JSON.parse(saved);
+      if (Array.isArray(selection)) {
+        mutate({ initialAnimateModifiers: animationModifierIds(selection) });
+        return;
+      }
+    } catch {}
+    localStorage.removeItem(key);
+  }, [data, key, mutate, signedIn]);
 }
 
 /** Phone captions stay hidden unless the account's Tile Captions preference is on. */

@@ -72,7 +72,7 @@ export function PairContent({
                     view(side);
                   }}
                 >
-                  <DeckMedia item={item} playing={playing} />
+                  <DeckMedia item={item} videoSlot={playing ? "deck" : undefined} />
                   <VideoDurationBadge
                     className={classes.pairDuration}
                     duration={videoDuration(item)}
