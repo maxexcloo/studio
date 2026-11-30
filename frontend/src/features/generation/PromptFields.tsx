@@ -2,7 +2,7 @@ import { ActionIcon, Box, Group, Image } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, type Ref, memo, useState } from "react";
 
-import type { ChangeAction, ImageChangeAction } from "../../../../shared/suggestions";
+import type { ChangeAction, ChangeRequest } from "../../../../shared/suggestions";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
@@ -55,18 +55,14 @@ export function useDraftChange({
     action === "edit" ? "refine" : action === "recreate" ? "image" : operation;
   const ask = useAskChange<{ prompt: string; operation: Operation; originalPrompt?: string }>({
     scope: JSON.stringify([scope, input.prompt, input.profileBackend, context]),
-    ask: (request, typed, templateActions) => {
+    ask: (request, typed) => {
       const actions: ChangeAction[] =
         input.kind === "video"
           ? ["animate"]
           : references.length
             ? ["edit", "recreate"]
             : ["recreate"];
-      const allowed =
-        input.kind === "image" && templateActions
-          ? actions.filter((action) => templateActions.some((entry) => entry === action))
-          : actions;
-      return askDraftChange(context, typed.prompt, request, allowed);
+      return askDraftChange(context, typed.prompt, request, actions);
     },
     show: ({ action, prompt }, typed) => {
       onChange(proposalPatch(prompt, typed.originalPrompt ?? typed.prompt));
@@ -80,7 +76,7 @@ export function useDraftChange({
   return {
     ...ask,
     /** Asks for `request`, keeping the draft's prompt and operation for Undo. */
-    sendRequest: (request: string, actions?: ImageChangeAction[], run?: RunTemplate) =>
+    sendRequest: (request: ChangeRequest, run?: RunTemplate) =>
       ask.send(
         request,
         {
@@ -89,7 +85,6 @@ export function useDraftChange({
           originalPrompt:
             typeof input.originalPrompt === "string" ? input.originalPrompt : undefined,
         },
-        actions,
         run &&
           (({ prompt, action }, before) =>
             run(
@@ -223,6 +218,7 @@ export function PromptFields({
             settings: ideas.suggestions || !assistant.review ? [] : [assistant.review],
             // An empty prompt has nothing to rewrite: its ideas stand alone.
             templates: ideas.suggestions ? [] : (assistant.templates ?? []),
+            keepTemplateOrder: true,
             custom: assistant.custom,
             others: [assistant.more ?? []],
             last: [],

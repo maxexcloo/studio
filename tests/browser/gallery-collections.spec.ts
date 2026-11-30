@@ -13,6 +13,7 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
       type: "image",
       status: "done",
       title: "Evening Jetty",
+      rating: "liked",
       url: image,
       thumbnailUrl: image,
       createdAt: stamp,
@@ -33,13 +34,16 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
     if (!params.has("group")) return route.fulfill({ json: { chats: 7, sets: 4 } });
     const sets = params.get("group") === "sets";
     const title = sets ? "Coastal Study" : "Coastal Chat";
-    const matches = title.toLowerCase().includes(params.get("q")?.toLowerCase() ?? "");
+    const matches =
+      title.toLowerCase().includes(params.get("q")?.toLowerCase() ?? "") &&
+      (!params.has("rating") || params.get("rating") === "liked");
     return route.fulfill({
       json: {
         collections: matches
           ? [{ id: sets ? "coastal-set" : "coastal-chat", title, count: 1, at: null, url: image }]
           : [],
         nextOffset: null,
+        total: matches ? 1 : 0,
       },
     });
   });
@@ -64,6 +68,18 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   );
   await page.getByRole("menuitemradio", { name: "Name A–Z", exact: true }).click();
   await sorted;
+  const filters = page.getByRole("button", { name: "Gallery Filters", exact: true });
+  if (!isMobile) {
+    await expect(page.getByRole("slider", { name: "Tile Size", exact: true })).toBeVisible();
+    await expect(page.getByText("1 Image", { exact: true }).first()).toBeVisible();
+  }
+  await filters.click();
+  await page
+    .getByRole("radiogroup", { name: "Rating", exact: true })
+    .getByText("Liked", { exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+  await expect(filters).toHaveAttribute("aria-expanded", "false");
   if (isMobile) await page.getByRole("button", { name: "Search Sets", exact: true }).click();
   await page.getByRole("textbox", { name: "Search Sets", exact: true }).fill("coast");
   const collection = page.getByRole("link", { name: /Coastal Study/ });

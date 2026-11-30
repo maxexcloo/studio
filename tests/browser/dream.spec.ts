@@ -349,20 +349,20 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(current(page)).toContainText("last-image");
 });
 
-test("Library Review sends each template with its declared action", async ({ page }) => {
+test("Library Review sends the selected template ID and the available actions", async ({
+  page,
+}) => {
   await fixtures(page);
   await serveDream(page, { library: [dreamItem("bird", { dream: undefined })] });
   const choices = [
     {
       id: "edit-light",
       label: "Edit the Light",
-      instruction: "soften the light",
       actions: ["edit"],
     },
     {
       id: "recreate-scene",
       label: "Recreate the Scene",
-      instruction: "move the scene indoors",
       actions: ["recreate"],
     },
   ];
@@ -392,11 +392,13 @@ test("Library Review sends each template with its declared action", async ({ pag
         request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
     );
     await menu.getByRole("menuitem", { name: choice.label, exact: true }).click();
-    expect((await sent).postDataJSON()).toMatchObject({
+    const body = (await sent).postDataJSON();
+    expect(body).toMatchObject({
       itemId: "bird",
-      request: choice.instruction,
-      actions: choice.actions,
+      templateId: choice.id,
+      actions: expect.arrayContaining(choice.actions),
     });
+    expect(body).not.toHaveProperty("request");
     await expect(menu).toBeHidden();
   }
 });
@@ -436,13 +438,23 @@ test("Suggest can queue a variation of a library import without a job or prompt 
       /\/api\/sessions\/[^/]+\/generations$/.test(new URL(request.url()).pathname),
   );
   await page.getByRole("menuitem", { name: "Closer Crop", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Custom Request", exact: true });
+  await expect(editor.getByRole("textbox", { name: "Change", exact: true })).toHaveValue(
+    "crop closer",
+  );
+  await editor.getByRole("button", { name: "Run", exact: true }).click();
   expect((await submitted).postDataJSON()).toMatchObject({
     parentItemId: "harbour",
     profileId: "image:test",
     prompt: "A tighter harbour view",
   });
   expect(asked).toContainEqual(
-    expect.objectContaining({ surface: "viewer", itemId: "harbour", fresh: false }),
+    expect.objectContaining({
+      surface: "viewer",
+      itemId: "harbour",
+      fresh: false,
+      savedOnly: true,
+    }),
   );
   expect(asked.filter(({ surface }) => surface === "change")).toEqual([
     expect.objectContaining({ itemId: "harbour", request: "crop closer" }),
@@ -1197,6 +1209,15 @@ test("An empty Dream deck says why nothing is new @shared", async ({ page }) => 
 
 test("Dream Set Animate uses the cover or the member shown without a verdict", async ({ page }) => {
   const state = await fixtures(page);
+  const instruction = "A steady dolly forward.";
+  await page.route("**/api/suggestions", (route) => {
+    const body = route.request().postDataJSON();
+    if (body.surface !== "animate") return route.fallback();
+    expect(body.savedOnly).toBe(true);
+    return route.fulfill({
+      json: { suggestions: [{ label: "Steady Dolly", request: instruction }] },
+    });
+  });
   const member = (id: string, index: number) =>
     dreamItem(id, { resultSet: { id: "night-out", index, title: "Night Out", source: "dream" } });
   const dream = await serveDream(page, { unseen: [member("cover", 0), member("middle", 1)] });
@@ -1204,11 +1225,16 @@ test("Dream Set Animate uses the cover or the member shown without a verdict", a
   const deckActions = page.getByRole("group", { name: "Dream Actions", exact: true });
   const queue = async (actions: Locator, source: string) => {
     await actions.getByRole("button", { name: "Animate", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Enter Motion Prompt…", exact: true }).click();
+    if (source === "middle") {
+      await expandAssistantMenu(page.getByRole("menu").first(), "Suggestions");
+      await page.getByRole("menuitem", { name: "Steady Dolly", exact: true }).click();
+    } else {
+      await page.getByRole("menuitem", { name: "Motion Prompt…", exact: true }).click();
+    }
     const dialog = page.getByRole("dialog", { name: "Motion Prompt", exact: true });
-    await dialog
-      .getByRole("textbox", { name: "Prompt", exact: true })
-      .fill("A steady dolly forward.");
+    const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
+    if (source === "middle") await expect(prompt).toHaveValue(instruction);
+    else await prompt.fill(instruction);
     await dialog.getByRole("button", { name: "Animate", exact: true }).click();
     await expect(dialog).toBeHidden();
     await expect

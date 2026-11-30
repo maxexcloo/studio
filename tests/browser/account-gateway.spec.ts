@@ -232,7 +232,7 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   await expect(page.getByText("Signed out.", { exact: true })).toBeVisible();
 });
 
-for (const path of ["/", "/library#outfits"]) {
+for (const path of ["/", "/library?card=outfits#cards"]) {
   test(`Single sign-on opens Studio from ${path} without a reload`, async ({ page }) => {
     const state = await fixtures(page);
     if (path === "/")
@@ -276,10 +276,8 @@ for (const path of ["/", "/library#outfits"]) {
         page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
       ).toBeVisible();
     } else {
-      await expect(page).toHaveURL(/\/library#outfits$/);
-      await expect(
-        page.getByRole("region", { name: "Library: Outfits", exact: true }),
-      ).toBeVisible();
+      await expect(page).toHaveURL(/\/library\?card=outfits#cards$/);
+      await expect(page.getByRole("region", { name: "Library: Cards", exact: true })).toBeVisible();
     }
   });
 }

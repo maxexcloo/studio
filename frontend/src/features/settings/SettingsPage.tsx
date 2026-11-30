@@ -9,9 +9,9 @@ import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { ownAccountQuery } from "../auth/AccountGate";
 import { DreamPreferences } from "../dream/DreamSettings";
 import { dreamQuery } from "../dream/queries";
+import { textCreditsQuery } from "../runtime/CloudCredits";
 import { RuntimePanel, servicesStatusQuery } from "../runtime/RuntimePanel";
 import { runtimeQueueQuery, runtimeStatusQuery } from "../runtime/RuntimeWorkloads";
-import { TextCredits, textCreditsQuery } from "../runtime/TextCredits";
 import { TasteProfile, tasteQuery } from "../taste/TasteProfile";
 import { AboutStudio } from "./AboutStudio";
 import { GroupsAdmin, UsersAdmin, accountAdminQuery } from "./AccountAdmin";
@@ -70,7 +70,6 @@ function WorkerSettings({
         />
       </SectionHeader>
       <RuntimePanel />
-      <TextCredits />
     </Stack>
   );
 }

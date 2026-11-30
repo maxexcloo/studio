@@ -7,7 +7,7 @@ import test from "node:test";
 
 import sharp from "sharp";
 
-import { writeGalleryRows } from "./persistence/gallery-rows.ts";
+import { writeGalleryRows } from "./fixtures/gallery-rows.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
 
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-warmup-"));

@@ -155,26 +155,3 @@ export function syncGallerySchema(db: DatabaseSync) {
     throw error;
   }
 }
-
-export function readGalleryRows(db: DatabaseSync): unknown[] {
-  return (db.prepare("SELECT value FROM studio_gallery").all() as { value: string }[]).map((row) =>
-    JSON.parse(row.value),
-  );
-}
-
-/** Upserts `items` and deletes the `removed` keys in one transaction. */
-export function writeGalleryRows(db: DatabaseSync, items: GalleryItem[], removed: string[] = []) {
-  const upsert = db.prepare(
-    "INSERT INTO studio_gallery (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
-  );
-  const remove = db.prepare("DELETE FROM studio_gallery WHERE key = ?");
-  db.exec("BEGIN IMMEDIATE");
-  try {
-    for (const item of items) upsert.run(galleryKey(item), JSON.stringify(item));
-    for (const key of removed) remove.run(key);
-    db.exec("COMMIT");
-  } catch (error) {
-    db.exec("ROLLBACK");
-    throw error;
-  }
-}

@@ -14,12 +14,14 @@ import {
   type VariationDirection,
   changeActions,
   directionVariants,
+  imageChangeActions,
   maxMenuBrief,
   maxSuggestionReferences,
   maxSuggestions,
   variationDirections,
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
+import { changeTemplate } from "../prompt-styles.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
@@ -990,10 +992,25 @@ export function createSuggestions({
     if (signal?.aborted) return empty("Suggestion writing was interrupted.");
     const pictures = referenceImages(references);
     const notes = draft ? referenceNotes(references) : [];
+    const only = offered.length === 1 ? offered[0] : undefined;
+    const fixed = only === "edit" || only === "recreate" ? only : undefined;
     const editing = (!draft && profileId ? editWriting : sourceWriting)?.edits;
     const loses = draft ? "" : editLoss(source, editWriting, profileId);
     const instruction = offered.includes("edit") && editing === "instruction";
     const onlyInstruction = instruction && offered.length === 1;
+    const actionRules = fixed
+      ? [
+          fixed === "edit"
+            ? `Change the ${draft ? "attached reference" : "source"} image itself and keep the rest; ${editPrompts[editing || "unknown"]}`
+            : `Write a complete prompt to make ${draft ? `a fresh ${kind}` : `the ${kind} again with the same seed and settings`}.`,
+        ]
+      : [
+          "Choose the one action that fits best:",
+          ...offered.map(
+            (action) =>
+              `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
+          ),
+        ];
     // One direction alone gets several variations of it, to compare.
     const alone = directions?.length === 1 ? directions[0] : undefined;
     const system = promptInstruction("write-change", {
@@ -1014,11 +1031,7 @@ export function createSuggestions({
             promptInstruction("name-each-variation"),
           ]
         : [
-            "Choose the one action that fits best:",
-            ...offered.map(
-              (action) =>
-                `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
-            ),
+            ...actionRules,
             promptInstruction("write-changed-prompt"),
             kind === "image" &&
               (offered.includes("edit") || offered.includes("recreate")) &&
@@ -1027,11 +1040,15 @@ export function createSuggestions({
       )
         .filter(Boolean)
         .join("\n"),
-      guide: [
-        editWriting && targetLine(editWriting, "Edit"),
-        sourceWriting && targetLine(sourceWriting, !draft && profileId ? "Recreate" : undefined),
-        (sourceWriting || editWriting) && precedence,
-      ]
+      guide: (fixed
+        ? targetLines(fixed === "edit" ? editWriting || sourceWriting : sourceWriting)
+        : [
+            editWriting && targetLine(editWriting, "Edit"),
+            sourceWriting &&
+              targetLine(sourceWriting, !draft && profileId ? "Recreate" : undefined),
+            (sourceWriting || editWriting) && precedence,
+          ]
+      )
         .filter(Boolean)
         .join("\n"),
       fullPromptRules: onlyInstruction
@@ -1054,7 +1071,7 @@ export function createSuggestions({
           ? `Reply with JSON only, keyed by direction: {${directions
               .map((direction) => `"${direction}": {"label": "<label>", "prompt": "<the prompt>"}`)
               .join(", ")}}.`
-          : `Reply with JSON only: {"action": "<${offered.join("|")}>", "label": "<label>", "prompt": "<the prompt>"}.`,
+          : `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
     });
     let text: string;
     try {
@@ -1110,7 +1127,10 @@ export function createSuggestions({
       }
       return { suggestions };
     }
-    const action = offered.find((known) => known === reply?.action);
+    const action =
+      fixed && reply?.action === undefined
+        ? fixed
+        : offered.find((known) => known === reply?.action);
     const prompt =
       action === "upscale"
         ? promptText(source.prompt || (!("draft" in source) && source.suggestedPrompt))
@@ -1287,6 +1307,7 @@ export function createSuggestions({
         referenceIds?: unknown;
         fresh?: unknown;
         request?: unknown;
+        templateId?: unknown;
         directions?: unknown;
         actions?: unknown;
         action?: unknown;
@@ -1330,8 +1351,22 @@ export function createSuggestions({
       )
         throw failure("Choose up to four reference images.", 400);
       const referenceIds = (references ?? []) as string[];
-      if (surface === "change" || (surface === "draft" && body.request !== undefined)) {
-        const request = clean(body.request, maxRequest);
+      const fromTemplate = body.templateId !== undefined;
+      if (
+        surface === "change" ||
+        (surface === "draft" && (fromTemplate || body.request !== undefined))
+      ) {
+        if (
+          fromTemplate &&
+          (typeof body.templateId !== "string" ||
+            !body.templateId ||
+            body.request !== undefined ||
+            body.directions !== undefined)
+        )
+          throw failure("Choose one change template or write a request.", 400);
+        const template = fromTemplate ? changeTemplate(body.templateId, explicit(ownerId)) : null;
+        if (fromTemplate && !template) throw failure("That template is no longer available.", 404);
+        const request = template?.instruction || clean(body.request, maxRequest);
         // In the order asked for, which the variations keep.
         const directions =
           body.directions === undefined
@@ -1355,12 +1390,16 @@ export function createSuggestions({
         ) {
           throw failure("Choose distinct Light, Outfit, Pose, Scene or Style directions.", 400);
         }
+        const templateActions: readonly ChangeAction[] | undefined = template
+          ? (template.actions ?? imageChangeActions)
+          : undefined;
         // A draft has nothing to upscale yet.
         const actions = changeActions.filter(
           (action) =>
             Array.isArray(body.actions) &&
             body.actions.includes(action) &&
-            (surface === "change" || action !== "upscale"),
+            (surface === "change" || action !== "upscale") &&
+            (!templateActions || templateActions.includes(action)),
         );
         if (surface === "draft" && body.kind !== "image" && body.kind !== "video")
           throw failure("Choose an image or video draft.", 400);
@@ -1376,6 +1415,8 @@ export function createSuggestions({
               }
             : sourceItem(ownerId, jobId, itemId);
         if (!source) throw failure("Result not found.", 404);
+        if (template && ("draft" in source ? source.kind !== "image" : source.type !== "image"))
+          throw failure("Choose an image for this template.", 400);
         if (directions && ("draft" in source || source.type !== "image"))
           throw failure("Choose an image to vary.", 400);
         if (!("draft" in source) && source.status !== "done")

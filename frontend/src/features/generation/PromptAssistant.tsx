@@ -4,15 +4,22 @@ import { queryOptions, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { maxLoras } from "../../../../shared/profiles";
-import type { ImageChangeAction } from "../../../../shared/suggestions";
+import {
+  type ChangeRequest,
+  type ImageChangeAction,
+  improveMainPresets,
+  isAestheticPreset,
+} from "../../../../shared/suggestions";
 import { api, failure, request } from "../../api";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Action as ToolAction } from "../../ui/ActionBar";
+import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { useMediaReview } from "../gallery/useMediaAction";
 import { askDraftSteps, draftStepsQuery, draftSuggestionContext } from "../taste/suggestions";
 import {
   assistMenu,
+  changeTemplateChoices,
   instructionTemplates,
   requestTool,
   suggested,
@@ -33,16 +40,16 @@ export interface AssistantOption {
   uncensored?: boolean;
 }
 export interface AssistantChangeOption extends AssistantOption {
-  instruction: string;
   actions?: ImageChangeAction[];
+  group?: string;
 }
 interface AssistantStatus {
   available: boolean;
   /** Improve Prompt's styles, then Custom. */
   presets: AssistantOption[];
   /** Animate's themes, then Custom. */
-  themes: (AssistantOption & { instruction?: string })[];
-  /** Fixed AI edits, each run as its instruction. */
+  themes: AssistantOption[];
+  /** Fixed AI edits and recreations. */
   changes: AssistantChangeOption[];
   /** Animate's modifiers, enabled accounts only, alphabetically; none to offer when empty. */
   modifiers?: AssistantOption[];
@@ -123,7 +130,7 @@ export function usePromptAssistant({
    * Undo.
    */
   change?: {
-    send: (request: string, actions?: ImageChangeAction[], run?: RunTemplate) => void;
+    send: (request: ChangeRequest, run?: RunTemplate) => void;
     runTemplate?: RunTemplate;
     pending: boolean;
   };
@@ -451,15 +458,26 @@ export function usePromptAssistant({
     assistance.mutate({ action, preset: style, runTemplate: action === "rewrite" && !review });
   };
   const styles = info.presets.filter((item) => item.id !== "custom");
-  const templates: ToolAction[] = styles.map((item) => ({
+  const rewriteAction = (item: AssistantOption): ToolAction => ({
     id: `style:${item.id}`,
-    label: styles.length === 1 ? "Improve Prompt" : item.label,
+    label: styles.length === 1 && !isAestheticPreset(item.id) ? "Improve Prompt" : item.label,
     description: item.description,
     marker: item.uncensored ? icons.uncensored : undefined,
     checked: styles.length > 1 ? item.id === preset?.id : undefined,
     disabled,
     onClick: () => run("rewrite", item.id),
-  }));
+  });
+  const aesthetic = styles
+    .filter((item) => isAestheticPreset(item.id))
+    .sort((a, b) => compareNames(a.label, b.label))
+    .map(rewriteAction);
+  const templates: ToolAction[] = [
+    ...improveMainPresets.flatMap((id) => {
+      const item = styles.find((style) => style.id === id);
+      return item ? [rewriteAction(item)] : [];
+    }),
+    ...(aesthetic.length ? [{ id: "styles", label: "Styles", menu: [aesthetic], disabled }] : []),
+  ];
   const customActions: ToolAction[] = change
     ? [
         {
@@ -502,16 +520,25 @@ export function usePromptAssistant({
       draft={{ value: requestText, onChange: setRequestText }}
       tools={[
         requestTool(
-          instructionTemplates(
-            input.kind === "video" ? (info.themes ?? []) : (info.changes ?? []),
-            (request, actions) => {
-              setRequestText(request);
-              setAsking(undefined);
-              change.send(request, actions, review ? undefined : change.runTemplate);
-            },
-            change.pending,
-            input.kind === "image" && !hasReferences ? "recreate" : undefined,
-          ),
+          input.kind === "video"
+            ? instructionTemplates(
+                info.themes ?? [],
+                (request) => {
+                  setRequestText(request);
+                  setAsking(undefined);
+                  change.send(request, review ? undefined : change.runTemplate);
+                },
+                change.pending,
+              )
+            : changeTemplateChoices(
+                info.changes ?? [],
+                (request) => {
+                  setAsking(undefined);
+                  change.send(request, review ? undefined : change.runTemplate);
+                },
+                change.pending,
+                hasReferences ? undefined : "recreate",
+              ),
           base.trim() ? suggestions : undefined,
         ),
       ]}

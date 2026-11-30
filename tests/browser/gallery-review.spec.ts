@@ -122,6 +122,8 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
+  await (await toolbarSearch(deck)).fill("Summer Harbour");
+  await expect(deck.getByText("No Results to Review")).toBeVisible();
   await showGalleryView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(deck).toBeHidden();
@@ -268,6 +270,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
   await expandAssistantMenu(animate, "Templates");
+  await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });
@@ -372,6 +375,11 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
   );
   await menu.getByRole("menuitem", { name: "Later Light", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Custom Request", exact: true });
+  await expect(editor.getByRole("textbox", { name: "Change", exact: true })).toHaveValue(
+    "change the light",
+  );
+  await editor.getByRole("button", { name: "Run", exact: true }).click();
   expect((await chosen).postDataJSON()).toMatchObject({
     itemId: "review-1",
     request: "change the light",
