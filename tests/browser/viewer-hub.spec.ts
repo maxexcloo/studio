@@ -2764,12 +2764,18 @@ test("Fullscreen viewer preserves media interaction and closes on the surroundin
   await dialog.getByRole("button", { name: "Share", exact: true }).click();
   await expect(page.getByRole("menu")).toHaveCount(0);
   const next = dialog.getByRole("button", { name: "Next Generation", exact: true });
-  await next.click();
+  if (phone) {
+    await expect(next).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "Previous Generation", exact: true }),
+    ).toHaveCount(0);
+    await page.keyboard.press("ArrowRight");
+  } else await next.click();
   await expect(dialog.getByRole("img", { name: "Next Viewer Study", exact: true })).toBeVisible();
   // Navigation stops at the ends instead of wrapping round.
   await page.keyboard.press("ArrowRight");
   await expect(dialog.getByRole("img", { name: "Next Viewer Study", exact: true })).toBeVisible();
-  await expect(next).toHaveAttribute("aria-disabled", "true");
+  if (!phone) await expect(next).toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("ArrowLeft");
   await expect(dialog.getByRole("img", { name: "Viewer Study", exact: true })).toBeVisible();
   if (testInfo.project.use.browserName !== "webkit") {
