@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-import { gallerySortLabels } from "../../shared/gallery-sort.ts";
+import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
@@ -27,6 +27,7 @@ import {
   forgetGalleryItems,
   galleryChangeCount,
   galleryChatSets,
+  galleryCollectionCounts,
   galleryCollections,
   galleryCountsByOwner,
   galleryFilter,
@@ -450,24 +451,28 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
   }
   directRoute(app, "GET", "/api/gallery", readGallery);
   directRoute(app, "GET", "/api/gallery/collections", (account, { query }) => {
-    const { type, group } = query;
+    const { type, group, sort = "newest" } = query;
+    if (!["image", "video"].includes(type))
+      return { status: 400, payload: { error: "Choose a media type." } };
+    const ownerId = ownerIdForRequest({ studioAccount: account });
+    if (group === undefined)
+      return {
+        status: 200,
+        payload: ownedQuery(account)
+          ? galleryCollectionCounts(ownerId, type)
+          : { chats: 0, sets: 0 },
+      };
     const offset = Number(query.offset ?? 0);
     if (
-      !["image", "video"].includes(type) ||
       !["chats", "sets"].includes(group) ||
+      typeof sort !== "string" ||
+      !Object.hasOwn(galleryCollectionSortLabels, sort) ||
       !Number.isSafeInteger(offset) ||
       offset < 0
     )
-      return { status: 400, payload: { error: "Choose a collection and media type." } };
+      return { status: 400, payload: { error: "Choose a collection and sort order." } };
     const payload = ownedQuery(account)
-      ? galleryCollections(
-          ownerIdForRequest({ studioAccount: account }),
-          type,
-          group,
-          one(query.q).trim(),
-          offset,
-          24,
-        )
+      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, 24)
       : { collections: [], nextOffset: null };
     return { status: 200, payload };
   });

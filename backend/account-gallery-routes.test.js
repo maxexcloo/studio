@@ -1153,6 +1153,13 @@ test("Collections page finished account-owned chats and sets with a recent cover
     ],
   );
   assert.equal(first.collections[0].thumbnailUrl, "/files/upscaled-thumb.png");
+  assert.deepEqual(await read(owner, { group: undefined }), { chats: 26, sets: 1 });
+  assert.deepEqual(await read(other, { group: undefined }), { chats: 1, sets: 1 });
+  assert.deepEqual(await read(undefined, { group: undefined }), { chats: 0, sets: 0 });
+  assert.equal((await read(owner, { sort: "oldest" })).collections[0].id, "chat-older-0");
+  assert.equal((await read(owner, { sort: "most" })).collections[0].id, "chat-one");
+  assert.equal((await read(owner, { sort: "name" })).collections[0].title, "Coastal Study");
+  assert.equal((await read(owner, { sort: "nameReverse" })).collections[0].title, "Untitled Chat");
   const second = await read(owner, { offset: "24" });
   assert.equal(second.collections.length, 2);
   assert.equal(second.nextOffset, null);

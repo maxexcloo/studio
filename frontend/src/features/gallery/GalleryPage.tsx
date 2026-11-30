@@ -70,6 +70,7 @@ import {
   type GalleryPageParam,
   type GalleryResultsPage,
   galleryArrivalsQuery,
+  galleryCollectionCountsQuery,
   galleryKey,
   galleryListingCountQuery,
   galleryListingKey,
@@ -98,6 +99,7 @@ import {
   galleryPath,
   galleryRouteView,
   galleryViewPath,
+  isCollectionView,
   viewerItemId,
   viewerPath,
   viewerPathId,
@@ -165,8 +167,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const routeView = galleryRouteView(location.pathname);
   const review = routeView === "review";
   const collection = state?.collection;
-  const [collectionGroup, setCollectionGroup] = useState<CollectionGroup>("chats");
-  const [collectionQuery, setCollectionQuery] = useState("");
+  const [collectionQueries, setCollectionQueries] = useState<Record<CollectionGroup, string>>({
+    chats: "",
+    sets: "",
+  });
   const [collectionReturn, setCollectionReturn] = useState<CollectionReturn>();
   const restoreCollection = useCallback(() => setCollectionReturn(undefined), []);
   const initialQuery = review ? (state?.reviewQuery ?? "") : "";
@@ -800,7 +804,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   }, [routeView]);
   useLayoutEffect(() => {
     if (routeView) {
-      if (routeView !== "collections" || !collectionReturn)
+      if (!isCollectionView(routeView) || !collectionReturn)
         window.scrollTo({ top: 0, behavior: "instant" });
       return;
     }
@@ -838,7 +842,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       else if (similar) removeSimilar();
       return;
     }
-    if (next === "review" || next === "comparisons" || next === "collections") {
+    if (next === "review" || next === "comparisons" || isCollectionView(next)) {
       // Switching views keeps the gallery entry that Back returns to.
       if (!routeView) viewScroll.current = { key: location.key, top: window.scrollY };
       void routerNavigate(galleryViewPath(kind, next), {
@@ -873,6 +877,10 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (routeView) leaveView(uploads);
   }
   const counts = useQuery({ ...galleryViewCountsQuery(kind), enabled: countsWanted }).data;
+  const collectionCounts = useQuery({
+    ...galleryCollectionCountsQuery(kind),
+    enabled: countsWanted,
+  }).data;
   // Each rating's count in the listing shown, Gallery or Uploads.
   const ratingCounts = useQueries({
     queries: ratingChoices.map(({ value }) => ({
@@ -919,7 +927,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           { value: "uploads", label: "Uploads", count: counts?.uploads },
         ],
         [
-          { value: "collections", label: "Collections" },
+          { value: "chats", label: "Chats", count: collectionCounts?.chats },
           { value: "comparisons", label: "Comparisons", count: comparisons?.length },
           {
             value: "review",
@@ -927,6 +935,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             disabled: selection.selecting,
             count: counts?.review,
           },
+          { value: "sets", label: "Sets", count: collectionCounts?.sets },
         ],
         ...(saved.choices.length ? [saved.choices] : []),
       ]}
@@ -973,14 +982,16 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       </Suspense>
     );
   }
-  if (routeView === "collections") {
+  if (isCollectionView(routeView)) {
     return (
       <GalleryCollections
         kind={kind}
-        group={collectionGroup}
-        onGroupChange={setCollectionGroup}
-        query={collectionQuery}
-        onQueryChange={setCollectionQuery}
+        key={routeView}
+        group={routeView}
+        query={collectionQueries[routeView]}
+        onQueryChange={(text) =>
+          setCollectionQueries((current) => ({ ...current, [routeView]: text }))
+        }
         view={view}
         returning={collectionReturn}
         onRestore={restoreCollection}
@@ -1044,7 +1055,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             leftSection={<ArrowLeft size={14} />}
             onClick={() => void routerNavigate(-1)}
           >
-            Back to Collections
+            Back to {chat ? "Chats" : "Sets"}
           </Button>
         )}
         <GalleryToolbar
