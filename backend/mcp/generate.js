@@ -483,7 +483,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue up to ${maxGenerationImages} images. Preview. See models. Upscale only if asked. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview. See models. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -535,7 +535,9 @@ export function registerGenerateTools({
         .min(1)
         .max(maxGenerationImages)
         .optional()
-        .describe(`Seeds per prompt (default ${mcpGenerationCount} or account setting).`),
+        .describe(
+          `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
+        ),
       kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
       profile_id: z.string().min(1).optional().describe("ID, label or words."),
