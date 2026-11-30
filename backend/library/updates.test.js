@@ -168,7 +168,10 @@ test("the SeedVR2 weights and the face detector are checked at their Hugging Fac
   );
 });
 
-function harness(t, { references = async () => [], repoint, sourceModel = model } = {}) {
+function harness(
+  t,
+  { references = async () => [], repoint, sourceModel = model, verifyCopies } = {},
+) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-updates-"));
   t.after(() => {
     closeRuntimeDatabase(dir);
@@ -201,6 +204,15 @@ function harness(t, { references = async () => [], repoint, sourceModel = model 
     dataDir: dir,
     catalogue,
     installed: async () => installed,
+    verifyCopies:
+      verifyCopies ||
+      (async (keys) =>
+        new Map(
+          [...keys].map((key) => [
+            key,
+            { status: "verified", sha256: files.get(key.slice(key.indexOf("/") + 1)) },
+          ]),
+        )),
     familiesOf,
     repoint,
     references,
@@ -319,8 +331,12 @@ test("an update that verifies moves the catalogue and removes the old file when 
   assert.equal(readRuntimeDocument(h.dir, "library-updates").applied[oldKey].state, "removed");
 });
 
-test("an installed replacement of the same checksum is excluded from offers and downloads", async (t) => {
-  const h = harness(t, { sourceModel: { ...model, modelVersions: model.modelVersions.slice(1) } });
+test("only a verified replacement is excluded from offers and downloads", async (t) => {
+  let copy;
+  const h = harness(t, {
+    sourceModel: { ...model, modelVersions: model.modelVersions.slice(1) },
+    verifyCopies: async (keys) => new Map([...keys].map((key) => [key, copy])),
+  });
   const oldKey = "checkpoints/nightfall-v1-fp8.safetensors";
   const newKey = "checkpoints/nightfall-v3-renamed.safetensors";
   assert.equal((await h.checker.check()).available, 1);
@@ -330,6 +346,24 @@ test("an installed replacement of the same checksum is excluded from offers and 
   assert.equal((await h.checker.summary()).available, 1);
 
   h.catalogue.edit(newKey, { sha256: sha("3") }, provenance);
+  copy = { status: "checking" };
+  assert.equal((await h.checker.summary()).byEntry[oldKey].checkingCopy, true);
+  assert.deepEqual(await h.checker.applyAll(), { started: 0, failed: [] });
+  await assert.rejects(h.checker.apply(oldKey), /checking the installed copy/);
+
+  copy = { status: "unavailable" };
+  const unverified = await h.checker.summary();
+  assert.equal(unverified.available, 1);
+  assert.match(unverified.byEntry[oldKey].note, /couldn't be verified/);
+
+  // The installed filename and recorded provenance agree, but the physical checksum differs.
+  copy = { status: "verified", sha256: sha("f") };
+  const conflict = await h.checker.summary();
+  assert.equal(conflict.available, 1);
+  assert.match(conflict.byEntry[oldKey].note, /doesn't match the provider's checksum/);
+  assert.equal(conflict.byEntry[oldKey].latest.downloadable, true);
+
+  copy = { status: "verified", sha256: sha("3") };
   const installed = await h.checker.summary();
   assert.equal(installed.available, 0);
   assert.equal(installed.byEntry[oldKey].state, "current");
