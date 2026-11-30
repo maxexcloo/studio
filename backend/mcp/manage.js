@@ -129,8 +129,8 @@ export function registerManageTools({
       }
       if (!results) throw new Error(`Pass results: the refs or job_ids to ${action}.`);
       const uploads = [...new Set(results.filter((value) => value.startsWith(uploadResultPrefix)))];
-      if (uploads.length && action !== "delete" && action !== "export")
-        throw new Error("Use upload: handles to delete or export uploads.");
+      if (uploads.length && !["delete", "export", "metadata"].includes(action))
+        throw new Error("Use upload: handles to read or edit metadata, delete or export uploads.");
       const picks = (
         await Promise.all(
           results
@@ -302,16 +302,26 @@ export function registerManageTools({
         });
       }
       if (action === "metadata") {
-        if (urls.length !== 1) throw new Error("Choose one result for its title or notes.");
-        const path = `/api/gallery/items/${encodeURIComponent(urls[0])}`;
+        if (items.length !== 1) throw new Error("Choose one result for its metadata.");
+        const path = `/api/gallery/items/${encodeURIComponent(items[0].id)}`;
         const { item } =
           title === undefined && notes === undefined
             ? await api("GET", path, undefined, signal)
             : await api("PATCH", `${path}/metadata`, { title, notes }, signal);
+        const { resultSet } = item;
+        const context = resultSet?.context || item.dream?.cardContext;
         return mcpJson({
           number: item.number,
           title: item.resultMetadata?.title ?? "",
           notes: item.resultMetadata?.notes ?? "",
+          ...(item.title && { generated_title: item.title }),
+          ...(item.source?.title && { source_title: item.source.title }),
+          ...(item.caption?.text && { caption: item.caption.text }),
+          ...(item.caption?.tags?.length && { tags: item.caption.tags }),
+          ...(resultSet?.id && {
+            set: { id: resultSet.id, title: resultSet.title, caption: resultSet.caption },
+          }),
+          ...(context && { context }),
         });
       }
       if (action === "lineage") {
