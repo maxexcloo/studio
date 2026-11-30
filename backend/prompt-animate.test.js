@@ -54,6 +54,7 @@ test("each profile shape gets its guide's format, with sound where supported", (
     assert.match(system, /makes sound with the picture/, profile.id);
     assert.match(system, /only 8 seconds long: write for exactly that time/, profile.id);
     assert.match(system, /Preserve requested dialogue/, profile.id);
+    assert.match(system, /Honor requested silence/, profile.id);
     assert.match(system, /speech to at most about 20 words/, profile.id);
   }
   const silent = animateInstructions({
@@ -67,21 +68,15 @@ test("each profile shape gets its guide's format, with sound where supported", (
   assert.match(silent, /At 16 fps fast motion judders/);
   assert.match(silent, /never add subjects or objects/);
   assert.match(silent, /Don't make it any more sexual/);
-  assert.match(silent, /Keep the source lighting and mood consistent/);
+  assert.match(silent, /Keep identity, face, body, outfit, setting, style and light/);
   assert.match(silent, /The frame defines the opening pose, arrangement and visible details/);
-  assert.match(silent, /In the opening beat, name the subject and any outfit, prop or setting/);
-  assert.match(silent, /Name the requested camera behavior/);
-  assert.match(
-    silent,
-    /American spellings in your narration even if the source uses other spellings/,
-  );
-  assert.match(
-    silent,
-    /the video model receives an opening image even when you only have its caption/,
-  );
+  assert.match(silent, /Name any requested details where they matter to the movement/);
+  assert.match(silent, /Name any requested camera behavior/);
+  assert.match(silent, /Use American English spelling for English prompt text/);
+  assert.match(silent, /The video model receives the opening image/);
   const extend = animateInstructions({ ...shapes.grok, writing: { ...writing, extend: true } });
   assert.match(extend, /Don't replay its action: escalate it or turn it/);
-  assert.match(extend, /two or three beats/);
+  assert.match(extend, /two or three connected beats/);
   assert.doesNotMatch(extend, /judders/);
   assert.equal(writingRequest({ kind: "animate", theme: "action", extend: true }).extend, true);
 });
@@ -89,14 +84,17 @@ test("each profile shape gets its guide's format, with sound where supported", (
 test("each theme asks for its own motion and camera", () => {
   const theme = (name) =>
     animateInstructions({ ...shapes.grok, writing: { theme: name } }).split("Theme: ")[1];
-  assert.match(theme("cinematic"), /camera move that keeps its action readable.*stopping point/);
-  assert.match(theme("living"), /activity already under way carry two linked steps/);
-  assert.match(theme("action"), /what takes the impact or weight.*one readable follow-through/);
-  assert.match(theme("atmosphere"), /Lock the opening composition.*element of the surroundings/);
-  assert.match(theme("dialogue"), /makes sound.*brief line.*listener's glance/);
-  assert.match(theme("reaction"), /eyes, ears or head.*returned gesture, and end on it/);
+  assert.match(
+    theme("cinematic"),
+    /one camera move that keeps the subject readable.*where it stops/,
+  );
+  assert.match(theme("living"), /activity already underway.*a contact and its consequence/);
+  assert.match(theme("action"), /what takes the impact or weight.*one viewpoint/);
+  assert.match(theme("atmosphere"), /Hold the composition.*part of the surroundings/);
+  assert.match(theme("dialogue"), /established speaker a brief line.*listener's reaction/);
+  assert.match(theme("reaction"), /eyes, ears or head.*respond visibly/);
   assert.match(theme("uncensored"), /already in the frame[\s\S]*Explicit content is allowed/);
-  assert.match(theme("custom"), /instruction decides what happens.*with what is in the frame/);
+  assert.match(theme("custom"), /instruction decides what happens.*without changing the request/);
 });
 
 test("a ticked modifier's text reaches the prompt, folded in alongside the theme", () => {
@@ -105,7 +103,7 @@ test("a ticked modifier's text reaches the prompt, folded in alongside the theme
     writing: { theme: "cinematic", modifiers: ["uncensored-modifier"] },
   });
   assert.match(system, /Uncensored Modifier\. Add a little more flesh in motion\./);
-  assert.match(system, /Fold these modifiers into the same through-line/);
+  assert.match(system, /Fold these modifiers into the chosen motion/);
   // Without any modifier, the line and its heading both disappear, with no stray blank line.
   const plain = animateInstructions({ ...shapes.grok, writing: { theme: "cinematic" } });
   assert.doesNotMatch(plain, /Fold these modifiers/);
@@ -153,37 +151,31 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
     });
   }
   for (const [system] of requests) {
-    assert.match(system.content, /one achievable sequence/);
-    assert.match(system.content, /A held pose or quiet reaction can be a beat/);
-    assert.match(
-      system.content,
-      /choose one static or moving viewpoint that keeps the action readable/,
-    );
+    assert.match(system.content, /a visible change and its result or reaction/);
+    assert.match(system.content, /A brief hold or quiet reaction can be a beat/);
+    assert.match(system.content, /choose one viewpoint that keeps the motion readable/);
     assert.match(system.content, /without making every person speak/);
     assert.match(system.content, /Assign each line to one established speaker/);
     assert.match(system.content, /shortening it for physical action and pauses/);
     assert.match(system.content, /only 5 seconds long/);
   }
-  assert.match(requests[0][0].content, /activity already under way carry two linked steps/);
-  assert.match(requests[1][0].content, /listener's glance, nod or reply only when time permits/);
-  assert.match(requests[2][0].content, /Name the requested camera behavior/);
+  assert.match(requests[0][0].content, /activity already underway.*a contact and its consequence/);
+  assert.match(requests[1][0].content, /listener's reaction if time permits/);
+  assert.match(requests[2][0].content, /Name any requested camera behavior/);
   assert.ok(requests[2][1].content.includes(`Instruction: ${instruction}`));
-  assert.match(
-    requests[3][0].content,
-    /energetic action the space, available objects and clip length support/,
-  );
+  assert.match(requests[3][0].content, /energetic movement the space and existing objects support/);
 });
 
 test("the beats and their pacing scale with the clip's length", () => {
   const pace = (seconds) =>
     animateInstructions({ ...shapes.grok, writing: { theme: "action" }, clip: { seconds } });
-  assert.match(pace(5), /two beats of about 2\.5 seconds each/);
+  assert.match(pace(5), /two connected beats of about 2\.5 seconds each/);
   assert.match(pace(5), /land by about 3 seconds/);
-  assert.match(pace(8), /three beats of about 2\.7 seconds each[^:]*: the start state/);
-  assert.match(pace(10), /three beats of about 3\.3 seconds each/);
+  assert.match(pace(8), /three connected beats of about 2\.7 seconds each[^:]*: the start state/);
+  assert.match(pace(10), /three connected beats of about 3\.3 seconds each/);
   assert.match(pace(10), /land by about 6 seconds/);
   assert.match(pace(10), /needs more than 10 seconds/);
-  assert.match(pace(10), /same main action or its reaction/);
+  assert.match(pace(10), /its visible development, and the result or reaction/);
 });
 
 test("the clip's length and frame rate come from the control the profile runs on", () => {
@@ -300,7 +292,7 @@ test("the writing stage streams the motion prompt and its thinking with room to 
     ["thinking", "A push-in suits a bird."],
     ["prompt", '"The camera slowly pushes in."'],
   ]);
-  assert.match(calls[0].messages[0].content, /Motivated Camera Move/);
+  assert.match(calls[0].messages[0].content, /Specify its direction and where it stops/);
   assert.match(calls[0].messages[0].content, /only 5 seconds long at 24 fps/);
   assert.match(calls[0].messages[1].content, /An amber bird/);
   // The story an MCP chat gave its set reaches the writer, then Prompt Writing's taste.

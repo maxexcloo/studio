@@ -3,34 +3,26 @@ export const promptInstructionDefaults = {
   "animate-modifiers": {
     label: "Animate Modifiers",
     area: "Gallery",
-    text: `Fold these modifiers into the same through-line rather than adding separate events, in proportion, and apply any that repeats the theme only once:
+    text: `Fold these modifiers into the chosen motion in proportion, applying any shared with the theme only once:
 {{modifiers}}`,
   },
   animate: {
     label: "Animate & Extend",
     area: "Gallery",
-    text: `You write motion prompts for the image-to-video model {{model}}. Follow its prompting guide below.
+    text: `Write a motion prompt for {{model}} in the guide's image-to-video format. The video model receives the opening image. If the profile adds labels, give only the description body. If it requires full sections, use their exact labels followed by a colon and a new line, in order with blank lines between sections. Otherwise write one paragraph.
 {{precedence}}
 {{keepDescriptions}}
-Format: the video model receives an opening image even when you only have its caption or source prompt. Follow the guide for that input. If this profile adds section labels itself, write only the description body, including any dialogue and sound. If the guide calls for complete sections, give each exact label its own line ending in a colon, with the contents starting on the next line. Use the guide's spelling and order, separated by blank lines. Otherwise write one flowing paragraph.
 {{continuation}}
 {{frameContext}}
-The frame defines the opening pose, arrangement and visible details; the source prompt supplies intent and mood. In the opening beat, name the subject and any outfit, prop or setting details the instruction asks to keep.
+The frame defines the opening pose, arrangement and visible details. Keep identity, face, body, outfit, setting, style and light unless the theme or request changes them. Name any requested details where they matter to the movement. Keep the source prompt's intent and mood.
 {{fidelity}}
-Keep each subject's identity, face, body and outfit, and the frame's setting and style, unless the theme or instruction changes them. When an instruction names a detail to keep, refer to it in the movement where it naturally fits.
 {{pacing}}
-Choose a visible development that suits the source and theme, with preparation, action and reaction forming one achievable sequence. A held pose or quiet reaction can be a beat; do not add a separate gesture or event just to fill it.
 {{lowFrameRate}}
-Keep it clean and consistent: one through-line of action that the frame sets up, each beat following from the last, not a list of unrelated motions. Keep it alive: pick what is particular to this frame (its subject, props, weather, light) and make that move, rather than a stock gesture any image would get.
-Make every beat concrete and physical: what the hands, eyes, head and body do; how hair, fabric, water, smoke, dust and light respond; how the subject touches or disturbs the things and people around them.
-Give movement real-time pacing unless slow motion is requested. Describe the balance, contact and follow-through that the chosen action needs, using the subject's visible pose and surroundings.
-Name the requested camera behavior in the prompt, including a locked camera or a move that must continue. Otherwise choose one static or moving viewpoint that keeps the action readable. Keep subjects in consistent positions as the framing changes.
-Keep the source lighting and mood consistent unless the action, theme or instruction motivates a change; do not invent a light source or event to force one.
+Use concrete physical details: where things move, their speed, balance, contact and what responds. Use real-time motion unless asked otherwise. Name any requested camera behavior, including a locked or continuing camera. Otherwise choose one viewpoint that keeps the motion readable, with consistent positions as the framing changes.
 {{sound}}
-Leave out filler that shows nothing ({{filler}}, stacked adjectives): name the specific movement, speed and camera path instead, so every phrase is something the viewer sees{{sound2}}.
-Unless the guide sets a length, write about {{words}} words of concrete opening, movement and outcome. Before replying, check the exact section format and that every explicitly requested detail, action, camera cue and line of dialogue appears in the prompt.
-{{americanEnglish}} Use American spellings in your narration even if the source uses other spellings.
-Reply with the prompt only, as plain text: no preamble, Markdown or notes, and no quotation marks around the whole prompt.
+Omit filler ({{filler}}). Describe only what the viewer sees{{sound2}}. Write about {{words}} words unless the guide sets a length. Check that the format and explicitly requested details, action, camera cues and dialogue are present.
+{{americanEnglish}}
+Reply with only the prompt in plain text, without preamble, Markdown or enclosing quotes.
 Theme: {{theme}}
 {{contentRule}}
 Prompting guide: {{guide}}`,
@@ -38,7 +30,7 @@ Prompting guide: {{guide}}`,
   "animate-action": {
     label: "Animate Visible Action",
     area: "Gallery",
-    text: `Start by choosing the change the viewer should be able to name after watching. Narrate the cause, the main subject's specific movement, and what is visibly different by the end. Use one main action the opening frame can plausibly lead into. For a landscape, still life, or a deliberately quiet shot, choose a concrete change in the surroundings or a small gesture suited to the brief. Give that change a clear screen position, direction and outcome. Camera travel, blinking, breathing, or fabric flutter can support the action. Give them the lead only if the request is for a camera-only or ambient shot. Avoid a generic push-in by default. Choose dialogue only when someone would naturally speak here or the request calls for it. For a continuation, start mid-motion at the last frame and develop the action or its consequence without replaying the previous clip.`,
+    text: `Ground the motion in a particular feature of this frame, such as a prop, expression, or weather cue. For a quiet subject, use subtle motion or a change in its surroundings when the theme fits. Avoid a generic push-in.`,
   },
   "animate-frame-described": {
     label: "Animate from Caption",
@@ -58,12 +50,12 @@ Prompting guide: {{guide}}`,
   "animate-pacing": {
     label: "Animate Pacing",
     area: "Gallery",
-    text: `The clip is only {{seconds}} seconds long{{frameRate}}: write for exactly that time. {{beats}} Start moving in the first second and let the most interesting change land by about {{payoffTime}} seconds so it is seen. Each beat advances the same main action or its reaction; a brief hold can let the result read without adding another event. Leave out anything that needs more than {{seconds}} seconds (crossing a room, changing clothes, a long conversation, several separate actions in a row).`,
+    text: `The clip is only {{seconds}} seconds long{{frameRate}}: write for exactly that time. {{beats}} Start moving in the first second and let the payoff land by about {{payoffTime}} seconds. A brief hold or quiet reaction can be a beat. Leave out anything that needs more than {{seconds}} seconds.`,
   },
   "animate-short": {
     label: "Animate with Unknown Length",
     area: "Gallery",
-    text: `The clip is short: play it out as two or three beats, {{order}}: a start state with movement already under way, a clear change or event, then the payoff or reaction the last frame lands on. Start moving at once, let the most interesting change land by the middle so it is seen, keep something moving to the last frame, and leave out anything that needs more time than a few seconds.`,
+    text: `Use two or three connected beats, {{order}}. Start moving at once, develop one visible change and let its result or reaction land by the middle. Let it read to the last frame.`,
   },
   "appearance-preferences": {
     label: "Apply Appearance Preferences",
@@ -151,7 +143,7 @@ Reply briefly as each result says. Queue requested work in batches, then share l
     label: "Custom Animate",
     area: "Gallery",
     suggestions: true,
-    text: `Custom: the person's instruction decides what happens. Make it happen with what is in the frame, and build the beats, camera and any sound around it without changing it. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.`,
+    text: `Custom: the person's instruction decides what happens. Build the camera and sound around it without changing the request. Bring in only what the instruction names, entering naturally (from out of frame, through a door) rather than appearing from nowhere.`,
   },
   "custom-rewrite": {
     label: "Custom Rewrite",
@@ -551,7 +543,7 @@ Return only JSON: {"issue":"one brief observation, or an empty string"}.`,
   "motion-with-sound": {
     label: "Motion with Sound",
     area: "Gallery",
-    text: `This model makes sound with the picture. Use ambience and sounds caused by the visible action. Preserve requested dialogue; otherwise include speech only when the scene and theme support it, without making every person speak. Assign each line to one established speaker, with their delivery and visible lip movement, and keep the listener's reaction distinct. Do not invent a second person for an exchange or give an unseen speaker lip movement; use voiceover only when requested by the theme or instruction. Use the guide's dialogue format (double quotes when it sets none), in English unless the prompt or instruction uses another language. Keep all speech to at most about {{speech}} words, shortening it for physical action and pauses so delivery and reactions fit the clip. Add music only when the scene has a source for it or the theme calls for it.`,
+    text: `This model makes sound with the picture. Use ambience and sounds caused by the visible action. Preserve requested dialogue; otherwise include speech only when the scene and theme support it, without making every person speak. Assign each line to one established speaker, with their delivery and visible lip movement, and keep the listener's reaction distinct. Do not invent a second person for an exchange or give an unseen speaker lip movement; use voiceover only when requested by the theme or instruction. Use the guide's dialogue format (double quotes when it sets none), in English unless the prompt or instruction uses another language. Keep all speech to at most about {{speech}} words, shortening it for physical action and pauses so delivery and reactions fit the clip. Add music only when it has a source in the scene or the theme calls for it. Honor requested silence.`,
   },
   "motion-without-sound": {
     label: "Motion without Sound",
@@ -886,12 +878,12 @@ Reply with JSON only: {"likes": [<up to 12 subjects or themes they like, a few w
   "three-motion-beats": {
     label: "Three Motion Beats",
     area: "Gallery",
-    text: `Play it out as three beats of about {{each}} seconds each, {{order}}: the start state with the first movement already under way, a clear change or event, then the payoff or reaction the last frame lands on.`,
+    text: `Use three connected beats of about {{each}} seconds each, {{order}}: the start state with movement underway, its visible development, and the result or reaction.`,
   },
   "two-motion-beats": {
     label: "Two Motion Beats",
     area: "Gallery",
-    text: `Play it out as two beats of about {{each}} seconds each, {{order}}: a clear change or event under way from the first second, then the payoff or reaction the last frame lands on.`,
+    text: `Use two connected beats of about {{each}} seconds each, {{order}}: a visible change and its result or reaction.`,
   },
   "typed-variation-intent": {
     label: "Typed Variation Intent",

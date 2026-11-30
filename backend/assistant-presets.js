@@ -110,10 +110,7 @@ export const seedStyles = Object.freeze([
     description: "One action, contact and follow-through",
     enabled: true,
     instruction:
-      "Action & Follow-Through. Start at the pose or physical state in the source frame. Choose one energetic" +
-      " action the space, available objects and clip length support. Show the drive into it and what takes the" +
-      " impact or weight, then one readable follow-through. If the subject is inanimate, use a visible" +
-      " displacement or motion already implied by the frame. Keep one clear viewpoint on the action.",
+      "Begin from the pose or state already in the frame. Show an energetic movement the space and existing objects support, including what takes the impact or weight. Keep the action readable from one viewpoint.",
   },
   {
     id: "atmosphere",
@@ -122,10 +119,7 @@ export const seedStyles = Object.freeze([
     description: "Move the surroundings, hold the frame",
     enabled: true,
     instruction:
-      "Moving Surroundings. Lock the opening composition and let one element of the surroundings move through" +
-      " it. Use a reflection, loose fabric, water or another feature actually present. State where the movement" +
-      " begins, what it crosses and where it settles. Keep the subject's pose, expression, outfit and position" +
-      " steady or continuing at the same pace.",
+      "Hold the composition and let an existing part of the surroundings move, such as fabric, water or a reflection. Keep the subject steady or moving at the same pace.",
   },
   {
     id: "changing-light",
@@ -134,10 +128,7 @@ export const seedStyles = Object.freeze([
     description: "One light travels across the scene",
     enabled: true,
     instruction:
-      "Light Shift. Keep the same place, weather, time of day and framing. Pick a plausible moving or changing" +
-      " light source that fits the frame. Show where its light or shadow first falls, how it crosses an existing" +
-      " surface, and the light that remains at the end. Permit one small response from the subject if" +
-      " appropriate. Keep identity, outfit and physical positions continuous.",
+      "Keep the composition. Let a plausible source for this setting move or change the light on an existing surface. A small subject response can fit.",
   },
   {
     id: "cinematic",
@@ -146,10 +137,7 @@ export const seedStyles = Object.freeze([
     description: "One justified camera move",
     enabled: true,
     instruction:
-      "Motivated Camera Move. If the subject is moving, choose one camera move that keeps its action readable." +
-      " Give the move a direction, a stopping point and the reason that part of the scene needs to be visible." +
-      " When the frame suggests a still subject, use one side move only if it changes how established elements" +
-      " overlap. Keep the original person, outfit, place and action.",
+      "Choose one camera move that keeps the subject readable or changes how established elements overlap. Specify its direction and where it stops.",
   },
   {
     id: "dialogue",
@@ -158,10 +146,7 @@ export const seedStyles = Object.freeze([
     description: "A short line and a reaction",
     enabled: true,
     instruction:
-      "Short Dialogue. If the selected model makes sound and the source supports speech, give one established" +
-      " speaker a brief line that makes sense in this exact moment. Make the speaker's mouth readable and leave" +
-      " room for a listener's glance, nod or reply only when time permits. Without a plausible speaker, use an" +
-      " established cue and its visible response.",
+      "Give one established speaker a brief line suited to the moment, with their mouth readable. Leave room for a listener's reaction if time permits. Use a visible response to an established cue when no one would speak.",
   },
   {
     id: "living",
@@ -170,11 +155,7 @@ export const seedStyles = Object.freeze([
     description: "The next ordinary little step",
     enabled: true,
     instruction:
-      "Candid Continuation. Treat the source as the first instant of an ordinary moment. Let the activity" +
-      " already under way carry two linked steps, the first setting up the second, then settle and hold." +
-      " Describe one visible contact and its consequence, such as a hand tilting a cup it already holds and then" +
-      " setting it down. Keep the shot size and visual treatment. A slight reframe is useful only if it keeps" +
-      " the action in view.",
+      "Continue the ordinary activity already underway and show a contact and its consequence, such as setting down the cup being held. Keep shot size unless a slight reframe keeps the motion readable.",
   },
   {
     id: "reaction",
@@ -183,10 +164,7 @@ export const seedStyles = Object.freeze([
     description: "A cue and a visible response",
     enabled: true,
     instruction:
-      "Notice & Respond. Pick one thing already in the frame that could draw the subject's attention. Show what" +
-      " changes first in the eyes, ears or head, then what the hands, face or posture do in response. A playful" +
-      " answer counts: a smile, a raised brow or a returned gesture, and end on it. For an inanimate subject," +
-      " show a visible physical response between elements already there. Keep the framing on the response.",
+      "Choose an existing cue. Show the subject notice with their eyes, ears or head, then respond visibly in gesture, expression or posture. For an inanimate subject, show one existing element physically affect another.",
   },
   {
     id: "reveal",
@@ -195,10 +173,7 @@ export const seedStyles = Object.freeze([
     description: "Uncover a detail the frame hints at",
     enabled: true,
     instruction:
-      "Reveal a Detail. Find a detail the opening frame has partly hidden or points toward. Identify what is" +
-      " obscuring it and what motion can bring it into view. Show the cue first and end with the detail readable" +
-      " in relation to the original subject. Use the subject's own movement or one motivated camera move." +
-      " Preserve the original setting and supply only details the source supports.",
+      "Reveal a detail the opening frame partly hides or points toward. Describe what obscures it and use subject movement or one motivated camera move to make it readable beside the main subject.",
   },
   {
     id: "wider",
