@@ -6628,7 +6628,7 @@ test("aspect picks the profile's own preset and resolution its long edge", async
     .inputSchema.properties;
   assert.equal(schema.width, undefined);
   assert.deepEqual(schema.resolution.enum, ["1K", "2K", "4K", "480p", "720p", "1080p"]);
-  // Models offers the presets by name with their sizes, starting on the family's own default preset.
+  // Models offers the presets by name with their sizes and starts on a portrait size.
   const detail = data(await call(client, "models", { profile_id: "native" }));
   assert.deepEqual(detail.controls.aspect, {
     options: Object.fromEntries(presets.map((item) => [item.label, `${item.w}×${item.h}`])),
@@ -6639,12 +6639,12 @@ test("aspect picks the profile's own preset and resolution its long edge", async
   });
   assert.deepEqual(
     data(await call(client, "models", { profile_id: "native" })).controls.aspect.default,
-    "16:9",
+    "3:4",
   );
-  assert.deepEqual(await size({}), [1360, 768], "the family's default preset without aspect");
+  assert.deepEqual(await size({}), [880, 1184], "a portrait preset without an explicit aspect");
   assert.equal(
     data(await call(client, "models", { profile_id: "native" })).defaults.size,
-    "1360×768",
+    "880×1184",
   );
 });
 

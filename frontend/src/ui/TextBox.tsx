@@ -556,7 +556,7 @@ export function TextBox({
       {(tools || send || submit || rightSection || showDone) && (
         <div className={`${classes.toolbar} ${classes.footerSurface}`} onMouseDown={keepFocus}>
           <div className={classes.editActions} role="group" aria-label={`${title} Tools`}>
-            {(phone || !inside) && menu}
+            {(phone ? editing : !inside) && menu}
             {edits.filter((action) => action.id !== "clear").map(barEdit)}
             {!tools && !send && rightSection}
           </div>

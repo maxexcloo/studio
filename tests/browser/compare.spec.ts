@@ -358,6 +358,7 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
     {
       ...profiles[0],
       native: { "2k": "yes" },
+      aspectPresets: [{ label: "3:4", w: 768, h: 1024 }],
       constraints: {
         width: { min: 512, max: 2048, step: 16 },
         height: { min: 512, max: 2048, step: 16 },
@@ -386,8 +387,8 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
   await expect.poll(() => state.comparisons.length).toBe(1);
   const requests = state.comparisons[0].requests;
   expect(requests.map((variant: any) => [variant.input.width, variant.input.height])).toEqual([
-    [1024, 1024],
-    [2048, 2048],
+    [768, 1024],
+    [1536, 2048],
   ]);
   expect(requests.every((variant: any) => variant.input.loras.length === 0)).toBe(true);
   expect(requests[0].input.seed).toBe(requests[1].input.seed);

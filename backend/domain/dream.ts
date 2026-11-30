@@ -285,7 +285,12 @@ export interface DreamProfile extends NonNullable<Parameters<typeof availableRes
   options?: { loras?: string[]; resolutions?: string[] };
   backend?: string;
   backendOptions?: { id: string; profile?: DreamProfile; ready?: boolean }[];
-  aspectPresets?: { sizes?: Record<string, { w: number; h: number }> }[];
+  aspectPresets?: {
+    label: string;
+    w: number;
+    h: number;
+    sizes?: Record<string, { w: number; h: number }>;
+  }[];
 }
 /** The account's LoRA library: liked or disliked per LoRA. */
 export interface DreamLoraLibrary {
@@ -1601,7 +1606,7 @@ export function createDream(options: {
       : undefined;
   /**
    * The sizes a profile can draw within the project's aspects and resolutions: each allowed
-   * aspect's size (the profile's own without any) with each allowed resolution it reaches.
+   * aspect's size (the profile's starting size without any) with each allowed resolution it reaches.
    */
   function projectSizes(profile: DreamProfile, { aspects, resolutions }: ProjectConstraints) {
     type Size = { size?: { width: number; height: number }; resolution?: Resolution };
@@ -1616,7 +1621,7 @@ export function createDream(options: {
                 profile.options?.resolutions?.includes(resolution) ||
                 availableResolutions(profile, {
                   kind: "image",
-                  ...(size ?? profile.defaults),
+                  ...(size ?? profileAspectSize(profile)),
                 }).includes(resolution),
             )
             .map((resolution) => ({ size, resolution }))
@@ -2790,6 +2795,7 @@ export function createDream(options: {
       };
       const input: GenerationInput = {
         ...profile.defaults,
+        ...(!seed && profileAspectSize(profile)),
         ...(seed && profile.id === seed.input.profileId
           ? settingsOf(seed.input)
           : exploitSettings(kind, profile, taste)),

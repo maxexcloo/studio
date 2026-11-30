@@ -390,7 +390,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             ([key]) => controls[key] || ["frames", "fps", "duration"].includes(key),
           ),
         );
-        // The size a run without aspect draws: the family's default preset, else the profile's own.
+        // The same starting size as a generation without an explicit aspect.
         const size = profileAspectSize(profile);
         if (controls.aspect && size?.width && size?.height)
           defaults.size = `${size.width}×${size.height}`;

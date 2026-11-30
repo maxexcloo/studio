@@ -1,4 +1,4 @@
-import { profileImageSize } from "../shared/resolution.ts";
+import { profileImageSize, profileStartingCanvas } from "../shared/resolution.ts";
 
 /** Each kind's default model for everyone; its side is where that kind runs (Settings › Where Work Runs). */
 export const mediaDefaultProfileKeys = {
@@ -53,10 +53,10 @@ const orientations = {
 /**
  * The width and height for an aspect ("landscape", "portrait", "square" or a ratio such as 16:9):
  * the profile's own preset for the aspect, which the run's resolution then scales. Without an
- * aspect, take the same configured canvas as the composer.
+ * aspect, use the same starting canvas as the composer.
  */
 export function profileAspectSize(profile, { aspect } = {}) {
-  if (!aspect) return profileImageSize(profile);
+  if (!aspect) return profileStartingCanvas(profile);
   const defaults = profile.defaults || {};
   const presets = (profile.aspectPresets || []).filter((item) => item.w > 0 && item.h > 0);
   let width = Number(defaults.width) || 1024;

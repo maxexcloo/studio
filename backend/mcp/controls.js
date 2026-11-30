@@ -12,7 +12,7 @@ import {
 import {
   availableResolutions,
   orderedAspects,
-  profileImageSize,
+  profileStartingCanvas,
   resolutionSize,
   resolutions as resolutionTiers,
   videoResolutions,
@@ -56,7 +56,7 @@ export function mcpControls(profile) {
   const constraints = profile.constraints || {};
   const defaults = profile.defaults || {};
   const options = profile.options || {};
-  const canvas = profileImageSize(profile);
+  const canvas = profileStartingCanvas(profile);
   const controls = {};
   // Sizes are the profile's own presets, as the composer offers them, never a free width and height.
   if (!fixedRange(constraints.width) || !fixedRange(constraints.height)) {

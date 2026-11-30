@@ -486,7 +486,10 @@ function fixture(t: TestContext, catalogue = profiles) {
 }
 
 test("Dream waits paused until resumed, queues one hidden job per account only while Studio is idle and waits below other work", async (t) => {
-  const { dream, store, admission, dreamJobs, live, state } = fixture(t);
+  const { dream, store, admission, dreamJobs, live, state } = fixture(t, [
+    { ...profiles[0], aspectPresets: [{ label: "3:4", w: 896, h: 1184 }] },
+    ...profiles.slice(1),
+  ]);
   assert.deepEqual(dream.read("alice").settings, dreamDefaults);
   await dream.tick();
   assert.equal(dreamJobs().length, 0);
@@ -520,6 +523,7 @@ test("Dream waits paused until resumed, queues one hidden job per account only w
   assert.equal(job.priority, queuePriority.dream);
   assert.equal(job.input.kind, "image");
   assert.equal(job.input.profileId, "flux");
+  assert.deepEqual([job.input.width, job.input.height], [896, 1184]);
   assert.equal(job.input.prompt, "dream 1");
   // The title written with the prompt goes to the result (gallery/store.js).
   assert.equal((job.input.writing as { title?: string }).title, "Fox Dream 1");
@@ -1413,8 +1417,18 @@ test("A small Dream quota can recreate a liked seedless cloud image on its own a
     provider: "cliproxyapi",
     options: { resolutions: ["1k", "2k"] },
     aspectPresets: [
-      { sizes: { "1k": { w: 1280, h: 720 }, "2k": { w: 2816, h: 1584 } } },
-      { sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } } },
+      {
+        label: "16:9",
+        w: 1280,
+        h: 720,
+        sizes: { "1k": { w: 1280, h: 720 }, "2k": { w: 2816, h: 1584 } },
+      },
+      {
+        label: "1:1",
+        w: 1024,
+        h: 1024,
+        sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } },
+      },
     ],
   };
   const { dream, state, store, dreamOnce } = fixture(t, [...profiles, cloud]);
