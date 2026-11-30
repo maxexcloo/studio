@@ -232,6 +232,39 @@ test("Waiting images run before videos across Studio, MCP and Dream", async (t) 
   }
 });
 
+test("The model switch grace lets a queued Dream photo run between foreground videos", async (t) => {
+  const { store, queue, adapter, submitted, observations } = fixture();
+  t.after(() => store.close());
+  adapter.dreamImageSwitchMinutes = () => 5;
+  const session = store.createSession("alice");
+  const enqueue = (kind: "image" | "video", model: string, priority: number) =>
+    store.enqueue(
+      "alice",
+      session.id,
+      { kind, model },
+      kind === "image" ? "image" : "animate",
+      undefined,
+      "worker:radiance",
+      undefined,
+      { priority },
+    );
+
+  const first = enqueue("video", "fasth3", queuePriority.manual);
+  await queue.tick();
+  const next = enqueue("video", "fasth3", queuePriority.manual);
+  const photo = enqueue("image", "moss", queuePriority.dream);
+  await queue.tick();
+  assert.deepEqual(submitted, [first.id]);
+
+  observations.set(first.id, { status: "completed" });
+  await queue.tick();
+  assert.deepEqual(submitted, [first.id, photo.id]);
+
+  observations.set(photo.id, { status: "completed" });
+  await queue.tick();
+  assert.deepEqual(submitted, [first.id, photo.id, next.id]);
+});
+
 test("Waiting positions reflect the spare slot's reordered list during eligibility", async () => {
   const { store, queue, adapter, submitted } = fixture();
   const checking = deferred();
