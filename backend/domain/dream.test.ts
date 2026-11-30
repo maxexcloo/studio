@@ -3322,6 +3322,7 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
   assert.equal((await request("/pass", { ids, reason: "glitch" })).status, 200);
   assert.ok(items.every((item) => item.dream?.passReason === "glitch" && !item.rating));
   assert.equal(taste.read("alice").signals.length, 0);
+  assert.equal((await request("/undo", { ids: ids.slice(0, 1) })).status, 409);
   assert.equal((await request("/undo", { ids })).status, 200);
   assert.ok(items.every((item) => item.dream?.state === "unseen" && !item.dream.passReason));
   assert.equal((await request("/pass", { ids, reason: "taste" })).status, 200);
@@ -3342,8 +3343,27 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
   assert.equal((await request(answer, { answer: "a" })).status, 404);
   assert.equal(taste.read("alice").signals.length, 0);
   // A surviving side takes a single verdict and keeps its comparison record.
-  dream.superLike("alice", String(surviving[0].id));
-  assert.equal(items.find(({ id }) => id === surviving[0].id)!.dream?.pair?.size, 3);
+  store.save({ ...store.job("alice", jobs[1].id)!, status: "failed" });
+  items[1].status = "pending";
+  const [survivor] = items;
+  const single = { ids: [survivor.id] };
+  assert.equal((await request("/pass", { ...single, reason: "taste" })).status, 200);
+  assert.equal(survivor.dream?.state, "discarded");
+  assert.equal(survivor.rating, "disliked");
+  assert.equal(taste.read("alice").signals[0].kind, "discard");
+  assert.equal((await request("/undo", single)).status, 200);
+  assert.equal(survivor.dream?.state, "unseen");
+  assert.equal(survivor.rating, undefined);
+  assert.equal(taste.read("alice").signals.length, 0);
+  assert.deepEqual(
+    dream
+      .unseen("alice")
+      .filter((item) => ids.includes(item.id))
+      .map((item) => [item.id, item.dream?.pair]),
+    [[survivor.id, undefined]],
+  );
+  dream.superLike("alice", String(survivor.id));
+  assert.equal(survivor.dream?.pair?.size, 3);
 });
 
 test("A comparison varies one thing on a kept image's prompt; answers keep, discard and teach", async (t) => {
