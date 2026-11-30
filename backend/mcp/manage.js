@@ -906,7 +906,7 @@ export function registerManageTools({
           },
           signal,
         );
-        const { comparison } = made;
+        const { comparison, profile: submittedProfile } = made;
         const jobs = comparison.variants.map(({ jobId }) => jobId);
         media.adopt(owner, refs, { jobs });
         media.noteNumbers(comparison.variants.map((variant) => variant.item).filter(Boolean));
@@ -920,10 +920,14 @@ export function registerManageTools({
           content: [
             {
               type: "text",
-              text: `Saved ${made[noun].name} and queued ${jobs.length} reference candidates on ${profile.label || profile.id}. Share the comparison link, ask the user to pick a letter (variants pick adds it to the card's images, or cards update image_ids sets them), and end your turn.\n\n[Compare Side by Side](${link})\n${lines.join("\n")}\n${scopeMarkdown(media.scopeLinks(owner, "image", jobs, chat), "image")}`,
+              text: `Saved ${made[noun].name} and queued ${jobs.length} reference candidates on ${submittedProfile.label}. Share the comparison link, ask the user to pick a letter (variants pick ${view ? "approves that view" : "adds it to the card's images"}), and end your turn.\n\n[Compare Side by Side](${link})\n${lines.join("\n")}\n${scopeMarkdown(media.scopeLinks(owner, "image", jobs, chat), "image")}`,
             },
           ],
-          structuredContent: { [noun]: shownCard(made[noun]), compare: link },
+          structuredContent: {
+            [noun]: shownCard(made[noun]),
+            compare: link,
+            profile_id: submittedProfile.id,
+          },
         };
       }
       const saved = await api(

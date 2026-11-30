@@ -139,7 +139,12 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
         if (!card) return { status: 404, payload: { ok: false, error: `No such ${noun}.` } };
         return {
           status: 201,
-          payload: { ok: true, [noun]: shownCard(account, card), comparison },
+          payload: {
+            ok: true,
+            [noun]: shownCard(account, card),
+            comparison,
+            profile: { id: profile.id, label: profile.label || profile.id },
+          },
         };
       } catch (error) {
         if (!(error instanceof CardError)) throw error;
