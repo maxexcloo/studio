@@ -440,6 +440,52 @@ test("Dream can run an image and a video on separate workers", async (t) => {
   assert.deepEqual(new Set(submitted), new Set([image.id, video.id]));
 });
 
+test("Dream readiness yields to newly queued foreground work on another worker", async (t) => {
+  for (const kind of ["image", "video"] as const) {
+    await t.test(kind, async (t) => {
+      const { store, queue, adapter, submitted, observations } = fixture();
+      t.after(() => store.close());
+      const session = store.createSession("alice").id;
+      const enqueue = (resource: string, priority: number) =>
+        store.enqueue(
+          "alice",
+          session,
+          { kind },
+          kind === "video" ? "animate" : "image",
+          undefined,
+          resource,
+          undefined,
+          { priority },
+        );
+      const dream = enqueue("worker:dream", queuePriority.dream);
+      const checking = deferred();
+      const ready = deferred();
+      const released: string[] = [];
+      adapter.eligible = async (job) => {
+        if (job.id !== dream.id) return;
+        checking.resolve();
+        await ready.promise;
+      };
+      adapter.releaseAdmission = ({ id }) => released.push(id);
+
+      const pass = queue.tick();
+      await checking.promise;
+      const foreground = enqueue("worker:foreground", queuePriority.manual);
+      ready.resolve();
+      await pass;
+      assert.ok(!submitted.includes(dream.id));
+      assert.equal(store.job("alice", dream.id)?.reason, "Waiting for user work to start.");
+      assert.deepEqual(released, [dream.id]);
+
+      await queue.tick();
+      assert.equal(submitted[0], foreground.id);
+      observations.set(foreground.id, { status: "completed" });
+      await queue.tick();
+      assert.deepEqual(submitted, [foreground.id, dream.id]);
+    });
+  }
+});
+
 test("waiting transitions persist once, change their reason and resume when ready", async (t) => {
   for (const occupied of [false, true])
     await t.test(occupied ? "occupied worker" : "worker readiness", async () => {

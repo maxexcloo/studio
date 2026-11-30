@@ -839,10 +839,14 @@ export class GenerationQueue {
             // node run it out of system memory. A two-GPU worker holds the node alone, so it never
             // meets this. Synchronous from here to "starting", so two workers' passes can't both start.
             const open = this.store.openJobs();
+            const foreground = open.filter(
+              (item) => tier(item) < queuePriority.dream && waitingNow(item, heldNow),
+            );
             if (tier(job) === queuePriority.dream) this.updateModelIdle(open);
             if (
-              residentModel &&
-              this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video")
+              dreamWaits(job, foreground) ||
+              (residentModel &&
+                this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video"))
             )
               reason ||= "Waiting for user work to start.";
             if (!residentModel) reason ||= this.dreamDelay(job) || modelWait(job);
@@ -860,9 +864,6 @@ export class GenerationQueue {
             }
             // Readiness can wait on a worker start. Replan if higher-ranked work appeared on
             // this resource, leaving the jobs already checked and deferred in this pass alone.
-            const foreground = open.filter(
-              (item) => tier(item) < queuePriority.dream && waitingNow(item, heldNow),
-            );
             const skippedIds = new Set(skipped.map(({ id }) => id));
             if (
               open.some(
