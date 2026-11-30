@@ -1359,7 +1359,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await pick("Models", "Studio Image");
   await pick("Models", "Motion Quality");
   await pick("LoRAs", "Detail Slider");
-  const show = page.getByRole("group", { name: "Show", exact: true });
+  const show = page.getByRole("group", { name: "Origin", exact: true });
   await show.getByRole("button", { name: "Dream", exact: true }).click();
   await show.getByRole("button", { name: "Chat", exact: true }).click();
   await page.getByRole("button", { name: "Up to 1K", exact: true }).click();

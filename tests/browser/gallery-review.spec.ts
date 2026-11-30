@@ -139,7 +139,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   const galleryFilters = page.getByRole("button", { name: "Gallery Filters", exact: true });
   await galleryFilters.click();
   await page
-    .getByRole("group", { name: "Show", exact: true })
+    .getByRole("group", { name: "Origin", exact: true })
     .getByRole("button", { name: "Neither" })
     .click();
   await page.keyboard.press("Escape");
