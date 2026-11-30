@@ -1,8 +1,7 @@
 import type { GenerationInput, GenerationOperation, QueueMedia } from "../../shared/queue.ts";
-import { maxImageCount } from "../../shared/resolution.ts";
 import { referencedResult } from "../../shared/versions.ts";
 import { step } from "../event-loop.js";
-import { GenerationQueue } from "./queue.ts";
+import { type GenerationQueue, splitImageRuns } from "./queue.ts";
 import {
   DreamCeilingError,
   type OwnedJob,
@@ -44,21 +43,6 @@ interface AdmissionOptions {
   imageBatchSize?(input: GenerationInput): number | undefined;
   /** Hears each newly queued job, for the taste profile; must not throw. */
   admitted?(job: OwnedJob): void;
-}
-
-/** Split only the counts the selected provider can't make in one run. */
-function splitRuns(input: GenerationInput, batchSize = maxImageCount): GenerationInput[] {
-  const count = Math.min(maxImageCount, Math.max(1, Math.round(Number(input.count) || 1)));
-  if (count <= batchSize) return [input];
-  const seed = Number(input.seed);
-  return Array.from({ length: Math.ceil(count / batchSize) }, (_, index) => ({
-    ...input,
-    count: Math.min(batchSize, count - index * batchSize),
-    seed:
-      (input.seed === 0 || input.seed) && Number.isFinite(seed)
-        ? String(seed + index * batchSize)
-        : "",
-  }));
 }
 
 /** HTTP and MCP share durable admission, identity, validation and idempotency. */
@@ -115,7 +99,7 @@ export function createGenerationAdmission(options: AdmissionOptions) {
               : options.store.createSession(ownerId, title))
           ).id;
         // Split Counts share one set and advance the seed by the images in each earlier run.
-        const copies = splitRuns(input, options.imageBatchSize?.(input));
+        const copies = splitImageRuns(input, options.imageBatchSize?.(input));
         const queueSet =
           copies.length > 1
             ? origin?.queueSet || crypto.randomUUID()

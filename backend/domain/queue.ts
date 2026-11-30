@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
@@ -13,6 +14,7 @@ import {
   pendingStatuses,
   terminalStatuses,
 } from "../../shared/queue.ts";
+import { maxImageCount } from "../../shared/resolution.ts";
 import { promptWords } from "../../shared/titles.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
@@ -56,6 +58,24 @@ const goneSaveTries = 3;
 const savedStatus = (saved: JobObservation | void) =>
   saved?.status === "failed" ? ("failed" as const) : ("completed" as const);
 
+/** Split only the counts the selected provider can't make in one run. */
+export function splitImageRuns(
+  input: GenerationInput,
+  batchSize = maxImageCount,
+): GenerationInput[] {
+  const count = Math.min(maxImageCount, Math.max(1, Math.round(Number(input.count) || 1)));
+  if (count <= batchSize) return [input];
+  const seed = Number(input.seed);
+  return Array.from({ length: Math.ceil(count / batchSize) }, (_, index) => ({
+    ...input,
+    count: Math.min(batchSize, count - index * batchSize),
+    seed:
+      (input.seed === 0 || input.seed) && Number.isFinite(seed)
+        ? String(seed + index * batchSize)
+        : "",
+  }));
+}
+
 export interface QueueAdapter {
   submit(job: OwnedJob, residentModel?: string): Promise<JobObservation>;
   observe(job: OwnedJob): Promise<JobObservation | undefined>;
@@ -69,6 +89,7 @@ export interface QueueAdapter {
   /** Releases readiness resources when work arrives while admission is in flight. */
   releaseAdmission?(job: OwnedJob): void;
   settled?(job: OwnedJob): Promise<void>;
+  imageBatchSize?(input: GenerationInput): number | undefined;
   /** Other resources that could run this queued job now, best first (an idle worker takes it). */
   alternatives?(job: OwnedJob): string[];
   /** How many jobs a resource runs at once; one unless it says more (a worker's `slots`). */
@@ -1275,29 +1296,37 @@ export class GenerationQueue {
     const listed = job.items.find((item) => typeof item.createdAt === "string")?.createdAt as
       | string
       | undefined;
-    return this.store.enqueue(
+    const inputs =
+      !replaces?.automatic && job.operation !== "upscale" && job.input.kind === "image"
+        ? splitImageRuns(job.input, this.adapter.imageBatchSize?.(job.input))
+        : [job.input];
+    const firstId = inputs.length > 1 ? randomUUID() : undefined;
+    const origin = {
+      parentItemId: job.parentItemId,
+      queueSet: job.queueSet || firstId,
+      galleryAt: job.galleryAt || listed || job.createdAt,
+      ...(replaces
+        ? {
+            priority: job.priority,
+            dream: job.dream,
+            faceRedo: job.faceRedo,
+            exactReferences: job.exactReferences,
+          }
+        : {}),
+      queueBatch: (replaces && job.queueBatch) || firstId,
+    };
+    return this.store.enqueueAll(
       job.ownerId,
-      job.sessionId,
-      job.input,
-      job.operation,
-      job.parentJobId,
-      resource,
-      undefined,
-      {
-        parentItemId: job.parentItemId,
-        queueSet: job.queueSet,
-        galleryAt: job.galleryAt || listed || job.createdAt,
-        ...(replaces
-          ? {
-              priority: job.priority,
-              queueBatch: job.queueBatch,
-              dream: job.dream,
-              faceRedo: job.faceRedo,
-              exactReferences: job.exactReferences,
-            }
-          : {}),
-      },
-      replaces,
-    );
+      () => job.sessionId,
+      inputs.map((input, index) => ({
+        input,
+        operation: job.operation,
+        parentJobId: job.parentJobId,
+        resource,
+        requestedId: index === 0 ? firstId : undefined,
+        origin,
+        replaces: index === 0 ? replaces : undefined,
+      })),
+    )[0];
   }
 }

@@ -285,7 +285,10 @@ export class Store {
     try {
       const sessionId = session();
       if (!this.session(ownerId, sessionId)) throw new Error("Session not found.");
-      const jobs = copies.map(
+      // The first copy of a split retry links the original. Repeated retries reuse that batch.
+      const replacement = copies[0]?.replaces;
+      const reused = replacement && this.job(ownerId, replacement.id)?.replacementJobId;
+      const jobs = (reused ? copies.slice(0, 1) : copies).map(
         ({
           input,
           operation,
