@@ -455,6 +455,51 @@ test("compare runs queue one seeded set, read back per owner and record the star
     (await request("", { jobIds: [winner.jobId, winner.jobId], itemIds: ["w-0", "w-0"] })).status,
     400,
   );
+  const three = await request("", {
+    jobIds: [winner.jobId, other.jobId, winner.jobId],
+    itemIds: ["w-0", "o-0", "w-1"],
+    labels: ["A · Original", "B · Another Model", "C · Another Seed"],
+  });
+  assert.equal(three.status, 201);
+  await request(`/${three.body.id}/vote`, { itemId: "w-1" }, "PUT");
+  const againPath = `/${three.body.id}/again`;
+  const beforeSelection = [store.jobs("alice").length, records.length];
+  const choices = "AC";
+  assert.equal((await request(againPath, { choices }, "POST", "bob")).status, 404);
+  assert.equal((await request(againPath, { choices: "AA" })).status, 400);
+  assert.equal((await request(againPath, { choices: "AZ" })).status, 400);
+  const selectedPlan = await request(againPath, { choices: "ac", preview: true });
+  assert.equal(selectedPlan.status, 200);
+  assert.equal(selectedPlan.body.skipped, 0);
+  assert.deepEqual(
+    selectedPlan.body.variants.map(
+      (variant: { sourceChoice: string; sourceItemId: string; seed: string; label: string }) => [
+        variant.sourceChoice,
+        variant.sourceItemId,
+        variant.seed,
+        variant.label,
+      ],
+    ),
+    [
+      ["C", "w-1", "8", "A · Another Seed"],
+      ["A", "w-0", run.body.seed, "B · Original"],
+    ],
+  );
+  assert.deepEqual([store.jobs("alice").length, records.length], beforeSelection);
+  const selectedAgain = await request(againPath, { choices });
+  assert.equal(selectedAgain.status, 201);
+  assert.equal(selectedAgain.body.sourceComparisonId, three.body.id);
+  assert.deepEqual(
+    selectedAgain.body.variants.map(({ jobId }: { jobId: string }) => {
+      const rerun = store.job("alice", jobId)!;
+      return [rerun.parentJobId, rerun.parentItemId, rerun.input.seed, rerun.exactReferences];
+    }),
+    [
+      [winner.jobId, "w-1", "8", true],
+      [winner.jobId, "w-0", run.body.seed, true],
+    ],
+  );
+
   // An empty chosen image is its job's first, as for Recreate On's run while it is queued.
   const recreated = await request("", {
     jobIds: [winner.jobId, other.jobId],

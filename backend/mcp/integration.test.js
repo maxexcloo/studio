@@ -6966,10 +6966,15 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   };
   f.app.get("/api/comparisons/:id", owns, (_req, res) => res.json(comparison));
   f.app.post("/api/comparisons/:id/again", owns, (req, res) => {
+    assert.equal(req.body.choices, req.body.preview ? "ab" : "AB");
     if (req.body.preview)
       return res.json({
         preview: true,
-        variants: comparison.variants.map(({ label, item }) => ({ label, sourceItemId: item.id })),
+        variants: comparison.variants.map(({ label, item }, index) => ({
+          label,
+          sourceItemId: item.id,
+          sourceChoice: req.body.choices[index].toUpperCase(),
+        })),
       });
     const repeated = {
       ...comparison,
@@ -7031,18 +7036,22 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   assert.equal((await actions({ comparison_id, rating: null })).rating, null);
   await failure(bob, "variants", { comparison_id, again: true });
   await failure(current, "variants", { comparison_id, again: true, pick: "A" });
-  await failure(bob, "variants", { comparison_id, again: true, preview: true });
+  await failure(bob, "variants", { comparison_id, again: true, preview: true, choices: "AB" });
   await failure(current, "variants", { comparison_id, preview: true });
+  await failure(current, "variants", { comparison_id, choices: "AB" });
   const beforePreview = f.jobs.size;
-  const plan = await actions({ comparison_id, again: true, preview: true });
+  const plan = await actions({ comparison_id, again: true, preview: true, choices: "ab" });
   assert.equal(plan.preview, true);
   assert.equal(plan.source_comparison, created.link);
   assert.deepEqual(
-    plan.variants.map(({ sourceItemId }) => sourceItemId),
-    [`${job.id}-1`, `${job.id}-2`],
+    plan.variants.map(({ sourceChoice, sourceItemId }) => [sourceChoice, sourceItemId]),
+    [
+      ["A", `${job.id}-1`],
+      ["B", `${job.id}-2`],
+    ],
   );
   assert.equal(f.jobs.size, beforePreview);
-  const repeated = await actions({ comparison_id, again: true });
+  const repeated = await actions({ comparison_id, again: true, choices: "AB" });
   assert.equal(repeated.id, "clip-study-repeated");
   assert.equal(repeated.source_comparison, `https://studio.example.test/compare/${comparison_id}`);
   assert.deepEqual(

@@ -83,7 +83,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Compare at source seed. Preview options or reruns. again reruns; pick votes; rating rates.",
+    "Compare at source seed. Preview, rerun, pick, rate.",
     {
       result: z.string().min(1).optional(),
       results: z
@@ -111,12 +111,27 @@ export function registerVariantsTool({
       cursor: z.number().int().nonnegative().optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       again: z.boolean().optional(),
+      choices: z.string().optional().describe("Rerun letters, e.g. AC."),
       preview: z.boolean().optional(),
     },
     async (
-      { result, results, axis, options, pick, comparison_id, cursor, rating, again, preview },
+      {
+        result,
+        results,
+        axis,
+        options,
+        pick,
+        comparison_id,
+        cursor,
+        rating,
+        again,
+        choices,
+        preview,
+      },
       signal,
     ) => {
+      if (choices !== undefined && !(comparison_id && again))
+        throw new Error("Pass comparison_id and again with choices.");
       if (comparison_id) {
         if (
           result ||
@@ -137,11 +152,17 @@ export function registerVariantsTool({
               ...(chat
                 ? { chat: { conversationId: chat, ...(turn ? { turnId: turn } : {}) } }
                 : {}),
+              ...(choices !== undefined ? { choices } : {}),
               ...(preview ? { preview } : {}),
             },
             signal,
           );
-          if (preview) return mcpJson({ ...compared, source_comparison: link(comparison_id) });
+          if (preview)
+            return mcpJson({
+              ...compared,
+              source_comparison: link(comparison_id),
+              note: "Use sourceChoice letters in choices to rerun selected variants.",
+            });
           const jobs = compared.variants.map(({ jobId }) => jobId);
           const result = shown(compared);
           for (const { jobId, item } of compared.variants)
