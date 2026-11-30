@@ -17,6 +17,7 @@ import { noteIngested } from "./media-store.js";
 import { warmNewOutputs } from "./media-warmup.js";
 import {
   RadianceClient,
+  fixedVideoSteps,
   imageRequest,
   radianceImageNode,
   radianceVideoNode,
@@ -412,7 +413,11 @@ async function runRadiance(
       marks.saved = Date.now();
       jobs.set(id, { ...jobs.get(id), timing: radianceTiming(record.body, marks) });
     }
-    const completed = await replaceGalleryJob(id, delivered, record.body, jobs);
+    const steps = record.video
+      ? (fixedVideoSteps(String(record.values.model || "")) ?? Number(record.values.steps))
+      : undefined;
+    const savedBody = steps > 0 ? { ...record.body, steps } : record.body;
+    const completed = await replaceGalleryJob(id, delivered, savedBody, jobs);
     if (marks) marks.published = Date.now();
     markWorkflowUsed(record.body.profileId || record.body.model || record.body.workflow || "");
     setTerminalJob(id, { status: "done", outputs: completed });

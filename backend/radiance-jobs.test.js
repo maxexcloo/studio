@@ -319,6 +319,30 @@ test("a recorded video reconnects by exact ID and is deleted only after durable 
   );
   assert.equal(typeof phases[2].endsAt, "number");
   assert.equal(jobs.get(id).status, "done");
+  assert.equal(galleryItems({ jobId: id })[0].settings.steps, 30);
+});
+
+test("FastH3 saves the effective schedule when the fixed steps were absent from the input", async () => {
+  const id = "fast-video-steps";
+  const body = { ...bodyFor(id), kind: "video", steps: undefined };
+  pending(id, body);
+  records.set(id, {
+    body,
+    video: true,
+    videoId: id,
+    values: { model: "fasth3-i8" },
+    outputs: [],
+  });
+  await runRadianceJob(id, body, worker, {
+    store,
+    recovered: true,
+    client: {
+      video: async () => ({ id, status: "completed" }),
+      videoContent: async () => new Uint8Array([1, 2, 3]),
+      deleteVideo: async () => {},
+    },
+  });
+  assert.equal(galleryItems({ jobId: id })[0].settings.steps, 8);
 });
 
 test("Stop deletes a running video and records it cancelled without saving", async () => {
