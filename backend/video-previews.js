@@ -135,9 +135,9 @@ async function sweep() {
   }
 }
 
-function coalesce(key, work, options) {
+function coalesce(key, work, { lane = "preview" } = {}) {
   if (pending.has(key)) return pending.get(key);
-  const result = queued(work, options).finally(() => pending.delete(key));
+  const result = (lane ? queued(work, { lane }) : work()).finally(() => pending.delete(key));
   pending.set(key, result);
   return result;
 }
@@ -646,19 +646,29 @@ async function indexFirst(file) {
  * How the viewer plays a local video (see getComfyVideoPlayback): "original", "remux" or "encode".
  * Probed once per file revision and kept beside the copies, so a restart doesn't probe again.
  */
-async function playbackPlan(local, key, stat) {
+function playbackPlan(local, key, stat) {
   const file = path.join(dir, `${key}-${digest(`${stat.size}:${stat.mtimeMs}`)}.plan`);
-  const known = await fs.promises.readFile(file, "utf8").catch(() => "");
-  if (known) return known;
-  if (stat.size > maxSourceBytes) throw new Error("This video is too large to play here.");
-  const { stderr } = await run(["-i", local], { timeout: 15_000 });
-  const plan = !playsOnIos(stderr) ? "encode" : (await indexFirst(local)) ? "original" : "remux";
-  // A probe that didn't get to read the file decides nothing for next time.
-  if (/Input #0/.test(stderr)) {
-    await fs.promises.mkdir(dir, { recursive: true });
-    await fs.promises.writeFile(file, plan);
-  }
-  return plan;
+  return coalesce(
+    file,
+    async () => {
+      const known = await fs.promises.readFile(file, "utf8").catch(() => "");
+      if (known) return known;
+      if (stat.size > maxSourceBytes) throw new Error("This video is too large to play here.");
+      const { stderr } = await run(["-i", local], { timeout: 15_000 });
+      const plan = !playsOnIos(stderr)
+        ? "encode"
+        : (await indexFirst(local))
+          ? "original"
+          : "remux";
+      // A probe that didn't get to read the file decides nothing for next time.
+      if (/Input #0/.test(stderr)) {
+        await fs.promises.mkdir(dir, { recursive: true });
+        await fs.promises.writeFile(file, plan);
+      }
+      return plan;
+    },
+    { lane: null },
+  );
 }
 
 /**
