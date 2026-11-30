@@ -364,7 +364,12 @@ const unreachable = (what: string, reach: Reach) =>
     ? `${what} is stopped: an administrator can start it in Settings › Workers.`
     : `${what} is offline.`;
 export type DreamStatus = "off" | "paused" | "waiting" | "generating" | "capped" | "unavailable";
-type DreamAttempt = { status: DreamStatus; reason?: string; imagesDone?: boolean };
+type DreamAttempt = {
+  status: DreamStatus;
+  reason?: string;
+  imagesDone?: boolean;
+  retryAt?: number;
+};
 type LimitReset = { day: string; createdAt: string; ids: string[] };
 interface DreamRecord {
   settings: DreamSettings;
@@ -868,7 +873,7 @@ export function createDream(options: {
       seconds: number;
       preferLength?: boolean;
       allowUncensored: boolean;
-      unavailable: ReadonlySet<string>;
+      cooldowns: ReadonlyMap<string, number>;
       choose?: (profiles: DreamProfile[]) => DreamProfile | undefined;
     },
   ): Promise<{
@@ -1238,25 +1243,27 @@ export function createDream(options: {
    * Profiles whose last `streak` Dream jobs within `failWindowMs` all failed on their worker, so
    * Dream stops spending ideas on them until those failures age out.
    */
-  function failingProfiles(ownerId: string, streak = failStreak) {
-    const outcomes = new Map<string, string[]>();
-    for (const job of store.dreamJobsSince(ownerId, new Date(now() - failWindowMs).toISOString())) {
+  function profileCooldowns(ownerId: string, streak = failStreak) {
+    const at = now();
+    const outcomes = new Map<string, (number | null)[]>();
+    for (const job of store.dreamJobsSince(ownerId, new Date(at - failWindowMs).toISOString())) {
       if (!["completed", "failed"].includes(job.status)) continue;
       // An idea the text model never finished says nothing about the profile.
       if (job.status === "failed" && job.awaitsWriting) continue;
+      const until = Date.parse(job.createdAt) + failWindowMs;
+      if (until <= at) continue;
       const id = job.profileId || "";
       if (!outcomes.has(id)) outcomes.set(id, []);
       const recent = outcomes.get(id)!;
-      recent.push(job.status);
+      recent.push(job.status === "failed" ? until : null);
       if (recent.length > streak) recent.shift();
     }
-    return new Set(
-      [...outcomes]
-        .filter(
-          ([, statuses]) =>
-            statuses.length === streak && statuses.every((status) => status === "failed"),
-        )
-        .map(([id]) => id),
+    return new Map(
+      [...outcomes].flatMap(([id, recent]) =>
+        recent.length === streak && recent.every((until) => until !== null)
+          ? [[id, recent[0]] as const]
+          : [],
+      ),
     );
   }
   /** The kinds still due today and whether images reached their cap. */
@@ -2416,6 +2423,7 @@ export function createDream(options: {
     let checkText = !allowUncensored;
     let reason = "";
     let idle = "";
+    let videoWait: { reason: string; retryAt: number } | undefined;
     const { imageBackend, videoBackend } = record.settings;
     // Only for this attempt: the account's own choice stays saved.
     if ([imageBackend, videoBackend].includes("cloud") && (await options.cloudHeld?.()))
@@ -2468,16 +2476,18 @@ export function createDream(options: {
         const missed = videoMisses.get(ownerId);
         if (missed?.key === key && now() < missed.until) {
           reason = missed.reason;
-          continue;
+        } else {
+          videoMisses.delete(ownerId);
+          const refused = await video(ownerId, record, access, key);
+          if (!refused) return { status: "generating" };
+          reason = refused;
         }
-        videoMisses.delete(ownerId);
-        const refused = await video(ownerId, record, access, key);
-        if (!refused) return { status: "generating" };
-        reason = refused;
+        const retryAt = videoMisses.get(ownerId)?.retryAt;
+        if (retryAt !== undefined) videoWait = { reason, retryAt };
         continue;
       }
       const available = await options.catalogue(ownerId, access.account);
-      const failing = failingProfiles(ownerId);
+      const cooldowns = profileCooldowns(ownerId);
       const hidden = allowUncensored ? new Set<string>() : options.uncensoredLoras();
       const catalogue = {
         ...available,
@@ -2486,7 +2496,7 @@ export function createDream(options: {
             (profile) =>
               isCloudProfile(profile) === (backend === "cloud") &&
               (allowUncensored || !uncensoredDreamProfile(profile)) &&
-              !failing.has(profile.id),
+              !cooldowns.has(profile.id),
           )
           .map((profile) =>
             hidden.size && profile.options?.loras
@@ -2879,6 +2889,7 @@ export function createDream(options: {
       return { status: "generating" };
     }
     if (idle) return { status: "waiting", reason: idle };
+    if (videoWait) return { status: "waiting", ...videoWait, imagesDone };
     return { status: "unavailable", reason, imagesDone };
   }
 
@@ -3364,7 +3375,10 @@ export function createDream(options: {
     };
   }
   /** Each account's last Dream video that found no model, and the video profiles it saw then. */
-  const videoMisses = new Map<string, { reason: string; key: string; until: number }>();
+  const videoMisses = new Map<
+    string,
+    { reason: string; key: string; until: number; retryAt?: number }
+  >();
   /** Marks a video source used, so Dream animates or extends it only once. */
   function markUsed(ownerId: string, { item, extend }: DreamVideoSource) {
     const latest = read(ownerId);
@@ -3382,8 +3396,11 @@ export function createDream(options: {
     key: string,
     continuation?: { seconds: number; target: number; clientJobId: string },
   ) {
-    const miss = (reason: string) => {
-      if (!extend) videoMisses.set(ownerId, { reason, key, until: now() + videoRecheckMs });
+    const miss = (reason: string, retryAt?: number) => {
+      if (!extend) {
+        const until = Math.min(now() + videoRecheckMs, retryAt ?? Infinity);
+        videoMisses.set(ownerId, { reason, key, until, retryAt });
+      }
       return reason;
     };
     let choice: Awaited<ReturnType<typeof options.videoProfile>>;
@@ -3398,14 +3415,15 @@ export function createDream(options: {
         height: Number(item.height) || 0,
         ...(extend ? { extend: String(item.settings?.profileId || "") } : {}),
         ...(extendBackend ? { extendBackend } : {}),
-        unavailable: failingProfiles(ownerId, 1),
+        cooldowns: profileCooldowns(ownerId, 1),
         choose: (profiles) => {
           const weigh = videoWeights(ownerId);
           return drawn(profiles.map((profile) => [profile, weigh(profile)]));
         },
       });
     } catch (error) {
-      return miss((error as Error).message);
+      const { message, cooldownUntil } = error as Error & { cooldownUntil?: number };
+      return miss(message, cooldownUntil);
     }
     const { profile } = choice;
     if (extend && profile.id !== item.settings?.profileId)
@@ -3551,14 +3569,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const used = new Set(record.remastered);
     const forbidden = explicitExclusions(options.taste.area(ownerId, "dream").exclusions);
     const hidden = allowUncensored ? new Set<string>() : options.uncensoredLoras();
-    const failing = failingProfiles(ownerId, 1);
+    const cooldowns = profileCooldowns(ownerId, 1);
     const { profiles } = await options.catalogue(ownerId, access.account);
     const ready = profiles.filter(
       (profile) =>
         kindOf(profile) === "video" &&
         isCloudProfile(profile) === (record.settings.videoBackend === "cloud") &&
         (allowUncensored || !uncensoredDreamProfile(profile)) &&
-        !failing.has(profile.id) &&
+        !cooldowns.has(profile.id) &&
         dreamVideoSlot(profile),
     );
     if (!ready.length) return false;
@@ -3610,7 +3628,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         preferLength: false,
         allowUncensored,
         ...size,
-        unavailable: failing,
+        cooldowns,
         choose: (pool) => {
           const weigh = videoWeights(ownerId);
           return drawn(
@@ -4339,7 +4357,11 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ),
         };
       const last = states.get(ownerId);
-      if (last && ["unavailable", "waiting"].includes(last.status))
+      if (
+        last &&
+        ["unavailable", "waiting"].includes(last.status) &&
+        (last.retryAt === undefined || now() < last.retryAt)
+      )
         return {
           status: last.status,
           reason: capReason(last.reason, imagesDone && last.imagesDone),

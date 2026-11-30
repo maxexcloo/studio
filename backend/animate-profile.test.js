@@ -165,7 +165,7 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
       backend: "local",
       defaultId: "fl-quality",
       localRunning: true,
-      unavailable: new Set(),
+      cooldowns: new Map(),
       ...options,
     });
   assert.equal(dream().profile.id, "fl-quality");
@@ -179,7 +179,7 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
   // Every local profile that takes a still is a candidate; text-only and Cloud ones aren't.
   assert.deepEqual(offered, ["fl-quality", "fl-fast"]);
   assert.equal(chosen.profile.id, "fl-fast");
-  assert.equal(dream({ unavailable: new Set(["fl-quality"]) }).profile.id, "fl-fast");
+  assert.equal(dream({ cooldowns: new Map([["fl-quality", 1]]) }).profile.id, "fl-fast");
   assert.equal(dream({ extend: "fl-fast", choose: () => profiles[1] }).profile.id, "fl-fast");
   assert.deepEqual(dream({ extend: "fl-fast", width: 640, height: 896 }).size, {
     width: 640,
@@ -191,7 +191,7 @@ test("Dream videos mix the ready models, stay on their selected side and extend 
   });
   assert.throws(() => dream({ localRunning: false }), { message: "Local video isn't running." });
   assert.throws(
-    () => dreamVideoProfile([profiles[1]], { backend: "cloud", unavailable: new Set() }),
+    () => dreamVideoProfile([profiles[1]], { backend: "cloud", cooldowns: new Map() }),
     { message: "Cloud video isn't available to this account." },
   );
 });
@@ -214,7 +214,7 @@ test("Dream extensions fit the saved backend's canvas, duration and first-frame 
       backend: "local",
       extend: "shared",
       extendBackend: "radiance",
-      unavailable: new Set(),
+      cooldowns: new Map(),
       width: 640,
       height: 896,
     });
@@ -264,7 +264,7 @@ test("Dream favours models that can reach the requested length and applies durat
     constraints: { frames: { min: 124, max: 345, step: 17, offset: 5 } },
   });
   const cloud = { ...grok, capabilities: { duration: true } };
-  const choices = { seconds: 15, backend: "local", unavailable: new Set(), defaultId: short.id };
+  const choices = { seconds: 15, backend: "local", cooldowns: new Map(), defaultId: short.id };
   const picked = dreamVideoProfile([short, long, cloud], choices);
   assert.equal(picked.profile.id, long.id);
   assert.deepEqual(picked.length, { frames: 345 });
