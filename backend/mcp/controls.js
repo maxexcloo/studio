@@ -15,6 +15,7 @@ import {
   profileImageSize,
   resolutionSize,
   resolutions as resolutionTiers,
+  videoResolutions,
 } from "../../shared/resolution.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
 // Which generate arguments a profile lets MCP adjust; fixed controls are never advertised.
@@ -71,15 +72,14 @@ export function mcpControls(profile) {
       ...(fallback ? { default: fallback } : {}),
     };
   }
-  const resolutions =
-    profile.kind === "image" && options.resolutions?.length
-      ? resolutionTiers.filter((tier) =>
-          options.resolutions.some((value) => value.toUpperCase() === tier),
-        )
-      : availableResolutions(profile);
+  const resolutions = options.resolutions?.length
+    ? (profile.kind === "video" ? videoResolutions : resolutionTiers).filter((tier) =>
+        options.resolutions.some((value) => value.toUpperCase() === tier.toUpperCase()),
+      )
+    : availableResolutions(profile);
   if (resolutions.length) {
     const fallback = options.resolutions?.length
-      ? resolutions.find((tier) => tier === defaults.resolution?.toUpperCase())
+      ? resolutions.find((tier) => tier.toUpperCase() === defaults.resolution?.toUpperCase())
       : resolutions.find((tier) => {
           const size = resolutionSize(canvas, tier, profile);
           return size.width === canvas.width && size.height === canvas.height;

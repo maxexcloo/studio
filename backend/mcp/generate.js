@@ -32,7 +32,7 @@ import {
   profileBackendLabels,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
-import { resolutions } from "../../shared/resolution.ts";
+import { resolutions, videoResolutions } from "../../shared/resolution.ts";
 import { promptWords } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { logWarning } from "../crash-log.js";
@@ -545,7 +545,7 @@ export function registerGenerateTools({
         .max(maxJobsPerCall)
         .optional(),
       aspect: z.string().optional(),
-      resolution: z.enum(resolutions).optional(),
+      resolution: z.enum([...resolutions, ...videoResolutions]).optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
         .number()

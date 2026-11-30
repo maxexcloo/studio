@@ -5249,6 +5249,27 @@ const videoCatalogue = (local = true) => [
   cloudVideo("cloud-video-fast", "Cloud Video · Fast · Cloud"),
 ];
 
+test("MCP lists and submits cloud video resolutions from the selected model", async (t) => {
+  const f = await fixture(t);
+  const profile = cloudVideo("cloud-video", "Cloud Video 1.5");
+  profile.defaults.resolution = "480p";
+  profile.options.resolutions = ["480p", "720p", "1080p"];
+  await f.profiles([profile, videoProfile]);
+  const client = await f.client();
+  const detail = data(await call(client, "models", { profile_id: profile.id }));
+  assert.deepEqual(detail.controls.resolution, {
+    options: ["480p", "720p", "1080p"],
+    default: "480p",
+  });
+  const args = { kind: "video", prompts: ["A wave"] };
+  await failure(client, "generate", { ...args, profile_id: videoProfile.id, resolution: "720p" });
+  data(await call(client, "generate", { ...args, profile_id: profile.id, resolution: "720p" }));
+  assert.deepEqual(
+    f.submitted.map((body) => body.resolution),
+    ["720p"],
+  );
+});
+
 test("while local workers are Offline or Stopped, generate runs in the cloud where it can, else queues and says the jobs wait", async (t) => {
   const f = await fixture(t);
   // As the studio's catalogue lists them while their workers restart or are stopped on purpose.
@@ -6316,7 +6337,7 @@ test("aspect picks the profile's own preset and resolution its long edge", async
   const schema = (await client.listTools()).tools.find((tool) => tool.name === "generate")
     .inputSchema.properties;
   assert.equal(schema.width, undefined);
-  assert.deepEqual(schema.resolution.enum, ["1K", "2K", "4K"]);
+  assert.deepEqual(schema.resolution.enum, ["1K", "2K", "4K", "480p", "720p", "1080p"]);
   // Models offers the presets by name with their sizes, starting on the family's own default preset.
   const detail = data(await call(client, "models", { profile_id: "native" }));
   assert.deepEqual(detail.controls.aspect, {

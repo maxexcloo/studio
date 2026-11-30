@@ -12,7 +12,7 @@ import {
   profileBackendLabels,
   runBackend,
 } from "../../shared/profiles.ts";
-import { selectedResolution, withResolution } from "../../shared/resolution.ts";
+import { isResolution, selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.js";
 import { animateProfile, frameSize } from "../animate-profile.js";
 import { step } from "../event-loop.js";
@@ -776,7 +776,11 @@ export class McpMedia {
           `Choose a native resolution for this model: ${profile.options.resolutions.join(", ")}.`,
         );
       body.resolution = native;
-    } else body.resolutionTier = resolution || selectedResolution(body, profile);
+    } else {
+      if (resolution && !isResolution(resolution))
+        throw new Error("This model does not offer that resolution.");
+      body.resolutionTier = resolution || selectedResolution(body, profile);
+    }
     Object.assign(body, withResolution(body, profile));
     const fitted = profile.kind === "image" && fitSize(profile, body.width, body.height);
     if (fitted) {
