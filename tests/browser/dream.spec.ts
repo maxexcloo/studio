@@ -2135,7 +2135,8 @@ test("Project results judge intact comparisons together and interrupted results 
   });
 
   await page.goto(`/dream/projects/${projectId}`);
-  await page.getByRole("button", { name: "View Dream prompt a", exact: true }).click();
+  const projectResults = page.getByRole("region", { name: "Results", exact: true });
+  await projectResults.getByRole("button", { name: "View Dream prompt a", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const actions = preview.getByRole("group", { name: "Dream Actions" });
   await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
@@ -2149,7 +2150,9 @@ test("Project results judge intact comparisons together and interrupted results 
     body: { answer: "b", like: true },
   });
 
-  await page.getByRole("button", { name: "View Dream prompt survivor", exact: true }).click();
+  await projectResults
+    .getByRole("button", { name: "View Dream prompt survivor", exact: true })
+    .click();
   await actions.getByRole("button", { name: "Pass", exact: true }).click();
   await expect.poll(() => verdicts(dream)).toContain("POST /api/dream/survivor/discard");
 });
