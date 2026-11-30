@@ -252,6 +252,8 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
   await detailAll.check();
   await expect(detail.getByRole("checkbox", { name: "10", exact: true })).toBeChecked();
   await setup.getByRole("checkbox", { name: "Mix Selected LoRAs", exact: true }).check();
+  await soft.getByText("0.25", { exact: true }).click();
+  await soft.getByText("0.5", { exact: true }).click();
   await expectVariantCount(page, 25);
   await expect(submitCompare(page)).not.toHaveAttribute("aria-disabled", "true");
   // An oversized set is visible as selected and stays blocked until enough strengths are removed.
