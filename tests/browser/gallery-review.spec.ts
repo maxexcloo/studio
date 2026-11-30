@@ -189,9 +189,11 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const seeds: string[] = [];
   await page.route(/\/api\/gallery\?/, (route) => {
     const params = new URL(route.request().url()).searchParams;
-    if (params.get("sort") !== "random") return route.fallback();
+    const order = params.get("sort");
+    if (order !== "random" && order !== "variety") return route.fallback();
     seeds.push(params.get("reviewSeed") || "");
-    const results = [middle, newest, oldest].filter(({ id }) =>
+    const ordered = order === "variety" ? [newest, oldest, middle] : [middle, newest, oldest];
+    const results = ordered.filter(({ id }) =>
       state.gallery.some((item) => item.id === id && !item.libraryReviewedAt),
     );
     const index = Number(params.get("cursor") || 0);
@@ -243,6 +245,8 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
     "aria-checked",
     "true",
   );
+  await page.getByRole("menuitemradio", { name: "Variety", exact: true }).click();
+  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
 });
 
 test("Gallery Review runs Animate and Report while keeping the source, sort and Undo", async ({

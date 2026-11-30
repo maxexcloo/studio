@@ -7,10 +7,11 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import type {
-  GalleryCollectionSort,
-  GalleryReviewSort,
-  GallerySort,
+import {
+  type GalleryCollectionSort,
+  type GalleryReviewSort,
+  type GallerySort,
+  seededReviewSort,
 } from "../../../../shared/gallery-sort";
 import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
@@ -176,7 +177,7 @@ export function galleryPage(
     selection?: GalleryQuickSelect;
     windowed?: boolean;
     previous?: boolean;
-    review?: { rating: GalleryReviewRating; since: number; seed: string };
+    review?: { rating: GalleryReviewRating; since: number; sort: GalleryReviewSort; seed: string };
   } = {},
 ) {
   const params = galleryParams(listing);
@@ -189,7 +190,7 @@ export function galleryPage(
     if (review.rating === "unrated") params.set("unrated", "1");
     if (review.since) params.set("since", new Date(review.since).toISOString());
     if (review.seed) {
-      params.set("sort", "random");
+      params.set("sort", review.sort);
       params.set("reviewSeed", review.seed);
     }
   }
@@ -288,17 +289,19 @@ export const galleryReviewQuery = (
 ) => {
   const reviewed: GalleryListing = {
     ...listing,
-    sort: sort === "random" ? "newest" : sort,
+    sort: seededReviewSort(sort) ? "newest" : sort,
     filters: {
       ...listing.filters,
       rating: rating === "liked" || rating === "disliked" ? rating : "",
     },
   };
-  const randomSeed = sort === "random" ? seed : "";
+  const reviewSeed = seededReviewSort(sort) ? seed : "";
   return infiniteQueryOptions({
-    queryKey: [...galleryReviewKey, galleryListingKey(reviewed), rating, since, randomSeed],
+    queryKey: [...galleryReviewKey, galleryListingKey(reviewed), rating, since, sort, reviewSeed],
     queryFn: ({ pageParam, signal }) =>
-      galleryPage(reviewed, pageParam, signal, { review: { rating, since, seed: randomSeed } }),
+      galleryPage(reviewed, pageParam, signal, {
+        review: { rating, since, sort, seed: reviewSeed },
+      }),
     initialPageParam: "",
     getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
     staleTime: Infinity,

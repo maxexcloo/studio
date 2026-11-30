@@ -32,7 +32,7 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { galleryFiltersTest, galleryLoraNames } from "./filters.js";
-import { compareGalleryKeys } from "./order.js";
+import { compareGalleryKeys, galleryVariety } from "./order.js";
 import {
   generationSettings,
   outputsFrom,
@@ -267,7 +267,8 @@ function where(query = {}) {
       list(query.named),
       list(query.named),
     );
-  return { sql: terms.length ? `WHERE ${terms.join(" AND ")}` : "", params };
+  const condition = terms.join(" AND ");
+  return { sql: condition ? `WHERE ${condition}` : "", params, condition };
 }
 
 /**
@@ -1115,6 +1116,21 @@ function* sortableRows(query) {
   }
 }
 
+/** Number eligible results alongside those a verdict can remove, keeping their cursor positions. */
+function* varietyRows(query, filter) {
+  const { includeDisliked, rating, unlisted, unrated, unreviewed, viewed, ...scope } = query;
+  const eligible = where({ includeDisliked, rating, unlisted, unrated, unreviewed, viewed });
+  const { sql, params } = where(scope);
+  const rows = statement(
+    `SELECT ${keyColumns}, created_ms, (${eligible.condition || "1"}) AS eligible
+      FROM studio_gallery ${sql} ORDER BY created_ms, job_id, item_index, item_id, key`,
+  ).iterate(...eligible.params, ...params);
+  for (const row of rows) {
+    const item = parse(row);
+    if (hasGalleryMedia(item) && (!filter || filter(item))) yield { row, item };
+  }
+}
+
 // Filtered and ranked lists (searches, comparisons, Find Similar) as their items' keys, so paging
 // through one walks the gallery once. Each is kept until an item moves into, out of or across it,
 // or a minute passes (picking up enrichment, such as a new caption a search would find).
@@ -1129,12 +1145,21 @@ function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
   const version = listVersionFor(query);
   if (kept && kept.version === version && Date.now() - kept.at <= listLifeMs) return kept;
   const entries = [];
-  const candidates = filter || rank ? visibleRows(query, filter) : sortableRows(query);
+  const variety =
+    sort === "variety" ? galleryVariety((key) => libraryReviewRank(reviewSeed, key)) : null;
+  const candidates = variety
+    ? varietyRows(query, filter)
+    : filter || rank
+      ? visibleRows(query, filter)
+      : sortableRows(query);
   for (const { row, item } of candidates) {
     const score = rank?.(item);
     if (rank && score === undefined) continue;
     const position = rowKey(row);
-    if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
+    if (variety) {
+      position.variety = variety(item, row);
+      if (!row.eligible) continue;
+    } else if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
     if (sort === "liked" || sort === "disliked") position[sort] = item.rating === sort;
     entries.push({
       key: row.key,
