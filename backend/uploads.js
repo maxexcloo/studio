@@ -17,7 +17,10 @@ export function uploadedGalleryItem(upload) {
     uploaded: true,
     // An imported picture's own prompt and model (gallery/import.js).
     prompt: upload.prompt || "",
+    ...(upload.negative ? { negative: upload.negative } : {}),
     ...(upload.model ? { model: upload.model } : {}),
+    ...(upload.settings ? { settings: upload.settings } : {}),
+    ...(upload.resultSet ? { resultSet: upload.resultSet, index: upload.resultSet.index } : {}),
     filename: upload.name,
     outputName: upload.filename,
     mime: upload.mime,

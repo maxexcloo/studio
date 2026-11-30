@@ -53,6 +53,7 @@ test("ordinary accounts reach only reviewed owner-scoped routes; administrators 
     ["POST", "/api/gallery/recreate"],
     ["POST", "/api/gallery/video-edit"],
     ["POST", "/api/gallery/import/link"],
+    ["POST", "/api/gallery/import/reddit/inspect"],
     ["POST", "/api/sessions"],
     ["GET", "/api/sessions/abc-1"],
     ["POST", "/api/sessions/abc-1/generations"],

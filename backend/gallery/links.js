@@ -9,7 +9,7 @@ import { detectLink } from "../library/sources.js";
 import { imageMimes } from "../reference-names.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
-import { importRedditPost, isRedditLink } from "./reddit.js";
+import { importRedditPost, inspectRedditPost, isRedditLink } from "./reddit.js";
 
 /**
  * POST /api/gallery/import/link {url}: the gallery's Import › From URL. A Reddit post saves its
@@ -125,6 +125,26 @@ export function registerLinkImportRoute(
   app,
   { importLink, uploaded = () => {}, fetchReddit = fetch, fetchMedia = fetchPublic } = {},
 ) {
+  directRoute(
+    app,
+    "POST",
+    "/api/gallery/import/reddit/inspect",
+    async (account, { body, stop }) => {
+      const refused = account ? null : localRefusal(account);
+      if (refused) return refused;
+      try {
+        const result = await inspectRedditPost(body?.url, {
+          fetch: fetchReddit,
+          checkMetadata: body?.checkMetadata === true,
+          stop,
+        });
+        return { status: 200, payload: { ok: true, ...result } };
+      } catch (error) {
+        return { status: 400, payload: { ok: false, error: error.message } };
+      }
+    },
+    { stopOnDisconnect: true },
+  );
   directRoute(app, "POST", "/api/gallery/import/link", async (account, { body }) => {
     const refused = account ? null : localRefusal(account);
     if (refused) return refused;
@@ -151,6 +171,7 @@ export function registerLinkImportRoute(
             ok: result.items.length > 0,
             title: result.title,
             imported: result.items.length,
+            ...(result.setId && { setId: result.setId }),
             failed: result.failed,
             ...(result.items.length
               ? {}
