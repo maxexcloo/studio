@@ -49,15 +49,6 @@ interface GalleryViewProps {
   leadingPage?: string;
 }
 
-/** Focuses a tile if it is mounted. */
-function focusTile(host: HTMLElement | null, id: string) {
-  const button = host?.querySelector<HTMLButtonElement>(`[data-media-id="${CSS.escape(id)}"]`);
-  if (!button) return false;
-  button.focus({ preventScroll: true });
-  button.scrollIntoView({ block: "nearest" });
-  return true;
-}
-
 const arrows: Record<string, number> = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 };
 
 /** Where each tile sits and each day starts, in the grid's own coordinates. */
@@ -203,7 +194,7 @@ export function MediaGrid({
 }: GalleryViewProps) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
   const gridId = useId();
-  const pendingFocus = useRef<string | null>(null);
+  const pendingFocus = useRef<{ id: string; reveal: boolean } | null>(null);
   const [menuItem, setMenuItem] = useState<string | null>(null);
   const hold = useHoldToSelect(items, selection, setMenuItem);
   const layout = useMemo(
@@ -234,6 +225,17 @@ export function MediaGrid({
     },
     [host],
   );
+  const focusTile = useCallback(
+    (id: string, reveal = false) => {
+      const button = host.current?.querySelector<HTMLButtonElement>(
+        `[data-media-id="${CSS.escape(id)}"]`,
+      );
+      pendingFocus.current = button ? null : { id, reveal };
+      button?.focus({ preventScroll: true });
+      if (reveal) button?.scrollIntoView({ block: "nearest" });
+    },
+    [host],
+  );
   const onArrow = useCallback(
     (index: number, event: KeyboardEvent<HTMLButtonElement>) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
@@ -241,12 +243,10 @@ export function MediaGrid({
       const next = direction && latest.current.items[index + direction];
       if (!next) return;
       event.preventDefault();
-      pendingFocus.current = next.id;
       scrollToTile(index + direction);
-      // Mounted neighbours can receive focus without waiting for a scroll render.
-      if (focusTile(host.current, next.id)) pendingFocus.current = null;
+      focusTile(next.id, true);
     },
-    [scrollToTile, host],
+    [scrollToTile, focusTile],
   );
   useLayoutEffect(() => {
     if (!layout) return;
@@ -258,11 +258,11 @@ export function MediaGrid({
     });
   }, [layout]);
   useLayoutEffect(() => {
-    if (pendingFocus.current && focusTile(host.current, pendingFocus.current))
-      pendingFocus.current = null;
+    const pending = pendingFocus.current;
+    if (pending) focusTile(pending.id, pending.reveal);
   });
-  // A tile that leaves while focused (a dislike hides it) passes focus to the one taking its place,
-  // which hands it back if the tile returns (Undo) before focus moves on in the grid.
+  // A removal passes focus to the next tile without moving the gallery. Undo hands it back
+  // if focus has stayed there.
   const focused = useRef<string | null>(null);
   const displaced = useRef<{ id: string; to: string } | null>(null);
   const shownItems = useRef(items);
@@ -272,25 +272,21 @@ export function MediaGrid({
     const before = shownItems.current;
     shownItems.current = items;
     const active = document.activeElement;
-    const refocus = (id: string) => {
-      pendingFocus.current = id;
-      if (focusTile(host.current, id)) pendingFocus.current = null;
-    };
     if (
       back &&
       items.some((item) => item.id === back.id) &&
       (active === document.body || (active as HTMLElement | null)?.dataset.mediaId === back.to)
     ) {
       displaced.current = null;
-      return refocus(back.id);
+      return focusTile(back.id);
     }
     if (!was || active !== document.body || items.some((item) => item.id === was)) return;
     const index = before.findIndex((item) => item.id === was);
     const next = index < 0 ? undefined : items[Math.min(index, items.length - 1)];
     if (!next) return;
     displaced.current = { id: was, to: next.id };
-    refocus(next.id);
-  }, [items]);
+    focusTile(next.id);
+  }, [focusTile, items]);
   // The tile the viewer closed on comes into view once, not again whenever the layout changes
   // (new work, a refresh), which would pull the page back to it.
   const shownFocus = useRef<string | null>(null);
@@ -300,10 +296,9 @@ export function MediaGrid({
     const index = tileIndex(focusItem);
     if (index < 0) return;
     shownFocus.current = focusItem;
-    pendingFocus.current = focusItem;
     scrollToTile(index);
-    if (focusTile(host.current, focusItem)) pendingFocus.current = null;
-  }, [focusItem, layout]);
+    focusTile(focusItem, true);
+  }, [focusItem, focusTile, layout]);
   const firstTile = layout ? firstAt(layout.tiles, span.top - layout.tallest) : 0;
   const lastTile = layout ? firstAt(layout.tiles, span.bottom) : 0;
   const within = (top: number, height: number) => top < span.bottom && top + height > span.top;
