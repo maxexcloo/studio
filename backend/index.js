@@ -909,6 +909,12 @@ const comparisons = registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
   validate: validateGenerationInput,
+  profile: async (profileId, account) => {
+    const { models } = await mediaModels(false);
+    return modelsForAccount(models, { studioAccount: account ?? undefined }).profiles.find(
+      ({ id }) => id === profileId,
+    );
+  },
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
   read: () => readRuntimeDocument(dataDir, "comparisons") ?? [],
   write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),

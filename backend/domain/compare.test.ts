@@ -67,6 +67,23 @@ test("compare runs queue one seeded set, read back per owner and record the star
     ],
     revision: () => 0,
   });
+  const local = {
+    kind: "image",
+    capabilities: { seed: true },
+    constraints: {
+      width: { min: 64, max: 2048, step: 64 },
+      height: { min: 64, max: 2048, step: 64 },
+    },
+    native: { "2k": "yes" },
+  };
+  const cloud = {
+    kind: "image",
+    capabilities: { seed: false },
+    options: { resolutions: ["1k", "2k"] },
+    aspectPresets: [
+      { w: 864, h: 1152, sizes: { "1k": { w: 864, h: 1152 }, "2k": { w: 1776, h: 2368 } } },
+    ],
+  };
   const ratings = new Map<string, Record<string, ComparisonRating>>();
   const votes: string[][] = [];
   const picks: string[][] = [];
@@ -80,6 +97,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
     store,
     admit,
     validate,
+    profile: async (id) => (id === "flux" ? local : id === "cloud" ? cloud : undefined),
     cancel: async (ownerId, id) => store.save({ ...store.job(ownerId, id)!, status: "cancelled" }),
     read: () => structuredClone(records),
     write: (next) => {
@@ -747,6 +765,118 @@ test("compare runs queue one seeded set, read back per owner and record the star
     }),
     stacks.map((loras) => [loras, "Strong backlighting", referenceAssets, true]),
   );
+
+  // Sized and seeded comparisons keep the saved image's exact references and actual canvas.
+  Object.assign(
+    gallery.find(({ id }) => id === "w-0")!,
+    { width: 768, height: 1024 },
+  );
+  const seedOptions = {
+    itemId: "w-0",
+    axis: "Seed",
+    variants: [
+      { label: "Zero", seed: 0 },
+      { label: "Seventeen", seed: 17 },
+    ],
+  };
+  const resolutionOptions = {
+    itemId: "w-0",
+    axis: "Resolution",
+    variants: [
+      { label: "Native", resolution: "1k" },
+      { label: "Large", resolution: "2K" },
+    ],
+  };
+  const countBefore = store.jobs("alice").length;
+  for (const [requestBody, expected] of [
+    [
+      seedOptions,
+      [
+        ["0", 768, 1024],
+        ["17", 768, 1024],
+      ],
+    ],
+    [
+      resolutionOptions,
+      [
+        [run.body.seed, 768, 1024],
+        [run.body.seed, 1536, 2048],
+      ],
+    ],
+  ] as const) {
+    const planned = await request("/variants", { ...requestBody, preview: true });
+    assert.equal(planned.status, 200);
+    assert.deepEqual(
+      planned.body.variants.map(
+        ({ seed, width, height, referenceAssets: refs }: GenerationInput) => [
+          seed,
+          width,
+          height,
+          refs,
+        ],
+      ),
+      expected.map((values) => [...values, referenceAssets]),
+    );
+    const queued = await request("/variants", requestBody);
+    assert.equal(queued.status, 201);
+    assert.equal(queued.body.seed, requestBody.axis === "Seed" ? "" : run.body.seed);
+    assert.deepEqual(
+      queued.body.variants.map(({ jobId }: { jobId: string }) => {
+        const { input, parentJobId, parentItemId, exactReferences } = store.job("alice", jobId)!;
+        return [
+          input.seed,
+          input.width,
+          input.height,
+          input.referenceAssets,
+          parentJobId,
+          parentItemId,
+          exactReferences,
+        ];
+      }),
+      expected.map((values) => [...values, referenceAssets, winner.jobId, "w-0", true]),
+    );
+  }
+  const unsupported = {
+    ...resolutionOptions,
+    variants: [{ label: "Too Large", resolution: "4K" }, resolutionOptions.variants[1]],
+  };
+  assert.match(
+    (await request("/variants", unsupported)).body.error,
+    /Choose a resolution from 1K, 2K/,
+  );
+  const invalid = {
+    ...seedOptions,
+    variants: [{ label: "Invalid", seed: -1 }, seedOptions.variants[1]],
+  };
+  assert.equal((await request("/variants", invalid)).status, 400);
+  assert.equal(store.jobs("alice").length, countBefore + 4);
+
+  const source = gallery.find(({ id }) => id === "w-0")!;
+  const savedSource = structuredClone(source);
+  Object.assign(source, {
+    width: 864,
+    height: 1152,
+    settings: { ...(source.settings as GenerationInput), profileId: "cloud" },
+  });
+  const native = await request("/variants", { ...resolutionOptions, preview: true });
+  assert.equal(native.status, 200);
+  assert.deepEqual(
+    native.body.variants.map(({ resolution, width, height, seed }: GenerationInput) => [
+      resolution,
+      width,
+      height,
+      seed,
+    ]),
+    [
+      ["1k", 864, 1152, undefined],
+      ["2k", 1776, 2368, undefined],
+    ],
+  );
+  assert.match(
+    (await request("/variants", { ...seedOptions, preview: true })).body.error,
+    /does not support choosing a seed/,
+  );
+  Object.assign(source, savedSource);
 
   store.save({ ...store.job("alice", other.jobId)!, status: "completed" });
   gallery = gallery.filter(({ id }) => id !== "o-0");
