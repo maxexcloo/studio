@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Slider, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Group, Slider, Stack, Text, Tooltip } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -115,6 +115,7 @@ export function GalleryToolbar<Sort extends string>({
   filters?: {
     label: string;
     chips: FilterChip[];
+    chipsInPhonePanel?: boolean;
     clear: () => void;
     panel: ReactNode;
     tools?: ReactNode;
@@ -178,8 +179,9 @@ export function GalleryToolbar<Sort extends string>({
       className={phone ? classes.searchOpen : classes.search}
     />
   );
-  const filterChips = filters && (
-    <FilterChips chips={filters.chips} onClear={filters.clear}>
+  const chipsInPanel = phone && filters?.chipsInPhonePanel;
+  const filterChips = filters && filters.chips.length > 0 && (
+    <FilterChips chips={filters.chips} onClear={chipsInPanel ? undefined : filters.clear}>
       {filters.tools}
     </FilterChips>
   );
@@ -227,7 +229,14 @@ export function GalleryToolbar<Sort extends string>({
             />
           }
         >
-          {filters.panel}
+          {chipsInPanel ? (
+            <Stack gap="xs">
+              {filterChips}
+              {filters.panel}
+            </Stack>
+          ) : (
+            filters.panel
+          )}
         </ChipPopup>
       )}
       {results && (!phone || !filters) && (
@@ -236,7 +245,7 @@ export function GalleryToolbar<Sort extends string>({
         </Text>
       )}
       {/* Desktop chips fill the row's free width; either way the actions end the row. */}
-      {phone || !filters?.chips.length ? <div className={classes.chips} /> : filterChips}
+      {(!phone && filterChips) || <div className={classes.chips} />}
       <SortMenu
         {...sort}
         withinPortal
@@ -256,7 +265,7 @@ export function GalleryToolbar<Sort extends string>({
     <>
       {row}
       {phoneSearch && search}
-      {phone && Boolean(filters?.chips.length) && filterChips}
+      {phone && !chipsInPanel && filterChips}
     </>
   );
 }

@@ -105,6 +105,7 @@ export function GalleryReview({
           filters={{
             label: "Review Filters",
             chips,
+            chipsInPhonePanel: true,
             clear: () => {
               setFilters({ ...emptyGalleryFilters, rating: "unrated" });
               setTime("");

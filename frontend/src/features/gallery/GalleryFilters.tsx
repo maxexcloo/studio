@@ -290,7 +290,7 @@ export function FilterChips({
   children,
 }: {
   chips: FilterChip[];
-  onClear: () => void;
+  onClear?: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -313,7 +313,7 @@ export function FilterChips({
           ),
         )}
         {children}
-        {chips.length > 1 && (
+        {onClear && chips.length > 1 && (
           <Button
             {...chipProps}
 
