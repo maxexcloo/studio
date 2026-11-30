@@ -7,7 +7,11 @@ import {
 } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 
-import type { GalleryReviewSort, GallerySort } from "../../../../shared/gallery-sort";
+import type {
+  GalleryCollectionSort,
+  GalleryReviewSort,
+  GallerySort,
+} from "../../../../shared/gallery-sort";
 import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
 import {
@@ -76,11 +80,24 @@ export interface GalleryCollection {
   thumbnailUrl: string | null;
 }
 
-export const galleryCollectionsQuery = (type: MediaKind, group: CollectionGroup, q: string) =>
+export const galleryCollectionCountsQuery = (type: MediaKind) =>
+  queryOptions({
+    queryKey: [...galleryKey, "collection-counts", type],
+    queryFn: ({ signal }) =>
+      api<Record<CollectionGroup, number>>(`/api/gallery/collections?type=${type}`, { signal }),
+    staleTime: 30_000,
+  });
+
+export const galleryCollectionsQuery = (
+  type: MediaKind,
+  group: CollectionGroup,
+  q: string,
+  sort: GalleryCollectionSort,
+) =>
   infiniteQueryOptions({
-    queryKey: [...galleryKey, "collections", type, group, q],
+    queryKey: [...galleryKey, "collections", type, group, q, sort],
     queryFn: ({ signal, pageParam }) => {
-      const params = new URLSearchParams({ type, group, q, offset: String(pageParam) });
+      const params = new URLSearchParams({ type, group, q, sort, offset: String(pageParam) });
       return api<{ collections: GalleryCollection[]; nextOffset: number | null }>(
         `/api/gallery/collections?${params}`,
         { signal },

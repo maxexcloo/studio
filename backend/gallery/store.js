@@ -325,8 +325,28 @@ export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
   ).all(ownerId, type, conversationId, ...(turnId ? [turnId] : []));
 }
 
+const listedCollections = `owner_id = ? AND type = ?
+  AND unlisted = 0 AND uploaded = 0 AND status = 'done' AND json_extract(value, '$.url') <> ''`;
+
+const collectionOrder = {
+  newest: "at DESC",
+  oldest: "at",
+  most: "count DESC, at DESC",
+  fewest: "count, at DESC",
+  name: "title COLLATE NOCASE",
+  nameReverse: "title COLLATE NOCASE DESC",
+};
+
+export function galleryCollectionCounts(ownerId, type) {
+  const { chats, sets } = statement(
+    `SELECT count(DISTINCT ${chatConversation}) AS chats, count(DISTINCT set_id) AS sets
+      FROM studio_gallery WHERE ${listedCollections}`,
+  ).get(ownerId, type);
+  return { chats, sets };
+}
+
 /** The latest listed result covers each saved chat or set. */
-export function galleryCollections(ownerId, type, group, search, offset, limit) {
+export function galleryCollections(ownerId, type, group, search, sort, offset, limit) {
   const grouping = group === "chats" ? chatConversation : "set_id";
   const rows = statement(
     `WITH ranked AS (
@@ -334,9 +354,7 @@ export function galleryCollections(ownerId, type, group, search, offset, limit) 
          count(*) OVER (PARTITION BY ${grouping}) AS count,
          row_number() OVER (PARTITION BY ${grouping} ORDER BY ${order}) AS position
        FROM studio_gallery
-       WHERE owner_id = ? AND type = ? AND ${grouping} IS NOT NULL
-         AND unlisted = 0 AND uploaded = 0 AND status = 'done'
-         AND json_extract(value, '$.url') <> ''
+       WHERE ${listedCollections} AND ${grouping} IS NOT NULL
      ), collections AS (
        SELECT ranked.id, at, count,
          CASE WHEN json_extract(value, '$.upscaleActive') THEN
@@ -355,7 +373,7 @@ export function galleryCollections(ownerId, type, group, search, offset, limit) 
      SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
-       ORDER BY at DESC, id LIMIT ? OFFSET ?`,
+       ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,
   ).all(
     ownerId,
     type,

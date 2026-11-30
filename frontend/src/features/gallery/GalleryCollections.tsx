@@ -6,7 +6,6 @@ import {
   Center,
   Group,
   Image,
-  SegmentedControl,
   SimpleGrid,
   Stack,
   Text,
@@ -18,6 +17,10 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
 
+import {
+  type GalleryCollectionSort,
+  galleryCollectionSortLabels,
+} from "../../../../shared/gallery-sort";
 import { videoPosterUrl } from "../../../../shared/media";
 import type { MediaKind } from "../../types";
 import { formatDateTime } from "../../ui/dates";
@@ -26,7 +29,9 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { SearchInput } from "../../ui/SearchInput";
+import { SortMenu } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
+import { useRemembered } from "../auth/useRemembered";
 import { iconChipProps } from "../generation/chip";
 import { MorePages } from "./MorePages";
 import { type CollectionGroup, type GalleryCollection, galleryCollectionsQuery } from "./queries";
@@ -44,7 +49,6 @@ export interface CollectionReturn {
 export function GalleryCollections({
   kind,
   group,
-  onGroupChange,
   query,
   onQueryChange,
   view,
@@ -54,7 +58,6 @@ export function GalleryCollections({
 }: {
   kind: MediaKind;
   group: CollectionGroup;
-  onGroupChange: (group: CollectionGroup) => void;
   query: string;
   onQueryChange: (query: string) => void;
   view: ReactNode;
@@ -66,7 +69,10 @@ export function GalleryCollections({
   const { columns } = useGalleryColumns();
   const [searchOpen, setSearchOpen] = useState(Boolean(query));
   const [search] = useDebouncedValue(query.trim(), 250);
-  const listing = useInfiniteQuery(galleryCollectionsQuery(kind, group, search));
+  const [sort, setSort] = useRemembered<GalleryCollectionSort>(`gallery-${group}-sort`, "newest");
+  const listing = useInfiniteQuery(galleryCollectionsQuery(kind, group, search, sort));
+  const title = group === "chats" ? "Chats" : "Sets";
+  const searchLabel = `Search ${title}`;
   const selected = useRef<HTMLAnchorElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const searchButton = useRef<HTMLButtonElement>(null);
@@ -80,7 +86,7 @@ export function GalleryCollections({
 
   const searchField = (
     <SearchInput
-      aria-label="Search Collections"
+      aria-label={searchLabel}
       value={query}
       flex={1}
       maw={360}
@@ -100,26 +106,17 @@ export function GalleryCollections({
   );
   return (
     <Stack gap="sm" className={classes.page}>
-      <VisuallyHidden component="h1">Collections</VisuallyHidden>
+      <VisuallyHidden component="h1">{title}</VisuallyHidden>
       <div className={toolbarClasses.band}>
         <Group gap="xs" mih={44} wrap="nowrap">
           {view}
-          <SegmentedControl
-            aria-label="Collection Type"
-            value={group}
-            onChange={(type) => onGroupChange(type as CollectionGroup)}
-            data={[
-              { value: "chats", label: "Chats" },
-              { value: "sets", label: "Sets" },
-            ]}
-          />
           {!phone
             ? searchField
             : !searchOpen && (
-                <Tooltip label="Search Collections">
+                <Tooltip label={searchLabel}>
                   <Button
                     {...iconChipProps}
-                    aria-label="Search Collections"
+                    aria-label={searchLabel}
                     ref={searchButton}
                     onClick={() => {
                       setSearchOpen(true);
@@ -130,13 +127,20 @@ export function GalleryCollections({
                   </Button>
                 </Tooltip>
               )}
+          <SortMenu
+            label={`Sort ${title}`}
+            groups={[galleryCollectionSortLabels]}
+            value={sort}
+            onChange={setSort}
+            withinPortal
+          />
         </Group>
         {phone && searchOpen && searchField}
       </div>
       {listing.isPending ? (
-        <LoadingState fill label="Loading Collections" />
+        <LoadingState fill label={`Loading ${title}`} />
       ) : listing.isError && !listing.data ? (
-        <Alert color="red" title="Couldn't Load Collections">
+        <Alert color="red" title={`Couldn't Load ${title}`}>
           <Stack gap="sm" align="flex-start">
             {listing.error.message}
             <Button
@@ -208,11 +212,9 @@ export function GalleryCollections({
           })}
         </SimpleGrid>
       ) : (
-        <EmptyState>
-          {search ? "No Matching Collections" : group === "chats" ? "No Chats" : "No Sets"}
-        </EmptyState>
+        <EmptyState>{search ? `No Matching ${title}` : `No ${title}`}</EmptyState>
       )}
-      <MorePages listing={listing} results={JSON.stringify([kind, group, search])} />
+      <MorePages listing={listing} results={JSON.stringify([kind, group, search, sort])} />
     </Stack>
   );
 }

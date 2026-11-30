@@ -26,6 +26,7 @@ import {
   galleryKind,
   galleryRouteView,
   galleryViewPath,
+  isCollectionView,
 } from "../gallery/viewerLink";
 import { FinishedAway } from "./FinishedAway";
 import { HeaderOptions } from "./HeaderOptions";
@@ -46,7 +47,8 @@ function ModeSwitcher({ mode }: { mode: string }) {
     galleryKind(location.pathname) && (chat || set)
       ? { chat, collection, turn, show, set }
       : undefined;
-  const browsingCollections = galleryRouteView(location.pathname) === "collections";
+  const view = galleryRouteView(location.pathname);
+  const browsingCollections = isCollectionView(view);
   const [sort] = useRemembered<GallerySort>("gallery-sort", "newest");
   const [root, setRoot] = useState<HTMLElement | null>(null);
   const [selected, setSelected] = useState<HTMLElement | null>(null);
@@ -124,7 +126,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
                 <Button
                   aria-describedby={count ? unseenId : undefined}
                   component={Link}
-                  to={kind && browsingCollections ? galleryViewPath(kind, "collections") : item.to}
+                  to={kind && browsingCollections ? galleryViewPath(kind, view) : item.to}
                   replace={!!kind && ((!!collection && !active) || (browsingCollections && active))}
                   state={kind ? { ...linkedGallery, home: !active && !collection } : undefined}
                   aria-label={item.label}

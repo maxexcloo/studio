@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { fixtures, image, stamp } from "./fixtures";
 
-test("Gallery Collections opens scoped results and restores the searched set after viewing", async ({
+test("Gallery Chats and Sets show counts and restore the sorted set after viewing", async ({
   page,
   isMobile,
 }) => {
@@ -30,6 +30,7 @@ test("Gallery Collections opens scoped results and restores the searched set aft
   );
   await page.route("**/api/gallery/collections?**", (route) => {
     const params = new URL(route.request().url()).searchParams;
+    if (!params.has("group")) return route.fulfill({ json: { chats: 7, sets: 4 } });
     const sets = params.get("group") === "sets";
     const title = sets ? "Coastal Study" : "Coastal Chat";
     const matches = title.toLowerCase().includes(params.get("q")?.toLowerCase() ?? "");
@@ -43,12 +44,28 @@ test("Gallery Collections opens scoped results and restores the searched set aft
     });
   });
   await page.goto("/images");
-  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Collections", exact: true }).click();
+  const view = page.getByRole("button", { name: "Gallery View", exact: true });
+  const chats = page.getByRole("menuitem", { name: "Chats", exact: true });
+  const sets = page.getByRole("menuitem", { name: "Sets", exact: true });
+  await view.click();
+  await expect(chats.getByText("7", { exact: true })).toBeVisible();
+  await expect(sets.getByText("4", { exact: true })).toBeVisible();
+  await chats.click();
+  await expect(page).toHaveURL(/\/images\/chats$/);
   await expect(page.getByRole("link", { name: /Coastal Chat/ })).toBeVisible();
-  await page.getByText("Sets", { exact: true }).click();
-  if (isMobile) await page.getByRole("button", { name: "Search Collections", exact: true }).click();
-  await page.getByRole("textbox", { name: "Search Collections", exact: true }).fill("coast");
+  await view.click();
+  await sets.click();
+  await expect(page).toHaveURL(/\/images\/sets$/);
+  await page.getByRole("button", { name: "Sort Sets", exact: true }).click();
+  const sorted = page.waitForRequest(
+    (request) =>
+      request.url().includes("/api/gallery/collections?") &&
+      new URL(request.url()).searchParams.get("sort") === "name",
+  );
+  await page.getByRole("menuitemradio", { name: "Name A–Z", exact: true }).click();
+  await sorted;
+  if (isMobile) await page.getByRole("button", { name: "Search Sets", exact: true }).click();
+  await page.getByRole("textbox", { name: "Search Sets", exact: true }).fill("coast");
   const collection = page.getByRole("link", { name: /Coastal Study/ });
   await collection.click();
   const tile = page.getByRole("button", { name: "Open image: Evening Jetty", exact: true });
@@ -60,9 +77,9 @@ test("Gallery Collections opens scoped results and restores the searched set aft
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer).toBeVisible();
   await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
-  await page.getByRole("button", { name: "Back to Collections", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Sets", exact: true }).click();
   await expect(collection).toBeFocused();
-  await expect(page.getByRole("textbox", { name: "Search Collections", exact: true })).toHaveValue(
+  await expect(page.getByRole("textbox", { name: "Search Sets", exact: true })).toHaveValue(
     "coast",
   );
 });
