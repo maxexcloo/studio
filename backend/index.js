@@ -1028,6 +1028,7 @@ const suggestions = createSuggestions({
       ? smallImage(item, upscaled)
       : null,
   save: (item, steps) => updateGalleryJob(galleryKey(item), steps),
+  preparingSteps: (item) => enricher.preparingSteps(item),
   ideas: () => flagEnabled("STUDIO_PROMPT_IDEAS"),
   draftReferences: async (ownerId, ids) => {
     if (!ids.length) return [];

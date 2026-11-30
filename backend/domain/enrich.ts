@@ -82,6 +82,8 @@ export function createEnricher<Item extends EnrichItem>(options: {
   now?: () => number;
 }) {
   const { writer, now = Date.now } = options;
+  const preparing = new Map<string, Promise<void>>();
+  const resultKey = ({ ownerId, id }: EnrichItem) => JSON.stringify([ownerId ?? "", id]);
   /** One item's read; `captioning` when the caption work already holds it. */
   async function read(item: Item, signal: AbortSignal, captioning: boolean) {
     const claims = await Promise.all([
@@ -92,6 +94,7 @@ export function createEnricher<Item extends EnrichItem>(options: {
       // Only an image's steps come from the picture the read sends.
       options.steps.take(item.type === "image" ? [item] : []),
     ]);
+    let finishSteps: (() => void) | undefined;
     try {
       const [caption, title, review, describe, steps] = claims.map(
         (claim) => !claim || claim.items.length > 0,
@@ -101,6 +104,18 @@ export function createEnricher<Item extends EnrichItem>(options: {
       if (known) done.title = known;
       const brief = review ? options.reviews.brief(item) : "";
       if (writer && (caption || brief || steps)) {
+        if (steps && item.id) {
+          const key = resultKey(item);
+          let resolve!: () => void;
+          const promise = new Promise<void>((done) => {
+            resolve = done;
+          });
+          preparing.set(key, promise);
+          finishSteps = () => {
+            if (preparing.get(key) === promise) preparing.delete(key);
+            resolve();
+          };
+        }
         const image = await options.image(item);
         if (signal.aborted) return done;
         if (!image) throw new Error("no image to read");
@@ -136,10 +151,13 @@ export function createEnricher<Item extends EnrichItem>(options: {
       if (Object.keys(done).length) options.save(item, done);
       return done;
     } finally {
+      finishSteps?.();
       for (const claim of claims) claim?.release();
     }
   }
   return {
+    /** An existing image read that claimed this result's suggestion menus. */
+    preparingSteps: (item: Item) => preparing.get(resultKey(item)),
     /**
      * Reads new results at once, without waiting for Studio to be idle; answers what each saved.
      * One at a time, so a run's later results take its first one's title. A failed read leaves its
