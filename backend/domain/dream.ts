@@ -955,11 +955,9 @@ export function createDream(options: {
   const day = (time: number) => new Date(time).toDateString();
 
   const busy = () => store.hasOpenOwnWork();
-  /**
-   * A waiting foreground image comes first. Dream can use a free worker for images,
-   * and its videos wait for foreground work to finish.
-   */
-  const pressed = () => store.hasOpenOwnWork(true, true);
+  // Already queued Dream photos retain their rank. New background work must leave room for
+  // waiting foreground jobs to start and for the GPUs to switch back if they are parked.
+  const pressed = () => store.hasOpenOwnWork(true);
   /** The account's Dream jobs not yet finished. */
   const held = (ownerId: string) => store.openDreamJobs(ownerId).length;
   function recentDailyJobs(ownerId: string, time: number) {

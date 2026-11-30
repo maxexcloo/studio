@@ -4404,6 +4404,24 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   assert.deepEqual(walks(), [], "Dream never walks the whole gallery");
 });
 
+test("Dream lets a waiting foreground video take its turn before creating more images", async (t) => {
+  const { dream, dreamOnce, store } = fixture(t, profiles);
+  await dream.save("alice", { enabled: true, dailyImages: 10 });
+  const foreground = store.enqueue(
+    "bob",
+    store.createSession("bob").id,
+    { kind: "video" },
+    "animate",
+    undefined,
+    "worker:video",
+  );
+
+  assert.equal(await dreamOnce(), undefined);
+  assert.equal(dream.status("alice").reason, "Dream is waiting for other work to finish.");
+  store.save({ ...foreground, status: "running" });
+  assert.equal((await dreamOnce())?.input.kind, "image");
+});
+
 test("Dream reports today's finished images alongside the video refusal", async (t) => {
   const { dream, state, store, dreamOnce } = fixture(t, profiles);
   await dream.save("alice", { enabled: true, dailyImages: 1, videos: true, dailyVideos: 1 });
