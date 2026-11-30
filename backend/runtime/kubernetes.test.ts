@@ -15,7 +15,15 @@ test("state reads the deployment, then its pods by selector, with the first reas
         body: {
           spec: {
             replicas: 1,
-            selector: { matchLabels: { "app.kubernetes.io/controller": "qwen" } },
+            selector: {
+              matchLabels: { "app.kubernetes.io/controller": "qwen" },
+              matchExpressions: [
+                { key: "accelerator", operator: "In", values: ["amd", "nvidia"] },
+                { key: "role", operator: "NotIn", values: ["test"] },
+                { key: "worker", operator: "Exists" },
+                { key: "temporary", operator: "DoesNotExist" },
+              ],
+            },
           },
           status: {},
         },
@@ -44,7 +52,9 @@ test("state reads the deployment, then its pods by selector, with the first reas
   });
   assert.deepEqual(calls, [
     "GET /apis/apps/v1/namespaces/text/deployments/text-qwen",
-    "GET /api/v1/namespaces/text/pods?labelSelector=app.kubernetes.io%2Fcontroller%3Dqwen",
+    `GET /api/v1/namespaces/text/pods?labelSelector=${encodeURIComponent(
+      "app.kubernetes.io/controller=qwen,accelerator in (amd,nvidia),role notin (test),worker,!temporary",
+    )}`,
   ]);
 });
 

@@ -125,6 +125,15 @@ interface Pod {
     }[];
   };
 }
+
+interface LabelSelector {
+  matchLabels?: Record<string, string>;
+  matchExpressions?: {
+    key: string;
+    operator: "In" | "NotIn" | "Exists" | "DoesNotExist";
+    values?: string[];
+  }[];
+}
 const brief = (text: string) => text.replace(/\s+/g, " ").trim().slice(0, 240);
 
 /** The first reason a pod is not running yet, in the words Kubernetes gives. */
@@ -181,19 +190,31 @@ export class KubernetesEngine {
       "GET",
       `/apis/apps/v1/namespaces/${namespace}/deployments/${encodeURIComponent(target.deployment)}`,
     );
-    const labels = Object.entries(
-      (deployment.spec?.selector?.matchLabels ?? {}) as Record<string, string>,
-    );
-    if (!labels.length)
+    const selector: LabelSelector = deployment.spec?.selector ?? {};
+    const requirements = [
+      ...Object.entries(selector.matchLabels ?? {}).map(([key, value]) => `${key}=${value}`),
+      ...(selector.matchExpressions ?? []).map(({ key, operator, values }) => {
+        switch (operator) {
+          case "In":
+            return `${key} in (${values!.join(",")})`;
+          case "NotIn":
+            return `${key} notin (${values!.join(",")})`;
+          case "Exists":
+            return key;
+          case "DoesNotExist":
+            return `!${key}`;
+        }
+      }),
+    ];
+    if (!requirements.length)
       throw new RuntimeUnavailable(
         `Deployment ${target.namespace}/${target.deployment} has no label selector.`,
       );
-    const selector = encodeURIComponent(labels.map(([key, value]) => `${key}=${value}`).join(","));
     const pods = ((
       await this.call(
         target,
         "GET",
-        `/api/v1/namespaces/${namespace}/pods?labelSelector=${selector}`,
+        `/api/v1/namespaces/${namespace}/pods?labelSelector=${encodeURIComponent(requirements.join(","))}`,
       )
     ).items ?? []) as Pod[];
     return { deployment, pods };
