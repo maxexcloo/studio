@@ -149,12 +149,21 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   return (
     <ChipPopup
       title="Compare"
-      detail={
-        compare && (
-          <Text size="sm" c="dimmed">
-            {plural(variantCount, "variant")}
-          </Text>
-        )
+      name={
+        <Select
+          size="sm"
+          flex="1 1 0"
+          miw={0}
+          aria-label="What to Vary"
+          placeholder={set ? "These Variants" : "What to Vary"}
+          data={axes}
+          value={axis === "LoRA Strength" ? "LoRA" : axis}
+          allowDeselect={false}
+          comboboxProps={{ withinPortal: false }}
+          onChange={(value) => {
+            if (value) apply(comparing(value as CompareAxis));
+          }}
+        />
       }
       opened={opened}
       onOpenedChange={setOpened}
@@ -170,19 +179,10 @@ export function CompareMenu({ labels }: { labels: string[] }) {
           {compare ? `Compare · ${variantCount}` : "Compare"}
         </Button>
       }
-      onClear={() => apply(undefined)}
-      clearDisabled={!compare}
+      onClear={compare ? () => apply(undefined) : undefined}
+      spacious={Boolean(compare)}
     >
-      <Stack gap="sm">
-        <Select
-          label="What to Vary"
-          placeholder={set ? "These Variants" : "Choose"}
-          data={axes}
-          value={axis === "LoRA Strength" ? "LoRA" : axis}
-          allowDeselect={false}
-          comboboxProps={{ withinPortal: false }}
-          onChange={(value) => apply(comparing(value as CompareAxis))}
-        />
+      <Stack gap="sm" display={compare ? undefined : "none"}>
         {set && opened && <VariantOverview labels={labels} />}
         {axis === "Model" && (
           <SelectionList

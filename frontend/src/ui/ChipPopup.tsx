@@ -46,8 +46,8 @@ function escapePanel(event: KeyboardEvent<HTMLElement>, close: () => void) {
 }
 
 /**
- * A popup's or column's heading: its title and any `detail`, then a saved record's `name` (its
- * `SavedName`) filling the row, then any compact subtle `actions` at the end.
+ * A popup's or column's heading: its title and any `detail`, then a `name` field
+ * filling the row, then any compact subtle `actions` at the end.
  */
 export function PopupHeading({
   title,
@@ -86,7 +86,7 @@ export function PopupHeading({
 }
 
 /**
- * A chip's popup. Its heading holds the title, any `detail`, any saved record's `name` and any
+ * A chip's popup. Its heading holds the title, any `detail`, a `name` field and any
  * compact subtle `actions` in one row, on desktop as in the phone sheet's header beside Close. Its footer is the shared `DialogFooter`:
  * at most one `leading` action that adds content (Add) at the left edge, then `onClear` as the shared ✕, then the
  * `primary`. Choices apply as they are made, so the footer ends with Done where it has no
@@ -123,7 +123,7 @@ export function ChipPopup({
 }: {
   title: string;
   detail?: ReactNode;
-  /** The `SavedName` of the record the popup edits. */
+  /** A field filling the rest of the heading, such as a `SavedName`. */
   name?: ReactNode;
   opened: boolean;
   onOpenedChange: (opened: boolean) => void;

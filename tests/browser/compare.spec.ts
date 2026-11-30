@@ -40,7 +40,10 @@ const done = async (page: Page) => {
 const clearComparison = async (page: Page) => {
   const setup = await openCompare(page);
   await setup.getByRole("button", { name: "Clear", exact: true }).click();
-  await done(page);
+  const whatToVary = setup.getByRole("combobox", { name: "What to Vary", exact: true });
+  await expect(whatToVary).toHaveValue("");
+  await whatToVary.press("Escape");
+  await expect(setup).toBeHidden();
 };
 const expectVariantCount = (page: Page, count: number) =>
   expect(compareChip(page)).toHaveText(count ? `Compare · ${count}` : "Compare");
@@ -238,7 +241,9 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
   await closeLoras(page);
 
   const setup = await openCompare(page);
-  await setup.getByRole("combobox", { name: "What to Vary", exact: true }).click();
+  const whatToVary = setup.getByRole("combobox", { name: "What to Vary", exact: true });
+  await expect(whatToVary).toBeInViewport();
+  await whatToVary.click();
   await expect(setup.getByRole("option")).toHaveText([
     "LoRA",
     "Model",
