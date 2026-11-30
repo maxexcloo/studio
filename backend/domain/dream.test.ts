@@ -933,6 +933,13 @@ test("Dream draws from the models and tags a person favours over those it learnt
   assert.match(system, /Choose your own starting point/);
   // A fresh concept features no tag.
   assert.doesNotMatch(system, /Keep this taste they like/);
+  state.tasteOn = false;
+  const withoutTaste = await dreamOnce();
+  const unsteered = state.calls.at(-1)!.system;
+  assert.equal(withoutTaste?.dream?.inputs?.tasteOff, true);
+  assert.equal((withoutTaste?.input.writing as { feature?: string })?.feature, undefined);
+  assert.doesNotMatch(unsteered, /Keep this taste they like|Stay within their taste/);
+  assert.match(unsteered, /For one open visual choice/);
 });
 
 test("Each new idea sees a few drawn tastes and liked renders from outside Dream", async (t) => {

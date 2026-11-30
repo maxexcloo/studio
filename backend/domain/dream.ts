@@ -2277,6 +2277,7 @@ export function createDream(options: {
           modelLabel: profile.label || profile.id,
           guide,
           uncensored: Boolean(uncensored),
+          visualDraw: createHash("sha256").update(job.id).digest().readUInt32BE(),
           pinnedContext,
           projectName: project?.name,
           brief,
@@ -2761,7 +2762,7 @@ export function createDream(options: {
       const explore = Boolean(axis);
       // A fresh concept leaves the featured tag out, so familiar motifs don't lead it.
       const feature =
-        steer || seed || target || explore
+        steer || seed || target || explore || !options.taste.area(ownerId, "dream", taste).on
           ? undefined
           : featuredTag(taste, seedMotifs(ownerId, record));
       const room = remaining("image", record.settings, counts);

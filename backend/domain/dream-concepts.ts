@@ -219,7 +219,6 @@ export function repeatedMotif(prompt: string, cooling: string[], motifs: string[
   );
 }
 
-/** What an idea changes first, in turn, so successive ideas differ along different lines. */
 /**
  * How a new idea moves away from the recent ones. A project's idea (`briefed`) keeps the brief's
  * subjects and styles, so it varies only what the brief leaves open.
@@ -227,12 +226,16 @@ export function repeatedMotif(prompt: string, cooling: string[], motifs: string[
 export const direction = (
   { explore, feature }: { explore?: boolean; feature?: string },
   briefed: boolean,
+  tasteOn: boolean,
 ) =>
   briefed
     ? promptInstruction("project-diversity")
     : promptInstruction("dream-diversity", {
-        tasteDirection: promptInstruction(explore ? "explore-dream-taste" : "follow-dream-taste"),
-        featuredTaste: feature ? promptInstruction("feature-dream-taste", { feature }) : "",
+        tasteDirection: tasteOn
+          ? promptInstruction(explore ? "explore-dream-taste" : "follow-dream-taste")
+          : "Build a fresh idea from the subject and requirements for this scene.",
+        featuredTaste:
+          tasteOn && feature ? promptInstruction("feature-dream-taste", { feature }) : "",
       });
 
 export function similarPrompt(a: unknown, b: unknown) {
