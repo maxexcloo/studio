@@ -2877,6 +2877,52 @@ for (const surface of ["Gallery", "Gallery Review"] as const) {
   });
 }
 
+test("Dream keeps the player when a video poster and description arrive", async ({
+  page,
+}, testInfo) => {
+  await page.clock.install();
+  await fixtures(page);
+  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
+  const item = dreamItem("updated-video-metadata", {
+    type: "video",
+    url: `data:video/${format};base64,${clip}`,
+    width: 32,
+    height: 18,
+  });
+  const dream = await serveDream(page, { unseen: [item] });
+  await page.goto("/dream");
+  await showMedia(page, "Videos");
+  const card = current(page);
+  const player = card.locator("video");
+  const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
+  await expect(progress).toBeEnabled();
+  await expect(player).toHaveJSProperty("paused", false);
+  await card.getByRole("button", { name: "Pause", exact: true }).click();
+  await expect(player).toHaveJSProperty("paused", true);
+  await progress.press("Home");
+  await progress.press("ArrowRight");
+  await expect
+    .poll(() => player.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0);
+  const pausedAt = await player.evaluate((element: HTMLVideoElement) => {
+    element.dataset.playerIdentity = "before-metadata";
+    return element.currentTime;
+  });
+
+  dream.unseen[0] = { ...item, prompt: "Updated description", thumbnailUrl: "/updated-poster.png" };
+  await page.clock.fastForward("00:20");
+  await expect(player).toHaveAttribute("aria-label", "Updated description");
+  await expect(player).toHaveAttribute("poster", "/updated-poster.png");
+  await expect(player).toHaveAttribute("data-player-identity", "before-metadata");
+  await expect(player).toHaveJSProperty("paused", true);
+  expect(await player.evaluate((element: HTMLVideoElement) => element.currentTime)).toBeCloseTo(
+    pausedAt,
+    2,
+  );
+  await expect(progress).toBeEnabled();
+});
+
 for (const surface of ["Dream", "Gallery Review"] as const) {
   test(`${surface} keeps the same player and playhead through fullscreen and Back`, async ({
     page,
