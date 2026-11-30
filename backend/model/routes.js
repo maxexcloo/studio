@@ -4,14 +4,15 @@ import { directRoute } from "../domain/direct-route.ts";
 import { step } from "../event-loop.js";
 import { makesSound } from "../prompt-animate.js";
 import { defaultSides } from "../work-defaults.js";
-import { familyLabels, modelsForAccount, withFailing, withPreferredDefaults } from "./catalogue.js";
+import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.js";
 
 /** The catalogue for the browser (/api/models) and Animate's model choice. `catalogue` is model/catalogue.js. */
 export function registerModelRoutes(app, { catalogue }) {
   directRoute(app, "GET", "/api/models", async (account, { query }) => {
     const req = { studioAccount: account };
     // The account's catalogue, with Studio's defaults (Settings › Where Work Runs).
-    const forAccount = (models) => withPreferredDefaults(modelsForAccount(models, req));
+    const forAccount = (models) =>
+      catalogue.withFailing(withPreferredDefaults(modelsForAccount(models, req)));
     try {
       // MCP submissions reuse backend metadata; the studio's rescan stays fresh.
       const { models } = await step("models: workers", () =>
@@ -20,7 +21,7 @@ export function registerModelRoutes(app, { catalogue }) {
       return {
         status: 200,
         payload: {
-          ...(await step("models: account", () => withFailing(forAccount(models)))),
+          ...(await step("models: account", () => forAccount(models))),
           familyLabels,
         },
       };
@@ -34,7 +35,7 @@ export function registerModelRoutes(app, { catalogue }) {
       return {
         status: 200,
         payload: {
-          ...withFailing(forAccount(catalogue.unavailableModels())),
+          ...forAccount(catalogue.unavailableModels()),
           familyLabels,
         },
       };

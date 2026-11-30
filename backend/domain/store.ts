@@ -87,6 +87,8 @@ export const everyone = "*";
 const openStatuses = [...pendingStatuses, ...activeStatuses];
 const jobPriority = "json_extract(record, '$.priority')";
 const jobResource = "json_extract(record, '$.resource')";
+const profileOutcome = `status IN ('completed', 'failed') AND profile_id != ''
+  AND ${jobResource} IS NOT 'studio' AND json_extract(record, '$.operation') IS NOT 'upscale'`;
 const jobTier = `COALESCE(${jobPriority}, ${queuePriority.manual})`;
 const dreamPriority = `${jobPriority} = ${queuePriority.dream}`;
 // Failed jobs the person has not cleared: the queue lists them all, however old.
@@ -183,6 +185,9 @@ export class Store {
       );
     this.db.exec(
       "DROP INDEX IF EXISTS studio_queue_prompted; CREATE INDEX IF NOT EXISTS studio_queue_profile ON studio_queue(owner_id, profile_id, created_at, status)",
+    );
+    this.db.exec(
+      `CREATE INDEX IF NOT EXISTS studio_queue_profile_outcomes ON studio_queue(created_at, profile_id, status) WHERE ${profileOutcome}`,
     );
     // Includes any a run still finishing wrote after its job ended (save drops the rest). Each
     // provider job looks up its own job, so the start never scans the whole queue.
@@ -580,6 +585,28 @@ export class Store {
       type: string | null;
       loras: string | null;
       awaitsWriting: number | null;
+    }[];
+  }
+
+  /** Recent generation attempts, including failures that saved no Gallery output. */
+  profileOutcomes(since: string, weekStart: string) {
+    return this.db
+      .prepare(
+        `SELECT profile_id AS profileId, count(*) AS runs, sum(status = 'failed') AS failed,
+        sum(created_at >= ?) AS week,
+        sum(created_at >= ? AND status = 'failed') AS weekFailed,
+        max(created_at) AS lastAt
+        FROM studio_queue INDEXED BY studio_queue_profile_outcomes
+        WHERE ${profileOutcome} AND created_at >= ?
+      GROUP BY profile_id`,
+      )
+      .all(weekStart, weekStart, since) as {
+      profileId: string;
+      runs: number;
+      failed: number;
+      week: number;
+      weekFailed: number;
+      lastAt: string;
     }[];
   }
 

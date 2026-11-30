@@ -23,7 +23,6 @@ export interface Profile {
   /** How the profile applies optional LoRAs, such as "radiance-tags-v1". */
   loraAdapter?: string | null;
   loraBase?: LoraBase | null;
-  loraNote?: string;
   provider?: string;
   ready?: boolean;
   availability?: "offline" | "parked";

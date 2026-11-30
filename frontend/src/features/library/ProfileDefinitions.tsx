@@ -61,11 +61,10 @@ const percent = (part: number, whole: number) => `${Math.round((part / whole) * 
 /** The last 30 days' runs, failures, likes and typical time waiting and running. */
 function profileUse(stats?: ProfileStats) {
   if (!stats) return "No Runs in 30 Days";
-  const done = stats.runs - stats.failed;
   return [
     `${plural(stats.runs, "Run")} in 30 Days`,
     stats.failed && `${percent(stats.failed, stats.runs)} Failed`,
-    done > 0 && `${percent(stats.liked, done)} Liked`,
+    stats.rated > 0 && `${percent(stats.liked, stats.rated)} of Rated Outputs Liked`,
     stats.medianQueueMs !== undefined && `${Math.round(stats.medianQueueMs / 1000)} s Queue`,
     stats.medianRunMs && `${Math.round(stats.medianRunMs / 1000)} s Run`,
   ]

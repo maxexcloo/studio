@@ -25,9 +25,9 @@ export function workflowLoraBase(workflow, modelName = "") {
   const declared = String(defaults?.model || node?.inputs?.model || "");
   const model = String(modelName || declared);
   const noct = [model, declared].find(isNoct);
-  if (noct) return radianceBase(noct, family);
-  if (!isRadianceNode(node?.class_type)) return undefined;
-  return radianceBase(String(loraStack?.model || model), family);
+  if (!noct && !isRadianceNode(node?.class_type)) return undefined;
+  const base = radianceBase(noct || String(loraStack?.model || model), family);
+  return loraStack?.maxRank ? { ...base, maxRank: loraStack.maxRank } : base;
 }
 
 /** Fixed adapters may be acceleration/supporting files. Their base requirements still apply. */
