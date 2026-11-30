@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { QueueJob } from "../../types";
-import { jobsInDispatchOrder, moveWaitingJobs } from "./queueOrder.ts";
+import { jobsInDispatchOrder, moveGroup } from "./queueOrder.ts";
 
 const job = (
   id: string,
@@ -54,14 +54,12 @@ test("running work leads and waiting rows follow the server order across resourc
   ]);
 });
 
-test("a visible drop lands after its saved destination block and preserves the moved set's order", () => {
+test("a set's waiting members have to share a move group", () => {
   const first = job("first");
   const second = job("second");
-  const cold = job("cold");
-  const other = job("other");
-  const saved = [first, cold, other, second];
-  const moved = moveWaitingJobs(saved, [second, first], [cold], true);
-  assert.ok(moved);
-  assert.equal(moved.at, 1);
-  assert.deepEqual(ids(moved.order), ["cold", "first", "second", "other"]);
+  const working = job("working", "running");
+  const groups = { first: "image", second: "image" };
+  assert.equal(moveGroup([working, first, second], groups), "image");
+  assert.equal(moveGroup([first, second], { ...groups, second: "video" }), undefined);
+  assert.equal(moveGroup([first, second], { first: "image" }), undefined);
 });

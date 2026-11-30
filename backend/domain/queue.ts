@@ -240,7 +240,7 @@ export class GenerationQueue {
   private modelIdleSince?: number;
   /** Jobs whose prompt is being written, to abort on cancel or stop. */
   private writing = new Map<string, AbortController>();
-  private positions = new Map<string, number>();
+  private positions = new Map<string, { position: number; moveGroup: string }>();
   /** Each running job's last progress and when it changed, to find a stalled run. */
   private progressSeen = new Map<string, { key: string; at: number }>();
   /** The clock stalls are measured by (tests move it). */
@@ -364,7 +364,12 @@ export class GenerationQueue {
   }
 
   queuePosition(id: string) {
-    return this.positions.get(id);
+    return this.positions.get(id)?.position;
+  }
+
+  queueMoveGroup(id: string) {
+    if (!this.checkingEligibility.has(id) && !this.isWriting(id))
+      return this.positions.get(id)?.moveGroup;
   }
 
   start() {
@@ -700,13 +705,21 @@ export class GenerationQueue {
       }
     }
     this.positions.clear();
-    const showOrder = (jobs: OwnedJob[]) =>
-      jobs.forEach((job, index) => this.positions.set(job.id, index + 1));
+    const showOrder = (jobs: OwnedJob[], group: (job: OwnedJob) => string, offset = 0) =>
+      jobs.forEach((job, index) =>
+        this.positions.set(job.id, { position: offset + index + 1, moveGroup: group(job) }),
+      );
     showOrder(
       writers.sort((a, b) => Number(held(a)) - Number(held(b)) || mediaRank(a) - mediaRank(b)),
+      (job) => JSON.stringify(["writing", held(job), mediaRank(job)]),
     );
+    const heldGroup = (job: OwnedJob) => JSON.stringify([job.resource, "held", rank(job)]);
     for (const [resource, jobs] of heldBack)
-      if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
+      if (!waiting.has(resource))
+        showOrder(
+          jobs.sort((a, b) => rank(a) - rank(b)),
+          heldGroup,
+        );
     if (!waiting.size) return;
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
@@ -724,19 +737,31 @@ export class GenerationQueue {
       if (isStarted(job)) laterStarts.set(key, count + 1);
       else if (count >= reuseBypassLimit) overtaken.add(job.id);
     }
-    const order = (resource: string, jobs: OwnedJob[], fifo: Set<number>) => {
+    const loadOrder = (resource: string, jobs: OwnedJob[], fifo: Set<number>) => {
       const loaded = this.loaded.get(resource);
       const warm = [...(running.get(resource) ?? []), ...(loaded ? [loaded] : [])];
-      const cost = (job: OwnedJob) => (fifo.has(rank(job)) ? 0 : loadCost(job, warm));
-      return jobs.sort((a, b) => rank(a) - rank(b) || cost(a) - cost(b));
+      const costs = new Map(
+        jobs.map((job) => [job.id, fifo.has(rank(job)) ? 0 : loadCost(job, warm)]),
+      );
+      jobs.sort((a, b) => rank(a) - rank(b) || costs.get(a.id)! - costs.get(b.id)!);
+      return costs;
     };
     await Promise.all(
       [...waiting].map(async ([resource, candidates]) => {
         const fifo = new Set(candidates.filter((job) => overtaken.has(job.id)).map(rank));
-        const next = order(resource, [...candidates], fifo);
+        const next = [...candidates];
+        let costs = loadOrder(resource, next, fifo);
         const deferred = (heldBack.get(resource) ?? []).sort((a, b) => rank(a) - rank(b));
         const skipped: OwnedJob[] = [];
-        const showRemaining = () => showOrder([...next, ...skipped, ...deferred]);
+        const showRemaining = () => {
+          showOrder(next, (job) => JSON.stringify([resource, rank(job), costs.get(job.id)]));
+          showOrder(
+            skipped,
+            (job) => JSON.stringify([resource, "skipped", rank(job)]),
+            next.length,
+          );
+          showOrder(deferred, heldGroup, next.length + skipped.length);
+        };
         showRemaining();
         if (occupied.has(resource)) {
           for (const job of candidates)
@@ -921,7 +946,7 @@ export class GenerationQueue {
             // A resource with another free slot starts its next candidate in this pass.
             if (--room > 0) {
               running.set(resource, [...(running.get(resource) ?? []), job]);
-              order(resource, next, fifo);
+              costs = loadOrder(resource, next, fifo);
               showRemaining();
               continue;
             }

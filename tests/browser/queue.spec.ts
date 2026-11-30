@@ -227,6 +227,38 @@ test("Failed jobs and model downloads leave the generation queue unpaused", asyn
   await expect(status).toHaveAccessibleDescription(/^Queue Paused · 1 Failed/);
 });
 
+test("Queue drag targets exclude waiting jobs on another worker @shared", async ({ page }) => {
+  const { jobs } = await fixtures(page);
+  await signIn(page, { id: "admin", role: "administrator" });
+  jobs.push(
+    ...["first", "other-worker", "second"].map((id) => ({
+      id,
+      jobId: id,
+      sessionId: "s",
+      operation: "image",
+      status: "queued",
+      reason: "",
+      backend: id === "other-worker" ? "other" : "primary",
+      input: { prompt: id, kind: "image" },
+      items: [],
+      outputs: [],
+      createdAt: stamp,
+      updatedAt: stamp,
+    })),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Status", exact: true, includeHidden: true }).click();
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(queue.getByRole("button", { name: "Reordering Unavailable" })).toBeDisabled();
+  const handles = queue.getByRole("button", { name: "Drag to Reorder", exact: true });
+  await expect(handles).toHaveCount(2);
+  await handles.last().focus();
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("Space");
+  await expect.poll(() => jobs.map(({ id }) => id)).toEqual(["second", "other-worker", "first"]);
+});
+
 test("a request's jobs group as one set that moves and stops together", async ({ page }) => {
   const state = await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });
