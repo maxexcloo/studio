@@ -16,7 +16,10 @@ const server = http.createServer((req, res) => {
     res.end(JSON.stringify({ data: [{ id: "krea-2-turbo-bf16", state: modelState }] }));
   else if (req.url === "/library/studio/worker/models")
     res.end(
-      JSON.stringify({ ok: true, files: [{ path: "loras/styles/shared.safetensors", size: 1 }] }),
+      JSON.stringify({
+        ok: true,
+        files: [{ path: "loras/styles/shared.safetensors", size: 1, rank: 32 }],
+      }),
     );
   else {
     res.statusCode = 404;
@@ -62,7 +65,7 @@ for (const [id, model] of [
           { node: "1", input },
         ]),
       ),
-      loraStack: { adapter: "radiance-tags-v1", node: "1", max: 4 },
+      loraStack: { adapter: "radiance-tags-v1", node: "1", max: 4, maxRank: 16 },
     },
     graph: {
       1: {
@@ -191,8 +194,11 @@ test("parked generation workers keep the dedicated model library's LoRAs in thei
   const { profiles } = await catalogue.catalogueModels();
   const model = profiles.find(({ id }) => id === "custom:radiance-inventory");
   assert.equal(model.availability, "parked");
+  assert.equal(model.loraBase.maxRank, 16);
   assert.deepEqual(model.options.loras, ["styles/shared.safetensors"]);
   assert.deepEqual(await catalogue.installedLoras(), model.options.loras);
+  const infos = await loraInfos("radiance", model.options.loras);
+  assert.equal(infos["styles/shared.safetensors"].rank, 32);
   assert.deepEqual(requests.slice(before), ["/library/studio/worker/models"]);
 });
 
