@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { cardKinds, suggestedCards } from "../../shared/characters.ts";
-import { isCloudProfile, runBackend } from "../../shared/profiles.ts";
+import { isCloudProfile, profileBackendLabels, runBackend } from "../../shared/profiles.ts";
 import { accessFeatures } from "../account-policy.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import {
@@ -173,11 +173,12 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "List profiles, readiness and features. include_cards adds cards. Named profiles include guides, controls and LoRAs. LoRA search spans profiles.",
+    "Find models by backend. Use lora_query for adapters.",
     {
       include_cards: z.boolean().default(false),
       kind: z.enum(["all", "image", "video"]).default("all"),
       tier: tier.optional(),
+      profile_backend: z.enum(Object.keys(profileBackendLabels)).optional(),
       profile_id: z.string().optional(),
       profile_ids: z.array(z.string().min(1)).min(1).max(maxJobsPerCall).optional(),
       lora_query: z
@@ -196,6 +197,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     async ({
       kind,
       tier: wanted,
+      profile_backend,
       profile_id: named_id,
       profile_ids,
       lora_query,
@@ -204,7 +206,31 @@ export function registerModelTool({ tool, server, media, owner, review }) {
       full_guide,
       include_cards,
     }) => {
-      const all = await media.profiles(kind, owner);
+      const backendName = lora_query?.trim().toLowerCase();
+      const backendHint = Object.hasOwn(profileBackendLabels, backendName)
+        ? `To find ${profileBackendLabels[backendName]} models, call models with profile_backend "${backendName}" and omit lora_query.`
+        : "";
+      const catalogue = await media.catalogue(owner);
+      const shown = (value) => kind === "all" || kind === value;
+      const candidates = (catalogue.profiles || []).filter((profile) => shown(profile.kind));
+      const available = profile_backend
+        ? candidates.flatMap((profile) => {
+            const option = profile.backendOptions?.find(({ id }) => id === profile_backend);
+            if (option?.profile)
+              return [
+                {
+                  ...media.profileForBackend(profile, profile_backend),
+                  id: profile.id,
+                  availability:
+                    profile.backend === profile_backend ? profile.availability : undefined,
+                },
+              ];
+            return profile.backend === profile_backend ? [media.profileWithPrompting(profile)] : [];
+          })
+        : candidates;
+      const all = available
+        .filter((profile) => profile.ready !== false)
+        .map((profile) => (profile_backend ? profile : media.profileWithPrompting(profile)));
       if (named_id === undefined && !profile_ids) {
         let profiles = all;
         // Cloud (Grok) profiles list apart: generate uses one only when the user asks for Grok or the cloud.
@@ -217,7 +243,12 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           const ratings = await media.loraRatings(owner);
           const taking = profiles.filter((profile) => listedControls(profile).loras);
           const installed = new Set(taking.flatMap((profile) => profile.options?.loras || []));
-          if (!installed.size) return mcpJson(await noLoras({ taking: taking.length > 0 }));
+          if (!installed.size)
+            return mcpJson(
+              backendHint
+                ? { loras: [], loras_note: backendHint }
+                : await noLoras({ taking: taking.length > 0 }),
+            );
           // A general lookup ("lora", "all") lists every LoRA, a page at a time.
           if (!loraQueryWords(lora_query).length && !lora_names.length) {
             const lines = new Map();
@@ -247,10 +278,9 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             loras_installed: installed.size,
             loras_note: found.size
               ? "Pass names to generate without profile_id and Studio picks a profile that takes them all."
-              : await noMatch(lora_query, installed.size),
+              : backendHint || (await noMatch(lora_query, installed.size)),
           });
         }
-        const catalogue = await media.catalogue(owner);
         const access = await media.access(owner);
         // Cards are an extra here: a failed listing leaves them out rather than the models.
         const cards = async (cardKind) =>
@@ -272,25 +302,31 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             description: clip(description, 120),
             ...(rating && { rating }),
           }));
-        const shown = (value) => kind === "all" || kind === value;
-        const services = catalogue.backends
-          ? Object.fromEntries(
-              ["image", "video"]
-                .filter(shown)
-                .map((value) => [value, serviceState(catalogue.backends[value])]),
-            )
-          : null;
+        const services =
+          !profile_backend && catalogue.backends
+            ? Object.fromEntries(
+                ["image", "video"]
+                  .filter(shown)
+                  .map((value) => [value, serviceState(catalogue.backends[value])]),
+              )
+            : null;
         const inState = (state) =>
           Object.keys(services || {}).filter((value) => services[value] === state);
         const servicesNote = ["Stopped", "Offline"]
           .filter((state) => inState(state).length)
           .map((state) => waitingServices(inState(state), state))
           .join(" ");
-        const unready = (catalogue.profiles || []).filter(
-          (profile) => profile.ready === false && shown(profile.kind),
-        );
+        const unready = available.filter((profile) => profile.ready === false);
         return mcpJson({
           ...listed(profiles),
+          ...(profile_backend
+            ? {
+                profile_backend,
+                ...(!profiles.length && {
+                  note: `No ${profileBackendLabels[profile_backend]} models match this kind and tier for this account.`,
+                }),
+              }
+            : {}),
           ...(cloud.length
             ? {
                 cloud: listed(cloud),
@@ -344,6 +380,10 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           ? []
           : searchProfiles(wanted ? profilesNearTier(profiles, wanted) : profiles, profile_id);
         if (matches.length > 1) return listed(matches);
+        if (profile_backend && !named && !matches.length)
+          throw new Error(
+            `No ready ${profileBackendLabels[profile_backend]} profile matches ${profile_id}. Call models with profile_backend ${profile_backend} for the available IDs.`,
+          );
         const { profile, note: tierNote } = named
           ? named.id === profile_id
             ? { profile: named, note: "" }
@@ -382,8 +422,13 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             ...(loras.length ? {} : { loras_note: await noMatch(lora_query, total) }),
           };
         }
-        // Only the whole guide counts as read; generate still sends it after the gist.
-        if (full_guide) review(profile.id);
+        // The guide log uses profile IDs, so reading an alternate backend must not hide the default guide.
+        if (
+          full_guide &&
+          (!profile_backend ||
+            candidates.some(({ id, backend }) => id === profile.id && backend === profile_backend))
+        )
+          review(profile.id);
         // Defaults only for adjustable controls: a fixed value is not something to choose.
         const defaults = Object.fromEntries(
           Object.entries({ ...profile.defaults, count: controls.count.default }).filter(
@@ -397,10 +442,10 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         // The backend a run with LoRAs uses, which may not be the default (runBackend).
         const loraBackend =
           controls.loras && profile.backend
-            ? profile.backendOptions.find(
+            ? profile.backendOptions?.find(
                 (option) =>
                   option.id ===
-                  runBackend(profile.backendOptions, profile.backend, "", false, true),
+                  runBackend(profile.backendOptions, profile.backend, profile_backend, false, true),
               )
             : null;
         const modes =
@@ -443,7 +488,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           ...(profile.backend
             ? {
                 backend: profile.backend,
-                backends: profile.backendOptions.map((option) => option.label),
+                backends: profile.backendOptions?.map((option) => option.label) || [],
                 ...(loraBackend
                   ? {
                       lora_backend: `${loraBackend.label}${loraBackend.ready === false ? " (not ready)" : ""}`,
