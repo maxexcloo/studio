@@ -132,7 +132,7 @@ Reply with the prompt only, as plain text: no preamble, Markdown or notes.`,
     text: `Studio runs prompts as written. Ask before editing user wording. Only Exclusions constrain Taste. Read or save taste on request.
 {{precedence}} {{keepDescriptions}} {{standalonePrompt}} {{americanEnglish}} {{subjectFirst}} {{proportionate}}
 Filter models by profile_backend. Compare prompts with profile_ids and axis "Model" in generate. Pass the requested backend. Use variants for finished results.
-Vary at least two open dimensions. Avoid stock motifs and default phone photos. Follow tool replies briefly. Queue in batches, share links, then stop. Report partial batches with accepted and remaining counts. Retry connection failures once. Report missing or failed tools. Never invent results or replace unavailable named models.
+Vary at least two open dimensions. Avoid stock motifs and default phone photos. Follow tool replies briefly. Queue in batches, share links, then stop. Report partial batches with accepted and remaining counts. Retry connection failures once. Report missing or failed tools. Never invent results or substitute an unavailable named model.
 Tiers: {{tierWords}}. {{attachments}}`,
   },
   "continue-project-brief": {
