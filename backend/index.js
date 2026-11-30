@@ -1316,7 +1316,16 @@ const captioner = createCaptioner({
   load: runtimeLoad("captions"),
   persist: (document) => writeRuntimeDocument(dataDir, "captions", document),
 });
-registerIdlePassRoutes(app, "/api/gallery/captions", { work: captioner, requireAdmin });
+const idlePassAccess = {
+  requireAdmin,
+  ...(multiUserEnabled && {
+    accounts: {
+      own: ownerIdForRequest,
+      has: (ownerId) => Boolean(accountAccessForId(ownerId)),
+    },
+  }),
+};
+registerIdlePassRoutes(app, "/api/gallery/captions", { work: captioner, ...idlePassAccess });
 registerIdlePassRoutes(app, "/api/gallery/captions/me", {
   work: captioner,
   requireAdmin,
@@ -1351,7 +1360,7 @@ const imageSearch = createImageSearch({
   load: runtimeLoad("image-search"),
   persist: (document) => writeRuntimeDocument(dataDir, "image-search", document),
 });
-registerIdlePassRoutes(app, "/api/gallery/embeddings", { work: imageSearch, requireAdmin });
+registerIdlePassRoutes(app, "/api/gallery/embeddings", { work: imageSearch, ...idlePassAccess });
 onGalleryFilesDeleted((items) => imageSearch.forget(items));
 // The title the owner already has for the same prompt (another result of its run, Run Again).
 const sameTitle = (item) =>
@@ -1369,7 +1378,7 @@ const titler = createTitler({
   visible: visibleForResultMetadata,
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
 });
-registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, requireAdmin });
+registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, ...idlePassAccess });
 // Suggested prompts (domain/suggested-prompts.ts) for items without one, such as uploads; Recreate uses them.
 const suggester = createPromptSuggester({
   enabled: () => flagEnabled("STUDIO_SUGGESTED_PROMPTS"),
@@ -1391,9 +1400,10 @@ const nextSteps = createNextStepWork({
   suggestions,
   idle: studioIdle,
   allowed: promptWriterOwner,
-  items: (since, after) =>
+  items: (since, after, ownerId) =>
     eachGalleryItem(
       {
+        ownerId,
         since: Math.max(since ?? 0, Date.now() - 24 * 60 * 60_000),
         status: "done",
         uploaded: false,
@@ -1405,7 +1415,7 @@ const nextSteps = createNextStepWork({
   changes: galleryChangeCount,
   visible: visibleForResultMetadata,
 });
-registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, requireAdmin });
+registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, ...idlePassAccess });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
 // suggested prompt a result still needs; each task's own work above is the backfill.
 const enricher = createEnricher({

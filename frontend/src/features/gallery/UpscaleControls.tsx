@@ -196,7 +196,7 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
       ? [
           {
             id: "upscale-engine",
-            label: "Upscale Engine",
+            label: "Upscale Model",
             icon: icons.upscale,
             menu: [
               engines.map((engine) => ({
@@ -209,7 +209,17 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
             ],
           },
         ]
-      : []),
+      : engines.length === 1
+        ? [
+            {
+              id: "upscale-engine",
+              label: upscaleEngines[engines[0]].label,
+              icon: icons.upscale,
+              selected: true,
+              disabled: true,
+            },
+          ]
+        : []),
     ...((status?.qualities ?? upscaleQualities).length > 1
       ? [
           {

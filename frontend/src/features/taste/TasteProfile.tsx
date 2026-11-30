@@ -352,7 +352,7 @@ function OwnPills({
   );
 }
 
-/** A learnt value's actions: Add to Favourites, Add to Less Of and, for words and tags, Add to Exclusions. */
+/** A learnt value's actions: Add to Favourites, Prefer Less and, for words and tags, Add to Exclusions. */
 function MarkItems({
   kind,
   value,
@@ -381,7 +381,7 @@ function MarkItems({
         disabled={pending || full(taste.preferences.less)}
         onClick={() => mark(kind, value, "less")}
       >
-        Add to Less Of
+        Prefer Less
       </Menu.Item>
       {(kind === "words" || kind === "tags") && (
         <Menu.Item
@@ -511,7 +511,7 @@ function KeepRateTable({
 
 /**
  * Settings › Taste: where taste applies, the person's own preferences and exclusions, and what
- * Studio learnt from their ratings, which they steer by adding values to Favourites, Less Of and
+ * Studio learnt from their ratings, which they steer by adding values to Favourites, Prefer Less and
  * Exclusions.
  */
 export function TasteProfile({ heading }: { heading: ReactNode }) {
@@ -637,7 +637,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
                 ? own.favourites?.models?.includes(value)
                   ? "Favourite"
                   : own.less?.models?.includes(value)
-                    ? "Less Of"
+                    ? "Prefer Less"
                     : undefined
                 : undefined;
             return shown ? [{ value, name: shown, count: counts[value], preference }] : [];
@@ -689,31 +689,10 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       {data && (
         <SettingGroup title="Preferences">
           <SettingRow
-            label="In My Words"
-            description={
-              own.prefer ? (
-                <Text span size="sm" c="text" style={{ whiteSpace: "pre-wrap" }}>
-                  {own.prefer}
-                </Text>
-              ) : (
-                "Tell Studio what you want wherever taste is enabled."
-              )
-            }
-          >
-            <Button
-              size="compact-sm"
-              variant="default"
-              aria-label="Edit In My Words"
-              onClick={() => setEditingPrefer(true)}
-            >
-              Edit
-            </Button>
-          </SettingRow>
-          <SettingRow
             label="Exclusions"
             description={
               <OwnPills
-                hint="Leave these out everywhere, even where taste is off."
+                hint="Always leave these out."
                 values={exclusions.map((value) => ({ key: value, label: value }))}
                 name="Exclusions"
                 pending={change.isPending}
@@ -737,7 +716,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           {(
             [
               ["favourites", "Favourites"],
-              ["less", "Less Of"],
+              ["less", "Prefer Less"],
             ] as const
           ).map(([kind, label]) => {
             const values = pills(own[kind]);
@@ -768,6 +747,27 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
               </SettingRow>
             );
           })}
+          <SettingRow
+            label="Taste Notes"
+            description={
+              own.prefer ? (
+                <Text span size="sm" c="text" style={{ whiteSpace: "pre-wrap" }}>
+                  {own.prefer}
+                </Text>
+              ) : (
+                "Describe what you want Studio to favour."
+              )
+            }
+          >
+            <Button
+              size="compact-sm"
+              variant="default"
+              aria-label="Edit Taste Notes"
+              onClick={() => setEditingPrefer(true)}
+            >
+              Edit
+            </Button>
+          </SettingRow>
         </SettingGroup>
       )}
       <TasteEnabled />
@@ -803,7 +803,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
               {keepRates.error && <Alert color="red">{keepRates.error.message}</Alert>}
               {Boolean(learntPatterns.length || ratings.length) && (
                 <Text size="sm" c="dimmed">
-                  Use an item's menu to add it to Favourites, Less Of or Exclusions.
+                  Use an item's menu to favourite it, reduce its influence or exclude it.
                 </Text>
               )}
               {!keepRates.isPending &&
@@ -898,8 +898,8 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       </TasteEditDialog>
       <TextDialog
         id="taste-preferences"
-        title="Edit Preferences"
-        label="In My Words"
+        title="Edit Taste Notes"
+        label="Taste Notes"
         description="What you want, in your own words, for every area that uses your taste. Studio never learns over it."
         initial={editingPrefer ? (own.prefer ?? "") : null}
         maxLength={maxTastePrefer}
@@ -920,7 +920,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       </TasteEditDialog>
       <TasteEditDialog
         id="taste-model-preference"
-        title={editingModels === "less" ? "Edit Less Of" : "Edit Favourites"}
+        title={editingModels === "less" ? "Edit Prefer Less" : "Edit Favourites"}
         opened={Boolean(editingModels)}
         onClose={() => setEditingModels(undefined)}
       >

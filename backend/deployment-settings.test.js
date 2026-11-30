@@ -101,7 +101,10 @@ test("Generation administration validates and applies Dream overrides and the de
       cloud: "cloud/auto",
       uncensoredCloud: "cloud/uncensored",
     }),
-    fetchImpl: async () => Response.json({ data: [{ id: "cloud/auto" }, { id: "local/auto" }] }),
+    fetchImpl: async () =>
+      Response.json({
+        data: [{ id: "cloud/auto" }, { id: "local/auto" }, { id: "local/flux-pup" }],
+      }),
     localText: async () => local,
   });
   const handlers = {};

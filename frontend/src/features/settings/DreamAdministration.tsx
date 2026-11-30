@@ -103,6 +103,8 @@ export function DreamAdministration() {
         )}
       </SettingGroup>
       <SettingGroup title="Limits">
+        {limit("dailyImages", "Daily Images", "The most images a person may let Dream make a day.")}
+        {limit("dailyVideos", "Daily Videos", "The most videos a person may let Dream make a day.")}
         <SettingRow
           label="Enforce Daily Ceilings"
           description={`Apply the daily image and video limits to each account's whole day, including work before a personal reset.${lockedNote(hardCeiling)}`}
@@ -116,8 +118,6 @@ export function DreamAdministration() {
             }
           />
         </SettingRow>
-        {limit("dailyImages", "Daily Images", "The most images a person may let Dream make a day.")}
-        {limit("dailyVideos", "Daily Videos", "The most videos a person may let Dream make a day.")}
         {limit(
           "pauseAfterUnseen",
           "Pause After Unseen",

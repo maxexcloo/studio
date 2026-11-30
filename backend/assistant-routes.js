@@ -5,7 +5,7 @@ import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
-import { changeTemplateGroups } from "./assistant-presets.js";
+import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
  * access-profile feature, works only with profiles the account may use, and an uncensored style needs Uncensored Models.
@@ -130,8 +130,9 @@ export async function deploymentTextModel({ environment = process.env, engine })
  * model it can reach) and those of Studio's workloads serving text.
  */
 export async function textModels(engine, workloadModels) {
-  return [...new Set([...(await engine.listModels()), ...workloadModels])].filter((model) =>
-    /^(cloud|local)\//.test(model),
+  const specialised = upsamplerModels();
+  return [...new Set([...(await engine.listModels()), ...workloadModels])].filter(
+    (model) => /^(cloud|local)\//.test(model) && !specialised.includes(model),
   );
 }
 

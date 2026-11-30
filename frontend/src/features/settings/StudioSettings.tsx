@@ -7,6 +7,7 @@ import { compareNames } from "../../ui/DataTable";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
+import { accountAdminQuery } from "./AccountAdmin";
 import { DeleteFailedItems } from "./DeleteFailedItems";
 import { type Flag, deploymentQuery, useDeploymentSetting } from "./deployment";
 import { DeploymentFlagRow } from "./DeploymentFlagRow";
@@ -44,7 +45,9 @@ const passes: Record<string, Omit<ComponentProps<typeof GalleryPass>, "label">> 
 
 /** Settings › Studio: the work Studio does on its own, and failed items. */
 export function StudioSettings() {
-  const multiUser = useAccount().data?.mode === "multi-user";
+  const account = useAccount().data;
+  const multiUser = account?.mode === "multi-user";
+  const users = useQuery({ ...accountAdminQuery, enabled: multiUser });
   const deployment = useQuery(deploymentQuery);
   const save = useDeploymentSetting();
   if (deployment.isPending) return <LoadingState label="Loading Studio" fill />;
@@ -71,12 +74,20 @@ export function StudioSettings() {
       onChange={(value) => save.mutate({ key: flag.key, value })}
     />
   );
+  const usersForPass = multiUser
+    ? [
+        { value: "all", label: "All Users" },
+        { value: "me", label: "My User" },
+        ...(users.data?.accounts ?? [])
+          .filter(({ id }) => id !== account?.account?.id)
+          .map(({ id, username }) => ({ value: id, label: username }))
+          .sort((a, b) => compareNames(a.label, b.label)),
+      ]
+    : undefined;
   const passRows = catalogue.flatMap((flag) => {
     const info = passes[flag.key];
     if (!info) return [];
-    const ownRoute =
-      multiUser && flag.key === "STUDIO_GALLERY_CAPTIONS" ? `${info.route}/me` : undefined;
-    return [<GalleryPass key={flag.key} {...info} label={flag.label} ownRoute={ownRoute} />];
+    return [<GalleryPass key={flag.key} {...info} label={flag.label} users={usersForPass} />];
   });
   return (
     <Stack gap="lg">

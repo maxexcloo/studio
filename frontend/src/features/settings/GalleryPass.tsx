@@ -1,4 +1,4 @@
-import { Button, Progress, SegmentedControl, Select, Text } from "@mantine/core";
+import { Button, Progress, Select, Text } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
@@ -23,10 +23,11 @@ interface PassStatus {
   perMinute: number;
   etaSeconds: number | null;
 }
-const passQuery = (route: string) =>
+const ownerQuery = (owner: string) => (owner === "all" ? "" : `?${new URLSearchParams({ owner })}`);
+const passQuery = (route: string, owner: string) =>
   queryOptions({
-    queryKey: ["gallery-pass", route],
-    queryFn: () => api<PassStatus>(route),
+    queryKey: ["gallery-pass", route, owner],
+    queryFn: ({ signal }) => api<PassStatus>(route + ownerQuery(owner), { signal }),
     // Progress moves while a pass runs; otherwise only a new image changes it.
     refetchInterval: (query) =>
       query.state.data?.active || query.state.data?.blocked ? 2_000 : 60_000,
@@ -56,8 +57,7 @@ const scopeLabels: Record<PassScope, string> = {
 /**
  * A Settings › Studio › Catch Up row that starts or stops a background feature's pass over the
  * gallery at `route` and follows it; with `scopeLabel` it also chooses the pass's scope (All,
- * Missing or Out of Date, the default), and with `ownRoute` whether it covers only the signed-in
- * account's images or every account's.
+ * Missing or Out of Date, the default). In account mode it can target a single user.
  */
 export function GalleryPass({
   route,
@@ -66,7 +66,7 @@ export function GalleryPass({
   remaining,
   progressLabel,
   scopeLabel,
-  ownRoute,
+  users,
 }: {
   route: string;
   label: string;
@@ -76,19 +76,17 @@ export function GalleryPass({
   progressLabel: string;
   /** The scope selector's accessible name; without it every pass is Out of Date. */
   scopeLabel?: string;
-  /** The same pass over the signed-in account's images alone. */
-  ownRoute?: string;
+  users?: { value: string; label: string }[];
 }) {
   const client = useQueryClient();
-  const [own, setOwn] = useState(false);
-  const passRoute = own && ownRoute ? ownRoute : route;
-  const query = passQuery(passRoute);
+  const [owner, setOwner] = useState("all");
+  const query = passQuery(route, owner);
   const status = useQuery(query);
   const [chosen, setChosen] = useState<PassScope>("outdated");
   const change = useMutation({
     mutationFn: (action: "start" | "stop") =>
       post<PassStatus>(
-        `${passRoute}/${action}`,
+        `${route}/${action}${ownerQuery(owner)}`,
         action === "start" ? { scope: chosen } : undefined,
       ),
     onSuccess: (data) => client.setQueryData(query.queryKey, data),
@@ -109,8 +107,7 @@ export function GalleryPass({
   return (
     <SettingRow
       label={label}
-      // Beside Whose Images the controls keep their own widths.
-      wide={Boolean(scopeLabel) && !ownRoute}
+      wide={scopeLabel ? !users : Boolean(users)}
       description={
         <>
           {description}
@@ -125,14 +122,17 @@ export function GalleryPass({
       {data && (data.active || data.state === "stopped") && (
         <Progress size="sm" w={96} value={progress} aria-label={progressLabel} />
       )}
-      {ownRoute && (
-        <SegmentedControl
-          aria-label="Whose Images"
+      {users && (
+        <Select
+          aria-label={`${label} Users`}
           size="xs"
-          data={["Everyone", "Mine"]}
-          value={own ? "Mine" : "Everyone"}
-          disabled={data?.active}
-          onChange={(value) => setOwn(value === "Mine")}
+          w={scopeLabel ? 160 : undefined}
+          data={users}
+          value={owner}
+          allowDeselect={false}
+          searchable={users.length > 8}
+          disabled={data?.active || change.isPending}
+          onChange={(value) => value && setOwner(value)}
         />
       )}
       {scopeLabel && (
