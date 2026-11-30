@@ -473,7 +473,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxGenerationImages} images per call. Preview suggestions and wait. Controls: models. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview and wait. See models. Set model, count, tier and size if asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -487,7 +487,7 @@ export function registerGenerateTools({
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
         .describe(
-          'Distinct finished prompts. "N sets of K" uses N prompts and count K. Repeat for seed variation or requested exact wording.',
+          'Finished prompts. "N sets of K" uses N prompts and count K. Repeat for seeds or exact wording.',
         ),
       base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
       axis: z
@@ -496,7 +496,7 @@ export function registerGenerateTools({
         .min(1)
         .max(40)
         .optional()
-        .describe("Compare one axis: prompts, models or strengths at one seed."),
+        .describe("Compare prompts, models or strengths at one seed."),
       strengths: z
         .union([
           z.literal("sweep"),
@@ -556,14 +556,12 @@ export function registerGenerateTools({
         .min(1)
         .max(2048)
         .optional()
-        .describe(
-          "Owned Gallery video ID or #result with a soundtrack, where the model supports Song Guide.",
-        ),
+        .describe("Song Guide: owned video ID or #result with audio."),
       guide_frame: z
         .number()
         .int()
         .optional()
-        .describe("Song Guide start frame. Default 0; negative frames count from the end."),
+        .describe("Song Guide frame. Negative counts from end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
@@ -571,6 +569,7 @@ export function registerGenerateTools({
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
       // A character's name or id (models with include_cards lists them).
       character: z.string().min(1).optional(),
+      character_reference: z.string().trim().min(1).max(200).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
@@ -690,7 +689,7 @@ export function registerGenerateTools({
     },
   );
   /** The account's character by id or name, with the images it still has, owned for this call. */
-  const characterFor = async (value, signal) => {
+  const characterFor = async (value, selected, signal) => {
     const { characters = [] } = await media.request("GET", "/api/characters", undefined, owner, {
       signal,
     });
@@ -699,7 +698,10 @@ export function registerGenerateTools({
       throw new Error(
         `No character "${value}". Call models with include_cards: true to list them.`,
       );
-    const referenceIds = card.references.map((asset) => asset.id);
+    const available = card.references.map((asset) => asset.id);
+    if (selected && !available.includes(selected))
+      throw new Error("Choose an image ID listed for this character.");
+    const referenceIds = selected ? [selected] : available;
     if (!referenceIds.length)
       throw new Error(
         card.portrait?.status === "making"
@@ -814,12 +816,17 @@ export function registerGenerateTools({
       base,
       axis: namedAxis,
       strengths: strengthChoice,
+      character_reference: characterReference,
       ...args
     } = constrained.args;
     const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
     if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
+    if (characterReference && (!args.character || sheet))
+      throw new Error(
+        "Pass character with character_reference. Omit character_reference for character_sheet.",
+      );
     if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))
       throw new Error("Song Guide is only available for videos.");
     if (sheet && preview)
@@ -844,7 +851,9 @@ export function registerGenerateTools({
     };
     if (sheet && !args.character)
       throw new Error("character_sheet needs character: the name or id of the card.");
-    const card = args.character ? await characterFor(args.character, signal) : null;
+    const card = args.character
+      ? await characterFor(args.character, characterReference, signal)
+      : null;
     if (sheet) {
       if (args.prompts || args.shots)
         throw new Error("character_sheet queues the sheet alone: leave out prompts and shots.");
@@ -1091,7 +1100,7 @@ export function registerGenerateTools({
           const editor = chooseProfile(pool, {
             kind: "image",
             tier: wanted,
-            references: 1,
+            references: characterReference ? references : 1,
             defaultId,
           });
           targets = [{ profile: editor, note: "" }];
@@ -1217,6 +1226,8 @@ export function registerGenerateTools({
               const room = keepsIdentity(profile)
                 ? Math.min(Math.max(0, referenceCount(profile).max - named.length), characterImages)
                 : 0;
+              if (characterReference && !room)
+                throw new Error(`Choose a model with room for ${card.name}'s selected reference.`);
               const others = (profile.mediaInputs || [])
                 .map((slot) => slot.id)
                 .filter((id) => id !== identity);
@@ -1388,7 +1399,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
+            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
       };
