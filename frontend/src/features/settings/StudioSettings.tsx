@@ -57,7 +57,12 @@ export function StudioSettings() {
   const taste = catalogue.find(({ key }) => key === "STUDIO_TASTE_UPDATES");
   const background = catalogue.filter(
     ({ key }) =>
-      ![...metadata.map(({ key }) => key), "STUDIO_SELF_REVIEW", usageStatisticsSetting, taste?.key].includes(key),
+      ![
+        ...metadata.map(({ key }) => key),
+        "STUDIO_SELF_REVIEW",
+        usageStatisticsSetting,
+        taste?.key,
+      ].includes(key),
   );
   const flagRow = (flag: Flag) => (
     <DeploymentFlagRow

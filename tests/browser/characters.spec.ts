@@ -633,9 +633,9 @@ for (const source of ["Chat", "Dream"] as const)
     await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
     const editor = page.getByRole("dialog", { name: "New Character", exact: true });
     await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
-    await expect(editor.getByRole("textbox", { name: "Visual Description", exact: true })).toHaveValue(
-      "tall smith, shaved head",
-    );
+    await expect(
+      editor.getByRole("textbox", { name: "Visual Description", exact: true }),
+    ).toHaveValue("tall smith, shaved head");
     await editor.getByRole("button", { name: "Create", exact: true }).click();
     await expect(editor).toBeHidden();
     expect(state.characters[0]).toMatchObject({
