@@ -10,8 +10,8 @@ import { DatabaseSync } from "node:sqlite";
 import test from "node:test";
 
 import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
+import { readGalleryRows } from "./fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "./fixtures/test-workflows.js";
-import { readGalleryRows } from "./persistence/gallery-rows.ts";
 
 /** The gallery a stopped fixture saved. */
 function savedGallery(data) {
