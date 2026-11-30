@@ -15,11 +15,13 @@ type Row = (entry: QueueEntry, drag?: QueueRowDrag) => ReactNode;
 
 function SortableRow({
   entry,
+  group,
   index,
   duration,
   row,
 }: {
   entry: QueueEntry;
+  group: string;
   index: number;
   duration: number;
   row: Row;
@@ -27,8 +29,9 @@ function SortableRow({
   const { ref, handleRef, isDragging } = useSortable({
     id: entry.id,
     index,
-    type: "queue",
-    accept: "queue",
+    group,
+    type: group,
+    accept: group,
     transition: { duration },
   });
   return row(entry, { elementRef: ref, handleRef, isDragging });
@@ -40,14 +43,16 @@ function SortableRow({
  */
 export default function SortableQueue({
   entries,
-  movable,
+  groups,
+  groupByEntry,
   row,
   onMove,
 }: {
   entries: QueueEntry[];
-  movable: QueueEntry[];
+  groups: Map<string, QueueEntry[]>;
+  groupByEntry: Map<QueueEntry, { group: string; index: number }>;
   row: Row;
-  onMove: (entry: QueueEntry, to: number) => void;
+  onMove: (entry: QueueEntry, destination: QueueEntry, after: boolean) => void;
 }) {
   const duration = useMotionDuration();
   return (
@@ -56,17 +61,32 @@ export default function SortableQueue({
       onDragEnd={(event) => {
         if (event.canceled) return;
         const { source } = event.operation;
-        // Optimistic sorting updates the source's index before React receives the drop.
-        if (isSortable(source) && source.index !== source.initialIndex)
-          onMove(movable[source.initialIndex], source.index);
+        if (
+          !isSortable(source) ||
+          typeof source.group !== "string" ||
+          source.index === source.initialIndex
+        )
+          return;
+        const members = groups.get(source.group);
+        const entry = members?.[source.initialIndex];
+        const destination = members?.[source.index];
+        if (entry?.id === source.id && destination)
+          onMove(entry, destination, source.index > source.initialIndex);
       }}
     >
       {entries.map((entry) => {
-        const index = movable.indexOf(entry);
-        return index < 0 ? (
+        const position = groupByEntry.get(entry);
+        return !position || !groups.has(position.group) ? (
           row(entry)
         ) : (
-          <SortableRow key={entry.id} entry={entry} index={index} duration={duration} row={row} />
+          <SortableRow
+            key={entry.id}
+            entry={entry}
+            group={position.group}
+            index={position.index}
+            duration={duration}
+            row={row}
+          />
         );
       })}
     </DragDropProvider>
