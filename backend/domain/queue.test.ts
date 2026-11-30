@@ -2151,6 +2151,50 @@ test("a paused queue holds only its owner's pending work, survives a restart and
   }
 });
 
+test("a held set stays out of dispatch across restart while other jobs use its worker", async () => {
+  const directory = mkdtempSync(path.join(os.tmpdir(), "studio-queue-group-pause-"));
+  const filename = path.join(directory, "studio.sqlite");
+  let queue = fixture(filename);
+  try {
+    const alice = queue.store.createSession("alice");
+    const bob = queue.store.createSession("bob");
+    const group = { queueSet: "fox" };
+    queue.store.setGroupPaused("alice", "set:fox", true);
+    const held = queue.store.enqueue(
+      "alice",
+      alice.id,
+      {},
+      "image",
+      undefined,
+      undefined,
+      undefined,
+      group,
+    );
+    assert.equal(queue.store.hasOpenOwnWork(true), false);
+    queue.store.close();
+    queue = fixture(filename);
+    const free = queue.store.enqueue(
+      "bob",
+      bob.id,
+      {},
+      "image",
+      undefined,
+      undefined,
+      undefined,
+      group,
+    );
+    await queue.queue.tick();
+    assert.deepEqual(queue.submitted, [free.id]);
+    assert.equal(queue.store.job("alice", held.id)?.reason, pausedReason);
+    queue.store.setGroupPaused("alice", "set:fox", false);
+    await drain(queue);
+    assert.equal(queue.store.job("alice", held.id)?.status, "completed");
+  } finally {
+    queue.store.close();
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("moves reorder only the owner's pending items, within their tiers and others' places", async () => {
   const queue = fixture();
   const { store } = queue;

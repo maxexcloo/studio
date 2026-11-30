@@ -113,7 +113,18 @@ export interface QueueJob {
   updatedAt: string;
 }
 
+/** The outer Queue row, or the inner row for one prompt's split Count. */
+export function queueSetGroup(job: Pick<QueueJob, "input" | "queueSet"> & { dream?: boolean }) {
+  if (job.dream) return job.input.kind === "video" ? "dream:video" : "dream:image";
+  return job.queueSet ? `set:${job.queueSet}` : undefined;
+}
+
+export function queuePromptGroup(job: Pick<QueueJob, "queueBatch">) {
+  return job.queueBatch ? `prompt:${job.queueBatch}` : undefined;
+}
+
 export interface QueueResponse {
+  pausedGroups?: string[];
   jobs: QueueJob[];
   clearableFailedSets?: string[];
   /** Asked with `since`: every listed job's ID in queue order, `jobs` holding only those changed. */

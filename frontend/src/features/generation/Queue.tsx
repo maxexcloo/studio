@@ -5,6 +5,7 @@ import {
   Button,
   Collapse,
   Group,
+  Menu,
   Progress,
   Stack,
   Text,
@@ -29,6 +30,9 @@ import {
   type QueueResponse,
   activeStatuses,
   pausedReason,
+  pendingStatuses,
+  queuePromptGroup,
+  queueSetGroup,
   terminalStatuses,
 } from "../../../../shared/queue";
 import { queueJobTitle, queueSetTitle } from "../../../../shared/queueLabels";
@@ -41,6 +45,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { plural } from "../../ui/plural";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { useTryAgain } from "../gallery/useTryAgain";
@@ -117,8 +122,10 @@ export const queueActionKey = ["queue-action"];
 type QueueAction = {
   id: string;
   set?: string;
+  group?: string;
   action:
     | "cancel"
+    | "cancel-waiting"
     | "clear"
     | "move"
     | "cancel-all"
@@ -141,13 +148,15 @@ export function useQueueAction(jobId?: string) {
   });
   const action = useMutation({
     mutationKey: queueActionKey,
-    mutationFn: async ({ id, set, action, to }: QueueAction) => {
+    mutationFn: async ({ id, set, group, action, to }: QueueAction) => {
       const result = await post<{ job?: QueueJob } & Partial<QueueCancelAllResponse>>(
-        set
-          ? `/api/queue/sets/${encodeURIComponent(set)}/${action}`
-          : id
-            ? `/api/queue/${encodeURIComponent(id)}/${action}`
-            : `/api/queue/${action}`,
+        group
+          ? `/api/queue/groups/${encodeURIComponent(group)}/${action}`
+          : set
+            ? `/api/queue/sets/${encodeURIComponent(set)}/${action}`
+            : id
+              ? `/api/queue/${encodeURIComponent(id)}/${action}`
+              : `/api/queue/${action}`,
         to === undefined ? undefined : { to },
       );
       // Stop All answers per job; one its worker couldn't confirm stopping fails like a row's Stop.
@@ -175,7 +184,9 @@ export function useQueueAction(jobId?: string) {
         (current) => current && { job: stopping(current.job) },
       );
     },
-    onSettled: (_result, _error, { set, action }) => {
+    onSettled: (_result, _error, { group, set, action }) => {
+      if (group && (action === "pause" || action === "resume"))
+        return client.invalidateQueries({ queryKey: queueQuery.queryKey });
       if (set && action === "clear-failed")
         return client.invalidateQueries({ queryKey: queueQuery.queryKey, exact: true });
       return Promise.all([
@@ -538,6 +549,7 @@ function groupedEntries(
   shown: QueueJob[],
   group: (job: QueueJob) => string | undefined,
   title: (members: QueueJob[]) => string,
+  keepSingle?: (id: string, members: QueueJob[]) => boolean,
 ): QueueEntry[] {
   const members = new Map<string, QueueJob[]>();
   for (const job of all) {
@@ -549,7 +561,7 @@ function groupedEntries(
   for (const job of shown) {
     const id = group(job);
     const together = id ? members.get(id) : undefined;
-    if (!id || !together || together.length < 2) {
+    if (!id || !together || (together.length < 2 && !keepSingle?.(id, together))) {
       entries.push({ id: job.id, jobs: [job] });
       continue;
     }
@@ -559,7 +571,7 @@ function groupedEntries(
       continue;
     }
     const created = {
-      id: `set:${id}`,
+      id,
       jobs: [job],
       set: { id, title: title(together), members: together },
     };
@@ -573,13 +585,21 @@ function groupedEntries(
  * The queue's rows in dispatch order, with each set where its first shown job is.
  * Dream groups by media kind so its videos have their own place in the queue.
  */
-export function queueEntries(all: QueueJob[], waiting?: string[]): QueueEntry[] {
+export function queueEntries(
+  all: QueueJob[],
+  waiting?: string[],
+  pausedGroups?: ReadonlySet<string>,
+): QueueEntry[] {
   return groupedEntries(
     all,
     jobsInDispatchOrder(all, waiting),
-    (job) =>
-      job.dream ? (job.input.kind === "video" ? "dream:video" : "dream:image") : job.queueSet,
-    (members) => queueSetTitle(members),
+    queueSetGroup,
+    queueSetTitle,
+    (id, members) =>
+      Boolean(
+        pausedGroups?.has(id) ||
+        members.some((job) => pausedGroups?.has(queuePromptGroup(job) ?? "")),
+      ),
   );
 }
 
@@ -587,13 +607,17 @@ export function queueEntries(all: QueueJob[], waiting?: string[]): QueueEntry[] 
  * A set's rows once opened: one per prompt, its Count's separate runs together, where the set has
  * several prompts; else each of its jobs.
  */
-function promptEntries({ jobs, set }: QueueEntry) {
+function promptEntries({ jobs, set }: QueueEntry, pausedGroups: ReadonlySet<string>) {
   const prompts = new Set(set!.members.map((job) => job.queueBatch ?? job.id)).size > 1;
   return groupedEntries(
     set!.members,
     jobs,
-    (job) => (prompts ? job.queueBatch : undefined),
+    (job) => {
+      const group = queuePromptGroup(job);
+      return group && (prompts || pausedGroups.has(group)) ? group : undefined;
+    },
     (members) => queueJobTitle(members[0]),
+    (group) => pausedGroups.has(group),
   );
 }
 
@@ -608,6 +632,7 @@ function QueueSetRow({
   sortable,
   drag,
   row,
+  pausedGroups,
   prompt = false,
 }: {
   clearable?: boolean;
@@ -615,21 +640,26 @@ function QueueSetRow({
   sortable: boolean;
   drag?: QueueRowDrag;
   row: (job: QueueJob) => ReactNode;
+  pausedGroups: ReadonlySet<string>;
   prompt?: boolean;
 }) {
   const [opened, setOpened] = useState(false);
   const jobsId = useId();
   const action = useQueueAction();
-  const [busy, setBusy] = useState<"stop" | "retry">();
-  const clearing = action.isPending;
-  const { id: setId, title, members } = entry.set!;
+  const [retrying, setRetrying] = useState(false);
+  const [confirming, setConfirming] = useState<"cancel" | "cancel-waiting">();
+  const { id: group, title, members } = entry.set!;
+  const paused = pausedGroups.has(group);
+  const waiting = members.some((job) => pendingStatuses.has(job.status));
+  const active = members.some((job) => activeStatuses.has(job.status));
+  const scope = prompt ? "Prompt" : "Set";
+  const stopLabel = confirming === "cancel-waiting" ? "Cancel Waiting" : `Stop ${scope}`;
+  const act = (key: QueueAction["action"]) => action.mutateAsync({ id: "", group, action: key });
   const done = members.filter((job) => job.status === "completed").length;
   const total = members.filter((job) => job.status !== "cancelled").length;
   const failed = members.filter((job) => job.status === "failed").map((job) => job.id);
-  const unfinished = members
-    .filter((job) => !terminalStatuses.has(job.status))
-    .map((job) => job.id);
-  const Kind = kindIcon(members[0], !unfinished.length && failed.length > 0);
+  const unfinished = members.some((job) => !terminalStatuses.has(job.status));
+  const Kind = kindIcon(members[0], !unfinished && failed.length > 0);
   // The set's state as its leading unfinished job's: one running, else the first waiting.
   const lead =
     entry.jobs.find((job) => activeStatuses.has(job.status)) ??
@@ -637,23 +667,18 @@ function QueueSetRow({
   const { profiles } = useGenerationActions();
   const model = lead && queueProfile(lead, profiles).model;
   const reason = lead && jobReason(lead);
-  const stop = async () => {
-    setBusy("stop");
-    await Promise.allSettled(unfinished.map((id) => action.mutateAsync({ id, action: "cancel" })));
-    setBusy(undefined);
-  };
   const retryJobs = useTryAgain(members.flatMap((job) => job.items));
   const retry = async () => {
-    setBusy("retry");
+    setRetrying(true);
     await retryJobs(failed);
-    setBusy(undefined);
+    setRetrying(false);
   };
   const retryButton = (
     <RowButton
-      disabled={clearing}
+      disabled={action.isPending}
       label="Retry Failed"
       icon={icons.retry}
-      pending={busy === "retry"}
+      pending={retrying}
       onClick={() => void retry()}
     />
   );
@@ -673,7 +698,11 @@ function QueueSetRow({
                 {title}
               </Text>
               <Text size="xs" c="dimmed" lineClamp={1}>
-                {[`${done} of ${total} Done`, failed.length && `${failed.length} Failed`]
+                {[
+                  `${done} of ${total} Done`,
+                  failed.length && `${failed.length} Failed`,
+                  paused && "Paused",
+                ]
                   .filter(Boolean)
                   .join(" · ")}
               </Text>
@@ -689,7 +718,7 @@ function QueueSetRow({
                   )}
                 </>
               )}
-              {unfinished.length > 0 && (
+              {unfinished && (
                 <Progress aria-hidden value={(100 * (done + failed.length)) / total} size="xs" />
               )}
             </Stack>
@@ -701,40 +730,98 @@ function QueueSetRow({
             />
           </Group>
         </UnstyledButton>
-        {unfinished.length ? (
-          <RowButton
-            label="Stop"
-            name={prompt ? "Stop Prompt" : "Stop Set"}
-            icon={icons.stop}
-            pending={busy === "stop"}
-            onClick={() => void stop()}
-          />
-        ) : failed.length > 0 ? (
+        {(unfinished || paused) && (
+          <Menu position="bottom-end">
+            <PopupTooltip label={`${scope} Actions`}>
+              <Menu.Target>
+                <ActionIcon
+                  aria-label={`${scope} Actions`}
+                  variant="subtle"
+                  color="gray"
+                  disabled={action.isPending || retrying}
+                >
+                  <icons.more size={16} />
+                </ActionIcon>
+              </Menu.Target>
+            </PopupTooltip>
+            <Menu.Dropdown>
+              {(waiting || paused) && (
+                <Menu.Item
+                  leftSection={paused ? <icons.resume size={16} /> : <icons.pause size={16} />}
+                  onClick={() => void act(paused ? "resume" : "pause").catch(() => undefined)}
+                >
+                  {paused ? "Resume" : "Pause"}
+                </Menu.Item>
+              )}
+              {(waiting || paused) && unfinished && <Menu.Divider />}
+              {waiting && active && (
+                <Menu.Item color="red" onClick={() => setConfirming("cancel-waiting")}>
+                  Cancel Waiting
+                </Menu.Item>
+              )}
+              {unfinished && (
+                <Menu.Item
+                  color="red"
+                  leftSection={<icons.stop size={16} />}
+                  onClick={() => setConfirming("cancel")}
+                >
+                  Stop {scope}
+                </Menu.Item>
+              )}
+            </Menu.Dropdown>
+          </Menu>
+        )}
+        {!unfinished && failed.length > 0 && (
           <>
             {retryButton}
             {clearable && !opened && (
               <RowButton
-                disabled={Boolean(busy)}
+                disabled={retrying}
                 label="Clear Failed"
                 name="Clear Failed Set"
                 icon={icons.clearFailed}
-                pending={clearing}
-                onClick={() => action.mutate({ id: "", set: setId, action: "clear-failed" })}
+                pending={action.isPending}
+                onClick={() =>
+                  action.mutate({ id: "", set: group.slice("set:".length), action: "clear-failed" })
+                }
               />
             )}
           </>
-        ) : null}
+        )}
       </Group>
+      <ConfirmDialog
+        opened={confirming !== undefined}
+        title={stopLabel}
+        action={confirming === "cancel-waiting" ? "Cancel Waiting" : "Stop"}
+        pending={action.isPending}
+        onClose={() => setConfirming(undefined)}
+        onConfirm={() =>
+          act(confirming!)
+            .then(() => setConfirming(undefined))
+            .catch(() => undefined)
+        }
+      >
+        {confirming === "cancel-waiting"
+          ? "Cancel the waiting generations in this group. Running generations will finish."
+          : "Cancel waiting generations and stop running generations in this group."}
+      </ConfirmDialog>
       <Collapse id={jobsId} expanded={opened} keepMounted={false}>
         <div className={classes.set}>
-          {promptEntries(entry).map((part) =>
+          {promptEntries(entry, pausedGroups).map((part) =>
             part.set ? (
-              <QueueSetRow key={part.id} entry={part} sortable={false} row={row} prompt />
+              <QueueSetRow
+                key={part.id}
+                entry={part}
+                sortable={false}
+                row={row}
+                pausedGroups={pausedGroups}
+                prompt
+              />
             ) : (
               row(part.jobs[0])
             ),
           )}
-          {unfinished.length > 0 && failed.length > 0 && (
+          {unfinished && failed.length > 0 && (
             <Group justify="end" py="xs">
               {retryButton}
             </Group>
@@ -1007,7 +1094,8 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
       </EmptyState>
     );
   }
-  const entries = queueEntries(saved, queueOrder);
+  const pausedGroups = new Set(queue.data.pausedGroups);
+  const entries = queueEntries(saved, queueOrder, pausedGroups);
   const waiting = (entry: QueueEntry) => entry.jobs.filter(movableJob);
   const movable = entries.filter((entry) => waiting(entry).length > 0);
   const sortable = movable.length > 1;
@@ -1018,7 +1106,11 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
     entry.set ? (
       <QueueSetRow
         key={entry.id}
-        clearable={queue.data.clearableFailedSets?.includes(entry.set.id)}
+        clearable={
+          entry.set.id.startsWith("set:") &&
+          queue.data.clearableFailedSets?.includes(entry.set.id.slice("set:".length))
+        }
+        pausedGroups={pausedGroups}
         entry={entry}
         sortable={sortable && movable.includes(entry)}
         drag={drag}
@@ -1050,7 +1142,7 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
     void action
       .mutateAsync(
         entry.set
-          ? { id: "", set: entry.set.id, action: "move", to: moved.at }
+          ? { id: "", set: entry.set.id.slice("set:".length), action: "move", to: moved.at }
           : { id: entry.id, action: "move", to: moved.at },
       )
       .catch(() => client.invalidateQueries({ queryKey: queueQuery.queryKey }));

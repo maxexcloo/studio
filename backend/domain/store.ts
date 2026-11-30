@@ -11,6 +11,8 @@ import {
   activeStatuses,
   awaitsWriting,
   pendingStatuses,
+  queuePromptGroup,
+  queueSetGroup,
   terminalStatuses,
 } from "../../shared/queue.ts";
 import type { UpscaleQuality, UpscaleRequest } from "../../shared/upscale.ts";
@@ -83,6 +85,12 @@ interface UserPreset {
 const now = () => new Date().toISOString();
 /** The pause key that holds every account's queue. */
 export const everyone = "*";
+export const jobSetGroup = (job: OwnedJob) =>
+  queueSetGroup({
+    input: job.input,
+    queueSet: job.queueSet,
+    dream: job.priority === queuePriority.dream,
+  });
 /** Not yet done: pending, or handed to a provider. */
 const openStatuses = [...pendingStatuses, ...activeStatuses];
 const jobPriority = "json_extract(record, '$.priority')";
@@ -167,6 +175,9 @@ export class Store {
       CREATE INDEX IF NOT EXISTS studio_queue_overtakes ON studio_queue(${jobResource}, ${jobTier}, created_at);
       CREATE INDEX IF NOT EXISTS studio_queue_dream_recent ON studio_queue(owner_id, created_at) WHERE ${dreamPriority};
       CREATE TABLE IF NOT EXISTS studio_queue_pauses (owner_id TEXT PRIMARY KEY);
+      CREATE TABLE IF NOT EXISTS studio_queue_group_pauses (
+        owner_id TEXT NOT NULL, group_id TEXT NOT NULL, PRIMARY KEY (owner_id, group_id)
+      );
       CREATE TABLE IF NOT EXISTS studio_user_presets (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL, record TEXT NOT NULL);
       CREATE INDEX IF NOT EXISTS studio_user_presets_owner ON studio_user_presets(owner_id);
       CREATE TABLE IF NOT EXISTS studio_provider_jobs (id TEXT PRIMARY KEY REFERENCES studio_queue(id), owner_id TEXT NOT NULL, record TEXT NOT NULL);`);
@@ -477,8 +488,13 @@ export class Store {
           `SELECT 1 FROM studio_queue INDEXED BY studio_queue_priority
            WHERE status IN (${placeholders(statuses)}) AND ${jobPriority} IS NOT ${queuePriority.dream}
              ${imagesOnly ? "AND json_extract(record, '$.input.kind') IS NOT 'video'" : ""}
-             AND NOT (status IN (${placeholders(pendingStatuses)}) AND EXISTS (
-               SELECT 1 FROM studio_queue_pauses WHERE studio_queue_pauses.owner_id IN (studio_queue.owner_id, ?)))
+             AND NOT (status IN (${placeholders(pendingStatuses)}) AND (
+               EXISTS (SELECT 1 FROM studio_queue_pauses
+                 WHERE studio_queue_pauses.owner_id IN (studio_queue.owner_id, ?))
+               OR EXISTS (SELECT 1 FROM studio_queue_group_pauses
+                 WHERE studio_queue_group_pauses.owner_id = studio_queue.owner_id
+                   AND group_id IN ('set:' || json_extract(record, '$.queueSet'),
+                                    'prompt:' || json_extract(record, '$.queueBatch')))))
            LIMIT 1`,
         )
         .get(...statuses, ...pendingStatuses, everyone),
@@ -846,6 +862,43 @@ export class Store {
         .all()
         .map((row) => row.owner_id as string),
     );
+  }
+
+  pausedGroups(ownerId: string): string[] {
+    return this.db
+      .prepare("SELECT group_id FROM studio_queue_group_pauses WHERE owner_id = ?")
+      .all(ownerId)
+      .map((row) => row.group_id as string);
+  }
+
+  setGroupPaused(ownerId: string, group: string, paused: boolean) {
+    this.db
+      .prepare(
+        paused
+          ? "INSERT OR IGNORE INTO studio_queue_group_pauses VALUES (?, ?)"
+          : "DELETE FROM studio_queue_group_pauses WHERE owner_id = ? AND group_id = ?",
+      )
+      .run(ownerId, group);
+  }
+
+  /** A snapshot of the holds that keep pending jobs from starting. */
+  queueHold() {
+    const pauses = this.pauses();
+    const groups = new Map<string, Set<string>>();
+    for (const { owner_id, group_id } of this.db
+      .prepare("SELECT owner_id, group_id FROM studio_queue_group_pauses")
+      .all() as { owner_id: string; group_id: string }[]) {
+      const held = groups.get(owner_id) ?? new Set<string>();
+      held.add(group_id);
+      groups.set(owner_id, held);
+    }
+    return (job: OwnedJob) => {
+      if (pauses.has(everyone) || pauses.has(job.ownerId)) return true;
+      const held = groups.get(job.ownerId);
+      return Boolean(
+        held && (held.has(jobSetGroup(job) ?? "") || held.has(queuePromptGroup(job) ?? "")),
+      );
+    };
   }
 
   setPaused(ownerId: string, paused: boolean) {
