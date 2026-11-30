@@ -70,6 +70,10 @@ for (const review of [false, true]) {
       height: 1024,
       createdAt: stamp,
     });
+    if (review)
+      await page.addInitScript(() => {
+        localStorage.setItem("studio-animate-modifiers:local", '["slow"]');
+      });
     await page.goto("/images");
     const tile = page.getByRole("button", { name: "Open image: Amber Bird", exact: true });
     if (!review) {
@@ -99,8 +103,9 @@ for (const review of [false, true]) {
     await modifiers.click();
     const modifier = menu.getByRole("menuitem", { name: "Slow", exact: true });
     await expect(modifier).toHaveAccessibleDescription("Use gradual movement.");
-    await modifier.click();
+    if (!review) await modifier.click();
     await expect(modifier).toHaveAttribute("aria-checked", "true");
+    await expect.poll(() => state.preferences.preferences.animateModifiers).toEqual(["slow"]);
     await backToActionMenu(menu);
     await expect(modifiers).toHaveAccessibleDescription("1 selected");
     await expandAssistantMenu(menu, "Templates");
@@ -143,5 +148,12 @@ for (const review of [false, true]) {
       { assetId: "asset-length-bird", slot: "start" },
     ]);
     expect(state.referenceRequests).toEqual([{ galleryItemId: "length-bird" }]);
+    if (!review) {
+      await page.goto("/images");
+      await tile.click();
+      await viewerAction(page, "Animate");
+      await modifiers.click();
+      await expect(modifier).toHaveAttribute("aria-checked", "true");
+    }
   });
 }
