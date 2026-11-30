@@ -6,8 +6,7 @@ import { type ReactNode, useState } from "react";
 import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
-import { LibraryCharacters } from "../characters/LibraryCharacters";
-import { LibraryPromptCards } from "../characters/LibraryPromptCards";
+import { LibraryCards } from "../characters/LibraryCards";
 import { charactersQuery, promptCardsQuery } from "../characters/queries";
 import { loraTestProfile, useStageComparison } from "../compare/variants";
 import { modelsQuery, useGenerationActions } from "../generation/GenerationProvider";
@@ -168,22 +167,18 @@ export function LibraryPage() {
         label="Library"
         sections={options}
         queries={{
-          characters: [charactersQuery],
+          cards: [charactersQuery, promptCardsQuery("outfits"), promptCardsQuery("scenes")],
           guides: [guidesQuery],
           imports: [importsQuery],
           inbox: [cardInboxQuery],
-          outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
           templates: [promptStylesQuery],
           instructions: [promptInstructionsQuery],
-          scenes: [promptCardsQuery("scenes")],
         }}
         content={{
-          characters: (heading) => <LibraryCharacters heading={heading} />,
+          cards: (heading) => <LibraryCards heading={heading} active={activeSection === "cards"} />,
           inbox: (heading) => <LibraryInbox heading={heading} active={activeSection === "inbox"} />,
-          outfits: (heading) => <LibraryPromptCards kind="outfits" heading={heading} />,
-          scenes: (heading) => <LibraryPromptCards kind="scenes" heading={heading} />,
           imports: (heading) => (
             <LibraryImports heading={heading} active={activeSection === "imports"} admin={admin} />
           ),

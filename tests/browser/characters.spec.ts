@@ -2,6 +2,7 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { maxCharacterTrait, outfitPart, scenePart, withCharacter } from "../../shared/characters";
 import {
+  chooseView,
   closeReferences,
   closeTextEditor,
   create,
@@ -45,7 +46,7 @@ test("Library card ratings hide with Undo and feed the References sort", async (
     { ...mara, createdAt: "2026-01-01T00:00:00Z" },
     { ...mara, id: "chr-ada", name: "Ada", createdAt: "2026-01-02T00:00:00Z" },
   );
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   const list = page.getByRole("list", { name: "Characters", exact: true });
   const names = () =>
     list
@@ -57,7 +58,7 @@ test("Library card ratings hide with Undo and feed the References sort", async (
     await page.getByRole("menuitem", { name: label, exact: true }).click();
   };
   await expect.poll(names).toEqual(["Ada", "Mara"]);
-  const sort = page.getByRole("button", { name: "Sort Characters", exact: true });
+  const sort = page.getByRole("button", { name: "Sort Cards", exact: true });
   await sort.click();
   await page.getByRole("menuitemradio", { name: "Liked First", exact: true }).click();
   await rate("Like");
@@ -103,7 +104,7 @@ test("Library bulk actions undo a dislike and keep the card that failed deletion
       ? route.fulfill({ status: 409, json: { error: "Ada is in use." } })
       : route.fallback(),
   );
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   const list = page.getByRole("list", { name: "Characters", exact: true });
   const selection = page.getByRole("group", { name: "Card Selection", exact: true });
   const select = async () => {
@@ -271,7 +272,7 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
     keepsCharacters: true,
   };
   await serveProfiles(page, [...profiles, keeper]);
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   await page.getByRole("button", { name: "Use Mara in Composer", exact: true }).click();
   await expect(page).toHaveURL(/\/images$/);
   await expect(
@@ -283,7 +284,7 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
   await expect(prompt).toHaveValue(withCharacter("", mara.description));
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
 
-  await page.goto("/library#scenes");
+  await page.goto("/library?card=scenes#cards");
   await page.getByRole("button", { name: "Use Harbour in Composer", exact: true }).click();
   await expect(prompt).toHaveValue(withCharacter(scenePart(harbour, true), mara.description));
 });
@@ -416,7 +417,7 @@ test("A character written from a name and description is improved in place, then
       json: { ok: true, description: "red-haired woman in her thirties, freckles, slim build" },
     });
   });
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   await page.getByRole("button", { name: "New Character", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara");
@@ -511,7 +512,7 @@ test("Use as Character starts a card from a gallery image in Library › Charact
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: /^Use as Character/ }).click();
-  await expect(page).toHaveURL(/\/library#characters$/);
+  await expect(page).toHaveURL(/\/library?card=characters#cards$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(
     editor.getByRole("button", { name: "Reference 1 · Images", exact: true }),
@@ -625,7 +626,7 @@ test("A result's chat character offers Create Character in Details, starting the
     "/images",
   );
   await page.getByRole("button", { name: "Create Character", exact: true }).click();
-  await expect(page).toHaveURL(/\/library#characters$/);
+  await expect(page).toHaveURL(/\/library?card=characters#cards$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
   await expect(editor.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
@@ -649,21 +650,15 @@ test("A member sees only their cards and Presets in the Library, and a group wit
 }) => {
   await fixtures(page);
   await signIn(page, { id: "member", role: "user", features: {} });
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   await expect(page.getByText("No Characters", { exact: true })).toBeVisible();
   // The administration sections stay hidden.
   const select = page.getByRole("combobox", { name: "Library Section", exact: true });
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
   await expect(select.or(nav)).toBeVisible();
   if (await nav.isVisible())
-    await expect(nav.getByRole("link")).toHaveText([
-      "Presets",
-      "Characters",
-      "Inbox",
-      "Outfits",
-      "Scenes",
-    ]);
-  else await expect(select).toHaveText("Characters");
+    await expect(nav.getByRole("link")).toHaveText(["Inbox", "Presets", "Cards"]);
+  else await expect(select).toHaveText("Cards");
   await signIn(page, { id: "member", role: "user", features: { characters: false } });
   await page.goto("/library#presets");
   // A hash-only navigation keeps the previous account in memory; load the new group's grants.
@@ -680,7 +675,7 @@ test("A member sees only their cards and Presets in the Library, and a group wit
 test("Make Sheet follows the card's sheet until its views show on the card", async ({ page }) => {
   const state = await fixtures(page);
   state.characters.push(structuredClone(mara));
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   const card = page
     .getByRole("list", { name: "Characters", exact: true })
     .getByRole("listitem", { name: "Mara", exact: true });
@@ -739,7 +734,7 @@ test("A legacy card can label and replace approved views individually", async ({
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     return page.getByRole("dialog", { name: "Edit Character", exact: true });
   };
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   const editor = await edit();
   const views = editor.getByRole("region", { name: "Approved Views" });
   const portrait = views.getByRole("combobox", { name: "Neutral Portrait", exact: true });
@@ -842,7 +837,7 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   await pick("Outfits", "Remove outfit: Raincoat");
   await expect(prompt).toHaveValue(`${scenePart(harbour)} Walking slowly.`);
   // Library › Outfits saves a new card.
-  await page.goto("/library#outfits");
+  await page.goto("/library?card=outfits#cards");
   await page.getByRole("button", { name: "New Outfit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Outfit", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Gala");
@@ -857,7 +852,22 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
     ["Gala", "an emerald gown and gold heels"],
   ]);
 
-  await page.goto("/library#scenes");
+  const search = page.getByRole("textbox", { name: "Search Cards", exact: true });
+  const searchButton = page.getByRole("button", { name: "Search Cards", exact: true });
+  const openSearch = async () => {
+    if (await searchButton.isVisible()) await searchButton.click();
+  };
+  await openSearch();
+  await search.fill("Harbour");
+  if (await page.getByRole("button", { name: "Close Search", exact: true }).isVisible())
+    await page.getByRole("button", { name: "Close Search", exact: true }).click();
+  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await chooseView(page, "Cards", "Scene");
+  await expect(page).toHaveURL(/card=scenes#cards$/);
+  await openSearch();
+  await expect(search).toHaveValue("Harbour");
+  if (await page.getByRole("button", { name: "Close Search", exact: true }).isVisible())
+    await page.getByRole("button", { name: "Close Search", exact: true }).click();
   const choose = async (name: string, action: string) => {
     await page.getByRole("button", { name: `Actions for ${name}`, exact: true }).click();
     await page.getByRole("menuitem", { name: action, exact: true }).click();
@@ -916,7 +926,7 @@ test("Face Check lists a character's results worst first and recreates drifted o
   result("kept", "Mara by the river", 0.72, false);
   result("drifted", "Mara at the market", 0.21, true);
   // Library › Characters › Face Check: worst first, with Recreate for the drifted one only.
-  await page.goto("/library#characters");
+  await page.goto("/library?card=characters#cards");
   await page.getByRole("button", { name: "Actions for Mara", exact: true }).click();
   await page.getByRole("menuitem", { name: "Face Check", exact: true }).click();
   const check = page.getByRole("dialog", { name: "Face Check", exact: true });

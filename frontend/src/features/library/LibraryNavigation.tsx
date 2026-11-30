@@ -1,4 +1,3 @@
-import { cardKinds } from "../../../../shared/characters";
 import { icons } from "../../ui/icons";
 import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
@@ -18,22 +17,10 @@ export const librarySections = {
     group: "Personal",
     initial: true,
   },
-  characters: {
-    label: "Characters",
-    description: "Reuse characters' descriptions and reference images across generations.",
+  cards: {
+    label: "Cards",
+    description: "Reuse characters, outfits and scenes in Composer.",
     icon: icons.character,
-    group: "Personal",
-  },
-  outfits: {
-    label: "Outfits",
-    description: "Reuse outfits across generations.",
-    icon: icons.outfit,
-    group: "Personal",
-  },
-  scenes: {
-    label: "Scenes",
-    description: "Reuse locations and settings across generations.",
-    icon: icons.scene,
     group: "Personal",
   },
   // Imports come first: they bring in what Files, LoRAs and Models then manage.
@@ -99,7 +86,7 @@ export function useLibraryNavigation() {
     options: visibleSections(
       librarySections,
       admin,
-      (key) => characters || (key !== "inbox" && !Object.hasOwn(cardKinds, key)),
+      (key) => characters || (key !== "inbox" && key !== "cards"),
     ),
   };
 }

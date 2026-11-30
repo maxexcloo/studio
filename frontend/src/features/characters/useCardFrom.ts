@@ -13,11 +13,14 @@ export interface CardNamed {
 }
 
 /**
- * Edit's Use as Character, Use as Outfit and Use as Scene open their Library section with
+ * Gallery card actions open Library Cards with
  * `cardFrom` (a gallery image's ID) and any `cardNamed` in the route state (useStartCard); this
  * takes the image as a reference asset and hands it to `start`, which opens a new card with it.
  */
-export function useCardFrom(start: (asset: ReferenceAsset, named?: CardNamed) => void) {
+export function useCardFrom(
+  active: boolean,
+  start: (asset: ReferenceAsset, named?: CardNamed) => void,
+) {
   const location = useLocation();
   const navigate = useNavigate();
   const state = location.state as { cardFrom?: string; cardNamed?: CardNamed } | null;
@@ -31,27 +34,27 @@ export function useCardFrom(start: (asset: ReferenceAsset, named?: CardNamed) =>
   });
   const started = useRef("");
   useEffect(() => {
-    if (!from || started.current === from) return;
-    started.current = from;
+    if (!active || !from || started.current === location.key) return;
+    started.current = location.key;
     take.mutate({ galleryItemId: from, named: state?.cardNamed });
     // The image is taken; a reload or Back opens the section without starting another card.
     navigate(location, {
       replace: true,
       state: { ...location.state, cardFrom: undefined, cardNamed: undefined },
     });
-  }, [from]);
+  }, [active, from, location.key]);
   return take;
 }
 
 /**
- * Opens `kind`'s Library section over the gallery with a new card started from `item`'s image,
+ * Opens Library Cards over the gallery with a new card started from `item`'s image,
  * named and described as the chat that made it said (its result set's `context`).
  */
 export function useStartCard() {
   const location = useLocation();
   const navigate = useNavigate();
   return (kind: CardKind, item: MediaItem) =>
-    navigate(`/library#${kind}`, {
+    navigate(libraryCardsPath(kind), {
       state: {
         // The gallery under Library, without its viewer.
         backgroundLocation: location.state?.backgroundLocation || {
@@ -64,5 +67,7 @@ export function useStartCard() {
       },
     });
 }
+
+export const libraryCardsPath = (kind: CardKind) => `/library?card=${kind}#cards`;
 
 const cardNoun = { characters: "character", outfits: "outfit", scenes: "scene" } as const;
