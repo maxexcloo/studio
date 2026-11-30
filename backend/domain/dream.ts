@@ -956,10 +956,10 @@ export function createDream(options: {
 
   const busy = () => store.hasOpenOwnWork();
   /**
-   * Someone's own work waits to start: Dream queues nothing. Images may take a
-   * free worker while other work runs; a video holds its GPU for minutes, so it waits for idle.
+   * A waiting foreground image comes first. Dream can use a free worker for images,
+   * and its videos wait for foreground work to finish.
    */
-  const pressed = () => store.hasOpenOwnWork(true);
+  const pressed = () => store.hasOpenOwnWork(true, true);
   /** The account's Dream jobs not yet finished. */
   const held = (ownerId: string) => store.openDreamJobs(ownerId).length;
   function recentDailyJobs(ownerId: string, time: number) {
@@ -4116,7 +4116,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       );
       for (const job of stranded)
         if (job) await options.cancel(job.ownerId, job.id).catch(() => undefined);
-      // Waiting Dream jobs keep their place below other work; new ones wait while other work waits.
+      // Dream image admission waits for foreground images.
       const owners = options.owners();
       // Accounts take turns, one job each, until every account fills its slots or can't: the search
       // starts after the one served last.

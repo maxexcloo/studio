@@ -9,7 +9,7 @@ import { logEvent, logWarning } from "./crash-log.js";
 import { getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
 import { createGenerationQueueAdapter } from "./domain/generation-adapter.ts";
-import { GenerationQueue, modelOf, routeAdapters } from "./domain/queue.ts";
+import { GenerationQueue, mediaRank, modelOf, routeAdapters } from "./domain/queue.ts";
 import { queuePriority } from "./domain/store.ts";
 import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
@@ -196,11 +196,7 @@ export function createGenerationQueue({
         if (workloads.length && !mediaLeases.has(job.id))
           mediaLeases.set(
             job.id,
-            await runtime.controller.acquire(
-              workloads,
-              job.priority ?? queuePriority.manual,
-              residentOnly,
-            ),
+            await runtime.controller.acquire(workloads, mediaRank(job), residentOnly),
           );
         started = true;
         await loadComfyContext(job.backend);
