@@ -83,6 +83,7 @@ export interface ProfileStats {
   runs: number;
   failed: number;
   liked: number;
+  rated: number;
   medianQueueMs?: number;
   medianRunMs?: number;
   failing: boolean;

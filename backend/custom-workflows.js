@@ -63,6 +63,11 @@ function loraStackConfig(meta = {}) {
     ...(stack.adapter === "radiance-tags-v1" && stack.model
       ? { model: String(stack.model), loras: stack.loras || [] }
       : {}),
+    ...(stack.adapter === "radiance-tags-v1" &&
+    Number.isSafeInteger(stack.maxRank) &&
+    stack.maxRank > 0
+      ? { maxRank: stack.maxRank }
+      : {}),
   };
 }
 

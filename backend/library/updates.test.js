@@ -241,8 +241,12 @@ test("Check Updates marks Update Available, and nothing downloads on its own", a
     "the paid newest version is refused",
   );
   // A restart reads the state back.
-  const again = createUpdateChecker({ dataDir: h.dir, catalogue: h.catalogue });
-  assert.equal(again.summary().available, 1);
+  const again = createUpdateChecker({
+    dataDir: h.dir,
+    catalogue: h.catalogue,
+    installed: async () => h.installed,
+  });
+  assert.equal((await again.summary()).available, 1);
   // A check that can't reach the provider no longer reports the update.
   const refused = createUpdateChecker({
     dataDir: h.dir,
@@ -303,6 +307,38 @@ test("an update that verifies moves the catalogue and removes the old file when 
     "Replaced by nightfall-v3-fp8.safetensors.",
   );
   assert.equal(summary.available, 0);
+
+  const oldKey = "checkpoints/nightfall-v1-fp8.safetensors";
+  h.installed.add(oldKey);
+  h.files.set("nightfall-v1-fp8.safetensors", sha("1"));
+  const restored = (await h.checker.check()).applied[oldKey];
+  assert.deepEqual(
+    [restored.state, restored.note],
+    ["kept", "Updated to v3. The earlier file is installed."],
+  );
+  assert.equal(readRuntimeDocument(h.dir, "library-updates").applied[oldKey].state, "removed");
+});
+
+test("an installed replacement of the same checksum is excluded from offers and downloads", async (t) => {
+  const h = harness(t, { sourceModel: { ...model, modelVersions: model.modelVersions.slice(1) } });
+  const oldKey = "checkpoints/nightfall-v1-fp8.safetensors";
+  const newKey = "checkpoints/nightfall-v3-renamed.safetensors";
+  assert.equal((await h.checker.check()).available, 1);
+  h.installed.add(newKey);
+  const provenance = { by: "admin", origin: "import", provenance: true };
+  h.catalogue.edit(newKey, { sha256: sha("f") }, provenance);
+  assert.equal((await h.checker.summary()).available, 1);
+
+  h.catalogue.edit(newKey, { sha256: sha("3") }, provenance);
+  const installed = await h.checker.summary();
+  assert.equal(installed.available, 0);
+  assert.equal(installed.byEntry[oldKey].state, "current");
+  assert.deepEqual(await h.checker.applyAll(), { started: 0, failed: [] });
+  await assert.rejects(h.checker.apply(oldKey), /No update is available/);
+  assert.deepEqual(h.started, []);
+
+  h.installed.delete(newKey);
+  assert.equal((await h.checker.summary()).available, 1);
 });
 
 test("an update with the same provider filename stages the new file beside the old one", async (t) => {
@@ -330,6 +366,7 @@ test("the old file stays while something still references it, and says what", as
   });
   h.state.queued = [];
   h.files.set("nightfall-v3-fp8.safetensors", sha("3"));
+  h.installed.add("checkpoints/nightfall-v3-fp8.safetensors");
   const done = (await h.checker.settle()).applied["checkpoints/nightfall-v1-fp8.safetensors"];
   assert.deepEqual(
     [done.state, done.note],
@@ -338,11 +375,10 @@ test("the old file stays while something still references it, and says what", as
   assert.equal(h.removed.length, 0);
   assert.ok(h.files.has("nightfall-v1-fp8.safetensors"));
   assert.equal(applied.to.file, "nightfall-v3-fp8.safetensors");
-  // The kept old file isn't offered the same update again.
-  assert.equal(
-    (await h.checker.check()).byEntry["checkpoints/nightfall-v1-fp8.safetensors"],
-    undefined,
-  );
+  const offer = (await h.checker.check()).byEntry["checkpoints/nightfall-v1-fp8.safetensors"];
+  assert.equal(offer.latest.name, "v4 Early");
+  assert.equal(offer.freeAlternative, undefined);
+  assert.deepEqual(await h.checker.applyAll(), { started: 0, failed: [] });
 });
 
 test("the profiles naming the old file move to the new one, so it can be removed", async (t) => {
@@ -380,7 +416,7 @@ test("a failed download or a checksum mismatch never touches the old file", asyn
   assert.deepEqual([failed.state, failed.note], ["failed", "Network lost."]);
   assert.equal(h.removed.length, 0);
   assert.equal(
-    h.checker.summary().byEntry["checkpoints/nightfall-v1-fp8.safetensors"].state,
+    (await h.checker.summary()).byEntry["checkpoints/nightfall-v1-fp8.safetensors"].state,
     "available",
     "the update can be tried again",
   );
