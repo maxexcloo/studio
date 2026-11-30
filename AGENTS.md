@@ -319,11 +319,11 @@ recur across features.
   thumbnails and media alone. Hiding the chrome gives its space back to
   the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
   hides all its chrome at once: the header, the card's text over its scrim
-  and the verdicts. With the chrome shown the media centres between the header
-  and the card's text, which may cover it where the text runs long; swipe up
-  opens Details. A video's play/pause and sound are one pair
-  (`VideoControls`): in a corner over the media, or in Dream fullscreen at the
-  right end of the card's text.
+  and the verdicts. Dream and Review align fitted media to the top when a
+  bottom caption overlays it and centre it when the media has no bottom
+  caption. Swipe up opens Details. A video's play/pause and sound share
+  `VideoControls`, shown over a media corner or at the trailing end of a
+  Dream or Review card's metadata row.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
   has one owner in `gallery/versions.ts`. Viewing and upscale

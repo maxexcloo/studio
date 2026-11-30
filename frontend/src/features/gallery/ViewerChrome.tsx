@@ -21,12 +21,20 @@ import classes from "./MediaViewer.module.css";
  * Its model and steps, then its size and length, under its title in the viewer header and
  * Details; `full` wraps rather than truncating.
  */
-export function ViewerMetadata({ item, full }: { item: MediaItem; full?: boolean }) {
+export function ViewerMetadata({
+  item,
+  full,
+  variant,
+}: {
+  item: MediaItem;
+  full?: boolean;
+  variant?: string;
+}) {
   const { profiles } = useGenerationActions();
   const summary = modelSummary(item, profiles);
   const { width, height } = mediaSource(item);
   const line = [
-    comparisonVariant(item),
+    variant ?? comparisonVariant(item),
     summary,
     width && height ? `${width} × ${height}` : "",
     videoDuration(item),

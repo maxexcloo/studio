@@ -8,7 +8,7 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { type QueryClient, useMutation, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   type Dispatch,
   type ReactNode,
@@ -28,15 +28,14 @@ import { LoadingState } from "../../ui/LoadingState";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useSideways, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
-import { videoDuration } from "../gallery/mediaLabels";
-import { galleryKey, galleryReviewKey } from "../gallery/queries";
+import { mediaSource } from "../gallery/mediaSource";
+import { galleryItemQuery, galleryKey, galleryReviewKey } from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
-import { VideoDurationBadge } from "../gallery/VideoPlayButton";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
 import { queueQuery } from "../generation/Queue";
-import { type Verdict, verdictLabels } from "./choices";
+import { type Choice, type Verdict, verdictLabels } from "./choices";
 import { type DeckCard, type PairDeckCard, cardIds, deckCards, deckPrefetch } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
 import { DeckMedia } from "./DeckMedia";
@@ -314,6 +313,17 @@ export function DreamDeck({
     : deckCards(items, { depth: 6, media, current });
   const cards = coming.slice(0, 3);
   const [top] = cards;
+  const sourceItem = top?.kind === "dream" || top?.kind === "library" ? top.item : undefined;
+  const sourceId = sourceItem?.type === "image" ? sourceItem.parentItemId : undefined;
+  const source = useQuery({
+    ...galleryItemQuery(sourceId ?? ""),
+    enabled: Boolean(sourceId),
+    select: ({ item }) =>
+      item.id !== sourceItem?.id && item.type === "image" && item.status === "done" && item.url
+        ? item
+        : undefined,
+  });
+  const original = source.data;
   usePrefetchResultSuggestions(top?.kind === "library" ? top.item : undefined, libraryItems);
   if (top !== current) setCurrent(top);
   const requestedSide =
@@ -344,7 +354,8 @@ export function DreamDeck({
     audibleId,
   );
   const prefetch = deckPrefetch(coming);
-  usePrefetchImages(prefetch.images, 10);
+  const originalImage = original && mediaSource(original).displayUrl;
+  usePrefetchImages(originalImage ? [originalImage, ...prefetch.images] : prefetch.images, 10);
   usePrefetchVideos(prefetch.videos, 3);
   const fly = useRef<Fly | null>(null);
   const marked = pairDraft?.key === top?.key ? pairDraft?.marked : undefined;
@@ -390,13 +401,9 @@ export function DreamDeck({
     takeBack.mutate(last);
   }
   /** Flies the top card out its way, on the deck or in the preview, then commits the verdict. */
-  const isPass = (choice: Verdict | PairAnswer) =>
+  const isPass = (choice: Choice["choice"]) =>
     !quickRating && (choice === "neither" || (top?.kind !== "set" && choice === "discard"));
-  async function act(
-    choice: Verdict | PairAnswer,
-    reason?: DreamPassReason,
-    direction?: Direction,
-  ) {
+  async function act(choice: Choice["choice"], reason?: DreamPassReason, direction?: Direction) {
     if (!top || busy.current) return;
     const passReason = isPass(choice) ? (reason ?? "skip") : undefined;
     busy.current = true;
@@ -421,14 +428,18 @@ export function DreamDeck({
           );
         }
         const selected = choice === "like" || choice === "keep";
-        if (selected && viewing && marked?.length) {
-          await leave(directions[choice]);
+        const chosen =
+          choice === "like-all"
+            ? comparisonVotes.slice(0, top.items.length)
+            : selected && viewing && marked?.length
+              ? comparisonVotes.filter((side) => marked.includes(side))
+              : undefined;
+        if (chosen) {
+          await leave(choice === "keep" ? directions.keep : directions.like);
           return commit({
             card: top,
-            verdict: comparisonVotes
-              .filter((side) => marked.includes(side))
-              .join("") as PairVerdict,
-            ...(choice === "like" && { superLike: true }),
+            verdict: chosen.join("") as PairVerdict,
+            ...(choice !== "keep" && { superLike: true }),
           });
         }
         const answer = selected
@@ -546,7 +557,6 @@ export function DreamDeck({
     const isTop = card === top;
     const playing = isTop && !viewing;
     const verdicts = verdictLabels(card, quickRating);
-    const duration = card.kind === "pair" ? "" : videoDuration(card.item);
     const ratingLabel = card.kind === "library" && isTop && !quickRating;
     return (
       <SwipeCard
@@ -557,22 +567,19 @@ export function DreamDeck({
           playing &&
           card.kind === "pair" &&
           videos.length > 0 && (
-            <>
-              <Group justify="flex-end" gap="xs" wrap="nowrap">
-                <SegmentedControl
-                  aria-label="Comparison Audio"
-                  size="xs"
-                  value={String(audioSide)}
-                  onChange={(side) => setAudio({ key: card.key, side: Number(side) })}
-                  data={card.items.map((_, index) => ({
-                    label: `Audio ${letter(index)}`,
-                    value: String(index),
-                  }))}
-                />
-                {playback.controls}
-              </Group>
-              {playback.progress}
-            </>
+            <Group justify="flex-end" gap="xs" wrap="nowrap">
+              <SegmentedControl
+                aria-label="Comparison Audio"
+                size="xs"
+                value={String(audioSide)}
+                onChange={(side) => setAudio({ key: card.key, side: Number(side) })}
+                data={card.items.map((_, index) => ({
+                  label: `Audio ${letter(index)}`,
+                  value: String(index),
+                }))}
+              />
+              {playback.controls}
+            </Group>
           )
         }
         view={
@@ -633,24 +640,25 @@ export function DreamDeck({
         ) : (
           <>
             <div className={classes.media}>
-              <DeckMedia item={card.item} videoSlot={isTop ? "deck" : undefined} />
-              {(duration || ratingLabel) && (
-                <Group className={classes.label} gap="xs" wrap="nowrap">
-                  <VideoDurationBadge duration={duration} />
-                  {ratingLabel && <Badge variant="default">Rate Your Library</Badge>}
-                </Group>
+              <DeckMedia
+                item={card.item}
+                videoSlot={isTop ? "deck" : undefined}
+                alignTop={!sideways}
+              />
+              {ratingLabel && (
+                <Badge className={classes.label} variant="default">
+                  Rate Your Library
+                </Badge>
               )}
             </div>
             <CardText
               item={card.item}
-              dreamt={card.kind !== "library"}
-              title={card.kind === "set" ? card.title : undefined}
               full={sideways}
               controls={playing ? playback.controls : undefined}
-              progress={playing ? playback.progress : undefined}
             />
           </>
         )}
+        {playing && playback.progress}
       </SwipeCard>
     );
   };
@@ -717,6 +725,7 @@ export function DreamDeck({
       {viewing && (
         <DreamPreview
           card={top}
+          original={sourceId && source.isPending ? null : original}
           quickRating={quickRating}
           side={shown}
           setSide={(side) => open(top, side)}

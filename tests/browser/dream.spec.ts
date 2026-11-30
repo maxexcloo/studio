@@ -180,9 +180,10 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   await page.goto("/images");
   await page.getByRole("link", { name: "Dream", exact: true }).click();
   await expect(page).toHaveURL(/\/dream$/);
-  await expect(current(page).getByText("Exploring new ground", { exact: true })).toBeVisible();
-  await expect(current(page).getByText("The harbour at dusk", { exact: true })).toBeVisible();
-  await expect(current(page).getByText("Dream prompt one", { exact: true })).toHaveCount(0);
+  const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
+  await expect(caption.getByText("Dream Prompt One", { exact: true })).toBeVisible();
+  await expect(caption.getByText(/1600 × 900/)).toBeVisible();
+  await expect(caption).not.toContainText("The harbour at dusk");
   await expect(
     current(page).getByRole("img", { name: "Dream prompt one", exact: true }),
   ).toBeVisible();
@@ -301,7 +302,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   });
   await page.goto("/dream");
   await expect(current(page)).toBeVisible();
-  await expect(current(page)).toContainText("last-image");
+  await expect(current(page).getByText("Dream Prompt Last-Image", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Images (1)", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   const video = page.getByRole("group", { name: "Current Gallery Video" });
@@ -311,7 +312,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(image).toHaveCount(0);
 
   await showMedia(page, "Videos");
-  await expect(current(page)).toContainText("last-video");
+  await expect(current(page).getByText("Dream Prompt Last-Video", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await showView(page, "Library Review");
   await expect(page).toHaveURL(/\/dream\/library$/);
@@ -354,10 +355,10 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
 
   await showView(page, "Dream");
   await undo.click();
-  await expect(current(page)).toContainText("last-video");
+  await expect(current(page).getByText("Dream Prompt Last-Video", { exact: true })).toBeVisible();
   await showMedia(page, "Images");
   await undo.click();
-  await expect(current(page)).toContainText("last-image");
+  await expect(current(page).getByText("Dream Prompt Last-Image", { exact: true })).toBeVisible();
 });
 
 test("Library Review sends the selected template ID and the available actions", async ({
@@ -561,7 +562,8 @@ test("A video shows its recorded playback duration in Gallery and Dream", async 
   await expect(tile.getByText("10.5 s", { exact: true })).toBeVisible();
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  await expect(page.getByText("10.5 s", { exact: true })).toBeVisible();
+  const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
+  await expect(caption.getByText(/10\.5 s$/)).toBeVisible();
 });
 
 test("Dream video Suggestions can stage an extension from the current clip @shared", async ({
@@ -826,6 +828,9 @@ test("On a phone held sideways, a deck card's caption stands beside its media", 
   const card = (await current.boundingBox())!;
   const caption = (await current.getByText("Dream prompt one").boundingBox())!;
   expect(caption.x).toBeGreaterThan(card.x + card.width / 2);
+  await expect(
+    current.getByRole("img", { name: "Dream prompt one" }).locator(".."),
+  ).not.toHaveAttribute("data-align-top");
   const like = (await page.getByRole("button", { name: "Super Like", exact: true }).boundingBox())!;
   expect(like.y + like.height).toBeLessThanOrEqual(390);
 });
@@ -1526,10 +1531,23 @@ test("A three-way comparison fits a small phone and can accept the selected side
     await expect(previewActions.getByRole("button", { name, exact: true })).toBeInViewport({
       ratio: 1,
     });
+  await expect
+    .poll(() =>
+      previewActions.getByRole("button").evaluateAll((buttons) => {
+        const centers = buttons.map((button) => {
+          const { top, height } = button.getBoundingClientRect();
+          return top + height / 2;
+        });
+        return Math.max(...centers) - Math.min(...centers);
+      }),
+    )
+    .toBeLessThan(2);
   const results = preview.getByRole("radiogroup", { name: "Comparison Results" });
-  await expect(results.getByText("C · Bold", { exact: true })).toBeVisible();
+  await expect(
+    preview.getByRole("group", { name: "Result Caption" }).getByText(/^Bold · /),
+  ).toBeVisible();
   await expect(results.getByRole("radio", { name: "C · Bold", exact: true })).toBeChecked();
-  await results.getByText("A · Plain", { exact: true }).click();
+  await results.getByText("A", { exact: true }).click();
   await expect(results.getByRole("radio", { name: "A · Plain", exact: true })).toBeChecked();
   await previewActions.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(preview).toBeHidden();
@@ -1537,8 +1555,17 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card).toBeVisible();
   await expect.poll(() => dream.requests[3]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
-  await actions.getByRole("button", { name: "C", exact: true }).click();
-  await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "c" });
+  await card.getByRole("button", { name: "View C · Bold", exact: true }).click();
+  await preview.getByRole("button", { name: "Mark This Variant" }).click();
+  await preview.getByRole("button", { name: "Comparison Actions" }).click();
+  await page.getByRole("menuitem", { name: "Like All", exact: true }).click();
+  await expect(preview).toBeHidden();
+  await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "abc", like: true });
+  expect([0, 1, 2].map((side) => dream.known.get(`side-${side}`)?.rating)).toEqual([
+    "liked",
+    "liked",
+    "liked",
+  ]);
 });
 
 test("Comparison suggestions use the side shown in fullscreen @shared", async ({ page }) => {
@@ -1696,16 +1723,56 @@ test("A recreated Dream image can swipe back to its liked original", async ({
       }),
     ],
   });
+  let releaseSource!: () => void;
+  const source = new Promise<void>((resolve) => (releaseSource = resolve));
+  await page.route("**/api/gallery/items/liked-original", async (route) => {
+    await source;
+    await route.fallback();
+  });
+  const request = page.waitForRequest("**/api/gallery/items/liked-original");
   await page.goto("/dream");
+  await request;
   await page.getByRole("button", { name: "View", exact: true }).click();
   const viewer = page.getByRole("dialog");
   const versions = viewer.getByRole("radiogroup", { name: "Image Versions", exact: true });
-  const currentImage = viewer.getByRole("img", { name: "Recreated clockmaker", exact: true });
-  const originalImage = viewer.getByRole("img", { name: "Original clockmaker", exact: true });
+  const zoom = viewer.getByRole("button", { name: "Change Image Zoom", exact: true });
+  const currentImage = zoom.getByRole("img", { name: "Recreated clockmaker", exact: true });
+  const originalImage = zoom.getByRole("img", { name: "Original clockmaker", exact: true });
+  const caption = viewer.getByRole("group", { name: "Result Caption", exact: true });
+  const title = caption.getByText("Recreated Clockmaker", { exact: true });
+  await expect(currentImage).toBeInViewport();
+  await expect
+    .poll(() => currentImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(versions).toBeHidden();
+  const initial = await currentImage.evaluate((image) => {
+    const { y, height } = image.getBoundingClientRect();
+    return { y, height };
+  });
+  releaseSource();
   await expect(versions.getByRole("radio", { name: "Current", exact: true })).toBeChecked();
+  await expect
+    .poll(async () => {
+      const [chip, text, picture] = await Promise.all([
+        versions.boundingBox(),
+        title.boundingBox(),
+        currentImage.boundingBox(),
+      ]);
+      if (!chip || !text || !picture) return;
+      return {
+        aboveCaption: chip.y + chip.height <= text.y,
+        centred: Math.abs(chip.x + chip.width / 2 - picture.x - picture.width / 2) < 2,
+        stableTop: Math.abs(picture.y - initial.y) < 2,
+        stableHeight: Math.abs(picture.height - initial.height) < 2,
+      };
+    })
+    .toEqual({ aboveCaption: true, centred: true, stableTop: true, stableHeight: true });
   if (isMobile && browserName === "chromium") await drag(page, currentImage, 160);
   else await page.keyboard.press("ArrowLeft");
   await expect(originalImage).toBeInViewport();
+  await expect
+    .poll(async () => Math.abs((await originalImage.boundingBox())!.height - initial.height))
+    .toBeLessThan(2);
   await expect(versions.getByRole("radio", { name: "Original", exact: true })).toBeChecked();
   await expect(viewer.getByRole("button", { name: "Accept", exact: true })).toBeHidden();
   expect(verdicts(dream)).toEqual([]);
@@ -1786,10 +1853,11 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
     unseen: [side("sa", 0, "20 Steps"), side("sb", 1, "40 Steps")],
   });
   await page.goto("/dream");
-  await page
-    .getByRole("group", { name: "Which Steps?", exact: true })
-    .getByRole("button", { name: "View A · 20 Steps", exact: true })
-    .click();
+  const comparisonCard = page.getByRole("group", { name: "Which Steps?", exact: true });
+  await expect(
+    comparisonCard.getByRole("img", { name: "Side 20 Steps" }).locator(".."),
+  ).not.toHaveAttribute("data-align-top");
+  await comparisonCard.getByRole("button", { name: "View A · 20 Steps", exact: true }).click();
   const viewer = page.getByRole("dialog");
   await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
   // The top names the shown side, and arrow keys switch sides as swipes do.
@@ -1799,14 +1867,14 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   const selector = viewer.getByRole("radiogroup", { name: "Comparison Results" });
   const caption = viewer
     .getByRole("group", { name: "Result Caption", exact: true })
-    .getByText("Which Steps?", { exact: true });
+    .getByText("Side 20 Steps", { exact: true });
   await expect
     .poll(async () => {
       const tabs = (await selector.boundingBox())!;
       const text = (await caption.boundingBox())!;
       const picture = (await first.boundingBox())!;
-      const gap = tabs.y - (picture.y + picture.height);
-      return tabs.y < text.y && gap >= -2 && gap < 32;
+      const stage = (await viewer.locator('[data-full="true"]').boundingBox())!;
+      return tabs.y < text.y && Math.abs(picture.y - stage.y) < 2;
     })
     .toBe(true);
   await page.keyboard.press("ArrowRight");
@@ -2053,6 +2121,12 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
     .getByRole("button", { name: "Change Image Zoom", exact: true })
     .getByRole("img", { name: "Dream prompt wide", exact: true });
   await expect(picture).toBeVisible();
+  await expect
+    .poll(async () => {
+      const [media, stage] = await Promise.all([picture.boundingBox(), card.boundingBox()]);
+      return media && stage ? Math.abs(media.y - stage.y) : Infinity;
+    })
+    .toBeLessThan(2);
   const stage = (await card.boundingBox())!;
   const media = (await picture.boundingBox())!;
   const x = stage.x + stage.width / 2;
@@ -2066,42 +2140,50 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
   await open.click();
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
   const actions = preview.getByRole("group", { name: "Dream Actions", exact: true });
-  const why = preview.getByText("Because you like wide.", { exact: true });
+  const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
   const tap = () => (isMobile ? picture.tap() : picture.click());
   // The chrome, the card's text and the verdicts show together, and a tap hides them all.
   await expect(header).toBeVisible();
-  await expect(why).toBeVisible();
+  await expect(caption).toBeVisible();
   await expect(actions).toBeVisible();
   await tap();
-  await expect(why).toBeHidden();
+  await expect(caption).toBeHidden();
+  await expect
+    .poll(async () => {
+      const [media, stage] = await Promise.all([picture.boundingBox(), card.boundingBox()]);
+      return Boolean(media && stage && media.y > stage.y + 20);
+    })
+    .toBe(true);
   await expect(header).toBeHidden();
   await expect(actions).toBeHidden();
   await tap();
   await expect(header).toBeVisible();
-  await expect(why).toBeVisible();
+  await expect(caption).toBeVisible();
   await expect(actions).toBeVisible();
   // Hiding the chrome from one of its own controls keeps the shortcut working.
   await header.getByRole("button", { name: "Close Preview", exact: true }).focus();
   await page.keyboard.press("c");
   await expect(header).toBeHidden();
-  await expect(why).toBeHidden();
+  await expect(caption).toBeHidden();
   await page.keyboard.press("c");
   await expect(header).toBeVisible();
-  await expect(why).toBeVisible();
+  await expect(caption).toBeVisible();
   expect(verdicts(dream)).toEqual([]);
 });
 
-test("A card heads with its subject and keeps how a clip was made in the reason @shared", async ({
+test("Dream uses Gallery titles and keeps its reason and project in Details @shared", async ({
   page,
 }) => {
-  await fixtures(page);
+  const state = await fixtures(page);
   await serveDream(page, {
     unseen: [
       dreamItem("clip", {
         title: "Laugh at the Mirror",
+        settings: { loras: [{ name: "detail.safetensors", strength: 1 }] },
         dream: {
           ...dreamItem("clip").dream,
           why: "Extended with FastH3 v2 · Arcing handheld camera to the mirror.",
+          inputs: { project: "Mirror Study" },
         },
       }),
     ],
@@ -2109,12 +2191,30 @@ test("A card heads with its subject and keeps how a clip was made in the reason 
   await page.goto("/dream");
   await current(page).getByRole("button", { name: "View", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
-  await expect(preview.getByText("Laugh at the Mirror", { exact: true }).first()).toBeVisible();
+  const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
+  await expect(caption.getByText("Laugh at the Mirror", { exact: true })).toBeVisible();
+  await expect(caption).not.toContainText("Arcing handheld camera to the mirror.");
+  await expect(caption).not.toContainText("Mirror Study");
+  const details = await previewDetails(preview, false);
   await expect(
-    preview.getByText("Extended with FastH3 v2 · Arcing handheld camera to the mirror.", {
+    details.getByText("Extended with FastH3 v2 · Arcing handheld camera to the mirror.", {
       exact: true,
     }),
   ).toBeVisible();
+  await expect(details).toContainText("Mirror Study");
+  await expect(details.getByRole("heading", { name: "LoRAs", exact: true })).toBeVisible();
+  const like = details.getByRole("button", { name: "Like Detail Slider", exact: true });
+  const dislike = details.getByRole("button", { name: "Dislike Detail Slider", exact: true });
+  await like.press("Enter");
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await dislike.click();
+  await expect(dislike).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => state.loraOperations)
+    .toEqual([
+      { op: "rating", name: "detail.safetensors", rating: "liked" },
+      { op: "rating", name: "detail.safetensors", rating: "disliked" },
+    ]);
 });
 
 test("A comparison keeps its layout while its pictures load", async ({ page }) => {
@@ -2928,6 +3028,7 @@ test("Dream keeps the player when a video poster and description arrive", async 
 for (const surface of ["Dream", "Gallery Review"] as const) {
   test(`${surface} keeps the same player and playhead through fullscreen and Back`, async ({
     page,
+    isMobile,
   }, testInfo) => {
     const state = await fixtures(page);
     const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
@@ -2937,9 +3038,11 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
     );
     const item = dreamItem("shared-player", {
       type: "video",
+      title: "River Under Evening Light",
       url: `data:video/${format};base64,${clip}`,
       width: 32,
       height: 18,
+      settings: { profileName: "Fixture Motion", duration: 5 },
     });
     if (surface === "Dream") {
       await serveDream(page, { unseen: [item] });
@@ -2956,13 +3059,42 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
         : page.getByRole("group", { name: "Current Gallery Video" });
     const player = card.locator("video");
     const controls = card.getByRole("group", { name: "Video Controls", exact: true });
+    const caption = card.getByRole("group", { name: "Result Caption", exact: true });
+    const heading = caption.getByText("River Under Evening Light", { exact: true }).locator("..");
+    const info = caption.getByText("Fixture Motion · 32 × 18 · 5 s", { exact: true });
+    await expect
+      .poll(async () => {
+        const [title, subtitle, buttons] = await Promise.all([
+          heading.boundingBox(),
+          info.boundingBox(),
+          controls.boundingBox(),
+        ]);
+        return Boolean(
+          title &&
+          subtitle &&
+          buttons &&
+          title.x + title.width >= buttons.x + buttons.width - 1 &&
+          title.y + title.height <= buttons.y + 1 &&
+          Math.abs(subtitle.y + subtitle.height / 2 - buttons.y - buttons.height / 2) < 2,
+        );
+      })
+      .toBe(true);
+    await expect(card.getByText("5 s", { exact: true })).toHaveCount(0);
+    await expect(player.locator("..")).toHaveAttribute("data-align-top", "true");
     const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
+    const bottomGap = async (slider: Locator, media: Locator) => {
+      const [track, frame] = await Promise.all([slider.boundingBox(), media.boundingBox()]);
+      return track && frame ? Math.abs(track.y + track.height - frame.y - frame.height) : Infinity;
+    };
     await expect(progress).toBeEnabled();
+    await expect.poll(() => bottomGap(progress, card)).toBeLessThan(2);
     await expect(player).toHaveJSProperty("paused", false);
     await controls.getByRole("button", { name: "Pause", exact: true }).click();
     await expect(player).toHaveJSProperty("paused", true);
     await progress.press("Home");
-    await progress.press("ArrowRight");
+    const track = (await progress.boundingBox())!;
+    if (isMobile) await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height / 2);
+    else await progress.click({ position: { x: track.width / 2, y: track.height / 2 } });
     await expect
       .poll(() => player.evaluate((video: HTMLVideoElement) => video.currentTime))
       .toBeGreaterThan(0);
@@ -2975,15 +3107,27 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
     await card.getByRole("button", { name: "View", exact: true }).click();
     const preview = page.getByRole("dialog", { name: "Preview", exact: true });
     const fullscreen = preview.locator("video");
+    const fullscreenCaption = preview.getByRole("group", { name: "Result Caption", exact: true });
+    if (surface === "Dream") {
+      await expect(
+        fullscreenCaption.getByText("River Under Evening Light", { exact: true }),
+      ).toBeVisible();
+      await expect(fullscreen.locator("..")).toHaveAttribute("data-align-top", "true");
+    } else {
+      await expect(fullscreenCaption).toHaveCount(0);
+      await expect(fullscreen.locator("..")).not.toHaveAttribute("data-align-top");
+    }
     await expect(fullscreen).toHaveAttribute("data-player-identity", "opened-in-deck");
     await expect(fullscreen).toHaveJSProperty("paused", true);
     expect(await fullscreen.evaluate((video: HTMLVideoElement) => video.currentTime)).toBeCloseTo(
       pausedAt,
       2,
     );
-    await expect(
-      preview.getByRole("slider", { name: "Video Progress", exact: true }),
-    ).toBeEnabled();
+    const fullscreenProgress = preview.getByRole("slider", { name: "Video Progress", exact: true });
+    await expect(fullscreenProgress).toBeEnabled();
+    await expect
+      .poll(() => bottomGap(fullscreenProgress, preview.locator('[data-full="true"]')))
+      .toBeLessThan(2);
     await preview
       .getByRole("group", { name: "Video Controls", exact: true })
       .getByRole("button", { name: "Play", exact: true })
