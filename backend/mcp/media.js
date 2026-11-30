@@ -659,6 +659,7 @@ export class McpMedia {
       reference_asset_ids = [],
       reference_role,
       reference_strengths = [],
+      mask_selection,
       guide_audio_asset_id,
       guide_frame,
       // Set by generate only, never by a caller: the slot each reference fills, by place.
@@ -824,6 +825,19 @@ export class McpMedia {
       changes.push(`Its reference sets the size, so it won't draw ${body.width}×${body.height}.`);
     // A project's check may refuse, or keep the body to its constraints and say what changed.
     changes.push(validate?.(profile, body));
+    if (mask_selection) {
+      const { content } = await this.call(
+        "POST",
+        `/api/reference-assets/${safeId(placed[0].assetId)}/subject-mask`,
+        undefined,
+        owner,
+      );
+      const mask =
+        mask_selection === "background"
+          ? await sharp(content).negate({ alpha: false }).png().toBuffer()
+          : content;
+      body.inpaint = { mask: `data:image/png;base64,${mask.toString("base64")}` };
+    }
     const ignored = changes.filter(Boolean).join(" ");
     // Large draws decode in tiles, matching the browser's generation path.
     if (
