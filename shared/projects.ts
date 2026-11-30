@@ -165,6 +165,7 @@ export const maxProjectName = 80;
 export const maxProjectBrief = 600;
 export const maxProjectProfiles = 20;
 export const maxProjectLoras = 8;
+export const projectNameKey = (name: string) => name.normalize("NFKC").toLowerCase();
 export const maxProjectChanges = 20;
 
 /** How a result keeps its project's brief, from 1 to 10 (backend/domain/review.ts). */

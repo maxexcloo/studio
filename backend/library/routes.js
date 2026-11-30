@@ -48,6 +48,7 @@ import { fromChat, localRefusal } from "../route-access.js";
 import {
   modelLibraryUrl,
   refreshWorkerModels,
+  verifyWorkerFiles,
   workerInventory,
   workerModelFile,
 } from "../worker-models.js";
@@ -544,6 +545,7 @@ export function registerLibraryRoutes(
       edit: (...args) => catalogue().edit(...args),
     },
     installed: async () => installedKeys((await latestInstalled()).files),
+    verifyCopies: verifyWorkerFiles,
     json,
     hfMetadata: (repo) => hfRevision(repo, "main", { request: hfRequest }),
     familiesOf,

@@ -94,6 +94,65 @@ export async function workerModelFile(spec, action = "stat", extra = {}) {
   );
 }
 
+const fileHashes = new Map();
+let hashWorkerUrl = "";
+let hashQueue = Promise.resolve();
+let hashInventory;
+
+/** Cached physical hashes of installed copies; unverified files are hashed one at a time. */
+export async function verifyWorkerFiles(keys) {
+  const workerUrl = modelLibraryUrl();
+  if (!workerUrl) return new Map();
+  if (hashWorkerUrl !== workerUrl) {
+    hashWorkerUrl = workerUrl;
+    fileHashes.clear();
+    hashQueue = Promise.resolve();
+  }
+  if (hashInventory?.workerUrl !== workerUrl) {
+    const pending = refreshWorkerModels({ workerUrl, signal: AbortSignal.timeout(2000) }).finally(
+      () => {
+        if (hashInventory?.pending === pending) hashInventory = undefined;
+      },
+    );
+    hashInventory = { workerUrl, pending };
+  }
+  const { files } = await hashInventory.pending;
+  if (hashWorkerUrl !== workerUrl) return new Map();
+  const installed = new Map();
+  for (const file of files) if (!installed.has(file.path)) installed.set(file.path, file);
+  for (const [key, record] of fileHashes)
+    if (installed.get(key)?.fingerprint !== record.fingerprint) fileHashes.delete(key);
+
+  const result = new Map();
+  for (const key of keys) {
+    const fingerprint = installed.get(key)?.fingerprint;
+    if (!fingerprint) continue;
+    let record = fileHashes.get(key);
+    if (!record || (record.status === "unavailable" && record.retryAt <= Date.now())) {
+      record = { fingerprint, status: "checking" };
+      fileHashes.set(key, record);
+      const hash = record;
+      hashQueue = hashQueue.then(async () => {
+        if (fileHashes.get(key) !== hash) return;
+        const slash = key.indexOf("/");
+        const spec = { workerUrl, folder: key.slice(0, slash), file: key.slice(slash + 1) };
+        try {
+          const verified = await workerModelFile(spec, "hash");
+          if (verified.fingerprint === fingerprint && /^[a-f0-9]{64}$/.test(verified.sha256)) {
+            Object.assign(hash, { status: "verified", sha256: verified.sha256 });
+            return;
+          }
+        } catch {
+          // A failed check keeps the offer visible and can be retried later.
+        }
+        Object.assign(hash, { status: "unavailable", retryAt: Date.now() + 60_000 });
+      });
+    }
+    result.set(key, record);
+  }
+  return result;
+}
+
 /** The model library worker's Radiance conversion (studio_worker/convert.py): start, status, cancel or clear. */
 export async function workerRadiance(body) {
   return request(

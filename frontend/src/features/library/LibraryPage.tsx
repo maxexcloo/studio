@@ -54,6 +54,7 @@ export function LibraryPage() {
       catalogueActive &&
       query.state.data?.items.some(
         (item) =>
+          item.update?.checkingCopy ||
           item.applied?.state === "downloading" ||
           ["queued", "downloading"].includes(item.install?.state || ""),
       )

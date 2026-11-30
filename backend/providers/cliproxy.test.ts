@@ -657,6 +657,7 @@ function videoQueue(
   remote: ReturnType<typeof videoProvider>,
   clock: { now: number },
   soften?: (prompt: string, reason: string) => Promise<string>,
+  rememberPrompt?: Parameters<typeof createCloudQueueAdapter>[0]["rememberPrompt"],
 ) {
   const store = new Store(openDatabase(":memory:"));
   const session = store.createSession("alice");
@@ -677,6 +678,7 @@ function videoQueue(
       model: "grok-imagine-video-1.5",
       prompt: String(current.input.prompt),
     }),
+    rememberPrompt,
     ...(soften ? { soften: (_job, prompt, reason) => soften(prompt, reason) } : {}),
     saveMedia: async () => ({ url: "/fixture-video" }),
     saveGallery: async () => {},
@@ -771,13 +773,20 @@ test("a moderation refusal on submit is resubmitted once with the softened promp
     [() => Response.json({ status: "done", video: { url: "https://media.test/video.mp4" } })],
     [() => Response.json({ error: "Prompt flagged by safety filter" }, { status: 400 })],
   );
-  const { store, queue, current } = videoQueue(remote, clock, async () => "A pier at dusk");
+  const remembered: { ownerId: string; prompt: unknown }[] = [];
+  const { store, queue, current } = videoQueue(
+    remote,
+    clock,
+    async () => "A pier at dusk",
+    ({ ownerId, input }) => remembered.push({ ownerId, prompt: input.prompt }),
+  );
   try {
     await queue.tick();
     assert.equal(current().providerJobId, "video-2");
     await queue.tick();
     assert.equal(current().status, "completed");
     assert.equal(current().input.refusedPrompt, "A storm hits the pier");
+    assert.deepEqual(remembered, [{ ownerId: "alice", prompt: "A storm hits the pier" }]);
   } finally {
     store.close();
   }

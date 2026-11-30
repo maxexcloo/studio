@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import os
 import struct
 import tempfile
 import unittest
@@ -60,6 +61,23 @@ class WorkerModelTests(unittest.TestCase):
         self.assertEqual(
             state(self.root, "loras", self.file.name, True)["sha256"], self.sha
         )
+
+    def test_verification_tracks_same_size_changes_with_preserved_mtime(self):
+        self.file.write_bytes(b"abcdef")
+        verified = state(self.root, "loras", self.file.name, True)
+        self.assertEqual(
+            inventory(self.root)["files"][0]["fingerprint"], verified["fingerprint"]
+        )
+        saved = self.file.stat()
+        self.file.write_bytes(b"broken")
+        os.utime(self.file, ns=(saved.st_atime_ns, saved.st_mtime_ns))
+        changed = inventory(self.root)["files"][0]
+        self.assertEqual(changed["mtimeMs"], verified["mtimeMs"])
+        self.assertEqual(changed["size"], verified["size"])
+        self.assertNotEqual(changed["fingerprint"], verified["fingerprint"])
+        actual = state(self.root, "loras", self.file.name, True)
+        self.assertEqual(actual["fingerprint"], changed["fingerprint"])
+        self.assertNotEqual(actual["sha256"], verified["sha256"])
 
     def test_published_models_and_new_folders_are_world_readable(self):
         (self.root / "loras").rmdir()

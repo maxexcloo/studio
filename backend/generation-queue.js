@@ -21,6 +21,7 @@ import { workflowLoraBase } from "./lora/radiance.js";
 import { mediaRoot, mediaSubfolder } from "./media-paths.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.js";
 import { withPngText } from "./png-text.js";
+import { recordGenerationPrompts } from "./prompt-history.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";
 import { recoverRadianceJob } from "./radiance-jobs.js";
@@ -228,6 +229,8 @@ export function createGenerationQueue({
       store,
       provider: cloudProvider,
       resolve: directCloud.resolve,
+      rememberPrompt: ({ input, ownerId }) =>
+        recordGenerationPrompts({ prompt: input.prompt, ownerId }),
       // A gone or disabled account's prompts never reach the text model.
       soften: async (job, prompt, reason) => {
         if (!assistantEngine || (job.ownerId && !accountAccessForId(job.ownerId)?.authenticated))

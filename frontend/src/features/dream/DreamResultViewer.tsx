@@ -10,8 +10,9 @@ export function DreamResultViewer({
   item,
   pending,
   act,
+  actions,
   ...props
-}: Omit<ComponentProps<typeof MediaViewer>, "actions"> & {
+}: ComponentProps<typeof MediaViewer> & {
   item: DreamItem;
   pending: boolean;
   act?: (verdict: Verdict) => void;
@@ -22,9 +23,10 @@ export function DreamResultViewer({
       <MediaViewer
         item={item}
         actions={
-          act
+          actions ??
+          (act
             ? viewerChoices({ kind: "dream", key: item.id, item }, act, pending, action)
-            : undefined
+            : undefined)
         }
         {...props}
       />

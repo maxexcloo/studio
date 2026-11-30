@@ -7,7 +7,7 @@ import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { PreviewList } from "../../ui/PreviewList";
-import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { SettingRow } from "../../ui/SettingRows";
 import { chatNotesQuery, projectsQuery } from "./queries";
 
 /**
@@ -27,7 +27,7 @@ export function ChatNotes() {
   const projectName = (id?: string) =>
     projects.data?.projects.find((project) => project.id === id)?.name;
   return (
-    <SettingGroup title="Chat Notes">
+    <>
       {notes.isPending && <LoadingState label="Loading Chat Notes" />}
       {notes.data && !notes.data.notes.length && <EmptyState inline>No Chat Notes</EmptyState>}
       {notes.data?.notes.length ? (
@@ -58,6 +58,6 @@ export function ChatNotes() {
         </PreviewList>
       ) : null}
       {notes.error && <Alert color="red">{notes.error.message}</Alert>}
-    </SettingGroup>
+    </>
   );
 }

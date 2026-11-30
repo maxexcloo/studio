@@ -225,3 +225,52 @@ test("Civitai matching reads the Model Library worker's files, not the image wor
   );
   assert.equal(matched.resources[0].status, "installed");
 });
+
+test("installed SHA-256 checks share a read and expire when the worker fingerprint changes", async (t) => {
+  const model = "loras/model.safetensors";
+  const keys = [model];
+  let fingerprint = "initial";
+  let sha256 = "a".repeat(64);
+  let hashes = 0;
+  let inventories = 0;
+  process.env.STUDIO_MODEL_LIBRARY_URL = "https://model-hash.example.test";
+  t.after(() => delete process.env.STUDIO_MODEL_LIBRARY_URL);
+  const release = Promise.withResolvers();
+  t.mock.method(globalThis, "fetch", async (url, init) => {
+    if (String(url).endsWith("/file")) {
+      const body = JSON.parse(init.body);
+      assert.deepEqual(
+        [body.action, body.folder, body.file],
+        ["hash", "loras", "model.safetensors"],
+      );
+      hashes++;
+      await release.promise;
+      return Response.json({ ok: true, fingerprint, sha256 });
+    }
+    inventories++;
+    return Response.json({
+      ok: true,
+      files: [{ path: model, size: 100, mtimeMs: 1, fingerprint }],
+    });
+  });
+  const [first, second] = await Promise.all([
+    worker.verifyWorkerFiles(keys),
+    worker.verifyWorkerFiles(keys),
+  ]);
+  assert.equal(first.get(model).status, "checking");
+  assert.equal(second.get(model).status, "checking");
+  assert.equal(hashes, 1);
+  release.resolve();
+  await new Promise(setImmediate);
+  assert.equal((await worker.verifyWorkerFiles(keys)).get(model).sha256, sha256);
+  assert.deepEqual([inventories, hashes], [1, 1]);
+
+  // The same name, byte count and mtime can now refer to different bytes.
+  fingerprint = "changed";
+  sha256 = "b".repeat(64);
+  await worker.refreshWorkerModels({ force: true });
+  assert.equal((await worker.verifyWorkerFiles(keys)).get(model).sha256, undefined);
+  await new Promise(setImmediate);
+  assert.equal((await worker.verifyWorkerFiles(keys)).get(model).sha256, sha256);
+  assert.deepEqual([inventories, hashes], [2, 2]);
+});
