@@ -1011,15 +1011,40 @@ test("chat turns reasoning off for structured calls", async () => {
   assert.deepEqual([await effort("describe"), await effort("rewrite")], ["none", undefined]);
 });
 
-test("chat names a reply the token limit cut off", async () => {
+test("chat reports token usage when reasoning uses the entire reply budget", async () => {
   const seen = fakeGateway(() =>
-    Response.json({ choices: [{ message: { content: "" }, finish_reason: "length" }] }),
+    Response.json({
+      model: "served/model",
+      choices: [
+        {
+          message: { content: "", reasoning_content: "Private reasoning." },
+          finish_reason: "length",
+        },
+      ],
+      usage: {
+        prompt_tokens: 1280,
+        completion_tokens: 3000,
+        completion_tokens_details: { reasoning_tokens: 3000 },
+        prompt_tokens_details: { cached_tokens: 512 },
+      },
+    }),
   );
-  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+  const warnings = [];
+  const engine = createAssistant(gateway(), {
+    fetchImpl: seen.fetchImpl,
+    log: { warn: (line) => warnings.push(line) },
+  });
   await assert.rejects(
-    engine.chat({ model: "cloud/auto", messages: [] }),
+    engine.chat({ call: "animate", model: "cloud/auto", messages: [] }),
     /reply cut off at the token limit/,
   );
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /served\/model/);
+  assert.match(
+    warnings[0],
+    /inputTokens=1280 outputTokens=3000 reasoningTokens=3000 cacheReadTokens=512/,
+  );
+  assert.doesNotMatch(warnings[0], /Private reasoning/);
 });
 
 test("guide drafts keep only the pack schema; profile drafts keep the template graph and mark unknown uncensored", async () => {

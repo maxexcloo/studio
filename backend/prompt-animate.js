@@ -229,6 +229,12 @@ export async function writeAnimatePrompt({
   onDelta,
 }) {
   const model = await engine.model("animate", false, writer);
+  // DeepSeek can spend the whole H3 reply budget on reasoning before writing the prompt.
+  const reasoningEffort =
+    ["minimax_h3", "minimax-h3"].includes(profile.family) &&
+    /^cloud\/deepseek-flash(?:-uncensored)?$/.test(model)
+      ? "none"
+      : undefined;
 
   const image = (await engine.supportsVision(writer)) ? await frame() : null;
   const description = image ? "" : String((await caption()) || "").trim();
@@ -240,6 +246,7 @@ export async function writeAnimatePrompt({
   const reply = await engine.chat({
     call: "animate",
     model,
+    reasoningEffort,
     messages: [
       {
         role: "system",
