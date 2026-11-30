@@ -47,21 +47,18 @@ export function VideoPlayButton({
 }
 
 /**
- * A video's play/pause and sound buttons, always as one pair: in the bottom corner over the media,
- * or `inline` where a bar or the card's text already holds controls.
+ * A video's play/pause and sound buttons, kept together wherever the player shows its controls.
  */
 export function VideoControls({
   paused,
   onPlayPause,
   muted,
   onSound,
-  inline = false,
 }: {
   paused: boolean;
   onPlayPause: () => void;
   muted: boolean;
   onSound: () => void;
-  inline?: boolean;
 }) {
   const playLabel = paused ? "Play" : "Pause";
   const soundLabel = muted ? "Unmute" : "Mute";
@@ -74,12 +71,6 @@ export function VideoControls({
       wrap="nowrap"
       role="group"
       aria-label="Video Controls"
-      {...(!inline && {
-        pos: "absolute" as const,
-        bottom: "var(--mantine-spacing-sm)",
-        right: "calc(var(--mantine-spacing-sm) + env(safe-area-inset-right))",
-        style: { zIndex: 1 },
-      })}
       onPointerDown={(event) => event.stopPropagation()}
     >
       <Tooltip label={playLabel}>

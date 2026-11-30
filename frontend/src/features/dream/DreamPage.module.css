@@ -500,14 +500,3 @@
 .progressRow {
   padding-inline: var(--mantine-spacing-md);
 }
-.videoProgress {
-  display: block;
-  width: 100%;
-  margin: 0;
-  accent-color: var(--mantine-primary-color-filled);
-  cursor: pointer;
-  touch-action: none;
-}
-.videoProgress:disabled {
-  opacity: 0.5;
-}
