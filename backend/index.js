@@ -1378,6 +1378,8 @@ const titler = createTitler({
   changes: galleryChangeCount,
   visible: visibleForResultMetadata,
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
+  load: runtimeLoad("titles"),
+  persist: (document) => writeRuntimeDocument(dataDir, "titles", document),
 });
 registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, ...idlePassAccess });
 // Suggested prompts (domain/suggested-prompts.ts) for items without one, such as uploads; Recreate uses them.

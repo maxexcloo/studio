@@ -33,7 +33,7 @@ function fixture(items: TitleItem[]) {
       },
     },
     idle: () => state.idle,
-    allowed: (ownerId) => ownerId === "alice",
+    allowed: (ownerId) => ownerId !== "bob",
     text: () => ({ side: "cloud", uncensored: false }),
     items: () => {
       state.walks += 1;
@@ -66,7 +66,7 @@ test("new results are titled as they complete, without waiting for Studio to be 
   );
 });
 
-test("the rest are backfilled while idle, newest first and flat out, skipping titled and promptless items", async () => {
+test("a catch-up backfills while idle, newest first, skipping titled and promptless items", async () => {
   const { state, titler } = fixture([
     item("a"),
     item("titled", { title: "Kept" }),
@@ -77,14 +77,36 @@ test("the rest are backfilled while idle, newest first and flat out, skipping ti
   state.idle = false;
   assert.equal(await titler.tick(), "busy");
   state.idle = true;
-  assert.equal(await titler.tick(), "done");
+  titler.startPass("outdated");
   await titler.settled();
-  assert.equal(await titler.tick(), "none");
+  assert.equal((await titler.status()).state, "finished");
   assert.deepEqual(
     state.items.map((entry) => entry.title),
     ["Title of a,", "Kept", undefined, "Title of video,", undefined],
   );
   assert.equal(state.sent.length, 2);
+});
+
+test("a title catch-up can be stopped and then restarted for just the selected account", async () => {
+  const { state, titler } = fixture([item("first"), item("other", { ownerId: "charlie" })]);
+  state.idle = false;
+  assert.equal((await titler.status("alice")).scopes.outdated, 1);
+  titler.startPass("outdated", "alice");
+  assert.equal((await titler.status("alice")).state, "waiting");
+  assert.equal((await titler.status("charlie")).blocked, true);
+  titler.stopPass("alice");
+  assert.equal((await titler.status("alice")).state, "stopped");
+  assert.deepEqual(state.sent, []);
+
+  state.idle = true;
+  titler.startPass("outdated", "alice");
+  await titler.settled();
+  const { active, done, total } = await titler.status("alice");
+  assert.deepEqual({ active, done, total }, { active: false, done: 1, total: 1 });
+  assert.deepEqual(
+    state.items.map((entry) => entry.title),
+    ["Title of first,", undefined],
+  );
 });
 
 test("an idle tick that found nothing reads the gallery again only once it changes", async () => {

@@ -1,4 +1,4 @@
-import { type IdleItem, createIdleWork } from "./idle-work.ts";
+import { type IdleDocument, type IdleItem, createIdleWork } from "./idle-work.ts";
 import type { PromptWriter } from "./taste.ts";
 
 export interface TitleItem extends IdleItem {
@@ -17,7 +17,7 @@ interface TitleWriter {
 
 /**
  * Titles finished images and videos from their prompts: new results as they complete, and the
- * rest of the gallery as continuous idle work (domain/idle-work.ts), newest first. Only for owners
+ * rest of the gallery as idle work (domain/idle-work.ts), newest first. Only for owners
  * `allowed` to use the prompt assistant, where each runs text (`text`). A result whose owner
  * already has a title for the same prompt (another result of its run, Run Again) takes that one
  * without a call.
@@ -30,12 +30,14 @@ export function createTitler(options: {
   allowed(ownerId: string): boolean;
   /** The owner's text writer (account-policy.js `promptWriter`). */
   text(ownerId: string): PromptWriter;
-  items(since?: number): Iterable<TitleItem>;
+  items(since?: number, after?: TitleItem, ownerId?: string): Iterable<TitleItem>;
   /** The title the item's owner already has for the same prompt, if any. */
   titled(item: TitleItem): string | undefined;
   changes?(): number;
   visible(item: TitleItem): boolean;
   save(item: TitleItem, title: string): void;
+  load?(): IdleDocument | null;
+  persist?(document: IdleDocument): void;
   now?: () => number;
   log?: { info(message: string): void };
 }) {
@@ -43,8 +45,8 @@ export function createTitler(options: {
   return createIdleWork<TitleItem>({
     ...options,
     name: "Gallery titles",
-    continuous: true,
     enabled: () => Boolean(writer) && options.enabled(),
+    off: "Gallery Titles is off or a text model is unavailable.",
     unavailable: async () => "",
     wanted: (item) =>
       (item.type === "image" || item.type === "video") && !item.title && Boolean(item.prompt),
