@@ -2,6 +2,7 @@ import { validActionSetting } from "../shared/action-settings.ts";
 import { maxModifiers } from "../shared/animate.ts";
 import { appearanceChoices } from "../shared/appearance.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
+import { isRedlibFeedPath, maxRedlibFeeds } from "../shared/redlib.ts";
 import { maxTasteGuidance, tasteAreas } from "../shared/taste.ts";
 import { dataDir } from "./data-dir.js";
 import {
@@ -39,6 +40,7 @@ const known = (key) =>
   key === "animateModifiers" ||
   key === "appearance" ||
   key === "galleryViews" ||
+  key === "redlibFeeds" ||
   key === "tasteAreas";
 const cache = new Map();
 const documentName = (ownerId) => `preferences:${ownerId}`;
@@ -129,6 +131,25 @@ export function saveAccountPreferences(ownerId, patch) {
         new Set(value.map((view) => view.id)).size !== value.length
       )
         throw new Error(`Save up to ${maxGalleryViews} named gallery views.`);
+      continue;
+    }
+    if (key === "redlibFeeds") {
+      if (
+        !Array.isArray(value) ||
+        value.length > maxRedlibFeeds ||
+        !value.every(
+          (feed) =>
+            feed &&
+            text(feed.id, 64) &&
+            feed.id !== "" &&
+            text(feed.name, 80) &&
+            feed.name.trim() !== "" &&
+            isRedlibFeedPath(feed.path) &&
+            Object.keys(feed).length === 3,
+        ) ||
+        new Set(value.map(({ id }) => id)).size !== value.length
+      )
+        throw new Error(`Save up to ${maxRedlibFeeds} named Redlib feeds.`);
       continue;
     }
     if (key === "tasteAreas") {

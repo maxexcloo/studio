@@ -29,8 +29,13 @@ export function registerPreferenceRoutes(app) {
   });
   app.patch("/api/preferences", (req, res) => {
     const { grants, preferences } = show(req);
-    const { initialActionSettings, initialAnimateModifiers, previousGalleryViews, ...patch } =
-      req.body || {};
+    const {
+      initialActionSettings,
+      initialAnimateModifiers,
+      previousGalleryViews,
+      previousRedlibFeeds,
+      ...patch
+    } = req.body || {};
     if (
       initialAnimateModifiers !== undefined &&
       preferences.animateModifiers === undefined &&
@@ -56,6 +61,14 @@ export function registerPreferenceRoutes(app) {
       return res.status(409).json({
         ok: false,
         error: "Saved views changed in another window. Reopen the view menu and try again.",
+      });
+    if (
+      patch.redlibFeeds !== undefined &&
+      JSON.stringify(previousRedlibFeeds) !== JSON.stringify(preferences.redlibFeeds || [])
+    )
+      return res.status(409).json({
+        ok: false,
+        error: "Redlib feeds changed in another window. Try again with the current list.",
       });
     for (const feature of personalFeatures)
       if (patch[feature] !== undefined && !grants[feature])
