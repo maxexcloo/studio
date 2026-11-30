@@ -819,6 +819,7 @@ test("enrich reads the image once for each task asked and keeps only usable answ
         title: "Red Barn at Noon",
         review: { score: 3, miss: "no sea" },
         prompt: { prompt: "" },
+        steps: { motion: [{ label: "Open the Door", request: "The barn door opens." }] },
       }),
     ),
   );
@@ -830,12 +831,18 @@ test("enrich reads the image once for each task asked and keeps only usable answ
     title: true,
     brief: "Subjects: the sea",
     describe: true,
+    steps: {
+      instructions: "Suggest motion starting from the image.",
+      context: "Start at the red barn.",
+      shape: '{"motion": [{"label": "...", "request": "..."}]}',
+    },
   });
   assert.deepEqual(reply, {
     model: "cloud/auto",
     caption: { text: "A red barn at noon.", tags: ["barn"] },
     title: "Red Barn at Noon",
     review: { score: 3, miss: "no sea" },
+    steps: { motion: [{ label: "Open the Door", request: "The barn door opens." }] },
   });
   assert.equal(seen.calls.length, 1);
   assert.deepEqual(seen.calls[0].body.response_format, { type: "json_object" });
@@ -844,9 +851,15 @@ test("enrich reads the image once for each task asked and keeps only usable answ
   assert.match(system.content, /Task "title":[\s\S]*?name what is visible\./);
   assert.match(system.content, /Task "review":/);
   assert.match(system.content, /Task "prompt":/);
+  assert.match(system.content, /Task "steps":\nSuggest motion starting from the image\./);
+  assert.match(system.content, /"steps": \{"motion": \[\{"label":/);
   assert.match(system.content, /"caption": \{"text".*"review": \{"score"/s);
   assert.match(user.content[0].text, /Prompt: Old red barn.*Brief:\nSubjects: the sea/s);
-  assert.equal(user.content[1].type, "image_url");
+  assert.match(user.content[0].text, /For the steps:\nStart at the red barn\./);
+  assert.deepEqual(
+    user.content.map(({ type }) => type),
+    ["text", "image_url"],
+  );
 
   const unusable = fakeGateway(() => json("{}"));
   await assert.rejects(
