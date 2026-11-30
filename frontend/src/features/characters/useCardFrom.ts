@@ -2,7 +2,7 @@ import { useMutation } from "@tanstack/react-query";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import type { CardKind } from "../../../../shared/characters";
+import { type CardKind, type ResultContext, cardKinds } from "../../../../shared/characters";
 import { post } from "../../api";
 import type { MediaItem, ReferenceAsset } from "../../types";
 
@@ -48,7 +48,7 @@ export function useCardFrom(
 
 /**
  * Opens Library Cards over the gallery with a new card started from `item`'s image,
- * named and described as the chat that made it said (its result set's `context`).
+ * with any explicit context saved by Chat or Dream.
  */
 export function useStartCard() {
   const location = useLocation();
@@ -63,11 +63,15 @@ export function useStartCard() {
           state: { ...location.state, viewer: undefined, ask: undefined },
         },
         cardFrom: item.id,
-        cardNamed: item.resultSet?.context?.[cardNoun[kind]],
+        cardNamed: itemCardContext(item)[cardKinds[kind].name],
       },
     });
 }
 
 export const libraryCardsPath = (kind: CardKind) => `/library?card=${kind}#cards`;
 
-const cardNoun = { characters: "character", outfits: "outfit", scenes: "scene" } as const;
+export const itemCardContext = (item: MediaItem): ResultContext => ({
+  ...(item.resultSet?.character && { character: { name: item.resultSet.character.name } }),
+  ...item.dream?.cardContext,
+  ...item.resultSet?.context,
+});

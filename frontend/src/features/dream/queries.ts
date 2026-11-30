@@ -4,7 +4,6 @@ import type {
   ChatNote,
   DreamCounts,
   DreamDigest,
-  DreamInputs,
   DreamLimits,
   DreamSettings,
   KeepRates,
@@ -19,24 +18,7 @@ export type DreamMedia = "image" | "video";
 
 export type { DreamSettings } from "../../../../shared/dream";
 type DreamStatus = "off" | "paused" | "waiting" | "generating" | "capped" | "unavailable";
-export type DreamItem = MediaItem & {
-  dream?: {
-    prompt: string;
-    why: string;
-    brief?: string;
-    at: string;
-    state: "unseen" | "kept" | "discarded";
-    decidedAt?: string;
-    /** How Dream made it; a clip animates a still or extends a video. */
-    arm?: string;
-    uncensored?: true;
-    /** One side of a comparison: alike but for what `question` asks about. */
-    pair?: { id: string; side: 0 | 1 | 2; size?: 3; question: string; label: string };
-    projectId?: string;
-    /** What fed it, where Dream recorded that. */
-    inputs?: DreamInputs;
-  };
-};
+export type DreamItem = MediaItem;
 /** A comparison's answer: a side, all or none. */
 export { type PairAnswer, dreamPairSides as comparisonVotes } from "../../../../shared/dream";
 export type SetOverride = "like" | "discard";

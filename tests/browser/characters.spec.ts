@@ -16,6 +16,7 @@ import {
   serveProfiles,
   signIn,
   stamp,
+  viewerChangeMenu,
 } from "./fixtures";
 
 const mara = {
@@ -463,7 +464,12 @@ test("A character written from a name and description is improved in place, then
   expect(state.characters[0].referenceIds).toEqual([state.comparisons[0].winnerItemId]);
 });
 
-test("Use as Character starts a card from a gallery image in Library › Characters, named and described by the assistant", async ({
+async function saveToLibrary(page: Page, kind: "Character" | "Outfit" | "Scene") {
+  await page.getByRole("menuitem", { name: "Save to Library…", exact: true }).click();
+  await page.getByRole("menuitem", { name: kind, exact: true }).click();
+}
+
+test("Save to Library opens a Character from a Gallery image, named and described by the assistant", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -511,8 +517,8 @@ test("Use as Character starts a card from a gallery image in Library › Charact
     .getByRole("button", { name: "Open image: Ranger in a Green Cloak", exact: true })
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: /^Use as Character/ }).click();
-  await expect(page).toHaveURL(/\/library?card=characters#cards$/);
+  await saveToLibrary(page, "Character");
+  await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(
     editor.getByRole("button", { name: "Reference 1 · Images", exact: true }),
@@ -591,59 +597,47 @@ test("Use as Character starts a card from a gallery image in Library › Charact
   expect(state.characters).toEqual([]);
 });
 
-test("A result's chat character offers Create Character in Details, starting the card with its name, description and image", async ({
-  page,
-}) => {
-  const state = await fixtures(page);
-  state.gallery.push({
-    id: "ivo",
-    jobId: "ivo-job",
-    type: "image",
-    status: "done",
-    url: image,
-    thumbnailUrl: image,
-    prompt: "A tall smith at the forge",
-    width: 1024,
-    height: 1024,
-    createdAt: stamp,
-    resultSet: {
-      id: "set-ivo",
-      title: "Forge Tales",
-      index: 0,
-      context: {
-        character: { name: "Ivo", description: "tall smith, shaved head" },
-        series: "Forge Tales",
-      },
-    },
-  });
-  await page.goto("/images");
-  await page
-    .getByRole("button", { name: "Open image: Tall Smith at the Forge", exact: true })
-    .click();
-  await page.getByRole("button", { name: "Generation Details", exact: true }).click();
-  await expect(page.getByRole("link", { name: "Ivo", exact: true })).toHaveAttribute(
-    "href",
-    "/images",
-  );
-  await page.getByRole("button", { name: "Create Character", exact: true }).click();
-  await expect(page).toHaveURL(/\/library?card=characters#cards$/);
-  const editor = page.getByRole("dialog", { name: "New Character", exact: true });
-  await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
-  await expect(editor.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
-    "tall smith, shaved head",
-  );
-  await editor.getByRole("textbox", { name: "Age", exact: true }).fill("40");
-  await editor.getByRole("textbox", { name: "Job", exact: true }).fill("Smith");
-  await editor.getByRole("button", { name: "Create", exact: true }).click();
-  await expect(editor).toBeHidden();
-  expect(state.characters[0]).toMatchObject({ name: "Ivo", age: 40, job: "Smith" });
-  await expect(
-    page.getByRole("list", { name: "Characters", exact: true }).getByRole("listitem", {
+for (const source of ["Chat", "Dream"] as const)
+  test(`Save to Library prefills a character named by ${source}`, async ({ page }) => {
+    const state = await fixtures(page);
+    const context = {
+      character: { name: "Ivo", description: "tall smith, shaved head" },
+    };
+    state.gallery.push({
+      id: "ivo",
+      jobId: "ivo-job",
+      type: "image",
+      status: "done",
+      url: image,
+      thumbnailUrl: image,
+      prompt: "A tall smith at the forge",
+      width: 1024,
+      height: 1024,
+      createdAt: stamp,
+      ...(source === "Chat"
+        ? { resultSet: { id: "set-ivo", title: "Forge Tales", index: 0, context } }
+        : { dream: { state: "kept", cardContext: context } }),
+    });
+    await page.goto("/images");
+    await page
+      .getByRole("button", { name: "Open image: Tall Smith at the Forge", exact: true })
+      .click();
+    await viewerChangeMenu(page);
+    await saveToLibrary(page, "Character");
+    await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
+    const editor = page.getByRole("dialog", { name: "New Character", exact: true });
+    await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
+    await expect(editor.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
+      "tall smith, shaved head",
+    );
+    await editor.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(editor).toBeHidden();
+    expect(state.characters[0]).toMatchObject({
       name: "Ivo",
-      exact: true,
-    }),
-  ).toContainText("Age 40 · Smith");
-});
+      description: "tall smith, shaved head",
+      referenceIds: ["asset-ivo"],
+    });
+  });
 
 test("A member sees only their cards and Presets in the Library, and a group without Characters only Presets", async ({
   page,

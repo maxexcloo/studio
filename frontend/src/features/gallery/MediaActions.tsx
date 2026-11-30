@@ -3,9 +3,10 @@ import { Check, Loader, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import type { CardKind } from "../../../../shared/characters";
+import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
 import type { VariationDirection } from "../../../../shared/suggestions";
+import { titleCase } from "../../../../shared/titles";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
@@ -204,28 +205,32 @@ function useReferenceAction(
   };
 }
 
-/**
- * Edit › Use as Character, Use as Outfit and Use as Scene: each opens its Library section with a new
- * card started from the image and what its chat called it, where the prompt assistant can describe it.
- */
-function useCardActions(item: MediaItem, onApplied: (destination: "route") => void): Action[] {
-  const characters = useGroupFeature("characters");
-  const startCard = useStartCard();
-  if (!characters || item.type !== "image") return [];
-  const start = (kind: CardKind) => () => {
-    onApplied("route");
-    startCard(kind, item);
+function useSaveToLibrary(
+  item: MediaItem,
+  onApplied: (destination: "route") => void,
+): Action | null {
+  const allowed = useGroupFeature("characters");
+  const start = useStartCard();
+  if (!allowed || item.type !== "image") return null;
+  return {
+    id: "save-to-library",
+    label: "Save to Library…",
+    icon: icons.library,
+    menu: [
+      (Object.keys(cardKinds) as CardKind[]).map((kind) => {
+        const { name } = cardKinds[kind];
+        return {
+          id: kind,
+          label: titleCase(name),
+          icon: icons[name],
+          onClick: () => {
+            onApplied("route");
+            start(kind, item);
+          },
+        };
+      }),
+    ],
   };
-  return [
-    {
-      id: "make-character",
-      label: "Use as Character",
-      icon: icons.character,
-      onClick: start("characters"),
-    },
-    { id: "make-outfit", label: "Use as Outfit", icon: icons.outfit, onClick: start("outfits") },
-    { id: "make-scene", label: "Use as Scene", icon: icons.scene, onClick: start("scenes") },
-  ];
 }
 
 interface MediaActionOptions {
@@ -299,7 +304,7 @@ export function useMediaActions(
   const settingsText = useSettingsText(item);
   const retry = useRetryAction(item, retryInStage, onRetried);
   const reference = useReferenceAction(item, onApplied);
-  const cards = useCardActions(item, onApplied);
+  const saveToLibrary = useSaveToLibrary(item, onApplied);
   const recreate = useRecreateAction(item, onApplied);
   const variationPrompt = changedPrompt ?? (typedPrompt(item) || item.prompt || "");
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
@@ -589,7 +594,7 @@ export function useMediaActions(
         menu: image
           ? changeMenu(
               "edit",
-              [[...cards.slice(0, 2), ...(reference ? [reference] : []), ...cards.slice(2)]],
+              [[saveToLibrary, reference].filter((action): action is Action => Boolean(action))],
               [
                 {
                   id: "edit-image",
