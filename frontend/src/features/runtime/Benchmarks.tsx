@@ -222,10 +222,10 @@ export function BenchmarkDialog({
   );
 }
 
-/** Settings › Workers › Benchmarks: every run, newest first, across BetterBench, QualityBench & Radiance Tests. */
 export function BenchmarkResults() {
   const client = useQueryClient();
   const status = useQuery(benchmarksQuery).data;
+  const [showHistory, setShowHistory] = useState(false);
   const [stopping, setStopping] = useState("");
   const [logId, setLogId] = useState("");
   const who = useRequester();
@@ -239,11 +239,31 @@ export function BenchmarkResults() {
   });
   if (!status?.configured) return null;
   const multipleSuites = (status.suites?.length ?? 1) > 1 || status.runs.some((run) => run.suite);
+  const models = new Set<string>();
+  const latest = status.runs.filter((run) => {
+    if (models.has(run.model)) return activeBenchmark(run);
+    models.add(run.model);
+    return true;
+  });
   return (
-    <SettingGroup title="Benchmarks">
+    <SettingGroup
+      title="Benchmarks"
+      toolbar={
+        latest.length < status.runs.length && (
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            aria-expanded={showHistory}
+            onClick={() => setShowHistory(!showHistory)}
+          >
+            {showHistory ? "Show Less" : "Show More"}
+          </Button>
+        )
+      }
+    >
       <DataTable
         label="Benchmarks"
-        rows={status.runs}
+        rows={showHistory ? status.runs : latest}
         rowKey={(run) => run.id}
         rowName={(run) =>
           [

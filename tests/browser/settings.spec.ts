@@ -733,7 +733,7 @@ test("Workers keep a stopped workload quiet and stop a running change on request
   expect(cancelled).toEqual(["/api/runtime/operations/stuck/cancel"]);
 });
 
-test("Workers select local text models to benchmark and list each run's figures", async ({
+test("Workers show the latest benchmark by model and can reveal its history", async ({
   page,
 }, testInfo) => {
   await fixtures(page);
@@ -743,6 +743,17 @@ test("Workers select local text models to benchmark and list each run's figures"
       json: {
         services: {},
         runtime: { configured: true, reason: "" },
+        cloud: [{ label: "Grok", used: 35, reason: "" }],
+      },
+    }),
+  );
+  await page.route("**/api/providers/text-credits", (route) =>
+    route.fulfill({
+      json: {
+        providers: [
+          { label: "Refuseless", amounts: [{ currency: "USD", available: 5 }] },
+          { label: "DeepSeek", amounts: [{ currency: "USD", available: 10 }] },
+        ],
       },
     }),
   );
@@ -824,6 +835,8 @@ test("Workers select local text models to benchmark and list each run's figures"
   });
   await page.goto("/settings");
   await section(page, "Settings", "Workers");
+  const cloud = page.getByRole("region", { name: "Cloud", exact: true });
+  await expect(cloud).toContainText(/DeepSeek.*Grok.*Refuseless/s);
   const results = page.getByRole("table", { name: "Benchmarks", exact: true });
   await expect(results.getByRole("row", { name: "Gemma" })).toContainText("61.2 tok/s");
   // Phones leave out the secondary figures.
@@ -863,6 +876,12 @@ test("Workers select local text models to benchmark and list each run's figures"
   await expect(results.getByRole("row", { name: "Gemma" }).first()).toContainText("Running");
   await expect(results.getByRole("row", { name: "Gemma" }).nth(1)).toContainText("Queued");
   await expect(results.getByRole("row", { name: "Gemma" }).nth(1)).toContainText("qwen3.8-27b");
+  await expect(results.getByText("61.2 tok/s", { exact: true })).toBeHidden();
+  const benchmarks = page.getByRole("region", { name: "Benchmarks", exact: true });
+  await benchmarks.getByRole("button", { name: "Show More", exact: true }).click();
+  await expect(results.getByText("61.2 tok/s", { exact: true })).toBeVisible();
+  await benchmarks.getByRole("button", { name: "Show Less", exact: true }).click();
+  await expect(results.getByText("61.2 tok/s", { exact: true })).toBeHidden();
   // One benchmark at a time.
   await expect(await menu("Gemma")).toBeDisabled();
   await closeMenu();
