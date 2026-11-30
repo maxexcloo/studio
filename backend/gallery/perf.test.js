@@ -21,6 +21,7 @@ const {
   galleryRevisionValue,
   pageGallery,
   updateGalleryJob,
+  visibleForResultMetadata,
   visibleGenerationItems,
 } = await import("./store.js");
 const { readGalleryRows } = await import("../fixtures/gallery-rows.ts");
@@ -53,6 +54,21 @@ test("an output deleted outside the app drops out of the gallery", async () => {
   assert.deepEqual(
     pageGallery({ sort: "oldest" }).items.map((item) => item.id),
     ["keep.png"],
+  );
+});
+
+test("result metadata can be prepared before a saved Dream result reaches the gallery", () => {
+  const unseen = { ...output("dream-metadata.png"), dream: { state: "unseen" } };
+  fs.writeFileSync(path.join(outputDir, unseen.id), "png");
+
+  assert.deepEqual(filterVisibleGallery([unseen]), []);
+  assert.equal(visibleForResultMetadata(unseen), true);
+  assert.equal(visibleForResultMetadata({ ...unseen, dream: { state: "kept" } }), true);
+  assert.equal(visibleForResultMetadata({ ...unseen, dream: { state: "discarded" } }), false);
+  assert.equal(visibleForResultMetadata({ ...unseen, url: "" }), false);
+  assert.equal(
+    visibleForResultMetadata({ ...output("missing-metadata.png"), dream: unseen.dream }),
+    false,
   );
 });
 

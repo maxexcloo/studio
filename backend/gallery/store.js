@@ -792,6 +792,14 @@ export function filterVisibleGallery(items, { disliked = false } = {}) {
   );
 }
 
+/** Metadata can also be prepared for unseen results while they are in the Dream deck. */
+export function visibleForResultMetadata(item) {
+  return (
+    (item.dream?.state === "unseen" ? Boolean(item.url) : !isUnlisted(item)) &&
+    hasGalleryMedia(item)
+  );
+}
+
 /** An owned Dream result available as the exact source of a new run or suggestion. */
 export function unseenDreamItem(ownerId, itemId, jobId) {
   const item = findGalleryItem({

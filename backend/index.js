@@ -146,6 +146,7 @@ import {
   unseenDreamItem,
   unseenDreamReadiness,
   updateGalleryJob,
+  visibleForResultMetadata,
   visibleGallery,
   visibleGenerationItems,
 } from "./gallery/store.js";
@@ -1365,7 +1366,7 @@ const titler = createTitler({
   items: idleItems,
   titled: sameTitle,
   changes: galleryChangeCount,
-  visible: (item) => filterVisibleGallery([item]).length > 0,
+  visible: visibleForResultMetadata,
   save: (item, title) => updateGalleryJob(galleryKey(item), { title }),
 });
 registerIdlePassRoutes(app, "/api/gallery/titles", { work: titler, requireAdmin });
@@ -1402,10 +1403,7 @@ const nextSteps = createNextStepWork({
       after && galleryKey(after),
     ),
   changes: galleryChangeCount,
-  visible: (item) =>
-    item.dream?.state === "unseen"
-      ? Boolean(item.url && hasGalleryMedia(item))
-      : filterVisibleGallery([item]).length > 0,
+  visible: visibleForResultMetadata,
 });
 registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, requireAdmin });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
