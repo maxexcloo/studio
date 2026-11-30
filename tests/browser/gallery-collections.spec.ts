@@ -99,6 +99,21 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
     "coast",
   );
 
+  await collection.click();
+  await expect(tile).toBeVisible();
+  const restoredFilter = page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return (
+      url.pathname === "/api/gallery" &&
+      url.searchParams.get("set") === "coastal-set" &&
+      url.searchParams.get("rating") === "liked"
+    );
+  });
+  await page.reload();
+  await restoredFilter;
+  await expect(tile).toBeVisible();
+  await page.getByRole("button", { name: "Back to Sets", exact: true }).click();
+
   // Chat and set pages remain cached when rating items back in Gallery.
   const before = state.gallery.map(({ rating }) => rating);
   await view.click();

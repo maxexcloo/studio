@@ -10,6 +10,7 @@ import {
 } from "@tanstack/react-query";
 import { ArrowLeft, ArrowUp } from "lucide-react";
 import {
+  type SetStateAction,
   Suspense,
   useCallback,
   useEffect,
@@ -112,6 +113,7 @@ import classes from "./GalleryPage.module.css";
 type PageState = GalleryState &
   OpenComposerState & {
     compose?: boolean;
+    collectionFilters?: GalleryFilterValues;
     /** Arrived from another mode and opened the unfiltered gallery. */
     home?: boolean;
     reviewQuery?: string;
@@ -219,12 +221,27 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const preferences = useQuery(preferencesQuery).data?.preferences;
   const captions = preferences?.tileCaptions ?? false;
   const [savedFilters, setSavedFilters] = useRemembered("gallery-filters", emptyGalleryFilters);
-  const [collectionFilters, setCollectionFilters] = useState(emptyGalleryFilters);
+  // Stable, so the views' memoised tiles and the composer render only when their own state
+  // changes: the location changes with every step through the viewer.
+  const latest = useRef({ location, state, activeRouteKey });
+  latest.current = { location, state, activeRouteKey };
+  const setCollectionFilters = useCallback(
+    (update: SetStateAction<GalleryFilterValues>) => {
+      const current = latest.current;
+      const filters = current.state?.collectionFilters ?? emptyGalleryFilters;
+      current.state = {
+        ...current.state,
+        collectionFilters: typeof update === "function" ? update(filters) : update,
+      };
+      void routerNavigate(current.location.pathname, { replace: true, state: current.state });
+    },
+    [routerNavigate],
+  );
   const setFilters = collection ? setCollectionFilters : setSavedFilters;
   const filters = enteringHome
     ? emptyGalleryFilters
     : collection
-      ? collectionFilters
+      ? (state?.collectionFilters ?? emptyGalleryFilters)
       : savedFilters;
   const [sort, setSort] = useRemembered<GallerySort>("gallery-sort", "newest");
   useLayoutEffect(() => {
@@ -252,10 +269,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   // chip is removed.
   const similar = state?.similar || "";
   const [strictness, setStrictness] = useSimilarStrictness();
-  // Stable, so the views' memoised tiles and the composer render only when their own state
-  // changes: the location changes with every step through the viewer.
-  const latest = useRef({ location, state, activeRouteKey });
-  latest.current = { location, state, activeRouteKey };
   useLayoutEffect(
     () => () => {
       latest.current.activeRouteKey = "";
@@ -688,9 +701,19 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const openItem = useCallback(
     (item: MediaItem) => {
       setFocusItem(null);
-      const { chat, collection, set, show, similar, turn } = latest.current.state || {};
+      const { chat, collection, collectionFilters, set, show, similar, turn } =
+        latest.current.state || {};
       void routerNavigate(viewerPath(item), {
-        state: { chat, collection, set, show, similar, turn, viewer: true } satisfies PageState,
+        state: {
+          chat,
+          collection,
+          collectionFilters,
+          set,
+          show,
+          similar,
+          turn,
+          viewer: true,
+        } satisfies PageState,
       });
     },
     [routerNavigate],
@@ -698,13 +721,23 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   // The composer's output toggle switches the gallery; the route restores that output's draft.
   const switchKind = useCallback(
     (next: MediaKind) => {
-      const { chat, collection, compose, returnToSource, set, show, similar, turn } =
-        latest.current.state || {};
+      const {
+        chat,
+        collection,
+        collectionFilters,
+        compose,
+        returnToSource,
+        set,
+        show,
+        similar,
+        turn,
+      } = latest.current.state || {};
       void routerNavigate(galleryPath(next), {
         replace: Boolean(returnToSource || collection),
         state: {
           chat,
           collection,
+          collectionFilters,
           compose,
           returnToSource,
           set,
@@ -865,6 +898,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           : ({
               chat,
               collection,
+              collectionFilters: state?.collectionFilters,
               set: setId,
               show: state?.show,
               similar,
@@ -1014,10 +1048,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         onRestore={restoreCollection}
         onOpen={({ id, title }, scope, filters) => {
           setCollectionReturn({ id, top: window.scrollY });
-          setCollectionFilters(filters);
           setQuery("");
           window.scrollTo({ top: 0, behavior: "instant" });
-          void routerNavigate(base, { state: { ...scope, collection: title } satisfies PageState });
+          void routerNavigate(base, {
+            state: { ...scope, collection: title, collectionFilters: filters } satisfies PageState,
+          });
         }}
       />
     );
