@@ -160,7 +160,7 @@ export function GalleryRedlib({
           <DialogFooter>
             <Text c="dimmed" size="xs" mr="auto">
               {connected
-                ? "Open a post to import its images."
+                ? "Open a post to import its media."
                 : "Redlib uses your private network connection."}
             </Text>
             <Button

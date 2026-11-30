@@ -267,8 +267,8 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         >
           <Stack>
             <Text size="sm" c="dimmed">
-              Save an image, a video or a Reddit post's images to your private Uploads.
-              Administrators can also import Civitai and Hugging Face links into the Library.
+              Save an image, a video or a Reddit post to your private Uploads. Administrators can
+              also import Civitai and Hugging Face links into the Library.
             </Text>
             <TextInput
               aria-label="Link"

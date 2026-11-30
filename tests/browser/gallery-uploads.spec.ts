@@ -303,7 +303,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await page.getByRole("menuitem", { name: "Browse Redlib…", exact: true }).click();
   const browser = page.getByRole("dialog", { name: "Browse Redlib" });
   const importPost = browser.getByRole("button", { name: "Import", exact: true });
-  await expect(browser.getByText("Open a post to import its images.")).toBeVisible();
+  await expect(browser.getByText("Open a post to import its media.")).toBeVisible();
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
   );
