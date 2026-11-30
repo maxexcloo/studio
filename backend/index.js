@@ -97,6 +97,7 @@ import { createPromptSuggester } from "./domain/suggested-prompts.ts";
 import {
   createNextStepWork,
   createSuggestions,
+  hasResultMenus,
   registerSuggestionRoutes,
 } from "./domain/suggestions.ts";
 import {
@@ -1030,7 +1031,7 @@ const suggestions = createSuggestions({
     (await assistantEngine?.supportsVision(textWriter(item.ownerId)))
       ? smallImage(item, upscaled)
       : null,
-  save: (item, field, steps) => updateGalleryJob(galleryKey(item), { [field]: steps }),
+  save: (item, steps) => updateGalleryJob(galleryKey(item), steps),
   ideas: () => flagEnabled("STUDIO_PROMPT_IDEAS"),
   nextSteps: () => flagEnabled("STUDIO_NEXT_STEPS"),
   draftReferences: async (ownerId, ids) => {
@@ -1442,7 +1443,7 @@ const nextSteps = createNextStepWork({
         since: Math.max(since ?? 0, Date.now() - 24 * 60 * 60_000),
         status: "done",
         uploaded: false,
-        withoutNextSteps: true,
+        withoutResultMenus: true,
         unlistedFirst: true,
       },
       after && galleryKey(after),
@@ -1485,7 +1486,9 @@ async function enrichCompleted(items) {
   void titler.completed(items.filter((item) => !done.get(item)?.title));
   const images = items.filter((item) => item.type === "image" && !done.get(item)?.caption);
   if (images.length) captioner.prioritiseRecent(images);
-  nextSteps.prioritiseRecent(items.filter((item) => !done.get(item)?.nextSteps));
+  nextSteps.prioritiseRecent(
+    items.filter((item) => !hasResultMenus({ ...item, ...done.get(item) })),
+  );
 }
 
 const backgroundWork = [

@@ -500,3 +500,36 @@ test("LoRAs show their Dream keep rate once enough verdicts back it", async ({ p
     choices.getByRole("listitem").filter({ hasText: "Detail Slider" }),
   ).not.toContainText("Kept");
 });
+
+test("Radiance explains when an adapter may lose rank", async ({ page }) => {
+  await fixtures(page);
+  await serveProfiles(page, [
+    {
+      ...profiles[0],
+      loraAdapter: "radiance-tags-v1",
+      loraBase: { model: "radiance-test", family: "test", accepts: true, maxRank: 16 },
+    },
+  ]);
+  await page.route("**/api/loras/info", (route) =>
+    route.fulfill({
+      json: {
+        loras: {
+          "detail.safetensors": { title: "Detail Slider", families: ["test"], rank: 32 },
+          "soft-style.safetensors": { title: "Soft Style", families: ["test"], rank: 16 },
+        },
+      },
+    }),
+  );
+  await create(page);
+  await openLoraChoices(page);
+  const choices = page.getByRole("list", { name: "LoRA Choices", exact: true });
+  const detail = choices.getByRole("listitem").filter({ hasText: "Detail Slider" });
+  await expect(detail).toContainText("Rank 32 may reduce to 16");
+  const legible = choices.getByRole("listitem").filter({ hasText: "Soft Style" });
+  await expect(legible).not.toContainText("may reduce");
+  await detail.getByRole("button", { name: "Detail Slider", exact: true }).click();
+  await showLoraStack(page);
+  const stack = page.getByRole("dialog", { name: "LoRAs", exact: true });
+  await expect(stack.getByText("Rank 32 may reduce to 16.", { exact: true })).toBeVisible();
+  await expect(stack.getByRole("switch", { name: "Enable Detail Slider" })).toBeChecked();
+});
