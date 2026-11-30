@@ -30,6 +30,43 @@ test("start image metadata is normalized into a media input", () => {
   assert.deepEqual(workflow.mediaInputs[0].control, { node: "1", input: "image" });
 });
 
+test("the MOSS Radiance backend draws one image per request while its ComfyUI backend retains its batch", () => {
+  const raw = {
+    studio: {
+      id: "moss-test",
+      family: "moss_image",
+      backend: "radiance",
+      backends: {
+        radiance: {
+          graph: {
+            1: {
+              class_type: "RadianceImageGenerate",
+              inputs: { model: "moss-image-sft-bf16dit", count: 2 },
+            },
+          },
+          controls: { count: { node: "1", input: "count" } },
+          capabilities: { batch: true },
+        },
+        comfyui: {
+          graph: { 1: { class_type: "EmptyLatentImage", inputs: { batch_size: 2 } } },
+          controls: { count: { node: "1", input: "batch_size" } },
+        },
+      },
+    },
+  };
+  const radiance = metadataFromJson(raw);
+  assert.equal(radiance.defaults.count, 2);
+  assert.equal(radiance.controls.count, undefined);
+  assert.equal(radiance.graph[1].inputs.count, 1);
+  assert.equal(radiance.capabilities.batch, false);
+  assert.equal(radiance.batchSize, 1);
+  assert.equal(raw.studio.backends.radiance.graph[1].inputs.count, 2);
+  const comfyui = metadataFromJson(raw, undefined, { backend: "comfyui" });
+  assert.equal(comfyui.capabilities.batch, true);
+  assert.equal(comfyui.batchSize, 8);
+  assert.equal(comfyui.graph[1].inputs.batch_size, 2);
+});
+
 test("custom filename mappings expose one-image capacity without rewriting the saved declaration", () => {
   const raw = {
     studio: {

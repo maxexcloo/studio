@@ -65,7 +65,7 @@ import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { logEvent, logWarning } from "./crash-log.js";
-import { getCustomWorkflow, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
+import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
 import { appVersion, dataDir, projectRoot } from "./data-dir.js";
 import { registerDeploymentRoutes } from "./deployment-routes.js";
 import {
@@ -854,10 +854,7 @@ const admitGeneration = createGenerationAdmission({
   pendingItems: (id, input) => resultNumbers.numbered(makePendingItems(id, input)),
   revision: galleryRevisionValue,
   validate: validateGenerationInput,
-  separateRuns: (input) => {
-    const workflow = getCustomWorkflow(input.profileId, input.profileBackend);
-    return input.kind === "image" && Boolean(workflow) && !workflow.controls?.count;
-  },
+  imageBatchSize: (input) => (input.kind === "image" ? customImageBatchSize(input) : undefined),
   admitted: jobAdmitted,
 });
 // Make Sheet (character-sheets.js): a character's design sheet, cut into its views once made.
