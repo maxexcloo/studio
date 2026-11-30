@@ -1,6 +1,7 @@
 // MCP's tools for finished and running work: status, results, search, handover, review, cancel and uploads.
 import { z } from "zod";
 
+import { galleryCollectionSortLabels } from "../../shared/gallery-sort.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
@@ -114,9 +115,11 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Search text or appearance. uploads: true alone lists recent reference_asset_ids.",
+    "Search results or group by chats or sets. uploads lists reference_asset_ids.",
     {
       query: z.string().trim().max(200).default(""),
+      group: z.enum(["chats", "sets"]).optional(),
+      sort: z.enum(Object.keys(galleryCollectionSortLabels)).optional(),
       kind: z.enum(["image", "video"]).optional(),
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
@@ -136,9 +139,47 @@ export function registerResultTools({
       after: date.optional(),
       cursor: z.string().trim().optional(),
     },
-    async ({ liked, disliked, summary, ...args }, signal) => {
+    async ({ liked, disliked, summary, group, sort, ...args }, signal) => {
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
+      if (group) {
+        const { query, kind = "image", cursor, limit, viewed, before, after } = args;
+        if (summary || args.uploads || args.model || args.lora || args.aspect)
+          throw new Error("Grouped search uses query, kind, rating, viewed, dates and sort.");
+        if (
+          cursor !== undefined &&
+          (!/^\d+$/.test(cursor) || !Number.isSafeInteger(Number(cursor)))
+        )
+          throw new Error("Pass the cursor returned by grouped search.");
+        const params = new URLSearchParams({ type: kind, group, q: query, limit });
+        if (sort) params.set("sort", sort);
+        if (cursor) params.set("offset", cursor);
+        if (viewed) params.set("viewed", viewed);
+        if (rating) params.set("rating", rating);
+        if (after) params.set("since", after);
+        if (before) params.set("before", `${before}T23:59:59.999Z`);
+        const { collections, nextOffset, total } = await media.request(
+          "GET",
+          `/api/gallery/collections?${params}`,
+          undefined,
+          owner,
+          { signal },
+        );
+        const path = kind === "video" ? "videos" : "images";
+        const scope = group === "chats" ? "chat" : "set";
+        return mcpJson({
+          collections: collections.map(({ id, title, subject, count }) => ({
+            id,
+            title,
+            ...(subject && { subject }),
+            count,
+            link: `${media.publicUrl}/${path}?${new URLSearchParams({ [scope]: id })}`,
+          })),
+          result_count: total,
+          ...(nextOffset !== null && { cursor: String(nextOffset) }),
+        });
+      }
+      if (sort) throw new Error("Pass group to sort chats or sets.");
       if (summary) {
         const found = await media.searchSummary(owner, { ...args, rating }, { signal });
         const list = (entries) =>
