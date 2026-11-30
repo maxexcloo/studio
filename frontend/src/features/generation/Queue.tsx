@@ -51,7 +51,7 @@ import { JobProgressBar, jobReason, jobStatus } from "./JobProgress";
 import { loraInfoQuery } from "./LoraPicker";
 import { isProfile, shownProfileName } from "./payload";
 import { WritingStream } from "./PromptWriting";
-import { jobsInDispatchOrder, movableJob, moveWaitingJobs } from "./queueOrder";
+import { jobsInDispatchOrder, movableJob, moveGroup } from "./queueOrder";
 import { queuePollInterval } from "./queuePolling";
 import { referenceLabel } from "./references";
 import type { QueueRowDrag } from "./SortableQueue";
@@ -87,17 +87,25 @@ export const queueQuery = queryOptions({
     listing.queuePositions
       ? {
           ...listing,
-          jobs: listing.jobs.map((job) => withQueuePosition(job, listing.queuePositions)),
+          jobs: listing.jobs.map((job) =>
+            withQueuePosition(job, listing.queuePositions, listing.queueWorkers?.[job.id]),
+          ),
         }
       : listing,
   // Polls pause while the tab is hidden, so returning checks at once, however fresh the data.
   refetchOnWindowFocus: "always",
 });
 
-export function withQueuePosition(job: QueueJob, positions: QueueResponse["queuePositions"]) {
+export function withQueuePosition(
+  job: QueueJob,
+  positions: QueueResponse["queuePositions"],
+  queueWorker?: string,
+) {
   const queuePosition =
     positions && Object.hasOwn(positions, job.id) ? positions[job.id] : undefined;
-  return job.queuePosition === queuePosition ? job : { ...job, queuePosition };
+  return job.queuePosition === queuePosition && job.queueWorker === queueWorker
+    ? job
+    : { ...job, queuePosition, queueWorker };
 }
 
 /** One of the account's jobs, however old: the queue lists only its latest finished ones. */
@@ -127,8 +135,7 @@ type QueueAction = {
     | "resume"
     | "pause-all"
     | "resume-all";
-  /** The place (from 0) `move` takes the item to among the account's waiting items. */
-  to?: number;
+  move?: { beside: string; after: boolean };
 };
 export function useQueueAction(jobId?: string) {
   const client = useQueryClient();
@@ -141,14 +148,14 @@ export function useQueueAction(jobId?: string) {
   });
   const action = useMutation({
     mutationKey: queueActionKey,
-    mutationFn: async ({ id, set, action, to }: QueueAction) => {
+    mutationFn: async ({ id, set, action, move }: QueueAction) => {
       const result = await post<{ job?: QueueJob } & Partial<QueueCancelAllResponse>>(
         set
           ? `/api/queue/sets/${encodeURIComponent(set)}/${action}`
           : id
             ? `/api/queue/${encodeURIComponent(id)}/${action}`
             : `/api/queue/${action}`,
-        to === undefined ? undefined : { to },
+        move,
       );
       // Stop All answers per job; one its worker couldn't confirm stopping fails like a row's Stop.
       const unconfirmed = result.outcomes?.find((outcome) => outcome.error);
@@ -394,8 +401,10 @@ function RowLead({
   drag,
   icon: Kind,
   alert,
+  fixed,
 }: {
   sortable: boolean;
+  fixed?: boolean;
   drag?: QueueRowDrag;
   icon: LucideIcon;
   alert: boolean;
@@ -414,6 +423,21 @@ function RowLead({
             style={{ cursor: drag?.isDragging ? "grabbing" : "grab", touchAction: "none" }}
           >
             <GripVertical size={16} />
+          </ActionIcon>
+        </Tooltip>
+      ) : fixed ? (
+        <Tooltip
+          label="Reordering is limited by worker, readiness and priority"
+          events={{ hover: true, focus: true, touch: true }}
+        >
+          <ActionIcon
+            size="sm"
+            variant="subtle"
+            color="gray"
+            aria-label="Reordering Unavailable"
+            aria-disabled
+          >
+            <icons.reorderFixed size={16} />
           </ActionIcon>
         </Tooltip>
       ) : (
@@ -451,8 +475,10 @@ function QueueRow({
   job,
   sortable,
   drag,
+  fixed,
 }: {
   job: QueueJob;
+  fixed?: boolean;
   /** Shows its drag handle, which works once `drag` arrives with the sortable list. */
   sortable: boolean;
   drag?: QueueRowDrag;
@@ -468,7 +494,7 @@ function QueueRow({
   return (
     <div ref={drag?.elementRef} className={classes.row}>
       <Group wrap="nowrap" gap="sm" py="xs">
-        <RowLead sortable={sortable} drag={drag} icon={Kind} alert={failed} />
+        <RowLead sortable={sortable} drag={drag} fixed={fixed} icon={Kind} alert={failed} />
         {/* Opens the inputs below; only the handle drags, so a tap here never moves the row. */}
         <UnstyledButton
           className={classes.toggle}
@@ -607,6 +633,7 @@ function QueueSetRow({
   entry,
   sortable,
   drag,
+  fixed,
   row,
   prompt = false,
 }: {
@@ -614,6 +641,7 @@ function QueueSetRow({
   entry: QueueEntry;
   sortable: boolean;
   drag?: QueueRowDrag;
+  fixed?: boolean;
   row: (job: QueueJob) => ReactNode;
   prompt?: boolean;
 }) {
@@ -660,7 +688,13 @@ function QueueSetRow({
   return (
     <div ref={drag?.elementRef} className={classes.row}>
       <Group wrap="nowrap" gap="sm" py="xs">
-        <RowLead sortable={sortable} drag={drag} icon={Kind} alert={Kind === CircleAlert} />
+        <RowLead
+          sortable={sortable}
+          drag={drag}
+          fixed={fixed}
+          icon={Kind}
+          alert={Kind === CircleAlert}
+        />
         <UnstyledButton
           className={classes.toggle}
           aria-expanded={opened}
@@ -978,12 +1012,11 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
   const queue = useQueue();
   const action = useQueueAction();
   const everyone = usePausesEveryone();
-  const client = useQueryClient();
   // Loads dragging ahead of a second waiting item, so the rows aren't replaced when it arrives.
   useEffect(() => void loadSortable(), []);
   if (queue.error) return <Alert color="red">{queue.error.message}</Alert>;
   if (queue.isPending) return <LoadingState label="Loading Queue" fill />;
-  const { paused, jobs: saved, queueOrder } = queue.data;
+  const { paused, jobs: saved, queueOrder, queueMoveGroups } = queue.data;
   const jobs = shownJobs(saved);
   if (!jobs.length && !downloads.length) {
     // An empty queue still offers the one action that lets work start again.
@@ -1008,52 +1041,48 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
     );
   }
   const entries = queueEntries(saved, queueOrder);
-  const waiting = (entry: QueueEntry) => entry.jobs.filter(movableJob);
-  const movable = entries.filter((entry) => waiting(entry).length > 0);
-  const sortable = movable.length > 1;
-  const jobRow = (job: QueueJob, drag?: QueueRowDrag, handle = false) => (
-    <QueueRow key={job.id} job={job} sortable={handle} drag={drag} />
+  const groups = new Map<string, QueueEntry[]>();
+  const groupByEntry = new Map<QueueEntry, { group: string; index: number }>();
+  for (const entry of entries) {
+    const group = moveGroup(entry.jobs, queueMoveGroups);
+    if (group === undefined) continue;
+    const rows = groups.get(group) ?? [];
+    groupByEntry.set(entry, { group, index: rows.length });
+    rows.push(entry);
+    groups.set(group, rows);
+  }
+  for (const [group, rows] of groups) if (rows.length < 2) groups.delete(group);
+  const waitingRows = new Set(entries.filter((entry) => entry.jobs.some(movableJob)));
+  const jobRow = (job: QueueJob, drag?: QueueRowDrag, handle = false, fixed = false) => (
+    <QueueRow key={job.id} job={job} sortable={handle} drag={drag} fixed={fixed} />
   );
-  const row = (entry: QueueEntry, drag?: QueueRowDrag) =>
-    entry.set ? (
+  const row = (entry: QueueEntry, drag?: QueueRowDrag) => {
+    const sortable = groups.has(groupByEntry.get(entry)?.group ?? "");
+    const fixed = !sortable && waitingRows.size > 1 && waitingRows.has(entry);
+    return entry.set ? (
       <QueueSetRow
         key={entry.id}
         clearable={queue.data.clearableFailedSets?.includes(entry.set.id)}
         entry={entry}
-        sortable={sortable && movable.includes(entry)}
+        sortable={sortable}
+        fixed={fixed}
         drag={drag}
         row={(job) => jobRow(job)}
       />
     ) : (
-      jobRow(entry.jobs[0], drag, sortable && movable.includes(entry))
+      jobRow(entry.jobs[0], drag, sortable, fixed)
     );
-  // The drop targets a visible row. Move beside that row in saved order, which dispatch may reorder.
-  function move(entry: QueueEntry, to: number) {
-    const destination = movable[to];
-    if (!destination || destination === entry) return;
-    const moved = moveWaitingJobs(
-      saved,
-      waiting(entry),
-      destination.jobs,
-      to > movable.indexOf(entry),
-    );
-    if (!moved) return;
-    if (!queueOrder)
-      client.setQueryData(queueQuery.queryKey, (data) => {
-        if (!data) return data;
-        let index = 0;
-        return {
-          ...data,
-          jobs: data.jobs.map((job) => (movableJob(job) ? moved.order[index++] : job)),
-        };
-      });
-    void action
-      .mutateAsync(
-        entry.set
-          ? { id: "", set: entry.set.id, action: "move", to: moved.at }
-          : { id: entry.id, action: "move", to: moved.at },
-      )
-      .catch(() => client.invalidateQueries({ queryKey: queueQuery.queryKey }));
+  };
+  function move(entry: QueueEntry, destination: QueueEntry, after: boolean) {
+    const waiting = destination.jobs.filter(movableJob);
+    const beside = (after ? waiting.at(-1) : waiting[0])?.id;
+    if (!beside) return;
+    action.mutate({
+      id: entry.set ? "" : entry.id,
+      set: entry.set?.id,
+      action: "move",
+      move: { beside, after },
+    });
   }
   return (
     <Stack gap={0} aria-label="Queue">
@@ -1062,9 +1091,15 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
           An administrator has paused the queue.
         </Text>
       )}
-      {sortable ? (
+      {groups.size ? (
         <Suspense fallback={entries.map((entry) => row(entry))}>
-          <SortableQueue entries={entries} movable={movable} row={row} onMove={move} />
+          <SortableQueue
+            entries={entries}
+            groups={groups}
+            groupByEntry={groupByEntry}
+            row={row}
+            onMove={move}
+          />
         </Suspense>
       ) : (
         entries.map((entry) => row(entry))

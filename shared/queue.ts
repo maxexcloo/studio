@@ -120,6 +120,9 @@ export interface QueueResponse {
   ids?: string[];
   /** Current place among waiting jobs on each resource, including for unchanged jobs in a delta. */
   queuePositions?: Record<string, number>;
+  /** Waiting jobs can trade places with jobs in the same group. */
+  queueMoveGroups?: Record<string, string>;
+  queueWorkers?: Record<string, string>;
   /** Waiting IDs in dispatch order within each resource. Parallel resources have no shared rank. */
   queueOrder?: string[];
   paused: QueuePause;

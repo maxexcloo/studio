@@ -470,6 +470,74 @@ test("Queue polling lists photos before videos across workers and origins", asyn
   }
 });
 
+test("Queue preserves worker positions and only trades compatible waiting slots when moving a set", async (t) => {
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const owner = "alice";
+  const session = store.createSession(owner).id;
+  const add = (
+    kind: "image" | "video",
+    resource: string,
+    queueSet?: string,
+    priority = queuePriority.manual as number,
+  ) =>
+    store.enqueue(owner, session, { kind }, "image", undefined, `worker:${resource}`, undefined, {
+      priority,
+      ...(queueSet && { queueSet }),
+    }).id;
+  const leading = add("image", "image");
+  const video = add("video", "shared");
+  const first = add("image", "image", "set");
+  const parallel = add("image", "parallel");
+  const second = add("image", "image", "set");
+  const held = add("image", "shared", undefined, queuePriority.dream);
+
+  const queue = new GenerationQueue(store, {
+    eligible: async () => "Waiting for the worker.",
+  } as never);
+  const app = express();
+  app.use(express.json());
+  app.use((req, _res, next) => {
+    Object.assign(req, { studioAccount: { userId: owner } });
+    next();
+  });
+  registerQueueRoutes(app, {
+    store,
+    queue,
+    workerName: (resource) => (resource === "worker:shared" ? "Shared Worker" : undefined),
+    ...unused,
+  });
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  await queue.tick();
+  const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/queue`;
+  for (const suffix of ["", "?since=2099-01-01"]) {
+    const listing = (await (await fetch(url + suffix)).json()) as QueueResponse;
+    assert.deepEqual(listing.queueOrder, [leading, parallel, first, second, video, held]);
+    assert.equal(listing.queuePositions?.[video], 1);
+    assert.equal(listing.queuePositions?.[held], 2);
+    assert.equal(listing.queueWorkers?.[held], "Shared Worker");
+    const groups = listing.queueMoveGroups!;
+    assert.equal(groups[first], groups[leading]);
+    assert.equal(groups[second], groups[leading]);
+    assert.notEqual(groups[parallel], groups[leading]);
+    assert.equal(groups[held], undefined);
+  }
+  const move = (beside: string) =>
+    fetch(url + "/sets/set/move", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ beside, after: false }),
+    });
+  assert.equal((await move(parallel)).status, 409);
+  assert.equal((await move(leading)).status, 200);
+  assert.deepEqual(
+    store.openJobs(owner).map(({ id }) => id),
+    [first, video, second, parallel, leading, held],
+  );
+});
+
 test("A run from an item records it as its source, only when the item is the owner's", async () => {
   const store = new Store(openDatabase(":memory:"));
   const session = store.createSession("alice");

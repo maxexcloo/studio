@@ -10,6 +10,7 @@ type JobState = {
   operation?: QueueJob["operation"];
   progress?: QueueJob["progress"];
   queuePosition?: number;
+  queueWorker?: string;
   backend?: QueueJob["backend"];
   cancelling?: boolean;
   reason?: string;
@@ -48,7 +49,8 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
     statusLabels[status];
   const heading = queueLabel?.model ? `${base} – ${queueLabel.model}` : base;
   if (pendingStatuses.has(status) && queuePosition !== undefined) {
-    const resource = status === "writing" ? "Prompt" : titleCase(job.backend || "Worker");
+    const resource =
+      status === "writing" ? "Prompt" : job.queueWorker || titleCase(job.backend || "Worker");
     return `${heading} · #${queuePosition} in ${resource} Queue`;
   }
   if (!activeStatuses.has(status)) return heading;
