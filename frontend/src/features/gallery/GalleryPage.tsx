@@ -113,7 +113,6 @@ import classes from "./GalleryPage.module.css";
 type PageState = GalleryState &
   OpenComposerState & {
     compose?: boolean;
-    collectionFilters?: GalleryFilterValues;
     /** Arrived from another mode and opened the unfiltered gallery. */
     home?: boolean;
     reviewQuery?: string;
@@ -372,6 +371,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     const warm = () =>
       prefetchGalleryHome(client, kind === "image" ? "video" : "image", sort, {
         chat,
+        collectionFilters: state?.collectionFilters,
         set: setId,
         turn,
       });
@@ -381,7 +381,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     }
     const idle = setTimeout(warm);
     return () => clearTimeout(idle);
-  }, [chat, client, kind, listingReady, setId, sort, turn]);
+  }, [chat, client, kind, listingReady, setId, sort, state?.collectionFilters, turn]);
   const arrivals =
     useQuery({
       ...galleryArrivalsQuery(listing, leftAt),

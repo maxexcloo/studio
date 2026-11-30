@@ -41,10 +41,11 @@ const modes = [
 function ModeSwitcher({ mode }: { mode: string }) {
   const phone = usePhone();
   const location = useLocation();
-  const { chat, collection, turn, show, set } = (location.state as GalleryState | null) || {};
+  const { chat, collection, collectionFilters, turn, show, set } =
+    (location.state as GalleryState | null) || {};
   const linkedGallery =
     galleryKind(location.pathname) && (chat || set)
-      ? { chat, collection, turn, show, set }
+      ? { chat, collection, collectionFilters, turn, show, set }
       : undefined;
   const view = galleryRouteView(location.pathname);
   const browsingCollections = isCollectionView(view);

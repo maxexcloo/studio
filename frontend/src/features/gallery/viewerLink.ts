@@ -1,4 +1,5 @@
 import type { MediaKind } from "../../types";
+import type { GalleryFilterValues } from "./GalleryFilters";
 
 /** Generated outputs use their permanent account number; uploads already have short IDs. */
 export const viewerItemId = (item: { id: string; number?: number }) =>
@@ -63,6 +64,7 @@ export const viewerPath = (item: { id: string; number?: number; type: MediaKind 
 export interface GalleryState {
   chat?: string;
   collection?: string;
+  collectionFilters?: GalleryFilterValues;
   q?: string;
   set?: string;
   shared?: string;
