@@ -4165,6 +4165,12 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     if (!item) throw failure("That Dream result is unavailable.", 404);
     return item;
   }
+  function requireSingleVerdict(ownerId: string, item: DreamItem) {
+    if (item.dream?.state !== "unseen" || !item.dream.pair) return;
+    const ready = unseen(ownerId).find(({ id }) => id === item.id);
+    if (!ready) throw failure("That Dream comparison is still waiting for its results.", 409);
+    if (ready.dream?.pair) throw failure("Choose a verdict for the whole Dream comparison.", 409);
+  }
   const pairSide = (item: DreamItem) => ({
     jobId: item.jobId,
     values: itemValues(item),
@@ -4196,6 +4202,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
   function decide(ownerId: string, itemId: string, state: "kept" | "discarded") {
     const item = find(ownerId, itemId);
     if (item.status !== "done") throw failure("That Dream result is not finished yet.", 409);
+    requireSingleVerdict(ownerId, item);
     const rating =
       state === "discarded" ? "disliked" : item.rating === "disliked" ? undefined : item.rating;
     if (item.dream!.state === state && item.rating === rating) return item;
@@ -4799,7 +4806,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     },
     keep: (ownerId: string, itemId: string) =>
       runtimeTransaction(options.dataDir, () => decide(ownerId, itemId, "kept")),
-    discard: (ownerId: string, itemId: string) => decide(ownerId, itemId, "discarded"),
+    discard: (ownerId: string, itemId: string) =>
+      runtimeTransaction(options.dataDir, () => decide(ownerId, itemId, "discarded")),
     /**
      * Hears ratings given wherever they happen (the gallery teaches the taste profile): a liked
      * unseen result is kept, a disliked unseen one discarded, and a discard no longer disliked
@@ -4847,6 +4855,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       const item = find(ownerId, itemId);
       if (item.type !== "image") throw failure("Variations are for images.", 400);
       if (item.status !== "done") throw failure("That Dream result is not finished yet.", 409);
+      requireSingleVerdict(ownerId, item);
       const job = item.jobId ? store.job(ownerId, item.jobId) : undefined;
       if (!job) throw failure("That Dream result can no longer be varied.", 409);
       const {
