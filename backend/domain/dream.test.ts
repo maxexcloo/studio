@@ -926,12 +926,13 @@ test("Dream draws from the models and tags a person favours over those it learnt
   assert.doesNotMatch(system, /Keep this taste they like/);
 });
 
-test("Each new idea sees a few drawn tastes and liked prompts from outside Dream", async (t) => {
-  const { dataDir, dream, state, dreamOnce, generated } = fixture(t);
+test("Each new idea sees a few drawn tastes and liked renders from outside Dream", async (t) => {
+  const { dataDir, dream, taste, state, dreamOnce, generated } = fixture(t);
   learn(dataDir, "alice", {
     likes: ["harbours", "markets", "rain", "bicycles", "kites"],
     styles: ["documentary photography", "film grain", "flash"],
   });
+  taste.edit("alice", { exclusions: ["smoking"] });
   generated(
     {
       id: "own",
@@ -940,6 +941,16 @@ test("Each new idea sees a few drawn tastes and liked prompts from outside Dream
       status: "done",
       rating: "liked",
       prompt: "a kite",
+      caption: { text: "A direct-flash portrait with a red kite and a quiet expression." },
+    },
+    {
+      id: "excluded-render",
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      rating: "liked",
+      prompt: "a harbour worker",
+      caption: { text: "A close portrait of a harbour worker smoking a pipe." },
     },
     {
       id: "dreamt",
@@ -957,7 +968,8 @@ test("Each new idea sees a few drawn tastes and liked prompts from outside Dream
   assert.match(user, /\nLikes: [^,\n]+, [^,\n]+\n/);
   assert.match(user, /\nPreferred Styles: [^,\n]+\n/);
   assert.match(user, /Liked prompts:\n- a kite(?:\n|$)/);
-  assert.doesNotMatch(user, /dreamt lantern/);
+  assert.match(user, /Rendered: A direct-flash portrait with a red kite and a quiet expression/);
+  assert.doesNotMatch(user, /dreamt lantern|a harbour worker|smoking a pipe/);
   // What fed the idea stays on it for its Details.
   const inputs = job?.dream?.inputs;
   assert.equal(inputs?.likes?.length, 2);
