@@ -6,12 +6,14 @@ import { post } from "../../api";
 import { DataTable } from "../../ui/DataTable";
 import { LoadingState } from "../../ui/LoadingState";
 
-/** A reference slot's roles: where it goes, then what it guides (Identity, Pose/Layout, Style). */
+/** A reference slot's roles: where it goes, then what it guides. */
 const roleOptions = [
   { value: "start", label: "Start" },
   { value: "end", label: "End" },
   { value: "reference", label: "Reference" },
-  ...Object.entries(guidingRoles).map(([value, label]) => ({ value, label })),
+  ...Object.entries(guidingRoles)
+    .sort(([, left], [, right]) => left.localeCompare(right))
+    .map(([value, label]) => ({ value, label })),
 ];
 
 interface WorkflowNode {

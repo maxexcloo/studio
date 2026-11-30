@@ -121,7 +121,7 @@ export function mcpControls(profile) {
     controls.reference_asset_ids = {
       max: slots.length,
       slots: slots.map((slot) => slot.id),
-      // What each slot guides, where the profile names it (Identity, Pose/Layout, Style).
+      // What each slot guides, where the profile names it.
       ...(slots.some((slot) => Object.hasOwn(guidingRoles, slot.role || ""))
         ? { roles: slots.map((slot) => guidingRoles[slot.role] ?? null) }
         : {}),

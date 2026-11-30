@@ -153,6 +153,14 @@ test("outfit and scene images take a Style and a Pose/Layout slot, or spare plai
     outfit: "look",
     scene: "pose",
   });
+  const explicit = [...roles, { id: "clothes", role: "outfit" }, { id: "stance", role: "pose" }];
+  assert.deepEqual(cardImageSlots({ mediaInputs: explicit }, ["face"], both), {
+    outfit: "clothes",
+    scene: "pose",
+  });
+  assert.deepEqual(cardImageSlots({ mediaInputs: explicit }, ["face", "pose"], both), {
+    outfit: "clothes",
+  });
   assert.deepEqual(cardImageSlots({ mediaInputs: roles.slice(0, 2) }, ["face"], both), {});
   // An img2img model's plain slot is what the result is drawn from: no card image goes there.
   assert.deepEqual(cardImageSlots({ mediaInputs: plain(3) }, ["image1"], both), {});

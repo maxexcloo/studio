@@ -232,7 +232,7 @@ export const keepsCharacterFaces = (profile: {
 /**
  * The reference slot a profile's result is drawn from (img2img), if any: its start slot (else its
  * first) on a profile that doesn't edit with its references, unless that slot only guides
- * (Identity, Pose/Layout or Style, shared/profiles.ts).
+ * (a guiding role from shared/profiles.ts).
  */
 export function startImageSlot(profile: {
   id?: string;
@@ -307,8 +307,8 @@ export function scenePart(scene = "", withImage = false) {
 /**
  * The slots an outfit card's and a scene card's images go to beside a character's (MCP generate's
  * shots, behind `STUDIO_CARD_IMAGES` until proven on live), given the slots already `taken`: an
- * outfit a Style slot, a scene a Pose/Layout slot, else each the next plain slot on a profile that
- * edits with its references, outfit first. Never an Identity, start or end slot, nor a plain slot on
+ * outfit an Outfit or Style slot, a scene a Pose/Layout slot. On an editing profile each can
+ * instead use the next plain slot, outfit first. Never an Identity, start or end slot, nor a plain slot on
  * an img2img profile, where the image would be what the result is drawn from. A card left without
  * a slot stays words only (cardImageNote).
  */
@@ -324,7 +324,9 @@ export function cardImageSlots(
     ? free.filter((slot) => !slot.role || slot.role === "reference")
     : [];
   const roleSlot = (role: string) => free.find((slot) => slot.role === role)?.id;
-  const outfit = wanted.outfit ? roleSlot("style") || plain.shift()?.id : undefined;
+  const outfit = wanted.outfit
+    ? roleSlot("outfit") || roleSlot("style") || plain.shift()?.id
+    : undefined;
   const scene = wanted.scene ? roleSlot("layout") || plain.shift()?.id : undefined;
   return {
     ...(outfit ? { outfit } : {}),
