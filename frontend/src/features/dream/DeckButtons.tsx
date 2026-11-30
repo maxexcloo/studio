@@ -69,7 +69,7 @@ function PassButton({
   const anchor = useRef<HTMLSpanElement>(null);
   const [press, setPress] = useState<{ key: string; x: number; y: number }>();
   const opened = press?.key === cardKey;
-  const bounds = useActionMenuBounds(opened, false);
+  const bounds = useActionMenuBounds(opened);
   const { consumeClick, ...hold } = useHold(cardKey, ({ x, y }) => {
     const rect = anchor.current!.getBoundingClientRect();
     setPress({ key: cardKey, x: x - rect.left, y: y - rect.top });

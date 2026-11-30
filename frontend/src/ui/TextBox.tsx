@@ -300,10 +300,7 @@ export function TextBox({
       </ActionIcon>
     </Tooltip>
   );
-  const bounds = useActionMenuBounds(
-    menuOpened,
-    groups.some((group) => group.some(({ menu }) => menu)),
-  );
+  const bounds = useActionMenuBounds(menuOpened);
   const toolsMenu = tools && tools.length > 0 && (
     <Menu
       // In place at rest, the button stands at the text's top, so the menu drops from it.
@@ -311,7 +308,7 @@ export function TextBox({
       width={menuWidth}
       {...bounds}
       // Compact rows, as on desktop, keep the list short on a phone.
-      styles={{ ...bounds.styles, item: { minHeight: 36 } }}
+      styles={{ item: { minHeight: 36 } }}
       // Above any dialog holding the box: a card's sits over the popovers it opens from.
       zIndex={getDefaultZIndex("max")}
       opened={menuOpened}

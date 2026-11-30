@@ -142,6 +142,10 @@
   padding: 4px;
 }
 
+:global([data-menu-dropdown]):has(> .sideOptions) {
+  --studio-action-menu-overflow: visible;
+}
+
 :global([data-menu-dropdown]):has(> .menuPage) {
   display: flex;
   flex-direction: column;

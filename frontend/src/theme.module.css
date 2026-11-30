@@ -272,3 +272,8 @@
 [data-mantine-color-scheme="dark"] .switchTrack {
   --switch-bg: var(--mantine-color-dark-4);
 }
+
+.menuDropdown {
+  overflow-y: var(--studio-action-menu-overflow, auto);
+  overscroll-behavior: contain;
+}
