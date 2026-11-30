@@ -29,7 +29,12 @@ import { layerAbove } from "../../ui/popupClicks";
 import { usePhone, useSideways, useTouch } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { mediaSource } from "../gallery/mediaSource";
-import { galleryItemQuery, galleryKey, galleryReviewKey } from "../gallery/queries";
+import {
+  galleryItemQuery,
+  galleryKey,
+  galleryReviewKey,
+  useRecordGalleryView,
+} from "../gallery/queries";
 import { mediaDraft } from "../gallery/useMediaAction";
 import { usePrefetchResultSuggestions } from "../gallery/usePrefetchResultSuggestions";
 import { useGenerationActions } from "../generation/GenerationProvider";
@@ -256,6 +261,7 @@ export function DreamDeck({
   quickRating?: boolean;
 }) {
   const phone = usePhone();
+  const recordView = useRecordGalleryView();
   const stage = useRef<HTMLDivElement>(null);
   const touch = useTouch();
   // A phone held sideways gives the text its own scrolling column, so it shows in full.
@@ -642,6 +648,7 @@ export function DreamDeck({
             playing={isTop}
             picked={picked?.key === card.key ? picked.side : undefined}
             shown={isTop ? shown : undefined}
+            onDisplayed={playing ? recordView : undefined}
             select={(side) => setSelected({ key: card.key, side })}
             view={(side) => open(card, side)}
           />
@@ -652,6 +659,7 @@ export function DreamDeck({
                 item={card.item}
                 videoSlot={isTop ? "deck" : undefined}
                 alignTop={!sideways}
+                onDisplayed={playing ? recordView : undefined}
               />
               {ratingLabel && (
                 <Badge className={classes.label} variant="default">
@@ -756,6 +764,7 @@ export function DreamDeck({
           item={item}
           metadata={(libraryItems ?? items).find(({ id }) => id === item.id)}
           slots={slots}
+          onDisplayed={recordView}
         />
       ))}
     </DreamVideoSlots.Provider>

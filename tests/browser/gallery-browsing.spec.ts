@@ -2289,6 +2289,8 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
   const previous = viewer.getByRole("img", { name: "Browse Result 0", exact: true });
   await expect(previous).toBeVisible();
   await previous.evaluate((node: HTMLImageElement) => node.decode());
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
+  expect(state.gallery[1].viewed).toBeUndefined();
   try {
     if (isMobile) {
       const stayedVisible = await previous.evaluate(async (node) => {
@@ -2322,6 +2324,7 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
     await expect.poll(() => requested).toBe(true);
     await expect(previous).toBeVisible();
     await expect(previous).toHaveAttribute("src", image);
+    expect(state.gallery[1].viewed).toBeUndefined();
   } finally {
     release();
   }
@@ -2329,6 +2332,8 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
     "src",
     nextUrl,
   );
+  await expect.poll(() => state.gallery[1].viewed).toBe(true);
+  expect(state.gallery[2].viewed).toBeUndefined();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/\/images\/third$/);
   await page.keyboard.press("ArrowRight");

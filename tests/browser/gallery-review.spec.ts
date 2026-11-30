@@ -71,7 +71,7 @@ test("Returning to Gallery shows what arrived while away, with no jump when it i
   await showGalleryView(page, "Review");
   await expect(page).toHaveURL(/\/images\/review$/);
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await reviewFilters(page, ["Time", "New Since Last Visit"]);
+  await reviewFilters(page, ["Viewed Status", "All"], ["Time", "New Since Last Visit"]);
   await expect(deck.getByText("New Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Old Bird", { exact: true })).toBeHidden();
 });
@@ -161,14 +161,15 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await showGalleryView(page, "Review");
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   const other = card.getByText("Other Bird", { exact: true });
+  await reviewFilters(page, ["Viewed Status", "All"]);
   await expect(other).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(other).toBeHidden();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(other).toBeVisible();
-  const reviewFilters = page.getByRole("button", { name: "Review Filters", exact: true });
+  const reviewFilterTrigger = page.getByRole("button", { name: "Review Filters", exact: true });
   const removeChat = page.getByRole("button", { name: "Remove Chat Filter", exact: true });
-  await reviewFilters.click();
+  await reviewFilterTrigger.click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
   await origin.getByRole("button", { name: "Neither", exact: true }).click();
   await origin.getByRole("button", { name: "Chat", exact: true }).click();
@@ -176,11 +177,11 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
   if (isMobile) {
     await expect(removeChat).toBeHidden();
-    await reviewFilters.click();
+    await reviewFilterTrigger.click();
   }
   await removeChat.click();
   await expect(removeChat).toBeHidden();
-  if (!isMobile) await reviewFilters.click();
+  if (!isMobile) await reviewFilterTrigger.click();
   await origin.getByRole("button", { name: "Dream", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Dream Bird", { exact: true })).toBeVisible();

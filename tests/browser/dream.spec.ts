@@ -1704,6 +1704,44 @@ test("Discarded Dream results can be viewed and accepted after all, or deleted a
   ]);
 });
 
+test("Dream records the shown card and fullscreen set members once @shared", async ({ page }) => {
+  await fixtures(page);
+  const member = (id: string, index: number) =>
+    dreamItem(id, {
+      createdAt: stamp,
+      resultSet: { id: "night-out", index, title: "Night Out", source: "dream" },
+    });
+  const viewed: string[] = [];
+  await page.route(/\/api\/gallery\/items\/[^/]+\/viewed$/, (route) => {
+    viewed.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!));
+    return route.fulfill({ json: { ok: true } });
+  });
+  await serveDream(page, {
+    unseen: [
+      dreamItem("lead", { createdAt: "2026-10-24T00:00:00.000Z" }),
+      member("cover", 0),
+      member("middle", 1),
+      member("last", 2),
+    ],
+  });
+  await page.goto("/dream");
+  await expect.poll(() => viewed).toEqual(["lead"]);
+  await dreamAction(page, "Accept");
+  await expect.poll(() => viewed).toEqual(["lead", "cover"]);
+
+  await page.getByRole("button", { name: "View Set (3)", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  await expect(viewer.getByRole("img", { name: "Dream prompt cover", exact: true })).toBeVisible();
+  await viewer.getByRole("radio", { name: "2", exact: true }).press("Space");
+  await expect(viewer.getByRole("img", { name: "Dream prompt middle", exact: true })).toBeVisible();
+  await expect.poll(() => viewed).toEqual(["lead", "cover", "middle"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("img", { name: "Dream prompt cover", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img", { name: "Dream prompt middle", exact: true })).toBeVisible();
+  expect(viewed).toEqual(["lead", "cover", "middle"]);
+});
+
 test("A recreated Dream image can swipe back to its liked original", async ({
   page,
   isMobile,
@@ -1767,12 +1805,14 @@ test("A recreated Dream image can swipe back to its liked original", async ({
       };
     })
     .toEqual({ aboveCaption: true, centred: true, stableTop: true, stableHeight: true });
+  expect(state.gallery[0].viewed).toBeUndefined();
   if (isMobile && browserName === "chromium") await drag(page, currentImage, 160);
   else await page.keyboard.press("ArrowLeft");
   await expect(originalImage).toBeInViewport();
   await expect
     .poll(async () => Math.abs((await originalImage.boundingBox())!.height - initial.height))
     .toBeLessThan(2);
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
   await expect(versions.getByRole("radio", { name: "Original", exact: true })).toBeChecked();
   await expect(viewer.getByRole("button", { name: "Accept", exact: true })).toBeHidden();
   expect(verdicts(dream)).toEqual([]);

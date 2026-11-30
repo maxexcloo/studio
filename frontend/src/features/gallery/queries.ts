@@ -2,10 +2,9 @@ import {
   type QueryClient,
   infiniteQueryOptions,
   queryOptions,
-  useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback } from "react";
 
 import {
   type GalleryCollectionSort,
@@ -25,29 +24,30 @@ import { type GalleryState, isResultNumber } from "./viewerLink";
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */
 export const galleryKey = ["gallery"] as const;
 
-export function useRecordGalleryView(item: MediaItem | undefined) {
-  const viewed = useRef(new Set<string>());
+/** One claim per shown result across the deck and fullscreen; do not refetch their active lists. */
+export function useRecordGalleryView() {
   const client = useQueryClient();
-  const { mutate } = useMutation({
-    mutationFn: (id: string) => post(`/api/gallery/items/${encodeURIComponent(id)}/viewed`),
-    onError: (_error, id) => {
-      viewed.current.delete(id);
+  return useCallback(
+    (item: MediaItem) => {
+      if (item.status !== "done" || !item.url || item.viewed) return;
+      const cache = client.getMutationCache();
+      const mutationKey = ["gallery-viewed", item.id];
+      if (cache.find({ mutationKey, predicate: ({ state }) => state.status !== "error" })) return;
+      const mutation = cache.build(client, {
+        mutationKey,
+        mutationFn: () => post(`/api/gallery/items/${encodeURIComponent(item.id)}/viewed`),
+        onSuccess: () =>
+          client.invalidateQueries({
+            queryKey: galleryKey,
+            predicate: ({ queryKey }) =>
+              Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
+            refetchType: "none",
+          }),
+      });
+      void mutation.execute(undefined).catch(() => {});
     },
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: galleryKey,
-        predicate: ({ queryKey }) =>
-          Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
-        refetchType: "none",
-      }),
-  });
-
-  const id = item?.status === "done" && item.url && !item.viewed ? item.id : undefined;
-  useEffect(() => {
-    if (!id || viewed.current.has(id)) return;
-    viewed.current.add(id);
-    mutate(id);
-  }, [id, mutate]);
+    [client],
+  );
 }
 interface GalleryChatSet {
   id: string;

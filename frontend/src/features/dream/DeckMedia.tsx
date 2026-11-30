@@ -1,5 +1,5 @@
 import { useMergedRef } from "@mantine/hooks";
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MediaItem } from "../../types";
 import { mediaSource } from "../gallery/mediaSource";
@@ -23,10 +23,12 @@ export function DeckMedia({
   item,
   videoSlot,
   alignTop,
+  onDisplayed,
 }: {
   item: MediaItem;
   videoSlot?: VideoSlot;
   alignTop?: boolean;
+  onDisplayed?: (item: MediaItem) => void;
 }) {
   const source = mediaSource(item);
   const { ref, box } = useBoxShape<HTMLDivElement>();
@@ -43,6 +45,10 @@ export function DeckMedia({
   const cover = !!source.width && !!source.height && covers(source.width / source.height, box);
   const image = item.type === "video" ? source.thumbnailUrl : source.displayUrl;
   const still = image && failedImage !== image ? image : undefined;
+  const picture = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (picture.current?.complete && picture.current.naturalWidth) onDisplayed?.(item);
+  }, [item, onDisplayed, still]);
   return (
     <div
       ref={fit}
@@ -53,11 +59,13 @@ export function DeckMedia({
       {!cover && <MediaBackdrop src={still} />}
       {still && (
         <img
+          ref={picture}
           src={still}
           alt={slot ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")}
           aria-hidden={Boolean(slot) || undefined}
           draggable={false}
           decoding="async"
+          onLoad={() => onDisplayed?.(item)}
           onError={() => setFailedImage(still)}
         />
       )}
