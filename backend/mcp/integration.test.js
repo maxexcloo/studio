@@ -9980,8 +9980,10 @@ test("MCP compares ten scenes across ten models as ten real Gallery comparisons"
   }));
   await f.profiles(profiles);
   const prompts = Array.from({ length: 10 }, (_, index) => `Scene ${index + 1} with a blue bird`);
+  const titles = prompts.map((_, index) => `Blue Bird Workshop ${index + 1}`);
   const args = {
     prompts,
+    titles,
     profile_ids: profiles.map(({ id }) => id),
     profile_backend: "radiance",
     axis: "Model",
@@ -10012,6 +10014,7 @@ test("MCP compares ten scenes across ten models as ten real Gallery comparisons"
     );
     const row = saved.find(({ body }) => body.jobIds[0] === expected[0].clientJobId);
     assert.ok(row, `comparison saved for scene ${index + 1}`);
+    assert.equal(row.body.title, titles[index]);
     assert.deepEqual(
       row.body.jobIds,
       expected.map(({ clientJobId }) => clientJobId),

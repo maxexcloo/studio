@@ -62,6 +62,9 @@ export function placeholderTitle(title: unknown) {
   const text = String(title || "").trim();
   return (
     numberedRun.test(text) ||
+    /^(?:(?:candid|cinematic|close-up|documentary|dslr|full-color|high-resolution|photorealistic|realistic|studio|wide-angle)\s+)+(?:image|photo(?:graph)?|portrait|shot|snapshot)$/i.test(
+      text,
+    ) ||
     /^(?:untitled(?: (?:chat|set|generation|result))?|(?:ai )?(?:images?|videos?|pictures?|photos?|portraits?|results?|outputs?)|generation|batch|set|run|test|comparison|variant|variation|draft|more like this)(?:\s+#?\d+)?$/i.test(
       text,
     )
@@ -72,7 +75,7 @@ const promptLead =
   /^(?:please\s+)?(?:generate|create|make|draw|render)\s+(?:(?:an?|some|\d+)\s+)?(?:images?|pictures?|photos?|illustrations?|videos?)\s+(?:of\s+)?/i;
 // Framing and medium introduce the subject in many prompts, but do not name it.
 const compositionLead =
-  /^(?:an?\s+)?(?:(?:aerial|candid|cinematic|documentary|establishing|eye-level|full-body|full-length|medium|photorealistic|tight|wide|[a-z]+-angle)[, ]+)*(?:close-up|image|photo(?:graph)?|portrait|shot|snapshot|view)\s+(?:of|showing|featuring)\s+/i;
+  /^(?:an?\s+)?(?:(?:aerial|candid|cinematic|documentary|dslr|establishing|eye-level|full-body|full-length|medium|photorealistic|tight|wide|[a-z]+-angle)[, ]+)*(?:close-up|image|photo(?:graph)?|portrait|shot|snapshot|view)(?:\s+(?:of|showing|featuring)\s+|,\s*)/i;
 
 /** A prompt's first clause, without weights, tags or request wording, as a title; empty for an empty prompt. */
 export function promptWords(prompt: unknown) {

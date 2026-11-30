@@ -322,7 +322,7 @@ export function registerGenerateTools({
    * doesn't fit one (videos, several images per model, a refused set) or the comparison can't be saved.
    * A one-thing comparison (`axis`) letters its options, which the chat's "B" then picks (variants).
    */
-  const comparisonOf = async (sets, { axis, project, offer = true } = {}) => {
+  const comparisonOf = async (sets, { axis, project, title, offer = true } = {}) => {
     const jobs = sets.map(({ queued }) => queued.jobs || []);
     if (
       sets.length < compareVariants.min ||
@@ -342,6 +342,7 @@ export function registerGenerateTools({
           jobIds: jobs.map(([job]) => job.job_id),
           labels,
           ...(axis ? { axis } : {}),
+          ...(title ? { title } : {}),
           ...(axis && project ? { projectId: project.id } : {}),
         },
         owner,
@@ -1538,7 +1539,12 @@ export function registerGenerateTools({
               }));
               return {
                 title: args.titles?.[index] || promptWords(prompt) || `Comparison ${index + 1}`,
-                link: await comparisonOf(sides, { axis, project, offer: false }),
+                link: await comparisonOf(sides, {
+                  axis,
+                  project,
+                  title: args.titles?.[index],
+                  offer: false,
+                }),
               };
             }),
           )
@@ -1548,7 +1554,13 @@ export function registerGenerateTools({
           sets,
           `${setNote(number, sets)}${projectNote}`,
           signal,
-          matrix ? "" : await comparisonOf(sets, { axis, project }),
+          matrix
+            ? ""
+            : await comparisonOf(sets, {
+                axis,
+                project,
+                title: args.prompts.length === 1 ? args.titles?.[0] : undefined,
+              }),
           axis,
           comparisons,
         ),

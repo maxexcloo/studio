@@ -11,6 +11,7 @@ import {
 import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
+import { placeholderTitle } from "../../shared/titles.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
@@ -54,7 +55,14 @@ type GalleryItem = QueueMedia & {
   dream?: { state?: string; pair?: { id: string; side: number; label: string; question: string } };
 };
 const comparisonSubject = (item?: GalleryItem | null) =>
-  item?.resultMetadata?.title || item?.title || item?.source?.title || item?.prompt;
+  item?.resultMetadata?.title ||
+  [item?.title, item?.source?.title, item?.prompt].find(
+    (title) => title && !placeholderTitle(title),
+  );
+function usefulComparisonTitle(title?: string) {
+  if (!title || /^Compare\b[^:]*$/i.test(title)) return;
+  if (!placeholderTitle(title.replace(/^Compare[^:]*:\s*/i, ""))) return title;
+}
 
 interface Request {
   studioAccount?: GenerationAccount;
@@ -194,7 +202,11 @@ export function registerCompareRoutes(
       .map(({ item }) => item?.resultSet)
       .find((set) => set?.id === record.id && set.title && set.title !== comparisonSetTitle)?.title;
     const subject = variants.map(({ item }) => comparisonSubject(item)).find(Boolean);
-    const title = card?.name || record.title || savedTitle || comparisonTitle(subject, record.axis);
+    const title =
+      card?.name ||
+      usefulComparisonTitle(record.title) ||
+      usefulComparisonTitle(savedTitle) ||
+      comparisonTitle(subject, record.axis);
     return {
       id: record.id,
       title,
@@ -266,7 +278,7 @@ export function registerCompareRoutes(
     items: GalleryItem[],
     labels?: string[],
     itemIds?: string[],
-    extra: Pick<ComparisonRecord, "axis" | "projectId"> = {},
+    extra: Pick<ComparisonRecord, "axis" | "projectId" | "title"> = {},
   ) {
     const seeds = new Set(
       jobIds.map((id, index) => {
@@ -293,7 +305,7 @@ export function registerCompareRoutes(
           store.job(ownerId, jobId)?.input.prompt,
       )
       .find(Boolean);
-    if (subject) record.title = comparisonTitle(subject, record.axis);
+    if (subject && !record.title) record.title = comparisonTitle(subject, record.axis);
     save(record);
     return record;
   }
@@ -396,7 +408,7 @@ export function registerCompareRoutes(
       itemIds: strings(body?.itemIds),
     });
     if (!items) return galleryOff;
-    const { jobIds, labels, itemIds, axis, projectId } = body || {};
+    const { jobIds, labels, itemIds, axis, projectId, title } = body || {};
     if (
       !Array.isArray(jobIds) ||
       !sized(jobIds) ||
@@ -415,9 +427,13 @@ export function registerCompareRoutes(
       };
     if (
       (axis !== undefined && !labelsValid([axis], 1)) ||
+      (title !== undefined && !labelsValid([title], 1)) ||
       (projectId !== undefined && (typeof projectId !== "string" || !projectId))
     )
-      return { status: 400, payload: { ok: false, error: "Name the axis and project as text." } };
+      return {
+        status: 400,
+        payload: { ok: false, error: "Name the title, axis and project as text." },
+      };
     const ownerId = account?.userId || "";
     const image = (id: string, index: number) => {
       if (!id) return Boolean(itemIds?.[index] && imported(itemIds[index]));
@@ -448,6 +464,7 @@ export function registerCompareRoutes(
     const record = create(ownerId, jobIds, items, labels as string[] | undefined, itemIds, {
       ...(axis ? { axis: String(axis).trim() } : {}),
       ...(projectId ? { projectId } : {}),
+      ...(title ? { title: comparisonTitle(title, axis) } : {}),
     });
     return { status: 201, payload: show(record, items) };
   });
