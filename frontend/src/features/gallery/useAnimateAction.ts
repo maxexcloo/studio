@@ -37,7 +37,7 @@ export function useAnimateAction(
     manualPrompt?: boolean;
     onRun: (request: Extract<Iteration, { kind: "animate" }>) => void;
     onReview: (request: AnimateRequest) => void;
-    onEdit: (profileId?: string) => void;
+    onEdit: (profileId?: string, prompt?: string) => void;
   },
 ) {
   const ready = item.status === "done" && Boolean(item.url);
@@ -76,11 +76,12 @@ export function useAnimateAction(
   const [motionsFor, setMotionsFor] = useState<string>();
   const motions = useChangeSuggestions({
     surface: "animate",
-    query: motionIdeasQuery(item),
+    query: motionIdeasQuery(item, manualPrompt),
     fresh: () => askMotionIdeas(item, true),
     enabled: motionsFor === item.id,
     disabled,
-    onPick: (instruction) => pick({ theme: "custom", instruction }),
+    onPick: (instruction) =>
+      manualPrompt ? onEdit(profileId, instruction) : pick({ theme: "custom", instruction }),
   });
   const motionsOffered = image && assisted;
   const reviewItems = assisted
@@ -110,14 +111,16 @@ export function useAnimateAction(
       ],
       suggestions: motionsOffered ? motions : undefined,
       templates: templates.filter((template) => template.id !== "custom").map(templateItem),
-      custom: templates.filter((template) => template.id === "custom").map(templateItem),
+      custom: manualPrompt
+        ? []
+        : templates.filter((template) => template.id === "custom").map(templateItem),
       last: [
         {
           id: video ? "extend" : manualPrompt ? "animate-prompt" : "animate-composer",
           label: video
             ? "Extend in Composer"
             : manualPrompt
-              ? "Enter Motion Prompt…"
+              ? "Motion Prompt…"
               : "Animate in Composer",
           icon: video ? icons.extend : icons.animate,
           disabled,

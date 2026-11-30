@@ -4,13 +4,19 @@ import { useEffect, useId, useRef, useState } from "react";
 
 import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
-import { instructionTemplates, requestTool, useChangeSuggestions } from "../generation/AskChange";
+import {
+  assistMenu,
+  instructionTemplates,
+  requestTool,
+  useChangeSuggestions,
+} from "../generation/AskChange";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askMotionIdeas, motionIdeasQuery } from "../taste/suggestions";
 import {
@@ -63,7 +69,7 @@ export function AnimateDialog({
   const chosenTheme = pickedTheme ?? theme;
   const choice = useQuery({ ...animateProfileQuery(item, profileId), enabled: theme === "custom" });
   const offeredThemes = useAnimateTemplates(choice.data?.sound);
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(manual ? (chosen ?? "") : "");
   const writing = useRef<AbortController>(null);
   const asking = !manual && theme === "custom" && !chosen && writer.isIdle;
   const assistant = useQuery(assistantQuery);
@@ -88,10 +94,10 @@ export function AnimateDialog({
   };
   const ideas = useChangeSuggestions({
     surface: "animate",
-    query: motionIdeasQuery(item),
+    query: motionIdeasQuery(item, manual),
     fresh: () => askMotionIdeas(item, true),
-    enabled: asking && offered,
-    onPick: changeInstruction,
+    enabled: (asking || manual) && offered,
+    onPick: manual ? setPrompt : changeInstruction,
   });
   const write = (motion: Pick<AnimateRequest, "theme" | "instruction"> = request) => {
     writing.current?.abort();
@@ -234,7 +240,29 @@ export function AnimateDialog({
                   inline
                   value={prompt}
                   onChange={setPrompt}
-                  tools={[]}
+                  tools={
+                    manual && offered
+                      ? [
+                          {
+                            ...requestTool([], ideas),
+                            menu: assistMenu({
+                              suggestions: ideas,
+                              templates: [],
+                              last: [
+                                {
+                                  id: "write-prompt",
+                                  label: "Write Prompt",
+                                  icon: icons.assistant,
+                                  disabled: !prompt.trim(),
+                                  onClick: () =>
+                                    write({ theme: "custom", instruction: prompt.trim() }),
+                                },
+                              ],
+                            }),
+                          },
+                        ]
+                      : []
+                  }
                   submit={
                     phone
                       ? [
