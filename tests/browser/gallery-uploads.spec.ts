@@ -283,28 +283,44 @@ test("Redlib imports the post selected in its private frame after an explicit ac
 }) => {
   await fixtures(page);
   const origin = "https://redlib.example.test";
+  const native = "https://reddit.example.test";
   const studioOrigin = new URL(baseURL!).origin;
   const imported: string[] = [];
+  const inspections: boolean[] = [];
   await page.route("**/api/accounts/status", (route) =>
-    route.fulfill({ json: { mode: "single-user", redlibEmbedUrl: origin } }),
+    route.fulfill({ json: { mode: "single-user", redlibEmbedUrl: origin, redlibUrl: native } }),
   );
-  await page.route(`${origin}/**`, (route) => {
+  await page.context().route(`${origin}/**`, (route) => {
     const post = new URL(route.request().url()).pathname === "/comments/alpine123";
     return route.fulfill({
       contentType: "text/html",
       headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
-      body: `<a href="/comments/alpine123">Alpine Post</a><script>
+      body: `<a href="/comments/alpine123">Alpine Post</a>
+        <a href="/comments/alpine123" target="_blank" rel="noopener">Open Post in New Tab</a><script>
         addEventListener("message", event => {
           if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
             || event.data?.type !== "studio:redlib:identify") return;
-          parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"} }, event.origin);
+          parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"}, path: location.pathname }, event.origin);
         });
       </script>`,
     });
   });
+  await page.route("**/api/gallery/import/reddit/inspect", (route) => {
+    const { url, checkMetadata } = route.request().postDataJSON();
+    expect(url).toBe("https://www.reddit.com/comments/alpine123");
+    inspections.push(checkMetadata);
+    return route.fulfill({
+      json: {
+        images: 3,
+        videos: 0,
+        metadata: checkMetadata ? "present" : "unavailable",
+        checked: checkMetadata ? 3 : 0,
+      },
+    });
+  });
   await page.route("**/api/gallery/import/link", (route) => {
     imported.push(route.request().postDataJSON().url);
-    return route.fulfill({ json: { imported: 1, failed: [] } });
+    return route.fulfill({ json: { imported: 3, setId: "reddit:alpine123", failed: [] } });
   });
 
   await page.goto("/images");
@@ -317,13 +333,29 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
   );
   await expect(importPost).toBeDisabled();
-  await page
-    .frameLocator('iframe[title="Redlib"]')
-    .getByRole("link", { name: "Alpine Post" })
-    .click();
+  const frame = page.frameLocator('iframe[title="Redlib"]');
+  const opened = page.context().waitForEvent("page");
+  await frame.getByRole("link", { name: "Open Post in New Tab" }).click();
+  const tab = await opened;
+  await expect(tab).toHaveURL(`${origin}/comments/alpine123`);
+  await tab.close();
+  await frame.getByRole("link", { name: "Alpine Post", exact: true }).click();
   await expect(importPost).toBeEnabled();
+  await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
+  await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveAttribute(
+    "href",
+    `${native}/comments/alpine123`,
+  );
+  expect(inspections).toEqual([false]);
+  await browser.getByRole("button", { name: "Check AI Metadata" }).click();
+  await expect(browser.getByText("AI Metadata Found", { exact: true })).toBeVisible();
+  expect(inspections).toEqual([false, true]);
   expect(imported).toEqual([]);
   await importPost.click();
-  await expect(browser.getByRole("button", { name: "Imported", exact: true })).toBeVisible();
+  const resultSet = browser.getByRole("link", { name: "Open Set", exact: true });
+  await expect(resultSet).toBeVisible();
   expect(imported).toEqual(["https://www.reddit.com/comments/alpine123"]);
+  await resultSet.click();
+  await expect(browser).toBeHidden();
+  await expect.poll(() => page.evaluate(() => history.state?.usr?.set)).toBe("reddit:alpine123");
 });
