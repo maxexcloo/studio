@@ -108,7 +108,7 @@ test(
     const created = await call("/api/characters", {
       method: "POST",
       cookie: cookies.artist,
-      body: card,
+      body: { ...card, age: 40, job: "Ranger", backstory: "Patrols the woods." },
     });
     assert.equal(created.status, 201, created.body.error);
     const { id } = created.body.character;
@@ -175,6 +175,18 @@ test(
       body: { ...card, name: "Mara the Ranger", referenceIds: [side.id] },
     });
     assert.equal(updated.status, 200);
+    assert.deepEqual(
+      [updated.body.character.age, updated.body.character.job, updated.body.character.backstory],
+      [40, "Ranger", "Patrols the woods."],
+    );
+    const cleared = await call(`/api/characters/${id}`, {
+      method: "PUT",
+      cookie: cookies.artist,
+      body: { ...card, name: "Mara the Ranger", referenceIds: [side.id], job: "" },
+    });
+    assert.equal(cleared.status, 200);
+    assert.equal(cleared.body.character.job, undefined);
+    assert.equal(cleared.body.character.backstory, "Patrols the woods.");
     const listed = (await call("/api/characters", { cookie: cookies.artist })).body.characters;
     assert.deepEqual(
       listed.map((item) => [item.name, item.referenceIds]),

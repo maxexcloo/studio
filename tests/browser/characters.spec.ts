@@ -1,6 +1,6 @@
 import { type Page, expect, test } from "@playwright/test";
 
-import { maxCharacterTrait, outfitPart, scenePart, withCharacter } from "../../shared/characters";
+import { outfitPart, scenePart, withCharacter } from "../../shared/characters";
 import {
   closeReferences,
   closeTextEditor,
@@ -288,7 +288,7 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
   await expect(prompt).toHaveValue(withCharacter(scenePart(harbour, true), mara.description));
 });
 
-test("New Character saves a name, description and gallery images from the References sheet", async ({
+test("New Character saves a visual description and primary reference from the References sheet", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -303,36 +303,27 @@ test("New Character saves a name, description and gallery images from the Refere
     height: 1024,
     createdAt: stamp,
   });
+  state.gallery.push({ ...state.gallery[0], id: "profile", prompt: "Ranger in profile" });
   await create(page);
   const references = await openCharacters(page);
   const newCharacter = references.getByRole("button", { name: "New Character", exact: true });
   await newCharacter.press("Enter");
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara");
-  const description = editor.getByRole("textbox", { name: "Description", exact: true });
+  const description = editor.getByRole("textbox", { name: "Visual Description", exact: true });
   await description.click();
   // Phones edit the description full screen; desktops type in place.
   const phone = await page.evaluate(() => "phone" in document.documentElement.dataset);
   await (
     phone
       ? page
-          .getByRole("dialog", { name: "Description", exact: true })
-          .getByRole("textbox", { name: "Description", exact: true })
+          .getByRole("dialog", { name: "Visual Description", exact: true })
+          .getByRole("textbox", { name: "Visual Description", exact: true })
       : description
   ).fill("red-haired ranger");
-  await closeTextEditor(page, "Description");
+  await closeTextEditor(page, "Visual Description");
   await expect(description).toHaveValue("red-haired ranger");
-  const likes = editor.getByRole("combobox", { name: "Likes", exact: true });
-  await likes.fill("Tea, Earl Grey");
-  await likes.press("Enter");
-  const boundaryTag = "G".repeat(maxCharacterTrait - "Tea, Earl Grey".length - 1);
-  await likes.fill(boundaryTag);
-  await likes.press("Enter");
-  const dislikes = editor.getByRole("combobox", { name: "Dislikes", exact: true });
-  await dislikes.fill("Noise");
-  await dislikes.press("Enter");
-  // Add Images opens the gallery choices in a popup of their own.
-  const addImages = editor.getByRole("button", { name: "Add Images", exact: true });
+  const addImages = editor.getByRole("button", { name: "Add Reference", exact: true });
   await addImages.press("Enter");
   const picker = page.getByRole("dialog", { name: "Add Images", exact: true });
   // Escape closes only the popup, leaving the card under it.
@@ -364,42 +355,22 @@ test("New Character saves a name, description and gallery images from the Refere
   await picker
     .getByRole("button", { name: "Add image: Portrait of a ranger", exact: true })
     .click();
+  await picker.getByRole("button", { name: "Add image: Ranger in profile", exact: true }).click();
   await picker.getByRole("button", { name: "Done", exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(
-    editor.getByRole("button", { name: "Reference 1 · Images", exact: true }),
+    editor.getByRole("button", { name: "Primary Reference", exact: true }),
   ).toBeVisible();
-  await expect(likes).toHaveAttribute("maxlength", "0");
-  // TagsInput handles pasted phrases directly, so they also need whole-field validation.
-  await likes.evaluate((input) => {
-    const data = new DataTransfer();
-    data.setData("text/plain", "One More, Whole Phrase");
-    input.dispatchEvent(
-      new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }),
-    );
-  });
-  await expect(
-    editor.getByText(`Keep the likes within ${maxCharacterTrait} characters.`, { exact: true }),
-  ).toBeVisible();
-  await editor.getByRole("button", { name: "Create", exact: true }).click();
-  expect(state.characters).toHaveLength(0);
-  // Removing only the extra phrase makes the unchanged 500-character field saveable again.
-  await likes.press("Backspace");
-  await expect(likes).not.toHaveAttribute("aria-invalid", "true");
+  await editor.getByRole("button", { name: "Alternate Reference 1", exact: true }).click();
+  await editor.getByRole("menuitem", { name: "Make Primary", exact: true }).click();
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
   await expect(newCharacter).toBeFocused();
-  expect(
-    state.characters.map(({ name, description, referenceIds, likes, dislikes }) => [
-      name,
-      description,
-      referenceIds,
-      likes,
-      dislikes,
-    ]),
-  ).toEqual([
-    ["Mara", "red-haired ranger", ["asset-portrait"], `Tea, Earl Grey\n${boundaryTag}`, "Noise"],
-  ]);
+  expect(state.characters[0]).toMatchObject({
+    name: "Mara",
+    description: "red-haired ranger",
+    referenceIds: ["asset-profile", "asset-portrait"],
+  });
   await expect(
     references.getByRole("button", { name: "Use character: Mara", exact: true }),
   ).toBeVisible();
@@ -420,12 +391,14 @@ test("A character written from a name and description is improved in place, then
   await page.getByRole("button", { name: "New Character", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara");
-  const description = editor.getByRole("textbox", { name: "Description", exact: true });
+  const description = editor.getByRole("textbox", { name: "Visual Description", exact: true });
   await description.click();
   // Phones edit the description full screen, its tools beside the text; desktops type in place.
   const phone = await page.evaluate(() => "phone" in document.documentElement.dataset);
-  const box = phone ? page.getByRole("dialog", { name: "Description", exact: true }) : editor;
-  const text = box.getByRole("textbox", { name: "Description", exact: true });
+  const box = phone
+    ? page.getByRole("dialog", { name: "Visual Description", exact: true })
+    : editor;
+  const text = box.getByRole("textbox", { name: "Visual Description", exact: true });
   await text.fill("red hair, freckles");
   // Improve alone runs on click, replacing the text in place; Undo leads the AI menu after.
   await box.getByRole("button", { name: "Improve", exact: true }).click();
@@ -433,12 +406,12 @@ test("A character written from a name and description is improved in place, then
   expect(improved).toEqual([
     { kind: "characters", name: "Mara", description: "red hair, freckles" },
   ]);
-  const menu = await promptMenu(box, "Description");
+  const menu = await promptMenu(box, "Visual Description");
   await menu.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(text).toHaveValue("red hair, freckles");
   await box.getByRole("button", { name: "Improve", exact: true }).click();
   await expect(text).toHaveValue("red-haired woman in her thirties, freckles, slim build");
-  await closeTextEditor(page, "Description");
+  await closeTextEditor(page, "Visual Description");
   // A character needs an image to save on its own; Generate References saves it waiting on them.
   await expect(editor.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
   await editor.getByRole("button", { name: "Generate References", exact: true }).click();
@@ -500,11 +473,6 @@ test("Use as Character starts a card from a gallery image in Library › Charact
           ];
     return route.fulfill({ json: { ok: true, options } });
   });
-  const rated: unknown[] = [];
-  await page.route("**/api/assistant/cards/rate", (route) => {
-    rated.push(route.request().postDataJSON());
-    return route.fulfill({ json: { ok: true, ratings: [{ rating: 4, note: "Clear face" }] } });
-  });
   await page.goto("/images");
   await page
     .getByRole("button", { name: "Open image: Ranger in a Green Cloak", exact: true })
@@ -514,7 +482,7 @@ test("Use as Character starts a card from a gallery image in Library › Charact
   await expect(page).toHaveURL(/\/library#characters$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(
-    editor.getByRole("button", { name: "Reference 1 · Images", exact: true }),
+    editor.getByRole("button", { name: "Primary Reference", exact: true }),
   ).toBeVisible();
   // Name and Description each offer ideas written from the images; a pick has Undo.
   const name = editor.getByRole("textbox", { name: "Name", exact: true });
@@ -541,11 +509,11 @@ test("Use as Character starts a card from a gallery image in Library › Charact
   await expect(name).toHaveValue("Mara");
   if (
     (await editor
-      .getByRole("textbox", { name: "Description", exact: true })
+      .getByRole("textbox", { name: "Visual Description", exact: true })
       .getAttribute("inputmode")) === "none"
   )
-    await editorMenu(editor, "Description", "Custom…");
-  else await promptMenu(editor, "Description");
+    await editorMenu(editor, "Visual Description", "Custom…");
+  else await promptMenu(editor, "Visual Description");
   const described = [
     "freckled redhead, slim build",
     "green-eyed ranger",
@@ -557,22 +525,15 @@ test("Use as Character starts a card from a gallery image in Library › Charact
   for (const [index, idea] of described.entries())
     await expect(page.getByRole("menu").getByRole("menuitem").nth(index)).toHaveText(idea);
   await page.getByRole("menuitem", { name: "red-haired ranger, green cloak", exact: true }).click();
-  await closeTextEditor(page, "Description");
-  await expect(editor.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
-    "red-haired ranger, green cloak",
-  );
+  await closeTextEditor(page, "Visual Description");
+  await expect(
+    editor.getByRole("textbox", { name: "Visual Description", exact: true }),
+  ).toHaveValue("red-haired ranger, green cloak");
   // Each field asks once; its ideas stay for the images.
   expect(asked).toEqual([
     { kind: "characters", field: "name", assetIds: ["asset-ranger"] },
     { kind: "characters", field: "description", assetIds: ["asset-ranger"] },
   ]);
-  // Rate Images scores each image as the card's reference.
-  await editor.getByRole("button", { name: "Rate Images", exact: true }).click();
-  const ratings = editor.getByLabel("Image Ratings");
-  await expect(ratings).toContainText("Image 1");
-  await expect(ratings).toContainText("4/5");
-  await expect(ratings).toContainText("Clear face");
-  expect(rated).toEqual([{ kind: "characters", assetIds: ["asset-ranger"] }]);
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
   const cards = page.getByRole("list", { name: "Characters", exact: true });
@@ -628,20 +589,15 @@ test("A result's chat character offers Create Character in Details, starting the
   await expect(page).toHaveURL(/\/library#characters$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
   await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
-  await expect(editor.getByRole("textbox", { name: "Description", exact: true })).toHaveValue(
-    "tall smith, shaved head",
-  );
-  await editor.getByRole("textbox", { name: "Age", exact: true }).fill("40");
-  await editor.getByRole("textbox", { name: "Job", exact: true }).fill("Smith");
+  await expect(
+    editor.getByRole("textbox", { name: "Visual Description", exact: true }),
+  ).toHaveValue("tall smith, shaved head");
   await editor.getByRole("button", { name: "Create", exact: true }).click();
   await expect(editor).toBeHidden();
-  expect(state.characters[0]).toMatchObject({ name: "Ivo", age: 40, job: "Smith" });
-  await expect(
-    page.getByRole("list", { name: "Characters", exact: true }).getByRole("listitem", {
-      name: "Ivo",
-      exact: true,
-    }),
-  ).toContainText("Age 40 · Smith");
+  expect(state.characters[0]).toMatchObject({
+    name: "Ivo",
+    description: "tall smith, shaved head",
+  });
 });
 
 test("A member sees only their cards and Presets in the Library, and a group without Characters only Presets", async ({
@@ -747,12 +703,12 @@ test("A legacy card can label and replace approved views individually", async ({
   await portrait.click();
   await views
     .getByRole("listbox", { name: "Neutral Portrait", exact: true })
-    .getByRole("option", { name: "Reference 1", exact: true })
+    .getByRole("option", { name: "Primary Reference", exact: true })
     .click();
   await angle.click();
   await views
     .getByRole("listbox", { name: "Three-Quarter View", exact: true })
-    .getByRole("option", { name: "Reference 2", exact: true })
+    .getByRole("option", { name: "Alternate Reference 1", exact: true })
     .click();
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editor).toBeHidden();
@@ -762,7 +718,7 @@ test("A legacy card can label and replace approved views individually", async ({
   });
 
   await edit();
-  await expect(portrait).toHaveValue("Reference 1");
+  await expect(portrait).toHaveValue("Primary Reference");
   await views.getByRole("button", { name: "Generate Neutral Portrait", exact: true }).click();
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   await expect(

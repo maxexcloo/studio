@@ -160,15 +160,20 @@ export class CardError extends Error {
 }
 
 /** A character's age and story (shared/characters.ts characterTraits), checked; empty ones are left out. */
-function cleanTraits(body) {
+function cleanTraits(body, previous) {
   const traits = {};
   for (const key of characterTraits) {
+    if (body?.[key] === undefined && previous?.[key] !== undefined) {
+      traits[key] = previous[key];
+      continue;
+    }
     const value = String(body?.[key] || "").trim();
     if (value.length > maxCharacterTrait)
       throw new CardError(`Keep the ${key} within ${maxCharacterTrait} characters.`);
     if (value) traits[key] = value;
   }
-  if (body?.age !== undefined && body.age !== null && body.age !== "") {
+  if (body?.age === undefined && previous?.age !== undefined) traits.age = previous.age;
+  else if (body?.age !== undefined && body.age !== null && body.age !== "") {
     const age = Number(body.age);
     if (!Number.isInteger(age) || age < minCharacterAge || age > maxCharacterAge)
       throw new CardError(`Give an age from ${minCharacterAge} to ${maxCharacterAge}.`);
@@ -185,7 +190,7 @@ export function cleanCard(kind, account, body, pending = false, previous) {
   const { name: noun, images } = cardKinds[kind];
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
-  const traits = kind === "characters" ? cleanTraits(body) : {};
+  const traits = kind === "characters" ? cleanTraits(body, previous) : {};
   const ids = Array.isArray(body?.referenceIds) ? [...new Set(body.referenceIds.map(String))] : [];
   if (!name) throw new CardError(`Name the ${noun}.`);
   if (name.length > maxCardName)
@@ -265,7 +270,7 @@ export function editCard(account, kind, id, fields, candidates = "", view) {
   const cards = listCards(kind, ownerId);
   const index = cards.findIndex((card) => card.id === id);
   if (index < 0) return undefined;
-  // A character's story is replaced by what is sent, and images end a portrait's wait.
+  // Images end a portrait's wait. Explicitly cleared story fields fall away.
   const previous = cards[index];
   const { age: _age, views: _views, viewCandidates, ...kept } = previous;
   for (const key of characterTraits) delete kept[key];
