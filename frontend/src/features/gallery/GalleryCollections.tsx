@@ -4,18 +4,15 @@ import {
   Button,
   Card,
   Center,
-  Group,
   Image,
   SimpleGrid,
   Stack,
   Text,
-  Tooltip,
   VisuallyHidden,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery } from "@tanstack/react-query";
-import { Search } from "lucide-react";
-import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 
 import {
   type GalleryCollectionSort,
@@ -28,11 +25,14 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
-import { SearchInput } from "../../ui/SearchInput";
-import { SortMenu } from "../../ui/SortMenu";
-import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import { iconChipProps } from "../generation/chip";
+import {
+  GalleryFilterPanel,
+  type GalleryFilterValues,
+  emptyGalleryFilters,
+  useActiveFilters,
+} from "./GalleryFilters";
+import { GalleryToolbar } from "./GalleryToolbar";
 import { MorePages } from "./MorePages";
 import { type CollectionGroup, type GalleryCollection, galleryCollectionsQuery } from "./queries";
 import { useGalleryColumns } from "./useGalleryLayout";
@@ -51,6 +51,8 @@ export function GalleryCollections({
   group,
   query,
   onQueryChange,
+  filters,
+  onFiltersChange,
   view,
   returning,
   onRestore,
@@ -60,23 +62,27 @@ export function GalleryCollections({
   group: CollectionGroup;
   query: string;
   onQueryChange: (query: string) => void;
+  filters: GalleryFilterValues;
+  onFiltersChange: (filters: GalleryFilterValues) => void;
   view: ReactNode;
   returning?: CollectionReturn;
   onRestore: () => void;
-  onOpen: (collection: GalleryCollection, scope: Pick<GalleryState, "chat" | "set">) => void;
+  onOpen: (
+    collection: GalleryCollection,
+    scope: Pick<GalleryState, "chat" | "set">,
+    filters: GalleryFilterValues,
+  ) => void;
 }) {
-  const phone = usePhone();
   const { columns } = useGalleryColumns();
-  const [searchOpen, setSearchOpen] = useState(Boolean(query));
   const [search] = useDebouncedValue(query.trim(), 250);
   const [sort, setSort] = useRemembered<GalleryCollectionSort>(`gallery-${group}-sort`, "newest");
-  const listing = useInfiniteQuery(galleryCollectionsQuery(kind, group, search, sort));
+  const chips = useActiveFilters({ kind, value: filters, onChange: onFiltersChange });
+  const listing = useInfiniteQuery(galleryCollectionsQuery(kind, group, search, sort, filters));
   const title = group === "chats" ? "Chats" : "Sets";
   const searchLabel = `Search ${title}`;
   const selected = useRef<HTMLAnchorElement>(null);
-  const searchInput = useRef<HTMLInputElement>(null);
-  const searchButton = useRef<HTMLButtonElement>(null);
   const collections = listing.data?.pages.flatMap((page) => page.collections) ?? [];
+  const count = listing.data?.pages[0]?.total;
   useLayoutEffect(() => {
     if (!returning || listing.isPending) return;
     window.scrollTo({ top: returning.top, behavior: "instant" });
@@ -84,58 +90,39 @@ export function GalleryCollections({
     onRestore();
   }, [returning, listing.isPending, onRestore]);
 
-  const searchField = (
-    <SearchInput
-      aria-label={searchLabel}
-      value={query}
-      flex={1}
-      maw={360}
-      ref={searchInput}
-      onChange={(event) => onQueryChange(event.currentTarget.value)}
-      onClear={() => onQueryChange("")}
-      onClose={
-        phone
-          ? () => {
-              setSearchOpen(false);
-              onQueryChange("");
-              requestAnimationFrame(() => searchButton.current?.focus());
-            }
-          : undefined
-      }
-    />
-  );
   return (
     <Stack gap="sm" className={classes.page}>
       <VisuallyHidden component="h1">{title}</VisuallyHidden>
       <div className={toolbarClasses.band}>
-        <Group gap="xs" mih={44} wrap="nowrap">
-          {view}
-          {!phone
-            ? searchField
-            : !searchOpen && (
-                <Tooltip label={searchLabel}>
-                  <Button
-                    {...iconChipProps}
-                    aria-label={searchLabel}
-                    ref={searchButton}
-                    onClick={() => {
-                      setSearchOpen(true);
-                      requestAnimationFrame(() => searchInput.current?.focus());
-                    }}
-                  >
-                    <Search size={16} />
-                  </Button>
-                </Tooltip>
-              )}
-          <SortMenu
-            label={`Sort ${title}`}
-            groups={[galleryCollectionSortLabels]}
-            value={sort}
-            onChange={setSort}
-            withinPortal
-          />
-        </Group>
-        {phone && searchOpen && searchField}
+        <GalleryToolbar
+          view={view}
+          query={query}
+          onQueryChange={onQueryChange}
+          searchLabel={searchLabel}
+          sort={{
+            label: `Sort ${title}`,
+            groups: [galleryCollectionSortLabels],
+            value: sort,
+            onChange: setSort,
+          }}
+          results={count ? plural(count, kind === "video" ? "Video" : "Image") : undefined}
+          filters={{
+            label: "Gallery Filters",
+            chips,
+            clear: () => onFiltersChange(emptyGalleryFilters),
+            panel: (
+              <GalleryFilterPanel
+                kind={kind}
+                value={filters}
+                onChange={onFiltersChange}
+                rating
+                viewed
+                mediaFacets={false}
+              />
+            ),
+          }}
+          tileSize
+        />
       </div>
       {listing.isPending ? (
         <LoadingState fill label={`Loading ${title}`} />
@@ -154,7 +141,7 @@ export function GalleryCollections({
           </Stack>
         </Alert>
       ) : collections.length ? (
-        <SimpleGrid cols={Math.min(columns, 4)} spacing="sm">
+        <SimpleGrid cols={columns} spacing="sm">
           {collections.map((collection) => {
             const { id, title, subject, count, at, url, thumbnailUrl } = collection;
             const cover = thumbnailUrl || (kind === "image" ? url : videoPosterUrl(url));
@@ -175,7 +162,7 @@ export function GalleryCollections({
                   )
                     return;
                   event.preventDefault();
-                  onOpen(collection, scope);
+                  onOpen(collection, scope, filters);
                 }}
                 withBorder
                 p="sm"

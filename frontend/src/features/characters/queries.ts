@@ -16,8 +16,9 @@ import {
 import { api, post } from "../../api";
 import type { Profile, ReferenceAsset } from "../../types";
 import { defaultProfile, modelsQuery } from "../generation/GenerationProvider";
+import { runReferenceSlots, splitReferenceSlots } from "../generation/payload";
 import { queueQuery } from "../generation/Queue";
-import { nextReferenceTarget, placeReference } from "../generation/references";
+import { nextReferenceTarget, placeReference, referenceKey } from "../generation/references";
 import { type CardParts, rememberCard, removeCharacter } from "./cardParts";
 
 /** A card as `/api/characters` lists it: its images that still exist, as reference assets. */
@@ -141,40 +142,65 @@ export function characterApplied(
     return false;
   const ids = new Set(card.references.map((asset) => asset.id));
   return (
-    references.some((asset) => ids.has(asset.id)) &&
-    prompt.includes(characterLead(card.description))
+    references.some(
+      ({ id }) =>
+        ids.has(id) && (!previous.selectedReferenceId || previous.selectedReferenceId === id),
+    ) && prompt.includes(characterLead(card.description))
   );
 }
 
-/**
- * Picking a card: its first image (characterImages) fills the next open reference slot (a full
- * profile taking one image swaps its reference), and its lead starts the prompt.
- */
-export function applyCharacter(
+export interface CharacterPlacementContext {
+  references: ReferenceAsset[];
+  prompt: string;
+  parts?: CardParts;
+  profile?: Profile;
+  editor?: Profile;
+}
+
+/** Plans the exact draft change to show before replacing a reference or changing models. */
+export function planCharacterPlacement(
   card: CharacterCard,
-  references: ReferenceAsset[],
-  prompt: string,
-  profile?: Profile,
-  parts?: CardParts,
+  { references, prompt, parts, profile, editor }: CharacterPlacementContext,
+  id?: string,
 ) {
-  const cleared = removeCharacter(card, references, prompt, parts);
-  const remaining = cleared.references;
-  const first = card.references[0];
-  // A profile's Identity slot takes it first.
-  const identity = profile && identitySlot(profile);
+  const requested = id ?? parts?.[card.id]?.selectedReferenceId;
+  const asset = card.references.find((image) => image.id === requested) || card.references[0];
+  const { references: remaining, prompt: base } = removeCharacter(card, references, prompt, parts);
+  const nextProfile = editor || profile;
+  const slots = runReferenceSlots(nextProfile);
+  const existing = splitReferenceSlots(remaining, slots).placed.find((ref) => ref.id === asset?.id);
+  const identity = nextProfile && identitySlot(nextProfile);
   const target =
-    first && nextReferenceTarget(remaining, profile, identity ? { slot: identity } : null);
-  const nextPrompt = withCharacter(cleared.prompt, card.description);
-  const nextReferences = target
-    ? placeReference(remaining, { ...first, slot: undefined }, profile, target)
-    : remaining;
+    asset && slots.length && !existing
+      ? nextReferenceTarget(remaining, nextProfile, identity ? { slot: identity } : null)
+      : null;
+  const next =
+    asset && target
+      ? placeReference(remaining, { ...asset, slot: undefined }, nextProfile, target)
+      : remaining;
+  const { placed, unused } = splitReferenceSlots(next, slots);
+  const contains = (images: ReferenceAsset[], reference: ReferenceAsset) =>
+    images.some((image) => referenceKey(image) === referenceKey(reference));
+  const selected = placed.find((ref) => ref.id === asset?.id);
+  const replaced = remaining.filter((ref) => !contains(next, ref));
+  const previous = splitReferenceSlots(remaining, runReferenceSlots(profile)).placed;
+  const unplaced = editor ? unused.filter((ref) => contains(previous, ref)) : [];
+  const nextPrompt = withCharacter(base, card.description);
+  const cardParts = rememberCard(parts, "characters", card, prompt, nextPrompt, {
+    before: remaining,
+    after: next,
+  });
+  if (selected && cardParts?.[card.id]) cardParts[card.id].selectedReferenceId = selected.id;
   return {
-    references: nextReferences,
+    asset,
+    selected,
+    slot: slots.find(({ id }) => id === selected?.slot),
+    replaced,
+    unplaced,
+    profile: editor,
+    references: next,
     prompt: nextPrompt,
-    cardParts: rememberCard(parts, "characters", card, prompt, nextPrompt, {
-      before: remaining,
-      after: nextReferences,
-    }),
+    cardParts,
   };
 }
 

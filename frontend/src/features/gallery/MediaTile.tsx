@@ -251,9 +251,6 @@ export function MediaTile({
   const timestamp = markOrigin ? mediaTimestamp(item) : undefined;
   const duration = item.status === "done" ? videoDuration(item) : "";
   const badge = markOrigin ? mediaOriginBadge(item, inComparison) : undefined;
-  const drifted = !selecting && item.identity?.drifted;
-  const faceMark = "Face Check: Face Differs";
-  const description = [badge?.label, drifted ? faceMark : undefined].filter(Boolean).join(". ");
   const subtitle = item.resultSet?.caption || detail || comparisonVariant(item);
   const [entering] = useState(
     () => !finished(item) && Date.now() - Date.parse(item.createdAt || "") < 10_000,
@@ -301,7 +298,7 @@ export function MediaTile({
         className={classes.button}
         data-media-id={item.id}
         aria-label={label || `${selecting ? "Select" : "Open"} ${item.type}: ${title}`}
-        aria-description={description || undefined}
+        aria-description={badge?.label}
         aria-pressed={selecting ? selected : undefined}
         draggable={item.status === "done" && !touch}
         onKeyDown={(event) => {
@@ -387,29 +384,19 @@ export function MediaTile({
               </div>
             )
           : null}
-        {(duration || timestamp || badge || drifted) && (
-          <span className={classes.marks}>
-            {(duration || timestamp || badge) && (
-              <span className={classes.metadata}>
-                <VideoDurationBadge duration={duration} />
-                {badge && (
-                  <span className={classes.sourceBadge} title={badge.label} aria-hidden>
-                    <badge.icon size={12} />
-                  </span>
-                )}
-                {timestamp && (
-                  <time className={classes.timestamp} dateTime={timestamp.value}>
-                    {timestamp.time}
-                    <span className={classes.timestampDate}>, {timestamp.day}</span>
-                  </time>
-                )}
+        {(duration || timestamp || badge) && (
+          <span className={classes.metadata}>
+            <VideoDurationBadge duration={duration} />
+            {badge && (
+              <span className={classes.sourceBadge} title={badge.label} aria-hidden>
+                <badge.icon size={12} />
               </span>
             )}
-            {drifted && (
-              <span className={classes.drift} role="img" aria-label={faceMark}>
-                <icons.character size={12} />
-                Face
-              </span>
+            {timestamp && (
+              <time className={classes.timestamp} dateTime={timestamp.value}>
+                {timestamp.time}
+                <span className={classes.timestampDate}>, {timestamp.day}</span>
+              </time>
             )}
           </span>
         )}

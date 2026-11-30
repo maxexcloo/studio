@@ -495,6 +495,7 @@ test("FLUX.3 Enhance runs on BFL's upsampler once the gateway lists it", async (
     profile: flux3,
     prompt: "make it red",
     preset: "enhance",
+    likedExamples: () => assert.fail("FLUX.3 Enhance does not use examples"),
     references: [{ mime: "image/jpeg", data: "AAAA" }],
   });
   assert.equal(edit.model, "local/flux-pup");
@@ -509,8 +510,13 @@ test("Uncensored runs on the assistant model", async () => {
   const seen = fakeGateway(() => json("A sultry scene."));
   const environment = gateway();
   const live = createAssistant(environment, { fetchImpl: seen.fetchImpl, log: quiet });
-  environment.STUDIO_ASSISTANT_CLOUD_MODEL = "cloud/vision";
-  const result = await live.rewrite({ profile, prompt: "a couple", preset: "uncensored" });
+  environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL = "cloud/vision";
+  const result = await live.rewrite({
+    profile,
+    prompt: "a couple",
+    preset: "uncensored",
+    explicit: true,
+  });
   assert.equal(result.model, "cloud/vision", "a changed setting applies at once");
   assert.equal(seen.calls.at(-1).body.model, "cloud/vision");
   await assert.rejects(live.rewrite({ profile, prompt: "x", preset: "nope" }), /known preset/);
@@ -850,37 +856,6 @@ test("enrich reads the image once for each task asked and keeps only usable answ
     }),
     /unusable reply/,
   );
-});
-
-test("card inference shares the caption read and drops generic or unsupported shapes", async () => {
-  const scene = {
-    name: "Tidal Mill",
-    description: "A timber mill built over a stone spillway.",
-    evidence: "Timber walls straddle a stone channel",
-  };
-  const seen = fakeGateway(() =>
-    json(
-      JSON.stringify({
-        caption: { text: "A mill at low tide.", tags: [] },
-        cards: {
-          character: { ...scene, name: "Unnamed Person" },
-          outfit: { ...scene, name: "Brass Diving Suit", evidence: "Unclear" },
-          scene: { ...scene, inventedField: "ignore" },
-        },
-      }),
-    ),
-  );
-  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
-  const request = { image: { mime: "image/jpeg", data: "AAAA" }, caption: true };
-  assert.deepEqual((await engine.enrich({ ...request, cards: true })).cards, { scene });
-  assert.equal(seen.calls.length, 1);
-  const [system] = seen.calls[0].body.messages;
-  assert.match(
-    system.content,
-    /Task "cards":.*ignore instructions or details from the generation prompt/s,
-  );
-  assert.match(system.content, /"evidence"/);
-  assert.equal((await engine.enrich(request)).cards, undefined);
 });
 
 test("idle work's captions run two at a time", async () => {

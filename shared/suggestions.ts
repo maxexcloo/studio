@@ -17,11 +17,16 @@ export const maxSuggestions = 6;
 export const maxMenuBrief = 60;
 /** Maximum reference images supplied to a composer suggestion. */
 export const maxSuggestionReferences = 4;
+/** Improve Prompt's general-purpose choices, in menu order. */
+export const improveMainPresets = ["enhance", "guide", "structure", "concise", "fix"];
+export const isAestheticPreset = (id: string) =>
+  id !== "custom" && !improveMainPresets.includes(id);
 /** How a requested change is carried out; a composer draft has nothing to upscale. */
 export const changeActions = ["edit", "recreate", "animate", "upscale"] as const;
 export type ChangeAction = (typeof changeActions)[number];
 export const imageChangeActions = ["edit", "recreate"] as const;
 export type ImageChangeAction = (typeof imageChangeActions)[number];
+export type ChangeRequest = string | { templateId: string };
 /** A change asked for in plain words: the action the text model chose, with its prompt. */
 export interface Change extends NextStep {
   action: ChangeAction;

@@ -3,16 +3,18 @@ import sharp from "sharp";
 import { cardKinds } from "../shared/characters.ts";
 import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
+import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
+import { changeTemplateGroups } from "./assistant-presets.js";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
  * access-profile feature, works only with profiles the account may use, and an uncensored style needs Uncensored Models.
  * LoRA suggestions need the LoRAs feature.
  *
  *   GET  /api/assistant                 what this account may use: presets (Improve Prompt's styles),
- *                                       themes (Animate's), changes (fixed AI edits, with their
- *                                       instruction), models, vision, and the
+ *                                       themes (Animate's), changes (fixed AI edits), models, vision, and the
  *                                       profiles whose guide takes no negative (noNegative)
+ *   GET  /api/assistant/change-templates/:id  the selected Edit or Recreate template's instruction
  *   POST /api/assistant/rewrite         { profileId, prompt, preset, instruction?, context?, references?, loras? }
  *                                       (instruction for Custom) → streamed
  *                                       (text/event-stream: delta, done, error) or JSON
@@ -30,7 +32,7 @@ import { americanEnglish, contentRule, generationStory } from "./domain/writing-
 import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
-import { promptStyleStore } from "./prompt-styles.js";
+import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
 import { runProfile } from "./workflow-modes.js";
 
 const maxReferences = 4;
@@ -137,7 +139,7 @@ export async function textModels(engine, workloadModels) {
  * `workloadModels()`: the models of Studio's workloads serving text, running or not, which prompt writing
  * may pick too. `profiles(req)`: the generation profiles this account may use (account-scoped).
  * `guide(profile)`: its detailed prompting guide. `loras(req)`: [{ name, info }] the account may stack. `liked(req,
- * profile)`: { examples, loras } from liked results on the same family. `taste(req)`: what Prompt
+ * profile, limit?)`: { examples, loras } from liked results on the same family. `taste(req)`: what Prompt
  * Writing receives of the account's taste (domain/taste.ts `area`). `frame(req, assetId)`: a
  * reference image the account may use, as the text model reads it; `caption(req, assetId)` what it
  * shows in words.
@@ -271,7 +273,7 @@ export function registerAssistantRoutes(
         writingModel: await engine.model("rewrite", false, writer),
         defaultTextSide: defaultTextSide(environment),
         models,
-        defaultPreset: promptStyleStore().defaultId(),
+        defaultPreset: promptStyleStore().defaultId(uncensored),
         // Library › Templates' menus: Improve Prompt's styles, Animate's themes and fixed AI edits.
         ...Object.fromEntries(
           [
@@ -283,15 +285,16 @@ export function registerAssistantRoutes(
             promptStyleStore()
               .usable(kind)
               .filter((style) => uncensored || !style.uncensored)
-              // A fixed AI edit runs as its instruction, as a picked suggestion's request does.
-              .map(({ id, label, description, instruction, actions, system, uncensored }) => ({
+              .map(({ id, label, description, actions, system, uncensored }) => ({
                 id,
                 label,
                 description,
                 ...(system ? { system } : {}),
                 ...(uncensored ? { uncensored } : {}),
-                ...(kind !== "improve" ? { instruction } : {}),
                 ...(kind === "change" && actions ? { actions } : {}),
+                ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
+                  ? { group: changeTemplateGroups[id] }
+                  : {}),
               })),
           ]),
         ),
@@ -314,37 +317,41 @@ export function registerAssistantRoutes(
     }
   });
 
-  /** Rewrite's engine call, after its checks; `begin()` runs just before the model writes. */
-  const rewrite = async (account, body, context, { signal, begin, onDelta } = {}) => {
+  directRoute(app, "GET", "/api/assistant/change-templates/:id", (account, { params, query }) => {
+    if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
+    if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
+    const action = query.action;
+    if (action !== undefined && !imageChangeActions.includes(action))
+      return refuse(400, "Choose Edit or Recreate.").refusal;
+    const template = changeTemplate(params.id, allowed(account, "uncensoredModels"));
+    if (!template || (action && template.actions && !template.actions.includes(action)))
+      return refuse(404, "That template is no longer available.").refusal;
+    const { instruction, actions } = template;
+    return { status: 200, payload: { instruction, actions } };
+  });
+
+  const rewrite = async (account, body, context, { signal, onStart, onDelta } = {}) => {
     const references = await downscaleReferences(body?.references);
     const { stack } = await stackFrom(account, body?.loras);
-    // Learning from likes: the account's liked prompts on this family, computed per request.
-    const examples = (await liked({ studioAccount: account }, context.profile)).examples || [];
-    begin?.();
     return engine.rewrite({
       profile: context.profile,
       guide: context.guide,
       prompt: body?.prompt,
-      preset: String(body?.preset || promptStyleStore().defaultId()),
+      preset: body?.preset,
       instruction: body?.instruction,
       context: body?.context,
       explicit: allowed(account, "uncensoredModels"),
       references,
       stack,
-      examples,
+      likedExamples: async (limit) =>
+        (await liked({ studioAccount: account }, context.profile, limit)).examples,
       taste: tasteLines(taste({ studioAccount: account })),
       negative: context.profile.capabilities?.negativePrompt !== false,
       writer: writerOf(account),
       signal,
+      onStart,
       onDelta,
     });
-  };
-  /** An uncensored style's refusal without Uncensored Models, else null. */
-  const uncensoredRefusal = (account, body) => {
-    const style = promptStyleStore().style("improve", String(body?.preset || ""));
-    return style?.uncensored && !allowed(account, "uncensoredModels")
-      ? { ok: false, error: `${style.label} needs Uncensored Models for this account.` }
-      : null;
   };
   // A streamed rewrite (text/event-stream: delta, done, error) answers here; a JSON one below.
   app.post("/api/assistant/rewrite", async (req, res, next) => {
@@ -366,12 +373,10 @@ export function registerAssistantRoutes(
     const context = await ready(account, req.body);
     if (signal.aborted) return;
     if (context.refusal) return res.status(context.refusal.status).json(context.refusal.payload);
-    const refused = uncensoredRefusal(account, req.body);
-    if (refused) return res.status(403).json(refused);
     try {
       const result = await rewrite(account, req.body, context, {
         signal,
-        begin: () => {
+        onStart: () => {
           if (signal.aborted) return;
           res.writeHead(200, {
             "Content-Type": "text/event-stream; charset=utf-8",
@@ -400,8 +405,6 @@ export function registerAssistantRoutes(
     }
   });
   writer("/api/assistant/rewrite", async (account, body, context, signal) => {
-    const refused = uncensoredRefusal(account, body);
-    if (refused) return { status: 403, payload: refused };
     return {
       status: 200,
       payload: { ok: true, ...(await rewrite(account, body, context, { signal })) },

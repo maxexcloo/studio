@@ -14,6 +14,7 @@ import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { assistMenu } from "../generation/AskChange";
 import { useQueueAction } from "../generation/Queue";
+import { animateThemeActions } from "./animateThemes";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { mediaDownload } from "./download";
 import { itemAction, itemActionGroups, namedItemActions } from "./itemActions";
@@ -231,17 +232,11 @@ export function GallerySelectionBar({
             ...(modifiers.offered.length ? [modifiers.settingsAction()] : []),
             ...profiles,
           ],
-          templates: templates
-            .filter((template) => template.id !== "custom")
-            .map((template) => ({
-              id: `animate-${template.id}`,
-              label: template.label,
-              description: template.description,
-              marker: template.uncensored ? icons.uncensored : undefined,
-              disabled: animate.isPending || length.loading,
-              onClick: () =>
-                animate.mutate({ theme: template.id, profileId, modifiers: modifiers.ticked }),
-            })),
+          templates: animateThemeActions(
+            templates,
+            (theme) => animate.mutate({ theme, profileId, modifiers: modifiers.ticked }),
+            animate.isPending || length.loading,
+          ),
           last: [],
         }),
       }),

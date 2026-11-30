@@ -2,11 +2,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { MediaItem } from "../../types";
-import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { assistMenu, useChangeSuggestions } from "../generation/AskChange";
-import { type AssistantOption, assistantQuery } from "../generation/PromptAssistant";
+import { assistantQuery } from "../generation/PromptAssistant";
 import { askMotionIdeas, motionIdeasQuery } from "../taste/suggestions";
+import { animateThemeActions } from "./animateThemes";
 import { itemAction } from "./itemActions";
 import { useActionProfile } from "./mediaProfiles";
 import {
@@ -37,7 +37,7 @@ export function useAnimateAction(
     manualPrompt?: boolean;
     onRun: (request: Extract<Iteration, { kind: "animate" }>) => void;
     onReview: (request: AnimateRequest) => void;
-    onEdit: (profileId?: string) => void;
+    onEdit: (profileId?: string, prompt?: string) => void;
   },
 ) {
   const ready = item.status === "done" && Boolean(item.url);
@@ -63,24 +63,16 @@ export function useAnimateAction(
       onReview({ ...request, ...choice });
     else onRun({ kind: "animate", ...request, ...choice });
   };
-  const templateItem = (template: AssistantOption): Action => ({
-    id: `animate-${template.id}`,
-    label: `${template.label}${template.id === "custom" ? "…" : ""}`,
-    description: template.id === "custom" ? undefined : template.description,
-    icon: template.id === "custom" ? icons.custom : undefined,
-    marker: template.uncensored ? icons.uncensored : undefined,
-    disabled,
-    onClick: () => pick({ theme: template.id }),
-  });
   // The menu opens a read of this result's saved motion ideas, when offered.
   const [motionsFor, setMotionsFor] = useState<string>();
   const motions = useChangeSuggestions({
     surface: "animate",
-    query: motionIdeasQuery(item),
+    query: motionIdeasQuery(item, manualPrompt),
     fresh: () => askMotionIdeas(item, true),
     enabled: motionsFor === item.id,
     disabled,
-    onPick: (instruction) => pick({ theme: "custom", instruction }),
+    onPick: (instruction) =>
+      manualPrompt ? onEdit(profileId, instruction) : pick({ theme: "custom", instruction }),
   });
   const motionsOffered = image && assisted;
   const reviewItems = assisted
@@ -109,15 +101,26 @@ export function useAnimateAction(
         ...reviewItems,
       ],
       suggestions: motionsOffered ? motions : undefined,
-      templates: templates.filter((template) => template.id !== "custom").map(templateItem),
-      custom: templates.filter((template) => template.id === "custom").map(templateItem),
+      templates: animateThemeActions(templates, (theme) => pick({ theme }), disabled),
+      custom:
+        !manualPrompt && templates.some(({ id }) => id === "custom")
+          ? [
+              {
+                id: "animate-custom",
+                label: "Custom…",
+                icon: icons.custom,
+                disabled,
+                onClick: () => pick({ theme: "custom" }),
+              },
+            ]
+          : [],
       last: [
         {
           id: video ? "extend" : manualPrompt ? "animate-prompt" : "animate-composer",
           label: video
             ? "Extend in Composer"
             : manualPrompt
-              ? "Enter Motion Prompt…"
+              ? "Motion Prompt…"
               : "Animate in Composer",
           icon: video ? icons.extend : icons.animate,
           disabled,

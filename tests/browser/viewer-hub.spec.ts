@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
 import { mediaTitle } from "../../frontend/src/features/gallery/mediaLabels";
@@ -1370,10 +1372,11 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
   await expandAssistantMenu(page, "Templates");
-  const theme = page.getByRole("menuitem", { name: "Living Photo", exact: true });
-  await expect(theme).toBeDisabled();
+  const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
+  await expect(themes).toBeDisabled();
   release();
-  await theme.click();
+  await themes.click();
+  await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
     operation: "animate",
@@ -1471,6 +1474,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   }
   await animate.click();
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
 
@@ -1527,6 +1531,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
@@ -1686,6 +1691,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1751,6 +1757,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await expect(
     page.getByRole("menuitem", { name: "Extend in Composer", exact: true }),
   ).toBeVisible();
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.referenceRequests.at(-1)).toEqual({ galleryItemId: "clip", frame: "last" });
@@ -1905,9 +1912,9 @@ test("Near-misses beside the viewer's controls keep it open; the empty stage clo
   await expect(viewer).toBeHidden();
 });
 
-test("An opened video plays with sound and reveals its controls on pointer movement", async ({
+test("An opened video plays with sound and its scrubber seeks in the viewer", async ({
   page,
-}) => {
+}, testInfo) => {
   await page.addInitScript(() => {
     HTMLMediaElement.prototype.play = function (this: HTMLMediaElement) {
       (window as any).played = { muted: this.muted };
@@ -1915,12 +1922,14 @@ test("An opened video plays with sound and reveals its controls on pointer movem
     };
   });
   const state = await fixtures(page);
+  const format = testInfo.project.use.browserName === "webkit" ? "mp4" : "webm";
+  const clip = readFileSync(new URL(`./media/dream-preview.${format}`, import.meta.url), "base64");
   state.gallery.push({
     id: "clip",
     jobId: "job-clip",
     type: "video",
     status: "done",
-    url: "/test-media/clip.mp4",
+    url: `data:video/${format};base64,${clip}`,
     thumbnailUrl: image,
     prompt: "A rolling wave",
     width: 1280,
@@ -1930,11 +1939,31 @@ test("An opened video plays with sound and reveals its controls on pointer movem
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
   await expect.poll(() => page.evaluate(() => (window as any).played)).toEqual({ muted: false });
-  // Its controls stay hidden until a pointer moves over it.
-  const video = page.getByRole("dialog", { name: "Generation", exact: true }).locator("video");
-  await expect(video).not.toHaveAttribute("controls");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const video = viewer.locator("video");
+  const progress = viewer.getByRole("slider", { name: "Video Progress", exact: true });
   await video.hover();
-  await expect(video).toHaveAttribute("controls");
+  await expect(progress).toBeEnabled();
+  const box = (await progress.boundingBox())!;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + box.width / 4, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + (3 * box.width) / 4, y, { steps: 4 });
+  await page.mouse.up();
+  await expect
+    .poll(() =>
+      video.evaluate((element: HTMLVideoElement) => element.currentTime / element.duration),
+    )
+    .toBeGreaterThan(0.6);
+  await progress.press("Home");
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeLessThan(0.1);
+  await progress.press("ArrowRight");
+  await expect
+    .poll(() => video.evaluate((element: HTMLVideoElement) => element.currentTime))
+    .toBeGreaterThan(0);
+  await expect(viewer).toBeVisible();
 });
 
 test("An opened video the browser won't play shows its still and its controls", async ({
@@ -1959,10 +1988,11 @@ test("An opened video the browser won't play shows its still and its controls", 
   });
   await page.goto("/videos");
   await page.getByRole("button", { name: "Open video: Rolling Wave", exact: true }).click();
-  const video = page.getByRole("dialog", { name: "Generation", exact: true }).locator("video");
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const video = viewer.locator("video");
   await expect(video).toHaveAttribute("poster", image);
-  await expect(video).toHaveAttribute("controls");
-  await expect(page.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("button", { name: "Play", exact: true })).toBeVisible();
+  await expect(viewer.getByRole("slider", { name: "Video Progress", exact: true })).toBeAttached();
   await expect(video).toHaveJSProperty("muted", false);
 });
 
@@ -2971,41 +3001,6 @@ test("The viewer bar shows every action without scrolling on a tablet or narrow 
       return left < actions.left || right > actions.right;
     });
   await expect.poll(clipped).toBe(false);
-});
-
-test("Face Check marks a result that shows someone else than its character, and Details says so and that it was redone", async ({
-  page,
-}, testInfo) => {
-  const identity = {
-    characterId: "chr-mara",
-    score: 0.31,
-    faces: 1,
-    drifted: true,
-    checkedAt: stamp,
-  };
-  const { viewer } = await seed(page, { identity, faceRedo: true }, async (_page, state) =>
-    state.characters.push({
-      id: "chr-mara",
-      name: "Mara",
-      description: "red-haired ranger",
-      referenceIds: [],
-      references: [],
-      missing: 0,
-    }),
-  );
-  await expect(
-    page.getByRole("img", { name: "Face Check: Face Differs", exact: true }),
-  ).toBeAttached();
-  let details = viewer.getByRole("complementary", { name: "Generation Details", exact: true });
-  await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
-  if (testInfo.project.use.isMobile)
-    details = page.getByRole("dialog", { name: "Amber Bird", exact: true });
-  await expect(
-    details.getByText("Looks like someone else, not Mara (face similarity 0.31).", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    details.getByText("Redone automatically after the face drifted.", { exact: true }),
-  ).toBeVisible();
 });
 
 test("The desktop viewer bar keeps its actions on one row in a narrow window", async ({

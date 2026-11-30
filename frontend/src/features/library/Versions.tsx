@@ -38,7 +38,7 @@ export function VersionTitle({ title, version }: { title: string; version?: numb
  * version (`load`) and hands its text to `onRestore`, which opens the record's editor with it as an
  * unsaved change; saving it there makes a new version.
  */
-export function VersionsDialog({
+export function VersionsDialog<Value>({
   name,
   path,
   current,
@@ -51,8 +51,8 @@ export function VersionsDialog({
   /** Where its versions list is read. */
   path: string;
   current?: number | null;
-  load: (version: number) => Promise<string>;
-  onRestore: (text: string) => void;
+  load: (version: number) => Promise<Value>;
+  onRestore: (value: Value) => void;
   close: () => void;
 }) {
   const id = useId();

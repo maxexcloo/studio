@@ -5,8 +5,7 @@ import { mediaSource, playbackUrl } from "../gallery/mediaSource";
 import { useVideoSound } from "../gallery/useVideoSound";
 import { videoLifecycle } from "../gallery/videoPlayback";
 import { VideoControls } from "../gallery/VideoPlayButton";
-
-import classes from "./DreamPage.module.css";
+import { VideoProgress } from "../gallery/VideoProgress";
 
 export type VideoSlot = "deck" | "preview";
 type Player = Partial<Record<VideoSlot, HTMLElement>> & { video?: HTMLVideoElement };
@@ -72,42 +71,6 @@ export function DreamVideo({ item, slots }: { item: MediaItem; slots: Slots }) {
     };
   }, [item.id, item.prompt, slots, source.thumbnailUrl, src]);
   return null;
-}
-
-function VideoProgress({
-  video,
-  seek,
-}: {
-  video?: HTMLVideoElement;
-  seek: (time: number) => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  useLayoutEffect(() => {
-    const element = input.current!;
-    const update = () => {
-      const duration = video && Number.isFinite(video.duration) ? video.duration : 0;
-      element.disabled = !duration || Boolean(video?.error);
-      element.max = String(duration);
-      element.value = String(video?.currentTime ?? 0);
-    };
-    const events = ["durationchange", "timeupdate", "seeking", "emptied", "error"] as const;
-    events.forEach((event) => video?.addEventListener(event, update));
-    update();
-    return () => events.forEach((event) => video?.removeEventListener(event, update));
-  }, [video]);
-  return (
-    <input
-      aria-label="Video Progress"
-      className={classes.videoProgress}
-      onChange={(event) => seek(event.currentTarget.valueAsNumber)}
-      onClick={(event) => event.stopPropagation()}
-      onPointerDown={(event) => event.stopPropagation()}
-      ref={input}
-      type="range"
-      min={0}
-      step={0.01}
-    />
-  );
 }
 
 /**
@@ -317,13 +280,7 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
       <VideoProgress video={progressVideo} seek={(time) => control.current?.seek(time)} />
     ),
     controls: playing && (
-      <VideoControls
-        paused={stopped}
-        onPlayPause={playPause}
-        muted={silent}
-        onSound={toggle}
-        inline
-      />
+      <VideoControls paused={stopped} onPlayPause={playPause} muted={silent} onSound={toggle} />
     ),
   };
 }

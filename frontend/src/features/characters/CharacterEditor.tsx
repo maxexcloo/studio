@@ -1,31 +1,14 @@
-import {
-  Alert,
-  Button,
-  Group,
-  Input,
-  Loader,
-  NumberInput,
-  Paper,
-  Select,
-  Stack,
-  TagsInput,
-  Text,
-  TextInput,
-} from "@mantine/core";
+import { Alert, Button, Group, Input, Loader, Paper, Select, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { Link } from "react-router";
 
 import {
   type Character,
-  type CharacterTrait,
   activeCharacterViewCandidates,
   characterViewLabels,
   characterViews,
-  maxCharacterAge,
   maxCharacterImages,
-  maxCharacterTrait,
-  minCharacterAge,
   reservedCharacterViews,
   sheetRoles,
 } from "../../../../shared/characters";
@@ -34,8 +17,8 @@ import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
-import { TextBox } from "../../ui/TextBox";
 import { chipProps } from "../generation/chip";
+import { characterReferenceLabel } from "../generation/references";
 import { CardDialog, CardFields, CardForm, CardThumbnails, useReferenceAction } from "./CardImages";
 import { type CharacterCard, charactersQuery, useMakeSheet, useSaveCharacter } from "./queries";
 
@@ -45,8 +28,6 @@ export interface CharacterStart {
   name?: string;
   description?: string;
 }
-
-type Story = Partial<Record<CharacterTrait, string>> & { age?: number };
 
 /**
  * New Character and Edit Character: a name, a short description and 1–4 images, chosen from the
@@ -94,13 +75,6 @@ function CharacterForm({
   const [description, setDescription] = useState(
     character?.description || start?.description || "",
   );
-  const [story, setStory] = useState<Story>({
-    age: character?.age,
-    job: character?.job,
-    backstory: character?.backstory,
-    likes: character?.likes,
-    dislikes: character?.dislikes,
-  });
   const [images, setImages] = useState<ReferenceAsset[]>(
     character?.references || start?.references || [],
   );
@@ -120,7 +94,6 @@ function CharacterForm({
   const fields = () => ({
     name: name.trim(),
     description: description.trim(),
-    ...story,
     referenceIds: images.map((asset) => asset.id),
     views,
   });
@@ -136,10 +109,10 @@ function CharacterForm({
         onName={setName}
         description={description}
         onDescription={setDescription}
-        hint="Lasting looks such as age, build, hair and skin, not clothing."
-        placeholder="Red-haired ranger, green cloak, scar over left eye"
+        hint="Describe lasting features such as build, hair and skin."
+        placeholder="Red hair, freckles, scar over left eye"
         max={maxCharacterImages}
-        note="The first leads when the character is picked, so make it the clearest view."
+        note="The primary reference is picked first."
         images={images}
         onImages={(images) => {
           setImages(images);
@@ -163,7 +136,7 @@ function CharacterForm({
             const approved = images.find((image) => image.id === views[view]);
             const comparison = pending[view];
             const options = images
-              .map((image, index) => ({ value: image.id, label: `Reference ${index + 1}` }))
+              .map((image, index) => ({ value: image.id, label: characterReferenceLabel(index) }))
               .filter(
                 ({ value }) => value === approved?.id || !Object.values(views).includes(value),
               );
@@ -215,7 +188,6 @@ function CharacterForm({
           })}
         </Stack>
       </Input.Wrapper>
-      <CharacterStory story={story} onStory={setStory} />
       {current && (
         <EditorSection
           label="Sheet"
@@ -325,59 +297,5 @@ function EditorSection({
         </Paper>
       )}
     </Input.Wrapper>
-  );
-}
-
-/** A character's age and story: shown on its card, never sent to a model. */
-function CharacterStory({ story, onStory }: { story: Story; onStory: (story: Story) => void }) {
-  const text = (key: CharacterTrait) => ({
-    maxLength: maxCharacterTrait,
-    value: story[key] || "",
-    onChange: (value: string) => onStory({ ...story, [key]: value }),
-  });
-  return (
-    <>
-      <Group grow align="flex-start">
-        <NumberInput
-          label="Age"
-          min={minCharacterAge}
-          max={maxCharacterAge}
-          allowDecimal={false}
-          value={story.age ?? ""}
-          onChange={(value) =>
-            onStory({ ...story, age: typeof value === "number" ? value : undefined })
-          }
-        />
-        <TextInput
-          label="Job"
-          {...text("job")}
-          onChange={(event) => text("job").onChange(event.currentTarget.value)}
-        />
-      </Group>
-      <TextBox label="Backstory" autosize minRows={2} {...text("backstory")} />
-      <Group grow align="flex-start">
-        {(["likes", "dislikes"] as const).map((key) => {
-          const value = story[key] || "";
-          const error =
-            value.length > maxCharacterTrait
-              ? `Keep the ${key} within ${maxCharacterTrait} characters.`
-              : "";
-          return (
-            <TagsInput
-              key={key}
-              label={key === "likes" ? "Likes" : "Dislikes"}
-              maxLength={Math.max(0, maxCharacterTrait - value.length - Number(Boolean(value)))}
-              error={error}
-              ref={(input) => input?.setCustomValidity(error)}
-              // Keep comma-containing phrases intact in the stored newline-separated text.
-              splitChars={[]}
-              value={value ? value.split("\n") : []}
-              onChange={(values) => onStory({ ...story, [key]: values.join("\n") })}
-              comboboxProps={{ withinPortal: false }}
-            />
-          );
-        })}
-      </Group>
-    </>
   );
 }

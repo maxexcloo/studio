@@ -153,16 +153,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       reference_asset_ids: z.array(z.string().min(1)).max(maxReferences).optional(),
       context: z.string().trim().max(maxContextNotes).optional().describe("Backstory to keep to."),
     },
-    async (
-      {
-        prompt: text,
-        profile_id,
-        preset = promptStyleStore().defaultId(),
-        reference_asset_ids = [],
-        context,
-      },
-      signal,
-    ) => {
+    async ({ prompt: text, profile_id, preset, reference_asset_ids = [], context }, signal) => {
       const profile = await profileOf(profile_id);
       const references = await Promise.all(reference_asset_ids.map((id) => reference(id, signal)));
       const written = await ask(
@@ -179,7 +170,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       if (written.source === "fallback")
         return mcpJson({
           prompt: text,
-          preset,
+          preset: written.preset,
           unchanged: true,
           reason: `The assistant couldn't rewrite it (${written.reason || "unavailable"}); the prompt is unchanged.`,
         });

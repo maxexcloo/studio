@@ -3,6 +3,7 @@ import { type QueryClient, type QueryKey, queryOptions } from "@tanstack/react-q
 import {
   type Change,
   type ChangeAction,
+  type ChangeRequest,
   type ImageChangeAction,
   type ImageInspection,
   type NextStep,
@@ -155,10 +156,13 @@ export const draftStepsQuery = (context: DraftContext, prompt: string) =>
     ...cached,
   });
 
-/** The action and prompt for a change to a result asked for in plain words, chosen from `actions`. */
+const changeRequestBody = (request: ChangeRequest) =>
+  typeof request === "string" ? { request: request.trim() } : request;
+
+/** The action and prompt for a change to a result, chosen from `actions`. */
 export const askChange = (
   result: Result,
-  request: string,
+  request: ChangeRequest,
   actions: ChangeAction[],
   prompt?: string,
   profileId?: string,
@@ -166,7 +170,7 @@ export const askChange = (
   post<Suggestions<Change>>("/api/suggestions", {
     surface: "change",
     ...resultIds(result),
-    request,
+    ...changeRequestBody(request),
     actions,
     prompt,
     profileId,
@@ -179,13 +183,13 @@ export const inspectImage = (result: Result, upscaled: boolean) =>
 export const askDraftChange = (
   context: DraftContext,
   prompt: string,
-  request: string,
+  request: ChangeRequest,
   actions: ChangeAction[],
 ) =>
   post<Suggestions<Change>>("/api/suggestions", {
     surface: "draft",
     ...context,
     prompt,
-    request,
+    ...changeRequestBody(request),
     actions,
   });

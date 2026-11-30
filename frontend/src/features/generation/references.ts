@@ -48,6 +48,9 @@ export function referenceLabel(asset: ReferenceAsset, index: number, profile?: S
   return `Reference ${index + 1}${role ? ` · ${role}` : ""}`;
 }
 
+export const characterReferenceLabel = (index: number) =>
+  index === 0 ? "Primary Reference" : `Alternate Reference ${index}`;
+
 /** Where the next reference goes: a role group's first slot, or one placed reference to replace. */
 export interface ReferenceTarget {
   slot: string;

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { readGalleryRows, writeGalleryRows } from "./gallery-rows.ts";
+import { readGalleryRows, writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, databaseFile, openDatabase, runtimeDatabase } from "./runtime.ts";
 
 test("Studio writes each gallery change to its row at once, never a preview", (t) => {

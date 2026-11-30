@@ -454,6 +454,7 @@ export function ReferencePicker({
         opened={opened}
         onOpenedChange={setOpened}
         trap={!layer && !adding && !preview.opened}
+        covered={layer || preview.opened}
         target={trigger}
         detail={count}
         {...clear}
@@ -466,6 +467,7 @@ export function ReferencePicker({
               if (!adding) settle();
             }}
             trap={!layer}
+            covered={layer}
             target={
               <Button
                 variant="default"
