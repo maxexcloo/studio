@@ -132,9 +132,7 @@ test("The same tile menu opens by context click and More, with keyboard navigati
   // Discover and Share show their actions directly in the menu.
   await expect(page.getByRole("menuitem")).toHaveText([
     "Select",
-    "Animate",
-    "Edit",
-    "Recreate",
+    "Assistant",
     "Upscale",
     "Keep & Vary",
     "More Like This",
@@ -168,20 +166,16 @@ test("The same tile menu opens by context click and More, with keyboard navigati
   await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Select", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  const animate = page.getByRole("menuitem", { name: "Animate", exact: true });
-  await expect(animate).toBeFocused();
+  const assistant = page.getByRole("menuitem", { name: "Assistant", exact: true });
+  const back = page.getByRole("menuitem", { name: "Back", exact: true });
+  await expect(assistant).toBeFocused();
   await page.keyboard.press("ArrowRight");
-  await expect(page.getByRole("menu")).toHaveCount(2);
-  await expect(page.getByRole("menu").last().locator(":focus")).toBeFocused();
+  await expect(back).toBeFocused();
+  await expect(page.getByRole("menuitem", { name: "Animate", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowLeft");
-  await expect(page.getByRole("menu")).toHaveCount(1);
-  await expect(animate).toBeFocused();
-  await animate.press("Enter");
-  await expect(page.getByRole("menu")).toHaveCount(2);
-  await expect(page.getByRole("menu").last().locator(":focus")).toBeFocused();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(1);
-  await expect(animate).toBeFocused();
+  await expect(assistant).toBeFocused();
+  await assistant.press("Enter");
+  await expect(back).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(more).toBeFocused();
 });
@@ -208,23 +202,21 @@ test("Phones without captions hide More and open the tile menu by holding or the
   await expect(menu).toBeHidden();
   await tile.focus();
   await tile.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Assistant", exact: true })).toBeVisible();
 });
 
 for (const operation of ["Edit", "Animate"] as const) {
   test(`Tile ${operation} stages its owned result as a reference without submitting`, async ({
     page,
-    isMobile,
   }) => {
     const state = await galleryFixture(page);
     await tileMenu(page);
+    await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
     const action = page.getByRole("menuitem", { name: operation, exact: true });
-    if (isMobile) {
-      await action.click();
-      await expect(page.getByRole("menuitem", { name: "Back", exact: true })).toBeVisible();
-      await expect(page.getByRole("menu")).toHaveCount(1);
-    } else await action.hover();
+    await action.click();
+    await expect(page.getByRole("menuitem", { name: "Back", exact: true })).toBeVisible();
     const compose = page.getByRole("menuitem", { name: `${operation} in Composer`, exact: true });
+    await compose.scrollIntoViewIfNeeded();
     // WebKit's options list can round a fraction of a pixel short of its last option.
     await expect(compose).toBeInViewport({ ratio: 0.95 });
     await compose.click();
@@ -254,6 +246,7 @@ test("Edit and Recreate open while the assistant status is still loading", async
   await page.reload();
 
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editInComposer = page.getByRole("menuitem", { name: "Edit in Composer", exact: true });
   await expect(editInComposer).toBeEnabled();
@@ -287,6 +280,7 @@ test("Edit submits the image with the profile's reference-mode settings", async 
   ]);
   await page.reload();
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
@@ -308,6 +302,7 @@ test("Use as Reference counts every backend of a combined profile", async ({ pag
   await serveProfiles(page, [combinedImageProfile(0), ...profiles.slice(1)]);
   await page.reload();
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
@@ -318,6 +313,7 @@ test("Use as Reference moves to a model that takes references", async ({ page })
   const none = { ...profiles[0], mediaInputs: [] };
   const state = await galleryFixture(page, [none, ...profiles.slice(1)]);
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
@@ -331,6 +327,7 @@ test("Use as Reference is disabled when no image model takes references", async 
     { ...profiles[2], mediaInputs: [] },
   ]);
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(
     page.getByRole("menuitem", { name: "Use as Reference", exact: true }),
@@ -354,6 +351,7 @@ test("A reference placed by hand applies the profile's reference-mode settings",
   ]);
   await page.reload();
   await tileMenu(page);
+  await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
@@ -437,6 +435,7 @@ for (const surface of ["tile", "viewer"]) {
       await viewerAction(page, "Edit");
     } else {
       await tileMenu(page);
+      await page.getByRole("menuitem", { name: "Assistant", exact: true }).click();
       await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     }
     await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
@@ -478,12 +477,14 @@ test("On a phone held sideways, the tile menu fits the screen and returns from o
     return box.y + box.height;
   };
   await expect.poll(bottom).toBeLessThanOrEqual(390);
+  await menu.getByRole("menuitem", { name: "Assistant", exact: true }).click();
   const recreate = page.getByRole("menuitem", { name: "Recreate", exact: true });
   await recreate.click();
   await expect(page.getByRole("group", { name: "Recreate", exact: true })).toBeVisible();
   await expect(recreate).toHaveCount(0);
   await menu.getByRole("menuitem", { name: "Back", exact: true }).click();
   await expect(recreate).toBeFocused();
+  await menu.getByRole("menuitem", { name: "Back", exact: true }).click();
   // Delete, last, is reachable by scrolling inside the menu.
   const remove = page.getByRole("menuitem", { name: "Delete", exact: true });
   await remove.scrollIntoViewIfNeeded();

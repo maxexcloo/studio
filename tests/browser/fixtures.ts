@@ -1319,16 +1319,33 @@ export async function promptMenu(scope: Page | Locator, box: string) {
   return page.getByRole("menu").first();
 }
 
-/** Edit or Recreate in the viewer's action bar. */
-export function viewerChangeButton(page: Page, action: "Edit" | "Recreate" = "Edit") {
+type MediaCategory = "Animate" | "Edit" | "Recreate" | "Suggestions";
+
+/** Opens one category of the media assistant, leaving the overall menu open. */
+export async function mediaAssistantCategory(
+  page: Page,
+  action: MediaCategory,
+  scope: Page | Locator = page,
+) {
+  await scope.getByRole("button", { name: "Assistant", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Assistant", exact: true });
+  await menu.getByRole("menuitem", { name: action, exact: true }).click();
+  return menu.getByRole("group", { name: action, exact: true });
+}
+
+export function viewerChangeButton(page: Page) {
   return page
     .getByRole("dialog", { name: "Generation", exact: true })
-    .getByRole("button", { name: action, exact: true });
+    .getByRole("button", { name: "Assistant", exact: true });
 }
 
 /** Opens the viewer's prompt-change options. */
-export async function viewerChangeMenu(page: Page, action?: "Edit" | "Recreate") {
-  await viewerChangeButton(page, action).click();
+export async function viewerChangeMenu(page: Page, action: "Edit" | "Recreate" = "Edit") {
+  await mediaAssistantCategory(
+    page,
+    action,
+    page.getByRole("dialog", { name: "Generation", exact: true }),
+  );
   return page.getByRole("menu").first();
 }
 
@@ -1376,10 +1393,13 @@ export async function showViewerThumbnails(viewer: Locator) {
  */
 export async function viewerAction(page: Page, label: string, ...options: string[]) {
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
-  await viewer
-    .getByRole("button", { name: label, exact: true })
-    .or(viewer.getByRole("link", { name: label, exact: true }))
-    .click();
+  if (label === "Animate" || label === "Edit" || label === "Recreate" || label === "Suggestions") {
+    await mediaAssistantCategory(page, label, viewer);
+  } else
+    await viewer
+      .getByRole("button", { name: label, exact: true })
+      .or(viewer.getByRole("link", { name: label, exact: true }))
+      .click();
   for (const option of options)
     await page.getByRole("menuitem", { name: option, exact: true }).click();
 }

@@ -1008,7 +1008,7 @@ test("Selection extends with Shift, picks in-progress or failed work and acts fr
   const first = page.getByRole("button", { name: "Open image: Browse Result 0", exact: true });
   await first.focus();
   await page.keyboard.press("Shift+F10");
-  await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Assistant", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
   const status = page.getByRole("group", { name: "Gallery Selection" }).getByRole("status");
@@ -2813,7 +2813,7 @@ test("Comparison tiles and their variants open their menus by right-click, the M
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   // A variant offers the gallery's item menu.
   await openMenu(page.getByRole("button", { name: "Open Variant A", exact: true }));
-  await expect(page.getByRole("menuitem", { name: "Edit", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Assistant", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Open Comparison", exact: true })).toHaveCount(0);
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();

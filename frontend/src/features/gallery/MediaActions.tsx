@@ -46,7 +46,7 @@ import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { AnimateDialog } from "./AnimateDialog";
 import { videoGif } from "./download";
 import { automaticEditProfile } from "./editProfile";
-import { itemAction, itemActionGroups } from "./itemActions";
+import { itemAction, itemActionGroups, itemAssistant } from "./itemActions";
 import { useSettingsText } from "./MediaDetails";
 import { useActionProfile } from "./mediaProfiles";
 import { SaveResultPresetDialog } from "./MediaResultDialogs";
@@ -81,7 +81,8 @@ import type { ViewerAsk, ViewerChange, ViewerDraftActions } from "./ViewerPrompt
  */
 function withoutLoneOption(action: Action): Action {
   const options = action.menu?.flat() ?? [];
-  if (options.length !== 1 || ["animate", "discover", "upscale"].includes(action.id)) return action;
+  if (options.length !== 1 || ["animate", "assistant", "discover", "upscale"].includes(action.id))
+    return action;
   const [option] = options;
   return {
     ...action,
@@ -238,6 +239,7 @@ interface MediaActionOptions {
   compare?: boolean;
   /** The viewer's current draft and its editor. Else a prompt change opens the viewer first. */
   draft?: ViewerDraftActions;
+  suggestionsAction?: Action;
   /** Queues a new run; the viewer's joins its strip. Defaults to queueing it directly. */
   iterate?: (iteration: Iteration) => void;
   onApplied?: (destination?: "composer" | "route") => void;
@@ -278,6 +280,7 @@ export function useMediaActions(
     transfer,
     compare,
     draft,
+    suggestionsAction,
     iterate,
     onApplied = () => {},
     onCompare,
@@ -588,8 +591,7 @@ export function useMediaActions(
         ]
       : []),
   ].sort((a, b) => compareNames(String(a.label), String(b.label)));
-  const actions = [
-    retry,
+  const iterations = [
     animate,
     // An image edit uses the result as its reference. A video's Edit saves a new version.
     ready &&
@@ -689,6 +691,13 @@ export function useMediaActions(
               ],
             ),
     }),
+    suggestionsAction,
+  ]
+    .filter((entry): entry is Action => !!entry)
+    .map(withoutLoneOption);
+  const actions = [
+    retry,
+    ...(ready ? [itemAssistant(iterations)] : iterations),
     upscale,
     discovery.length > 0 && itemAction("discover", { menu: [discovery] }),
     ready &&

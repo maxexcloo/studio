@@ -59,6 +59,7 @@ export function TextBox({
   busy,
   popups,
   hideTools = false,
+  editorToolsOnly = false,
   reset,
   below,
   inline = false,
@@ -83,6 +84,8 @@ export function TextBox({
   busy?: string;
   /** Leaves the tools out beside the text (a collapsed composer), keeping the text mounted. */
   hideTools?: boolean;
+  /** Keeps the menu within the full-screen phone editor. */
+  editorToolsOnly?: boolean;
   /** Content under the box, such as assistant suggestions, that the phone editor shows too. */
   below?: ReactNode;
   /**
@@ -453,7 +456,7 @@ export function TextBox({
     <div className={classes.tools}>
       {mobile && (!phone || editing) && editButtons}
       {inlineEdit}
-      {menu}
+      {!editorToolsOnly && menu}
     </div>
   );
   const close = () => {
