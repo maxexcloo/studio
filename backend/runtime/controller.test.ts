@@ -548,6 +548,33 @@ function fakeQueue(stale: { release(): void }[] = []) {
   };
 }
 
+test("an upgrade cannot start parked Radiance over a temporary ComfyUI placement", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller } = fixture(["image"], { withRadiance: true, store });
+  const { queue, calls } = fakeQueue();
+  controller.useQueue(queue);
+  const lease = await controller.acquire("image");
+  try {
+    const parked = kube.deployments.get("radiance/radiance")!;
+    parked.replicas = 1;
+    parked.unschedulable = "cannot allocate all claims";
+    kube.tick();
+
+    await controller.reconcile();
+    await controller.settled;
+    assert.deepEqual(kube.log, ["scale radiance/radiance 0", "gone radiance/radiance"]);
+    assert.deepEqual(calls, []);
+    const status = await controller.observe();
+    assert.deepEqual(status.placement, ["radiance"]);
+    assert.equal(status.workloads.find(({ id }) => id === "image")?.phase, "running");
+    assert.equal(status.workloads.find(({ id }) => id === "radiance")?.phase, "parked");
+    assert.equal(status.history[0].status, "completed");
+  } finally {
+    lease.release();
+  }
+});
+
 test("queued work keeps a starting ComfyUI deployment placed after Studio restarts", async () => {
   const store = sharedStore()();
   store.write({ desired: ["image"], home: ["radiance"], operations: [] });

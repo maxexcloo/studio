@@ -169,7 +169,7 @@ export class RuntimeController {
   /** Workloads the running change stops without waiting for their accepted work. */
   private forced = new Set<string>();
   /** The running change is waiting for accepted work on the workloads it stops. */
-  private draining = false;
+  private draining: false | "placement" | "swap" = false;
   private record: RuntimeRecord;
   private engine: RuntimeEngine;
   private store: RuntimeStore;
@@ -534,7 +534,7 @@ export class RuntimeController {
     }
   }
 
-  private begin(type: RuntimeOperation["type"], plan: Plan, requestedBy: string) {
+  private begin(type: RuntimeOperation["type"], plan: Plan, requestedBy: string, swap = false) {
     const operation: RuntimeOperation = {
       id: randomUUID().replaceAll("-", ""),
       type,
@@ -562,7 +562,7 @@ export class RuntimeController {
     this.current = operation;
     this.admissionStates.clear();
     for (const id of plan.stop) this.stopping.add(id);
-    this.settled = this.run(operation, plan);
+    this.settled = this.run(operation, plan, swap);
     return structuredClone(operation);
   }
 
@@ -592,12 +592,12 @@ export class RuntimeController {
     }
   }
 
-  private async run(operation: RuntimeOperation, plan: Plan) {
+  private async run(operation: RuntimeOperation, plan: Plan, swap: boolean) {
     const label = (id: string) => this.workload(id).label;
     let scaled = false;
     try {
       // New work for a leaving workload waits (acquire refuses it); accepted work finishes and saves first.
-      this.draining = true;
+      this.draining = swap ? "swap" : "placement";
       await this.until(
         operation,
         this.timeouts.drain,
@@ -805,10 +805,7 @@ export class RuntimeController {
     return preview;
   }
 
-  /**
-   * Restore Studio's last placement after something else stopped a workload, such as a Flux upgrade
-   * (which resets GPU deployments to 0).
-   */
+  /** Restore Studio's placement after an outside stop or an upgrade started the parked home worker. */
   async reconcile() {
     const desired = this.record.desired?.filter((id) =>
       this.workloads.some((item) => item.id === id),
@@ -817,11 +814,15 @@ export class RuntimeController {
     this.claim();
     try {
       const states = await this.states();
-      if (desired.every((id) => holds(states.get(id)!))) return;
+      const plan = this.plan(desired, states);
+      const startedHome = plan.stop.some((id) => this.record.home?.includes(id));
+      if (!startedHome && desired.every((id) => holds(states.get(id)!))) return;
       this.begin(
         "apply",
-        this.plan(desired, states),
-        "restoring the last placement after an outside stop",
+        plan,
+        startedHome
+          ? "restoring the last placement after an outside start"
+          : "restoring the last placement after an outside stop",
       );
     } finally {
       this.claimed = false;
@@ -886,6 +887,7 @@ export class RuntimeController {
         back
           ? `automatic: back to ${names(home)} after ${minutes(swapIdleMs)} without waiting work`
           : `automatic: switching to ${names(target)} for waiting work`,
+        !back,
       );
       // Swapping straight back after Radiance returns, or retrying a failed swap at once, only
       // churns the GPUs.
@@ -913,8 +915,7 @@ export class RuntimeController {
    */
   private swapTier() {
     const operation = this.current;
-    if (!this.queue || !this.draining || !this.record.home || operation?.type !== "apply")
-      return undefined;
+    if (!this.queue || this.draining !== "swap" || !operation) return undefined;
     if (!operation.stop.some((id) => isRadiance(this.workload(id)))) return undefined;
     return Math.min(...operation.start.map((id) => this.queue!.waitingTier(id)));
   }
