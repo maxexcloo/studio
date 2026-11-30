@@ -2,6 +2,7 @@
 ARG BASE_IMAGE=docker.io/library/ubuntu:24.04
 FROM ${BASE_IMAGE}
 
+ARG DEBIAN_FRONTEND=noninteractive
 ARG ROCM_VERSION=7.2.4
 ENV HSA_TOOLS_DISABLE_REGISTER=1 \
     LD_LIBRARY_PATH=/opt/rocm/lib \
@@ -11,6 +12,7 @@ RUN apt-get update \
     && apt-get install --yes --no-install-recommends ca-certificates curl ffmpeg gcc git jq libgl1 libglib2.0-0t64 libjpeg-dev python3-dev python3-venv \
     && curl -fsSL https://repo.radeon.com/rocm/rocm.gpg.key -o /etc/apt/keyrings/rocm.asc \
     && printf 'deb [arch=amd64 signed-by=/etc/apt/keyrings/rocm.asc] https://repo.radeon.com/rocm/apt/%s noble main\n' "$ROCM_VERSION" > /etc/apt/sources.list.d/rocm.list \
+    && printf '%s\n' 'Package: *' 'Pin: release o=repo.radeon.com' 'Pin-Priority: 600' > /etc/apt/preferences.d/rocm \
     && apt-get update \
     && apt-get install --yes --no-install-recommends rocm-ml-libraries \
     && rm -rf /var/lib/apt/lists/* \
