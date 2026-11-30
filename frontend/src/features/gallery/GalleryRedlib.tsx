@@ -249,7 +249,7 @@ export function GalleryRedlib({
             {upload.link.error && upload.link.variables === postUrl && (
               <Alert color="red">{upload.link.error.message}</Alert>
             )}
-            <Box px="sm">
+            <Box px="sm" flex="none">
               <DialogFooter>
                 <Group gap="xs" mr="auto" wrap="wrap">
                   <Text c="dimmed" size="xs" role="status">
