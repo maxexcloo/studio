@@ -359,8 +359,6 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(chat && { conversationIds: [chat] }),
             ...(turn && { turnId: turn }),
             ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
-            // `character` keeps the results Face Check compared with that card.
-            ...(query.character && { characterId: one(query.character) }),
             ...(work === "none" && { notStatus: "pending" }),
             ...(finished && { status: "done" }),
             ...(unrated && { unrated }),
@@ -471,9 +469,16 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       offset < 0
     )
       return { status: 400, payload: { error: "Choose a collection and sort order." } };
+    const since = Date.parse(one(query.since));
+    const filters = {
+      ...(Number.isFinite(since) && { since }),
+      ...(["viewed", "unviewed"].includes(query.viewed) && { viewed: query.viewed === "viewed" }),
+      ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
+      ...(query.unrated === "1" && { unrated: true }),
+    };
     const payload = ownedQuery(account)
-      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, 24)
-      : { collections: [], nextOffset: null };
+      ? galleryCollections(ownerId, type, group, one(query.q).trim(), sort, offset, 24, filters)
+      : { collections: [], nextOffset: null, total: 0 };
     return { status: 200, payload };
   });
   directRoute(app, "GET", "/api/gallery/chat-sets", (account, { query }) => {

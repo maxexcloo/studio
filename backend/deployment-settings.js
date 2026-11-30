@@ -4,6 +4,7 @@ import {
   dreamOverrideKeys,
   dreamTimingSettings,
 } from "../shared/dream.ts";
+import { usageStatisticsSetting } from "../shared/usage-statistics.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { dataDir } from "./data-dir.js";
 import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./generation-defaults.js";
@@ -38,14 +39,10 @@ const flag = (key, label, description, defaultOn = true) => ({
 /** Settings › Studio switches for gallery work, prompt assistance and taste. */
 export const catalogueFlags = [
   flag(
-    "STUDIO_FACE_CHECK",
-    "Face Check",
-    "Marks character results that show someone else or the character twice. Downloads about 260 MB.",
-  ),
-  flag(
-    "STUDIO_FACE_REDO",
-    "Face Redo",
-    "When Face Check marks a result from the last day as drifted, Studio runs it once more with a new seed in its owner's queue, as a version of it. A redo that drifts too is not redone.",
+    usageStatisticsSetting,
+    "Collect Usage Statistics",
+    "Count supported actions and wait times across this Studio.",
+    false,
   ),
   flag(
     "STUDIO_GALLERY_CAPTIONS",
@@ -59,8 +56,8 @@ export const catalogueFlags = [
   ),
   flag(
     "STUDIO_IMAGE_SEARCH",
-    "Image Search",
-    "Gallery search also finds images by what they show. Downloads about 690 MB.",
+    "Visual Search",
+    "Find similar images in Gallery and help Dream recognise repeats. Downloads about 690 MB.",
   ),
   flag(
     "STUDIO_NEXT_STEPS",
@@ -86,12 +83,6 @@ export const catalogueFlags = [
     "STUDIO_TASTE_UPDATES",
     "Taste Updates",
     "The assistant model summarises an account's likes, styles and avoids after every ten likes, dislikes, Dream choices, compare votes and iterations; its Refresh on the Dream page still works.",
-  ),
-  flag(
-    "STUDIO_GALLERY_WHILE_BUSY",
-    "Run While Busy",
-    "Caption, index and title the gallery even while Studio is generating, instead of waiting until it is idle.",
-    false,
   ),
 ];
 

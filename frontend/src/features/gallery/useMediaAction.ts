@@ -402,7 +402,7 @@ export interface AnimateRequest {
 export function useAnimateTemplates(sound?: boolean) {
   const assistant = useQuery(assistantQuery).data;
   return assistant?.available
-    ? assistant.themes.filter((theme) => sound !== false || theme.id !== "dialogue")
+    ? assistant.themes.filter((theme) => sound === true || theme.id !== "dialogue")
     : [];
 }
 /**

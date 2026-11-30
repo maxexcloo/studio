@@ -57,7 +57,7 @@ import {
 } from "./GalleryFilters";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
-import { GalleryToolbar } from "./GalleryToolbar";
+import { GalleryMediaToolbar } from "./GalleryToolbar";
 import { MediaGrid } from "./MediaGrid";
 import { mediaDay, mediaProfileName, mediaTitle } from "./mediaLabels";
 import { currentMedia, mediaIdentity, reconcileViewerItems } from "./mediaSource";
@@ -170,6 +170,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const [collectionQueries, setCollectionQueries] = useState<Record<CollectionGroup, string>>({
     chats: "",
     sets: "",
+  });
+  const [browsingFilters, setBrowsingFilters] = useState<
+    Record<CollectionGroup, GalleryFilterValues>
+  >({
+    chats: emptyGalleryFilters,
+    sets: emptyGalleryFilters,
   });
   const [collectionReturn, setCollectionReturn] = useState<CollectionReturn>();
   const restoreCollection = useCallback(() => setCollectionReturn(undefined), []);
@@ -992,12 +998,16 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         onQueryChange={(text) =>
           setCollectionQueries((current) => ({ ...current, [routeView]: text }))
         }
+        filters={browsingFilters[routeView]}
+        onFiltersChange={(value) =>
+          setBrowsingFilters((current) => ({ ...current, [routeView]: value }))
+        }
         view={view}
         returning={collectionReturn}
         onRestore={restoreCollection}
-        onOpen={({ id, title }, scope) => {
+        onOpen={({ id, title }, scope, filters) => {
           setCollectionReturn({ id, top: window.scrollY });
-          setCollectionFilters(emptyGalleryFilters);
+          setCollectionFilters(filters);
           setQuery("");
           window.scrollTo({ top: 0, behavior: "instant" });
           void routerNavigate(base, { state: { ...scope, collection: title } satisfies PageState });
@@ -1058,7 +1068,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
             Back to {chat ? "Chats" : "Sets"}
           </Button>
         )}
-        <GalleryToolbar
+        <GalleryMediaToolbar
           view={view}
           query={query}
           onQueryChange={setQuery}

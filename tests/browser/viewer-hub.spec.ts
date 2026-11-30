@@ -1372,10 +1372,11 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
   await expandAssistantMenu(page, "Templates");
-  const theme = page.getByRole("menuitem", { name: "Living Photo", exact: true });
-  await expect(theme).toBeDisabled();
+  const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
+  await expect(themes).toBeDisabled();
   release();
-  await theme.click();
+  await themes.click();
+  await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
     operation: "animate",
@@ -1473,6 +1474,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   }
   await animate.click();
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
 
@@ -1529,6 +1531,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
@@ -1688,6 +1691,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1753,6 +1757,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await expect(
     page.getByRole("menuitem", { name: "Extend in Composer", exact: true }),
   ).toBeVisible();
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.referenceRequests.at(-1)).toEqual({ galleryItemId: "clip", frame: "last" });
@@ -2996,41 +3001,6 @@ test("The viewer bar shows every action without scrolling on a tablet or narrow 
       return left < actions.left || right > actions.right;
     });
   await expect.poll(clipped).toBe(false);
-});
-
-test("Face Check marks a result that shows someone else than its character, and Details says so and that it was redone", async ({
-  page,
-}, testInfo) => {
-  const identity = {
-    characterId: "chr-mara",
-    score: 0.31,
-    faces: 1,
-    drifted: true,
-    checkedAt: stamp,
-  };
-  const { viewer } = await seed(page, { identity, faceRedo: true }, async (_page, state) =>
-    state.characters.push({
-      id: "chr-mara",
-      name: "Mara",
-      description: "red-haired ranger",
-      referenceIds: [],
-      references: [],
-      missing: 0,
-    }),
-  );
-  await expect(
-    page.getByRole("img", { name: "Face Check: Face Differs", exact: true }),
-  ).toBeAttached();
-  let details = viewer.getByRole("complementary", { name: "Generation Details", exact: true });
-  await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
-  if (testInfo.project.use.isMobile)
-    details = page.getByRole("dialog", { name: "Amber Bird", exact: true });
-  await expect(
-    details.getByText("Looks like someone else, not Mara (face similarity 0.31).", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    details.getByText("Redone automatically after the face drifted.", { exact: true }),
-  ).toBeVisible();
 });
 
 test("The desktop viewer bar keeps its actions on one row in a narrow window", async ({

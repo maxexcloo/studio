@@ -13,18 +13,11 @@ process.env.STUDIO_GALLERY_CAPTIONS = "1";
 process.env.STUDIO_MULTI_USER = "0";
 const { captionVersion } = await import("./captions.ts");
 const { createEnricher } = await import("./enrich.ts");
-const { putGalleryItems } = await import("../gallery/store.js");
 const { closeRuntimeDatabase } = await import("../persistence/runtime.ts");
 after(() => {
   closeRuntimeDatabase(data);
   fs.rmSync(data, { recursive: true, force: true });
 });
-
-const scene = {
-  name: "Red Timber Barn",
-  description: "A red slatted barn with a fieldstone foundation.",
-  evidence: "Red wood slats over rough stone",
-};
 
 /** A task's idle work that wants the items `wants` names, recording what it still holds. */
 const task = (wants: (item: EnrichItem) => boolean, held: Set<string>) => ({
@@ -57,7 +50,6 @@ function enricher({
   describe = false,
   next = false,
   titled = "",
-  fail = false,
 }) {
   const asked: Record<string, unknown>[] = [];
   const saved: [string, Enriched][] = [];
@@ -66,11 +58,9 @@ function enricher({
     writer: {
       enrich: async (request) => {
         asked.push(request);
-        if (fail) throw new Error("model unavailable");
         return {
           model: "vision",
           ...(request.caption ? { caption: { text: "A barn.", tags: ["barn"] } } : {}),
-          ...(request.cards ? { cards: { scene } } : {}),
           ...(request.title ? { title: "Red Barn" } : {}),
           ...(request.brief ? { review: { score: 3, miss: "no sea" } } : {}),
           ...(request.steps ? { steps: [{ label: "Snow", request: "add snow" }] } : {}),
@@ -142,42 +132,6 @@ test("a title alone needs no read, and a sibling's title is taken without asking
   await sibling.work.completed([item]);
   assert.equal(sibling.asked[0].title, false);
   assert.equal(sibling.saved[0][1].title, "Old Barn");
-});
-
-test("only the first caption of a recent ordinary owned generation can save inferred cards", async () => {
-  const fresh = {
-    ...item,
-    id: "new-barn",
-    url: "/media/new-barn.png",
-    jobId: "job",
-    createdAt: new Date(0).toISOString(),
-  };
-  putGalleryItems([fresh]);
-  const { work, asked } = enricher({});
-  assert.deepEqual((await work.completed([fresh])).get(fresh)?.cardSuggestions, { scene });
-  assert.equal(asked.length, 1);
-  for (const skipped of [
-    { ...fresh, caption: { text: "Already read" } },
-    { ...fresh, index: 1 },
-    { ...fresh, uploaded: true },
-    { ...fresh, writing: { kind: "sheet" } },
-    { ...fresh, createdAt: new Date(-25 * 60 * 60_000).toISOString() },
-    { ...fresh, resultSet: { context: { scene: { name: "Declared Mill" } } } },
-    { ...fresh, dream: { state: "kept" } },
-    { ...fresh, ownerId: "another-account" },
-  ]) {
-    assert.equal((await work.completed([skipped])).get(skipped)?.cardSuggestions, undefined);
-    assert.equal(asked.at(-1)?.cards, false);
-  }
-
-  putGalleryItems([{ ...fresh, jobId: "replacement-job" }]);
-  assert.equal((await work.completed([fresh])).get(fresh)?.cardSuggestions, undefined);
-  putGalleryItems([{ ...fresh, ownerId: "another-account" }]);
-  assert.equal((await work.completed([fresh])).get(fresh)?.cardSuggestions, undefined);
-  const failed = enricher({ fail: true });
-  assert.deepEqual((await failed.work.completed([fresh])).get(fresh), {});
-  assert.deepEqual(failed.saved, []);
-  assert.equal(failed.held.size, 0);
 });
 
 test("the caption work's read fails without a caption, leaving the item to retry", async () => {

@@ -20,6 +20,7 @@ import type { SlotLayout } from "./payload";
 import { dragPicture } from "./Picker";
 import {
   type ReferenceTarget,
+  characterReferenceLabel,
   galleryReferenceType,
   referenceCells,
   referenceKey,
@@ -46,6 +47,7 @@ export function ReferenceSlots({
   onView,
   caption = true,
   emptyLabel,
+  primaryFirst = false,
   onStrengthChange,
   start,
 }: {
@@ -60,6 +62,8 @@ export function ReferenceSlots({
   /** Names each group under its slots and counts them; off where the form's label already does. */
   caption?: boolean;
   emptyLabel?: string;
+  /** In a character card, the first reference is its default. */
+  primaryFirst?: boolean;
   onStrengthChange?: (references: ReferenceAsset[]) => void;
   /** The img2img start slot and the denoise its Strength sets. */
   start?: {
@@ -131,17 +135,22 @@ export function ReferenceSlots({
                     {...dropProps(`${group.slot}:empty`, cellTarget)}
                   >
                     <icons.add size={18} aria-hidden />
-                    <Badge className={classes.number} size="xs" circle variant="default">
-                      {number}
-                    </Badge>
+                    {!primaryFirst && (
+                      <Badge className={classes.number} size="xs" circle variant="default">
+                        {number}
+                      </Badge>
+                    )}
                   </UnstyledButton>
                 );
               }
               const key = referenceKey(asset);
-              const label = referenceLabel(asset, number - 1, profile);
               const cellTarget = { slot: group.slot, replace: key };
               const peers = group.assets;
               const position = peers.indexOf(asset);
+              const primary = primaryFirst && position === 0;
+              const label = primaryFirst
+                ? characterReferenceLabel(position)
+                : referenceLabel(asset, number - 1, profile);
               const range = profile?.mediaInputs?.find(
                 (input) => input.id === asset.slot,
               )?.strength;
@@ -204,15 +213,24 @@ export function ReferenceSlots({
                         <Badge
                           className={classes.number}
                           size="xs"
-                          circle
+                          circle={!primaryFirst}
                           variant="filled"
                           color="dark"
                         >
-                          {number}
+                          {primary ? "Primary" : primaryFirst ? `Alt ${position}` : number}
                         </Badge>
                       </UnstyledButton>
                     </Menu.Target>
                     <Menu.Dropdown aria-label={label}>
+                      {primaryFirst && !primary && (
+                        <Menu.Item
+                          onClick={() =>
+                            onChange([asset, ...references.filter((peer) => peer !== asset)])
+                          }
+                        >
+                          Make Primary
+                        </Menu.Item>
+                      )}
                       {peers.length > 1 && (
                         <>
                           <Menu.Item

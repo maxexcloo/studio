@@ -272,7 +272,6 @@ test(
         STUDIO_KUBERNETES_URL: `http://127.0.0.1:${(kubernetes.address() as AddressInfo).port}`,
         STUDIO_LOCAL_TEXT_MODEL: "local/auto",
         STUDIO_WORKERS: "[]",
-        STUDIO_FACE_CHECK: "0",
         STUDIO_IMAGE_SEARCH: "0",
         STUDIO_MULTI_USER: "1",
       },

@@ -37,7 +37,6 @@ test(
           PORT: String(port),
           STUDIO_ENV_FILE: "/dev/null",
           STUDIO_DATA_DIR: dataDir,
-          STUDIO_FACE_CHECK: "0",
           STUDIO_IMAGE_SEARCH: "0",
           STUDIO_WORKERS: JSON.stringify([
             { id: "demo", url: worker.url, capabilities: ["image", "video"] },

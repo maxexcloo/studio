@@ -2,7 +2,11 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { ChangeAction, VariationDirection } from "../../../../shared/suggestions";
+import type {
+  ChangeAction,
+  ChangeRequest,
+  VariationDirection,
+} from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
 import { type Action, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
@@ -10,6 +14,7 @@ import { icons } from "../../ui/icons";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useStageComparison } from "../compare/variants";
 import { AnimateDialog } from "../gallery/AnimateDialog";
+import { animateThemeActions } from "../gallery/animateThemes";
 import { useItemChange } from "../gallery/useItemChange";
 import {
   type AnimateRequest,
@@ -24,9 +29,10 @@ import {
 import { VariationDialog, keepAndVaryAction } from "../gallery/VariationDialog";
 import {
   assistMenu,
-  instructionTemplates,
+  changeTemplateChoices,
   requestTool,
   useChangeSuggestions,
+  useEditableChangeTemplates,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -67,6 +73,7 @@ function ItemSuggestions({
   const [opened, setOpened] = useState(false);
   const [custom, setCustom] = useState(false);
   const [request, setRequest] = useState("");
+  const editTemplates = useEditableChangeTemplates(JSON.stringify([custom, request]));
   const [requestActions, setRequestActions] = useState<ChangeAction[]>();
   const [animating, setAnimating] = useState<AnimateRequest>();
   const modifiers = useAnimateModifiers();
@@ -91,10 +98,12 @@ function ItemSuggestions({
   const prompt = typedPrompt(item);
   const canAskForMore = card.kind === "dream" && item.type === "image";
   const menuBounds = useActionMenuBounds(opened);
-  const send = (request: string, actions?: ChangeAction[]) => change.send(request, prompt, actions);
+  const send = (request: ChangeRequest, actions?: ChangeAction[]) =>
+    change.send(request, prompt, actions);
   const setSuggested = (text: string) => {
     setRequestActions(undefined);
     setRequest(text);
+    setCustom(true);
   };
   const animate = (theme: string) => {
     const choice = { theme, modifiers: modifiers.ticked };
@@ -103,11 +112,11 @@ function ItemSuggestions({
   };
   const suggestions = useChangeSuggestions({
     surface: "dream",
-    query: nextStepsQuery(item),
+    query: nextStepsQuery(item, undefined, undefined, true),
     fresh: () => askNextSteps(item, true),
     enabled: (opened || custom) && change.available,
     disabled: change.pending || iteration.isPending,
-    onPick: custom ? setSuggested : send,
+    onPick: setSuggested,
   });
   const canVary =
     change.available &&
@@ -148,17 +157,10 @@ function ItemSuggestions({
       : []),
   ];
   const templates = [
-    ...(item.type === "image" ? instructionTemplates(assistant?.changes ?? [], send) : []),
-    ...(canExtend ? videoThemes : [])
-      .filter((theme) => theme.id !== "custom")
-      .map((theme): Action => ({
-        id: `animate:${theme.id}`,
-        label: theme.label,
-        description: theme.description,
-        marker: theme.uncensored ? icons.uncensored : undefined,
-        disabled: !animateProfile.data,
-        onClick: () => animate(theme.id),
-      })),
+    ...(item.type === "image"
+      ? changeTemplateChoices(assistant?.changes ?? [], send, change.pending)
+      : []),
+    ...(canExtend ? animateThemeActions(videoThemes, animate, !animateProfile.data) : []),
   ];
   const loading = change.pending || iteration.isPending || compare.isPending || prepare.isPending;
   // Nothing to suggest for this result: the control greys out.
@@ -230,7 +232,7 @@ function ItemSuggestions({
         draft={{ value: request, onChange: setRequest }}
         tools={[
           requestTool(
-            instructionTemplates(
+            editTemplates(
               item.type === "image" ? (assistant?.changes ?? []) : [],
               (text, actions) => {
                 setRequest(text);
