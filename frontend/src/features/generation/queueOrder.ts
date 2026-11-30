@@ -33,25 +33,11 @@ export function jobsInDispatchOrder(jobs: QueueJob[], waiting?: string[]) {
   ];
 }
 
-/** A drop moves the stored waiting block beside the destination's stored waiting block. */
-export function moveWaitingJobs(
-  jobs: QueueJob[],
-  moving: QueueJob[],
-  destination: QueueJob[],
-  after: boolean,
-) {
-  const pending = jobs.filter(movableJob);
-  const moved = new Set(moving.map((job) => job.id));
-  const anchor = new Set(destination.filter(movableJob).map((job) => job.id));
-  const order = pending.filter((job) => !moved.has(job.id));
-  let nextTo = -1;
-  for (const [index, job] of order.entries()) {
-    if (!anchor.has(job.id)) continue;
-    nextTo = index;
-    if (!after) break;
-  }
-  if (nextTo < 0) return;
-  const at = nextTo + Number(after);
-  order.splice(at, 0, ...pending.filter((job) => moved.has(job.id)));
-  return { at, order };
+/** A set can move as a block only when all its waiting members have the same dispatch constraints. */
+export function moveGroup(jobs: QueueJob[], groups: Record<string, string> | undefined) {
+  const waiting = jobs.filter(movableJob);
+  const group = groups?.[waiting[0]?.id];
+  return group !== undefined && waiting.every((job) => groups?.[job.id] === group)
+    ? group
+    : undefined;
 }

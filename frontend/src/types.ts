@@ -251,6 +251,7 @@ export type QueueJob = Omit<SharedQueueJob, "input" | "items" | "outputs"> & {
   items: MediaItem[];
   outputs: MediaItem[];
   queuePosition?: number;
+  queueWorker?: string;
 };
 export interface Account {
   id: string;

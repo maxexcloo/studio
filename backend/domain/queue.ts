@@ -240,7 +240,7 @@ export class GenerationQueue {
   private modelIdleSince?: number;
   /** Jobs whose prompt is being written, to abort on cancel or stop. */
   private writing = new Map<string, AbortController>();
-  private positions = new Map<string, number>();
+  private positions = new Map<string, { position: number; moveGroup: string }>();
   /** Each running job's last progress and when it changed, to find a stalled run. */
   private progressSeen = new Map<string, { key: string; at: number }>();
   /** The clock stalls are measured by (tests move it). */
@@ -364,7 +364,12 @@ export class GenerationQueue {
   }
 
   queuePosition(id: string) {
-    return this.positions.get(id);
+    return this.positions.get(id)?.position;
+  }
+
+  queueMoveGroup(id: string) {
+    if (!this.checkingEligibility.has(id) && !this.isWriting(id))
+      return this.positions.get(id)?.moveGroup;
   }
 
   start() {
@@ -666,10 +671,14 @@ export class GenerationQueue {
     const rank = (job: OwnedJob) =>
       mediaRank(job) - (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0);
     this.rebalance(all, occupied, rank, held);
-    const waitingNow = (item: OwnedJob) =>
-      ["queued", "waiting"].includes(item.status) && !this.acceptedIds.has(item.id) && !held(item);
+    const waitingNow = (item: OwnedJob, isHeld = held) =>
+      ["queued", "waiting"].includes(item.status) && !isStarted(item) && !isHeld(item);
     const ownWaiting = all.filter((item) => waitingNow(item) && tier(item) < queuePriority.dream);
-    const ownImagesWaiting = ownWaiting.filter((item) => item.input.kind !== "video");
+    const dreamWaits = (job: OwnedJob, foreground: OwnedJob[]) =>
+      tier(job) === queuePriority.dream &&
+      (job.input.kind === "video"
+        ? foreground.length > 0
+        : foreground.some((item) => item.input.kind !== "video" && item.resource !== job.resource));
     const videoResources = new Set(ownWaiting.filter(localVideo).map(({ resource }) => resource));
     const modelWait = (job: OwnedJob) =>
       // A queued video on this worker shouldn't renew the switch grace before a waiting photo.
@@ -687,26 +696,30 @@ export class GenerationQueue {
         if (!this.isWriting(job.id)) writers.push(job);
       } else {
         const ready = waitingNow(job);
-        const dreamWaits =
-          job.priority === queuePriority.dream &&
-          (job.input.kind === "video"
-            ? ownWaiting.length > 0
-            : ownImagesWaiting.some((item) => item.resource !== job.resource));
-        if (ready && dreamWaits) wait(job, "Waiting for user work to start.");
-        const group = ready && !dreamWaits ? waiting : heldBack;
+        const behindForeground = dreamWaits(job, ownWaiting);
+        if (ready && behindForeground) wait(job, "Waiting for user work to start.");
+        const group = ready && !behindForeground ? waiting : heldBack;
         const jobs = group.get(job.resource) ?? [];
         jobs.push(job);
         group.set(job.resource, jobs);
       }
     }
     this.positions.clear();
-    const showOrder = (jobs: OwnedJob[]) =>
-      jobs.forEach((job, index) => this.positions.set(job.id, index + 1));
+    const showOrder = (jobs: OwnedJob[], group: (job: OwnedJob) => string, offset = 0) =>
+      jobs.forEach((job, index) =>
+        this.positions.set(job.id, { position: offset + index + 1, moveGroup: group(job) }),
+      );
     showOrder(
       writers.sort((a, b) => Number(held(a)) - Number(held(b)) || mediaRank(a) - mediaRank(b)),
+      (job) => JSON.stringify(["writing", held(job), mediaRank(job)]),
     );
+    const heldGroup = (job: OwnedJob) => JSON.stringify([job.resource, "held", rank(job)]);
     for (const [resource, jobs] of heldBack)
-      if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
+      if (!waiting.has(resource))
+        showOrder(
+          jobs.sort((a, b) => rank(a) - rank(b)),
+          heldGroup,
+        );
     if (!waiting.size) return;
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
@@ -724,19 +737,31 @@ export class GenerationQueue {
       if (isStarted(job)) laterStarts.set(key, count + 1);
       else if (count >= reuseBypassLimit) overtaken.add(job.id);
     }
-    const order = (resource: string, jobs: OwnedJob[], fifo: Set<number>) => {
+    const loadOrder = (resource: string, jobs: OwnedJob[], fifo: Set<number>) => {
       const loaded = this.loaded.get(resource);
       const warm = [...(running.get(resource) ?? []), ...(loaded ? [loaded] : [])];
-      const cost = (job: OwnedJob) => (fifo.has(rank(job)) ? 0 : loadCost(job, warm));
-      return jobs.sort((a, b) => rank(a) - rank(b) || cost(a) - cost(b));
+      const costs = new Map(
+        jobs.map((job) => [job.id, fifo.has(rank(job)) ? 0 : loadCost(job, warm)]),
+      );
+      jobs.sort((a, b) => rank(a) - rank(b) || costs.get(a.id)! - costs.get(b.id)!);
+      return costs;
     };
     await Promise.all(
       [...waiting].map(async ([resource, candidates]) => {
         const fifo = new Set(candidates.filter((job) => overtaken.has(job.id)).map(rank));
-        const next = order(resource, [...candidates], fifo);
+        const next = [...candidates];
+        let costs = loadOrder(resource, next, fifo);
         const deferred = (heldBack.get(resource) ?? []).sort((a, b) => rank(a) - rank(b));
         const skipped: OwnedJob[] = [];
-        const showRemaining = () => showOrder([...next, ...skipped, ...deferred]);
+        const showRemaining = () => {
+          showOrder(next, (job) => JSON.stringify([resource, rank(job), costs.get(job.id)]));
+          showOrder(
+            skipped,
+            (job) => JSON.stringify([resource, "skipped", rank(job)]),
+            next.length,
+          );
+          showOrder(deferred, heldGroup, next.length + skipped.length);
+        };
         showRemaining();
         if (occupied.has(resource)) {
           for (const job of candidates)
@@ -747,6 +772,7 @@ export class GenerationQueue {
         // Resource groups run independently. A slow cloud request or offline worker cannot hold the scheduler.
         this.scheduling.add(resource);
         let room = free(resource);
+        let recheck = false;
         try {
           while (!this.stopped && next.length) {
             let job = next.shift()!;
@@ -797,36 +823,65 @@ export class GenerationQueue {
             } finally {
               this.checkingEligibility.delete(job.id);
             }
-            if (this.stopped) return;
-            job = this.store.job(job.ownerId, job.id)!;
-            if (job.status === "cancelled") {
-              this.positions.delete(job.id);
-              await this.adapter.settled?.(job);
-              continue;
-            }
-            // Paused while its eligibility was checked: the next tick marks it Paused.
-            if (this.held()(job)) {
+            if (this.stopped) {
               this.adapter.releaseAdmission?.(job);
-              skipped.push(job);
+              return;
+            }
+            const latest = this.store.job(job.ownerId, job.id);
+            if (latest?.status === "cancelled") {
+              this.positions.delete(job.id);
+              await this.adapter.settled?.(latest);
               continue;
             }
+            const heldNow = this.held();
+            if (!latest || latest.resource !== resource || !waitingNow(latest, heldNow)) {
+              this.adapter.releaseAdmission?.(job);
+              if (latest && heldNow(latest)) deferred.push(latest);
+              continue;
+            }
+            job = latest;
             // One local video runs at a time across workers: two at once on one-GPU workers sharing a
             // node run it out of system memory. A two-GPU worker holds the node alone, so it never
             // meets this. Synchronous from here to "starting", so two workers' passes can't both start.
-            // A user can submit during an asynchronous readiness check.
-            if (tier(job) === queuePriority.dream) this.updateModelIdle(this.store.openJobs());
+            const open = this.store.openJobs();
+            if (tier(job) === queuePriority.dream) this.updateModelIdle(open);
             if (
               residentModel &&
               this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video")
             )
               reason ||= "Waiting for user work to start.";
             if (!residentModel) reason ||= this.dreamDelay(job) || modelWait(job);
-            if (!reason && localVideo(job) && this.videoRunning(job.id)) reason = videoWaitReason;
+            if (
+              !reason &&
+              localVideo(job) &&
+              open.some((other) => this.acceptedIds.has(other.id) && localVideo(other))
+            )
+              reason = videoWaitReason;
             if (reason) {
               this.adapter.releaseAdmission?.(job);
               wait(job, reason);
               skipped.push(job);
               continue;
+            }
+            // Readiness can wait on a worker start. Replan if higher-ranked work appeared on
+            // this resource, leaving the jobs already checked and deferred in this pass alone.
+            const foreground = open.filter(
+              (item) => tier(item) < queuePriority.dream && waitingNow(item, heldNow),
+            );
+            const skippedIds = new Set(skipped.map(({ id }) => id));
+            if (
+              open.some(
+                (item) =>
+                  item.resource === resource &&
+                  rank(item) < rank(job) &&
+                  !skippedIds.has(item.id) &&
+                  waitingNow(item, heldNow) &&
+                  !dreamWaits(item, foreground),
+              )
+            ) {
+              this.adapter.releaseAdmission?.(job);
+              recheck = true;
+              break;
             }
             job = this.store.save({
               ...job,
@@ -891,7 +946,7 @@ export class GenerationQueue {
             // A resource with another free slot starts its next candidate in this pass.
             if (--room > 0) {
               running.set(resource, [...(running.get(resource) ?? []), job]);
-              order(resource, next, fifo);
+              costs = loadOrder(resource, next, fifo);
               showRemaining();
               continue;
             }
@@ -905,6 +960,7 @@ export class GenerationQueue {
         } finally {
           this.scheduling.delete(resource);
         }
+        if (recheck) await this.admit();
       }),
     );
   }
@@ -979,19 +1035,6 @@ export class GenerationQueue {
       if (!(error instanceof DreamCeilingError)) throw error;
       if (job.memoryRecovery) this.store.save({ ...job, memoryRecovery: undefined });
     }
-  }
-
-  /** Whether another local video job has started and not yet finished and saved. */
-  private videoRunning(id: string) {
-    return this.store
-      .openJobs()
-      .some(
-        (job) =>
-          job.id !== id &&
-          !terminalStatuses.has(job.status) &&
-          this.acceptedIds.has(job.id) &&
-          localVideo(job),
-      );
   }
 
   /**

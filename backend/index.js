@@ -875,6 +875,8 @@ registerQueueRoutes(app, {
   store,
   queue: generationQueue,
   admit: admitGeneration,
+  workerName: (resource) =>
+    resource.startsWith("worker:") ? workerById(resource.slice("worker:".length))?.name : undefined,
   media: (ownerId, jobId) =>
     galleryJobItems(jobId)
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))

@@ -57,6 +57,7 @@ import {
   ListFilter,
   ListRestart,
   ListX,
+  LockKeyhole,
   LogOut,
   type LucideIcon,
   MapPinned,
@@ -267,6 +268,7 @@ export const icons = {
   /** Rejecting a proposal, as against `accept`. */
   reject: X,
   rename: TextCursorInput,
+  reorderFixed: LockKeyhole,
   /** Putting another record in a record's place, such as a reference in its slot. */
   replace: Replace,
   /** Report Issue…: saying what is wrong with a result so Studio fixes it. */

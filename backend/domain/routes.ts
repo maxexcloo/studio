@@ -51,7 +51,7 @@ const newPollProfile = () => ({
   slowest: { totalMs: 0, listMs: 0, hydrateMs: 0, jsonSendMs: 0 },
 });
 
-/** Ranked jobs fill their resource's slots in dispatch order. Resources can run in parallel. */
+/** Merge the resources' waiting lists without changing the order inside any one of them. */
 function dispatchOrder(
   jobs: (Pick<OwnedJob, "id" | "status" | "resource"> & {
     priority?: number | null;
@@ -59,32 +59,54 @@ function dispatchOrder(
     kind?: unknown;
   })[],
   queue: GenerationQueue,
+  workerName?: (resource: string) => string | undefined,
 ) {
   const queuePositions: Record<string, number> = Object.create(null);
-  const ranks = new Map<string, number>();
-  const waitingResources: string[] = [];
-  const byResource = new Map<string, string[]>();
+  const queueMoveGroups: Record<string, string> = Object.create(null);
+  const queueWorkers: Record<string, string> = Object.create(null);
+  type Ranked = { id: string; position: number; rank: number };
+  const byResource = new Map<string, Ranked[]>();
   for (const job of jobs) {
     if (!pendingStatuses.has(job.status)) continue;
     const position = queue.queuePosition(job.id);
     if (position === undefined) continue;
     queuePositions[job.id] = position;
-    ranks.set(
-      job.id,
-      mediaRank({
+    const group = queue.queueMoveGroup(job.id);
+    if (group !== undefined && job.priority !== queuePriority.dream)
+      queueMoveGroups[job.id] = group;
+    const worker = job.status === "writing" ? undefined : workerName?.(job.resource);
+    if (worker) queueWorkers[job.id] = worker;
+    const resource = job.status === "writing" ? "writing" : job.resource;
+    const rows = byResource.get(resource) ?? [];
+    rows.push({
+      id: job.id,
+      position,
+      rank: mediaRank({
         input: { kind: job.input?.kind ?? job.kind },
         priority: job.priority ?? undefined,
       }),
-    );
-    const resource = job.status === "writing" ? "writing" : job.resource;
-    const ids = byResource.get(resource) ?? [];
-    ids.push(job.id);
-    byResource.set(resource, ids);
-    waitingResources.push(resource);
+    });
+    byResource.set(resource, rows);
   }
-  for (const ids of byResource.values()) ids.sort((a, b) => queuePositions[b] - queuePositions[a]);
-  const queueOrder = waitingResources.map((resource) => byResource.get(resource)!.pop()!);
-  return { queuePositions, queueOrder: queueOrder.sort((a, b) => ranks.get(a)! - ranks.get(b)!) };
+  const resources = [...byResource.values()];
+  for (const rows of resources) rows.sort((a, b) => b.position - a.position);
+  const queueOrder: string[] = [];
+  while (resources.length) {
+    let first = 0;
+    for (let index = 1; index < resources.length; index++) {
+      const current = resources[index].at(-1)!;
+      const best = resources[first].at(-1)!;
+      if (
+        current.rank < best.rank ||
+        (current.rank === best.rank && current.position < best.position)
+      )
+        first = index;
+    }
+    const rows = resources[first];
+    queueOrder.push(rows.pop()!.id);
+    if (!rows.length) resources.splice(first, 1);
+  }
+  return { queuePositions, queueMoveGroups, queueWorkers, queueOrder };
 }
 
 export function registerQueueRoutes(
@@ -95,6 +117,7 @@ export function registerQueueRoutes(
     admit,
     media,
     ownsItem,
+    workerName,
     removeRetryTiles = () => {},
   }: {
     store: Store;
@@ -113,6 +136,7 @@ export function registerQueueRoutes(
     media: (ownerId: string, jobId: string) => QueueMedia[];
     /** Whether the owner has this gallery item, which a run may then be made from. */
     ownsItem: (ownerId: string, id: string) => boolean;
+    workerName?: (resource: string) => string | undefined;
     removeRetryTiles?: (ownerId: string, jobIds: ReadonlySet<string>) => void;
   },
 ) {
@@ -261,7 +285,7 @@ export function registerQueueRoutes(
       [...failedSets].filter((set) => !mixedSets.has(set)),
     );
     const listedAt = performance.now();
-    const order = dispatchOrder(rows, queue);
+    const order = dispatchOrder(rows, queue, workerName);
     const payload = {
       jobs: queued(ownerId, jobs),
       ...(changes ? { ids: rows.map((job) => job.id) } : {}),
@@ -304,30 +328,44 @@ export function registerQueueRoutes(
       void queue.tick();
       return { status: 200, payload: { ok: true } };
     });
-  directRoute(app, "POST", "/api/queue/:id/move", (account, { params, body }) => {
-    const to = body?.to;
-    if (typeof to !== "number" || !Number.isInteger(to) || to < 0)
-      return { status: 400, payload: { error: "Move to a place in the queue." } };
-    if (!store.job(ownerOf(account), params.id)) return notFound;
-    if (!store.move(ownerOf(account), [params.id], to))
-      return { status: 409, payload: { error: "Only waiting generations can be moved." } };
+  function move(ownerId: string, ids: string[], body: Record<string, unknown> | undefined) {
+    const fixed = {
+      status: 409,
+      payload: { error: "Only compatible waiting generations can be moved." },
+    };
+    const { beside, after, to } = body ?? {};
+    if (typeof beside === "string" && typeof after === "boolean") {
+      const group = queue.queueMoveGroup(beside);
+      if (
+        group === undefined ||
+        !store.move(ownerId, ids, {
+          beside,
+          after,
+          allows: (job) => queue.queueMoveGroup(job.id) === group,
+        })
+      )
+        return fixed;
+    } else {
+      if (typeof to !== "number" || !Number.isInteger(to) || to < 0)
+        return refused("Move to a place in the queue.");
+      if (!store.move(ownerId, ids, to)) return fixed;
+    }
     void queue.tick();
     return { status: 200, payload: { ok: true } };
+  }
+  directRoute(app, "POST", "/api/queue/:id/move", (account, { params, body }) => {
+    const ownerId = ownerOf(account);
+    if (!store.job(ownerId, params.id)) return notFound;
+    return move(ownerId, [params.id], body);
   });
   // A set's waiting items move together, keeping their order; its started ones stay.
   directRoute(app, "POST", "/api/queue/sets/:set/move", (account, { params, body }) => {
-    const to = body?.to;
-    if (typeof to !== "number" || !Number.isInteger(to) || to < 0)
-      return { status: 400, payload: { error: "Move to a place in the queue." } };
+    const ownerId = ownerOf(account);
     const ids = store
-      .movable(ownerOf(account))
+      .movable(ownerId)
       .filter((job) => job.queueSet === params.set)
       .map((job) => job.id);
-    if (!ids.length)
-      return { status: 409, payload: { error: "Only waiting generations can be moved." } };
-    store.move(ownerOf(account), ids, to);
-    void queue.tick();
-    return { status: 200, payload: { ok: true } };
+    return move(ownerId, ids, body);
   });
   // A conversationId narrows Stop All to the work that chat submitted (MCP's cancel_all).
   directRoute(app, "POST", "/api/queue/cancel-all", async (account, { body }) => {
