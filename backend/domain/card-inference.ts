@@ -7,13 +7,13 @@ import {
 import type { IdleItem } from "./idle-work.ts";
 
 type CardNoun = (typeof cardKinds)[CardKind]["name"];
-export interface CardEvidence {
+interface CardEvidence {
   name: string;
   description: string;
   evidence: string;
 }
-export type InferredCards = Partial<Record<CardNoun, CardEvidence>>;
-export interface CardSource extends IdleItem {
+type InferredCards = Partial<Record<CardNoun, CardEvidence>>;
+interface CardSource extends IdleItem {
   jobId?: string;
   index?: number;
   createdAt?: string;

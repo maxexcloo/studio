@@ -9,7 +9,7 @@ import { covers, useBoxShape } from "./mediaFit";
 import classes from "./DreamPage.module.css";
 
 /** A blurred, dimmed copy of media shown whole, so no flat bars frame it. */
-export function MediaBackdrop({ src }: { src?: string }) {
+function MediaBackdrop({ src }: { src?: string }) {
   if (!src) return null;
   return <img className={classes.backdrop} src={src} alt="" aria-hidden draggable={false} />;
 }
