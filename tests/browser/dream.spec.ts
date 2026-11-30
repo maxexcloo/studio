@@ -1309,7 +1309,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await expect(viewer).toBeHidden();
   await expect(pair).toContainText("A · 20 Steps");
 
-  // A drag left answers A.
+  // A drag left passes both, and the right arrow accepts both.
   const box = (await pair.boundingBox())!;
   const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
   await page.mouse.move(centre.x, centre.y);
@@ -1317,7 +1317,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await page.mouse.move(centre.x - box.width / 2, centre.y + 10, { steps: 8 });
   await page.mouse.up();
   await expect.poll(() => dream.requests.length).toBe(1);
-  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("ArrowRight");
   await expect.poll(() => dream.requests.length).toBe(2);
   const third = page.getByRole("group", { name: "Which Steps?", exact: true });
   await expect(third).toContainText("Guidance 3");
@@ -1339,8 +1339,8 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await expect
     .poll(() => dream.requests.map((request) => `${request.path} ${JSON.stringify(request.body)}`))
     .toEqual([
-      '/api/dream/pairs/one/answer {"answer":"a"}',
-      '/api/dream/pass {"ids":["p2a","p2b"],"reason":"skip"}',
+      '/api/dream/pass {"ids":["p1a","p1b"],"reason":"skip"}',
+      '/api/dream/pairs/two/answer {"answer":"both"}',
       '/api/dream/pairs/three/answer {"answer":"a"}',
       '/api/dream/undo {"ids":["p3a","p3b"]}',
       '/api/dream/pairs/three/answer {"answer":"both"}',
@@ -1379,9 +1379,11 @@ test("A three-way comparison fits a small phone and can accept the selected side
       actions.getByRole("button").evaluateAll((nodes) => nodes.map((node) => node.ariaLabel)),
     )
     .toEqual(buttons);
-  await drag(page, card, -140);
-  await page.keyboard.press("ArrowRight");
-  expect(dream.requests).toEqual([]);
+  await drag(page, card, 140);
+  await expect.poll(() => dream.requests[0]?.body).toEqual({ answer: "both" });
+  await page.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(card).toBeVisible();
+  await expect.poll(() => dream.requests[1]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
   await card.getByRole("button", { name: "View C · Bold", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
   const previewActions = preview.getByRole("group", { name: "Dream Actions" });
@@ -1404,12 +1406,12 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await expect(results.getByRole("radio", { name: "A · Plain", exact: true })).toBeChecked();
   await previewActions.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(preview).toBeHidden();
-  await expect.poll(() => dream.requests[0]?.body).toEqual({ answer: "a" });
+  await expect.poll(() => dream.requests[2]?.body).toEqual({ answer: "a" });
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card).toBeVisible();
-  await expect.poll(() => dream.requests[1]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
+  await expect.poll(() => dream.requests[3]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
   await actions.getByRole("button", { name: "C", exact: true }).click();
-  await expect.poll(() => dream.requests[2]?.body).toEqual({ answer: "c" });
+  await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "c" });
 });
 
 test("Comparison suggestions use the side shown in fullscreen", async ({ page }) => {

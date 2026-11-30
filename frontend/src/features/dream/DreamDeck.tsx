@@ -70,8 +70,8 @@ const directions: Record<string, Direction> = {
   more: "up",
 };
 const comparisonSwipes: Record<Direction, PairAnswer> = {
-  left: "a",
-  right: "b",
+  left: "neither",
+  right: "both",
   up: "both",
   down: "neither",
 };
@@ -79,8 +79,8 @@ const answerDirections: Record<PairAnswer, Direction> = {
   a: "left",
   b: "right",
   c: "right",
-  both: "up",
-  neither: "down",
+  both: "right",
+  neither: "left",
 };
 const keyDirections: Record<string, Direction> = {
   ArrowLeft: "left",
@@ -379,14 +379,18 @@ export function DreamDeck({
   /** Flies the top card out its way, on the deck or in the preview, then commits the verdict. */
   const isPass = (choice: Verdict | PairAnswer) =>
     !quickRating && (choice === "neither" || (top?.kind !== "set" && choice === "discard"));
-  async function act(choice: Verdict | PairAnswer, reason?: DreamPassReason) {
+  async function act(
+    choice: Verdict | PairAnswer,
+    reason?: DreamPassReason,
+    direction?: Direction,
+  ) {
     if (!top || busy.current) return;
     const passReason = isPass(choice) ? (reason ?? "skip") : undefined;
     busy.current = true;
     const out = (viewing ? previewFly : fly).current;
-    const leave = (direction: Direction) => {
+    const leave = (fallback: Direction) => {
       if (!viewing && out) setDeparting(top.key);
-      return out?.(direction);
+      return out?.(direction ?? fallback);
     };
     try {
       if (top.kind === "pair") {
@@ -438,7 +442,6 @@ export function DreamDeck({
   const intent = (card: DeckCard, direction: Direction): Verdict | PairAnswer | null => {
     if (card.kind !== "pair")
       return ({ left: "discard", right: "keep", up: "like", down: null } as const)[direction];
-    if (card.items.length === 3 && (direction === "left" || direction === "right")) return null;
     return comparisonSwipes[direction];
   };
   /** Arrow keys judge and U or Z undoes in the deck. */
@@ -460,7 +463,7 @@ export function DreamDeck({
     const choice = top && intent(top, direction);
     if (!choice) return;
     event.preventDefault();
-    void act(choice);
+    void act(choice, undefined, direction);
   }
   const respondRef = useRef(respond);
   respondRef.current = respond;
@@ -574,9 +577,10 @@ export function DreamDeck({
         hints={
           card.kind === "pair"
             ? {
-                ...(card.items.length === 2 && { left: "A", right: "B" }),
-                up: "Accept",
-                down: "Pass",
+                left: "Pass All",
+                right: "Accept All",
+                up: "Accept All",
+                down: "Pass All",
               }
             : { left: verdicts.discard, right: verdicts.keep, up: verdicts.like }
         }
@@ -585,7 +589,7 @@ export function DreamDeck({
         onSwipe={(direction) => {
           const choice = intent(card, direction);
           if (!choice || card !== top || busy.current) return false;
-          void act(choice);
+          void act(choice, undefined, direction);
           return true;
         }}
       >
@@ -677,7 +681,7 @@ export function DreamDeck({
       {!phone && !touch && (
         <Text size="xs" c="dimmed" ta="center">
           {top.kind === "pair"
-            ? `${top.items.length === 2 ? "← A · → B · " : ""}↑ Accept · ↓ Pass · U Undo`
+            ? "← Pass All · → Accept All · U Undo"
             : `← ${labels.discard} · → ${labels.keep} · ↑ ${labels.like} · U Undo`}
         </Text>
       )}
