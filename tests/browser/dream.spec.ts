@@ -2113,6 +2113,76 @@ test("Project results remain visible when the next page fails and can be retried
   await expect(first).toBeVisible();
 });
 
+test("Project results judge intact comparisons together and interrupted results on their own @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const projectId = "project-coast";
+  const side = (id: string, index: number, pairId: string) => {
+    const item = dreamItem(id);
+    return {
+      ...item,
+      dream: {
+        ...item.dream,
+        projectId,
+        pair: {
+          id: pairId,
+          side: index,
+          size: 3,
+          question: "Which Model?",
+          label: ["Model A", "Model B", "Model C"][index],
+        },
+      },
+    };
+  };
+  const sides = ["a", "b", "c"].map((id, index) => side(id, index, "intact"));
+  const survivor = side("survivor", 0, "interrupted");
+  const dream = await serveDream(page, {
+    projects: [
+      {
+        id: projectId,
+        name: "Coast",
+        brief: { description: "", styles: "", avoid: "" },
+        constraints: { profiles: [], aspects: [], resolutions: [], loras: [], ranges: {} },
+      },
+    ],
+    stats: {
+      [projectId]: {
+        kept: 0,
+        liked: 0,
+        missed: 0,
+        discarded: 0,
+        review: null,
+        share: 0,
+        results: [sides[0], survivor],
+      },
+    },
+    unseen: [...sides, { ...survivor, dream: { ...survivor.dream, pair: undefined } }],
+  });
+
+  await page.goto(`/dream/projects/${projectId}`);
+  const projectResults = page.getByRole("region", { name: "Results", exact: true });
+  await projectResults.getByRole("button", { name: "View Dream prompt a", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
+  const actions = preview.getByRole("group", { name: "Dream Actions" });
+  await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(preview.getByRole("img", { name: "Dream prompt b", exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "Super Like", exact: true }).click();
+  await expect(preview).toBeHidden();
+  expect(dream.requests).toContainEqual({
+    method: "POST",
+    path: "/api/dream/pairs/intact/answer",
+    body: { answer: "b", like: true },
+  });
+
+  await projectResults
+    .getByRole("button", { name: "View Dream prompt survivor", exact: true })
+    .click();
+  await actions.getByRole("button", { name: "Pass", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toContain("POST /api/dream/survivor/discard");
+});
+
 test("Dream's projects show how they fare, open in detail with Undo, and are created, edited, paused and deleted", async ({
   page,
   isMobile,

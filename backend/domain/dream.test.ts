@@ -2578,6 +2578,50 @@ test("Project results and stats use the project's own finished results window", 
   assert.equal(next.items[0].id, "city-40");
 });
 
+test("Single Dream verdicts preserve an intact comparison and work on interrupted survivors", async (t) => {
+  const fx = fixture(t);
+  const { projects, state } = fx;
+  const project = projects.create("alice", { name: "Coast" });
+  const variants = ([0, 1, 2] as const).map((side): DreamItem => ({
+    id: `side-${side}`,
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    dream: {
+      state: "unseen",
+      prompt: "A scene",
+      why: "",
+      at: "",
+      projectId: project.id,
+      pair: {
+        id: "pair",
+        side,
+        size: 3,
+        question: "Which Model?",
+        axis: "profile",
+        label: "Model",
+        value: "flux",
+      },
+    },
+  }));
+  state.items.push(...variants);
+  const request = await serve(t, fx);
+  for (const action of ["discard", "keep", "more", "variations"]) {
+    const { status, body } = await request(`/side-0/${action}`, {});
+    assert.equal(status, 409);
+    assert.match(body.error, /whole Dream comparison/);
+  }
+  assert.ok(variants.every((variant) => variant.dream?.state === "unseen"));
+  assert.equal((await request("/pairs/pair/answer", { answer: "b" })).status, 200);
+  assert.equal((await request("/undo", { ids: variants.map(({ id }) => id) })).status, 200);
+
+  variants[2].status = "failed";
+  assert.equal((await request("/side-0/discard", {})).status, 200);
+  assert.equal(variants[0].dream?.state, "discarded");
+  assert.equal(variants[0].dream?.pair?.id, "pair");
+  assert.equal(variants[1].dream?.state, "unseen");
+});
+
 test("Deleting a project stops its Dream work and leaves its results, chats and notes without it", async (t) => {
   const fx = fixture(t);
   const { projects, notes, state, store, live } = fx;
