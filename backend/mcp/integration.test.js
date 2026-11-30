@@ -2074,6 +2074,9 @@ test("cards improves a typed description, then saves a new card with lettered re
           : { candidates: "mara-candidates" }),
       },
       comparison: { id: "mara-candidates", variants },
+      profile: req.body.view
+        ? { id: "different-profile", label: "Compatible Reference Model" }
+        : { id: imageProfile.id, label: imageProfile.label },
     });
   });
   f.app.put("/api/comparisons/:id/vote", (req, res) => {
@@ -2102,17 +2105,20 @@ test("cards improves a typed description, then saves a new card with lettered re
   // The user's letter picks a candidate, which Studio adds to the card's images.
   data(await call(client, "variants", { pick: "C" }));
   assert.deepEqual(votes, [["mara-candidates", { jobId: "candidate-2", by: "chat" }]]);
-  const portrait = data(
-    await call(client, "cards", {
-      action: "references",
-      kind: "characters",
-      name: "Mara",
-      description: "red-haired woman in her thirties",
-      view: "portrait",
-    }),
-  );
+  const portrait = await call(client, "cards", {
+    action: "references",
+    kind: "characters",
+    name: "Mara",
+    description: "red-haired woman in her thirties",
+    view: "portrait",
+  });
   assert.equal(made.at(-1).view, "portrait");
-  assert.match(portrait.character.view_candidates.portrait, /\/compare\/mara-candidates$/);
+  assert.match(data(portrait).character.view_candidates.portrait, /\/compare\/mara-candidates$/);
+  assert.equal(data(portrait).profile_id, "different-profile");
+  assert.match(
+    texts(portrait),
+    /on Compatible Reference Model[.] .*variants pick approves that view/,
+  );
 });
 
 test("create_characters saves each card with its story and queues its portrait, refusing a name in use before queueing", async (t) => {

@@ -249,7 +249,9 @@ test("individual views use the approved portrait in a compatible authorised mode
     (await run("PUT", "/api/characters/:id", { ...fields, views }, { id: legacy.id })).status,
     200,
   );
-  assert.equal((await draw({ profileId: "two-images" })).status, 201);
+  const switched = await draw({ profileId: "two-images" });
+  assert.equal(switched.status, 201);
+  assert.equal(switched.payload.profile.id, "edit");
   assert.equal(queued[1].exactReferences, true);
   for (const { input } of queued[1].variants) {
     assert.equal(input.profileId, "edit");
