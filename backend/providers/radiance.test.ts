@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
 
-import { RadianceClient, imageRequest, videoRequest } from "./radiance.ts";
+import { RadianceClient, imageRequest, radianceImageFits, videoRequest } from "./radiance.ts";
 
 const image = {
   model: "qwen-image-2.1-turbo-iq8r",
@@ -106,6 +106,28 @@ test("an edit reaches Radiance as multipart fields through the default client", 
   server.close();
   assert.match(received, /name="model"\r\n\r\nqwen-image-2\.1-turbo-iq8r\r\n/);
   assert.match(received, /name="image\[\]"; filename="image\[\]\.png"/);
+});
+
+test("native MOSS images use the 16-pixel grid and take no references", () => {
+  for (const model of [
+    "moss-image-base-bf16dit",
+    "moss-image-sft-bf16dit",
+    "kromoss-bf16dit",
+    "juggernaut-moss-bf16dit",
+    "juggernaut-moss-turbo-beta-bf16dit",
+  ]) {
+    const values = { ...image, model, width: 1040, height: 1008 };
+    const { route, body } = imageRequest(values);
+    assert.equal(route, "/v1/images/generations");
+    assert.equal((body as Record<string, unknown>).size, "1040x1008");
+    assert.equal(radianceImageFits(model, values.width, values.height, 0), true);
+    assert.equal(radianceImageFits(model, values.width, values.height, 1), false);
+    assert.throws(
+      () => imageRequest(values, [new Uint8Array([1])]),
+      /does not take reference images/,
+    );
+  }
+  assert.throws(() => imageRequest({ ...image, width: 1040 }), /multiples of 32/);
 });
 
 test("the API key authenticates model discovery, JSON generation and multipart edits", async () => {
