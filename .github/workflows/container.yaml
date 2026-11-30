@@ -188,7 +188,7 @@ jobs:
       fail-fast: false
       matrix:
         project: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["desktop"]' || '["desktop","phone-webkit"]') }}
-        shard: [1/4, 2/4, 3/4, 4/4]
+        shard: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["1/5","2/5","3/5","4/5","5/5"]' || '["1/4","2/4","3/4","4/4"]') }}
         include:
           - project: phone
             shard: 1/3
