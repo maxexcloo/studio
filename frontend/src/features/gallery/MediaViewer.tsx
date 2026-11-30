@@ -496,7 +496,9 @@ export function MediaViewer({
   const previous = canNavigate ? viewable[currentIndex - 1] : undefined;
   const next = canNavigate ? viewable[currentIndex + 1] : undefined;
   const strip = useStrip({ previous: Boolean(previous), next: Boolean(next) }, swipe);
-  const showNavigation = canNavigate || Boolean(pageRetry?.previous || pageRetry?.next);
+  const retryPrevious = !previous && Boolean(pageRetry?.previous);
+  const retryNext = !next && Boolean(pageRetry?.next);
+  const showNavigation = canNavigate || retryPrevious || retryNext;
   const moveButton = (direction: -1 | 1) => {
     const backwards = direction === -1;
     const available = backwards ? previous : next;
@@ -680,11 +682,11 @@ export function MediaViewer({
               item={displayed}
               actions={
                 phone &&
-                showNavigation &&
+                (retryPrevious || retryNext) &&
                 !showTogether && (
                   <Group gap={2} wrap="nowrap">
-                    {moveButton(-1)}
-                    {moveButton(1)}
+                    {retryPrevious && moveButton(-1)}
+                    {retryNext && moveButton(1)}
                   </Group>
                 )
               }
