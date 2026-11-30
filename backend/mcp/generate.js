@@ -278,7 +278,7 @@ export function registerGenerateTools({
     ].join(" · ");
     const message =
       submission.status === "queued"
-        ? `Queued on ${label}${readyIn(left, ahead)}. ${ignoredNote(submission)}${note}${await waiting(profile)}Studio accepted ${resultCount} in this batch. Share the links and end the turn. Call result only if asked. Never poll or resubmit. ${followUp}`
+        ? `Queued on ${label}${readyIn(left, ahead)}. ${ignoredNote(submission)}${note}${await waiting(profile)}Studio accepted ${resultCount} in this batch. Queue any further requested batches, then share the links. Call result only if asked. Never poll or resubmit. ${followUp}`
         : `${submission.error} ${ignoredNote(submission)}${note}Studio accepted ${resultCount} in this batch. Share the links; never resubmit.`;
     return {
       content: [{ type: "text", text: `${message}\n\n${pending}` }, ...extra],
@@ -361,7 +361,7 @@ export function registerGenerateTools({
       content: [
         {
           type: "text",
-          text: `${axis ? `Queued options A–${letter(sets.length - 1)} varying ${axis} at one seed; the user picks a letter (variants pick).` : `Queued ${sets.length} sets, one per model.`} ${note}${waits}Share the links below, not images (none exist yet), and end your turn; do not call result now or in the background. Never poll or resubmit. To change or animate one later, call reuse with its ref (such as "${first}") and its full prompt revised (status shows it).${compare ? " Share the comparison link first: it shows them side by side with the same seed." : ""}\n\n${compare ? `[Compare Side by Side](${compare})\n` : ""}${lines.join("\n")}\n${scopeMarkdown(links, kind)}`,
+          text: `${axis ? `Queued options A–${letter(sets.length - 1)} varying ${axis} at one seed; the user picks a letter (variants pick).` : `Queued ${sets.length} sets, one per model.`} ${note}${waits}Queue any further requested batches, then share the links below. Call result only if asked. Never poll or resubmit. To change or animate one later, call reuse with its ref (such as "${first}") and its full prompt revised (status shows it).${compare ? " Share the comparison link first: it shows them side by side with the same seed." : ""}\n\n${compare ? `[Compare Side by Side](${compare})\n` : ""}${lines.join("\n")}\n${scopeMarkdown(links, kind)}`,
         },
       ],
       structuredContent: {
