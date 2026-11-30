@@ -34,7 +34,11 @@ import { workflowLoraBase } from "./lora/radiance.js";
 import { loraAllowed } from "./model/catalogue.js";
 import { recordGenerationPrompts } from "./prompt-history.js";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
-import { referenceExistsForAccount, stageReferenceAssetsForAccount } from "./references.js";
+import {
+  audioGuideSourceForAccount,
+  referenceExistsForAccount,
+  stageReferenceAssetsForAccount,
+} from "./references.js";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
@@ -76,6 +80,7 @@ export function createGenerationSubmission({
       };
     if (
       !checked &&
+      input?.audioGuide == null &&
       !(admission && (input?.profileId || input?.model)) &&
       workers.length === 1 &&
       workers[0].capabilities.includes(kindCapability)
@@ -211,6 +216,26 @@ export function createGenerationSubmission({
           status: 503,
           payload: { ok: false, error: "The selected worker is no longer configured." },
         };
+      if (input.audioGuide != null) {
+        const configuration = runProfile(profile, input.profileBackend);
+        if (!isRadianceWorker(worker) || !configuration?.capabilities?.audioGuide)
+          return {
+            status: 400,
+            payload: {
+              ok: false,
+              permanent: true,
+              error: "This model does not support a song guide.",
+            },
+          };
+        try {
+          audioGuideSourceForAccount(account, input.audioGuide.assetId);
+        } catch (error) {
+          return {
+            status: 400,
+            payload: { ok: false, permanent: true, error: error.message },
+          };
+        }
+      }
       if (!workerHas(worker.id, capabilityForProfile(profile)))
         return {
           status: 503,

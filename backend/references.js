@@ -28,7 +28,12 @@ import {
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./reference-names.js";
 import { uploadedGalleryItem } from "./uploads.js";
-import { extractFrame, getComfyVideoPoster, probeVideo } from "./video-previews.js";
+import {
+  extractFrame,
+  extractGuideAudio,
+  getComfyVideoPoster,
+  probeVideo,
+} from "./video-previews.js";
 
 export const maxUploadBytes = 25 * 1024 * 1024;
 const maxVideoBytes = 200 * 1024 * 1024;
@@ -430,6 +435,20 @@ function findGalleryItemForAccount(id, account) {
         hasGalleryMedia(item),
     ) || null
   );
+}
+
+/** The owned Gallery video's local file, checked before a song guide is queued or read. */
+export function audioGuideSourceForAccount(account, id) {
+  const item = findGalleryItemForAccount(id, account);
+  const media = item?.type === "video" && item.status === "done" && mediaParams(item.url);
+  const file = media && mediaFile(media.filename, media.subfolder);
+  if (!file)
+    throw new Error("Choose a finished video from your Studio Gallery for the song guide.");
+  return file;
+}
+
+export async function audioGuideBytesForAccount(account, id) {
+  return extractGuideAudio(audioGuideSourceForAccount(account, id));
 }
 
 export async function publicGalleryBuffer(item) {

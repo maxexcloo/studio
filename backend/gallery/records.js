@@ -275,6 +275,7 @@ export function generationSettings(body) {
           ...(Number.isFinite(strength) ? { strength } : {}),
         }))
       : [],
+    ...(body.audioGuide ? { audioGuide: body.audioGuide } : {}),
     // A first reference that only guided: kept, so a retry runs it the same way (Edit is the default).
     ...(body.referenceRole === "reference" &&
     Array.isArray(body.referenceAssets) &&

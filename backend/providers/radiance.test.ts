@@ -2,7 +2,16 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import test from "node:test";
 
-import { RadianceClient, imageRequest, radianceImageFits, videoRequest } from "./radiance.ts";
+import { FormData } from "undici";
+
+import {
+  RadianceClient,
+  imageRequest,
+  radianceImageFits,
+  radianceSongGuide,
+  retainRadianceSongGuides,
+  videoRequest,
+} from "./radiance.ts";
 
 const image = {
   model: "qwen-image-2.1-turbo-iq8r",
@@ -182,6 +191,51 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
     seed: 1,
   });
   assert.equal((body as Record<string, unknown>).size, "992x992");
+});
+
+test("Song Guide remains available while the same observed model load is cold", () => {
+  const model = { id: "minimax-h3-i8", state: "cold", loads: 5 };
+  const observed = {
+    ...model,
+    state: "resident",
+    capabilities: { video_guide_audio: true },
+  };
+  const supports = (current: typeof observed | typeof model) =>
+    radianceSongGuide(retainRadianceSongGuides([current], [observed]), model.id);
+  assert.equal(supports(model), true);
+  assert.equal(supports({ ...model, loads: 0 }), false);
+  assert.equal(supports({ ...model, loads: 6 }), false);
+  assert.equal(supports({ ...model, state: "resident" }), false);
+  assert.equal(supports({ ...model, capabilities: { video_guide_audio: false } }), false);
+  assert.equal(supports({ ...model, id: "different-model" }), false);
+});
+
+test("A MiniMax H3 soundtrack guide travels as WAV alongside its keyframe", async () => {
+  const values = {
+    model: "minimax-h3-i8",
+    prompt: "Ocean waves",
+    width: 1344,
+    height: 768,
+    frames: 192,
+    steps: 50,
+    seed: 1,
+  };
+  const bytes = Uint8Array.of(1, 2, 3);
+  const reference = { bytes: Uint8Array.of(4), role: "start" };
+  const { body } = videoRequest(values, [reference], { bytes, frame: -1 });
+  assert.ok(body instanceof FormData);
+  assert.equal(body.get("guide_frame"), "-1");
+  const audio = body.get("guide_audio");
+  assert.ok(audio instanceof File);
+  assert.equal(audio.type, "audio/wav");
+  assert.equal(audio.name, "guide_audio.wav");
+  assert.deepEqual(new Uint8Array(await audio.arrayBuffer()), bytes);
+  assert.ok(body.get("first_frame") instanceof File);
+  const noFrame = videoRequest(values, [], { bytes }).body;
+  assert.ok(noFrame instanceof FormData);
+  assert.equal(noFrame.get("guide_frame"), null);
+  assert.throws(() => videoRequest(values, [], { bytes, frame: 192 }), /-192 to 191/);
+  assert.throws(() => videoRequest(values, [], { bytes, frame: -193 }), /-192 to 191/);
 });
 
 test("video references take their slots' roles: H3 frames or references, LTX-2.5 a first frame", () => {

@@ -144,6 +144,7 @@ export interface GenerationInput extends Record<string, unknown> {
   resolutionTier?: Resolution;
   /** False makes a silent video where the profile makes sound (`capabilities.sound`). */
   sound?: boolean;
+  audioGuide?: { assetId: string; frame?: number };
   /** True draws a transparent background where the profile can (`capabilities.transparent`). */
   transparent?: boolean;
   /** The backend a combined profile runs on; the profile's current one when absent. */

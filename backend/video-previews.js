@@ -32,7 +32,7 @@ let lastSweep = 0;
  * waiting tile shows) never waits for a grid preview or a viewer's playback copy. Nothing is turned
  * away; a grid of hundreds of imported videos simply works down the list.
  */
-const lanes = { play: [], poster: [], preview: [] };
+const lanes = { audio: [], play: [], poster: [], preview: [] };
 const running = new Set();
 function queued(work, { lane = "preview" } = {}) {
   return new Promise((resolve, reject) => {
@@ -787,6 +787,49 @@ async function withLoopback(buffer, work) {
     server.closeAllConnections();
     await new Promise((resolve) => server.close(resolve));
   }
+}
+
+/** A song guide's first 15.6 seconds, as stereo PCM at H3's sample rate. */
+export async function extractGuideAudio(file) {
+  return queued(
+    async () => {
+      const { code, stdout, timedOut } = await run(
+        [
+          "-loglevel",
+          "error",
+          "-abort_on",
+          "empty_output",
+          "-threads",
+          "1",
+          "-protocol_whitelist",
+          "file,pipe",
+          "-i",
+          file,
+          "-map",
+          "0:a:0",
+          "-map_metadata",
+          "-1",
+          "-t",
+          "15.6",
+          "-ac",
+          "2",
+          "-ar",
+          "32000",
+          "-c:a",
+          "pcm_s16le",
+          "-f",
+          "wav",
+          "pipe:1",
+        ],
+        { limit: 2 * 1024 * 1024, low: true },
+      );
+      if (timedOut) throw new Error("Reading the song guide timed out.");
+      if (code !== 0 || !stdout.length)
+        throw new Error("Choose a video with readable audio for the song guide.");
+      return stdout;
+    },
+    { lane: "audio" },
+  );
 }
 
 /**

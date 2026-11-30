@@ -142,6 +142,10 @@ export function mcpControls(profile) {
       options: ["edit", "reference"],
       note: "Requires reference_asset_ids. edit (the default) draws at the reference's proportions, whatever size is asked; reference only guides, and the asked size applies.",
     };
+  if (profile.kind === "video" && caps.audioGuide === true) {
+    controls.guide_audio_asset_id = { note: "An owned Gallery video ID or #result with audio." };
+    controls.guide_frame = { default: 0, note: "Negative frames count from the end." };
+  }
   if (profile.kind === "image") {
     controls.upscale_quality = {
       options: upscaleQualities,
@@ -221,6 +225,12 @@ export function assertAdjustable(profile, request) {
   const controls = mcpControls(profile);
   const args = { ...request };
   const notes = [];
+  if (args.guide_frame !== undefined && args.guide_audio_asset_id === undefined)
+    throw new Error("guide_frame requires guide_audio_asset_id.");
+  if (args.guide_audio_asset_id !== undefined && !controls.guide_audio_asset_id)
+    throw new Error(
+      `${profile.label || profile.id} does not support Song Guide. Choose a model that lists guide_audio_asset_id.`,
+    );
   const leaveOut = (field, reason) => {
     delete args[field];
     notes.push(`${field} was left out:${reason}`);

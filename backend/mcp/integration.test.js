@@ -341,6 +341,7 @@ async function fixture(
               scheduler: body.scheduler || "",
               seed: body.seed || "Random",
               referenceAssets: body.referenceAssets || [],
+              ...(body.audioGuide ? { audioGuide: body.audioGuide } : {}),
               ...(body.loras?.length ? { loras: body.loras } : {}),
             },
             ...(body.assistant ? { assistant: body.assistant } : {}),
@@ -8163,6 +8164,70 @@ test("an older gallery record without an output index still counts as a finished
   assert.notEqual(result.isError, true);
   // Both outputs count, shown on one contact sheet.
   assert.match(texts(result), /#1 \(2 images\)/);
+});
+
+test("MCP Song Guide only queues owned Gallery video and carries through exact repeats", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (user) => ({ ...plainAccount, userId: `${user}-account` }),
+  });
+  const guided = {
+    ...videoProfile,
+    id: "guided-video",
+    capabilities: { ...videoProfile.capabilities, audioGuide: true },
+  };
+  await f.profiles([guided, videoProfile], { videoAvailable: true });
+  f.completeOnSubmit();
+  const upload = { id: "song-clip", type: "video", status: "done" };
+  f.app.get("/api/gallery/items/:id", (req, res) => {
+    const id = req.params.id;
+    const owner = f.owner(req);
+    const job = f.jobs.get(id.slice(0, -2));
+    if (id === upload.id && owner === "alice-account") return res.json({ item: upload });
+    if (id.endsWith("-0") && job?.owner === owner)
+      return res.json({ item: { id, type: job.kind, status: job.status } });
+    return res.sendStatus(404);
+  });
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const guidedModel = data(await call(alice, "models", { profile_id: guided.id }));
+  const regularModel = data(await call(alice, "models", { profile_id: videoProfile.id }));
+  assert.equal(guidedModel.controls.guide_frame.default, 0);
+  assert.equal(regularModel.controls.guide_audio_asset_id, undefined);
+  const params = { profile_id: guided.id, prompts: ["Waves crest at sunrise"], count: 1 };
+  const song = { guide_audio_asset_id: upload.id, guide_frame: 0 };
+  const noSource = await call(alice, "generate", { ...params, guide_frame: 0 });
+  assert.equal(noSource.isError, true);
+  assert.match(texts(noSource), /guide_frame requires guide_audio_asset_id/);
+  const wrongModel = await call(alice, "generate", {
+    ...params,
+    profile_id: videoProfile.id,
+    ...song,
+  });
+  assert.equal(wrongModel.isError, true);
+  assert.match(texts(wrongModel), /does not support Song Guide/);
+  const otherAccount = await call(bob, "generate", { ...params, ...song });
+  assert.equal(otherAccount.isError, true);
+  assert.match(texts(otherAccount), /finished video from your Studio Gallery/);
+  assert.equal(f.submitted.length, 0);
+  const first = data(await call(alice, "generate", { ...params, ...song }));
+  assert.deepEqual(f.submitted[0].audioGuide, { assetId: upload.id, frame: 0 });
+  assert.notEqual((await call(alice, "reuse", { job_id: jobId(first) })).isError, true);
+  assert.deepEqual(f.submitted[1].audioGuide, f.submitted[0].audioGuide);
+  assert.notEqual(
+    (await call(alice, "reuse", { job_id: jobId(first), prompt: "Waves roll past a pier" }))
+      .isError,
+    true,
+  );
+  assert.equal(f.submitted[2].audioGuide, undefined);
+  const fromNumber = await call(alice, "generate", {
+    ...params,
+    prompts: ["Moon rises over a harbour"],
+    guide_audio_asset_id: "#1",
+    guide_frame: -3,
+  });
+  assert.notEqual(fromNumber.isError, true);
+  assert.deepEqual(f.submitted[3].audioGuide, { assetId: `${jobId(first)}-0`, frame: -3 });
 });
 
 test("Gallery exports or deletes an owned video upload itself, separate from its frame reference", async (t) => {

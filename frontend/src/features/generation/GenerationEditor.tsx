@@ -105,6 +105,8 @@ export function submitBlockedReason({
     referenceCount > 0,
     enabledLoras.length > 0,
   );
+  if (profile && input.audioGuide && !profile.capabilities.audioGuide)
+    return "Clear the song guide or choose a model that supports it.";
   const slots = runReferenceSlots(profile);
   const supplied = references.length
     ? referenceDetails(references, input, profile)

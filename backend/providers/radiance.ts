@@ -14,6 +14,8 @@ interface RadianceModel {
   id: string;
   /** cold, loading, resident, closing, parked or failed. */
   state: string;
+  loads?: number;
+  capabilities?: { video_guide_audio?: boolean };
 }
 interface RadianceVideo {
   id: string;
@@ -26,6 +28,7 @@ interface RadianceVideo {
 interface RadianceFile {
   field: string;
   bytes: Uint8Array;
+  format?: "wav";
 }
 
 export const radianceImageNode = "RadianceImageGenerate";
@@ -106,6 +109,36 @@ export function radianceImageFits(
  */
 function radianceGuidance(cfg: number, family: string) {
   return family === "krea2" ? Math.max(0, cfg - 1) : cfg;
+}
+
+export function radianceSongGuide(models: RadianceModel[] | undefined, id: string) {
+  return (
+    models?.some((model) => model.id === id && model.capabilities?.video_guide_audio === true) ??
+    false
+  );
+}
+
+/** A nonresident model can omit its capabilities while keeping the same load counter. */
+export function retainRadianceSongGuides(
+  models: RadianceModel[],
+  previous: RadianceModel[] = [],
+): RadianceModel[] {
+  const observed = new Map(previous.map((model) => [model.id, model]));
+  return models.map((model) => {
+    const old = observed.get(model.id);
+    if (
+      model.state !== "resident" &&
+      model.capabilities?.video_guide_audio === undefined &&
+      model.loads &&
+      old?.loads === model.loads &&
+      old.capabilities?.video_guide_audio === true
+    )
+      return {
+        ...model,
+        capabilities: { ...model.capabilities, video_guide_audio: true },
+      };
+    return model;
+  });
 }
 
 /**
@@ -197,8 +230,10 @@ function form(fields: Values, files: RadianceFile[]) {
   const body = new FormData();
   for (const [key, value] of Object.entries(fields))
     body.set(key, typeof value === "string" ? value : JSON.stringify(value));
-  for (const { field, bytes } of files)
-    body.append(field, new Blob([new Uint8Array(bytes)], { type: "image/png" }), `${field}.png`);
+  for (const { field, bytes, format } of files) {
+    const type = format === "wav" ? "audio/wav" : "image/png";
+    body.append(field, new Blob([new Uint8Array(bytes)], { type }), `${field}.${format ?? "png"}`);
+  }
   return body;
 }
 
@@ -275,6 +310,14 @@ function videoSize(width: number, height: number, maxPixels: number) {
   );
 }
 
+export function checkGuideFrame(frame: unknown, frames: number) {
+  if (
+    frame !== undefined &&
+    (typeof frame !== "number" || !Number.isInteger(frame) || frame < -frames || frame >= frames)
+  )
+    throw new Error(`Guide Frame must be from ${-frames} to ${frames - 1} for this video.`);
+}
+
 /** A reference picture and the role its slot gives it: start, end or (otherwise) reference. */
 interface RadianceReference {
   bytes: Uint8Array;
@@ -285,7 +328,11 @@ interface RadianceReference {
  * A RadianceVideoGenerate node's request: its fields and media parts. Radiance reads the task off
  * the parts: H3 takes a first and last frame or up to nine references, LTX-2.5 a first frame.
  */
-export function videoRequest(values: Values, images: RadianceReference[] = []) {
+export function videoRequest(
+  values: Values,
+  images: RadianceReference[] = [],
+  audioGuide?: { bytes: Uint8Array; frame?: number },
+) {
   const model = String(values.model || "");
   const limits = radianceVideoLimits(model);
   let [width, height] = videoSize(Number(values.width), Number(values.height), limits.maxPixels);
@@ -334,6 +381,12 @@ export function videoRequest(values: Values, images: RadianceReference[] = []) {
     size: `${width}x${height}`,
     seed: Number(values.seed),
   };
+  if (audioGuide) {
+    const { bytes, frame } = audioGuide;
+    checkGuideFrame(frame, frames);
+    files.push({ field: "guide_audio", bytes, format: "wav" });
+    if (frame !== undefined) body.guide_frame = frame;
+  }
   const loras = radianceLoras(values.loras);
   if (loras.length) body.loras = loras;
   // FastH3 and distilled LTX-2.5 run only their trained schedules; tuning from another profile is left out.

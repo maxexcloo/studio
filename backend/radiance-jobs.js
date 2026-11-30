@@ -24,7 +24,7 @@ import {
   videoFailure,
   videoRequest,
 } from "./providers/radiance.ts";
-import { preparedReference } from "./references.js";
+import { audioGuideBytesForAccount, preparedReference } from "./references.js";
 import { generationEstimate, recordGeneration } from "./timings.js";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
@@ -321,8 +321,16 @@ async function runRadiance(
       if (record.videoId) made = await runVideo(id, client, record, save, undefined, pollMs);
       else {
         const references = await referenceImages(record.body);
+        const guide = record.video ? record.body.audioGuide : undefined;
+        const audioGuide = guide && {
+          bytes: await audioGuideBytesForAccount(
+            ownerId ? accountAccessForId(ownerId) : undefined,
+            guide.assetId,
+          ),
+          frame: guide.frame,
+        };
         const request = record.video
-          ? videoRequest(record.values, references)
+          ? videoRequest(record.values, references, audioGuide)
           : imageRequest(
               record.values,
               references.map((reference) => reference.bytes),

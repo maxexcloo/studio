@@ -518,6 +518,11 @@ export function createGenerationQueue({
       }
     }
     if (directCloud?.isProfile(input)) {
+      if (input.audioGuide != null)
+        return {
+          status: 400,
+          payload: { ok: false, error: "This model does not support a song guide." },
+        };
       try {
         await directCloud.resolve({ ownerId: account?.userId || "", input });
         return { status: 200, payload: { ok: true } };

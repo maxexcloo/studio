@@ -42,6 +42,7 @@ import { recommendedNegative } from "../lora/prompts.js";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.js";
 import {
+  assertAdjustable,
   maxGenerationImages,
   maxJobsPerCall,
   maxSplitJobs,
@@ -547,6 +548,20 @@ export function registerGenerateTools({
         .max(16)
         .optional()
         .describe("Asset ID, #number or letter."),
+      guide_audio_asset_id: z
+        .string()
+        .trim()
+        .min(1)
+        .max(2048)
+        .optional()
+        .describe(
+          "Owned Gallery video ID or #result with a soundtrack, where the model supports Song Guide.",
+        ),
+      guide_frame: z
+        .number()
+        .int()
+        .optional()
+        .describe("Song Guide start frame. Default 0; negative frames count from the end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
@@ -774,7 +789,10 @@ export function registerGenerateTools({
     const requested = requestedCount(input.request);
     const remembered = keptChoices(
       requested ? { ...choices, count: undefined } : choices,
-      structuredClone(input),
+      structuredClone({
+        ...input,
+        ...(input.guide_audio_asset_id && !input.kind && { kind: "video" }),
+      }),
     );
     const constrained = project
       ? projectArgs(project, remembered.args)
@@ -797,6 +815,8 @@ export function registerGenerateTools({
     const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
+    if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))
+      throw new Error("Song Guide is only available for videos.");
     if (sheet && preview)
       throw new Error(
         "Character sheets can't be previewed. Confirm with the user before queueing.",
@@ -1086,6 +1106,33 @@ export function registerGenerateTools({
           : "";
       return { ...target, profile, note: `${target.note || ""}${backend}` };
     });
+    if (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined) {
+      for (const { profile } of targets) {
+        const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
+        assertAdjustable(active, {
+          guide_audio_asset_id: args.guide_audio_asset_id,
+          guide_frame: args.guide_frame,
+        });
+      }
+      let id = args.guide_audio_asset_id;
+      if (media.namesResult(id)) {
+        const { jobId, index = 0 } = await resolveOutput(id, signal);
+        const job = await media.job(owner, jobId, 0, { signal });
+        id = media.available(job, index).galleryItemId;
+      }
+      const videoRequired = "Choose a finished video from your Studio Gallery for the song guide.";
+      if (!id) throw new Error(videoRequired);
+      const { item } = await media
+        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
+          signal,
+        })
+        .catch((error) => {
+          if (error.status === 404) throw new Error(videoRequired);
+          throw error;
+        });
+      if (item?.type !== "video" || item.status !== "done") throw new Error(videoRequired);
+      args.guide_audio_asset_id = item.id;
+    }
     // The model a warning names when the chosen one can't hold a character's (or reference's) face.
     const keeper =
       card?.referenceIds.length || named.length
@@ -1536,12 +1583,18 @@ export function registerGenerateTools({
       }
       for (const count of [...new Set(chosen.map((item) => item.count))]) {
         const group = chosen.filter((item) => item.count === count);
-        const { captions, titles, result_set, ...args } = plan.args;
+        const { captions, titles, result_set, guide_audio_asset_id, guide_frame, ...args } =
+          plan.args;
+        const prompts = group.map((item) => cleanedOf.get(changed(plan.prompts[item.prompt])));
         runs.push({
           profile,
           plan: {
             ...args,
-            prompts: group.map((item) => cleanedOf.get(changed(plan.prompts[item.prompt]))),
+            ...(guide_audio_asset_id &&
+            prompts.every((prompt, index) => prompt === plan.prompts[group[index].prompt])
+              ? { guide_audio_asset_id, guide_frame }
+              : {}),
+            prompts,
             count,
             ...(titles ? { titles: group.map((item) => titles[item.prompt]) } : {}),
             ...(captions ? { captions: group.map((item) => captions[item.prompt]) } : {}),
@@ -1837,7 +1890,11 @@ export function registerGenerateTools({
           ? namedInTier(await media.profiles(kind, owner), profile_id, wanted)
           : await media.choose(owner, { kind, tier: wanted, references, cloud });
         plan = { ...media.retarget(item, target.profile, { count }), tierNote: target.note };
-      } else plan = await media.rerun(owner, item, { count });
+      } else
+        plan = await media.rerun(owner, item, {
+          count,
+          keepAudioGuide: mode === "again" && !prompt,
+        });
       if (comparing) plan.args.comparison = true;
       const recorded = media.promptRecord(id);
       const moved = animating || Boolean(wanted || profile_id);
@@ -1895,6 +1952,10 @@ export function registerGenerateTools({
         accountExclusions(media, owner, signal),
       ]);
       const cleaned = withoutTasteExclusions(exclusions, plan.args.prompts);
+      if (cleaned.prompts[0] !== plan.args.prompts[0]) {
+        delete plan.args.guide_audio_asset_id;
+        delete plan.args.guide_frame;
+      }
       plan.args.prompts = cleaned.prompts;
       if (project) assertAvoided(project, plan.args.prompts);
       const known = project?.constraints.profiles.length

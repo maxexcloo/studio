@@ -7,6 +7,7 @@ import {
   closeReferences,
   create,
   expandComposer,
+  finishTyping,
   fixtures,
   image,
   loadSaved,
@@ -73,6 +74,44 @@ test("Changing the second encoder and weight type preserves the first encoder in
     "t5-selected.safetensors",
   ]);
   expect(state.jobs[0].input.weightDtype).toBe("fp8_e4m3fn");
+});
+
+test("A supported video model queues the selected Gallery soundtrack and its frame", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  await serveProfiles(page, [
+    profiles[0],
+    {
+      ...profiles[1],
+      capabilities: { audioGuide: true },
+      mediaInputs: [],
+    },
+  ]);
+  state.gallery.push({
+    id: "shore-video",
+    jobId: "shore-job",
+    type: "video",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    width: 1024,
+    height: 1024,
+    prompt: "Waves at Dawn",
+    createdAt: stamp,
+  });
+  await page.goto("/videos?compose=1");
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A wave reaches the pier");
+  await finishTyping(page);
+  await page.getByRole("button", { name: "Song Guide", exact: true }).click();
+  await page.getByRole("button", { name: "Use Audio from Waves at Dawn", exact: true }).click();
+  const frame = page.getByLabel("Guide Frame", { exact: true });
+  await frame.fill("-12");
+  await frame.press("Tab");
+  await page.getByRole("button", { name: "Done", exact: true }).click();
+  await pressGenerate(page, "Generate Video");
+  await expect.poll(() => state.jobs.length).toBe(1);
+  expect(state.jobs[0].input.audioGuide).toEqual({ assetId: "shore-video", frame: -12 });
 });
 
 test("A parked profile reads as parked, and an administrator choosing it starts its worker", async ({
