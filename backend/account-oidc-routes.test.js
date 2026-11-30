@@ -37,8 +37,8 @@ registerMultiUserAuthRoutes(
     oidcClient: {
       label: "Pocket ID",
       start: async () => ({ url: "https://id.example.test/authorize?state=s1", state: "s1" }),
-      finish: async ({ state, expectedState }) => {
-        if (state !== expectedState) throw new Error("mismatch");
+      finish: async ({ parameters, expectedState }) => {
+        if (parameters.get("state") !== expectedState) throw new Error("mismatch");
         return identity;
       },
     },
@@ -81,7 +81,7 @@ const browser = (cookie = "", query = {}) => ({
     "x-forwarded-proto": "https",
     ...(cookie ? { cookie } : {}),
   },
-  query,
+  originalUrl: `/api/accounts/oidc/callback?${new URLSearchParams(query)}`,
 });
 
 test("single sign-on sets a Lax state cookie, then signs new identities straight in", async () => {
