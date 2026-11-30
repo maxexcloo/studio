@@ -385,7 +385,7 @@ test("Full-screen references show the selected model and open Details", async ({
 test("The reference grid pages and virtualises as it scrolls, and a tile previews above it", async ({
   page,
 }) => {
-  await setup(page);
+  await setup(page, { openComposer: false });
   const fullPrompt = `Result 147, ${"A quiet harbour beneath a wide evening sky. ".repeat(24)}`;
   const items = Array.from({ length: 150 }, (_, index) => ({
     id: `result-${index}`,
@@ -414,7 +414,6 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
       },
     });
   });
-  // The picker shares the gallery's loaded pages, so the gallery loads again from these.
   await create(page);
   const picker = await openReferenceChoices(page);
   const grid = picker.getByRole("list", { name: "References Choices", exact: true });
