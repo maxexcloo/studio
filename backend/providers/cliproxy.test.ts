@@ -565,7 +565,7 @@ test("animating an image sends it as the first frame, shaped by the image, withi
   };
   try {
     const [profile] = await cloud.profiles();
-    assert.equal(profile.defaults.resolution, "720p");
+    assert.equal(profile.defaults.resolution, "480p");
     assert.equal(profile.aspectPolicy, "reference");
     const accepted = await run(animate);
     assert.equal(accepted.providerJobId, "provider-video-7");
@@ -573,7 +573,7 @@ test("animating an image sends it as the first frame, shaped by the image, withi
     assert.equal(body.model, "grok-imagine-video-1.5");
     assert.equal(body.aspect_ratio, undefined);
     assert.equal(body.duration, 8);
-    assert.equal(body.resolution, "720p");
+    assert.equal(body.resolution, "480p");
     const frame = String((body.image as { url: string }).url);
     assert.match(frame, /^data:image\/jpeg;base64,/);
     const sent = await sharp(Buffer.from(frame.split(",")[1], "base64")).metadata();
@@ -611,7 +611,11 @@ test("animating an image sends it as the first frame, shaped by the image, withi
     remote.rejectVideos(false);
     const ending = { ...animate, referenceAssets: [{ assetId: "photo", slot: "end" }] };
     const pinned = await cloud.resolve({ input: ending, ownerId: "" });
-    assert.equal(pinned.resolution, "720p");
+    assert.equal(pinned.resolution, "480p");
+    assert.equal(
+      (await cloud.resolve({ input: { ...ending, resolution: "720p" }, ownerId: "" })).resolution,
+      "720p",
+    );
     await remote.provider.video(pinned, new AbortController().signal);
     const pinnedBody = remote.calls.at(-1)!.body!;
     assert.equal(pinnedBody.aspect_ratio, "9:16");

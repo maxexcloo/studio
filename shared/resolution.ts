@@ -135,8 +135,8 @@ export const imageAspects = ["1:1", "4:3", "3:4", "3:2", "2:3", "16:9", "9:16"] 
 export const maxImageCount = 8;
 export const grokVideoAspects = [...imageAspects, "21:9", "5:2"] as const;
 export const videoResolutions = ["480p", "720p", "1080p"] as const;
-export const grokVideoDefaultResolution = videoResolutions[1];
-export const grokPinnedResolutions: string[] = [videoResolutions[0], grokVideoDefaultResolution];
+export const grokVideoDefaultResolution = videoResolutions[0];
+export const grokPinnedResolutions: string[] = videoResolutions.slice(0, 2);
 
 /** Studio's Video Length for new video drafts (backend/work-defaults.js); unset for Auto. */
 export type VideoPreference = { videoSeconds?: number | null };
