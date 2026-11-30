@@ -193,21 +193,29 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
   assert.equal((body as Record<string, unknown>).size, "992x992");
 });
 
-test("Song Guide remains available while the same observed model load is cold", () => {
+test("The model catalogue keeps observed Song Guide support for the same cold load", async () => {
   const model = { id: "minimax-h3-i8", state: "cold", loads: 5 };
   const observed = {
     ...model,
     state: "resident",
     capabilities: { video_guide_audio: true },
   };
-  const supports = (current: typeof observed | typeof model) =>
-    radianceSongGuide(retainRadianceSongGuides([current], [observed]), model.id);
-  assert.equal(supports(model), true);
-  assert.equal(supports({ ...model, loads: 0 }), false);
-  assert.equal(supports({ ...model, loads: 6 }), false);
-  assert.equal(supports({ ...model, state: "resident" }), false);
-  assert.equal(supports({ ...model, capabilities: { video_guide_audio: false } }), false);
-  assert.equal(supports({ ...model, id: "different-model" }), false);
+  let served: typeof observed | typeof model = observed;
+  const client = new RadianceClient("http://radiance:8000", async () =>
+    Response.json({ data: [served] }),
+  );
+  const previous = await client.models();
+  assert.equal(radianceSongGuide(previous, model.id), true);
+  const supports = async (current: typeof observed | typeof model) => {
+    served = current;
+    return radianceSongGuide(retainRadianceSongGuides(await client.models(), previous), model.id);
+  };
+  assert.equal(await supports(model), true);
+  assert.equal(await supports({ ...model, loads: 0 }), false);
+  assert.equal(await supports({ ...model, loads: 6 }), false);
+  assert.equal(await supports({ ...model, state: "resident" }), false);
+  assert.equal(await supports({ ...model, capabilities: { video_guide_audio: false } }), false);
+  assert.equal(await supports({ ...model, id: "different-model" }), false);
 });
 
 test("A MiniMax H3 soundtrack guide travels as WAV alongside its keyframe", async () => {
