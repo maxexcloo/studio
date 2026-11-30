@@ -5040,6 +5040,7 @@ test("Search finds the account's own finished work through the gallery search, a
     status: "done",
     kind: "image",
     title: "Red Lantern",
+    caption: { text: "A red paper lantern glowing at night." },
     outputs: [
       { url: "/comfy/view?filename=lantern-0.png" },
       { url: "/comfy/view?filename=lantern-1.png" },
@@ -5082,6 +5083,10 @@ test("Search finds the account's own finished work through the gallery search, a
     [heron, 0],
   ]);
   assert.match(texts(result), /^4 of 6 matches, newest first\./);
+  assert.equal(
+    data(result).results.find(({ job_id }) => job_id === "studio-lantern")?.caption,
+    "A red paper lantern glowing at night.",
+  );
   assert.match(
     texts(result),
     /- \[#5\]\(https:\/\/studio\.example\.test\/mcp\/results\/[A-Za-z0-9]{10}\) · user feedback: unrated · Red Lantern · Fixture Image$/m,
@@ -8126,6 +8131,7 @@ test("Gallery exports or deletes an owned video upload itself, separate from its
     status: "done",
     type: "video",
     filename: "waves.mp4",
+    source: { title: "Waves at the Breakwater" },
     url: "/comfy/view?filename=waves.mp4",
   };
   f.assets.set(upload.assetId, { id: upload.assetId, source: "generation" });
@@ -8147,6 +8153,12 @@ test("Gallery exports or deletes an owned video upload itself, separate from its
   assert.equal(found.result, "upload:upload-clip");
   assert.equal(found.reference_asset_id, "frame-reference");
   assert.match(texts(search), /upload:upload-clip/);
+  assert.equal(
+    data(await call(alice, "gallery", { action: "metadata", results: [found.result] }))
+      .source_title,
+    upload.source.title,
+  );
+  await failure(bob, "gallery", { action: "metadata", results: [found.result] });
   assert.deepEqual(
     f.requests.findLast(({ path }) => path === "/reference-assets/from-gallery").body,
     { galleryItemId: upload.id, frame: 0 },
@@ -8261,10 +8273,20 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       suggestions: [{ action: "recreate", prompt: "A lantern with a continuous brass handle." }],
     }),
   );
+  const setContext = { scene: { name: "Harbour Steps" }, notes: "Keep the tide in view." };
+  const contextualFields = {
+    title: "Brass Lantern",
+    caption: { text: "A brass lantern on a stone step.", tags: ["lantern", "stone"] },
+    resultSet: { id: "set-a", title: "Study", caption: "A lantern study.", context: setContext },
+  };
   f.app.patch(
     "/api/gallery/items/:id/metadata",
     record("metadata", (req) => ({
-      item: { number: 17, resultMetadata: { title: req.body.title, notes: "Earlier notes." } },
+      item: {
+        ...contextualFields,
+        number: 17,
+        resultMetadata: { title: req.body.title, notes: "Earlier notes." },
+      },
     })),
   );
   let sourceAvailable = true;
@@ -8273,7 +8295,13 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     return record("metadata", {
       item:
         req.params.id === `${id}-1`
-          ? { id: `${id}-1`, parentItemId: `${id}-0`, resultSet: { id: "set-a", title: "Study" } }
+          ? {
+              ...contextualFields,
+              id: `${id}-1`,
+              number: 17,
+              parentItemId: `${id}-0`,
+              resultMetadata: { notes: "Earlier notes." },
+            }
           : req.params.id === `${id}-0`
             ? { id: `${id}-0`, jobId: id, index: 0, number: 1, title: "First Study" }
             : { number: 17, resultMetadata: { notes: "Earlier notes." } },
@@ -8340,19 +8368,25 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     issue: found.issue,
   });
   await failure(mine, "gallery", { action: "metadata", results: [id], title: "One title" });
-  assert.deepEqual(data(await call(mine, "gallery", { action: "metadata", results: ["#1b"] })), {
+  const metadata = {
     number: 17,
     title: "",
     notes: "Earlier notes.",
-  });
+    generated_title: "Brass Lantern",
+    caption: "A brass lantern on a stone step.",
+    tags: ["lantern", "stone"],
+    set: { id: "set-a", title: "Study", caption: "A lantern study." },
+    context: setContext,
+  };
+  assert.deepEqual(
+    data(await call(mine, "gallery", { action: "metadata", results: ["#1b"] })),
+    metadata,
+  );
   assert.deepEqual(
     data(await call(mine, "gallery", { action: "metadata", results: ["#1b"], title: "New Study" })),
-    { number: 17, title: "New Study", notes: "Earlier notes." },
+    { ...metadata, title: "New Study" },
   );
-  assert.equal(
-    decodeURIComponent(seen.at(-1).path),
-    "/api/gallery/items//comfy/view?filename=b.png/metadata",
-  );
+  assert.equal(decodeURIComponent(seen.at(-1).path), `/api/gallery/items/${id}-1/metadata`);
   assert.deepEqual(seen.at(-1).body, { title: "New Study" });
   const lineage = data(await call(mine, "gallery", { action: "lineage", results }));
   assert.equal(lineage.result, "#2");

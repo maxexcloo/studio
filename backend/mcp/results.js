@@ -262,16 +262,18 @@ export function registerResultTools({
         ...((item.resultMetadata?.title || item.title) && {
           title: item.resultMetadata?.title || item.title,
         }),
-        ...(item.resultSet?.caption ? { caption: item.resultSet.caption } : {}),
+        ...((item.resultSet?.caption || item.caption?.text) && {
+          caption: item.resultSet?.caption || item.caption.text,
+        }),
       }));
       const modelOf = await media.itemModels(owner);
       // A line each: its ref, then a gist; Details and the link keep the whole prompt.
       const lines = hits.map((item, position) => {
-        const { ref, link, title } = results[position];
+        const { ref, link, title, caption } = results[position];
         return [
           `- [${ref}](${link})${item.rating === "liked" ? " ♥" : ""}`,
           `user feedback: ${item.rating || "unrated"}`,
-          shortPrompt(title || item.resultSet?.caption || item.prompt || "", 80),
+          shortPrompt(title || caption || item.prompt || "", 80),
           modelOf(item),
           String(item.createdAt || "").slice(0, 10),
         ]
