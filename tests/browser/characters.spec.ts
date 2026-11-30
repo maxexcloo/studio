@@ -657,9 +657,9 @@ test("A member sees only their cards and Presets in the Library, and a group wit
   await expect(select.or(nav)).toBeVisible();
   if (await nav.isVisible())
     await expect(nav.getByRole("link")).toHaveText([
+      "Inbox",
       "Presets",
       "Characters",
-      "Inbox",
       "Outfits",
       "Scenes",
     ]);

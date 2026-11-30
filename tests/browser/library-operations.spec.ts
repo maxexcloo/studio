@@ -20,14 +20,14 @@ async function updates(page: Page, action: "Check" | "Update All") {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-test("The Library opens on Presets and groups Personal, Profiles, Prompting and Templates", async ({
+test("The Library opens on Presets and groups Personal, Model Setup, Prompting and Templates", async ({
   page,
 }) => {
   await fixtures(page);
   await page.goto("/library");
   const groups = {
-    Personal: ["Presets", "Characters", "Inbox", "Outfits", "Scenes"],
-    Profiles: ["Imports", "Files", "LoRAs", "Models"],
+    Personal: ["Inbox", "Presets", "Characters", "Outfits", "Scenes"],
+    "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
     Prompting: ["Chat", "Compose", "Dream", "Gallery", "Guides", "Library", "Writing Standard"],
     Templates: ["Animate", "Edit & Recreate", "Improve Prompt"],
   };
@@ -53,6 +53,49 @@ test("The Library opens on Presets and groups Personal, Profiles, Prompting and 
       ).toHaveText(links);
     await expect(nav.getByRole("link")).toHaveText(order);
   }
+});
+
+test("Inbox applies quick decisions immediately and restores only failed selections", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const suggestions = ["Harbour", "Workshop"].map((name) => ({
+    id: name.toLowerCase(),
+    kind: "scenes",
+    name,
+    description: `A quiet ${name.toLowerCase()}.`,
+    provenance: "explicit",
+    source: { id: `source-${name}`, thumbnailUrl: image },
+  }));
+  let release!: () => void;
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route("**/api/card-inbox", (route) => route.fulfill({ json: { suggestions } }));
+  await page.route("**/api/card-inbox/*/*", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    if (path.endsWith("/accept")) await held;
+    if (path.endsWith("/workshop/accept"))
+      return route.fulfill({ status: 400, json: { error: "The workshop could not be accepted." } });
+    const index = suggestions.findIndex(({ id }) => path.includes(`/${id}/`));
+    if (index >= 0) suggestions.splice(index, 1);
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto("/library#inbox");
+  const harbour = page.getByRole("checkbox", { name: "Select Harbour", exact: true });
+  const workshop = page.getByRole("checkbox", { name: "Select Workshop", exact: true });
+  await expect(harbour).toBeVisible();
+  await page.getByRole("checkbox", { name: "Select All", exact: true }).check();
+  await page.getByRole("button", { name: "Accept Selected", exact: true }).click();
+  try {
+    await expect(harbour).toHaveCount(0);
+    await expect(workshop).toHaveCount(0);
+  } finally {
+    release();
+  }
+  await expect(workshop).toBeChecked();
+  await expect(page.getByText("The workshop could not be accepted.")).toBeVisible();
+  await expect(harbour).toHaveCount(0);
+  await page.getByRole("button", { name: "Decline", exact: true }).click();
+  await expect(workshop).toHaveCount(0);
 });
 
 test("The queue lists model downloads to stop, resume, retry or discard one at a time", async ({
