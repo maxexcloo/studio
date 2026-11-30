@@ -58,6 +58,7 @@ import {
   assertAvoided,
   assertProjectReuse,
   briefLine,
+  descriptiveResultTitle,
   descriptiveSetTitle,
   keptChoices,
   projectArgs,
@@ -814,6 +815,7 @@ export function registerGenerateTools({
       ...args
     } = constrained.args;
     const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
+    if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
     if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))

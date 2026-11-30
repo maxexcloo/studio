@@ -1778,6 +1778,17 @@ test("numbered chat batch labels yield to subjects and only requested names carr
   });
   assert.equal(f.submitted.at(-1).resultSet.title, "Dusk Tram Ride");
   await generate(client, {
+    request: 'Make two images. Name the second image "Test Set 7".',
+    title,
+    titles: [title, "Test Set 7"],
+    prompts: ["A tram crossing a foggy bridge at dusk", "A piano on a beach"],
+  });
+  const [tram, piano] = f.submitted.slice(-2).map(({ resultSet }) => resultSet);
+  assert.equal(tram.title, "Tram Crossing a Foggy Bridge");
+  assert.equal(tram.variation, undefined);
+  assert.equal(piano.id, tram.id);
+  assert.equal(piano.variation, "Test Set 7");
+  await generate(client, {
     request: "Render a snowy alley at dusk.",
     title: "Snowy Alley",
     prompts: ["A snowy alley at dusk"],
