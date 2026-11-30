@@ -41,6 +41,7 @@ export interface LibraryItem {
   links?: { civitaiCom?: string; civitaiRed?: string; hf?: string };
   update?: {
     state: string;
+    checkingCopy?: boolean;
     note?: string;
     latest?: UpdateChoice;
     freeAlternative?: UpdateChoice;
@@ -90,7 +91,7 @@ const canUpdate = (item: LibraryItem) =>
   item.installed && item.update?.state === "available" && item.applied?.state !== "downloading";
 /** Which version an update downloads for free: the newest, else its free alternative, else none. */
 export const freeUpdate = (item: LibraryItem) =>
-  !canUpdate(item)
+  !canUpdate(item) || item.update?.checkingCopy
     ? null
     : item.update?.latest?.downloadable
       ? "latest"
@@ -515,7 +516,11 @@ export function LibraryCatalogueTable({
               )}
               {onUpdate &&
                 canUpdate(item) &&
-                (freeUpdate(item) === "latest" ? (
+                (item.update?.checkingCopy ? (
+                  <Menu.Item leftSection={<icons.download size={16} />} disabled>
+                    Checking Installed Copy
+                  </Menu.Item>
+                ) : freeUpdate(item) === "latest" ? (
                   <Menu.Item
                     leftSection={<icons.download size={16} />}
                     disabled={updatePending}

@@ -215,6 +215,7 @@ export function publicUpdate(item) {
  * The checker over one data folder. Dependencies are injected so tests run offline:
  *   catalogue                   library/catalogue.js store (entries, edit)
  *   installed()                 Set of installed catalogue keys
+ *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.js)
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision
  *   familiesOf(baseModel)       family ids
  *   startDownload(spec)         library/downloads.js; downloads() model/downloads.js state
@@ -227,6 +228,7 @@ export function createUpdateChecker({
   dataDir = currentDataDir(),
   catalogue,
   installed = async () => new Set(),
+  verifyCopies = async () => new Map(),
   json,
   hfMetadata,
   familiesOf = () => [],
@@ -309,35 +311,59 @@ export function createUpdateChecker({
     return checking;
   }
 
-  function offers(have) {
+  async function offers(have) {
     const current = load();
-    let hashes;
-    const alreadyInstalled = (key, choice) => {
-      if (!have || !choice?.spec?.sha256) return false;
-      hashes ??= new Set(
-        Object.entries(catalogue.entries())
-          .filter(([key, entry]) => have.has(key) && entry.sha256)
-          .map(([key, entry]) => `${splitCatalogueKey(key).folder}/${entry.sha256}`),
-      );
-      const folder = choice.spec.folder || splitCatalogueKey(key).folder;
-      return hashes.has(`${folder}/${choice.spec.sha256}`);
-    };
+    const entries = Object.entries(current.byEntry).filter(([key]) => !have || have.has(key));
+    const choices = new Map();
+    if (have) {
+      const candidates = new Map();
+      for (const [key, entry] of Object.entries(catalogue.entries())) {
+        if (!entry.sha256 || !have.has(key)) continue;
+        const id = `${splitCatalogueKey(key).folder}/${entry.sha256}`;
+        if (!candidates.has(id)) candidates.set(id, []);
+        candidates.get(id).push(key);
+      }
+      for (const [key, item] of entries) {
+        if (item.state !== "available" || current.applied[key]?.state === "downloading") continue;
+        const choice = item.latest?.spec ? item.latest : item.freeAlternative;
+        if (!choice?.spec?.sha256) continue;
+        const folder = choice.spec.folder || splitCatalogueKey(key).folder;
+        const keys = candidates.get(`${folder}/${choice.spec.sha256}`);
+        if (keys?.length) choices.set(key, { choice, keys });
+      }
+    }
+    const keys = new Set([...choices.values()].flatMap((item) => item.keys));
+    const checks = keys.size ? await verifyCopies(keys).catch(() => new Map()) : new Map();
     const byEntry = {};
-    for (const [key, item] of Object.entries(current.byEntry)) {
-      if (have && !have.has(key)) continue;
-      if (item.state === "available" && current.applied[key]?.state !== "downloading") {
-        if (alreadyInstalled(key, item.latest)) {
-          byEntry[key] = { state: "current", note: "", checkedAt: item.checkedAt };
+    for (const [key, item] of entries) {
+      const candidate = choices.get(key);
+      if (candidate && current.applied[key]?.state !== "downloading") {
+        const { choice, keys } = candidate;
+        const results = keys.map((key) => checks.get(key));
+        if (results.some((result) => result?.sha256 === choice.spec.sha256)) {
+          if (choice === item.latest) {
+            byEntry[key] = { state: "current", note: "", checkedAt: item.checkedAt };
+          } else {
+            const { freeAlternative, ...rest } = item;
+            byEntry[key] = {
+              ...rest,
+              note: `${item.latest.unavailable.note} ${freeAlternative.name} is already installed.`,
+            };
+          }
           continue;
         }
-        if (alreadyInstalled(key, item.freeAlternative)) {
-          const { freeAlternative, ...rest } = item;
-          byEntry[key] = {
-            ...rest,
-            note: `${item.latest.unavailable.note} ${freeAlternative.name} is already installed.`,
-          };
-          continue;
-        }
+        const checkingCopy = results.some((result) => result?.status === "checking");
+        const note = checkingCopy
+          ? `Checking the installed copy of ${choice.name}.`
+          : results.some((result) => result?.status === "verified")
+            ? `An installed copy of ${choice.name} doesn't match the provider's checksum.`
+            : `The installed copy of ${choice.name} couldn't be verified.`;
+        byEntry[key] = {
+          ...item,
+          note: `${item.note} ${note}`,
+          ...(checkingCopy && { checkingCopy }),
+        };
+        continue;
       }
       byEntry[key] = item;
     }
@@ -349,7 +375,7 @@ export function createUpdateChecker({
     if (have === undefined) have = await installed().catch(() => null);
     const current = load();
     const byEntry = Object.fromEntries(
-      Object.entries(offers(have)).map(([key, item]) => [key, publicUpdate(item)]),
+      Object.entries(await offers(have)).map(([key, item]) => [key, publicUpdate(item)]),
     );
     const applied = Object.fromEntries(
       Object.entries(current.applied).map(([key, record]) => [
@@ -383,6 +409,8 @@ export function createUpdateChecker({
     if (!choice) throw new Error("That update has no free version.");
     if (!choice.spec)
       throw new Error(choice.unavailable?.note || "That update can't be downloaded.");
+    if (item.checkingCopy)
+      throw new Error("Studio is checking the installed copy. Try again shortly.");
     const { folder, file: oldFile } = splitCatalogueKey(key);
     const spec = { ...choice.spec, folder: choice.spec.folder || folder };
     if (spec.folder === folder && spec.file === oldFile) {
@@ -417,7 +445,7 @@ export function createUpdateChecker({
 
   /** Download an update (or its free alternative) under its own name. */
   async function apply(key, options) {
-    return start(key, offers(await installed())[key], options);
+    return start(key, (await offers(await installed()))[key], options);
   }
 
   /**
@@ -430,8 +458,8 @@ export function createUpdateChecker({
     const free = (choice) => Boolean(choice?.spec);
     let started = 0;
     const failed = [];
-    for (const [key, item] of Object.entries(offers(await installed()))) {
-      if (item.state !== "available") continue;
+    for (const [key, item] of Object.entries(await offers(await installed()))) {
+      if (item.state !== "available" || item.checkingCopy) continue;
       if (current.applied[key]?.state === "downloading") continue;
       const alternative = !free(item.latest);
       if (alternative && !free(item.freeAlternative)) continue;
