@@ -50,9 +50,19 @@ type Slots = ReturnType<typeof videoSlots>;
 export const DreamVideoSlots = createContext<Slots | null>(null);
 export const useVideoSlots = () => useState(videoSlots)[0];
 
-export function DreamVideo({ item, slots }: { item: MediaItem; slots: Slots }) {
-  const { url, thumbnailUrl } = mediaSource(item);
-  const src = playbackUrl(url);
+export function DreamVideo({
+  item,
+  metadata = item,
+  slots,
+}: {
+  item: MediaItem;
+  metadata?: MediaItem;
+  slots: Slots;
+}) {
+  const source = mediaSource(item);
+  const fresh = mediaSource(metadata);
+  const poster = fresh.url === source.url ? fresh.thumbnailUrl : source.thumbnailUrl;
+  const src = playbackUrl(source.url);
   useLayoutEffect(() => {
     const video = document.createElement("video");
     video.playsInline = true;
@@ -71,10 +81,10 @@ export function DreamVideo({ item, slots }: { item: MediaItem; slots: Slots }) {
   useLayoutEffect(() => {
     const video = slots.video(item.id);
     if (!video) return;
-    video.setAttribute("aria-label", item.prompt || "Dream video");
-    if (thumbnailUrl) video.poster = thumbnailUrl;
+    video.setAttribute("aria-label", metadata.prompt || "Dream video");
+    if (poster) video.poster = poster;
     else video.removeAttribute("poster");
-  }, [item.id, item.prompt, slots, src, thumbnailUrl]);
+  }, [item.id, metadata.prompt, poster, slots, src]);
   return null;
 }
 
