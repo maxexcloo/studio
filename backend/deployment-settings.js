@@ -5,6 +5,7 @@ import {
   dreamTimingSettings,
   dreamUnseenOffKey,
 } from "../shared/dream.ts";
+import { usageStatisticsSetting } from "../shared/usage-statistics.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { dataDir } from "./data-dir.js";
 import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./generation-defaults.js";
@@ -38,6 +39,12 @@ const flag = (key, label, description, defaultOn = true) => ({
 
 /** Settings › Studio switches for gallery work, prompt assistance and taste. */
 export const catalogueFlags = [
+  flag(
+    usageStatisticsSetting,
+    "Collect Usage Statistics",
+    "Count supported actions and wait times across this Studio.",
+    false,
+  ),
   flag(
     "STUDIO_FACE_CHECK",
     "Face Check",

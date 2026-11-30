@@ -736,7 +736,7 @@ test("Usage statistics count visible Suggestions and selections without sending 
   page,
 }) => {
   const state = await openViewer(page);
-  state.preferences.preferences.usageStatistics = true;
+  state.preferences.collectUsageStatistics = true;
   await serveTemplates(page);
   const asked = await suggest(page);
   const events: unknown[] = [];

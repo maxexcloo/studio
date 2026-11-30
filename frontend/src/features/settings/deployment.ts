@@ -6,9 +6,11 @@ import type {
   DreamSettings,
   DreamTiming,
 } from "../../../../shared/dream";
+import { usageStatisticsSetting } from "../../../../shared/usage-statistics";
 import { api, post } from "../../api";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { assistantQuery } from "../generation/PromptAssistant";
+import { preferencesQuery } from "./accountPreferences";
 
 interface Source {
   source: "default" | "studio" | "deployment";
@@ -84,7 +86,9 @@ export function useDeploymentSetting() {
       await client.cancelQueries({ queryKey: deploymentQuery.queryKey });
       client.setQueryData(deploymentQuery.queryKey, (data) => data && applied(data, change));
     },
-    onSettled: () => {
+    onSettled: (_answer, _error, change) => {
+      if (change.key === usageStatisticsSetting)
+        void client.invalidateQueries({ queryKey: preferencesQuery.queryKey });
       void client.invalidateQueries({ queryKey: deploymentQuery.queryKey });
       void client.invalidateQueries({ queryKey: modelsQuery.queryKey });
       void client.invalidateQueries({ queryKey: ["animate-profile"] });

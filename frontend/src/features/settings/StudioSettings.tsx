@@ -2,6 +2,7 @@ import { Alert, Stack, Switch } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import type { ComponentProps } from "react";
 
+import { usageStatisticsSetting } from "../../../../shared/usage-statistics";
 import { compareNames } from "../../ui/DataTable";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
@@ -42,6 +43,7 @@ export function StudioSettings() {
   if (deployment.isPending) return <LoadingState label="Loading Studio" fill />;
   if (deployment.error) return <Alert color="red">{deployment.error.message}</Alert>;
   const catalogue = [...deployment.data.catalogue].sort((a, b) => compareNames(a.label, b.label));
+  const usage = catalogue.find((flag) => flag.key === usageStatisticsSetting);
   const flagRow = (flag: Flag) => (
     <SettingRow
       key={flag.key}
@@ -65,9 +67,11 @@ export function StudioSettings() {
   });
   return (
     <Stack gap="lg">
-      <SettingGroup title="Background AI">{catalogue.map(flagRow)}</SettingGroup>
+      <SettingGroup title="Background AI">
+        {catalogue.filter((flag) => flag !== usage).map(flagRow)}
+      </SettingGroup>
       {passRows.length > 0 && <SettingGroup title="Catch Up">{passRows}</SettingGroup>}
-      <UsageStatistics />
+      <UsageStatistics settings={usage && flagRow(usage)} />
       <SettingGroup danger>
         <ClearUsageStatistics />
         <DeleteFailedItems />
