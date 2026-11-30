@@ -43,7 +43,7 @@ const ordinaryRoutes = [
   ],
   [
     "POST",
-    /^\/api\/gallery\/(delete|export|favorite|frame|import\/link|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
+    /^\/api\/gallery\/(delete|export|favorite|frame|import\/(link|reddit\/inspect)|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
   ],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
   ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],

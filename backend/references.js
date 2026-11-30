@@ -242,7 +242,8 @@ const savingUploads = new Map();
 
 /**
  * An uploaded image, or MP4 or WebM video, as a gallery item (uploads.js), with the `source` it was
- * imported from, if any; the same bytes from the same owner return the first copy. The content is
+ * imported from, if any; an owner keeps the first copy of the bytes, or of each member of an
+ * imported set. The content is
  * a `buffer`, or a temporary `file` (readMultipartUpload) that is moved into place or removed.
  */
 export async function saveUpload(upload, ownerId = "") {
@@ -254,7 +255,19 @@ export async function saveUpload(upload, ownerId = "") {
 }
 
 async function saveUploadContent(
-  { buffer, file: temporary, name, mime: declaredMime = "", source, prompt, model, createdAt },
+  {
+    buffer,
+    file: temporary,
+    name,
+    mime: declaredMime = "",
+    source,
+    prompt,
+    negative,
+    model,
+    settings,
+    resultSet,
+    createdAt,
+  },
   ownerId,
 ) {
   const size = temporary ? (await fs.promises.stat(temporary)).size : buffer?.length || 0;
@@ -273,7 +286,9 @@ async function saveUploadContent(
   else for await (const chunk of fs.createReadStream(temporary)) digest.update(chunk);
   const hash = digest.digest("hex");
   // The chat watcher and the request using that attachment can arrive together.
-  const key = JSON.stringify([ownerId, hash]);
+  const key = JSON.stringify(
+    resultSet ? [ownerId, resultSet.id, resultSet.index] : [ownerId, hash],
+  );
   while (savingUploads.has(key)) await savingUploads.get(key);
   let release;
   savingUploads.set(
@@ -287,8 +302,11 @@ async function saveUploadContent(
       const media = mediaParams(item.url);
       return Boolean(media && mediaFile(media.filename, media.subfolder));
     };
-    const existing = galleryItems({ ownerId, uploaded: true }).find(
-      (item) => item.hash === hash && stored(item),
+    const existing = galleryItems({ ownerId, uploaded: true, setId: resultSet?.id }).find(
+      (item) =>
+        (resultSet
+          ? item.resultSet?.id === resultSet.id && item.resultSet.index === resultSet.index
+          : !item.resultSet && item.hash === hash) && stored(item),
     );
     if (existing) return { item: existing, asset: uploadAsset(existing), added: false };
     const id = crypto.randomUUID();
@@ -325,7 +343,10 @@ async function saveUploadContent(
       subfolder,
       source,
       prompt,
+      negative,
       model,
+      settings,
+      resultSet,
     });
     addGalleryItems([item]);
     return { item, asset: uploadAsset(item), added: true };

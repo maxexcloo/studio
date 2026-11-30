@@ -91,6 +91,7 @@ export function imageFormat(buffer) {
 function pngMetadata(buffer) {
   const info = { width: 0, height: 0, text: {} };
   let offset = 8;
+  let remaining = maxText;
   while (offset + 12 <= buffer.length) {
     const length = buffer.readUInt32BE(offset);
     const type = buffer.toString("latin1", offset + 4, offset + 8);
@@ -99,29 +100,42 @@ function pngMetadata(buffer) {
     if (type === "IHDR" && length >= 8) {
       info.width = buffer.readUInt32BE(start);
       info.height = buffer.readUInt32BE(start + 4);
-    } else if ((type === "tEXt" || type === "zTXt" || type === "iTXt") && length <= maxText) {
-      const text = pngText(type, buffer.subarray(start, start + length));
-      if (text && !(text.keyword in info.text)) info.text[text.keyword] = text.value;
+    } else if (
+      (type === "tEXt" || type === "zTXt" || type === "iTXt") &&
+      remaining &&
+      length <= maxText
+    ) {
+      const text = pngText(type, buffer.subarray(start, start + length), remaining);
+      if (text && text.value.length <= remaining) {
+        remaining -= text.value.length;
+        if (!(text.keyword in info.text)) info.text[text.keyword] = text.value;
+      }
     }
     offset = start + length + 4;
   }
   return info;
 }
 
-function pngText(type, data) {
+function pngText(type, data, maxOutputLength) {
   const zero = data.indexOf(0);
   if (zero < 1) return null;
   const keyword = data.subarray(0, zero).toString("latin1");
   try {
     if (type === "tEXt") return { keyword, value: data.subarray(zero + 1).toString("latin1") };
     if (type === "zTXt")
-      return { keyword, value: zlib.inflateSync(data.subarray(zero + 2)).toString("latin1") };
+      return {
+        keyword,
+        value: zlib.inflateSync(data.subarray(zero + 2), { maxOutputLength }).toString("latin1"),
+      };
     const compressed = data[zero + 1] === 1;
     const languageEnd = data.indexOf(0, zero + 3);
     const translatedEnd = languageEnd < 0 ? -1 : data.indexOf(0, languageEnd + 1);
     if (translatedEnd < 0) return null;
     const body = data.subarray(translatedEnd + 1);
-    return { keyword, value: (compressed ? zlib.inflateSync(body) : body).toString("utf8") };
+    return {
+      keyword,
+      value: (compressed ? zlib.inflateSync(body, { maxOutputLength }) : body).toString("utf8"),
+    };
   } catch {
     return null;
   }

@@ -66,6 +66,7 @@ export function useGalleryUpload(onUploaded: () => void) {
       post<{
         import?: { title?: string; state: string };
         imported?: number;
+        setId?: string;
         failed?: { image: number; error: string }[];
       }>("/api/gallery/import/link", { url: url.trim() }),
     onSuccess: (result) => {
@@ -146,7 +147,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
   const phone = usePhone();
   const [importing, setImporting] = useState(false);
   const [browsingRedlib, setBrowsingRedlib] = useState(false);
-  const redlibOrigin = useAccount().data?.redlibEmbedUrl;
+  const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
@@ -240,6 +241,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
       {browsingRedlib && redlibOrigin && (
         <GalleryRedlib
           origin={redlibOrigin}
+          site={redlibUrl ?? redlibOrigin}
           upload={upload}
           onClose={() => setBrowsingRedlib(false)}
         />

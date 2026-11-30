@@ -10,9 +10,11 @@ import {
   Text,
   TextInput,
   Tooltip,
+  VisuallyHidden,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
+import { Link } from "react-router";
 
 import {
   type RedlibFeed,
@@ -20,20 +22,42 @@ import {
   redlibFeedPath,
   redlibPostId,
 } from "../../../../shared/redlib";
+import { post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import type { useGalleryUpload } from "./GalleryImport";
+import { type GalleryState, galleryPath } from "./viewerLink";
+
+type PostInspection = {
+  images: number;
+  videos: number;
+  metadata: "present" | "not-found" | "unavailable";
+  checked: number;
+};
+
+function inspectPost(url: string, checkMetadata: boolean) {
+  return {
+    queryKey: ["redlib-post", url, checkMetadata],
+    queryFn: ({ signal }: { signal: AbortSignal }) =>
+      post<PostInspection>("/api/gallery/import/reddit/inspect", { url, checkMetadata }, signal),
+    staleTime: 60_000,
+    retry: false,
+  };
+}
 
 export function GalleryRedlib({
   origin,
+  site,
   upload,
   onClose,
 }: {
   origin: string;
+  site: string;
   upload: ReturnType<typeof useGalleryUpload>;
   onClose: () => void;
 }) {
@@ -42,23 +66,52 @@ export function GalleryRedlib({
   const addDialog = useId();
   const phone = usePhone();
   const [feedId, setFeedId] = useState("");
-  const [post, setPost] = useState<string>();
+  const [postId, setPost] = useState<string>();
+  const [currentPath, setCurrentPath] = useState<string>();
+  const [metadataFor, setMetadataFor] = useState<string>();
   const [connected, setConnected] = useState(false);
   const [editing, setEditing] = useState(false);
   const [removing, setRemoving] = useState(false);
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [imported, flash] = useFlash<string>();
+  const [importedSet, setImportedSet] = useState<{ post: string; id: string }>();
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
   const path = redlibFeedPath(link.trim());
-  const postUrl = post ? `https://www.reddit.com/comments/${post}` : "";
+  const feedPath = selected?.path ?? "/";
+  const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
+  const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });
+  const metadata = useQuery({
+    ...inspectPost(postUrl, true),
+    enabled: Boolean(postUrl && metadataFor === postId),
+  });
+  const inspected = inspection.data;
+  const openSet = postId && importedSet?.post === postId ? importedSet.id : undefined;
+  const media =
+    inspected &&
+    [
+      inspected.images > 0 && plural(inspected.images, "Image"),
+      inspected.videos > 0 && plural(inspected.videos, "Video"),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  const metadataLabel =
+    metadata.data?.metadata === "present"
+      ? "AI Metadata Found"
+      : metadata.data?.metadata === "not-found"
+        ? "No Embedded AI Metadata Found"
+        : metadata.data
+          ? "AI Metadata Could not Be Verified"
+          : null;
+  const openUrl = new URL(currentPath ?? (postId ? `/comments/${postId}` : feedPath), site).href;
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === name.trim().toLowerCase());
   const browse = (id: string) => {
     setFeedId(id);
     setPost(undefined);
+    setCurrentPath(undefined);
     setConnected(false);
   };
 
@@ -73,6 +126,15 @@ export function GalleryRedlib({
         return;
       setConnected(true);
       setPost(data.postId ?? undefined);
+      const path = typeof data.path === "string" && data.path.length <= 8192 ? data.path : "";
+      setCurrentPath(
+        path.startsWith("/") &&
+          !path.startsWith("//") &&
+          URL.canParse(path, origin) &&
+          new URL(path, origin).origin === origin
+          ? path
+          : undefined,
+      );
     };
     window.addEventListener("message", identify);
     return () => window.removeEventListener("message", identify);
@@ -83,18 +145,23 @@ export function GalleryRedlib({
 
   return (
     <>
-      <Modal
+      <Modal.Root
         id={dialog}
         opened
         fullScreen
-        title="Browse Redlib"
         onClose={closeWhenTop(dialog, onClose)}
         closeOnEscape={!upload.link.isPending}
-        closeButtonProps={{ "aria-label": "Close", disabled: upload.link.isPending }}
-        styles={{ body: { display: "flex", flexDirection: "column", overflow: "hidden" } }}
+        styles={{
+          header: { gap: "var(--mantine-spacing-xs)", flexShrink: 0, paddingBlock: 4 },
+          body: { display: "flex", flexDirection: "column", overflow: "hidden", padding: 0 },
+        }}
       >
-        <Stack flex={1} mih={0}>
-          <Group wrap="nowrap" gap="xs">
+        <Modal.Overlay />
+        <Modal.Content>
+          <Modal.Header>
+            <Modal.Title>
+              {phone ? <VisuallyHidden>Browse Redlib</VisuallyHidden> : "Browse Redlib"}
+            </Modal.Title>
             <Select
               aria-label="Redlib Feed"
               data={[
@@ -104,21 +171,27 @@ export function GalleryRedlib({
               allowDeselect={false}
               value={selected?.id ?? ""}
               onChange={(id) => id !== null && id !== feedId && browse(id)}
+              size="sm"
               flex={1}
+              miw={0}
               maw={360}
             />
-            <Button
-              variant="default"
-              disabled={!preferences.data || feeds.length >= maxRedlibFeeds}
-              onClick={() => {
-                save.reset();
-                setName("");
-                setLink("");
-                setEditing(true);
-              }}
-            >
-              Add Feed…
-            </Button>
+            <Tooltip label="Add Feed">
+              <ActionIcon
+                variant="subtle"
+                color="gray"
+                aria-label="Add Feed…"
+                disabled={!preferences.data || feeds.length >= maxRedlibFeeds}
+                onClick={() => {
+                  save.reset();
+                  setName("");
+                  setLink("");
+                  setEditing(true);
+                }}
+              >
+                <icons.add size={16} />
+              </ActionIcon>
+            </Tooltip>
             {selected && (
               <Tooltip label="Remove Feed">
                 <ActionIcon
@@ -134,51 +207,111 @@ export function GalleryRedlib({
                 </ActionIcon>
               </Tooltip>
             )}
-          </Group>
-          {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
-          <Box
-            key={selected?.id ?? ""}
-            component="iframe"
-            ref={frame}
-            title="Redlib"
-            src={new URL(selected?.path ?? "/", origin).href}
-            sandbox="allow-forms allow-same-origin allow-scripts"
-            referrerPolicy="no-referrer"
-            onLoad={() => {
-              setConnected(false);
-              setPost(undefined);
-              frame.current?.contentWindow?.postMessage({ type: "studio:redlib:identify" }, origin);
-            }}
-            flex={1}
-            mih={0}
-            w="100%"
-            bd={0}
-          />
-          {upload.link.error && upload.link.variables === postUrl && (
-            <Alert color="red">{upload.link.error.message}</Alert>
-          )}
-          <DialogFooter>
-            <Text c="dimmed" size="xs" mr="auto">
-              {connected
-                ? "Open a post to import its media."
-                : "Redlib uses your private network connection."}
-            </Text>
-            <Button
-              disabled={!post || upload.link.isPending || imported === post}
-              onClick={() => {
-                if (!post) return;
-                upload.link.mutate(postUrl, {
-                  onSuccess: (result) => {
-                    if (result.imported) flash(post);
-                  },
-                });
+            <Tooltip label="Open Redlib in New Tab">
+              <ActionIcon
+                component="a"
+                href={openUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                variant="subtle"
+                color="gray"
+                aria-label="Open Redlib in New Tab"
+              >
+                <icons.external size={16} />
+              </ActionIcon>
+            </Tooltip>
+            <Modal.CloseButton disabled={upload.link.isPending} aria-label="Close" />
+          </Modal.Header>
+          <Modal.Body>
+            {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
+            <Box
+              key={selected?.id ?? ""}
+              component="iframe"
+              ref={frame}
+              title="Redlib"
+              src={new URL(feedPath, origin).href}
+              sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
+              referrerPolicy="no-referrer"
+              onLoad={() => {
+                setConnected(false);
+                setPost(undefined);
+                setCurrentPath(undefined);
+                frame.current?.contentWindow?.postMessage(
+                  { type: "studio:redlib:identify" },
+                  origin,
+                );
               }}
-            >
-              {post && imported === post ? "Imported" : "Import"}
-            </Button>
-          </DialogFooter>
-        </Stack>
-      </Modal>
+              flex={1}
+              mih={0}
+              w="100%"
+              bd={0}
+            />
+            {upload.link.error && upload.link.variables === postUrl && (
+              <Alert color="red">{upload.link.error.message}</Alert>
+            )}
+            <Box px="sm">
+              <DialogFooter>
+                <Group gap="xs" mr="auto" wrap="wrap">
+                  <Text c="dimmed" size="xs" role="status">
+                    {postId
+                      ? media || (inspected ? "No Importable Media" : "Reddit Post")
+                      : connected
+                        ? "Open a post to import its media."
+                        : "Connecting to Private Redlib…"}
+                  </Text>
+                  {Boolean(inspected?.images) &&
+                    (metadataLabel ? (
+                      <Text size="xs" c="dimmed" role="status">
+                        {metadataLabel}
+                      </Text>
+                    ) : (
+                      <Button
+                        variant="subtle"
+                        size="compact-xs"
+                        disabled={metadata.isFetching}
+                        onClick={() =>
+                          metadata.isError ? void metadata.refetch() : setMetadataFor(postId)
+                        }
+                      >
+                        {metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata"}
+                      </Button>
+                    ))}
+                </Group>
+                {openSet ? (
+                  <Button
+                    component={Link}
+                    to={galleryPath("image")}
+                    state={{ set: openSet } satisfies GalleryState}
+                    onClick={onClose}
+                  >
+                    Open Set
+                  </Button>
+                ) : (
+                  <Button
+                    disabled={
+                      !postId ||
+                      (inspected && !media) ||
+                      upload.link.isPending ||
+                      imported === postId
+                    }
+                    onClick={() => {
+                      if (!postId) return;
+                      upload.link.mutate(postUrl, {
+                        onSuccess: (result) => {
+                          if (result.setId) setImportedSet({ post: postId, id: result.setId });
+                          else if (result.imported) flash(postId);
+                        },
+                      });
+                    }}
+                  >
+                    {postId && imported === postId ? "Imported" : "Import"}
+                  </Button>
+                )}
+              </DialogFooter>
+            </Box>
+          </Modal.Body>
+        </Modal.Content>
+      </Modal.Root>
       <Modal
         id={addDialog}
         opened={editing}

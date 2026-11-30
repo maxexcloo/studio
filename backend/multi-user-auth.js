@@ -291,9 +291,13 @@ function publicStatus(req) {
   const chat = process.env.STUDIO_CHAT_URL ? { chatUrl: process.env.STUDIO_CHAT_URL } : {};
   const account = multiUserEnabled ? accountForRequest(req) : null;
   const embed = process.env.STUDIO_REDLIB_EMBED_URL;
+  const importFrom = process.env.STUDIO_REDLIB_URL;
   const redlib =
-    (account || !multiUserEnabled) && process.env.STUDIO_REDLIB_URL && embed
-      ? { redlibEmbedUrl: new URL(embed).origin }
+    (account || !multiUserEnabled) && importFrom && embed
+      ? {
+          redlibEmbedUrl: new URL(embed).origin,
+          ...(importFrom.startsWith("https://") && { redlibUrl: new URL(importFrom).origin }),
+        }
       : {};
   if (!multiUserEnabled) return { ok: true, mode: "single-user", ...chat, ...redlib };
   return {

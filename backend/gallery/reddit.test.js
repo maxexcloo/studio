@@ -10,8 +10,24 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_REDLIB_URL = "https://redlib.example.test";
+process.env.STUDIO_REDLIB_EMBED_URL = "https://embedded-redlib.example.test";
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-const { importRedditPost, redditPostPath } = await import("./reddit.js");
+const { importRedditPost, inspectRedditPost, redditPostPath } = await import("./reddit.js");
+const { registerGalleryReadRoutes } = await import("./routes.js");
+const { registerLinkImportRoute } = await import("./links.js");
+const { findDirectRoute } = await import("../domain/direct-route.ts");
+const { Store } = await import("../domain/store.ts");
+const { mediaFile, mediaParams } = await import("../media-paths.js");
+const { withPngText } = await import("../png-text.js");
+const { openDatabase } = await import("../persistence/runtime.ts");
+
+function setupRoutes(fetchReddit) {
+  const app = { get() {} };
+  registerGalleryReadRoutes(app, { near: () => null, store: new Store(openDatabase(":memory:")) });
+  registerLinkImportRoute(app, { fetchReddit });
+  return (method, path, userId, options = {}) =>
+    findDirectRoute(app, method, path).run({ userId }, { params: {}, query: {}, ...options });
+}
 
 const picture = (background) =>
   sharp({ create: { width: 24, height: 16, channels: 3, background } })
@@ -35,6 +51,7 @@ function fakeRedlib(routes) {
     asked.push(String(url));
     const found = routes[url.pathname + url.search];
     if (!found) return new Response("Not found", { status: 404 });
+    if (typeof found === "function") return found();
     return typeof found === "string"
       ? new Response(found, { headers: { "content-type": "text/html" } })
       : found instanceof Response
@@ -48,9 +65,11 @@ test("a post or gallery link of any Reddit host reads from Redlib", () => {
   for (const [link, route] of [
     ["https://www.reddit.com/r/pics/comments/abc123/a_title/", "/comments/abc123"],
     ["https://old.reddit.com/r/pics/comments/abc123/", "/comments/abc123"],
+    ["https://www.reddit.com/user/example-posts/comments/abc123/", "/comments/abc123"],
     ["https://redd.it/abc123", "/comments/abc123"],
     ["https://www.reddit.com/gallery/abc123", "/comments/abc123"],
     ["https://redlib.example.test/comments/abc123", "/comments/abc123"],
+    ["https://embedded-redlib.example.test/comments/abc123", "/comments/abc123"],
     ["https://www.reddit.com/r/pics/s/Share42", "/r/pics/s/Share42"],
   ])
     assert.equal(redditPostPath(link), route, link);
@@ -82,24 +101,69 @@ test("a single-image post becomes one upload recording its link and title", asyn
   assert.ok(redlib.asked.every((url) => url.startsWith("https://redlib.example.test/")));
 });
 
-test("a gallery saves each image and lists the ones that aren't images", async () => {
+test("a gallery retains source order, captions and partial import within the owner's Sets", async () => {
   const redlib = fakeRedlib({
     "/comments/many": page(
       "Three views",
       `<div class="gallery">
-        <figure><a href="/img/a.jpeg"><img src="/img/a.jpeg"/></a></figure>
-        <figure><a href="/preview/pre/b.jpeg?width=2048&amp;s=sig"><img/></a></figure>
+        <figure><a href="/img/a.jpeg"><img src="/img/a.jpeg"/></a><figcaption><p>Near &amp; far</p></figcaption></figure>
         <figure><a href="/img/c.gif"><img/></a></figure>
+        <figure><a href="/preview/pre/b.jpeg?width=2048&amp;s=sig"><img/></a></figure>
       </div>`,
     ),
     "/img/a.jpeg": await picture("#aa3322"),
     "/preview/pre/b.jpeg?width=2048&s=sig": await picture("#22aa33"),
-    "/img/c.gif": new Response("GIF89a", { headers: { "content-type": "image/gif" } }),
+    "/img/c.gif": () => new Response("GIF89a", { headers: { "content-type": "image/gif" } }),
   });
-  const result = await importRedditPost("https://redd.it/many", "", { fetch: redlib.fetch });
+  const result = await importRedditPost("https://redd.it/many", "album-owner", {
+    fetch: redlib.fetch,
+  });
   assert.equal(result.items.length, 2);
-  assert.deepEqual(result.failed, [{ image: 3, error: "It isn't a PNG, JPEG or WebP image." }]);
+  assert.deepEqual(result.failed, [{ image: 2, error: "It isn't a PNG, JPEG or WebP image." }]);
   assert.ok(!redlib.asked.some((url) => url.includes("in-a-comment")), "only the post's media");
+  const [first, last] = result.items;
+  assert.deepEqual(
+    result.items.map(({ resultSet }) => resultSet.index),
+    [0, 2],
+  );
+  assert.equal(first.resultSet.id, last.resultSet.id);
+  assert.equal(first.resultSet.caption, "Near & far");
+  assert.equal(first.source.title, "Three views");
+  const call = setupRoutes(redlib.fetch);
+  const repeated = await call("POST", "/api/gallery/import/link", "album-owner", {
+    body: { url: "https://embedded-redlib.example.test/gallery/many" },
+  });
+  assert.equal(repeated.status, 201);
+  assert.deepEqual(repeated.payload, {
+    ok: true,
+    title: "Three views",
+    imported: 2,
+    failed: result.failed,
+    setId: first.resultSet.id,
+  });
+  const counts = await call("GET", "/api/gallery/collections", "album-owner", {
+    query: { type: "image" },
+  });
+  assert.deepEqual(counts.payload, { chats: 0, sets: 1 });
+  const collections = await call("GET", "/api/gallery/collections", "album-owner", {
+    query: { type: "image", group: "sets" },
+  });
+  const [set] = collections.payload.collections;
+  assert.equal(set.count, 2);
+  assert.equal(set.id, first.resultSet.id);
+  assert.equal(set.title, "Three Views");
+  assert.equal(set.url, first.url);
+  const forSet = (owner, query = {}) =>
+    call("GET", "/api/gallery", owner, {
+      query: { type: "image", set: set.id, limit: "1", ...query },
+    });
+  const firstPage = (await forSet("album-owner")).payload;
+  const nextPage = (await forSet("album-owner", { cursor: firstPage.nextCursor })).payload;
+  assert.deepEqual(
+    [...firstPage.items, ...nextPage.items].map(({ id }) => id),
+    [first.id, last.id],
+  );
+  assert.deepEqual((await forSet("another-owner")).payload.items, []);
 });
 
 test("Reddit video imports the packaged MP4 and keeps the post source", async (t) => {
@@ -128,7 +192,11 @@ test("Reddit video imports the packaged MP4 and keeps the post source", async (t
     file,
   ]);
   const videoPath = "/packaged/clip/dl/m2-res_360p.mp4?m=DASHPlaylist.mpd&v=1";
+  const directPath = "/vid/direct/360.mp4";
+  const bytes = fs.readFileSync(file);
   const redlib = fakeRedlib({
+    "/comments/direct": page("Direct Video", `<video src="${directPath}" controls></video>`),
+    [directPath]: new Response(bytes, { headers: { "content-type": "video/mp4" } }),
     "/comments/clip": page(
       "Birdsong",
       `<video><source src="/hls/clip/HLSPlaylist.m3u8" type="application/vnd.apple.mpegurl">
@@ -146,6 +214,76 @@ test("Reddit video imports the packaged MP4 and keeps the post source", async (t
   assert.equal(item.type, "video");
   assert.ok(item.durationMs > 0);
   assert.deepEqual(item.source, { url: "https://www.reddit.com/comments/clip", title: "Birdsong" });
+  const directResult = await importRedditPost("https://redd.it/direct", "direct-owner", {
+    fetch: redlib.fetch,
+  });
+  const [direct] = directResult.items;
+  assert.equal(direct.type, "video");
+  assert.equal(direct.source.title, "Direct Video");
+  const { filename, subfolder } = mediaParams(direct.url);
+  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), bytes);
+});
+
+test("Redlib inspection recognises Comfy metadata and import retains the original bytes", async () => {
+  const png = await sharp({ create: { width: 24, height: 16, channels: 3, background: "orange" } })
+    .png()
+    .toBuffer();
+  const embedded = withPngText(
+    png,
+    "prompt",
+    JSON.stringify({
+      1: { class_type: "CLIPTextEncode", inputs: { text: "A glass lighthouse" } },
+      2: { class_type: "KSampler", inputs: { positive: ["1", 0], steps: 8 } },
+    }),
+  );
+  const redlib = fakeRedlib({
+    "/comments/metadata": page("Lighthouse", '<a href="/img/metadata.png"><img/></a>'),
+    "/img/metadata.png": () => new Response(embedded, { headers: { "content-type": "image/png" } }),
+    "/comments/ordinary": page("Plain photo", '<a href="/img/plain.jpeg"><img/></a>'),
+    "/img/plain.jpeg": await picture("#112233"),
+  });
+  const link = "https://redd.it/metadata";
+  const call = setupRoutes(redlib.fetch);
+  const inspect = (checkMetadata) =>
+    call("POST", "/api/gallery/import/reddit/inspect", "metadata-owner", {
+      body: { url: link, checkMetadata },
+    });
+  assert.deepEqual((await inspect(false)).payload, {
+    ok: true,
+    images: 1,
+    videos: 0,
+    metadata: "unavailable",
+    checked: 0,
+  });
+  assert.deepEqual(redlib.asked, ["https://redlib.example.test/comments/metadata"]);
+  assert.deepEqual((await inspect(true)).payload, {
+    ok: true,
+    images: 1,
+    videos: 0,
+    metadata: "present",
+    checked: 1,
+  });
+  assert.deepEqual(
+    (await call("GET", "/api/gallery", "metadata-owner", { query: { uploads: "1" } })).payload
+      .items,
+    [],
+  );
+  assert.equal(
+    (
+      await inspectRedditPost("https://redd.it/ordinary", {
+        fetch: redlib.fetch,
+        checkMetadata: true,
+      })
+    ).metadata,
+    "not-found",
+  );
+  const {
+    items: [saved],
+  } = await importRedditPost(link, "metadata-owner", { fetch: redlib.fetch });
+  assert.equal(saved.prompt, "A glass lighthouse");
+  assert.equal(saved.settings.steps, 8);
+  const { filename, subfolder } = mediaParams(saved.url);
+  assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), embedded);
 });
 
 test("a post without images says so", async () => {

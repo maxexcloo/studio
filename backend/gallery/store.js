@@ -331,7 +331,7 @@ export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
 }
 
 const listedCollections = `owner_id = ? AND type = ?
-  AND unlisted = 0 AND uploaded = 0 AND status = 'done' AND json_extract(value, '$.url') <> ''`;
+  AND unlisted = 0 AND (uploaded = 0 OR set_id IS NOT NULL) AND status = 'done' AND json_extract(value, '$.url') <> ''`;
 
 const setTitle = "nullif(json_extract(value, '$.resultSet.title'), '')";
 const chatTitle = `coalesce(${setTitle}, nullif(json_extract(value, '$.resultMetadata.title'), ''),
@@ -348,7 +348,7 @@ const collectionOrder = {
 
 export function galleryCollectionCounts(ownerId, type) {
   const { chats, sets } = statement(
-    `SELECT count(DISTINCT ${chatConversation}) AS chats, count(DISTINCT set_id) AS sets
+    `SELECT count(DISTINCT CASE WHEN uploaded = 0 THEN ${chatConversation} END) AS chats, count(DISTINCT set_id) AS sets
       FROM studio_gallery WHERE ${listedCollections}`,
   ).get(ownerId, type);
   return { chats, sets };
@@ -367,7 +367,7 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
     ownerId,
     type,
     status: "done",
-    uploaded: false,
+    ...(chats && { uploaded: false }),
     unlisted: filters.rating === "disliked",
   });
   const matches = where(filters);
@@ -1215,7 +1215,7 @@ function galleryTimeline(list, dates) {
 }
 
 /**
- * A page of the gallery; uploaded images (references.js) are listed only, and alone, with `uploads`.
+ * A page of the gallery. Use `uploads` to list uploads alone; a scoped set also lists its uploads.
  * `query` narrows it in SQL (galleryItems' fields) and `filter` tests each item in JS, with
  * `filterKey` naming everything `filter` depends on so its list is kept between pages. `rank`
  * (Find Similar) leaves out unscored items and orders by likeness. Review uses its chosen order
@@ -1244,7 +1244,7 @@ export function pageGallery({
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 200));
   const sql = {
     ...query,
-    uploaded: uploads,
+    ...(!query.setId || uploads ? { uploaded: uploads } : {}),
     ...((includeDisliked || (sort === "disliked" && !rank)) && !query.rating
       ? { includeDisliked: true }
       : { unlisted: query.rating === "disliked" }),
