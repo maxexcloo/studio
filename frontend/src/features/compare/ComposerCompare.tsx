@@ -48,7 +48,7 @@ import { removeVariant } from "./variants";
 
 const noChoices: string[] = [];
 const noLoraSetups: Partial<Record<LoraComparison["axis"], LoraComparison>> = {};
-const axes: CompareAxis[] = ["Model", "LoRA", "LoRA Strength", "Resolution", "Seed", "Prompt"];
+const axes: CompareAxis[] = ["LoRA", "Model", "Prompt", "Resolution", "Seed"];
 
 const modelName = (name: string) =>
   name
@@ -178,7 +178,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
           label="What to Vary"
           placeholder={set ? "These Variants" : "Choose"}
           data={axes}
-          value={axis}
+          value={axis === "LoRA Strength" ? "LoRA" : axis}
           allowDeselect={false}
           comboboxProps={{ withinPortal: false }}
           onChange={(value) => apply(comparing(value as CompareAxis))}

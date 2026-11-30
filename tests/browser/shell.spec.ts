@@ -1,6 +1,15 @@
 import { expect, test } from "@playwright/test";
 
-import { create, fixtures, image, openLoraChoices, openTheme, promptMenu, stamp } from "./fixtures";
+import {
+  create,
+  fixtures,
+  image,
+  openLoraChoices,
+  openNav,
+  openTheme,
+  promptMenu,
+  stamp,
+} from "./fixtures";
 
 test("Nested pickers consume outside presses one layer at a time", async ({ page, isMobile }) => {
   // Keep native popovers on touch projects too, rather than their full-screen phone sheets.
@@ -236,7 +245,7 @@ test("The creative modes leave Status and Actions usable at each layout", async 
     await openTheme(page);
     await expect(page.getByRole("radiogroup", { name: "Animations", exact: true })).toBeVisible();
     await page.keyboard.press("Escape");
-    await page.getByRole("link", { name: "Library", exact: true }).click();
+    await openNav(page, "Library");
     await expect(page.getByRole("dialog", { name: /^Library/ })).toBeVisible();
     await page.getByRole("button", { name: "Close Library", exact: true }).click();
     await expect(page).toHaveURL(/\/images$/);

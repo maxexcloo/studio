@@ -3,7 +3,6 @@ import {
   dreamLimitSettings,
   dreamOverrideKeys,
   dreamTimingSettings,
-  dreamUnseenOffKey,
 } from "../shared/dream.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { dataDir } from "./data-dir.js";
@@ -107,7 +106,6 @@ const known = new Set([
   ...Object.values(dreamOverrideKeys),
   ...Object.values(dreamLimitSettings).map(({ key }) => key),
   dreamHardCeilingKey,
-  dreamUnseenOffKey,
   ...catalogueFlags.map((item) => item.key),
   ...Object.values(workSettings).map(({ key }) => key),
 ]);
@@ -190,7 +188,7 @@ export function dreamTimingMinutes(name) {
   return Number(process.env[key] || defaultValue);
 }
 
-/** The most each account may choose for each Dream amount, and whether it may turn the unseen pause off. */
+/** The most each account may choose for each Dream amount. */
 export function dreamLimits() {
   const limit = ({ key, defaultValue, bound }) => {
     const value = Number(process.env[key] || NaN);
@@ -201,7 +199,6 @@ export function dreamLimits() {
     dailyVideos: limit(dreamLimitSettings.dailyVideos),
     pauseAfterUnseen: limit(dreamLimitSettings.pauseAfterUnseen),
     hardCeiling: process.env[dreamHardCeilingKey] === "1",
-    unseenOff: process.env[dreamUnseenOffKey] === "1",
   };
 }
 
@@ -239,10 +236,6 @@ export function describeDreamPolicy() {
         value: limits.hardCeiling,
         ...settingSource(dreamHardCeilingKey),
       },
-    ],
-    [
-      "unseenOff",
-      { key: dreamUnseenOffKey, value: limits.unseenOff, ...settingSource(dreamUnseenOffKey) },
     ],
   ]);
 }

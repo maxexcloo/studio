@@ -54,7 +54,7 @@ export function DreamAdministration() {
       </SettingRow>
     );
   };
-  const { hardCeiling, unseenOff } = deployment.data.dream;
+  const { hardCeiling } = deployment.data.dream;
   const row = (name: DreamOverride, label: string, description: string) => {
     const setting = deployment.data.dream[name];
     return (
@@ -116,23 +116,10 @@ export function DreamAdministration() {
         </SettingRow>
         {limit("dailyImages", "Daily Images", "The most images a person may let Dream make a day.")}
         {limit("dailyVideos", "Daily Videos", "The most videos a person may let Dream make a day.")}
-        <SettingRow
-          label="Allow Pause Off"
-          description={`People may set Pause After Unseen to 0, so Dream never waits.${lockedNote(unseenOff)}`}
-        >
-          <Switch
-            aria-label="Allow Pause Off"
-            checked={unseenOff.value}
-            disabled={unseenOff.locked}
-            onChange={(event) =>
-              save.mutate({ key: unseenOff.key, value: event.currentTarget.checked })
-            }
-          />
-        </SettingRow>
         {limit(
           "pauseAfterUnseen",
           "Pause After Unseen",
-          "The most unseen results a person may let Dream wait on before it pauses.",
+          "The most unseen cards Dream allows before pausing. Set 0 to disable the cap.",
         )}
       </SettingGroup>
     </Stack>
