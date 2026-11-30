@@ -29,22 +29,25 @@ const keptReferencesMs = 30 * 60_000;
 const numberedRun =
   /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
 
-function requestedSetName(title, request) {
+function requestedName(title, request, subject = "set|series") {
   if (!title || !request) return false;
   const name = escape(title);
   const quoted = String.raw`(?:["“]${name}["”]|['‘]${name}['\u2019])`;
-  const target = String.raw`(?:it|this(?:\s+(?:set|series))?|(?:the|that|our|my)\s+(?:set|series))`;
+  const target = String.raw`(?:it|this(?:\s+(?:${subject}))?|(?:the|that|our|my)\s+(?:${subject}))`;
   const direct = String.raw`(?:call|name|title|label)\s+${target}\s+(?:as\s+)?(?:${quoted}|${name}(?=\s*(?:[.!?,;:]|$)))`;
-  const assignment = String.raw`(?:use|keep|choose)\s+(?:${quoted}|${name})\s+as\s+(?:the|this)\s+(?:set|series)\s+(?:name|title)\b`;
+  const assignment = String.raw`(?:use|keep|choose)\s+(?:${quoted}|${name})\s+as\s+(?:the|this)\s+(?:${subject})\s+(?:name|title)\b`;
   const affirmative = String.raw`(?<!\b(?:don't|don\u2019t|do not|never|not|avoid)\s+(?:ever\s+)?)`;
   return new RegExp(String.raw`\b${affirmative}(?:${direct}|${assignment})`, "iu").test(request);
 }
 
 /** A numbered run label only names the set when the person asked for that name. */
 export function descriptiveSetTitle(title, request) {
-  return title && (!numberedRun.test(title) || requestedSetName(title, request))
-    ? title
-    : undefined;
+  return title && (!numberedRun.test(title) || requestedName(title, request)) ? title : undefined;
+}
+
+export function descriptiveResultTitle(title, request) {
+  const subject = String.raw`(?:\w+\s+)?(?:clip|image|photo|result|variant|video)`;
+  return numberedRun.test(title) && !requestedName(title, request, subject) ? "" : title;
 }
 
 /**
@@ -70,7 +73,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
       if (profileId) choices[kind] = { profile_id: profileId };
       else if (input.tier) choices[kind] = { tier: input.tier };
       if (input.count) choices.count = input.count;
-      if (requestedSetName(input.title, input.request)) choices.setName = input.title;
+      if (requestedName(input.title, input.request)) choices.setName = input.title;
       delete saved[key(owner, chat)];
       saved[key(owner, chat)] = { ...choices, at: now() };
       const keys = Object.keys(saved);
