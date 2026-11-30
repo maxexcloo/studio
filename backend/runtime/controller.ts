@@ -76,7 +76,7 @@ export interface WorkloadQueue {
   /** Each workload's accepted jobs and a preview of the queue waiting to start. */
   load(workloads: string[]): RuntimeQueueStatus["workloads"];
   /** The lowest scheduling rank of unpaused work waiting to start on a workload; Infinity if none. */
-  waitingTier(workload: string): number;
+  waitingTier(workload: string, options?: { includeModelWait?: boolean }): number;
   /** The reason a failed job needs Radiance to free its host memory. */
   memoryFailure?(workload: string): string | undefined;
   /** Queues the failed jobs again after the old pod is gone. */
@@ -844,6 +844,19 @@ export class RuntimeController {
       const desired = this.record.desired ?? [];
       const home = this.record.home ?? desired;
       const comfy = this.workloads.filter(isComfy).map((item) => item.id);
+      const queue = this.queue;
+      if (this.record.home && queue) {
+        const homeTier = Math.min(...home.map((id) => queue.waitingTier(id)));
+        // Restarting Studio resets Dream's model timer even for work that asked for this swap.
+        if (
+          desired.some((id) => {
+            if (!comfy.includes(id)) return false;
+            const tier = queue.waitingTier(id, { includeModelWait: true });
+            return Number.isFinite(tier) && tier <= homeTier;
+          })
+        )
+          this.comfyUsedAt = now;
+      }
       let target: string[];
       if (this.wanted.size) {
         if (this.swapHold && this.swapHold.until > now) return;

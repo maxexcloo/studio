@@ -77,11 +77,14 @@ export function workloadQueue({
         ]),
       );
     },
-    waitingTier(workload) {
+    waitingTier(workload, { includeModelWait = false } = {}) {
       const held = store.queueHold();
       return Math.min(
         ...on(workload)
-          .filter((job) => !acceptedWork(job) && !held(job) && !queue.dreamModelWait(job))
+          .filter(
+            (job) =>
+              !acceptedWork(job) && !held(job) && (includeModelWait || !queue.dreamModelWait(job)),
+          )
           .map(mediaRank),
       );
     },

@@ -511,12 +511,15 @@ function fakeQueue(stale: { release(): void }[] = []) {
   const leases: { release(): void }[] = [];
   const calls: string[] = [];
   const tiers = new Map<string, number>();
+  const modelWait = new Set<string>();
   return {
     leases,
     calls,
     tiers,
+    modelWait,
     queue: {
-      waitingTier: (id: string) => tiers.get(id) ?? Infinity,
+      waitingTier: (id: string, { includeModelWait = false } = {}) =>
+        modelWait.has(id) && !includeModelWait ? Infinity : (tiers.get(id) ?? Infinity),
       load: () => ({
         radiance: {
           jobs: [
@@ -544,6 +547,33 @@ function fakeQueue(stale: { release(): void }[] = []) {
     },
   };
 }
+
+test("queued work keeps a starting ComfyUI deployment placed after Studio restarts", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller, advance } = fixture(["image"], { withRadiance: true, store });
+  const { queue, tiers, modelWait } = fakeQueue();
+  controller.useQueue(queue);
+  tiers.set("image", 3);
+  modelWait.add("image");
+  kube.deployments.get("comfyui/image")!.pods[0].ready = false;
+  await assert.rejects(controller.acquire("image"), /Waiting for Image to start/);
+
+  advance(2 * 60_000);
+  await controller.swapOnDemand();
+  assert.equal((await controller.observe()).operation, undefined);
+  assert.deepEqual(kube.log, []);
+
+  tiers.set("radiance", 0);
+  advance(2 * 60_000);
+  await controller.swapOnDemand();
+  await controller.settled;
+  assert.deepEqual(kube.log, [
+    "scale comfyui/image 0",
+    "gone comfyui/image",
+    "scale radiance/radiance 1",
+  ]);
+});
 
 test("Radiance restarts without waiting for its work, which ends, and Cancel Queue reaches the queue", async () => {
   const { kube, controller } = fixture(["radiance"], { withRadiance: true });
