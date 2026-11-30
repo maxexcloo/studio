@@ -45,6 +45,7 @@ import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
 import { useVideoSound } from "./useVideoSound";
 import { playVideo, videoLifecycle } from "./videoPlayback";
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
+import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
@@ -96,9 +97,8 @@ const viewerShortcuts: Record<string, string> = {
 };
 
 /**
- * The opened video, its controls hidden until a pointer moves over or taps it, then fading again.
- * A touch tap while they are hidden also toggles the gallery's bottom controls; taps while they show
- * work them.
+ * The opened video reveals its progress when the pointer moves over or taps it.
+ * On phones a tap on the video also cycles the viewer chrome.
  */
 function ViewerVideo({
   id,
@@ -123,7 +123,8 @@ function ViewerVideo({
 }) {
   const { muted, setMuted, onVolumeChange } = useVideoSound();
   const player = useRef<HTMLVideoElement>(null);
-  const [controls, setControls] = useState(false);
+  const [video, setVideo] = useState<HTMLVideoElement>();
+  const [showProgress, setShowProgress] = useState(false);
   const [refused, setRefused] = useState(false);
   const [silent, setSilent] = useState(false);
   const silentFallback = useRef(false);
@@ -134,6 +135,7 @@ function ViewerVideo({
   const attach = useCallback((media: HTMLVideoElement | null) => {
     if (!media) return;
     player.current = media;
+    setVideo(media);
     const release = videoLifecycle(media);
     return () => {
       player.current = null;
@@ -165,13 +167,12 @@ function ViewerVideo({
   const hide = useRef(0);
   useEffect(() => () => clearTimeout(hide.current), []);
   const reveal = () => {
-    setControls(true);
+    setShowProgress(true);
     clearTimeout(hide.current);
-    hide.current = window.setTimeout(() => setControls(false), 2500);
+    hide.current = window.setTimeout(() => setShowProgress(false), 2500);
   };
-  const tap = (video: HTMLVideoElement, y: number) => {
-    const nearPlaybackControls = video.controls && video.getBoundingClientRect().bottom - y < 44;
-    if (!nearPlaybackControls && !refused && !closingPopup()) onTap?.();
+  const tap = () => {
+    if (!refused && !closingPopup()) onTap?.();
     reveal();
   };
   return (
@@ -195,7 +196,6 @@ function ViewerVideo({
         poster={poster}
         width={width}
         height={height}
-        controls={(!hideControls && controls) || refused}
         // Generated clips are short, so they repeat like a live photo.
         loop
         playsInline
@@ -211,28 +211,38 @@ function ViewerVideo({
             swipe.onPointerUp(event) ||
             (onTap && event.pointerType === "mouse" && event.button === 0)
           )
-            tap(event.currentTarget, event.clientY);
+            tap();
         }}
         onFocus={reveal}
         onClick={(event) => event.stopPropagation()}
       />
       {refused && <VideoPlayButton {...swipe} play={play} />}
       {!hideControls && (
-        <VideoControls
-          paused={paused}
-          onPlayPause={() => {
-            const media = player.current;
-            if (media?.paused) play();
-            else media?.pause();
+        <div
+          className={classes.playback}
+          data-progress-hidden={(!showProgress && !refused) || undefined}
+          onFocus={reveal}
+          onPointerMove={(event) => {
+            if (event.pointerType !== "touch") reveal();
           }}
-          muted={muted || silent}
-          onSound={() => {
-            const soundOff = !(muted || silent);
-            setMuted(soundOff);
-            if (!soundOff) play(false);
-            else if (player.current) player.current.muted = true;
-          }}
-        />
+        >
+          <VideoProgress video={video} className={classes.playbackProgress} />
+          <VideoControls
+            paused={paused}
+            onPlayPause={() => {
+              const media = player.current;
+              if (media?.paused) play();
+              else media?.pause();
+            }}
+            muted={muted || silent}
+            onSound={() => {
+              const soundOff = !(muted || silent);
+              setMuted(soundOff);
+              if (!soundOff) play(false);
+              else if (player.current) player.current.muted = true;
+            }}
+          />
+        </div>
       )}
     </>
   );
