@@ -328,6 +328,10 @@ export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
 const listedCollections = `owner_id = ? AND type = ?
   AND unlisted = 0 AND uploaded = 0 AND status = 'done' AND json_extract(value, '$.url') <> ''`;
 
+const setTitle = "nullif(json_extract(value, '$.resultSet.title'), '')";
+const chatTitle = `coalesce(${setTitle}, nullif(json_extract(value, '$.resultMetadata.title'), ''),
+  nullif(json_extract(value, '$.title'), ''))`;
+
 const collectionOrder = {
   newest: "at DESC",
   oldest: "at",
@@ -347,11 +351,18 @@ export function galleryCollectionCounts(ownerId, type) {
 
 /** The latest listed result covers each saved chat or set. */
 export function galleryCollections(ownerId, type, group, search, sort, offset, limit) {
-  const grouping = group === "chats" ? chatConversation : "set_id";
+  const chats = group === "chats";
+  const grouping = chats ? chatConversation : "set_id";
+  // The first named result gives a chat its title. Later results can still update its cover.
+  const title = chats
+    ? `first_value(${chatTitle}) OVER (PARTITION BY ${grouping}
+        ORDER BY (${chatTitle}) IS NULL, created_ms, job_id, item_index, item_id)`
+    : setTitle;
   const rows = statement(
     `WITH ranked AS (
        SELECT key, ${grouping} AS id, gallery_ms AS at,
          count(*) OVER (PARTITION BY ${grouping}) AS count,
+         ${title} AS title,
          row_number() OVER (PARTITION BY ${grouping} ORDER BY ${order}) AS position
        FROM studio_gallery
        WHERE ${listedCollections} AND ${grouping} IS NOT NULL
@@ -363,10 +374,8 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
          CASE WHEN json_extract(value, '$.upscaleActive') THEN
            coalesce(json_extract(value, '$.upscale.thumbnailUrl'), json_extract(value, '$.thumbnailUrl'))
            ELSE json_extract(value, '$.thumbnailUrl') END AS thumbnailUrl,
-         coalesce(nullif(json_extract(value, '$.resultSet.title'), ''),
-           ${group === "chats" ? "nullif(json_extract(value, '$.resultMetadata.title'), ''), nullif(json_extract(value, '$.title'), '')," : ""}
-           ?) AS title,
-         ${coverSubject} AS subject
+         coalesce(ranked.title, ?) AS title,
+         coalesce(${coverSubject}, ${setTitle}) AS subject
        FROM ranked JOIN studio_gallery USING (key)
        WHERE position = 1
      )
@@ -374,14 +383,7 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,
-  ).all(
-    ownerId,
-    type,
-    group === "chats" ? "Untitled Chat" : "Untitled Set",
-    search,
-    limit + 1,
-    offset,
-  );
+  ).all(ownerId, type, chats ? "Untitled Chat" : "Untitled Set", search, limit + 1, offset);
   return {
     collections: rows.slice(0, limit),
     nextOffset: rows.length > limit ? offset + limit : null,

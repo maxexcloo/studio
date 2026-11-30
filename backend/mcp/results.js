@@ -178,13 +178,14 @@ export function registerResultTools({
           reference_asset_id: item.assetId,
           result: `${uploadResultPrefix}${item.id}`,
           name: item.filename || "",
+          ...(item.source?.title ? { title: item.source.title } : {}),
           created_at: item.createdAt || "",
         }));
         const lines = hits.map((item) =>
           [
             `- ${item.assetId}`,
             `${uploadResultPrefix}${item.id}`,
-            item.filename,
+            shortPrompt(item.source?.title || item.filename || "", 80),
             String(item.createdAt || "").slice(0, 10),
             (item.caption?.text || item.suggestedPrompt) &&
               shortPrompt(item.caption?.text || item.suggestedPrompt, 80),
@@ -217,16 +218,19 @@ export function registerResultTools({
         output_index: item.index,
         link: media.url(owner, item.jobId, item.index),
         rating: item.rating || "unrated",
+        ...((item.resultMetadata?.title || item.title) && {
+          title: item.resultMetadata?.title || item.title,
+        }),
         ...(item.resultSet?.caption ? { caption: item.resultSet.caption } : {}),
       }));
       const modelOf = await media.itemModels(owner);
       // A line each: its ref, then a gist; Details and the link keep the whole prompt.
       const lines = hits.map((item, position) => {
-        const { ref, link } = results[position];
+        const { ref, link, title } = results[position];
         return [
           `- [${ref}](${link})${item.rating === "liked" ? " ♥" : ""}`,
           `user feedback: ${item.rating || "unrated"}`,
-          shortPrompt(item.resultSet?.caption || item.title || item.prompt || "", 80),
+          shortPrompt(title || item.resultSet?.caption || item.prompt || "", 80),
           modelOf(item),
           String(item.createdAt || "").slice(0, 10),
         ]

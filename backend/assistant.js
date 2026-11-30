@@ -1338,7 +1338,12 @@ Prompt: ${context}`
             ),
           ),
         ],
-      title && prompt && ["title", titleInstructions(), '"..."'],
+      title &&
+        prompt && [
+          "title",
+          `${titleInstructions()} Use the supplied image to resolve any differences from the prompt and name what is visible.`,
+          '"..."',
+        ],
       brief && ["review", reviewInstructions(), '{"score": 7, "miss": ""}'],
       describe && [
         "prompt",

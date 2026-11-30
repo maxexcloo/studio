@@ -835,7 +835,7 @@ test("enrich reads the image once for each task asked and keeps only usable answ
   assert.deepEqual(seen.calls[0].body.response_format, { type: "json_object" });
   const [system, user] = seen.calls[0].body.messages;
   assert.match(system.content, /Task "caption":\n.*apparent age range/s);
-  assert.match(system.content, /Task "title":/);
+  assert.match(system.content, /Task "title":[\s\S]*?name what is visible\./);
   assert.match(system.content, /Task "review":/);
   assert.match(system.content, /Task "prompt":/);
   assert.match(system.content, /"caption": \{"text".*"review": \{"score"/s);
