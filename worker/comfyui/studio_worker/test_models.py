@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import json
+import struct
 import tempfile
 import unittest
 from pathlib import Path
@@ -65,6 +66,20 @@ class WorkerModelTests(unittest.TestCase):
         self.receive([b"abcdef"])
         self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
         self.assertEqual(self.file.parent.stat().st_mode & 0o777, 0o755)
+
+    def test_lora_inventory_reads_rank_without_loading_weights(self):
+        for shapes in ((16, 48), (8, 16)):
+            header = json.dumps(
+                {
+                    "block.0.lora_down.weight": {"shape": [shapes[0], 6_144]},
+                    "block.1.lora_A.default.weight": {"shape": [shapes[1], 6_144]},
+                    "block.1.lora_B.default.weight": {"shape": [6_144, shapes[1]]},
+                }
+            ).encode()
+            self.file.write_bytes(struct.pack("<Q", len(header)) + header)
+            self.assertEqual(inventory(self.root)["files"][0]["rank"], max(shapes))
+        self.file.write_bytes(b"invalid header")
+        self.assertNotIn("rank", inventory(self.root)["files"][0])
 
     def test_bad_checksum_is_never_published(self):
         with self.assertRaisesRegex(ValueError, "checksum"):

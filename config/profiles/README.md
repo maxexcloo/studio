@@ -183,6 +183,8 @@ Studio sets the node's `loras` input to the enabled LoRAs in stack order, such
 as `[{"name":"style.safetensors","strength":0.8}]`, or `[]` when none are
 chosen. The prompt text is left as written; Studio sends the LoRAs in the
 Radiance request's `loras` field, named without `.safetensors`.
+Set the stack's `maxRank` to the Radiance model's configured `max-lora-rank`
+to show where Radiance may approximate an adapter in the picker.
 
 Radiance's IQ8R models take no LoRAs, and Noct runs them only on its own bf16
 base. For other bases, a stack's `model` names the (bf16) model
