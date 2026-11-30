@@ -486,8 +486,12 @@ export function registerGenerateTools({
         ])
         .optional()
         .describe("First LoRA. sweep uses Library defaults. 0 omits."),
-      title: setTitle.optional().describe("Subject title, Title Case."),
-      titles: z.array(setTitle).max(maxSplitJobs).optional().describe("Per prompt, Title Case."),
+      title: setTitle.optional().describe("Subject + detail, Title Case."),
+      titles: z
+        .array(setTitle)
+        .max(maxSplitJobs)
+        .optional()
+        .describe("Distinct titles, Title Case."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxSplitJobs)
@@ -1293,11 +1297,10 @@ export function registerGenerateTools({
     // by titles, by a one-prompt call's title, or by its prompt where they are missing.
     const resultSet = (axis || jobs > 1 || setName || args.titles || args.captions || context) && {
       id: crypto.randomUUID(),
-      // A character's set is named for it unless the chat named the set.
       title:
         title ||
-        card?.name ||
         descriptiveSetTitle(args.titles?.[0], request) ||
+        card?.name ||
         promptWords(args.prompts[0]) ||
         "Untitled Generation",
       source: actor.client || "MCP",
