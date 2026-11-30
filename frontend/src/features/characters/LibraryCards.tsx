@@ -1,4 +1,4 @@
-import { Alert, SimpleGrid, Text } from "@mantine/core";
+import { Alert, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
@@ -10,6 +10,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SortMenu } from "../../ui/SortMenu";
+import { PickerGrid } from "../generation/Picker";
 import { CardMenu } from "./CardActions";
 import { CardThumbnails, LibraryCard } from "./CardImages";
 import { cardSortGroups, listedCards, useCardListing } from "./cardListing";
@@ -122,9 +123,15 @@ function CardList<T extends CharacterCard | PromptCard>({
       ) : !cards.length ? (
         <EmptyState>{query.trim() ? "No Matches" : `No ${label}`}</EmptyState>
       ) : (
-        <SimpleGrid cols={{ base: 2, sm: 3, lg: 4 }} role="list" aria-label={label}>
+        <PickerGrid
+          label={label}
+          style={{
+            gridTemplateColumns:
+              "repeat(auto-fill, minmax(min(100%, max(9rem, calc((100% - 3 * var(--mantine-spacing-xs)) / 4))), 1fr))",
+          }}
+        >
           {cards.map((card) => children(card, selection))}
-        </SimpleGrid>
+        </PickerGrid>
       )}
     </>
   );
@@ -167,6 +174,9 @@ function Characters({ active, ...props }: ListProps) {
                   card={card}
                   onEdit={() => dialogs.edit(card)}
                   onSheet={() => dialogs.sheet(card)}
+                  onReference={
+                    card.references.length > 1 ? () => use.character(card, true) : undefined
+                  }
                   onFaceCheck={() => dialogs.faceCheck(card)}
                   onDelete={() => dialogs.remove(card)}
                 />
@@ -191,6 +201,7 @@ function Characters({ active, ...props }: ListProps) {
         )}
       </CardList>
       {dialogs.dialogs}
+      {use.dialog}
     </>
   );
 }

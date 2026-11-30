@@ -228,7 +228,7 @@ for (const count of [1, 2])
       .toEqual(references.map((asset) => asset.id));
   });
 
-test("Picking a character on an img2img model moves the composer to a model that keeps characters", async ({
+test("A model switch and replacement are shown before placing the chosen character reference", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -242,19 +242,63 @@ test("Picking a character on an img2img model moves the composer to a model that
     keepsCharacters: true,
   };
   await serveProfiles(page, [...profiles, keeper]);
+  await page.addInitScript(
+    ({ reference, profileId }) => {
+      localStorage.setItem(
+        "studio-composer-draft:local",
+        JSON.stringify({
+          image: {
+            input: {
+              kind: "image",
+              profileId,
+              prompt: "A forest path.",
+              referenceAssets: [{ assetId: reference.id, slot: "image" }],
+            },
+            references: [{ ...reference, slot: "image" }],
+            sessionId: "",
+            operation: "image",
+          },
+        }),
+      );
+    },
+    {
+      reference: { ...mara.references[0], id: "asset-manual", name: "Manual portrait" },
+      profileId: profiles[0].id,
+    },
+  );
+
   await create(page);
   const references = await openCharacters(page);
-  await references.getByRole("button", { name: "Use character: Mara", exact: true }).click();
-  await expect(
-    page.getByText(
-      "Switched to Keeper Fast, which keeps a character's face and build in new scenes.",
-    ),
-  ).toBeVisible();
+  const use = references.getByRole("button", { name: "Use character: Mara", exact: true });
+  await use.click();
+  const confirm = page.getByRole("dialog", { name: "Use Mara", exact: true });
+  await expect(confirm.getByText("Switch to Keeper Fast.", { exact: true })).toBeVisible();
+  await expect(confirm.getByText("Replace Manual portrait.", { exact: true })).toBeVisible();
+  await confirm.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  await expect(use).toHaveAttribute("aria-pressed", "false");
+  await references.getByRole("button", { name: "Actions for Mara", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Choose Reference…", exact: true }).click();
+  await confirm.getByRole("radio", { name: "Alternate Reference 1", exact: true }).check();
+  await confirm.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(references.getByText("Alternate Reference 1", { exact: true })).toBeVisible();
   await closeReferences(page);
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
-    withCharacter("", mara.description),
+    withCharacter("A forest path.", mara.description),
   );
-  await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(() => {
+        const { profileId, referenceAssets } = JSON.parse(
+          localStorage.getItem("studio-composer-draft:local")!,
+        ).image.input;
+        return { profileId, referenceAssets };
+      }),
+    )
+    .toEqual({
+      profileId: "image:keeper",
+      referenceAssets: [{ slot: "image", assetId: "asset-side" }],
+    });
 });
 
 test("Use in Composer stages Library cards in the composer, moving to a model that keeps characters", async ({
@@ -275,12 +319,13 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
   await serveProfiles(page, [...profiles, keeper]);
   await page.goto("/library?card=characters#cards");
   await page.getByRole("button", { name: "Use Mara in Composer", exact: true }).click();
-  await expect(page).toHaveURL(/\/images$/);
+  const confirm = page.getByRole("dialog", { name: "Use Mara", exact: true });
+  await expect(confirm.getByText("Switch to Keeper Fast.", { exact: true })).toBeVisible();
   await expect(
-    page.getByText(
-      "Switched to Keeper Fast, which keeps a character's face and build in new scenes.",
-    ),
-  ).toBeVisible();
+    confirm.getByRole("radio", { name: "Primary Reference", exact: true }),
+  ).toBeChecked();
+  await confirm.getByRole("button", { name: "Use", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
   const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
   await expect(prompt).toHaveValue(withCharacter("", mara.description));
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();

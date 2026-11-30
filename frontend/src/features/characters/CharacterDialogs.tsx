@@ -57,6 +57,7 @@ export function CharacterMenu({
   card,
   onEdit,
   onSheet,
+  onReference,
   onFaceCheck,
   onDelete,
   withinPortal,
@@ -64,6 +65,7 @@ export function CharacterMenu({
   card: CharacterCard;
   onEdit: () => void;
   onSheet: () => void;
+  onReference?: () => void;
   onFaceCheck: () => void;
   onDelete: () => void;
   withinPortal?: boolean;
@@ -76,6 +78,16 @@ export function CharacterMenu({
       onDelete={onDelete}
       withinPortal={withinPortal}
       extraActions={[
+        ...(onReference
+          ? [
+              {
+                id: "character-reference",
+                label: "Choose Reference…",
+                icon: icons.reference,
+                onClick: onReference,
+              },
+            ]
+          : []),
         {
           id: "sheet",
           label: "Make Sheet",
