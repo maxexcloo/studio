@@ -11,6 +11,7 @@ import { DreamPreferences } from "../dream/DreamSettings";
 import { dreamQuery } from "../dream/queries";
 import { RuntimePanel, servicesStatusQuery } from "../runtime/RuntimePanel";
 import { runtimeQueueQuery, runtimeStatusQuery } from "../runtime/RuntimeWorkloads";
+import { TextCredits, textCreditsQuery } from "../runtime/TextCredits";
 import { TasteProfile, tasteQuery } from "../taste/TasteProfile";
 import { AboutStudio } from "./AboutStudio";
 import { GroupsAdmin, UsersAdmin, accountAdminQuery } from "./AccountAdmin";
@@ -28,6 +29,7 @@ const workerQueries = [
   servicesStatusQuery.queryKey,
   runtimeStatusQuery.queryKey,
   runtimeQueueQuery.queryKey,
+  textCreditsQuery.queryKey,
 ];
 function WorkerSettings({
   heading,
@@ -68,6 +70,7 @@ function WorkerSettings({
         />
       </SectionHeader>
       <RuntimePanel />
+      <TextCredits />
     </Stack>
   );
 }

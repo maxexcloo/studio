@@ -212,25 +212,24 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   await page.route("**/api/accounts/status", (route) =>
     route.fulfill({ json: { mode: "multi-user", signedIn: false, oidc: { label: "Pocket ID" } } }),
   );
-  let starts = 0;
-  await page.route("**/api/accounts/oidc/start", (route) => {
-    starts++;
-    // The first attempt fails at the provider; the second returns without a session. WebKit can't
-    // fulfil a redirect, so a page sends the browser back as the provider's redirect would.
-    const back = starts === 1 ? "/?sign-in=failed" : "/";
-    return route.fulfill({
+  let back = "/?sign-in=failed";
+  await page.route("**/api/accounts/oidc/start", (route) =>
+    // WebKit can't fulfil a redirect. Keep each simulated return fixed until the app renders it.
+    route.fulfill({
       contentType: "text/html",
       body: `<script>location.replace(${JSON.stringify(back)})</script>`,
-    });
-  });
-  await page.goto("/");
+    }),
+  );
+  await page.goto("/", { waitUntil: "commit" });
+  await expect(page).toHaveURL(back);
   await expect(page.getByText("Single sign-on did not complete. Try again.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign In", exact: true })).toBeVisible();
+  back = "/?oidc-return=1";
   await page.getByRole("link", { name: "Sign In with Pocket ID" }).click();
+  await expect(page).toHaveURL(back);
   await expect(page.getByText("Single sign-on did not sign you in.")).toBeVisible();
   await page.goto("/?sign-in=signed-out");
   await expect(page.getByText("Signed out.", { exact: true })).toBeVisible();
-  expect(starts).toBe(2);
 });
 
 for (const path of ["/", "/library#outfits"]) {

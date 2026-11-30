@@ -241,13 +241,14 @@ export class RuntimeController {
       : "paused";
   }
 
-  /** A displaced worker returns to its placement, and a parked ComfyUI worker can start on demand. */
+  /** A worker may already be starting, return to its placement, or start on demand. */
   canResumeAutomatically(url: string): boolean {
     const address = url.replace(/\/+$/, "");
     return this.workloads.some(
       (workload) =>
         workload.url.replace(/\/+$/, "") === address &&
-        (this.record.home?.includes(workload.id) ||
+        (this.current?.start.includes(workload.id) ||
+          this.record.home?.includes(workload.id) ||
           (this.swaps === "automatic" && isComfy(workload))),
     );
   }

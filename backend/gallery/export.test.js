@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
-import { EventEmitter } from "node:events";
 import fs from "node:fs";
 import path from "node:path";
+import { PassThrough } from "node:stream";
+import { buffer } from "node:stream/consumers";
 import test, { after } from "node:test";
 
 import express from "express";
@@ -52,22 +53,10 @@ setGallery(
 );
 
 async function archive(req, ids = null) {
-  const response = new (class extends EventEmitter {
-    chunks = [];
-    write(chunk) {
-      this.chunks.push(Buffer.from(chunk));
-      return true;
-    }
-    end(chunk) {
-      if (chunk) this.chunks.push(Buffer.from(chunk));
-      this.emit("finish");
-    }
-    destroy() {
-      this.emit("close");
-    }
-  })();
+  const response = new PassThrough();
+  const body = buffer(response);
   await sendGalleryExport(response, { req, ids });
-  return Buffer.concat(response.chunks).toString("latin1");
+  return (await body).toString("latin1");
 }
 
 test("gallery exports include only the signed-in account outputs in account mode", async () => {
