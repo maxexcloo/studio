@@ -22,6 +22,7 @@ export default defineConfig({
     // Studio treats as a touch screen (touch targets, no tooltips).
     {
       name: "desktop",
+      workers: 2,
       use: { viewport: { width: 1440, height: 1000 }, launchOptions: chromiumLaunchOptions },
     },
     {
