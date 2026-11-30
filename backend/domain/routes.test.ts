@@ -118,6 +118,89 @@ test("Cancel All isolates the owner and retains accepted work until cancellation
   }
 });
 
+test("Queue groups pause independently and cancel only the requested owned work", async (t) => {
+  const store = new Store(openDatabase(":memory:"));
+  const alice = store.createSession("alice");
+  const bob = store.createSession("bob");
+  const enqueue = (owner: string, session: string, queueSet: string, queueBatch?: string) =>
+    store.enqueue(owner, session, {}, "image", undefined, undefined, undefined, {
+      queueSet,
+      queueBatch,
+    });
+  const active = store.save({
+    ...enqueue("alice", alice.id, "fox", "first"),
+    status: "running",
+    providerJobId: "accepted",
+  });
+  const waiting = enqueue("alice", alice.id, "fox", "first");
+  const sibling = enqueue("alice", alice.id, "fox", "second");
+  const unrelated = enqueue("alice", alice.id, "owl");
+  const foreign = enqueue("bob", bob.id, "fox", "first");
+  const stops: string[] = [];
+  const queue = new GenerationQueue(store, {
+    slots: () => 0,
+    async submit() {
+      throw new Error("No worker slots in this test.");
+    },
+    async observe() {
+      return { status: "running" };
+    },
+    async cancel(job) {
+      stops.push(job.id);
+    },
+    async saveOutputs() {},
+  });
+  const app = express();
+  app.use((req, _res, next) => {
+    Object.assign(req, { studioAccount: { userId: "alice" } });
+    next();
+  });
+  registerQueueRoutes(app, { store, queue, ...unused });
+  const server = app.listen(0, "127.0.0.1");
+  t.after(async () => {
+    server.closeAllConnections();
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+    queue.stop();
+    store.close();
+  });
+  await once(server, "listening");
+  const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}/api/queue`;
+  const act = (group: string, action: string) =>
+    fetch(`${base}/groups/${encodeURIComponent(group)}/${action}`, { method: "POST" });
+  const listing = async (query = "") => (await (await fetch(base + query)).json()) as QueueResponse;
+  const job = (id: string, owner = "alice") => store.job(owner, id)!;
+  assert.equal((await act("set:fox", "pause")).status, 200);
+  const first = await listing();
+  assert.deepEqual(first.pausedGroups, ["set:fox"]);
+  assert.equal(job(waiting.id).reason, "Paused");
+  assert.equal(job(sibling.id).reason, "Paused");
+  assert.equal(job(active.id).status, "running");
+  assert.notEqual(job(unrelated.id).reason, "Paused");
+  assert.notEqual(job(foreign.id, "bob").reason, "Paused");
+
+  assert.equal((await act("prompt:first", "pause")).status, 200);
+  assert.equal((await act("set:fox", "resume")).status, 200);
+  assert.deepEqual((await listing("?since=" + active.updatedAt)).pausedGroups, ["prompt:first"]);
+  assert.equal(job(waiting.id).reason, "Paused");
+  assert.notEqual(job(sibling.id).reason, "Paused");
+
+  const cancelled = await act("set:fox", "cancel-waiting");
+  assert.equal(cancelled.status, 200);
+  assert.deepEqual(
+    ((await cancelled.json()) as QueueCancelAllResponse).outcomes.map(({ job }) => job.id),
+    [waiting.id, sibling.id],
+  );
+  assert.equal(job(waiting.id).status, "cancelled");
+  assert.equal(job(sibling.id).status, "cancelled");
+  assert.equal(job(active.id).cancelRequested, undefined);
+  assert.deepEqual(stops, []);
+  assert.equal((await act("set:fox", "cancel")).status, 200);
+  assert.deepEqual(stops, [active.id]);
+  assert.equal(job(active.id).cancelRequested, true);
+  assert.ok(["queued", "waiting"].includes(job(unrelated.id).status));
+  assert.ok(["queued", "waiting"].includes(job(foreign.id, "bob").status));
+});
+
 test("Clearing takes only the owner's failed jobs out of the queue and keeps their records", async () => {
   const store = new Store(openDatabase(":memory:"));
   const alice = store.createSession("alice"),

@@ -336,8 +336,22 @@ test("a request's jobs group as one set that moves and stops together", async ({
     .poll(() => state.jobs.filter((item) => item.status === "queued").map((item) => item.id))
     .toEqual(["set-first", "set-second", "single"]);
 
+  const actions = queue.getByRole("button", { name: "Set Actions", exact: true });
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+  await expect(set).toContainText("Paused");
+  expect(state.jobs.find((job) => job.id === "single")?.reason).toBe("");
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Resume", exact: true }).click();
+  await expect(set).not.toContainText("Paused");
+
   // Stop Set stops only the set's unfinished work; Stop All names what it stops.
-  await queue.getByRole("button", { name: "Stop Set", exact: true }).click();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Stop Set", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Stop Set", exact: true })
+    .getByRole("button", { name: "Stop", exact: true })
+    .click();
   await expect
     .poll(() => state.jobs.map((item) => [item.id, item.status]))
     .toEqual([
@@ -412,7 +426,12 @@ test("Dream groups images and videos into separate queue rows", async ({ page })
   const videos = queue.getByRole("button", { name: /^Dream · Videos/ });
   await expect(images).toContainText("0 of 2 Done");
   await expect(videos).toContainText("0 of 2 Done");
-  await expect(queue.getByRole("button", { name: "Stop Set", exact: true })).toHaveCount(2);
+  const actions = queue.getByRole("button", { name: "Set Actions", exact: true });
+  await expect(actions).toHaveCount(2);
+  await actions.first().click();
+  await page.getByRole("menuitem", { name: "Pause", exact: true }).click();
+  await expect(images).toContainText("Paused");
+  await expect(videos).not.toContainText("Paused");
   await images.click();
   await expect(queue.getByText("A lantern in fog", { exact: true })).toBeVisible();
   await expect(queue.getByText("A tin roof in rain", { exact: true })).toBeVisible();
@@ -492,10 +511,16 @@ test("a request of several prompts lists each prompt once, its split runs stoppi
   const fox = queue.getByRole("button", { name: /^A fox runs/ });
   await expect(fox).toContainText("0 of 2 Done");
   await expect(queue.getByRole("button", { name: /^An owl flies/ })).toBeVisible();
-  await expect(queue.getByRole("button", { name: "Stop Prompt", exact: true })).toHaveCount(2);
+  const actions = queue.getByRole("button", { name: "Prompt Actions", exact: true });
+  await expect(actions).toHaveCount(2);
 
   // A prompt's Stop stops only its own runs.
-  await queue.getByRole("button", { name: "Stop Prompt", exact: true }).first().click();
+  await actions.first().click();
+  await page.getByRole("menuitem", { name: "Stop Prompt", exact: true }).click();
+  await page
+    .getByRole("dialog", { name: "Stop Prompt", exact: true })
+    .getByRole("button", { name: "Stop", exact: true })
+    .click();
   await expect
     .poll(() => state.jobs.map((item) => [item.id, item.status]))
     .toEqual([

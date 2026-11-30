@@ -14,7 +14,14 @@ import {
   dreamTimingSettings,
 } from "../../shared/dream";
 import { galleryOrigin } from "../../shared/gallery-origin";
-import type { QueueRetryResponse } from "../../shared/queue";
+import {
+  type QueueRetryResponse,
+  pausedReason,
+  pendingStatuses,
+  queuePromptGroup,
+  queueSetGroup,
+  terminalStatuses,
+} from "../../shared/queue";
 import { usageStatisticsSetting } from "../../shared/usage-statistics";
 import { workSettings } from "../../shared/work-defaults";
 
@@ -141,6 +148,7 @@ export async function fixtures(page: Page) {
       ? JSON.stringify([job.backend, job.input?.kind ?? "image", job.status === "writing"])
       : undefined;
   const queuePause = { mine: false, all: false };
+  const pausedGroups = new Set<string>();
   let clock = Date.parse(stamp);
   const nextStamp = () => new Date((clock += 1000)).toISOString();
   const comparisons: any[] = [];
@@ -539,15 +547,41 @@ export async function fixtures(page: Page) {
         ),
         ...(url.searchParams.has("since") ? { ids: listed.map((job) => job.id) } : {}),
         paused: queuePause,
+        pausedGroups: [...pausedGroups],
       });
     }
     const pause = /^\/api\/queue\/(pause|resume)(-all)?$/.exec(path);
-    if (pause) {
-      queuePause[pause[2] ? "all" : "mine"] = pause[1] === "pause";
-      const held = queuePause.mine || queuePause.all;
-      for (const job of jobs)
-        if (["queued", "waiting"].includes(job.status))
-          Object.assign(job, { status: "queued", reason: held ? "Paused" : "" });
+    const groupAction =
+      /^\/api\/queue\/groups\/([^/]+)\/(pause|resume|cancel|cancel-waiting)$/.exec(path);
+    if (pause || groupAction) {
+      const group = groupAction && decodeURIComponent(groupAction[1]);
+      const action = (pause ?? groupAction)?.[pause ? 1 : 2];
+      if (action === "cancel" || action === "cancel-waiting") {
+        const members = jobs.filter(
+          (job) =>
+            (queueSetGroup(job) === group || queuePromptGroup(job) === group) &&
+            !terminalStatuses.has(job.status) &&
+            (action === "cancel" || pendingStatuses.has(job.status)),
+        );
+        members.forEach((job) => (job.status = "cancelled"));
+        return respond({ outcomes: members.map((job) => ({ job, cancelRequested: false })) });
+      }
+      if (group) {
+        if (action === "pause") pausedGroups.add(group);
+        else pausedGroups.delete(group);
+      } else if (pause) queuePause[pause[2] ? "all" : "mine"] = action === "pause";
+      for (const job of jobs) {
+        if (!pendingStatuses.has(job.status)) continue;
+        const held =
+          queuePause.mine ||
+          queuePause.all ||
+          pausedGroups.has(queueSetGroup(job) ?? "") ||
+          pausedGroups.has(queuePromptGroup(job) ?? "");
+        if (held) {
+          if (job.status === "waiting") job.status = "queued";
+          job.reason = pausedReason;
+        } else if (job.reason === pausedReason) job.reason = "";
+      }
       return respond({ ok: true });
     }
     const move = /^\/api\/queue\/(sets\/)?([^/]+)\/move$/.exec(path);
