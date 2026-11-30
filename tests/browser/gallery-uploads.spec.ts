@@ -267,3 +267,54 @@ test("An ordinary account imports a Reddit post From URL with retry and partial 
   ).toBeVisible();
   expect(requests).toEqual([{ url }, { url }]);
 });
+
+test("Redlib imports the post selected in its private frame after an explicit action", async ({
+  baseURL,
+  page,
+}) => {
+  await fixtures(page);
+  const origin = "https://redlib.example.test";
+  const studioOrigin = new URL(baseURL!).origin;
+  const imported: string[] = [];
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({ json: { mode: "single-user", redlibEmbedUrl: origin } }),
+  );
+  await page.route(`${origin}/**`, (route) => {
+    const post = new URL(route.request().url()).pathname === "/comments/alpine123";
+    return route.fulfill({
+      contentType: "text/html",
+      headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
+      body: `<a href="/comments/alpine123">Alpine Post</a><script>
+        addEventListener("message", event => {
+          if (event.source !== parent || event.origin !== ${JSON.stringify(studioOrigin)}
+            || event.data?.type !== "studio:redlib:identify") return;
+          parent.postMessage({ type: "studio:redlib:post", postId: ${post ? '"alpine123"' : "null"} }, event.origin);
+        });
+      </script>`,
+    });
+  });
+  await page.route("**/api/gallery/import/link", (route) => {
+    imported.push(route.request().postDataJSON().url);
+    return route.fulfill({ json: { imported: 1, failed: [] } });
+  });
+
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Browse Redlib…", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Browse Redlib" });
+  const importPost = browser.getByRole("button", { name: "Import", exact: true });
+  await expect(browser.getByText("Open a post to import its images.")).toBeVisible();
+  await page.evaluate(() =>
+    window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
+  );
+  await expect(importPost).toBeDisabled();
+  await page
+    .frameLocator('iframe[title="Redlib"]')
+    .getByRole("link", { name: "Alpine Post" })
+    .click();
+  await expect(importPost).toBeEnabled();
+  expect(imported).toEqual([]);
+  await importPost.click();
+  await expect(browser.getByRole("button", { name: "Imported", exact: true })).toBeVisible();
+  expect(imported).toEqual(["https://www.reddit.com/comments/alpine123"]);
+});

@@ -8,6 +8,7 @@ import {
 } from "../../../../shared/action-settings";
 import { animationModifierIds } from "../../../../shared/animate";
 import type { Appearance } from "../../../../shared/appearance";
+import type { RedlibFeed } from "../../../../shared/redlib";
 import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
 import { accountQuery, useAccount } from "../auth/AccountGate";
@@ -37,6 +38,7 @@ export interface Preferences {
   appearance?: Partial<Appearance>;
   /** The gallery's saved views, in the order saved. */
   galleryViews?: SavedGalleryView[];
+  redlibFeeds?: RedlibFeed[];
   /** Enabled (Settings › Taste); unsaved areas take `tasteAreasOf`'s defaults. */
   tasteAreas?: Partial<Record<TasteArea, Partial<TasteAreaSetting>>>;
 }
@@ -56,6 +58,7 @@ const saveKey = ["save-preferences"] as const;
 type PreferencePatch = Partial<Preferences> & {
   initialActionSettings?: Partial<ActionSettings>;
   initialAnimateModifiers?: string[];
+  previousRedlibFeeds?: RedlibFeed[];
 };
 
 /**
@@ -80,6 +83,7 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
     onMutate: ({
       initialActionSettings: _actions,
       initialAnimateModifiers: _modifiers,
+      previousRedlibFeeds: _feeds,
       ...patch
     }) =>
       client.setQueryData(

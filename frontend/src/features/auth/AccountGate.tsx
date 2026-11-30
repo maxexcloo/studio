@@ -30,6 +30,7 @@ interface AccountStatus {
   oidc?: { label: string };
   /** The chat site (STUDIO_CHAT_URL) the navigation links to, if the deployment names one. */
   chatUrl?: string;
+  redlibEmbedUrl?: string;
 }
 export const accountQuery = queryOptions({
   queryKey: ["account"],

@@ -289,12 +289,18 @@ function accountCookie(req, value, maxAge = 0) {
 function publicStatus(req) {
   // The chat site the navigation links to (LibreChat), if the deployment names one.
   const chat = process.env.STUDIO_CHAT_URL ? { chatUrl: process.env.STUDIO_CHAT_URL } : {};
-  if (!multiUserEnabled) return { ok: true, mode: "single-user", ...chat };
-  const account = accountForRequest(req);
+  const account = multiUserEnabled ? accountForRequest(req) : null;
+  const embed = process.env.STUDIO_REDLIB_EMBED_URL;
+  const redlib =
+    (account || !multiUserEnabled) && process.env.STUDIO_REDLIB_URL && embed
+      ? { redlibEmbedUrl: new URL(embed).origin }
+      : {};
+  if (!multiUserEnabled) return { ok: true, mode: "single-user", ...chat, ...redlib };
   return {
     ok: true,
     mode: "multi-user",
     ...chat,
+    ...redlib,
     signedIn: Boolean(account),
     account: account
       ? {

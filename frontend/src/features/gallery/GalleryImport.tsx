@@ -13,8 +13,10 @@ import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
+import { useAccount } from "../auth/AccountGate";
 import { chipProps, iconChipProps } from "../generation/chip";
 import { uploadTypes } from "../generation/references";
+import { GalleryRedlib } from "./GalleryRedlib";
 import { galleryKey } from "./queries";
 
 /** Every file a drop holds, walking into dropped folders; call it inside the drop handler. */
@@ -143,6 +145,9 @@ export function useGalleryUpload(onUploaded: () => void) {
 export function GalleryImport({ upload }: { upload: ReturnType<typeof useGalleryUpload> }) {
   const phone = usePhone();
   const [importing, setImporting] = useState(false);
+  const [browsingRedlib, setBrowsingRedlib] = useState(false);
+  const redlibOrigin = useAccount().data?.redlibEmbedUrl;
+  const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
     if (!upload.link.isPending) setImporting(false);
@@ -181,6 +186,19 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <ActionMenuItems
             groups={[
               [
+                ...(separateRedlib
+                  ? [
+                      {
+                        id: "browse-redlib",
+                        label: "Browse Redlib…",
+                        icon: icons.link,
+                        onClick: () => {
+                          upload.link.reset();
+                          setBrowsingRedlib(true);
+                        },
+                      },
+                    ]
+                  : []),
                 ...(canReadClipboard()
                   ? [
                       {
@@ -219,6 +237,13 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           />
         </Menu.Dropdown>
       </Menu>
+      {browsingRedlib && redlibOrigin && (
+        <GalleryRedlib
+          origin={redlibOrigin}
+          upload={upload}
+          onClose={() => setBrowsingRedlib(false)}
+        />
+      )}
       <Modal
         opened={importing}
         onClose={closeImport}

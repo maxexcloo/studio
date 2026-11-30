@@ -39,7 +39,13 @@ function preferencePatch() {
   });
   return (userId, body) => {
     let status;
-    save({ studioAccount: { userId }, body }, { json: (data) => (status = data) });
+    save(
+      { studioAccount: { userId }, body },
+      {
+        json: (data) => (status = data),
+        status: (code) => ({ json: (data) => (status = { code, ...data }) }),
+      },
+    );
     return status;
   };
 }
@@ -94,5 +100,28 @@ test("action settings merge by control and stale devices cannot change saved cho
   assert.throws(
     () => patch(owner, { actionSettings: { "upscale-engine-image": "flashvsr-plus" } }),
     /valid action settings/,
+  );
+});
+
+test("Saved Redlib feeds are owner scoped and reject stale edits and unsafe paths", () => {
+  const patch = preferencePatch();
+  const feed = { id: "one", name: "Australia", path: "/r/australia+sydney" };
+  const owner = "redlib-account";
+  patch(owner, { redlibFeeds: [feed], previousRedlibFeeds: [] });
+  reloadAccountPreferences();
+  assert.deepEqual(accountPreferences(owner).redlibFeeds, [feed]);
+  assert.equal(accountPreferences("bob").redlibFeeds, undefined);
+  assert.equal(patch(owner, { redlibFeeds: [], previousRedlibFeeds: [] }).code, 409);
+  assert.throws(
+    () =>
+      patch(owner, {
+        redlibFeeds: [{ ...feed, path: "//outside.test" }],
+        previousRedlibFeeds: [feed],
+      }),
+    /named Redlib feeds/,
+  );
+  assert.deepEqual(
+    patch(owner, { redlibFeeds: [], previousRedlibFeeds: [feed] }).preferences.redlibFeeds,
+    [],
   );
 });
