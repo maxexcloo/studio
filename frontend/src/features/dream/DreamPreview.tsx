@@ -155,7 +155,6 @@ export function CardText({
   hideText,
   leading,
   controls,
-  progress,
   ref,
 }: {
   item: MediaItem;
@@ -166,7 +165,6 @@ export function CardText({
   leading?: ReactNode;
   /** A video's play/pause and sound, at the text's right end. */
   controls?: ReactNode;
-  progress?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
   const caption = hideText ? null : dreamt ? (
@@ -188,14 +186,13 @@ export function CardText({
             <Box flex={1} miw={0}>
               {caption}
             </Box>
-            <Box pr="md" pb="sm">
+            <Box pr="md" pb="lg">
               {controls}
             </Box>
           </Group>
         ) : (
           caption
         )}
-        {progress && <div className={classes.progressRow}>{progress}</div>}
       </div>
     </div>
   );
@@ -546,12 +543,12 @@ export function DreamPreview({
                 hideText={!showCaption}
                 leading={comparisonChoices}
                 controls={controls}
-                progress={progress}
                 item={item}
                 dreamt={dreamt}
                 title={captionTitle}
               />
             )}
+            {showOverlay && progress}
             {play && <VideoPlayButton play={play} />}
           </div>
           <ViewerChrome

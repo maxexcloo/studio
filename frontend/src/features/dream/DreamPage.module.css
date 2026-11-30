@@ -475,8 +475,6 @@
 .videoAudio {
   position: absolute;
   inset: auto var(--mantine-spacing-sm) var(--mantine-spacing-sm);
-  display: grid;
-  gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-xs);
   border-radius: var(--mantine-radius-default);
   background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
@@ -497,6 +495,15 @@
   visibility: hidden;
 }
 
-.progressRow {
-  padding-inline: var(--mantine-spacing-md);
+/* The track meets the card or fullscreen divider without adding a caption row. */
+.card > .videoProgress,
+.previewStage > .videoProgress {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  background-position: center bottom;
+}
+
+:is(.card, .previewStage) > .videoProgress:focus-visible {
+  outline-offset: -2px;
 }
