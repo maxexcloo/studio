@@ -174,7 +174,7 @@ export function createGenerationQueue({
       // Followed on its own worker, even before its prompt ID was recorded (job-recovery.js).
       if (!jobs.has(job.id))
         jobs.set(job.id, {
-          status: job.cancelRequested ? "cancelling" : "running",
+          status: job.cancelRequested || job.stallTimeout ? "cancelling" : "running",
           recovered: true,
           promptId: job.providerJobId,
           comfyBackend: job.backend,

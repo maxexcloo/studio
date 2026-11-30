@@ -620,7 +620,7 @@ test("accepted observations persist changes without rewriting unchanged provider
   }
 });
 
-test("a run without progress for 10 minutes is stopped, failed and queued once on a free worker", async () => {
+test("a stalled run retains its lease after a cancel timeout and retries once after confirmation", async () => {
   const { store, adapter, submitted, observations, events } = fixture();
   const queue = new GenerationQueue(store, {
     ...adapter,
@@ -640,6 +640,10 @@ test("a run without progress for 10 minutes is stopped, failed and queued once o
       undefined,
       { priority: queuePriority.dream },
     ).id;
+    queue.adapter.cancel = async (job) => {
+      if (job.id === hung) throw new Error("The cancellation timed out.");
+      return { status: "cancelled" };
+    };
     await queue.tick();
     const stuck = { status: "running" as const, progress: { value: 7, max: 8 } };
     observations.set(hung, stuck);
@@ -653,6 +657,13 @@ test("a run without progress for 10 minutes is stopped, failed and queued once o
     await queue.tick();
     assert.equal(store.job("alice", hung)?.status, "running");
     at = 19 * 60_000;
+    await queue.tick();
+    assert.equal(store.job("alice", hung)?.status, "running");
+    assert.equal(queue.loads().get("worker:primary")?.busy, true);
+    assert.equal(events.length, 0);
+    assert.deepEqual(submitted, [hung]);
+    assert.equal(store.openJobs("alice").length, 1);
+    observations.set(hung, { status: "cancelled" });
     await queue.tick();
     assert.equal(store.job("alice", hung)?.status, "failed");
     assert.equal(store.job("alice", hung)?.reason, "Stopped: no progress for 10 min.");
@@ -676,7 +687,7 @@ test("a run without progress for 10 minutes is stopped, failed and queued once o
   }
 });
 
-test("work nothing reports on for 30 minutes ends: a lost recovery fails, an unconfirmed Stop cancels", async () => {
+test("neither a lost recovery nor an unconfirmed Stop frees its worker after 30 minutes", async () => {
   const { store, queue, adapter, observations } = fixture();
   let at = 0;
   queue.now = () => at;
@@ -702,12 +713,66 @@ test("work nothing reports on for 30 minutes ends: a lost recovery fails, an unc
     assert.equal(store.job("alice", lost)?.status, "running");
     at = 30 * 60_000;
     await queue.tick();
+    assert.equal(store.job("alice", lost)?.status, "running");
+    assert.equal(store.job("alice", lost)?.stallTimeout, 30);
+    assert.equal(store.job("alice", stopping)?.status, "running");
+    assert.equal(queue.loads().get("worker:primary")?.busy, true);
+    assert.equal(queue.loads().get("worker:other")?.busy, true);
+    observations.set(lost, { status: "cancelled" });
+    observations.set(stopping, { status: "cancelled" });
+    await queue.tick();
     assert.equal(store.job("alice", lost)?.status, "failed");
     assert.equal(store.job("alice", lost)?.reason, "Stopped: no progress for 30 min.");
     assert.equal(store.job("alice", stopping)?.status, "cancelled");
   } finally {
     store.close();
   }
+});
+
+test("a stalled run that finishes after a cancellation timeout saves its outputs without a retry", async (t) => {
+  const { store, adapter, observations, submitted, events } = fixture();
+  t.after(() => store.close());
+  let at = 0;
+  const queue = new GenerationQueue(store, {
+    ...adapter,
+    alternatives: (pending) =>
+      pending.input.prompt === "Next Image"
+        ? ["worker:primary"]
+        : ["worker:primary", "worker:secondary"],
+    async cancel() {
+      throw new Error("The cancellation timed out.");
+    },
+  });
+  queue.now = () => at;
+  const session = store.createSession("alice").id;
+  const job = store.enqueue("alice", session, {}, "image", undefined, "worker:primary");
+  await queue.tick();
+  observations.set(job.id, { status: "running" });
+  await queue.tick();
+  at = 10 * 60_000;
+  await queue.tick();
+  assert.equal(store.job("alice", job.id)?.stallTimeout, 10);
+  assert.equal(events.length, 0);
+  const restored = new GenerationQueue(store, queue.adapter);
+  const next = store.enqueue(
+    "alice",
+    session,
+    { prompt: "Next Image" },
+    "image",
+    undefined,
+    "worker:primary",
+  );
+  await restored.tick();
+  assert.equal(restored.loads().get("worker:primary")?.busy, true);
+  assert.equal(store.job("alice", next.id)?.status, "waiting");
+  assert.deepEqual(submitted, [job.id]);
+  const outputs = [{ url: "/media/late.png" }];
+  observations.set(job.id, { status: "completed", outputs });
+  await restored.tick();
+  assert.deepEqual(events, [`saved:${job.id}`, `released:${job.id}`]);
+  assert.deepEqual(submitted, [job.id, next.id]);
+  assert.equal(store.job("alice", job.id)?.status, "completed");
+  assert.deepEqual(store.job("alice", job.id)?.outputs, outputs);
 });
 
 test("failed output persistence retains saving state and blocks conflicting work", async () => {
