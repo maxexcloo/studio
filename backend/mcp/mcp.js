@@ -27,7 +27,7 @@ import { hostAllowed, hostnameOf } from "../request-guard.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.js";
-import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
+import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.js";
 import { registerManageTools } from "./manage.js";
@@ -79,7 +79,7 @@ const conciseError = (message) => {
     return 'Unknown field "prompt". Use prompts: ["..."] (an array of finished prompts) in one generate call; count is images per prompt. Do not repeat this unchanged invalid call.';
   // An oversized set is the usual mistake; say how to split it.
   const split = issues.some((issue) => /^(?:count|prompts): (?:Too big|Invalid input)/.test(issue))
-    ? ` count is at most ${maxJobsPerCall} per prompt, and one call queues at most ${maxSplitJobs} images (prompts × count); split a bigger set into calls made one after another.`
+    ? ` One call queues at most ${maxGenerationImages} images (prompts × count); split a bigger set into calls made one after another.`
     : "";
   return `Fix the ${match[1]} arguments: ${issues.join("; ").replace(/\.$/, "")}.${split}`;
 };

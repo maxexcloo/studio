@@ -1,6 +1,6 @@
 // Checks generate applies to prompt text: a full-body person gets face detail, and exact prompts must not carry instructions.
 import { similarPrompt } from "../domain/dream-concepts.ts";
-import { maxJobsPerCall } from "./controls.js";
+import { maxGenerationImages } from "./controls.js";
 
 const numberWords = {
   one: 1,
@@ -66,7 +66,7 @@ export function exactPromptInstructions(prompt) {
   const count = found[1] ? numberOf(found[1]) : 0;
   const quoted = found[0].trim().replace(/\s+/g, " ");
   const counted = count ? `count: ${count}` : "count (the number of images)";
-  return `prompts run verbatim, and this one holds instructions ("${quoted}"). Call generate again with ${counted} (1–${maxJobsPerCall} per call) and prompts set to just the plain prompt when repeating one image idea. For distinct results, send one finished prompt per image. Include the user's original words as request.`;
+  return `prompts run verbatim, and this one holds instructions ("${quoted}"). Call generate again with ${counted} (1–${maxGenerationImages} images per call) and prompts set to just the plain prompt when repeating one image idea. For distinct results, send one finished prompt per image. Include the user's original words as request.`;
 }
 
 const words = (prompt) =>

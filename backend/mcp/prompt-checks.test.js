@@ -35,7 +35,7 @@ test("an exact prompt with generation instructions is refused with the count to 
     "Generate five distinct amateur-snapshot variations of this scene, each with a different angle: a woman reading in a café",
   );
   assert.match(refusal, /^prompts run verbatim, and this one holds instructions/);
-  assert.match(refusal, /count: 5 \(1–10 per call\)/);
+  assert.match(refusal, /count: 5 \(1–500 images per call\)/);
   assert.match(refusal, /"five distinct amateur-snapshot variations"/);
   assert.match(
     refusal,
