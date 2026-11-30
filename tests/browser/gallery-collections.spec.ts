@@ -112,6 +112,14 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   await page.reload();
   await restoredFilter;
   await expect(tile).toBeVisible();
+  const modes = page.getByRole("navigation", { name: "Creative Modes", exact: true });
+  const liked = page.getByRole("button", { name: "Remove Liked Filter", exact: true });
+  await modes.getByRole("link", { name: "Videos", exact: true }).click();
+  await expect(page).toHaveURL(/\/videos$/);
+  await expect(liked).toBeVisible();
+  await modes.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(liked).toBeVisible();
+  await expect(tile).toBeVisible();
   await page.getByRole("button", { name: "Back to Sets", exact: true }).click();
 
   // Chat and set pages remain cached when rating items back in Gallery.

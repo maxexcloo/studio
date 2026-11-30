@@ -328,12 +328,18 @@ export function prefetchGalleryHome(
   client: QueryClient,
   kind: MediaKind,
   sort: GallerySort,
-  { chat, set, show, turn }: Pick<GalleryState, "chat" | "set" | "show" | "turn"> = {},
+  {
+    chat,
+    collectionFilters,
+    set,
+    show,
+    turn,
+  }: Pick<GalleryState, "chat" | "collectionFilters" | "set" | "show" | "turn"> = {},
 ) {
   const options = galleryQuery({
     search: "",
     kind,
-    filters: emptyGalleryFilters,
+    filters: collectionFilters ?? emptyGalleryFilters,
     sort,
     chat,
     setId: set,
