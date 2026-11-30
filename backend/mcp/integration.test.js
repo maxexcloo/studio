@@ -8635,6 +8635,72 @@ test("MCP resolves a finished browser job by UUID through the caller's Gallery",
   assert.equal(ownership(f.dataDir).jobOwner(unseenId), undefined);
 });
 
+test("MCP Queue pages in dispatch order and passes groups to the account-scoped Queue actions", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const jobs = Array.from({ length: 53 }, (_, index) => ({
+    id: `job-${index}`,
+    status: "queued",
+    input: { kind: "image" },
+    createdAt: "2026-11-04T00:00:00.000Z",
+    ...(index >= 50 && { queueSet: "owned-set", queueBatch: "owned-prompt" }),
+  }));
+  const order = jobs.map(({ id }) => id).toReversed();
+  f.queue({
+    jobs,
+    queueOrder: order,
+    queuePositions: { "job-52": 1 },
+    queueWorkers: { "job-52": "Radiance" },
+    queueMoveGroups: { "job-52": "radiance:image" },
+    pausedGroups: ["prompt:owned-prompt"],
+    paused: { mine: false, all: false },
+  });
+  const request = async (args) => data(await call(client, "queue", args));
+  const first = await request({ action: "list" });
+  const second = await request({ action: "list", cursor: first.cursor });
+  const final = await request({ action: "list", cursor: second.cursor });
+  assert.deepEqual(
+    [...first.jobs, ...second.jobs, ...final.jobs].map(({ job_id }) => job_id),
+    order,
+  );
+  assert.equal(first.total, 53);
+  assert.equal(final.cursor, undefined);
+  assert.deepEqual(first.paused_groups, ["prompt:owned-prompt"]);
+  const lead = first.jobs[0];
+  assert.equal(lead.group_id, "set:owned-set");
+  assert.equal(lead.prompt_group_id, "prompt:owned-prompt");
+  assert.equal(lead.worker, "Radiance");
+  assert.equal(lead.position, 1);
+  assert.equal(lead.move_group, "radiance:image");
+  await failure(client, "queue", { action: "list", cursor: "departed" });
+  const changes = [];
+  f.app.post("/api/queue/sets/:set/move", (req, res) => {
+    changes.push([req.params.set, req.body]);
+    return res.json({ ok: true });
+  });
+  f.app.post("/api/queue/groups/:group/cancel-waiting", (req, res) => {
+    changes.push([req.params.group, req.body]);
+    return res.json({
+      outcomes: [
+        { job: { status: "cancelled" } },
+        { job: { status: "queued" }, error: "Unconfirmed" },
+      ],
+    });
+  });
+  await failure(client, "queue", { action: "move", group_id: lead.group_id, position: 0 });
+  await request({
+    action: "move",
+    group_id: lead.group_id,
+    beside: second.jobs[0].job_id,
+    after: true,
+  });
+  assert.deepEqual(changes[0], ["owned-set", { beside: second.jobs[0].job_id, after: true }]);
+  const cancelled = await request({ action: "cancel_waiting", group_id: lead.prompt_group_id });
+  assert.deepEqual(changes[1], ["prompt:owned-prompt", {}]);
+  assert.equal(cancelled.cancelled, 1);
+  assert.match(cancelled.note, /could not confirm/);
+});
+
 test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own work through the UI's routes, never another account's", async (t) => {
   const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
   const otherAccount = { ...plainAccount, userId: "stable-other" };
@@ -9042,14 +9108,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.deepEqual(
     listed.jobs.map((job) => [job.ref, job.job_id, job.status]),
     [
-      ["#1", id, "failed"],
       // Studio numbers a job from the composer once it shows; until then its id names it.
       [undefined, "composer-job", "queued"],
       [undefined, "pending-upscale", "queued"],
+      ["#1", id, "failed"],
     ],
   );
-  assert.equal(listed.jobs[1].operation, "image");
-  assert.equal(listed.jobs[2].operation, "upscale");
+  assert.equal(listed.jobs[0].operation, "image");
+  assert.equal(listed.jobs[1].operation, "upscale");
   await call(mine, "queue", { action: "move", job_id: "composer-job", position: 0 });
   assert.deepEqual(
     [seen.at(-1).path, seen.at(-1).body],

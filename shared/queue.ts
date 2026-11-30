@@ -123,6 +123,38 @@ export function queuePromptGroup(job: Pick<QueueJob, "queueBatch">) {
   return job.queueBatch ? `prompt:${job.queueBatch}` : undefined;
 }
 
+/** The scheduler sends the visible waiting order separately from the stored drag order. */
+export function jobsInDispatchOrder<Job extends Pick<QueueJob, "id" | "status" | "dream">>(
+  jobs: Job[],
+  waiting?: string[],
+) {
+  const active: Job[] = [];
+  const failed: Job[] = [];
+  const pending = new Map<string, Job>();
+  const waitingIds = new Set(waiting);
+  for (const job of jobs) {
+    const writing = waiting && job.status === "writing" && !waitingIds.has(job.id);
+    if (activeStatuses.has(job.status) || writing) active.push(job);
+    else if (pendingStatuses.has(job.status)) pending.set(job.id, job);
+    else if (job.status === "failed") failed.push(job);
+  }
+  const ordered: Job[] = [];
+  for (const id of waitingIds) {
+    const job = pending.get(id);
+    if (!job) continue;
+    ordered.push(job);
+    pending.delete(id);
+  }
+  const unranked = [...pending.values()];
+  return [
+    ...active,
+    ...ordered,
+    ...unranked.filter((job) => !job.dream),
+    ...unranked.filter((job) => job.dream),
+    ...failed,
+  ];
+}
+
 export interface QueueResponse {
   pausedGroups?: string[];
   jobs: QueueJob[];

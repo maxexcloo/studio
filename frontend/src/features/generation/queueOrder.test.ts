@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { jobsInDispatchOrder } from "../../../../shared/queue.ts";
 import type { QueueJob } from "../../types";
-import { jobsInDispatchOrder, moveGroup } from "./queueOrder.ts";
+import { moveGroup } from "./queueOrder.ts";
 
 const job = (
   id: string,
