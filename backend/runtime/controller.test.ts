@@ -440,6 +440,23 @@ test("waiting ComfyUI work swaps Radiance out after its accepted work, and Radia
   (await controller.acquire("radiance")).release();
 });
 
+test("a manual Radiance return keeps Dream's waiting work while the worker starts", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller } = fixture(["image"], { withRadiance: true, store });
+  const lease = await controller.acquire("image");
+  const plan = await controller.preview(["radiance"]);
+  await controller.apply(plan.target, plan.signature, "account:admin");
+  try {
+    assert.equal(kube.log.length, 0);
+    assert.equal(controller.canResumeAutomatically(radiance.url), true);
+  } finally {
+    lease.release();
+    await controller.settled;
+  }
+  assert.equal(controller.canResumeAutomatically(radiance.url), false);
+});
+
 test("a placement by hand without Radiance pauses swaps until Radiance is placed again", async () => {
   // As the live record holds a conversion window: an apply of ComfyUI alone.
   const store = sharedStore()();
