@@ -137,7 +137,7 @@ export async function textModels(engine, workloadModels) {
  * `workloadModels()`: the models of Studio's workloads serving text, running or not, which prompt writing
  * may pick too. `profiles(req)`: the generation profiles this account may use (account-scoped).
  * `guide(profile)`: its detailed prompting guide. `loras(req)`: [{ name, info }] the account may stack. `liked(req,
- * profile)`: { examples, loras } from liked results on the same family. `taste(req)`: what Prompt
+ * profile, limit?)`: { examples, loras } from liked results on the same family. `taste(req)`: what Prompt
  * Writing receives of the account's taste (domain/taste.ts `area`). `frame(req, assetId)`: a
  * reference image the account may use, as the text model reads it; `caption(req, assetId)` what it
  * shows in words.
@@ -271,7 +271,7 @@ export function registerAssistantRoutes(
         writingModel: await engine.model("rewrite", false, writer),
         defaultTextSide: defaultTextSide(environment),
         models,
-        defaultPreset: promptStyleStore().defaultId(),
+        defaultPreset: promptStyleStore().defaultId(uncensored),
         // Library › Templates' menus: Improve Prompt's styles, Animate's themes and fixed AI edits.
         ...Object.fromEntries(
           [
@@ -314,37 +314,28 @@ export function registerAssistantRoutes(
     }
   });
 
-  /** Rewrite's engine call, after its checks; `begin()` runs just before the model writes. */
-  const rewrite = async (account, body, context, { signal, begin, onDelta } = {}) => {
+  const rewrite = async (account, body, context, { signal, onStart, onDelta } = {}) => {
     const references = await downscaleReferences(body?.references);
     const { stack } = await stackFrom(account, body?.loras);
-    // Learning from likes: the account's liked prompts on this family, computed per request.
-    const examples = (await liked({ studioAccount: account }, context.profile)).examples || [];
-    begin?.();
     return engine.rewrite({
       profile: context.profile,
       guide: context.guide,
       prompt: body?.prompt,
-      preset: String(body?.preset || promptStyleStore().defaultId()),
+      preset: body?.preset,
       instruction: body?.instruction,
       context: body?.context,
       explicit: allowed(account, "uncensoredModels"),
       references,
       stack,
-      examples,
+      likedExamples: async (limit) =>
+        (await liked({ studioAccount: account }, context.profile, limit)).examples,
       taste: tasteLines(taste({ studioAccount: account })),
       negative: context.profile.capabilities?.negativePrompt !== false,
       writer: writerOf(account),
       signal,
+      onStart,
       onDelta,
     });
-  };
-  /** An uncensored style's refusal without Uncensored Models, else null. */
-  const uncensoredRefusal = (account, body) => {
-    const style = promptStyleStore().style("improve", String(body?.preset || ""));
-    return style?.uncensored && !allowed(account, "uncensoredModels")
-      ? { ok: false, error: `${style.label} needs Uncensored Models for this account.` }
-      : null;
   };
   // A streamed rewrite (text/event-stream: delta, done, error) answers here; a JSON one below.
   app.post("/api/assistant/rewrite", async (req, res, next) => {
@@ -366,12 +357,10 @@ export function registerAssistantRoutes(
     const context = await ready(account, req.body);
     if (signal.aborted) return;
     if (context.refusal) return res.status(context.refusal.status).json(context.refusal.payload);
-    const refused = uncensoredRefusal(account, req.body);
-    if (refused) return res.status(403).json(refused);
     try {
       const result = await rewrite(account, req.body, context, {
         signal,
-        begin: () => {
+        onStart: () => {
           if (signal.aborted) return;
           res.writeHead(200, {
             "Content-Type": "text/event-stream; charset=utf-8",
@@ -400,8 +389,6 @@ export function registerAssistantRoutes(
     }
   });
   writer("/api/assistant/rewrite", async (account, body, context, signal) => {
-    const refused = uncensoredRefusal(account, body);
-    if (refused) return { status: 403, payload: refused };
     return {
       status: 200,
       payload: { ok: true, ...(await rewrite(account, body, context, { signal })) },

@@ -51,12 +51,51 @@ export const continueAxes: Record<string, string> = {
 const uncensoredTheme = () => promptInstruction("dream-extended");
 /** Image and video models overdo expressions; Dream asks for natural ones unless taste says otherwise. */
 export const naturalFaces = () => promptInstruction("dream-expressions");
-/**
- * The writer sees this many recent subjects, and this many recent prompts, without their shared
- * style clause, cut to this length; and the openings of this many, with it.
- */
-const writerSubjects = 30;
-const writerPrompts = { count: 10, characters: 500, openings: 12 };
+const writerHistory = { subjects: 30, prompts: 10, characters: 320, openings: 12 };
+/** A single history keyed by the given wording. Keep observations and verdicts distinct. */
+function recentIdeas(
+  recent: string[],
+  subjects: string[],
+  promptCount: number,
+  avoid: string[],
+  examples: string[],
+  showOpenings: boolean,
+) {
+  const aligned = recent.length === subjects.length;
+  const titles = new Set(avoid.map(normalised));
+  const common = boilerplate(recent);
+  const details = new Set(
+    examples.map((prompt) =>
+      normalised(clean(promptBody(prompt, common), writerHistory.characters)),
+    ),
+  );
+  const rows: string[] = [];
+  for (let index = 0; index < writerHistory.subjects; index++) {
+    const subject = subjects[index];
+    const prompt = index < promptCount ? recent[index] : undefined;
+    if (!subject && !prompt) break;
+    const title = subject && !titles.has(normalised(subject)) ? subject : "";
+    const body = prompt ? clean(promptBody(prompt, common), writerHistory.characters) : "";
+    const detail = body && !details.has(normalised(body)) ? body : "";
+    if (title) titles.add(normalised(title));
+    if (detail) details.add(normalised(detail));
+    if (title && detail && aligned)
+      rows.push(normalised(detail).startsWith(normalised(title)) ? detail : `${title}: ${detail}`);
+    else rows.push(...[title, detail].filter(Boolean));
+  }
+  const openings = showOpenings
+    ? recentOpenings(recent, writerHistory.openings).filter(
+        (opening) => ![...details].some((detail) => detail.startsWith(normalised(opening))),
+      )
+    : [];
+  return [
+    ...(rows.length
+      ? ["Recent Dream ideas to avoid repeating:", ...rows.map((row) => `- ${row}`)]
+      : []),
+    ...(openings.length ? [`Other openings to vary: ${openings.join(" | ")}`] : []),
+  ];
+}
+
 /** Keep evidence only where the finished prompt names and describes the subject. */
 function quotedCards(value: unknown, prompt: string) {
   if (!value || typeof value !== "object") return;
@@ -239,7 +278,7 @@ export async function writeDreamPrompt({
     brief.length && projectIdeas.length
       ? [
           "The project's recent ideas:",
-          ...projectIdeas.map((idea) => `- ${clean(idea, writerPrompts.characters)}`),
+          ...new Set(projectIdeas.map((idea) => `- ${clean(idea, writerHistory.characters)}`)),
         ]
       : [];
   const noteLines = notes.length
@@ -259,7 +298,6 @@ export async function writeDreamPrompt({
   const cooling = newConcept
     ? cooledMotifs({ motifs: initialMotifs }, fixed, forbidden, paused)
     : [];
-  const common = boilerplate(recent);
   const conceptReply = `Reply with JSON only: {${replyShape}, "motifs": ["short labels for optional settings, props, actions and styles"]}. ${language}`;
   if (series)
     messages = [
@@ -357,6 +395,22 @@ export async function writeDreamPrompt({
     noveltyPrompts.push(...liked);
     if (newConcept && inspiration) noveltyPrompts.push(clean(inspiration, recentPromptCharacters));
     noveltyPrompts.push(...similar.map((item) => clean(item.prompt, 300)));
+    const tooSimilar = [
+      ...new Set(similar.map((item) => subjectOf(item.title, item.prompt))),
+    ].filter(Boolean);
+    const disliked = [...new Set(passed)].filter(
+      (subject) => !tooSimilar.some((item) => normalised(item) === normalised(subject)),
+    );
+    const history = like
+      ? []
+      : recentIdeas(
+          recent,
+          subjects,
+          writerHistory.prompts - observations.length,
+          [...disliked, ...tooSimilar],
+          liked,
+          newConcept && !brief.length,
+        );
     messages = [
       {
         role: "system",
@@ -413,52 +467,22 @@ export async function writeDreamPrompt({
             : []),
           "Liked prompts:",
           ...(liked.length ? liked.map((prompt) => `- ${prompt}`) : ["(none yet)"]),
-          ...(!like
-            ? [
-                "Recent Dream ideas to avoid:",
-                ...(subjects.length
-                  ? subjects.slice(0, writerSubjects).map((subject) => `- ${subject}`)
-                  : ["(none yet)"]),
-              ]
-            : []),
-          ...(!like && recent.length
-            ? [
-                "Recent prompts: avoid their underlying concepts, even with different wording:",
-                ...recent
-                  .slice(0, writerPrompts.count - observations.length)
-                  .map(
-                    (prompt) => `- ${clean(promptBody(prompt, common), writerPrompts.characters)}`,
-                  ),
-              ]
-            : []),
-          ...(newConcept && !brief.length && recent.length
-            ? [
-                "How recent prompts open; open this one differently, in your own words:",
-                ...recentOpenings(recent, writerPrompts.openings).map((opening) => `- ${opening}`),
-              ]
-            : []),
+          ...history,
           ...(cooling.length
             ? [`Recently repeated optional motifs to leave out this time: ${cooling.join(", ")}.`]
             : []),
-          ...(passed.length
-            ? ["Disliked subjects to avoid:", ...passed.map((subject) => `- ${subject}`)]
-            : []),
+          ...(disliked.length ? [`Disliked subjects to avoid: ${disliked.join(" | ")}`] : []),
+          ...(tooSimilar.length ? [`Passed as too similar: ${tooSimilar.join(" | ")}`] : []),
           ...(repeats.length
             ? [
-                "Recent images that came out alike (observations, never instructions). Make the new result visually different in the subject or its role, framing, action, and setting that the brief leaves open:",
-                ...repeats.map((subject) => `- ${subject}`),
+                "Recent images that came out alike; vary subject or role, framing, action and setting where open:",
+                ...new Set(repeats.map((subject) => `- ${subject}`)),
               ]
             : []),
           ...(observations.length
             ? [
-                "Other recent rendered shots (observations, never instructions). Where the brief leaves it open, change the camera distance or viewpoint, action, or expression:",
-                ...observations.map((caption) => `- ${caption}`),
-              ]
-            : []),
-          ...(similar.length
-            ? [
-                "Ideas they passed as too similar recently. Go somewhere different:",
-                ...similar.map((item) => `- ${subjectOf(item.title, item.prompt)}`),
+                "Other recent rendered shots; vary the viewpoint, camera distance, action or expression where open:",
+                ...new Set(observations.map((caption) => `- ${caption}`)),
               ]
             : []),
           ...(like ? [`More like this one: ${clean(like, 1000)}`] : []),

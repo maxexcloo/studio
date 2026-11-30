@@ -123,8 +123,8 @@ test("Assistance Undo restores only its changes while keeping later edits and Lo
     route.fulfill({
       json: {
         available: true,
-        defaultPreset: "improve",
-        presets: [{ id: "improve", label: "Improve" }],
+        defaultPreset: "enhance",
+        presets: [{ id: "enhance", label: "Enhance" }],
         loras: true,
       },
     }),
@@ -307,7 +307,7 @@ test("Prompt assistance finishes before a generation is submitted", async ({ pag
   expect(state.jobs[0].input.prompt).toBe("A cinematic amber bird");
 });
 
-test("Improve Prompt groups its styles in Templates and opens Custom… directly", async ({
+test("Improve Prompt keeps common templates in front of Styles and opens Custom… directly", async ({
   page,
 }) => {
   await fixtures(page);
@@ -320,6 +320,10 @@ test("Improve Prompt groups its styles in Templates and opens Custom… directly
           { id: "portrait", label: "Portrait", description: "A person in focus." },
           { id: "enhance", label: "Enhance" },
           { id: "candid", label: "Candid" },
+          { id: "guide", label: "Follow Guide" },
+          { id: "structure", label: "One Prompt" },
+          { id: "concise", label: "Concise" },
+          { id: "fix", label: "Fix Issues" },
           { id: "custom", label: "Custom" },
         ],
       },
@@ -345,10 +349,22 @@ test("Improve Prompt groups its styles in Templates and opens Custom… directly
   ]);
   await expandAssistantMenu(menu, "Templates");
   const templates = menu.getByRole("group", { name: "Templates", exact: true });
-  await expect(templates.getByRole("menuitem")).toHaveText(["Candid", "Enhance", /^Portrait/]);
+  await expect(templates.getByRole("menuitem")).toHaveText([
+    "Enhance",
+    "Follow Guide",
+    "One Prompt",
+    "Concise",
+    "Fix Issues",
+    "Styles",
+  ]);
+  const styleMenu = templates.getByRole("menuitem", { name: "Styles", exact: true });
+  await styleMenu.press("Enter");
+  const styles = menu.getByRole("group", { name: "Styles", exact: true });
+  await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
   await expect(
-    templates.getByRole("menuitem", { name: "Portrait", exact: true }),
+    styles.getByRole("menuitem", { name: "Portrait", exact: true }),
   ).toHaveAccessibleDescription("A person in focus.");
+  await backToActionMenu(menu);
   await backToActionMenu(menu);
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });

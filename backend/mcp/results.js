@@ -87,7 +87,7 @@ export function registerResultTools({
     server,
     "result",
     "show result",
-    "Show results as Markdown only when the user asks. Share links for running jobs. Never poll or repeat.",
+    "Show results as Markdown only when the user asks. Share links for running jobs. Never poll or repeat in the background.",
     {
       job_id: z.string().min(1).max(200),
       wait_seconds: wait,

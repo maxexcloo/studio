@@ -495,6 +495,7 @@ test("FLUX.3 Enhance runs on BFL's upsampler once the gateway lists it", async (
     profile: flux3,
     prompt: "make it red",
     preset: "enhance",
+    likedExamples: () => assert.fail("FLUX.3 Enhance does not use examples"),
     references: [{ mime: "image/jpeg", data: "AAAA" }],
   });
   assert.equal(edit.model, "local/flux-pup");
@@ -509,8 +510,13 @@ test("Uncensored runs on the assistant model", async () => {
   const seen = fakeGateway(() => json("A sultry scene."));
   const environment = gateway();
   const live = createAssistant(environment, { fetchImpl: seen.fetchImpl, log: quiet });
-  environment.STUDIO_ASSISTANT_CLOUD_MODEL = "cloud/vision";
-  const result = await live.rewrite({ profile, prompt: "a couple", preset: "uncensored" });
+  environment.STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL = "cloud/vision";
+  const result = await live.rewrite({
+    profile,
+    prompt: "a couple",
+    preset: "uncensored",
+    explicit: true,
+  });
   assert.equal(result.model, "cloud/vision", "a changed setting applies at once");
   assert.equal(seen.calls.at(-1).body.model, "cloud/vision");
   await assert.rejects(live.rewrite({ profile, prompt: "x", preset: "nope" }), /known preset/);

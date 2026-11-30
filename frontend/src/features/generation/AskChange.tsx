@@ -296,6 +296,7 @@ export const assistMenu = ({
   settings = [],
   suggestions,
   templates,
+  keepTemplateOrder = false,
   custom = [],
   others = [],
   last,
@@ -304,12 +305,15 @@ export const assistMenu = ({
   settings?: Action[];
   suggestions?: { action: Action; refresh: Action };
   templates: Action[];
+  keepTemplateOrder?: boolean;
   custom?: Action[];
   others?: ActionGroups;
   last: Action[];
 }): ActionGroups => {
   if (loading) return [[{ id: "loading", label: "Loading…", disabled: true }]];
-  const choices = [...templates].sort((a, b) => compareNames(a.label, b.label));
+  const choices = keepTemplateOrder
+    ? templates
+    : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
   if (suggestions && choices.length) {
     const nested = { id: "templates", label: "Templates", icon: icons.templates, menu: [choices] };

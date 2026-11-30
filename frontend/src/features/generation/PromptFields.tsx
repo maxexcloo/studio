@@ -223,6 +223,7 @@ export function PromptFields({
             settings: ideas.suggestions || !assistant.review ? [] : [assistant.review],
             // An empty prompt has nothing to rewrite: its ideas stand alone.
             templates: ideas.suggestions ? [] : (assistant.templates ?? []),
+            keepTemplateOrder: true,
             custom: assistant.custom,
             others: [assistant.more ?? []],
             last: [],

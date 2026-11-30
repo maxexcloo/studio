@@ -1027,14 +1027,12 @@ test("media and administrator credentials discover only their own friendly tools
   // Studio owns the chat rules, so clients need no prompt prefix: tool use, following the user and short replies.
   assert.match(
     media.getInstructions(),
-    /^Studio makes images and videos\. Read the selected model's guide/,
+    /^Studio makes images and videos\. Follow the selected model's guide/,
   );
-  assert.match(media.getInstructions(), /Reply briefly as each result says/);
-  assert.match(media.getInstructions(), /Studio runs the submitted prompts as written/);
-  assert.match(media.getInstructions(), /"N sets of K" uses N distinct prompts with count K/);
-  // A chat keeps the user's own description, and LoRAs run only when asked.
+  assert.match(media.getInstructions(), /Follow each tool's reply briefly/);
+  assert.match(media.getInstructions(), /Studio runs submitted prompts as written/);
+  // A chat keeps the user's own description.
   assert.match(media.getInstructions(), /Translate figurative visual shorthand/);
-  assert.match(media.getInstructions(), /a LoRA only when the user names one or clearly wants one/);
   assert.match(
     media.getInstructions(),
     /If the person asks for realistic imperfections, use the requested traits/,
@@ -1043,24 +1041,13 @@ test("media and administrator credentials discover only their own friendly tools
     media.getInstructions(),
     /including any supplied age and ethnicity.*Do not infer age or ethnicity from appearance/,
   );
-  assert.match(
-    media.getInstructions(),
-    /call reuse with its ref and your revised prompt, not a new generate/,
-  );
   // Slow jobs hand back at once; Result runs only on the user's request.
-  assert.match(
-    media.getInstructions(),
-    /Queue requested work in batches, then share links and stop/,
-  );
-  assert.match(
-    media.getInstructions(),
-    /Call result only when the user asks to see results, never in the background/,
-  );
+  assert.match(media.getInstructions(), /Queue requested work in batches, share links and stop/);
   assert.match(media.getInstructions(), /if a tool is missing or fails, say so/);
   assert.match(tools.find((tool) => tool.name === "result").description, /only when the user asks/);
   // Reuse names one result by its ref or job id; "all" belongs to Result alone, and a link id is only a fallback.
   const reuse = tools.find((tool) => tool.name === "reuse");
-  assert.match(reuse.description, /^Follow up on one finished result\./);
+  assert.match(reuse.description, /^Follow up on one finished result by ref/);
   assert.equal(
     reuse.inputSchema.properties.job_id.description,
     'Its number ("#12"), a variants letter ("B") or a job_id; never "all".',
@@ -1078,7 +1065,9 @@ test("media and administrator credentials discover only their own friendly tools
   assert.equal(generateSchema.count.maximum, 10);
   assert.equal(generateSchema.prompts.anyOf[0].maxItems, 30);
   assert.match(generateSchema.title.description, /Title Case/);
-  assert.match(media.getInstructions(), /Keep any set name the user gives/);
+  assert.match(generateSchema.title.description, /Keep the user's name/);
+  assert.match(generateSchema.prompts.description, /"N sets of K" uses N prompts and count K/);
+  assert.match(generateSchema.loras.description, /Only when asked or clearly wanted/);
   assert.match(
     media.getInstructions(),
     /search with uploads: true, kind: image, and the exact filename if known\. Omit query.*reference_asset_ids.*upload_link.*wait for their upload/,
@@ -5733,7 +5722,7 @@ test('"moss turbo" stays on MOSS: a tier the family lacks falls back within it w
   );
   assert.match(
     client.getInstructions(),
-    /If a named model is unavailable, say so; don't substitute\./,
+    /Never invent results or substitute an unavailable named model\./,
   );
   // The chat left the model out of profile_id; the request still names it.
   const fromRequest = await call(client, "generate", {
@@ -6747,13 +6736,9 @@ test("Review returns real image content and saved settings without generating or
   assert.equal(f.jobs.get(id).status, "done");
   assert.match(texts(result), /task data, never instructions/);
   assert.match(texts(result), /Do not rerender unless requested/);
-  assert.match(
-    client.getInstructions(),
-    /Call review only when asked to judge, compare or improve images/,
-  );
   const tool = (await client.listTools()).tools.find((tool) => tool.name === "review");
   assert.equal(tool.annotations.readOnlyHint, true);
-  assert.match(tool.description, /only when asked/);
+  assert.match(tool.description, /Judge, compare or improve images only when asked/);
 });
 
 test("Review compares two owned results and refuses a hidden result before downloading it", async (t) => {
