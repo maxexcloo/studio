@@ -25,6 +25,7 @@ import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { topCaptionTags } from "../gallery/filters.js";
 import { profileAspectSize } from "../generation-defaults.js";
+import { maxMaskBytes } from "../inpaint.js";
 import { compatibleLoras } from "../lora/policy.js";
 import { recommendedNegative } from "../lora/prompts.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
@@ -665,6 +666,7 @@ export class McpMedia {
       reference_asset_ids = [],
       reference_role,
       reference_strengths = [],
+      mask_asset_id,
       mask_selection,
       guide_audio_asset_id,
       guide_frame,
@@ -831,7 +833,18 @@ export class McpMedia {
       changes.push(`Its reference sets the size, so it won't draw ${body.width}×${body.height}.`);
     // A project's check may refuse, or keep the body to its constraints and say what changed.
     changes.push(validate?.(profile, body));
-    if (mask_selection) {
+    if (mask_asset_id) {
+      this.own(owner, mask_asset_id, "assets");
+      const { content, mime } = await this.call(
+        "GET",
+        `/api/reference-assets/${safeId(mask_asset_id)}/media`,
+        undefined,
+        owner,
+      );
+      if (mime !== "image/png") throw new Error("Upload the mask as a PNG.");
+      if (content.length > maxMaskBytes) throw new Error("The painted mask is too large.");
+      body.inpaint = { mask: `data:image/png;base64,${content.toString("base64")}` };
+    } else if (mask_selection) {
       const { content } = await this.call(
         "POST",
         `/api/reference-assets/${safeId(placed[0].assetId)}/subject-mask`,

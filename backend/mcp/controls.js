@@ -126,11 +126,13 @@ export function mcpControls(profile) {
         ? { roles: slots.map((slot) => guidingRoles[slot.role] ?? null) }
         : {}),
     };
-  if (profile.kind === "image" && caps.inpaint && slots.length)
+  if (profile.kind === "image" && caps.inpaint && slots.length) {
+    controls.mask_asset_id = { note: "Owned white-on-black PNG mask for the first reference." };
     controls.mask_selection = {
       options: ["subject", "background"],
       note: "Paints the first reference.",
     };
+  }
   const strengths = slots.filter((slot) => slot.strength);
   if (strengths.length)
     controls.reference_strengths = {
@@ -236,8 +238,10 @@ export function assertAdjustable(profile, request) {
     throw new Error(
       `${profile.label || profile.id} does not support Song Guide. Choose a model that lists guide_audio_asset_id.`,
     );
+  if (args.mask_asset_id && args.mask_selection)
+    throw new Error("Choose mask_asset_id or mask_selection.");
   if (
-    args.mask_selection &&
+    (args.mask_selection || args.mask_asset_id) &&
     (!args.reference_asset_ids?.length || args.reference_role === "reference")
   )
     throw new Error("Mask selection needs a reference image to edit.");
@@ -261,6 +265,7 @@ export function assertAdjustable(profile, request) {
     "reference_asset_ids",
     "reference_role",
     "reference_strengths",
+    "mask_asset_id",
     "mask_selection",
     "upscale_quality",
   ]) {

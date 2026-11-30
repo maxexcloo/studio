@@ -22,7 +22,7 @@ export const inpaintNodes = [
   "SetLatentNoiseMask",
 ];
 
-const maxMaskBytes = 16 * 1024 * 1024;
+export const maxMaskBytes = 16 * 1024 * 1024;
 // Below this a painted pixel is a stray brush edge, not part of the mask.
 const maskThreshold = 26;
 const contextFactor = 1.6;
