@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 
 import {
   backToActionMenu,
-  expandAssistantMenu,
   fixtures,
   image,
   profiles,
@@ -119,7 +118,6 @@ for (const review of [false, true]) {
     await expect.poll(() => state.preferences.preferences.animateModifiers).toEqual(["slow"]);
     await backToActionMenu(menu);
     await expect(modifiers).toHaveAccessibleDescription("1 selected");
-    await expandAssistantMenu(menu, "Templates");
     const dialogue = menu.getByRole("menuitem", { name: "Short Dialogue", exact: true });
     if (review) await expect(dialogue).toHaveCount(0);
     else await expect(dialogue).toBeVisible();
