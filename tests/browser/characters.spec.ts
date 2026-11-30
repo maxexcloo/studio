@@ -514,7 +514,17 @@ test("Save to Library opens a Character from a Gallery image, named and describe
   });
   await page.route("**/api/assistant", (route) =>
     route.fulfill({
-      json: { available: true, vision: true, presets: [], themes: [], changes: [] },
+      json: {
+        available: true,
+        vision: true,
+        presets: [],
+        themes: [],
+        changes: Array.from({ length: 28 }, (_, index) => ({
+          id: `edit-${index}`,
+          label: `Edit Template ${index + 1}`,
+          actions: ["edit"],
+        })),
+      },
     }),
   );
   const asked: { field: string; assetIds: string[] }[] = [];
@@ -539,6 +549,9 @@ test("Save to Library opens a Character from a Gallery image, named and describe
     .getByRole("button", { name: "Open image: Ranger in a Green Cloak", exact: true })
     .click({ button: "right" });
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const save = page.getByRole("menuitem", { name: "Save to Library…", exact: true });
+  await save.scrollIntoViewIfNeeded();
+  await expect(save).toBeInViewport();
   await saveToLibrary(page, "Character");
   await expect(page).toHaveURL(/\/library\?card=characters#cards$/);
   const editor = page.getByRole("dialog", { name: "New Character", exact: true });
