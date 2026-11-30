@@ -254,24 +254,25 @@ test("Catalogue checks updates and queues only the explicitly chosen available o
       json: {
         items: items.map((item, index) => ({
           ...item,
-          update: checked
-            ? {
-                state: "available",
-                latest: index
-                  ? {
-                      name: "Paid 3",
-                      downloadable: false,
-                      unavailable: { reason: "paid", note: "Paid release" },
-                    }
-                  : { name: "Version 2", downloadable: true },
-                ...(index
-                  ? {
-                      freeAlternative: { name: "Free 2", downloadable: true },
-                      note: "Paid 3 is paid; Free 2 is free.",
-                    }
-                  : {}),
-              }
-            : { state: "current" },
+          update:
+            checked && !(replacementVerified && index === 0)
+              ? {
+                  state: "available",
+                  latest: index
+                    ? {
+                        name: "Paid 3",
+                        downloadable: false,
+                        unavailable: { reason: "paid", note: "Paid release" },
+                      }
+                    : { name: "Version 2", downloadable: true },
+                  ...(index
+                    ? {
+                        freeAlternative: { name: "Free 2", downloadable: true },
+                        note: "Paid 3 is paid; Free 2 is free.",
+                      }
+                    : {}),
+                }
+              : { state: "current" },
           ...(applied.some((choice) => choice.key === item.key)
             ? {
                 applied: {

@@ -87,9 +87,7 @@ export function libraryItemCategory(item: LibraryItem) {
 const resourceName = (item: LibraryItem) =>
   item.title || item.name || loraName(item.file || item.key);
 const canUpdate = (item: LibraryItem) =>
-  item.installed &&
-  item.update?.state === "available" &&
-  !["downloading", "kept", "removed"].includes(item.applied?.state || "");
+  item.installed && item.update?.state === "available" && item.applied?.state !== "downloading";
 /** Which version an update downloads for free: the newest, else its free alternative, else none. */
 export const freeUpdate = (item: LibraryItem) =>
   !canUpdate(item)

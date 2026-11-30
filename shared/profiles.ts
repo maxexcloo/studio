@@ -114,7 +114,7 @@ export type LoraConstraints = Partial<Record<(typeof constraintKeys)[number], st
   unlisted?: string;
 };
 /** The model that actually runs optional LoRAs when it differs from the profile's base. */
-export type LoraBase = { model: string; family: string; accepts: boolean };
+export type LoraBase = { model: string; family: string; accepts: boolean; maxRank?: number };
 const basename = (value: unknown) =>
   String(value || "")
     .split(/[\\/]/)
