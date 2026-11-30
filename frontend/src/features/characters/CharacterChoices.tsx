@@ -1,5 +1,4 @@
 import { Alert, ScrollArea, Stack, Text } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery } from "@tanstack/react-query";
 
 import {
@@ -18,7 +17,8 @@ import { PickerGrid, PickerTile } from "../generation/Picker";
 import { type CardSort, listedCards } from "./cardListing";
 import { type CardParts, removeCharacter } from "./cardParts";
 import { CharacterMenu, useCharacterDialogs } from "./CharacterDialogs";
-import { type CharacterCard, applyCharacter, characterApplied, charactersQuery } from "./queries";
+import { useCharacterPlacement } from "./CharacterPlacement";
+import { type CharacterCard, characterApplied, charactersQuery } from "./queries";
 
 const sheetStatus = { making: "Making Sheet", done: "Sheet", failed: "Sheet Failed" };
 
@@ -47,9 +47,6 @@ export function characterEditor(profile: Profile | undefined, models: Models | u
     [models?.defaults?.imageModel],
   )[0];
 }
-
-export const switchedText = (name: string) =>
-  `Switched to ${name}, which keeps a character's face and build in new scenes.`;
 
 /**
  * The References sheet's Characters tab: the account's cards and New Character. Picking a card
@@ -88,6 +85,16 @@ export function CharacterChoices({
   const models = useQuery(modelsQuery);
   const editor = switchable ? characterEditor(profile, models.data) : undefined;
   const dialogs = useCharacterDialogs(onLayer);
+  const placement = useCharacterPlacement(onLayer);
+  const choose = (card: CharacterCard, review = false) =>
+    placement.choose(
+      {
+        card,
+        context: { references, prompt, parts, profile, editor },
+        apply: onChange,
+      },
+      review,
+    );
   const cards = listedCards(characters.data, query, sort);
   if (characters.isPending) return <LoadingState fill label="Loading Characters" />;
   if (characters.error) return <Alert color="red">{characters.error.message}</Alert>;
@@ -108,25 +115,33 @@ export function CharacterChoices({
           />
           {cards.map((card) => {
             const applied = characterApplied(card, references, prompt, parts);
-            const first = card.references[0];
-            const view = first && characterViews.find((role) => card.views?.[role] === first.id);
+            const selected = applied ? parts?.[card.id]?.selectedReferenceId : undefined;
+            const index = Math.max(
+              0,
+              card.references.findIndex((image) => image.id === selected),
+            );
+            const reference = card.references[index];
+            const view =
+              reference && characterViews.find((role) => card.views?.[role] === reference.id);
             return (
               <PickerTile
                 key={card.id}
                 label={`${applied ? "Remove" : "Use"} character: ${card.name}`}
                 title={card.name}
-                detail={view ? `Reference: ${characterViewLabels[view]}` : characterDetail(card)}
+                detail={
+                  view
+                    ? `Reference: ${characterViewLabels[view]}`
+                    : index
+                      ? `Alternate Reference ${index}`
+                      : characterDetail(card)
+                }
                 selected={applied}
                 disabled={!card.references.length}
-                image={first?.thumbnailUrl || first?.url}
+                image={reference?.thumbnailUrl || reference?.url}
                 placeholder={card.references.length ? undefined : icons.character}
                 onToggle={() => {
                   if (applied) return onChange(removeCharacter(card, references, prompt, parts));
-                  if (editor) notifications.show({ message: switchedText(profileName(editor)) });
-                  onChange({
-                    ...applyCharacter(card, references, prompt, editor || profile, parts),
-                    profile: editor,
-                  });
+                  choose(card);
                 }}
                 action={
                   <CharacterMenu
@@ -134,7 +149,7 @@ export function CharacterChoices({
                     withinPortal={false}
                     onEdit={() => dialogs.edit(card)}
                     onSheet={() => dialogs.sheet(card)}
-                    onFaceCheck={() => dialogs.faceCheck(card)}
+                    onReference={card.references.length > 1 ? () => choose(card, true) : undefined}
                     onDelete={() => dialogs.remove(card)}
                   />
                 }
@@ -144,6 +159,7 @@ export function CharacterChoices({
         </PickerGrid>
       </ScrollArea.Autosize>
       {dialogs.dialogs}
+      {placement.dialog}
     </Stack>
   );
 }

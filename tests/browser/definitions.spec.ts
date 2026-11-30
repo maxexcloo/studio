@@ -491,9 +491,7 @@ test("Each profile and guide downloads as its own JSON file from its row menu", 
   }
 });
 
-test("Each Templates page lists its menu's templates by enabled and name, and edits them", async ({
-  page,
-}) => {
+test("Templates filters by use and restores a saved version", async ({ page }) => {
   await fixtures(page);
   const style = (id: string, kind: string, label: string, extra = {}) => ({
     id,
@@ -509,6 +507,8 @@ test("Each Templates page lists its menu's templates by enabled and name, and ed
     style("uncensored", "improve", "Bold", { uncensored: true }),
     style("cinematic", "animate", "Cinematic Camera"),
   ];
+  const original = styles;
+  let restoredVersion: number | undefined;
   let hash = "h1";
   const saves: any[] = [];
   await page.route("**/api/profiles/prompt-styles", async (route) => {
@@ -522,10 +522,31 @@ test("Each Templates page lists its menu's templates by enabled and name, and ed
     }
     return route.fulfill({ json: { ok: true, styles, hash, meta: { version: saves.length } } });
   });
+  await page.route("**/api/profiles/prompt-styles/versions", (route) =>
+    route.fulfill({ json: { versions: [{ version: 1, savedBy: "Administrator" }] } }),
+  );
+  await page.route("**/api/profiles/prompt-styles/revert", (route) => {
+    const { version, baseHash } = route.request().postDataJSON();
+    expect(baseHash).toBe(hash);
+    restoredVersion = version;
+    styles = original;
+    hash = "restored";
+    return route.fulfill({ json: { styles, hash, meta: { version: 3 } } });
+  });
   await page.goto("/images");
   await openNav(page, "Library");
-  await section(page, "Library", "Improve Prompt");
-  const table = page.getByRole("table", { name: "Improve Prompt Templates", exact: true });
+  await section(page, "Library", "Templates");
+  const table = page.getByRole("table", { name: "Templates", exact: true });
+  const usedIn = async (name: string) => {
+    const filter = page.getByRole("button", { name: "Filter Templates", exact: true });
+    await filter.click();
+    await page
+      .getByRole("radiogroup", { name: "Used In", exact: true })
+      .getByText(name, { exact: true })
+      .click();
+    await page.keyboard.press("Escape");
+  };
+  await usedIn("Improve Prompt");
   const names = table.getByRole("button", { name: /^Edit / });
   await expect(names).toHaveText(["Bold", "Candid"]);
   await expect(table.getByText("Cinematic Camera", { exact: true })).toBeHidden();
@@ -537,14 +558,13 @@ test("Each Templates page lists its menu's templates by enabled and name, and ed
   expect(saves[0].styles[0]).toMatchObject({ id: "candid", enabled: false });
   await expect(table.getByRole("switch", { name: "Enable Candid", exact: true })).not.toBeChecked();
 
-  await section(page, "Library", "Animate");
-  const animate = page.getByRole("table", { name: "Animate Templates", exact: true });
+  await usedIn("Animate");
   await page.getByRole("button", { name: "New Template", exact: true }).click();
   const creating = page.getByRole("dialog", { name: "New Template", exact: true });
   await creating.getByRole("button", { name: "Cancel", exact: true }).click();
   await expect(page.getByRole("button", { name: "New Template", exact: true })).toBeFocused();
   // Editing keeps the template's ID and kind and saves in a dialog.
-  await animate.getByRole("button", { name: "Actions for Cinematic Camera", exact: true }).click();
+  await table.getByRole("button", { name: "Actions for Cinematic Camera", exact: true }).click();
   await page
     .getByRole("menu", { name: "Actions for Cinematic Camera", exact: true })
     .getByRole("menuitem", { name: "Edit", exact: true })
@@ -565,7 +585,16 @@ test("Each Templates page lists its menu's templates by enabled and name, and ed
     modifier: true,
     uncensored: true,
   });
-  await expect(animate.getByText("A moving camera.")).toBeVisible();
+  await expect(table.getByText("A moving camera.")).toBeVisible();
+  await page.getByRole("button", { name: "Versions…", exact: true }).click();
+  const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
+  await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Restore…", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Restore Template Version", exact: true });
+  await confirm.getByRole("button", { name: "Restore", exact: true }).click();
+  await expect(confirm).toBeHidden();
+  expect(restoredVersion).toBe(1);
+  await expect(table.getByText("Cinematic Camera line.", { exact: true })).toBeVisible();
 });
 
 test("Library edits a background prompt and reads the saved version back", async ({ page }) => {
@@ -585,7 +614,18 @@ test("Library edits a background prompt and reads the saved version back", async
   };
   await page.route("**/api/profiles/prompt-instructions", (route) =>
     route.fulfill({
-      json: { instructions: [instruction], examples: { request: "make it night" } },
+      json: {
+        instructions: [
+          instruction,
+          {
+            ...instruction,
+            id: "keep-requested-details",
+            label: "Keep Requested Details",
+            version: null,
+          },
+        ],
+        examples: { request: "make it night" },
+      },
     }),
   );
   await page.route("**/api/profiles/prompt-instructions/summarise-taste", (route) => {
@@ -614,10 +654,11 @@ test("Library edits a background prompt and reads the saved version back", async
   );
   await page.goto("/images");
   await openNav(page, "Library");
-  await section(page, "Library", "Dream");
-  const table = page.getByRole("table", { name: "Dream Instructions", exact: true });
+  await section(page, "Library", "Instructions");
+  const table = page.getByRole("table", { name: "Instructions", exact: true });
   // Each instruction says where Studio uses it.
   await expect(table.getByText("Used by the Taste summary", { exact: true })).toBeVisible();
+  await expect(table.getByText("Keep Requested Details", { exact: true })).toBeHidden();
   await expect(table.getByRole("columnheader", { name: /Updated/ })).toHaveCount(0);
   const open = async () => {
     await table.getByRole("button", { name: "Actions for Summarise Taste", exact: true }).click();

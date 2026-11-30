@@ -77,7 +77,7 @@ async function fixture(t, environment = gateway) {
               prompt: "fail",
               source: "fallback",
               reason: "timeout",
-              preset: req.body.preset,
+              preset: req.body.preset ?? "guide",
             }
           : {
               ok: true,
@@ -200,11 +200,12 @@ test("the tools call the shared engine with the account credential, and Generate
     [["glow.safetensors", ["glowfx"]]],
   );
   assert.equal(f.asked.at(-1).body.negative, "lit windows");
-  assert.equal(
-    data(await call(client, "rewrite_prompt", { prompt: "fail", profile_id: profile.id }))
-      .unchanged,
-    true,
+  const fallback = data(
+    await call(client, "rewrite_prompt", { prompt: "fail", profile_id: profile.id }),
   );
+  assert.equal(fallback.unchanged, true);
+  assert.equal("preset" in f.asked.at(-1).body, false);
+  assert.equal(fallback.preset, "guide");
   await call(client, "generate", {
     prompts: [written.prompt],
     profile_id: profile.id,

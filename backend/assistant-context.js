@@ -49,8 +49,8 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
       return null;
     }
   };
-  // Learning from likes: the account's six newest liked prompts on the same family, and their LoRAs.
-  const liked = async (req, profile) => {
+  // The account's newest liked prompts on the same family, and their LoRAs.
+  const liked = async (req, profile, limit = 6) => {
     const families = new Map((await profiles(req)).map((item) => [item.id, item.family]));
     const same = (item, id = item.settings?.profileId) =>
       id === profile.id || (profile.family && families.get(id) === profile.family);
@@ -61,7 +61,7 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
       status: "done",
     })) {
       if (item.prompt && recordBelongsToRequest(item, req) && same(item)) items.push(item);
-      if (items.length === 6) break;
+      if (items.length === limit) break;
     }
     return {
       examples: items.map((item) => item.prompt),

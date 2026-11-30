@@ -2,7 +2,7 @@ import { notifications } from "@mantine/notifications";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
-import type { Change, ChangeAction } from "../../../../shared/suggestions";
+import type { Change, ChangeAction, ChangeRequest } from "../../../../shared/suggestions";
 import type { MediaItem } from "../../types";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -18,7 +18,7 @@ export const canSuggestChangeForItem = (item: MediaItem) =>
 export async function askItemChange(
   client: QueryClient,
   item: MediaItem,
-  request: string,
+  request: ChangeRequest,
   actions: ChangeAction[],
   prompt?: string,
   selectedEdit?: string,
@@ -83,7 +83,7 @@ export function useItemChange<T extends string>(
       action,
       profileId,
     }: {
-      request: string;
+      request: ChangeRequest;
       typed: T;
       action?: ChangeAction | ChangeAction[];
       profileId?: string;
@@ -162,7 +162,7 @@ export function useItemChange<T extends string>(
     typed: change?.typed,
     freshSeed: change?.freshSeed,
     send(
-      request: string,
+      request: ChangeRequest,
       text: T,
       action?: ChangeAction | ChangeAction[],
       editProfileId?: string,
@@ -177,7 +177,7 @@ export function useItemChange<T extends string>(
         ? editProfileId
         : undefined;
       ask.mutate(
-        { request: request.trim(), typed, action, profileId, preview, freshSeed, count },
+        { request, typed, action, profileId, preview, freshSeed, count },
         {
           onSuccess: ({ answer, profileId }) => {
             if (!preview || answer.reason) return;

@@ -24,6 +24,8 @@ for (const review of [false, true]) {
           changes: [],
           themes: [
             { id: "action", label: "Action", description: "One action and its follow-through." },
+            { id: "living", label: "Candid", description: "Carry on the activity." },
+            { id: "dialogue", label: "Short Dialogue", description: "One short line." },
           ],
           modifiers: [{ id: "slow", label: "Slow", description: "Use gradual movement." }],
         },
@@ -50,6 +52,7 @@ for (const review of [false, true]) {
         json: {
           profileId: switched ? cloud.id : local.id,
           cloud: switched,
+          sound: switched,
           offers: { cloud: true, local: true },
         },
       }),
@@ -117,6 +120,12 @@ for (const review of [false, true]) {
     await backToActionMenu(menu);
     await expect(modifiers).toHaveAccessibleDescription("1 selected");
     await expandAssistantMenu(menu, "Templates");
+    const dialogue = menu.getByRole("menuitem", { name: "Short Dialogue", exact: true });
+    if (review) await expect(dialogue).toHaveCount(0);
+    else await expect(dialogue).toBeVisible();
+    const group = menu.getByRole("menuitem", { name: "Subject Movement", exact: true });
+    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+    await expect(menu.getByRole("menuitem", { name: "Candid", exact: true })).toBeVisible();
     const template = menu.getByRole("menuitem", { name: "Action", exact: true });
     await expect(template).toHaveAccessibleDescription("One action and its follow-through.");
     await template.click();

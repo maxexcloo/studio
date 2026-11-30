@@ -11,8 +11,8 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
+import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.js";
-import { writeGalleryRows } from "../persistence/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
 import { modelFiles } from "./weights.js";
 

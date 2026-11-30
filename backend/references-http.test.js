@@ -24,7 +24,6 @@ test(
         HOST: "127.0.0.1",
         STUDIO_ENV_FILE: "/dev/null",
         STUDIO_DATA_DIR: directory,
-        STUDIO_FACE_CHECK: "0",
         STUDIO_IMAGE_SEARCH: "0",
         STUDIO_MULTI_USER: "1",
         STUDIO_WORKERS: JSON.stringify([

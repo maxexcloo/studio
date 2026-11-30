@@ -44,7 +44,6 @@ test(
           ]),
           STUDIO_DATA_DIR: data,
           STUDIO_ENV_FILE: path.join(data, ".env"),
-          STUDIO_FACE_CHECK: "0",
           STUDIO_IMAGE_SEARCH: "0",
           HOST: "127.0.0.1",
           PORT: String(port),

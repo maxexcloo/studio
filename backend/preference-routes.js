@@ -7,6 +7,7 @@ import {
   savedPreferenceKeys,
 } from "./account-preferences.js";
 import { groupGrants } from "./account-store.js";
+import { flagEnabled } from "./deployment-settings.js";
 
 /**
  * Settings › Preferences: the caller's own preferences, and which personal features (LoRAs,
@@ -17,6 +18,7 @@ export function registerPreferenceRoutes(app) {
     const ownerId = ownerIdForRequest(req);
     return {
       preferences: accountPreferences(ownerId),
+      collectUsageStatistics: flagEnabled(usageStatisticsSetting),
       saved: savedPreferenceKeys(ownerId),
       grants:
         (ownerId && groupGrants(ownerId)) ||
@@ -80,3 +82,4 @@ export function registerPreferenceRoutes(app) {
     res.json(show(req));
   });
 }
+import { usageStatisticsSetting } from "../shared/usage-statistics.ts";

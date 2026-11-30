@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import type { ImageChangeAction } from "../../../../shared/suggestions";
+import type { ChangeRequest, ImageChangeAction } from "../../../../shared/suggestions";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
@@ -12,11 +12,11 @@ import {
   SendButton,
   assistMenu,
   changeTemplates,
-  instructionTemplates,
   proposalText,
   proposalUndo,
   requestTool,
   useChangeSuggestions,
+  useEditableChangeTemplates,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -35,7 +35,7 @@ export type ViewerAsk = {
   action: ViewerChange;
   count?: number;
   profileId?: string;
-  change: { request: string } | { custom: true };
+  change: { request: ChangeRequest } | { custom: true };
 };
 
 export interface ViewerDraftActions {
@@ -43,7 +43,7 @@ export interface ViewerDraftActions {
   changedPrompt?: string;
   suggestionPrompt?: string;
   pending: boolean;
-  pick: (action: ViewerChange, request: string, profileId?: string, count?: number) => void;
+  pick: (action: ViewerChange, request: ChangeRequest, profileId?: string, count?: number) => void;
   custom: (action: ViewerChange, profileId?: string, count?: number) => void;
 }
 
@@ -85,7 +85,7 @@ export function useViewerPrompt(
   });
   const pick = (
     action: ViewerChange,
-    request: string,
+    request: ChangeRequest,
     profileId?: string,
     count?: number,
     fromPrompt = false,
@@ -99,6 +99,9 @@ export function useViewerPrompt(
     (Pick<ViewerAsk, "action" | "profileId" | "count"> & { fromPrompt: boolean }) | null
   >(null);
   const [customRequest, setCustomRequest] = useState("");
+  const editTemplates = useEditableChangeTemplates(
+    JSON.stringify([item.id, customAction, customRequest]),
+  );
   const openCustom = (
     action: ViewerChange,
     profileId?: string,
@@ -154,7 +157,7 @@ export function useViewerPrompt(
         ask.available && customAction
           ? [
               requestTool(
-                instructionTemplates(templates, setCustomRequest, ask.pending, imageAction),
+                editTemplates(templates, setCustomRequest, ask.pending, imageAction),
                 customSuggestions,
               ),
             ]
@@ -224,7 +227,8 @@ export function ViewerPrompt({
   const [requested, setRequested] = useState<{ itemId: string; prompt?: string }>();
   const queried = requested?.itemId === item.id && requested;
   const base = queried ? queried.prompt : undefined;
-  const pick = (request: string) => state.pick(mode, request, editProfileId, undefined, true);
+  const pick = (request: ChangeRequest) =>
+    state.pick(mode, request, editProfileId, undefined, true);
   const imageAction = item.type === "image" ? mode : undefined;
   const suggestions = useChangeSuggestions({
     surface: "viewer",

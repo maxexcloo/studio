@@ -4,10 +4,6 @@ import {
   maxCardDescription,
   maxCardName,
 } from "../../shared/characters.ts";
-import { mayUseFeature } from "../account-policy.js";
-import { accountAccessForId } from "../account-store.js";
-import { flagEnabled } from "../deployment-settings.js";
-import { multiUserEnabled } from "../multi-user-auth.js";
 import type { IdleItem } from "./idle-work.ts";
 
 type CardNoun = (typeof cardKinds)[CardKind]["name"];
@@ -41,17 +37,6 @@ export const isCardSource = (item: CardSource) =>
   !item.resultSet?.character &&
   !Object.values(cardKinds).some(({ name }) => item.resultSet?.context?.[name]) &&
   (item.index ?? 0) === 0;
-
-/** Only the first caption of a recent generation can propose cards. */
-export function mayInferCards(item: CardSource, now: number) {
-  if (!isCardSource(item) || item.cardSuggestions) return false;
-  const age = now - Date.parse(item.createdAt ?? "");
-  if (!(age >= 0 && age <= 24 * 60 * 60_000)) return false;
-  if (!flagEnabled("STUDIO_GALLERY_CAPTIONS")) return false;
-  if (!multiUserEnabled) return !item.ownerId;
-  const owner = item.ownerId && accountAccessForId(item.ownerId);
-  return mayUseFeature(owner, "characters") && mayUseFeature(owner, "promptAssistant");
-}
 
 const maxEvidence = 180;
 const words = (value: string) =>

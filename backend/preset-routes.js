@@ -69,20 +69,21 @@ export function registerPresetRoutes(
     writeRuntimeDocument(dataDir, "presets", presets);
     if (/^[1-9]\d*$/.test(id)) fs.rmSync(path.join(previewsDir, `${id}.webp`), { force: true });
   };
-  const images = () =>
-    visibleGallery({ idPrefix: "civitai:" })
+  const images = (query) =>
+    visibleGallery(query)
       .filter((item) => item.civitai && importedImageFile(item))
       .map(presetFromGallery);
   const lookup = (id) =>
     /^[1-9]\d*$/.test(id)
-      ? images().find((item) => item.id === id) || presets.find((item) => item.id === id)
+      ? images({ ids: [`civitai:${id}`] }).find((item) => item.id === id) ||
+        presets.find((item) => item.id === id)
       : null;
 
   app.get(
     "/api/presets",
     route(async (_req, res) => {
       const catalogue = await models();
-      const saved = images();
+      const saved = images({ idPrefix: "civitai:" });
       const ids = new Set(saved.map((image) => image.id));
       const list = [...saved, ...presets.filter((item) => !ids.has(item.id))];
       res.json({
