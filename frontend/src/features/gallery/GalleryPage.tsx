@@ -153,10 +153,8 @@ function cleanLocation(location: Location) {
 
 export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
-  const comparisonRating =
-    galleryRouteView(location.pathname) === "comparisons" &&
-    ["?rating=liked", "?rating=unrated", "?rating=disliked"].includes(location.search);
-  if ((location.search && !comparisonRating) || location.pathname === "/video") {
+  const comparisons = galleryRouteView(location.pathname) === "comparisons";
+  if ((location.search && !comparisons) || location.pathname === "/video") {
     const { pathname, state } = cleanLocation(location);
     return <Navigate to={pathname} state={state} replace />;
   }

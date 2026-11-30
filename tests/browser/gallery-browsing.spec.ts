@@ -2727,11 +2727,17 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   });
   await expect(dreamCard).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open Comparison:/ })).toHaveCount(1);
+  await page.goto("/images/comparisons?rating=disliked&q=Variant+A");
+  await expect(page.getByText("No Disliked Comparisons", { exact: true })).toBeVisible();
+  await page.goto("/images/comparisons?rating=disliked&q=30+Steps");
+  await expect(dreamCard).toBeVisible();
   await dreamCard.click();
   await expect(dislike).toHaveAttribute("aria-pressed", "true");
   await back.click();
-  await expect(page).toHaveURL(/\/images\/comparisons\?rating=disliked$/);
+  await expect(page).toHaveURL(/\/images\/comparisons\?rating=disliked&q=30\+Steps$/);
   await filter("All");
+  await expect(page).toHaveURL(/\/images\/comparisons\?q=30\+Steps$/);
+  await page.goto("/images/comparisons");
   const card = page.getByRole("button", { name: "Open Comparison: Browse Result 0", exact: true });
   await expect(card).toBeVisible();
   // All hides the disliked comparison.
