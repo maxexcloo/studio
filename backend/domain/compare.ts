@@ -142,7 +142,7 @@ export function registerCompareRoutes(
     );
     if (saved) return saved;
     const job = jobId ? store.job(ownerId, jobId) : undefined;
-    if (!job) return null;
+    if (!job || job.status === "completed") return null;
     const [pending] = options.pendingItems(job.id, {
       ...job.input,
       ownerId,
