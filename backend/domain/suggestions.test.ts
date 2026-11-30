@@ -251,19 +251,24 @@ test("each suggestion picker caps an oversized reply at six distinct ideas", asy
   }
 });
 
-test("older saved suggestions refresh on access, and a new short answer stays cached", async () => {
+test("older saved suggestions appear immediately and rewrite only on Refresh", async () => {
   const { items, calls, suggestions, advance } = fixture();
-  items["alice:job-a"].nextSteps = {
+  const saved = {
     steps: [{ label: "Old", request: "old", prompt: "old" }],
     at: "2026-01-01",
     count: maxSuggestions,
-    revision: 3,
+    revision: 5,
   };
+  items["alice:job-a"].nextSteps = saved;
   const body = { surface: "viewer", jobId: "job-a" };
-  const answer = await suggestions.suggest("alice", body);
+  assert.deepEqual(await suggestions.suggest("alice", { ...body, savedOnly: true }), {
+    suggestions: saved.steps,
+  });
+  assert.deepEqual(await suggestions.suggest("alice", body), { suggestions: saved.steps });
+  assert.equal(calls.length, 0);
+  const answer = await suggestions.suggest("alice", { ...body, fresh: true });
   assert.equal(calls.length, 1);
   assert.equal(answer.suggestions.length, 2, "never pad a short usable answer");
-  assert.equal((items["alice:job-a"].nextSteps as { count: number }).count, maxSuggestions);
   advance(11 * 60_000);
   assert.deepEqual(await suggestions.suggest("alice", body), answer);
   assert.equal(calls.length, 1);
@@ -554,12 +559,6 @@ test("image suggestions use the existing medium to offer a distinct style", asyn
 
 test("Animate saves its own image-grounded motion instructions", async () => {
   const { calls, items, suggestions } = fixture({ image: true });
-  items["alice:job-a"].motionIdeas = {
-    steps: [{ label: "Old Camera Move", request: "Push in slowly" }],
-    at: new Date(0).toISOString(),
-    count: maxSuggestions,
-    revision: 4,
-  };
   const result = await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   assert.deepEqual(result.suggestions[1], {
     label: "Closer Crop",

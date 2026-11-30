@@ -13,6 +13,7 @@ import { earliest } from "./domain/eta.ts";
 import { mediaRank } from "./domain/queue.ts";
 import { countGalleryItems } from "./gallery/store.js";
 import { cloudHeld } from "./providers/cloud-usage.ts";
+import { configuredTextCredits } from "./providers/text-credits.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./queue-eta.js";
 import { requireAdmin } from "./route-access.js";
 import { profileStats, recentRuns } from "./stats.js";
@@ -72,6 +73,13 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
       ...(cloud?.length ? { cloud } : {}),
       ...(cloudHeld(cloud) ? { cloudHeld: true } : {}),
     });
+  });
+
+  const textCredits = configuredTextCredits();
+  app.get("/api/providers/text-credits", async (req, res) => {
+    if (!requireAdmin(req, res)) return;
+    res.setHeader("Cache-Control", "private, no-store");
+    res.json({ providers: await textCredits() });
   });
 
   // Liveness, for the container health check and the test servers.

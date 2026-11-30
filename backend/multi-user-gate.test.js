@@ -103,6 +103,7 @@ test("ordinary accounts reach only reviewed owner-scoped routes; administrators 
     ["POST", "/comfy/prompt"],
     ["GET", "/comfy/history"],
     ["GET", "/api/logs"],
+    ["GET", "/api/providers/text-credits"],
     ["POST", "/api/runtime/restart"],
     ["POST", "/api/runtime/workloads/radiance/cancel-queue"],
     ["POST", "/api/queue/pause-all"],

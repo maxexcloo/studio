@@ -47,6 +47,12 @@ export interface ServiceStatus {
   endpoints: ServiceEndpoint[];
 }
 
+export interface TextCredits {
+  label: string;
+  amounts?: { currency: string; available: number }[];
+  reason?: string;
+}
+
 /** A cloud account's use of its current quota window; `used` is absent while unreadable. */
 export interface CloudUsage {
   label: string;

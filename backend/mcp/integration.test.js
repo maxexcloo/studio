@@ -2265,6 +2265,20 @@ test("models lists the account's characters, and generate applies one by name: i
     any_model: true,
   });
   assert.equal(f.submitted.at(-1).resultSet.title, "Ranger Days");
+  await generate(client, {
+    profile_id: imageProfile.id,
+    prompts: ["At a campfire", "On a cliff"],
+    character: "Mara",
+    titles: ["Mara by Firelight", "Cliffside Watch"],
+    any_model: true,
+  });
+  assert.deepEqual(
+    f.submitted.slice(-2).map(({ resultSet }) => [resultSet.title, resultSet.variation]),
+    [
+      ["Mara by Firelight", "Mara by Firelight"],
+      ["Mara by Firelight", "Cliffside Watch"],
+    ],
+  );
   // Make Sheet queues in Studio, which writes its prompt; the reply links its one result.
   const before = f.submitted.length;
   const preview = await call(client, "generate", {

@@ -398,11 +398,11 @@ export function registerProfileRoutes(
   });
 
   // The bundle, named and with its counts (X-Studio-Export), which MCP's Export reports.
-  directRoute(app, "GET", "/api/profiles/export", (account) => {
+  directRoute(app, "GET", "/api/profiles/export", async (account) => {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
     try {
-      const { name, archive, report } = writeExport({
+      const { name, archive, report } = await writeExport({
         ...exportOptions(),
         profiles: profiles(),
         guides: guides(),
