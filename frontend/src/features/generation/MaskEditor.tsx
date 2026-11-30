@@ -19,6 +19,7 @@ import type { PointerEvent } from "react";
 import { TransformComponent, TransformWrapper } from "react-zoom-pan-pinch";
 import type { ReactZoomPanPinchRef } from "react-zoom-pan-pinch";
 
+import { request } from "../../api";
 import type { ReferenceAsset } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -53,6 +54,12 @@ export default function MaskEditor({
   const [tool, setTool] = useState("paint");
   const [loading, setLoading] = useState(Boolean(initialMask));
   const [error, setError] = useState<string | null>(null);
+  const [selecting, setSelecting] = useState(false);
+  const [selectionError, setSelectionError] = useState<string | null>(null);
+  const selection = useRef<AbortController | null>(null);
+  const subject = useRef<ImageData | null>(null);
+  const busy = loading || selecting;
+  useEffect(() => () => selection.current?.abort(), []);
   const [history, setHistory] = useState({ undo: 0, redo: 0 });
   const undoStack = useRef<Snapshot[]>([]);
   const redoStack = useRef<Snapshot[]>([]);
@@ -82,12 +89,62 @@ export default function MaskEditor({
     return saved;
   }
   function restore(from: Snapshot[], to: Snapshot[]) {
-    if (loading || drawing.current !== null || !from.length) return;
+    if (busy || drawing.current !== null || !from.length) return;
     const saved = from.pop()!;
     to.push(snapshot());
     context().putImageData(saved.pixels, 0, 0);
     setError(saved.error);
+    setSelectionError(null);
     historyChanged();
+  }
+  async function selectMask(background: boolean) {
+    if (busy || selection.current || drawing.current !== null) return;
+    const controller = new AbortController();
+    selection.current = controller;
+    setSelectionError(null);
+    try {
+      if (!subject.current) {
+        setSelecting(true);
+        const result = await request(
+          `/api/reference-assets/${encodeURIComponent(asset.id)}/subject-mask`,
+          {
+            method: "POST",
+            signal: controller.signal,
+          },
+        );
+        const bitmap = await createImageBitmap(await result.blob());
+        try {
+          if (controller.signal.aborted) return;
+          const preview = document.createElement("canvas");
+          preview.width = width;
+          preview.height = height;
+          const previewContext = preview.getContext("2d")!;
+          previewContext.drawImage(bitmap, 0, 0, width, height);
+          subject.current = previewContext.getImageData(0, 0, width, height);
+        } finally {
+          bitmap.close();
+        }
+      }
+      const pixels = new ImageData(width, height);
+      for (let i = 0; i < pixels.data.length; i += 4) {
+        const value = subject.current.data[i];
+        pixels.data[i] = pixels.data[i + 1] = pixels.data[i + 2] = 255;
+        pixels.data[i + 3] = background ? 255 - value : value;
+      }
+      remember();
+      context().putImageData(pixels, 0, 0);
+      setError(null);
+    } catch (selectionFailure) {
+      if (!controller.signal.aborted)
+        setSelectionError(
+          selectionFailure instanceof Error
+            ? selectionFailure.message
+            : "Studio couldn't select the subject.",
+        );
+    } finally {
+      selection.current = null;
+      if (!controller.signal.aborted) setSelecting(false);
+    }
   }
   const undo = () => restore(undoStack.current, redoStack.current);
   const redo = () => restore(redoStack.current, undoStack.current);
@@ -207,7 +264,7 @@ export default function MaskEditor({
       aria-label="Mask Tool"
       value={tool}
       onChange={setTool}
-      disabled={loading}
+      disabled={busy}
       fullWidth={phone}
       data={[
         { label: "Paint", value: "paint" },
@@ -229,7 +286,7 @@ export default function MaskEditor({
         max={150}
         value={brush}
         onChange={setBrush}
-        disabled={loading}
+        disabled={busy}
       />
     </Group>
   );
@@ -247,6 +304,7 @@ export default function MaskEditor({
               remember();
               context().clearRect(0, 0, width, height);
               setError(null);
+              setSelectionError(null);
             },
           ],
         ] as const
@@ -255,7 +313,7 @@ export default function MaskEditor({
           <ActionIcon
             variant="default"
             aria-label={label}
-            disabled={loading || unavailable}
+            disabled={busy || unavailable}
             onClick={action}
           >
             <Icon size={18} />
@@ -278,15 +336,33 @@ export default function MaskEditor({
       <FocusTrap.InitialFocus />
       <Stack gap="sm" flex={1} mih={0}>
         <Text size="sm" c="dimmed">
-          Paint over what should change; the rest stays.
+          Paint over the area you want to change.
         </Text>
-        {error && (
+        <Group gap="xs" role="group" aria-label="Automatic Mask Selection">
+          <Button
+            variant="default"
+            size="compact-sm"
+            disabled={busy}
+            onClick={() => void selectMask(false)}
+          >
+            Select Subject
+          </Button>
+          <Button
+            variant="default"
+            size="compact-sm"
+            disabled={busy}
+            onClick={() => void selectMask(true)}
+          >
+            Select Background
+          </Button>
+        </Group>
+        {(error || selectionError) && (
           <Alert color="red" role="alert">
-            {error}
+            {error || selectionError}
           </Alert>
         )}
         <Box pos="relative" className={classes.viewport} w="100%" aria-label="Mask Viewport">
-          <LoadingOverlay visible={loading} />
+          <LoadingOverlay visible={busy} />
           <TransformWrapper
             ref={transform}
             fitOnInit
@@ -295,7 +371,7 @@ export default function MaskEditor({
             centerZoomedOut
             limitToBounds
             disablePadding
-            disabled={loading}
+            disabled={busy}
             panning={{ disabled: !hand, velocityDisabled: true }}
             doubleClick={{ disabled: true }}
             zoomAnimation={{ disabled: duration === 0, animationTime: duration }}
@@ -344,7 +420,7 @@ export default function MaskEditor({
                   height={height}
                   onPointerDown={(event) => {
                     if (
-                      loading ||
+                      busy ||
                       error ||
                       hand ||
                       pinching.current ||
@@ -377,7 +453,7 @@ export default function MaskEditor({
               color="gray"
               size="sm"
               aria-label="Zoom Mask Out"
-              disabled={loading}
+              disabled={busy}
               onClick={() => zoomBy(-1)}
             >
               <icons.zoomOut size={14} />
@@ -387,7 +463,7 @@ export default function MaskEditor({
               variant="subtle"
               color="gray"
               aria-label="Fit Mask"
-              disabled={loading}
+              disabled={busy}
               onClick={() => {
                 if (canvas.current)
                   void transform.current?.zoomToElement(canvas.current, undefined, duration);
@@ -402,7 +478,7 @@ export default function MaskEditor({
               color="gray"
               size="sm"
               aria-label="Zoom Mask In"
-              disabled={loading}
+              disabled={busy}
               onClick={() => zoomBy(1)}
             >
               <icons.zoomIn size={14} />
@@ -426,7 +502,7 @@ export default function MaskEditor({
         )}
         <DialogFooter onCancel={close}>
           <Button
-            disabled={loading || Boolean(error)}
+            disabled={busy || Boolean(error)}
             onClick={() => {
               const output = document.createElement("canvas");
               output.width = width;

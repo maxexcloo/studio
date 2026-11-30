@@ -138,4 +138,33 @@ test("Mask zoom and Hand pan preserve painting history and saved masks", async (
   await expect(page.getByRole("button", { name: "Edit Mask", exact: true })).toBeHidden();
   await role.getByText("Paint", { exact: true }).click();
   await expect.poll(pixels).toEqual(painted);
+
+  let selections = 0;
+  await page.route("**/api/reference-assets/*/subject-mask", (route) => {
+    selections += 1;
+    return route.fulfill({
+      contentType: "image/png",
+      body: Buffer.from(
+        "iVBORw0KGgoAAAANSUhEUgAAAAQAAAACCAAAAABawyK/AAAACXBIWXMAAAPoAAAD6AG1e1JrAAAAEElEQVQImWP4/5+BgQFEAAAX8gP9XsqrcAAAAABJRU5ErkJggg==",
+        "base64",
+      ),
+    });
+  });
+  const edges = () =>
+    canvas.evaluate((node: HTMLCanvasElement) => {
+      const ctx = node.getContext("2d")!;
+      return [
+        ctx.getImageData(0, 0, 1, 1).data[3],
+        ctx.getImageData(node.width - 1, 0, 1, 1).data[3],
+      ];
+    });
+  await dialog.getByRole("button", { name: "Select Subject", exact: true }).click();
+  await expect.poll(edges).toEqual([255, 0]);
+  await dialog.getByRole("button", { name: "Select Background", exact: true }).click();
+  await expect.poll(edges).toEqual([0, 255]);
+  expect(selections).toBe(1);
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(edges).toEqual([255, 0]);
+  await dialog.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(pixels).toEqual(painted);
 });
