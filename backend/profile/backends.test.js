@@ -669,12 +669,12 @@ test("MCP reruns a result on the backend it ran on and sends the backend with ea
       recipe: { conditioning: "Ref2VA" },
       editReferences: true,
       keepsCharacters: true,
-      loraNote: "Previous backend only",
+      loraBase: { model: "previous-model", family: "krea2", accepts: true, maxRank: 16 },
       imageModes: { reference: { defaults: { cfg: 4 } } },
     },
     "radiance",
   );
-  for (const field of ["recipe", "editReferences", "keepsCharacters", "loraNote", "imageModes"])
+  for (const field of ["recipe", "editReferences", "keepsCharacters", "loraBase", "imageModes"])
     assert.equal(Object.hasOwn(alternate, field), false, field);
   const plan = await media.rerun("owner", old);
   assert.equal(plan.args.profile_id, `custom:${combinedId}`);

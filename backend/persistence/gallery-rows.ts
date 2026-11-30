@@ -70,7 +70,7 @@ const galleryOrderIndex = `uploaded, unlisted, ${galleryOrder}, status, type, ra
 
 /** The indexes over `galleryColumns`: gallery order with and without an owner, jobs, ids, sets,
  * states, Dream states (with arms and comparison sides, so Dream's counts read the index alone),
- * an owner's prompts (a repeated prompt's title), times (recent work) and runs (profile health,
+ * an owner's prompts (a repeated prompt's title), times (recent work) and runs (profile feedback,
  * read from the index alone). */
 const galleryIndexes: [name: string, keys: string, condition?: string][] = [
   ["studio_gallery_order", galleryOrderIndex],
