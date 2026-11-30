@@ -359,12 +359,16 @@ test("Dream draws ready, prompted seeds from the owner's generation records with
 });
 
 test("the Next Steps walk skips prepared items and resumes after a prepared cursor", () => {
+  const menu = { steps: [{ request: "A distinct change" }] };
   const items = bigGallery(12).map((item, i) => ({
     ...item,
-    ...(i % 2 === 1 ? { nextSteps: { ideas: [] } } : {}),
+    type: "image",
+    ...(i % 2 === 1
+      ? { nextSteps: menu, editSteps: menu, recreateSteps: menu, motionIdeas: menu }
+      : { nextSteps: menu }),
   }));
   setGallery(items);
-  const query = { withoutNextSteps: true, unlistedFirst: true };
+  const query = { withoutResultMenus: true, unlistedFirst: true };
   const pending = [...eachGalleryItem(query)];
   assert.deepEqual(
     pending.map((item) => item.id).sort(),
@@ -377,7 +381,7 @@ test("the Next Steps walk skips prepared items and resumes after a prepared curs
   assert.deepEqual(
     [...eachGalleryItem(query, galleryKey(middle))].map((item) => item.id),
     [...eachGalleryItem({}, galleryKey(middle))]
-      .filter((item) => !item.nextSteps)
+      .filter((item) => !item.motionIdeas)
       .map((item) => item.id),
   );
 });
