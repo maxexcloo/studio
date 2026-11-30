@@ -189,6 +189,9 @@ test("A project brief suggestion can fill an empty field and responds only with 
 
 test("the assistant is for every account, and only for profiles the account may use", async () => {
   const status = await get("/api/assistant", "user");
+  const relight = status.changes.find(({ id }) => id === "relight");
+  assert.equal(relight.group, "Lighting & Weather");
+  assert.match(relight.instruction, /framing and setting\.$/);
   assert.deepEqual(
     [status.available, status.uncensored, status.loras, status.presets.map((preset) => preset.id)],
     [

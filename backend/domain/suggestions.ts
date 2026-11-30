@@ -993,10 +993,25 @@ export function createSuggestions({
     if (signal?.aborted) return empty("Suggestion writing was interrupted.");
     const pictures = referenceImages(references);
     const notes = draft ? referenceNotes(references) : [];
+    const only = offered.length === 1 ? offered[0] : undefined;
+    const fixed = only === "edit" || only === "recreate" ? only : undefined;
     const editing = (!draft && profileId ? editWriting : sourceWriting)?.edits;
     const loses = draft ? "" : editLoss(source, editWriting, profileId);
     const instruction = offered.includes("edit") && editing === "instruction";
     const onlyInstruction = instruction && offered.length === 1;
+    const actionRules = fixed
+      ? [
+          fixed === "edit"
+            ? `Change the ${draft ? "attached reference" : "source"} image itself and keep the rest; ${editPrompts[editing || "unknown"]}`
+            : `Write a complete prompt to make ${draft ? `a fresh ${kind}` : `the ${kind} again with the same seed and settings`}.`,
+        ]
+      : [
+          "Choose the one action that fits best:",
+          ...offered.map(
+            (action) =>
+              `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
+          ),
+        ];
     // One direction alone gets several variations of it, to compare.
     const alone = directions?.length === 1 ? directions[0] : undefined;
     const system = promptInstruction("write-change", {
@@ -1017,11 +1032,7 @@ export function createSuggestions({
             promptInstruction("name-each-variation"),
           ]
         : [
-            "Choose the one action that fits best:",
-            ...offered.map(
-              (action) =>
-                `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
-            ),
+            ...actionRules,
             promptInstruction("write-changed-prompt"),
             kind === "image" &&
               (offered.includes("edit") || offered.includes("recreate")) &&
@@ -1030,11 +1041,15 @@ export function createSuggestions({
       )
         .filter(Boolean)
         .join("\n"),
-      guide: [
-        editWriting && targetLine(editWriting, "Edit"),
-        sourceWriting && targetLine(sourceWriting, !draft && profileId ? "Recreate" : undefined),
-        (sourceWriting || editWriting) && precedence,
-      ]
+      guide: (fixed
+        ? targetLines(fixed === "edit" ? editWriting || sourceWriting : sourceWriting)
+        : [
+            editWriting && targetLine(editWriting, "Edit"),
+            sourceWriting &&
+              targetLine(sourceWriting, !draft && profileId ? "Recreate" : undefined),
+            (sourceWriting || editWriting) && precedence,
+          ]
+      )
         .filter(Boolean)
         .join("\n"),
       fullPromptRules: onlyInstruction
@@ -1057,7 +1072,7 @@ export function createSuggestions({
           ? `Reply with JSON only, keyed by direction: {${directions
               .map((direction) => `"${direction}": {"label": "<label>", "prompt": "<the prompt>"}`)
               .join(", ")}}.`
-          : `Reply with JSON only: {"action": "<${offered.join("|")}>", "label": "<label>", "prompt": "<the prompt>"}.`,
+          : `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
     });
     let text: string;
     try {
@@ -1113,7 +1128,10 @@ export function createSuggestions({
       }
       return { suggestions };
     }
-    const action = offered.find((known) => known === reply?.action);
+    const action =
+      fixed && reply?.action === undefined
+        ? fixed
+        : offered.find((known) => known === reply?.action);
     const prompt =
       action === "upscale"
         ? promptText(source.prompt || (!("draft" in source) && source.suggestedPrompt))

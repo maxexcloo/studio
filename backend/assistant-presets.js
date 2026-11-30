@@ -222,7 +222,7 @@ export const seedStyles = Object.freeze([
       "Change the light in one clear way that suits this scene: warm golden light, soft overcast light," +
       " dramatic side light, or a hard practical lamp. Choose one that clearly differs from the current light" +
       " and say where the new light falls and how surfaces respond. Keep identity, face, build, pose, framing" +
-      " and light.",
+      " and setting.",
   },
   {
     id: "expression",
@@ -418,6 +418,26 @@ export const seedStyles = Object.freeze([
     actions: ["edit"],
   },
 ]);
+
+export const changeTemplateGroups = Object.freeze({
+  "add-prop": "Outfit & Setting",
+  "closer-shot": "Reframe",
+  expression: "Pose & Action",
+  hairstyle: "Outfit & Setting",
+  "new-action": "Pose & Action",
+  "new-angle": "Reframe",
+  "new-outfit-and-place": "Outfit & Setting",
+  "new-pose": "Pose & Action",
+  "new-setting": "Outfit & Setting",
+  "new-visual-treatment": "Style",
+  "photographic-realism": "Style",
+  relight: "Lighting & Weather",
+  "remove-distraction": "Clean Up",
+  "simple-background": "Clean Up",
+  "time-season-weather": "Lighting & Weather",
+  "wardrobe-swap": "Outfit & Setting",
+  wider: "Reframe",
+});
 
 /**
  * System styles are built in rather than records: always offered, never stored, untouched by saves and

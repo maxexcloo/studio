@@ -1373,8 +1373,8 @@ test("a requested change picks one of the offered actions and rewrites the promp
   assert.equal(((await ask(["upscale"])).suggestions[0] as Change).prompt, "A harbour at dawn");
 });
 
-test("Edit writes for the selected profile while describing the original result", async () => {
-  let action = "edit";
+test("fixed Edit and Recreate use only their guide and infer the action from the request", async () => {
+  let action: "edit" | "recreate" | undefined;
   const { calls, suggestions } = fixture({
     image: true,
     reply: () => JSON.stringify({ action, label: "Night", prompt: "Make it night" }),
@@ -1403,7 +1403,11 @@ test("Edit writes for the selected profile while describing the original result"
   const [system, user] = calls[0];
   assert.match(system.content, /the model Edit Model.*Describe the change/);
   assert.match(system.content, /short imperative edit instruction/);
-  assert.doesNotMatch(system.content, /rewrite the words it concerns in place/);
+  assert.match(system.content, /Reply with JSON only: \{"label":/);
+  assert.doesNotMatch(
+    system.content,
+    /Source Model|Choose the one action|"action":|rewrite the words it concerns in place/,
+  );
   assert.match(user.content, /Model: Flux 2/);
   assert.equal(user.images, 1);
   assert.equal(
@@ -1411,21 +1415,29 @@ test("Edit writes for the selected profile while describing the original result"
     "The selected Edit profile is unavailable.",
   );
   const mixed = { ...request, actions: ["edit", "recreate"] };
+  assert.equal(
+    (await suggestions.suggest("alice", { ...mixed, profileId: "image:edit" })).reason,
+    "The text model's reply was unusable.",
+  );
+  action = "edit";
   const automatic = await suggestions.suggest("alice", { ...mixed, profileId: "image:edit" });
   assert.equal((automatic.suggestions[0] as Change).action, "edit");
   assert.equal((automatic.suggestions[0] as Change).profileBackend, "comfyui");
-  const choices = calls[1][0].content;
+  const choices = calls[2][0].content;
+  assert.match(choices, /"action": "<edit\|recreate>"/);
   assert.match(choices, /For Edit: .*Edit Model.*Describe the change/);
   assert.match(choices, /For Recreate: .*Source Model.*Describe a full scene/);
   assert.match(
     choices,
     /For full descriptive prompts only: .*rewrite the words it concerns in place/,
   );
-  action = "recreate";
+  action = undefined;
   const fallback = await suggestions.suggest("alice", { ...mixed, profileId: "image:unavailable" });
   assert.equal((fallback.suggestions[0] as Change).action, "recreate");
   assert.equal((fallback.suggestions[0] as Change).profileBackend, undefined);
-  assert.doesNotMatch(calls[2][0].content, /^- edit:/m);
+  assert.match(calls[3][0].content, /Source Model.*Describe a full scene/);
+  assert.match(calls[3][0].content, /Reply with JSON only: \{"label":/);
+  assert.doesNotMatch(calls[3][0].content, /Edit Model|Choose the one action|"action":/);
 });
 
 test("a change lands where an edit can make it, else recreates with the seed, written in place", async () => {

@@ -35,6 +35,7 @@ export interface AssistantOption {
 export interface AssistantChangeOption extends AssistantOption {
   instruction: string;
   actions?: ImageChangeAction[];
+  group?: string;
 }
 interface AssistantStatus {
   available: boolean;

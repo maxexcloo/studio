@@ -4,6 +4,7 @@ import { cardKinds } from "../shared/characters.ts";
 import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
+import { changeTemplateGroups } from "./assistant-presets.js";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
  * access-profile feature, works only with profiles the account may use, and an uncensored style needs Uncensored Models.
@@ -292,6 +293,9 @@ export function registerAssistantRoutes(
                 ...(uncensored ? { uncensored } : {}),
                 ...(kind !== "improve" ? { instruction } : {}),
                 ...(kind === "change" && actions ? { actions } : {}),
+                ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
+                  ? { group: changeTemplateGroups[id] }
+                  : {}),
               })),
           ]),
         ),

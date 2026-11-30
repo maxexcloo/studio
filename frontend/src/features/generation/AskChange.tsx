@@ -326,25 +326,39 @@ export function suggestionItems(action: Action): Action[] {
 }
 
 export function instructionTemplates(
-  options: (AssistantOption & Partial<Pick<AssistantChangeOption, "instruction" | "actions">>)[],
+  options: (AssistantOption &
+    Partial<Pick<AssistantChangeOption, "instruction" | "actions" | "group">>)[],
   pick: (request: string, actions: ImageChangeAction[] | undefined, id: string) => void,
   disabled?: boolean,
   action?: ImageChangeAction,
 ) {
-  return options.flatMap(({ id, label, description, uncensored, instruction, actions }): Action[] =>
-    id !== "custom" && instruction && (!action || !actions || actions.includes(action))
-      ? [
-          {
-            id: `change:${id}`,
-            label,
-            description,
-            marker: uncensored ? icons.uncensored : undefined,
-            disabled,
-            onClick: () => pick(instruction, actions, id),
-          },
-        ]
-      : [],
-  );
+  const choices: Action[] = [];
+  const groups = new Map<string, Action[]>();
+  for (const { id, label, description, uncensored, instruction, actions, group } of options) {
+    if (id === "custom" || !instruction || (action && actions && !actions.includes(action)))
+      continue;
+    const option: Action = {
+      id: `change:${id}`,
+      label,
+      description,
+      marker: uncensored ? icons.uncensored : undefined,
+      disabled,
+      onClick: () => pick(instruction, actions, id),
+    };
+    if (!group) {
+      choices.push(option);
+      continue;
+    }
+    let members = groups.get(group);
+    if (!members) {
+      members = [];
+      groups.set(group, members);
+      choices.push({ id: `change-group:${group}`, label: group, disabled, menu: [members] });
+    }
+    members.push(option);
+  }
+  for (const members of groups.values()) members.sort((a, b) => compareNames(a.label, b.label));
+  return choices;
 }
 
 export function changeTemplates(
