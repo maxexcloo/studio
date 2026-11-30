@@ -196,6 +196,9 @@ test("A project brief suggestion can fill an empty field and responds only with 
 
 test("the assistant is for every account, and only for profiles the account may use", async () => {
   const status = await get("/api/assistant", "user");
+  const relight = status.changes.find(({ id }) => id === "relight");
+  assert.equal(relight.group, "Lighting & Weather");
+  assert.equal("instruction" in relight, false);
   assert.deepEqual(
     [status.available, status.uncensored, status.loras, status.presets.map((preset) => preset.id)],
     [
@@ -264,6 +267,30 @@ test("the assistant is for every account, and only for profiles the account may 
   const system = calls.at(-1).messages[0].content;
   assert.match(system, /"a liked prompt x{145}" "two" "three"/);
   assert.doesNotMatch(system, /omitted ending|"four"/);
+});
+
+test("change template details reflect the saved instruction and its account and action gates", async (t) => {
+  const read = (id, action, account = "user") =>
+    fetch(`${base}/api/assistant/change-templates/${id}?action=${action}`, {
+      headers: { "x-test-account": account },
+    });
+  const original = await read("relight", "edit");
+  assert.equal(original.status, 200);
+  assert.equal(original.headers.get("cache-control"), "no-store");
+  assert.match((await original.json()).instruction, /framing and setting\.$/);
+  assert.equal((await read("repair-detail", "recreate")).status, 404);
+  assert.equal((await read("uncensored", "edit")).status, 404);
+  assert.equal((await read("uncensored", "edit", "uncensored")).status, 200);
+
+  const current = styles.list().styles;
+  t.after(() => styles.save(current));
+  styles.save(
+    current.map((entry) =>
+      entry.id === "relight" ? { ...entry, instruction: "Use light from the left window." } : entry,
+    ),
+  );
+  const saved = await read("relight", "edit");
+  assert.equal((await saved.json()).instruction, "Use light from the left window.");
 });
 
 test("a rewrite streams as server-sent events: deltas, then the final result", async () => {

@@ -13,12 +13,14 @@ import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import {
   type Change,
   type ChangeAction,
+  type ChangeRequest,
   type ImageChangeAction,
   type NextStep,
   type Suggestions,
   maxSuggestions,
 } from "../../../../shared/suggestions";
 import type { SuggestionUsageSurface } from "../../../../shared/usage-statistics";
+import { api } from "../../api";
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -60,7 +62,7 @@ export function useAskChange<T>({
   scope,
 }: {
   /** Asks for `request` to the text `typed`, as it was before any proposal. */
-  ask: (request: string, typed: T, actions?: ImageChangeAction[]) => Promise<Suggestions<Change>>;
+  ask: (request: ChangeRequest, typed: T) => Promise<Suggestions<Change>>;
   show?: (proposal: Change, typed: T) => void;
   restore?: (typed: T) => void;
   scope: string;
@@ -80,15 +82,13 @@ export function useAskChange<T>({
     mutationFn: ({
       text,
       typed,
-      actions,
     }: {
-      text: string;
+      text: ChangeRequest;
       typed: T;
       version: number;
       scope: string;
-      actions?: ImageChangeAction[];
       onProposed?: (proposal: Change, typed: T) => void;
-    }) => ask(text, typed, actions),
+    }) => ask(text, typed),
     onSuccess: (answer, request) => {
       if (request.version !== version.current || request.scope !== latestScope.current) return;
       const { typed } = request;
@@ -108,18 +108,12 @@ export function useAskChange<T>({
       mutation.isPending &&
       mutation.variables?.version === version.current &&
       mutation.variables.scope === scope,
-    send: (
-      text: string,
-      typed: T,
-      actions?: ImageChangeAction[],
-      onProposed?: (proposal: Change, typed: T) => void,
-    ) =>
+    send: (text: ChangeRequest, typed: T, onProposed?: (proposal: Change, typed: T) => void) =>
       mutation.mutate({
-        text: text.trim(),
+        text,
         typed: change?.typed ?? typed,
         scope,
         version: ++version.current,
-        actions,
         onProposed,
       }),
     undo() {
@@ -329,37 +323,105 @@ export function suggestionItems(action: Action): Action[] {
   return action.disabled ? ideas.map((idea) => ({ ...idea, disabled: true })) : ideas;
 }
 
-export function instructionTemplates(
-  options: (AssistantOption & Partial<Pick<AssistantChangeOption, "instruction" | "actions">>)[],
-  pick: (request: string, actions: ImageChangeAction[] | undefined, id: string) => void,
+function templateChoices<T extends AssistantChangeOption>(
+  options: T[],
+  pick: (option: T) => void,
   disabled?: boolean,
   action?: ImageChangeAction,
 ) {
-  return options.flatMap(({ id, label, description, uncensored, instruction, actions }): Action[] =>
-    id !== "custom" && instruction && (!action || !actions || actions.includes(action))
-      ? [
-          {
-            id: `change:${id}`,
-            label,
-            description,
-            marker: uncensored ? icons.uncensored : undefined,
-            disabled,
-            onClick: () => pick(instruction, actions, id),
-          },
-        ]
-      : [],
+  const choices: Action[] = [];
+  const groups = new Map<string, Action[]>();
+  for (const choice of options) {
+    const { id, label, description, uncensored, actions, group } = choice;
+    if (id === "custom" || (action && actions && !actions.includes(action))) continue;
+    const option: Action = {
+      id: `change:${id}`,
+      label,
+      description,
+      marker: uncensored ? icons.uncensored : undefined,
+      disabled,
+      onClick: () => pick(choice),
+    };
+    if (!group) {
+      choices.push(option);
+      continue;
+    }
+    let members = groups.get(group);
+    if (!members) {
+      members = [];
+      groups.set(group, members);
+      choices.push({ id: `change-group:${group}`, label: group, disabled, menu: [members] });
+    }
+    members.push(option);
+  }
+  for (const members of groups.values()) members.sort((a, b) => compareNames(a.label, b.label));
+  return choices;
+}
+
+export function instructionTemplates(
+  options: (AssistantOption & { instruction?: string })[],
+  pick: (request: string, actions: undefined, id: string) => void,
+  disabled?: boolean,
+) {
+  return templateChoices(
+    options.filter((option): option is AssistantOption & { instruction: string } =>
+      Boolean(option.instruction),
+    ),
+    ({ instruction, id }) => pick(instruction, undefined, id),
+    disabled,
   );
 }
 
+export function useEditableChangeTemplates(scope: string) {
+  const latest = useRef(scope);
+  latest.current = scope;
+  const read = useMutation({
+    gcTime: 0,
+    mutationFn: ({ id, action }: { id: string; action?: ImageChangeAction }) =>
+      api<{ instruction: string; actions?: ImageChangeAction[] }>(
+        `/api/assistant/change-templates/${encodeURIComponent(id)}${action ? `?action=${action}` : ""}`,
+      ),
+  });
+  return (
+    options: AssistantChangeOption[],
+    pick: (request: string, actions?: ImageChangeAction[]) => void,
+    disabled?: boolean,
+    action?: ImageChangeAction,
+  ) =>
+    templateChoices(
+      options,
+      ({ id }) =>
+        read.mutate(
+          { id, action },
+          {
+            onSuccess: ({ instruction, actions }) => {
+              if (scope === latest.current) pick(instruction, actions);
+            },
+          },
+        ),
+      disabled || read.isPending,
+      action,
+    );
+}
+
+export function changeTemplateChoices(
+  options: AssistantChangeOption[],
+  pick: (request: { templateId: string }) => void,
+  disabled?: boolean,
+  action?: ImageChangeAction,
+) {
+  return templateChoices(options, ({ id }) => pick({ templateId: id }), disabled, action);
+}
+
 export function changeTemplates(
-  options: Parameters<typeof instructionTemplates>[0],
-  pick: (request: string) => void,
+  options: AssistantChangeOption[],
+  pick: (request: ChangeRequest) => void,
   openCustom: () => void,
   disabled?: boolean,
   action?: ImageChangeAction,
 ) {
   return {
-    templates: instructionTemplates(options, pick, disabled, action),
+    templates: changeTemplateChoices(options, pick, disabled, action),
     custom: [
       {
         id: "custom",

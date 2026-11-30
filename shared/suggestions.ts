@@ -26,6 +26,7 @@ export const changeActions = ["edit", "recreate", "animate", "upscale"] as const
 export type ChangeAction = (typeof changeActions)[number];
 export const imageChangeActions = ["edit", "recreate"] as const;
 export type ImageChangeAction = (typeof imageChangeActions)[number];
+export type ChangeRequest = string | { templateId: string };
 /** A change asked for in plain words: the action the text model chose, with its prompt. */
 export interface Change extends NextStep {
   action: ChangeAction;

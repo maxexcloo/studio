@@ -3,16 +3,18 @@ import sharp from "sharp";
 import { cardKinds } from "../shared/characters.ts";
 import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
+import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
+import { changeTemplateGroups } from "./assistant-presets.js";
 /**
  * The prompt assistant's routes. Every route is account-scoped: it needs the Prompt Assistant
  * access-profile feature, works only with profiles the account may use, and an uncensored style needs Uncensored Models.
  * LoRA suggestions need the LoRAs feature.
  *
  *   GET  /api/assistant                 what this account may use: presets (Improve Prompt's styles),
- *                                       themes (Animate's), changes (fixed AI edits, with their
- *                                       instruction), models, vision, and the
+ *                                       themes (Animate's), changes (fixed AI edits), models, vision, and the
  *                                       profiles whose guide takes no negative (noNegative)
+ *   GET  /api/assistant/change-templates/:id  the selected Edit or Recreate template's instruction
  *   POST /api/assistant/rewrite         { profileId, prompt, preset, instruction?, context?, references?, loras? }
  *                                       (instruction for Custom) → streamed
  *                                       (text/event-stream: delta, done, error) or JSON
@@ -30,7 +32,7 @@ import { americanEnglish, contentRule, generationStory } from "./domain/writing-
 import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
-import { promptStyleStore } from "./prompt-styles.js";
+import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
 import { runProfile } from "./workflow-modes.js";
 
 const maxReferences = 4;
@@ -283,15 +285,17 @@ export function registerAssistantRoutes(
             promptStyleStore()
               .usable(kind)
               .filter((style) => uncensored || !style.uncensored)
-              // A fixed AI edit runs as its instruction, as a picked suggestion's request does.
               .map(({ id, label, description, instruction, actions, system, uncensored }) => ({
                 id,
                 label,
                 description,
                 ...(system ? { system } : {}),
                 ...(uncensored ? { uncensored } : {}),
-                ...(kind !== "improve" ? { instruction } : {}),
+                ...(kind === "animate" ? { instruction } : {}),
                 ...(kind === "change" && actions ? { actions } : {}),
+                ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
+                  ? { group: changeTemplateGroups[id] }
+                  : {}),
               })),
           ]),
         ),
@@ -312,6 +316,19 @@ export function registerAssistantRoutes(
     } catch (error) {
       return failure(error);
     }
+  });
+
+  directRoute(app, "GET", "/api/assistant/change-templates/:id", (account, { params, query }) => {
+    if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
+    if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
+    const action = query.action;
+    if (action !== undefined && !imageChangeActions.includes(action))
+      return refuse(400, "Choose Edit or Recreate.").refusal;
+    const template = changeTemplate(params.id, allowed(account, "uncensoredModels"));
+    if (!template || (action && template.actions && !template.actions.includes(action)))
+      return refuse(404, "That template is no longer available.").refusal;
+    const { instruction, actions } = template;
+    return { status: 200, payload: { instruction, actions } };
   });
 
   const rewrite = async (account, body, context, { signal, onStart, onDelta } = {}) => {

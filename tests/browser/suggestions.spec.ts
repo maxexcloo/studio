@@ -43,6 +43,9 @@ const steps = [
 ];
 
 async function serveTemplates(page: Page) {
+  await page.route("**/api/assistant/change-templates/softer?*", (route) =>
+    route.fulfill({ json: { instruction: "soften the shadows" } }),
+  );
   await page.route("**/api/assistant", (route) =>
     route.fulfill({
       json: {
@@ -54,7 +57,7 @@ async function serveTemplates(page: Page) {
             id: "softer",
             label: "Softer Shadows",
             description: "Gentler contrast.",
-            instruction: "soften the shadows",
+            group: "Lighting & Weather",
           },
         ],
       },
@@ -293,6 +296,7 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   await expect(send).toBeDisabled();
   const customMenu = await promptMenu(custom.locator('[data-position="right"]'), "Change");
   await expandAssistantMenu(customMenu, "Templates");
+  await customMenu.getByRole("menuitem", { name: "Lighting & Weather", exact: true }).click();
   await customMenu.getByRole("menuitem", { name: "Softer Shadows", exact: true }).click();
   await expect(change).toHaveValue("soften the shadows");
   await promptMenu(custom.locator('[data-position="right"]'), "Change");
@@ -340,14 +344,13 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
           {
             id: "repair",
             label: "Repair Detail",
-            instruction: "repair the detail",
             actions: ["edit"],
           },
           {
             id: "viewpoint",
             label: "New Viewpoint",
-            instruction: "redesign the angle",
             actions: ["recreate"],
+            group: "Reframe",
           },
         ],
       },
@@ -394,8 +397,10 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
   await expect(menu.getByRole("menuitem").first()).toHaveText("Review Prompt");
   await expect(review()).toHaveAttribute("aria-checked", "true");
   await expandAssistantMenu(menu, "Templates");
-  await expect(menu.getByRole("menuitem", { name: "New Viewpoint", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Repair Detail", exact: true })).toHaveCount(0);
+  await menu.getByRole("menuitem", { name: "Reframe", exact: true }).click();
+  await expect(menu.getByRole("menuitem", { name: "New Viewpoint", exact: true })).toBeVisible();
+  await backToActionMenu(menu);
   await backToActionMenu(menu);
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
@@ -428,7 +433,7 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
   await expect(menu.getByRole("radio", { name: "Edit", exact: true })).toBeChecked();
   await expandAssistantMenu(menu, "Templates");
   await expect(menu.getByRole("menuitem", { name: "Repair Detail", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "New Viewpoint", exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Reframe", exact: true })).toHaveCount(0);
   await backToActionMenu(menu);
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
@@ -525,7 +530,7 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
                 {
                   action: "recreate",
                   label: "Softer Shadows",
-                  request: body.request,
+                  request: "soften the shadows",
                   prompt: "An amber bird with softer shadows",
                 },
               ],
@@ -550,12 +555,14 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
     "Recreate in Composer",
   ]);
   await expandAssistantMenu(menu, "Templates");
+  await menu.getByRole("menuitem", { name: "Lighting & Weather", exact: true }).click();
   const template = menu.getByRole("menuitem", { name: "Softer Shadows", exact: true });
   await expect(template).toHaveAccessibleDescription("Gentler contrast.");
   await template.click();
   await expect
     .poll(() => asked.find((body) => body.surface === "change"))
-    .toMatchObject({ request: "soften the shadows", actions: ["recreate"] });
+    .toMatchObject({ templateId: "softer", actions: ["recreate"] });
+  expect(asked.find((body) => body.surface === "change")).not.toHaveProperty("request");
 });
 
 test("Animate offers motions written for the image, then its templates and Custom…", async ({

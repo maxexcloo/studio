@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import { maxLoras } from "../../../../shared/profiles";
 import {
+  type ChangeRequest,
   type ImageChangeAction,
   improveMainPresets,
   isAestheticPreset,
@@ -18,6 +19,7 @@ import { useMediaReview } from "../gallery/useMediaAction";
 import { askDraftSteps, draftStepsQuery, draftSuggestionContext } from "../taste/suggestions";
 import {
   assistMenu,
+  changeTemplateChoices,
   instructionTemplates,
   requestTool,
   suggested,
@@ -38,8 +40,8 @@ export interface AssistantOption {
   uncensored?: boolean;
 }
 export interface AssistantChangeOption extends AssistantOption {
-  instruction: string;
   actions?: ImageChangeAction[];
+  group?: string;
 }
 interface AssistantStatus {
   available: boolean;
@@ -47,7 +49,7 @@ interface AssistantStatus {
   presets: AssistantOption[];
   /** Animate's themes, then Custom. */
   themes: (AssistantOption & { instruction?: string })[];
-  /** Fixed AI edits, each run as its instruction. */
+  /** Fixed AI edits and recreations. */
   changes: AssistantChangeOption[];
   /** Animate's modifiers, enabled accounts only, alphabetically; none to offer when empty. */
   modifiers?: AssistantOption[];
@@ -128,7 +130,7 @@ export function usePromptAssistant({
    * Undo.
    */
   change?: {
-    send: (request: string, actions?: ImageChangeAction[], run?: RunTemplate) => void;
+    send: (request: ChangeRequest, run?: RunTemplate) => void;
     runTemplate?: RunTemplate;
     pending: boolean;
   };
@@ -518,16 +520,25 @@ export function usePromptAssistant({
       draft={{ value: requestText, onChange: setRequestText }}
       tools={[
         requestTool(
-          instructionTemplates(
-            input.kind === "video" ? (info.themes ?? []) : (info.changes ?? []),
-            (request, actions) => {
-              setRequestText(request);
-              setAsking(undefined);
-              change.send(request, actions, review ? undefined : change.runTemplate);
-            },
-            change.pending,
-            input.kind === "image" && !hasReferences ? "recreate" : undefined,
-          ),
+          input.kind === "video"
+            ? instructionTemplates(
+                info.themes ?? [],
+                (request) => {
+                  setRequestText(request);
+                  setAsking(undefined);
+                  change.send(request, review ? undefined : change.runTemplate);
+                },
+                change.pending,
+              )
+            : changeTemplateChoices(
+                info.changes ?? [],
+                (request) => {
+                  setAsking(undefined);
+                  change.send(request, review ? undefined : change.runTemplate);
+                },
+                change.pending,
+                hasReferences ? undefined : "recreate",
+              ),
           base.trim() ? suggestions : undefined,
         ),
       ]}
