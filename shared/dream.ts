@@ -4,8 +4,8 @@ export const dreamVideoTotals = [0, 20, 30] as const;
 export const dreamDefaults = {
   enabled: true,
   paused: true,
-  dailyImages: 100,
-  dailyVideos: 50,
+  dailyImages: 200,
+  dailyVideos: 100,
   images: true,
   videos: true,
   /** Seconds per video clip, or 0 for Auto (5 to 8). */
