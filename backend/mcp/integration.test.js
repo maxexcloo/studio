@@ -3322,6 +3322,23 @@ test(
     assert.match(upload.reference_asset_id, /^gallery:/);
     assert.equal(upload.name, "holiday.png");
 
+    const exported = data(
+      await call(client, "gallery", { action: "export", results: [upload.result] }),
+    );
+    const download = await fetch(exported.link.replace("localhost", "127.0.0.1"));
+    assert.equal(download.status, 200);
+    assert.equal(
+      Buffer.from(await download.arrayBuffer())
+        .subarray(0, 4)
+        .toString("hex"),
+      "504b0304",
+    );
+    assert.deepEqual(
+      data(await call(client, "gallery", { action: "delete", results: [upload.result] })),
+      { deleted: 1, results: [upload.result] },
+    );
+    assert.deepEqual(data(await call(client, "search", { uploads: true })).results, []);
+
     // LibreChat connects afresh for each turn and names its conversation: the turns are one session.
     const turn = async (prompt) => {
       const librechat = new Client({ name: "librechat-fixture", version: "1.0.0" });
@@ -7966,6 +7983,73 @@ test("an older gallery record without an output index still counts as a finished
   assert.notEqual(result.isError, true);
   // Both outputs count, shown on one contact sheet.
   assert.match(texts(result), /#1 \(2 images\)/);
+});
+
+test("Gallery exports or deletes an owned video upload itself, separate from its frame reference", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (user) => ({ ...plainAccount, userId: `${user}-account` }),
+  });
+  const upload = {
+    id: "upload-clip",
+    assetId: "frame-reference",
+    owner: "alice-account",
+    uploaded: true,
+    status: "done",
+    type: "video",
+    filename: "waves.mp4",
+    url: "/comfy/view?filename=waves.mp4",
+  };
+  f.assets.set(upload.assetId, { id: upload.assetId, source: "generation" });
+  f.uploads.push(upload);
+  f.app.get("/api/gallery/items/:id", (req, res) =>
+    req.params.id === upload.id && f.owner(req) === upload.owner
+      ? res.json({ item: upload })
+      : res.sendStatus(404),
+  );
+  f.app.post("/api/gallery/export", (_req, res) =>
+    res.json({ href: "/api/gallery/export?selection=test" }),
+  );
+  f.app.post("/api/gallery/delete", (req, res) => res.json({ removed: req.body.ids }));
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+
+  const search = await call(alice, "search", { uploads: true, kind: "video" });
+  const [found] = data(search).results;
+  assert.equal(found.result, "upload:upload-clip");
+  assert.equal(found.reference_asset_id, "frame-reference");
+  assert.match(texts(search), /upload:upload-clip/);
+  assert.deepEqual(
+    f.requests.findLast(({ path }) => path === "/reference-assets/from-gallery").body,
+    { galleryItemId: upload.id, frame: 0 },
+  );
+  for (const action of ["export", "delete"]) {
+    await failure(bob, "gallery", { action, results: [found.result] });
+    await failure(alice, "gallery", { action, results: [found.reference_asset_id] });
+    await failure(alice, "gallery", { action, results: [found.result, "upload:missing"] });
+  }
+  assert.equal(
+    f.requests.some(({ path }) => path === "/gallery/export" || path === "/gallery/delete"),
+    false,
+  );
+
+  const id = jobId(await generate(alice, { prompts: ["A lighthouse"] }));
+  Object.assign(f.jobs.get(id), {
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=lighthouse.png" }],
+  });
+  const exported = data(
+    await call(alice, "gallery", { action: "export", results: [found.result, id] }),
+  );
+  assert.equal(exported.count, 2);
+  assert.equal(exported.link, "https://studio.example.test/api/gallery/export?selection=test");
+  assert.deepEqual(f.requests.at(-1).body.ids, [`${id}-0`, upload.id]);
+  assert.equal(f.requests.at(-1).account, upload.owner);
+
+  const deleted = data(await call(alice, "gallery", { action: "delete", results: [found.result] }));
+  assert.deepEqual(deleted, { deleted: 1, results: [found.result] });
+  assert.deepEqual(f.requests.at(-1).body.ids, [upload.url]);
+  assert.equal(f.requests.at(-1).account, upload.owner);
 });
 
 test("MCP resolves a finished browser job by UUID through the caller's Gallery", async (t) => {

@@ -29,6 +29,7 @@ import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
+import { uploadResultPrefix } from "./reference-uploads.js";
 
 const maxResults = 50;
 const maxListed = 25;
@@ -127,25 +128,30 @@ export function registerManageTools({
         return mcpJson({ cleared });
       }
       if (!results) throw new Error(`Pass results: the refs or job_ids to ${action}.`);
+      const uploads = [...new Set(results.filter((value) => value.startsWith(uploadResultPrefix)))];
+      if (uploads.length && action !== "delete" && action !== "export")
+        throw new Error("Use upload: handles to delete or export uploads.");
       const picks = (
         await Promise.all(
-          results.map(async (value) => {
-            const found = media.setOutputs(owner, refs, value) || [
-              await resolveOutput(value, signal),
-            ];
-            if (!found.length) throw new Error(`No available gallery output for "${value}".`);
-            for (const { jobId } of found) media.own(owner, jobId);
-            return found.map(({ jobId, index }) => ({
-              jobId,
-              index: index ?? output_index,
-              value,
-            }));
-          }),
+          results
+            .filter((value) => !value.startsWith(uploadResultPrefix))
+            .map(async (value) => {
+              const found = media.setOutputs(owner, refs, value) || [
+                await resolveOutput(value, signal),
+              ];
+              if (!found.length) throw new Error(`No available gallery output for "${value}".`);
+              for (const { jobId } of found) media.own(owner, jobId);
+              return found.map(({ jobId, index }) => ({
+                jobId,
+                index: index ?? output_index,
+                value,
+              }));
+            }),
         )
       ).flat();
       const ids = [...new Set(picks.map((pick) => pick.jobId))];
-      const found = await Promise.all(
-        ids.map(async (id) => {
+      const found = await Promise.all([
+        ...ids.map(async (id) => {
           const { items = [] } = await api(
             "GET",
             `/api/gallery/jobs/${encodeURIComponent(id)}`,
@@ -163,11 +169,27 @@ export function registerManageTools({
           if (missing) throw new Error(`No available gallery output for "${missing.value}".`);
           return available.filter((item) => wanted.some(({ index }) => matches(item, index)));
         }),
-      );
+        ...uploads.map(async (value) => {
+          const id = value.slice(uploadResultPrefix.length);
+          const { item } = await api(
+            "GET",
+            `/api/gallery/items/${encodeURIComponent(id)}`,
+            undefined,
+            signal,
+          );
+          if (!item?.uploaded || !item.url || item.status !== "done")
+            throw new Error(`No available upload for "${value}".`);
+          return [item];
+        }),
+      ]);
       const items = [...new Map(found.flat().map((item) => [item.url, item])).values()];
       const urls = items.map(({ url }) => url);
       media.noteNumbers(items);
-      const changed = items.map((item) => media.refOf(item.jobId, outputIndex(item)) || item.jobId);
+      const changed = items.map((item) =>
+        item.uploaded
+          ? `${uploadResultPrefix}${item.id}`
+          : media.refOf(item.jobId, outputIndex(item)) || item.jobId,
+      );
       if (action === "inspect" || action === "fix_prompt") {
         const [item] = items;
         if (items.length !== 1 || item.type !== "image" || item.status !== "done")
