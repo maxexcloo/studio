@@ -60,8 +60,8 @@ export const catalogueFlags = [
   ),
   flag(
     "STUDIO_IMAGE_SEARCH",
-    "Image Search",
-    "Gallery search also finds images by what they show. Downloads about 690 MB.",
+    "Visual Search",
+    "Find similar images in Gallery and help Dream recognise repeats. Downloads about 690 MB.",
   ),
   flag(
     "STUDIO_NEXT_STEPS",
@@ -87,12 +87,6 @@ export const catalogueFlags = [
     "STUDIO_TASTE_UPDATES",
     "Taste Updates",
     "The assistant model summarises an account's likes, styles and avoids after every ten likes, dislikes, Dream choices, compare votes and iterations; its Refresh on the Dream page still works.",
-  ),
-  flag(
-    "STUDIO_GALLERY_WHILE_BUSY",
-    "Run While Busy",
-    "Caption, index and title the gallery even while Studio is generating, instead of waiting until it is idle.",
-    false,
   ),
 ];
 

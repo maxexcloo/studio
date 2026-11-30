@@ -11,6 +11,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { NumberSetting } from "../../ui/NumberSetting";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
+import { DeploymentFlagRow } from "./DeploymentFlagRow";
 
 const onOff = [
   { value: "true", label: "On" },
@@ -55,6 +56,7 @@ export function DreamAdministration() {
     );
   };
   const { hardCeiling, unseenOff } = deployment.data.dream;
+  const selfReview = deployment.data.catalogue.find(({ key }) => key === "STUDIO_SELF_REVIEW");
   const row = (name: DreamOverride, label: string, description: string) => {
     const setting = deployment.data.dream[name];
     return (
@@ -135,6 +137,14 @@ export function DreamAdministration() {
           "The most unseen results a person may let Dream wait on before it pauses.",
         )}
       </SettingGroup>
+      {selfReview && (
+        <SettingGroup title="Review">
+          <DeploymentFlagRow
+            flag={selfReview}
+            onChange={(value) => save.mutate({ key: selfReview.key, value })}
+          />
+        </SettingGroup>
+      )}
     </Stack>
   );
 }
