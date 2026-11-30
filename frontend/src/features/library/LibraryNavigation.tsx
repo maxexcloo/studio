@@ -21,25 +21,25 @@ const instructionSection = (section: InstructionSection) => ({
   group: "Prompting",
 });
 
-// Personal records first, then the shared Profiles, Prompting and Templates an administrator
-// manages; each group alphabetical, apart from Presets leading its own cards.
+// Inbox leads Personal, with Presets the default section when nothing is requested.
 export const librarySections = {
+  inbox: {
+    label: "Inbox",
+    description: "Review suggested characters, outfits and scenes from your generated images.",
+    icon: icons.inbox,
+    group: "Personal",
+  },
   presets: {
     label: "Presets",
     description: "Open a saved prompt or set of generation settings in Composer.",
     icon: icons.preset,
     group: "Personal",
+    initial: true,
   },
   characters: {
     label: "Characters",
     description: "Reuse characters' descriptions and reference images across generations.",
     icon: icons.character,
-    group: "Personal",
-  },
-  inbox: {
-    label: "Inbox",
-    description: "Review suggested characters, outfits and scenes from your generated images.",
-    icon: icons.inbox,
     group: "Personal",
   },
   outfits: {
@@ -60,7 +60,7 @@ export const librarySections = {
     description: "Import shared models, LoRAs and recipes from Civitai, Hugging Face or images.",
     icon: icons.import,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   files: {
     label: "Files",
@@ -68,21 +68,21 @@ export const librarySections = {
       "Manage the shared checkpoints, diffusion models, text encoders and VAEs that models use.",
     icon: icons.files,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   loras: {
     label: "LoRAs",
     description: "Manage the shared style and subject adapters offered in Composer.",
     icon: icons.loras,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   profiles: {
     label: "Models",
     description: "Manage the shared models and their workflows. Every saved version is kept.",
     icon: icons.profile,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   chatInstructions: instructionSection("chatInstructions"),
   composeInstructions: instructionSection("composeInstructions"),
