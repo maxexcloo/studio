@@ -193,9 +193,18 @@ export function ActionMenuItems({
       focus.current = `${uid}-${level.id}`;
     setPath(path.slice(0, levels.length - 1));
   };
+  const showPath = (branch: string[], keyboard = false) => {
+    if (keyboard || document.activeElement?.closest("[data-menu-dropdown]")) focus.current = backId;
+    setPath(branch);
+  };
   useLayoutEffect(() => {
     if (!focus.current) return;
-    document.getElementById(focus.current)?.focus();
+    const target =
+      document.getElementById(focus.current) ??
+      content.current?.querySelector<HTMLElement>(
+        `[data-action-focus="${CSS.escape(focus.current)}"]`,
+      );
+    target?.focus();
     focus.current = null;
   }, [path]);
   const rows = (
@@ -203,14 +212,11 @@ export function ActionMenuItems({
       groups={items}
       uid={uid}
       onSelected={level ? goBack : undefined}
+      onOversized={sideMenus ? showPath : undefined}
       drill={
         sideMenus
           ? undefined
-          : (id, keyboard) => {
-              const active = document.activeElement;
-              if (keyboard || active?.closest("[data-menu-dropdown]")) focus.current = backId;
-              setPath([...path.slice(0, levels.length), id]);
-            }
+          : (id, keyboard) => showPath([...path.slice(0, levels.length), id], keyboard)
       }
     />
   );
@@ -251,12 +257,14 @@ function MenuRows({
   uid,
   drill,
   onSelected,
+  onOversized,
   visible = true,
 }: {
   groups: ActionGroups;
   uid: string;
   drill?: (id: string, keyboard: boolean) => void;
   onSelected?: () => void;
+  onOversized?: (branch: string[]) => void;
   visible?: boolean;
 }) {
   const { opened: isOpen } = useMenuContext();
@@ -321,13 +329,28 @@ function MenuRows({
                 onChange={(next) =>
                   setExpanded((previous) => (next ? id : previous === id ? null : previous))
                 }
-                middlewares={
-                  leaf ? { ...popupMiddlewares, size: { padding: 12 } } : popupMiddlewares
-                }
+                middlewares={{
+                  ...popupMiddlewares,
+                  size: {
+                    padding: 12,
+                    ...(!leaf &&
+                      onOversized && {
+                        apply({ availableHeight, elements }) {
+                          if (
+                            open &&
+                            availableHeight > 0 &&
+                            elements.floating.scrollHeight > availableHeight + 1
+                          )
+                            onOversized([id]);
+                        },
+                      }),
+                  },
+                }}
               >
                 <Menu.Sub.Target>
                   <Menu.Sub.Item
                     {...trigger}
+                    data-action-focus={`${uid}-${id}`}
                     onClick={(event) => {
                       setExpanded(id);
                       if (event.detail !== 0) return;
@@ -356,6 +379,9 @@ function MenuRows({
                       groups={action.menu}
                       uid={`${childUid}-${id}`}
                       onSelected={radioMenu ? closeSelection : undefined}
+                      onOversized={
+                        onOversized ? (branch) => onOversized([id, ...branch]) : undefined
+                      }
                       visible={visible && open}
                     />
                   </div>
