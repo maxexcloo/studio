@@ -214,11 +214,6 @@
   color: var(--mantine-color-dimmed);
   opacity: var(--dream-down);
 }
-/* A pair answers with sides rather than verdicts. */
-.card[data-pair] .hint[data-hint="left"],
-.card[data-pair] .hint[data-hint="right"] {
-  color: var(--mantine-primary-color-filled);
-}
 /* The Deck's own look: large round answers floating under the card, which stay round however
    little room the row has. */
 .buttons {
