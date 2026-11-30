@@ -605,6 +605,7 @@ export class Store {
       .prepare(
         `SELECT id, status,
           json_extract(record, '$.resource') AS resource,
+          json_extract(record, '$.input.kind') AS kind,
           json_extract(record, '$.queueSet') AS queueSet,
           ${jobPriority} AS priority,
           CASE WHEN json_extract(record, '$.updatedAt') >= ?
@@ -614,6 +615,7 @@ export class Store {
       )
       .all(since, ...queueListingArgs(ownerId)) as (Pick<OwnedJob, "id" | "status" | "resource"> & {
       queueSet: string | null;
+      kind: unknown;
       priority: number | null;
       changed: string | null;
     })[];

@@ -10,7 +10,7 @@ import {
 import { logEvent, logWarning } from "../crash-log.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
-import { GenerationQueue } from "./queue.ts";
+import { GenerationQueue, mediaRank } from "./queue.ts";
 import {
   DreamCeilingError,
   type OwnedJob,
@@ -53,10 +53,15 @@ const newPollProfile = () => ({
 
 /** Ranked jobs fill their resource's slots in dispatch order. Resources can run in parallel. */
 function dispatchOrder(
-  jobs: Pick<OwnedJob, "id" | "status" | "resource">[],
+  jobs: (Pick<OwnedJob, "id" | "status" | "resource"> & {
+    priority?: number | null;
+    input?: GenerationInput;
+    kind?: unknown;
+  })[],
   queue: GenerationQueue,
 ) {
   const queuePositions: Record<string, number> = Object.create(null);
+  const ranks = new Map<string, number>();
   const waitingResources: string[] = [];
   const byResource = new Map<string, string[]>();
   for (const job of jobs) {
@@ -64,18 +69,22 @@ function dispatchOrder(
     const position = queue.queuePosition(job.id);
     if (position === undefined) continue;
     queuePositions[job.id] = position;
+    ranks.set(
+      job.id,
+      mediaRank({
+        input: { kind: job.input?.kind ?? job.kind },
+        priority: job.priority ?? undefined,
+      }),
+    );
     const resource = job.status === "writing" ? "writing" : job.resource;
     const ids = byResource.get(resource) ?? [];
     ids.push(job.id);
     byResource.set(resource, ids);
     waitingResources.push(resource);
   }
-  // Each resource keeps its slots in the saved list. Their jobs run in parallel without a shared rank.
   for (const ids of byResource.values()) ids.sort((a, b) => queuePositions[b] - queuePositions[a]);
-  return {
-    queuePositions,
-    queueOrder: waitingResources.map((resource) => byResource.get(resource)!.pop()!),
-  };
+  const queueOrder = waitingResources.map((resource) => byResource.get(resource)!.pop()!);
+  return { queuePositions, queueOrder: queueOrder.sort((a, b) => ranks.get(a)! - ranks.get(b)!) };
 }
 
 export function registerQueueRoutes(
