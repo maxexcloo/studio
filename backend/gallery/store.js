@@ -179,6 +179,7 @@ function where(query = {}) {
       "(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')",
     );
   if (query.withInferredCards) add("json_type(value, '$.cardSuggestions') = 'object'");
+  if (query.withoutNextSteps) add("json_type(value, '$.nextSteps') IS NOT 'object'");
   if (query.rating) add("rating = ?", query.rating);
   if (query.unrated) add("rating IS NULL");
   if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());

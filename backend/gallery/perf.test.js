@@ -357,3 +357,27 @@ test("Dream draws ready, prompted seeds from the owner's generation records with
     ["dream-seed.png"],
   );
 });
+
+test("the Next Steps walk skips prepared items and resumes after a prepared cursor", () => {
+  const items = bigGallery(12).map((item, i) => ({
+    ...item,
+    ...(i % 2 === 1 ? { nextSteps: { ideas: [] } } : {}),
+  }));
+  setGallery(items);
+  const query = { withoutNextSteps: true, unlistedFirst: true };
+  const pending = [...eachGalleryItem(query)];
+  assert.deepEqual(
+    pending.map((item) => item.id).sort(),
+    items
+      .filter((_, i) => i % 2 === 0)
+      .map((item) => item.id)
+      .sort(),
+  );
+  const middle = [...eachGalleryItem()].find((item) => item.id === items[5].id);
+  assert.deepEqual(
+    [...eachGalleryItem(query, galleryKey(middle))].map((item) => item.id),
+    [...eachGalleryItem({}, galleryKey(middle))]
+      .filter((item) => !item.nextSteps)
+      .map((item) => item.id),
+  );
+});
