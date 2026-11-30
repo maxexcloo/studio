@@ -195,7 +195,7 @@ const loadCost = (job: OwnedJob, warm: OwnedJob[]) => {
 };
 const reuseBypassLimit = 3;
 const tier = (job: OwnedJob) => job.priority ?? queuePriority.manual;
-/** A job's place among waiting work: its tier, photos before videos. */
+/** A job's place among waiting work: its tier, images before videos. */
 export const mediaRank = (job: OwnedJob) => tier(job) + (job.input.kind === "video" ? 0.5 : 0);
 /** A local video job: on a worker, not a cloud provider. */
 const localVideo = (job: OwnedJob) =>
@@ -662,9 +662,7 @@ export class GenerationQueue {
       all.filter((job) => job.queueSet && isStarted(job)).map((job) => job.queueSet),
     );
     const rank = (job: OwnedJob) =>
-      mediaRank(job) -
-      (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0) -
-      (tier(job) === queuePriority.dream && localVideo(job) ? 1 : 0);
+      mediaRank(job) - (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0);
     this.rebalance(all, occupied, rank, held);
     const waitingNow = (item: OwnedJob) =>
       ["queued", "waiting"].includes(item.status) && !this.acceptedIds.has(item.id) && !held(item);
@@ -697,8 +695,6 @@ export class GenerationQueue {
     for (const [resource, jobs] of heldBack)
       if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
     if (!waiting.size) return;
-    // User work goes first, with images ahead of videos. A Dream video gets the next Dream turn on
-    // its worker when foreground work allows it.
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
     // reorders after each start, so its slots share a model rather than load another beside it.
