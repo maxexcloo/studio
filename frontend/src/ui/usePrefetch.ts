@@ -51,8 +51,8 @@ const release = (video: HTMLVideoElement) => {
 };
 
 /**
- * Downloads videos before they show so they start at once, in order, holding up to `cap` of them;
- * one that drops out stops loading. Skipped when the connection is saving data or slow.
+ * Warms the metadata of upcoming videos, holding up to `cap` of them. The visible player can
+ * buffer its clip without competing with full downloads of videos the user may skip.
  */
 export function usePrefetchVideos(urls: string[], cap: number) {
   const held = useRef(new Map<string, HTMLVideoElement>());
@@ -66,7 +66,7 @@ export function usePrefetchVideos(urls: string[], cap: number) {
         video = document.createElement("video");
         video.muted = true;
         video.playsInline = true;
-        video.preload = "auto";
+        video.preload = "metadata";
         video.src = url;
       }
       keep.set(url, video);
