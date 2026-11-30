@@ -238,15 +238,14 @@ test("A new upscale is offered after the worker and its models are ready", async
     submitted.push(route.request().postDataJSON());
     return route.fulfill({ json: { ok: true, jobId: "upscale", revision: 1, plan: {} } });
   });
-  const open = async () => {
-    await page.goto("/images");
-    const status = page.waitForResponse((response) =>
-      response.url().includes("/api/upscale/status?"),
-    );
-    await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
-    await status;
-  };
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const open = async () => {
+    await Promise.all([
+      page.waitForResponse((response) => response.url().includes("/api/upscale/status?")),
+      page.goto(`/images/${source.id}`),
+    ]);
+    await expect(viewer).toBeVisible();
+  };
   const upscale = viewer.getByRole("button", { name: "Upscale", exact: true });
   await open();
   await expect(upscale).toHaveCount(0);
