@@ -462,10 +462,14 @@ export function GalleryFilterPanel({
   value,
   onChange,
   toggles,
+  datePicker,
+  mediaFacets = true,
   rating = false,
   viewed = false,
 }: FilterProps & {
   toggles?: ReactNode;
+  datePicker?: ReactNode;
+  mediaFacets?: boolean;
   /** Offers the rating choices, where no view menu does. */
   rating?: boolean;
   viewed?: boolean;
@@ -547,11 +551,11 @@ export function GalleryFilterPanel({
   );
   // Sections sort by name; Date keeps its order from Today back.
   const sections: { key: string; node: ReactNode }[] = [];
-  if (options.aspect.length > 0)
+  if (mediaFacets && options.aspect.length > 0)
     sections.push({ key: "Aspect Ratio", node: choices("aspect", "Aspect Ratio") });
   sections.push({
     key: "Date",
-    node: (
+    node: datePicker ?? (
       <FilterChoices
         label="Date"
         data={galleryDates}
@@ -560,8 +564,10 @@ export function GalleryFilterPanel({
       />
     ),
   });
-  sections.push({ key: "LoRAs", node: many("lora", "LoRAs") });
-  sections.push({ key: "Models", node: many("model", "Models") });
+  if (mediaFacets) {
+    sections.push({ key: "LoRAs", node: many("lora", "LoRAs") });
+    sections.push({ key: "Models", node: many("model", "Models") });
+  }
   if (rating)
     sections.push({
       key: "Rating",
@@ -581,8 +587,10 @@ export function GalleryFilterPanel({
       ),
     });
   if (toggles) sections.push({ key: "Show", node: toggles });
-  if (options.size.length > 0) sections.push({ key: "Size", node: choices("size", "Size") });
-  if (lists.tag.length > 0) sections.push({ key: "Tags", node: many("tag", "Tags") });
+  if (mediaFacets && options.size.length > 0)
+    sections.push({ key: "Size", node: choices("size", "Size") });
+  if (mediaFacets && lists.tag.length > 0)
+    sections.push({ key: "Tags", node: many("tag", "Tags") });
   if (viewed)
     sections.push({
       key: "Viewed Status",

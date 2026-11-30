@@ -351,7 +351,7 @@ export function galleryCollectionCounts(ownerId, type) {
 }
 
 /** The latest listed result covers each saved chat or set. */
-export function galleryCollections(ownerId, type, group, search, sort, offset, limit) {
+export function galleryCollections(ownerId, type, group, search, sort, offset, limit, filters) {
   const chats = group === "chats";
   const grouping = chats ? chatConversation : "set_id";
   // The first named result gives a chat its title. Later results can still update its cover.
@@ -359,6 +359,14 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
     ? `first_value(${chatTitle}) OVER (PARTITION BY ${grouping}
         ORDER BY (${chatTitle}) IS NULL, created_ms, job_id, item_index, item_id)`
     : setTitle;
+  const matches = where({
+    ownerId,
+    type,
+    status: "done",
+    uploaded: false,
+    unlisted: filters.rating === "disliked",
+    ...filters,
+  });
   const rows = statement(
     `WITH ranked AS (
        SELECT key, ${grouping} AS id, gallery_ms AS at,
@@ -366,7 +374,7 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
          ${title} AS title,
          row_number() OVER (PARTITION BY ${grouping} ORDER BY ${order}) AS position
        FROM studio_gallery
-       WHERE ${listedCollections} AND ${grouping} IS NOT NULL
+       ${matches.sql} AND json_extract(value, '$.url') <> '' AND ${grouping} IS NOT NULL
      ), collections AS (
        SELECT ranked.id, at, count,
          CASE WHEN json_extract(value, '$.upscaleActive') THEN
@@ -380,13 +388,15 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
        FROM ranked JOIN studio_gallery USING (key)
        WHERE position = 1
      )
-     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject
+     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject,
+       sum(count) OVER () AS total
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,
-  ).all(ownerId, type, chats ? "Untitled Chat" : "Untitled Set", search, limit + 1, offset);
+  ).all(...matches.params, chats ? "Untitled Chat" : "Untitled Set", search, limit + 1, offset);
   return {
-    collections: rows.slice(0, limit),
+    collections: rows.slice(0, limit).map(({ total: _total, ...row }) => row),
+    total: rows[0]?.total ?? 0,
     nextOffset: rows.length > limit ? offset + limit : null,
   };
 }

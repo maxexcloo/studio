@@ -93,12 +93,14 @@ export const galleryCollectionsQuery = (
   group: CollectionGroup,
   q: string,
   sort: GalleryCollectionSort,
+  filters: GalleryFilterValues,
 ) =>
   infiniteQueryOptions({
-    queryKey: [...galleryKey, "collections", type, group, q, sort],
+    queryKey: [...galleryKey, "collections", type, filters, group, q, sort],
     queryFn: ({ signal, pageParam }) => {
       const params = new URLSearchParams({ type, group, q, sort, offset: String(pageParam) });
-      return api<{ collections: GalleryCollection[]; nextOffset: number | null }>(
+      appendGalleryFilters(params, filters);
+      return api<{ collections: GalleryCollection[]; nextOffset: number | null; total: number }>(
         `/api/gallery/collections?${params}`,
         { signal },
       );

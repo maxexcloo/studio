@@ -2710,8 +2710,14 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   const back = page.getByRole("link", { name: "Back to Comparisons", exact: true });
   await back.click();
   const filter = async (rating: "All" | "Liked" | "Disliked") => {
-    await page.getByRole("button", { name: "Rating", exact: true }).click();
-    await page.getByRole("menuitem", { name: rating, exact: true }).click();
+    const trigger = page.getByRole("button", { name: "Comparison Filters", exact: true });
+    await trigger.click();
+    await page
+      .getByRole("radiogroup", { name: "Rating", exact: true })
+      .getByText(rating, { exact: true })
+      .click();
+    await page.keyboard.press("Escape");
+    await expect(trigger).toHaveAttribute("aria-expanded", "false");
   };
   await filter("Disliked");
   const dreamCard = page.getByRole("button", {
