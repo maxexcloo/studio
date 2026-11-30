@@ -10,7 +10,7 @@ import { appVersion, dataDir, releaseVersion } from "./data-dir.js";
 import { diagnostics, diagnosticsText } from "./diagnostics.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { earliest } from "./domain/eta.ts";
-import { queuePriority } from "./domain/store.ts";
+import { mediaRank } from "./domain/queue.ts";
 import { countGalleryItems } from "./gallery/store.js";
 import { cloudHeld } from "./providers/cloud-usage.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./queue-eta.js";
@@ -128,10 +128,10 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
     const runs = Math.max(1, Math.min(8, Number(query.runs) || 1));
     const first = runEstimate(input, { now });
     const rest = runs > 1 ? runEstimate(input, { now, warm: true }) : 0;
-    // New manual work goes before waiting background work, so only manual work is ahead of it.
+    const rank = mediaRank({ input });
     const { freeAt } = queueSchedule(queue, {
       now,
-      ahead: (job) => (job.priority ?? queuePriority.manual) === queuePriority.manual,
+      ahead: (job) => job.status === "starting" || mediaRank(job) <= rank,
     });
     const free = earliest(
       freeAt,
