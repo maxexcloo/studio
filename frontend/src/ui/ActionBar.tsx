@@ -153,10 +153,29 @@ export function ActionMenuItems({
   groups: ActionGroups;
   leading?: ReactNode;
 }) {
-  const sideMenus = useSideMenus();
+  const preferSideMenus = useSideMenus() && groups.some((group) => group.some(({ menu }) => menu));
+  const [scrolling, setScrolling] = useState(false);
+  const content = useRef<HTMLDivElement>(null);
   const [path, setPath] = useState<string[]>([]);
   const focus = useRef<string | null>(null);
   const uid = useId();
+  const sideMenus = preferSideMenus && !scrolling && !path.length;
+  useLayoutEffect(() => {
+    const rows = content.current;
+    const dropdown = rows?.closest<HTMLElement>("[data-menu-dropdown]");
+    if (!preferSideMenus || !rows || !dropdown) return;
+    // Mantine's side popups are inside their parent dropdown and would be clipped by scrolling.
+    const measure = () => {
+      const { paddingTop, paddingBottom } = getComputedStyle(dropdown);
+      const available = dropdown.clientHeight - parseFloat(paddingTop) - parseFloat(paddingBottom);
+      if (available > 0) setScrolling(rows.offsetHeight > available + 1);
+    };
+    const observer = new ResizeObserver(measure);
+    observer.observe(dropdown);
+    observer.observe(rows);
+    measure();
+    return () => observer.disconnect();
+  }, [preferSideMenus, path.length]);
   const levels: Action[] = [];
   let items = groups;
   if (!sideMenus)
@@ -197,10 +216,10 @@ export function ActionMenuItems({
   );
   if (!level)
     return (
-      <>
+      <div className={sideMenus ? classes.sideOptions : undefined} ref={content}>
         {leading}
         {rows}
-      </>
+      </div>
     );
   return (
     <div className={classes.menuPage}>
@@ -426,13 +445,10 @@ function MenuRows({
 }
 
 /** Phone action menus follow the visible room as the keyboard or browser chrome moves. */
-export function useActionMenuBounds(opened: boolean, nested = true) {
+export function useActionMenuBounds(opened: boolean) {
   const sideMenus = useSideMenus();
   const visible = useVisibleRect(!sideMenus && opened);
-  if (sideMenus)
-    return nested
-      ? { middlewares: popupMiddlewares, styles: { dropdown: { overflowY: "visible" as const } } }
-      : {};
+  if (sideMenus) return {};
   const bounds = { padding: 12, rootBoundary: visible ?? ("viewport" as const) };
   return {
     middlewares: { flip: bounds, shift: { ...bounds, crossAxis: true }, size: bounds },

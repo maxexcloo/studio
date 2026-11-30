@@ -358,10 +358,8 @@ export function studioTheme({
           transitionProps: popupTransition,
           middlewares: { ...popupMiddlewares, size: { padding: 12 } },
         },
-        styles: {
-          dropdown: { ...dropdown, overflowY: "auto", overscrollBehavior: "contain" },
-          item: { minHeight: touch ? bar : 36 },
-        },
+        classNames: { dropdown: classes.menuDropdown },
+        styles: { dropdown, item: { minHeight: touch ? bar : 36 } },
       }),
       // Dialogs sit centred on a raised plane: a dimmed backdrop (a blur there halves the frame
       // rate), a clear border and a deep shadow. Full-screen dialogs (the viewer, phone panels) fill

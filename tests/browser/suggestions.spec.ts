@@ -541,7 +541,8 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
 
 test("Animate offers motions written for the image, then its templates and Custom…", async ({
   page,
-}) => {
+}, testInfo) => {
+  if (!testInfo.project.use.isMobile) await page.setViewportSize({ width: 1120, height: 500 });
   const state = await openViewer(page);
   const motion = [
     { label: "Wings Unfold", request: "The bird spreads its wings and takes off." },
@@ -578,7 +579,9 @@ test("Animate offers motions written for the image, then its templates and Custo
   await viewerAction(page, "Animate");
   const menu = page.getByRole("menu").first();
   await expect(menu.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem", { name: "Refresh", exact: true })).toBeVisible();
+  const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
+  await refresh.scrollIntoViewIfNeeded();
+  await expect(refresh).toBeInViewport();
   await expect(menu.getByRole("menuitem", { name: "Living Photo", exact: true })).toBeHidden();
   await expect(menu.getByRole("menuitem", { name: "Cinematic Camera", exact: true })).toBeVisible();
   for (const idea of motion)
