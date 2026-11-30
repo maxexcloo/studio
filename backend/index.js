@@ -1035,7 +1035,6 @@ const suggestions = createSuggestions({
       : null,
   save: (item, steps) => updateGalleryJob(galleryKey(item), steps),
   ideas: () => flagEnabled("STUDIO_PROMPT_IDEAS"),
-  nextSteps: () => flagEnabled("STUDIO_NEXT_STEPS"),
   draftReferences: async (ownerId, ids) => {
     if (!ids.length) return [];
     const account = ownerId ? accountAccessForId(ownerId) : undefined;

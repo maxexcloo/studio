@@ -20,7 +20,7 @@ function fixture(
     online?: boolean;
     image?: boolean | (() => boolean);
     explicit?: (owner: string) => boolean;
-    switches?: { ideas?: boolean; nextSteps?: boolean };
+    switches?: { ideas?: boolean };
     picked?: string;
     fixed?: Record<string, string[]>;
     edits?: "instruction" | "description";
@@ -138,7 +138,6 @@ function fixture(
     },
     save: (item, steps) => Object.assign(item, steps),
     ideas: () => options.switches?.ideas ?? true,
-    nextSteps: () => options.switches?.nextSteps ?? true,
     target:
       options.target ??
       (async (_owner, item) =>
@@ -1301,8 +1300,8 @@ test("one image enrichment fills the saved menus, while a preload miss never wri
   assert.equal(calls.length, 1);
 });
 
-test("switched off, prompt ideas and next steps are never written, while asked-for changes still are", async () => {
-  const { calls, suggestions } = fixture({ switches: { ideas: false, nextSteps: false } });
+test("background suggestions can be off while requested ideas and suggestions still work", async () => {
+  const { calls, suggestions } = fixture();
   const items = [
     { id: "a", jobId: "job-a", ownerId: "alice", type: "image", status: "done", prompt: "A" },
   ];
@@ -1316,28 +1315,35 @@ test("switched off, prompt ideas and next steps are never written, while asked-f
     log: { info: () => {} },
   });
   assert.equal(await work.tick(), "off");
+  assert.deepEqual((await work.take(items)).items, []);
   await work.completed(items);
+  assert.deepEqual(
+    await suggestions.suggest("alice", {
+      surface: "viewer",
+      jobId: "job-a",
+      savedOnly: true,
+    }),
+    { suggestions: [] },
+  );
+  assert.equal(calls.length, 0);
+  for (const body of [
+    { surface: "viewer", jobId: "job-a" },
+    { surface: "animate", jobId: "job-a", fresh: true },
+    { surface: "draft", kind: "image", prompt: "A harbour" },
+    { surface: "composer", kind: "image" },
+  ]) {
+    assert.ok((await suggestions.suggest("alice", body)).suggestions.length, body.surface);
+  }
+  assert.equal(calls.length, 4);
+});
+
+test("the composer ideas switch keeps the assistant from writing prompt ideas", async () => {
+  const { calls, suggestions } = fixture({ switches: { ideas: false } });
   assert.deepEqual(await suggestions.suggest("alice", { surface: "composer", kind: "image" }), {
     suggestions: [],
     reason: "Prompt Ideas is off in Settings › Studio.",
   });
-  for (const body of [
-    { surface: "viewer", jobId: "job-a" },
-    { surface: "viewer", jobId: "job-a", fresh: true },
-    { surface: "draft", kind: "image", prompt: "A harbour" },
-  ])
-    assert.equal(
-      (await suggestions.suggest("alice", body)).reason,
-      "Suggestions are off in Settings › Studio.",
-    );
   assert.equal(calls.length, 0);
-  await suggestions.suggest("alice", {
-    surface: "change",
-    jobId: "job-a",
-    request: "make it night",
-    actions: ["edit"],
-  });
-  assert.equal(calls.length, 1, "Ask for a Change has no switch");
 });
 
 test("a requested change picks one of the offered actions and rewrites the prompt", async () => {
