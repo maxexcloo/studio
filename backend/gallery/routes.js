@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
+import { comparisonMemberIds } from "../../shared/compare.ts";
 import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
@@ -170,7 +171,7 @@ export function galleryJobResponse(store, account, id, settings = false) {
  * `near(q)` resolves to a test for items that look like the search (domain/image-search.ts), or null; `similar(item, strictness)`
  * scores items by how alike they look to it, or is null when it can't.
  */
-export function registerGalleryReadRoutes(app, { near, similar, store }) {
+export function registerGalleryReadRoutes(app, { near, similar, store, comparisons = () => [] }) {
   /**
    * A gallery search from the query string, or null. `lora`, `model`, `size`,
    * `aspect`, `origin` and `tag` may repeat (any of them matches); `q` and `workflow` are
@@ -307,6 +308,14 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       };
     const looksLike = await near(one(query.q));
     const search = searchFilter(query, looksLike);
+    const comparison = one(query.comparison);
+    const compared = comparison === "compared";
+    const members =
+      owned && (compared || comparison === "standalone")
+        ? comparisonMemberIds(
+            comparisons().filter(({ ownerId }) => ownerId === (owned.ownerId ?? "")),
+          )
+        : null;
     // A text search reads only rows holding every word or looking like it: the filter still decides
     // what matches.
     const words = search ? searchWords(one(query.q)) : [];
@@ -361,6 +370,9 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
             ...(work === "none" && { notStatus: "pending" }),
             ...(finished && { status: "done" }),
+            ...(members && {
+              comparison: { compared, items: [...members.items], jobs: [...members.jobs] },
+            }),
             ...(unrated && { unrated }),
             ...(unreviewed && { unreviewed }),
             ...(viewed && { viewed: viewed === "viewed" }),
@@ -419,6 +431,8 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
               (item) =>
                 (!type || item.type === type) &&
                 recordBelongsToAccount(item, account) &&
+                (!members ||
+                  compared === (members.items.has(item.id) || members.jobs.has(item.jobId))) &&
                 (!query.set || item.resultSet?.id === query.set) &&
                 (!Number.isFinite(before) || Date.parse(item.createdAt) <= before) &&
                 fromChat(item) &&

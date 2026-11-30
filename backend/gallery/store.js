@@ -164,6 +164,14 @@ function where(query = {}) {
   if (query.type) add("type = ?", query.type);
   if (query.jobId !== undefined) add("job_id = ?", String(query.jobId));
   if (query.jobIds) add("job_id IN (SELECT value FROM json_each(?))", list(query.jobIds));
+  if (query.comparison) {
+    const { compared, items, jobs } = query.comparison;
+    add(
+      `${compared ? "" : "NOT "}(item_id IN (SELECT value FROM json_each(?)) IS TRUE OR job_id IN (SELECT value FROM json_each(?)) IS TRUE OR ${dreamPair} IS NOT NULL)`,
+      list(items),
+      list(jobs),
+    );
+  }
   if (query.ownGeneration) {
     const profiles = query.promptedProfiles;
     add(

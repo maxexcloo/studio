@@ -685,7 +685,9 @@ const assistantEngine = registerAssistantRoutes(app, {
   taste: (req) => taste.area(ownerIdForRequest(req), "writing"),
 });
 
+const readComparisons = () => readRuntimeDocument(dataDir, "comparisons") ?? [];
 registerGalleryReadRoutes(app, {
+  comparisons: readComparisons,
   store,
   near: (text) => imageSearch.near(text),
   similar: (item, strictness) => imageSearch.similar(item, strictness),
@@ -910,7 +912,7 @@ const comparisons = registerCompareRoutes(app, {
   admit: admitGeneration,
   validate: validateGenerationInput,
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
-  read: () => readRuntimeDocument(dataDir, "comparisons") ?? [],
+  read: readComparisons,
   write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),
   ratings: (ownerId) =>
     readRuntimeDocument(dataDir, ownerDocumentName("comparison-ratings", ownerId)) ?? {},

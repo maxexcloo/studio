@@ -25,6 +25,7 @@ const routes = {};
 // Image search (domain/image-search.ts): a test per search, or null.
 let near = () => null;
 const queue = new Store(openDatabase(":memory:"));
+let comparisons = [];
 registerGalleryReadRoutes(
   {
     get: (route, handler) => {
@@ -32,6 +33,7 @@ registerGalleryReadRoutes(
     },
   },
   {
+    comparisons: () => comparisons,
     near: async (q) => near(q),
     store: queue,
   },
@@ -1013,6 +1015,70 @@ test("origin filters retain ownership, other filters and stable cursors as match
   ]);
   const disliked = await read({ rating: "disliked", limit: "500" });
   assert.deepEqual(ids(disliked), ["origin-discarded-0"]);
+});
+
+test("comparison filters page exact saved and Dream results within the account", async (t) => {
+  const ownerId = "comparison-account";
+  const other = "comparison-other";
+  saveAccountPreferences(ownerId, { galleryWork: "queued" });
+  const session = queue.createSession(ownerId);
+  const pending = queue.enqueue(
+    ownerId,
+    session.id,
+    { kind: "image", prompt: "a lantern" },
+    "image",
+  );
+  const dated = (jobId, day, extra = {}) => ({
+    ...item(ownerId, jobId),
+    createdAt: `2026-11-${day}T00:00:00.000Z`,
+    prompt: "a lantern",
+    ...extra,
+  });
+  const batch = dated("comparison-batch", "04", { chat: { conversationId: "comparison-chat" } });
+  const dream = dated("comparison-dream", "02", {
+    dream: { state: "kept", pair: { id: "pair", side: 0 } },
+  });
+  setGallery([
+    batch,
+    { ...batch, id: "unchosen", index: 1, url: "/files/unchosen.png" },
+    dated("comparison-job", "03"),
+    dream,
+    dated("only-compared-by-other", "05"),
+    dated("comparison-stranger", "06", { ownerId: other }),
+  ]);
+  comparisons = [
+    { ownerId, jobIds: [batch.jobId, "comparison-job", pending.id], itemIds: [batch.id, "", ""] },
+    { ownerId: other, jobIds: ["only-compared-by-other", "comparison-stranger"] },
+  ];
+  t.after(() => {
+    comparisons = [];
+  });
+  const read = (extra = {}) =>
+    call(routes["/api/gallery"], {
+      studioAccount: { userId: ownerId },
+      query: { type: "image", q: "lantern", comparison: "compared", limit: "1", ...extra },
+    });
+  const first = await read();
+  assert.deepEqual(
+    first.items.map((row) => row.jobId),
+    [pending.id, batch.jobId],
+  );
+  assert.equal(first.totalApprox, 3);
+  const remaining = await read({ cursor: first.nextCursor, limit: "10" });
+  assert.deepEqual(
+    remaining.items.map((row) => row.id),
+    ["comparison-job-0", dream.id],
+  );
+  const selected = await read({ select: "all" });
+  assert.deepEqual(
+    selected.items.map((row) => row.jobId),
+    [pending.id, batch.jobId, "comparison-job", dream.jobId],
+  );
+  const standalone = await read({ comparison: "standalone", limit: "10" });
+  assert.deepEqual(
+    standalone.items.map((row) => row.id),
+    ["only-compared-by-other-0", "unchosen"],
+  );
 });
 
 test("origin filters narrow queued and running tiles without hiding matching unfinished work", async () => {

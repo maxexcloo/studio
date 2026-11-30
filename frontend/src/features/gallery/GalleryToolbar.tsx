@@ -85,6 +85,7 @@ export function GalleryMediaToolbar({
             onChange={onChange}
             toggles={toggles}
             viewed
+            comparison
           />
         ),
       }}
