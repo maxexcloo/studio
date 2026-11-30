@@ -2,7 +2,12 @@
 import { z } from "zod";
 
 import { cardKinds } from "../../shared/characters.ts";
-import { briefSummary, fitProjectInput, projectRangeInputs } from "../../shared/projects.ts";
+import {
+  briefSummary,
+  fitProjectInput,
+  projectNameKey,
+  projectRangeInputs,
+} from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { directRoute } from "../domain/direct-route.ts";
@@ -447,14 +452,19 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       signal,
     );
   const named = (projects, value) => {
-    const found =
-      projects.find((entry) => entry.id === value) ||
-      projects.find((entry) => entry.name.toLowerCase() === value.toLowerCase());
-    if (!found)
+    const exact = projects.find((entry) => entry.id === value);
+    if (exact) return exact;
+    const key = projectNameKey(value);
+    const matches = projects.filter((entry) => projectNameKey(entry.name) === key);
+    if (matches.length > 1)
+      throw new Error(
+        `More than one project is named "${value}". Use the intended project ID: ${matches.map(({ id }) => id).join(", ")}.`,
+      );
+    if (!matches.length)
       throw new Error(
         `No project "${value}". Projects: ${projects.map((entry) => entry.name).join(", ") || "none"}.`,
       );
-    return found;
+    return matches[0];
   };
   const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
   const themes = async (signal) => {

@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { anyConstraints } from "../../shared/projects.ts";
 import { createProjects, projectPatch } from "../domain/projects.ts";
-import { closeRuntimeDatabase } from "../persistence/runtime.ts";
+import { closeRuntimeDatabase, writeRuntimeDocument } from "../persistence/runtime.ts";
 import {
   assertAvoided,
   briefLine,
@@ -237,8 +237,9 @@ test("projectPatch refuses unknown fields and values outside the constraints", (
 /** The project tool over a real project store, answering its Studio routes in process. */
 function projectTool(t, chat = "chat-a") {
   const clock = { now: Date.parse("2026-01-01T00:00:00Z") };
+  const directory = dataDir(t);
   const projects = createProjects({
-    dataDir: dataDir(t),
+    dataDir: directory,
     now: () => clock.now,
     cards: (owner) => ({
       characters: [{ id: `${owner}-character` }],
@@ -311,7 +312,7 @@ function projectTool(t, chat = "chat-a") {
     }),
   });
   const call = async (args) => JSON.parse((await run(args)).content[0].text);
-  return { call, projects, owner, clock, adopted };
+  return { call, projects, owner, clock, adopted, directory };
 }
 
 test("the project tool creates, attaches, updates and shows a chat's project", async (t) => {
@@ -371,6 +372,45 @@ test("project names stay unique per account, in any case", (t) => {
   assert.throws(() => projects.update("alice", harbour.id, { name: "COAST" }, "you"), /already/);
   assert.equal(projects.update("alice", coast.id, { name: "Coast" }, "you").name, "Coast");
   assert.equal(projects.create("bob", { name: "Coast" }).name, "Coast");
+});
+
+test("project Undo waits until the earlier name is free, leaving MCP Attach and Delete unambiguous", async (t) => {
+  const { call, projects, owner } = projectTool(t);
+  const coast = projects.create(owner, { name: "Coast" });
+  const harbour = projects.update(owner, coast.id, { name: "Harbour" }, "you");
+  const reused = projects.create(owner, { name: "Ｃｏａｓｔ" });
+
+  assert.throws(() => projects.undo(owner, harbour.id), {
+    status: 409,
+    message: "You already have a project named Coast.",
+  });
+  await assert.rejects(call({ action: "undo", project: "Harbour" }), /already have a project/);
+  assert.deepEqual(projects.list(owner), [harbour, reused]);
+  assert.equal((await call({ action: "attach", project: "coast" })).project.id, reused.id);
+  await call({ action: "delete", project: "COAST" });
+
+  assert.equal((await call({ action: "undo", project: "Harbour" })).project.name, "Coast");
+  assert.equal((await call({ action: "attach", project: "Coast" })).project.id, coast.id);
+});
+
+test("MCP requires a project ID where old records share a project name", async (t) => {
+  const { call, projects, owner, directory } = projectTool(t);
+  const coast = projects.create(owner, { name: "Coast" });
+  const harbour = projects.create(owner, { name: "Harbour" });
+  writeRuntimeDocument(directory, `projects:${owner}`, {
+    projects: [coast, { ...harbour, name: "Coast" }],
+    chats: {},
+  });
+
+  for (const action of ["attach", "delete"])
+    await assert.rejects(call({ action, project: "Coast" }), /Use the intended project ID/);
+  assert.equal(projects.chatProject(owner, "chat-a"), null);
+  assert.equal((await call({ action: "attach", project: harbour.id })).project.id, harbour.id);
+  await call({ action: "delete", project: coast.id });
+  assert.deepEqual(
+    projects.list(owner).map(({ id }) => id),
+    [harbour.id],
+  );
 });
 
 test("MCP project settings use available themes, owned pins and the same Undo as Dream", async (t) => {

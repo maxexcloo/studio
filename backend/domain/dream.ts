@@ -1044,6 +1044,19 @@ export function createDream(options: {
       )
     );
   }
+  function passedTogether(ownerId: string, mark: DreamMark) {
+    const sides = options
+      .gallery(ownerId, {
+        dreamPair: true,
+        dreamPassReason: mark.passReason,
+        dreamDecidedSince: mark.decidedAt,
+      })
+      .filter(
+        (item) =>
+          item.dream?.pair?.id === mark.pair?.id && item.dream?.decidedAt === mark.decidedAt,
+      );
+    return completeComparison(orderedSides(sides));
+  }
   /** Comparisons and sets are ready when the rest of their work has finished. */
   function readyUnseen<T extends DreamReadiness>(ownerId: string, all: T[], openSeries?: string) {
     const pendingSets = new Set(openSeries ? [openSeries] : []);
@@ -4739,10 +4752,13 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       if (
         !setId &&
         (ids.length === 3 ||
-          items.some(
-            (item) =>
-              item.dream?.pair?.size === 3 && (item.dream.comparison || item.dream.passReason),
-          ))
+          items.some(({ dream }) => {
+            if (dream?.pair?.size !== 3) return false;
+            return (
+              dream.comparison ||
+              (dream.passReason && (ids.length > 1 || passedTogether(ownerId, dream)))
+            );
+          }))
       ) {
         const pairId = items[0]?.dream?.pair?.id;
         if (
