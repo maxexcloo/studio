@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { GenerationInput, ReferenceAsset } from "../../types";
+import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import type { Draft } from "../generation/GenerationProvider";
 import { generationInput } from "../generation/payload.ts";
 import {
@@ -198,17 +198,52 @@ test("comparison drafts preserve reference placement, strength and order", () =>
   );
 });
 
-test("variant labels show provider resolution enums and native pixel sizes that differ", () => {
-  const names = { profile: () => "Same Model", lora: (name: string) => name };
-  const values = ["1k", "2k"].map((resolution) => ({
-    input: { ...input, resolution },
-    references: [],
-  }));
-  assert.deepEqual(variantLabels(values, names), ["1K", "2K"]);
-  assert.deepEqual(
-    values.map(({ input }) => input.resolution),
-    ["1k", "2k"],
+test("provider resolution comparisons send their exact enum values and label each variant", () => {
+  const sizes = ["1k", "2k"];
+  const provider: Profile = {
+    capabilities: {},
+    defaults: { width: input.width, height: input.height },
+    family: "image",
+    id: input.profileId,
+    kind: "image",
+    label: "Provider Model",
+    model: "model",
+    options: { resolutions: sizes },
+    workflow: "workflow",
+  };
+  const variants = draftVariants(
+    {
+      input,
+      references: [],
+      compare: { axis: "Resolution", sizes, native: true },
+    },
+    () => undefined,
   );
+  const payloads = variants.map(({ input, references }) =>
+    generationInput(input, provider, references),
+  );
+  assert.deepEqual(
+    payloads.map(({ resolution, resolutionTier, width, height }) => ({
+      resolution,
+      resolutionTier,
+      width,
+      height,
+    })),
+    sizes.map((resolution) => ({
+      resolution,
+      resolutionTier: undefined,
+      width: input.width,
+      height: input.height,
+    })),
+  );
+  assert.deepEqual(
+    variantLabels(variants, { profile: () => provider.label, lora: (name) => name }),
+    ["1K", "2K"],
+  );
+});
+
+test("variant labels show native pixel sizes that differ", () => {
+  const names = { profile: () => "Same Model", lora: (name: string) => name };
   const native = [1024, 2048].map((size) => ({
     input: { ...input, width: size, height: size },
     references: [],

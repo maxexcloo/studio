@@ -305,7 +305,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   ).toHaveAttribute("aria-checked", "true");
 });
 
-test("Gallery Review loads the next five Suggestions across pages and reuses them", async ({
+test("Gallery Review loads the next five Suggestions across pages and reuses them @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
