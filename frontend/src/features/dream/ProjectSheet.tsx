@@ -26,10 +26,10 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
-import { MediaViewer } from "../gallery/MediaViewer";
-import { type Verdict, viewerChoices } from "./choices";
+import type { Verdict } from "./choices";
 import { Thumbnail } from "./DiscardedDreams";
 import { useJudge } from "./DreamDeck";
+import { DreamResultViewer } from "./DreamResultViewer";
 import {
   ProjectEnabled,
   ProjectFlags,
@@ -180,20 +180,13 @@ function Results({ projectId }: { projectId: string }) {
         </Center>
       )}
       {current && (
-        <MediaViewer
+        <DreamResultViewer
           item={current}
           items={items}
           navigate={(item) => setViewing(item.id)}
           close={() => setViewing(null)}
-          actions={
-            current.dream?.state === "unseen"
-              ? viewerChoices(
-                  { kind: "dream", key: current.id, item: current },
-                  (choice) => act(current, choice as Verdict),
-                  judge.isPending,
-                )
-              : undefined
-          }
+          act={current.dream?.state === "unseen" ? (choice) => act(current, choice) : undefined}
+          pending={judge.isPending}
         />
       )}
     </Stack>

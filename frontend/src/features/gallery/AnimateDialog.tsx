@@ -38,10 +38,12 @@ export function AnimateDialog({
   instruction: chosen,
   profileId,
   modifiers,
+  manual = false,
   onClose,
 }: AnimateRequest & {
   item: MediaItem;
   onQueued?: (jobId: string) => void;
+  manual?: boolean;
   onClose: () => void;
 }) {
   const phone = usePhone();
@@ -63,7 +65,7 @@ export function AnimateDialog({
   const offeredThemes = useAnimateTemplates(choice.data?.sound);
   const [prompt, setPrompt] = useState("");
   const writing = useRef<AbortController>(null);
-  const asking = theme === "custom" && !chosen && writer.isIdle;
+  const asking = !manual && theme === "custom" && !chosen && writer.isIdle;
   const assistant = useQuery(assistantQuery);
   const available = Boolean(assistant.data?.available);
   const offered = available && item.type === "image";
@@ -106,7 +108,7 @@ export function AnimateDialog({
     );
   };
   useEffect(() => {
-    if (theme !== "custom" || chosen) write();
+    if (!manual && (theme !== "custom" || chosen)) write();
     return () => writing.current?.abort();
   }, []);
   const written = writer.data;
@@ -125,7 +127,15 @@ export function AnimateDialog({
     );
   };
   const submitPrompt = () => {
-    if (!written || !prompt.trim() || iteration.isPending) return;
+    if (!prompt.trim() || iteration.isPending) return;
+    if (manual) {
+      iteration.mutate(
+        { kind: "prompt", operation: "animate", prompt: prompt.trim(), profileId },
+        submitted,
+      );
+      return;
+    }
+    if (!written) return;
     iteration.mutate(
       {
         kind: "animate",
@@ -137,7 +147,9 @@ export function AnimateDialog({
       submitted,
     );
   };
-  const title = asking ? "Custom Animation" : "Review Prompt";
+  const title = manual ? "Motion Prompt" : asking ? "Custom Animation" : "Review Prompt";
+  const hasPrompt = manual || Boolean(written);
+  const submitLabel = manual ? "Animate" : "Run";
   const queueError = iteration.error && (
     <Alert color="red" title="Couldn't Queue the Video">
       {iteration.error.message}
@@ -211,10 +223,11 @@ export function AnimateDialog({
                 {writer.error.message}
               </Alert>
             )}
-            {written && (
+            {hasPrompt && (
               <>
                 <TextBox
                   label="Prompt"
+                  placeholder={manual ? "What should happen in the video?" : undefined}
                   autosize={!phone}
                   minRows={4}
                   data-autofocus={!phone || undefined}
@@ -226,7 +239,7 @@ export function AnimateDialog({
                     phone
                       ? [
                           {
-                            label: "Run",
+                            label: submitLabel,
                             disabled: !prompt.trim() || iteration.isPending,
                             onSubmit: submitPrompt,
                           },
@@ -234,17 +247,19 @@ export function AnimateDialog({
                       : undefined
                   }
                 />
-                <Text size="sm" c="dimmed">
-                  {written.profileLabel}
-                  {written.cloud ? " · Cloud" : ""}
-                </Text>
+                {written && (
+                  <Text size="sm" c="dimmed">
+                    {written.profileLabel}
+                    {written.cloud ? " · Cloud" : ""}
+                  </Text>
+                )}
               </>
             )}
-            {(!phone || !written) && (
+            {(!phone || !hasPrompt) && (
               <DialogFooter onCancel={onClose}>
-                {written ? (
+                {hasPrompt ? (
                   <Button type="submit" disabled={!prompt.trim() || iteration.isPending}>
-                    Run
+                    {submitLabel}
                   </Button>
                 ) : (
                   <Button onClick={() => write()}>Retry</Button>

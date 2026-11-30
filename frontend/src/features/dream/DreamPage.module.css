@@ -224,6 +224,7 @@
 .buttons {
   flex-shrink: 0;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
   gap: min(var(--mantine-spacing-md), 2%);
