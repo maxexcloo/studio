@@ -1,14 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
-import {
-  expandAssistantMenu,
-  fixtures,
-  image,
-  showGalleryView,
-  stamp,
-  toolbarSearch,
-} from "./fixtures";
+import { fixtures, image, showGalleryView, stamp, toolbarSearch } from "./fixtures";
 
 const result = (id: string, title: string, createdAt = stamp) => ({
   id,
@@ -281,7 +274,6 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
-  await expandAssistantMenu(animate, "Templates");
   await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });

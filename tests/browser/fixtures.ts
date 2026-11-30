@@ -1337,16 +1337,6 @@ export async function backToActionMenu(scope: Page | Locator) {
   if (await back.isVisible()) await back.click();
 }
 
-export async function expandAssistantMenu(
-  scope: Page | Locator,
-  label: "Suggestions" | "Templates",
-) {
-  await backToActionMenu(scope);
-  const section = scope.getByRole("menuitem", { name: label, exact: true });
-  await expect(section).toBeEnabled();
-  if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
-}
-
 /** Returns from the shared phone text editor when a test continues on its parent surface. */
 export async function closeTextEditor(page: Page, title: string) {
   const editor = page.getByRole("dialog", { name: title, exact: true, includeHidden: true });

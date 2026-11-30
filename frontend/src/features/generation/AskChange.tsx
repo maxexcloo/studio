@@ -161,10 +161,7 @@ export function SendButton({
   );
 }
 
-/**
- * Suggestions as a submenu and Refresh beside it. Neither spins: Suggestions keeps its options
- * while Refresh asks for others.
- */
+// Keep the current suggestions while Refresh asks for others.
 export function suggested(
   list: Action[],
   {
@@ -185,14 +182,16 @@ export function suggested(
     onRefresh: () => void;
     surface?: SuggestionUsageSurface;
   },
-): { action: Action; refresh: Action } {
+): { options: Action[]; refresh: Action } {
   // Until options arrive the list holds one greyed line: loading, or why there are none.
   const waiting: Action = {
     id: "suggestions-status",
     label: answered && !loading ? failure || "No suggestions." : "Loading…",
     disabled: true,
   };
-  const options = list.length ? [...list] : [waiting];
+  const options = list.length
+    ? list.map((option) => (disabled ? { ...option, disabled: true } : option))
+    : [waiting];
   if (surface && !disabled) {
     options[0] = {
       ...options[0],
@@ -206,13 +205,7 @@ export function suggested(
     };
   }
   return {
-    action: {
-      id: "suggestions",
-      label: "Suggestions",
-      icon: icons.assistant,
-      disabled,
-      menu: [options],
-    },
+    options,
     refresh: {
       id: "refresh",
       label: "Refresh",
@@ -269,7 +262,7 @@ export function useChangeSuggestions<K extends QueryKey>({
         onPick(step.request);
       },
     }));
-  const { action, refresh: again } = suggested(options, {
+  return suggested(options, {
     surface,
     loading: refresh.isPending || steps.isFetching,
     answered: Boolean(steps.data || steps.error || refresh.error),
@@ -278,13 +271,8 @@ export function useChangeSuggestions<K extends QueryKey>({
     disabled,
     onRefresh: () => refresh.mutate({ key: query.queryKey, fetch: fresh }),
   });
-  return { action, refresh: again };
 }
 
-/**
- * An assistant menu's settings, Suggestions and Templates, then their actions and the run. Either
- * alone lists its options inline; both together open as submenus.
- */
 export const assistMenu = ({
   loading,
   settings = [],
@@ -297,7 +285,7 @@ export const assistMenu = ({
 }: {
   loading?: boolean;
   settings?: Action[];
-  suggestions?: { action: Action; refresh: Action };
+  suggestions?: ReturnType<typeof suggested>;
   templates: Action[];
   keepTemplateOrder?: boolean;
   custom?: Action[];
@@ -309,19 +297,8 @@ export const assistMenu = ({
     ? templates
     : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  if (suggestions && choices.length) {
-    const nested = { id: "templates", label: "Templates", icon: icons.templates, menu: [choices] };
-    return [settings, [suggestions.action, nested, ...tail], ...others, last];
-  }
-  const inline = suggestions ? suggestionItems(suggestions.action) : choices;
-  return [settings, inline, tail, ...others, last];
+  return [settings, suggestions?.options ?? [], choices, tail, ...others, last];
 };
-
-/** Suggestions' options, or its greyed status line, listed in place. */
-export function suggestionItems(action: Action): Action[] {
-  const ideas = action.menu?.[0] ?? [];
-  return action.disabled ? ideas.map((idea) => ({ ...idea, disabled: true })) : ideas;
-}
 
 function templateChoices<T extends AssistantChangeOption>(
   options: T[],
@@ -437,7 +414,7 @@ export function changeTemplates(
 /** A request box's AI menu fills the request with its selected instruction. */
 export const requestTool = (
   templates: Action[],
-  suggestions?: { action: Action; refresh: Action },
+  suggestions?: ReturnType<typeof suggested>,
 ): Action => ({
   id: "assistant",
   label: "AI",
