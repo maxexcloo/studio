@@ -71,17 +71,17 @@ function ItemSuggestions({
   const [animating, setAnimating] = useState<AnimateRequest>();
   const modifiers = useAnimateModifiers();
   const [review] = useAnimateReview();
+  const canExtend = item.type === "video" && item.status === "done" && Boolean(item.url);
   const animateProfile = useQuery({
     ...animateProfileQuery(item),
-    enabled: opened && item.status === "done" && Boolean(item.url),
+    enabled: opened && canExtend,
   });
-  const themes = useAnimateTemplates(animateProfile.data?.sound);
+  const videoThemes = useAnimateTemplates(animateProfile.data?.sound);
 
   const assistant = useQuery(assistantQuery).data;
   const [varying, setVarying] = useState<VariationDirection | "explore">();
   const iteration = useMediaIteration(item);
   const prepare = useMediaAction(item, onApplied);
-  const canExtend = item.type === "video" && item.status === "done" && Boolean(item.url);
   const change = useItemChange(item, {
     iterate: (next) => iteration.mutate(next),
     review: false,
@@ -149,7 +149,7 @@ function ItemSuggestions({
   ];
   const templates = [
     ...(item.type === "image" ? instructionTemplates(assistant?.changes ?? [], send) : []),
-    ...themes
+    ...(canExtend ? videoThemes : [])
       .filter((theme) => theme.id !== "custom")
       .map((theme): Action => ({
         id: `animate:${theme.id}`,

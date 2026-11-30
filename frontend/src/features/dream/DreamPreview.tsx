@@ -640,6 +640,7 @@ export function DreamPreview({
                 />
               }
               leading={<DeckUndo disabled={!canUndo} onClick={undo} />}
+              item={item}
             />
           </div>
         </div>

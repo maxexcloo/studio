@@ -142,10 +142,7 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
       // Liking an unseen result keeps it (backend/domain/dream.ts).
       if (verdict === "like")
         return post("/api/gallery/favorite", { ids: [item.id], rating: "liked" });
-      const prepared =
-        verdict === "animate" || verdict === "refine"
-          ? await mediaDraft(item, verdict, client)
-          : undefined;
+      const prepared = verdict === "refine" ? await mediaDraft(item, verdict, client) : undefined;
       await post(dreamItemPath(item, "keep"));
       if (prepared) {
         setDraft(prepared.draft);
@@ -650,6 +647,7 @@ export function DreamDeck({
       </>
     );
   const labels = verdictLabels(top, quickRating);
+  const shownItem = top.kind === "pair" ? top.items[shown] : top.item;
   return (
     <DreamVideoSlots.Provider value={slots}>
       <div
@@ -677,6 +675,7 @@ export function DreamDeck({
             />
           )
         }
+        item={shownItem}
       />
       {!phone && !touch && (
         <Text size="xs" c="dimmed" ta="center">

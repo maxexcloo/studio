@@ -9,13 +9,16 @@ import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
 import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
-import { writeTestWorkflows } from "./fixtures/test-workflows.js";
+import { testVideoProfile, writeTestWorkflows } from "./fixtures/test-workflows.js";
 
 // The real server, started the way the launcher starts it, against a stand-in
 // ComfyUI that answers with a synthetic /object_info (fixtures/) plus one model.
 const here = path.dirname(fileURLToPath(import.meta.url));
 const objectInfo = fixtureObjectInfo();
-objectInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["sd_xl_base_1.0.safetensors"];
+objectInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = [
+  "sd_xl_base_1.0.safetensors",
+  testVideoProfile.studio.defaults.model,
+];
 
 // The run's output, which Studio moves into its media before the job completes.
 const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: "white" } })
@@ -27,6 +30,17 @@ const fake = await startFakeComfy({
 });
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-routes-"));
 writeTestWorkflows(dataDir);
+fs.writeFileSync(
+  path.join(dataDir, "workflows", "test-video.json"),
+  JSON.stringify({
+    ...testVideoProfile,
+    studio: {
+      ...testVideoProfile.studio,
+      mediaInputs: [{ id: "start", role: "start", control: { node: "9", input: "image" } }],
+    },
+    9: { class_type: "LoadImage", inputs: { image: "" } },
+  }),
+);
 let server;
 let base = "";
 
@@ -183,6 +197,41 @@ test("a ready profile runs a generate request to the gallery", async () => {
     );
   assert.equal(await older("2000-01-01T00:00:00Z"), false);
   assert.equal(await older("2999-01-01T00:00:00Z"), true);
+
+  const video = models.body.profiles.find((entry) => entry.id === "custom:test-video");
+  assert.ok(video?.mediaInputs.some(({ id }) => id === "start"));
+  const reference = await api("/api/reference-assets/from-gallery", {
+    method: "POST",
+    body: { galleryItemId: item.id },
+  });
+  assert.ok(reference.body.asset?.id);
+  const { session } = (await api("/api/sessions", { method: "POST", body: {} })).body;
+  await api("/api/queue/pause", { method: "POST", body: {} });
+  try {
+    for (const rating of [null, "liked", "disliked"]) {
+      await api("/api/gallery/favorite", { method: "POST", body: { ids: [item.id], rating } });
+      const animation = await api(`/api/sessions/${session.id}/generations`, {
+        method: "POST",
+        body: {
+          ...video.defaults,
+          kind: "video",
+          profileId: video.id,
+          model: video.model,
+          workflow: video.workflow,
+          operation: "animate",
+          prompt: "Fog drifts past the lighthouse.",
+          parentItemId: item.id,
+          referenceAssets: [{ assetId: reference.body.asset.id, slot: "start" }],
+        },
+      });
+      assert.equal(animation.status, 202, JSON.stringify(animation.body));
+      const source = await api(`/api/gallery/items/${encodeURIComponent(item.id)}`);
+      assert.equal(source.body.item.rating ?? null, rating);
+      await api(`/api/queue/${animation.body.jobId}/cancel`, { method: "POST", body: {} });
+    }
+  } finally {
+    await api("/api/queue/resume", { method: "POST", body: {} });
+  }
 });
 
 test("a generate request with no prompt is refused plainly", async () => {

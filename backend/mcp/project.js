@@ -21,6 +21,27 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
+const numberedRun =
+  /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
+
+function requestedSetName(title, request) {
+  if (!title || !request) return false;
+  const name = escape(title);
+  const quoted = String.raw`(?:["“]${name}["”]|['‘]${name}['\u2019])`;
+  const target = String.raw`(?:it|this(?:\s+(?:set|series))?|(?:the|that|our|my)\s+(?:set|series))`;
+  const direct = String.raw`(?:call|name|title|label)\s+${target}\s+(?:as\s+)?(?:${quoted}|${name}(?=\s*(?:[.!?,;:]|$)))`;
+  const assignment = String.raw`(?:use|keep|choose)\s+(?:${quoted}|${name})\s+as\s+(?:the|this)\s+(?:set|series)\s+(?:name|title)\b`;
+  const affirmative = String.raw`(?<!\b(?:don't|don\u2019t|do not|never|not|avoid)\s+(?:ever\s+)?)`;
+  return new RegExp(String.raw`\b${affirmative}(?:${direct}|${assignment})`, "iu").test(request);
+}
+
+/** A numbered run label only names the set when the person asked for that name. */
+export function descriptiveSetTitle(title, request) {
+  return title && (!numberedRun.test(title) || requestedSetName(title, request))
+    ? title
+    : undefined;
+}
+
 /**
  * Each conversation's own choices, which a summarised chat forgets: LoRAs off, the model or tier
  * per kind, count and set name. Read and written through the runtime store on each call, so every
@@ -44,7 +65,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
       if (profileId) choices[kind] = { profile_id: profileId };
       else if (input.tier) choices[kind] = { tier: input.tier };
       if (input.count) choices.count = input.count;
-      if (input.title) choices.title = input.title;
+      if (requestedSetName(input.title, input.request)) choices.setName = input.title;
       delete saved[key(owner, chat)];
       saved[key(owner, chat)] = { ...choices, at: now() };
       const keys = Object.keys(saved);
@@ -67,7 +88,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
     /** The account's chats with something remembered, newest first, for Settings › Taste › Chat Choices. */
     list(account, at = now()) {
       return Object.entries(all())
-        .flatMap(([stored, { references, image, video, loras, count, title, at: used }]) => {
+        .flatMap(([stored, { references, image, video, loras, count, setName, at: used }]) => {
           const [owner, chat] = stored.split("\n");
           if (!recordBelongsToAccount({ ownerId: owner }, account)) return [];
           const kept = references && at - references.at < keptReferencesMs;
@@ -76,7 +97,7 @@ export function createChatChoices({ dataDir, now = Date.now }) {
             ...(video ? { video } : {}),
             ...(loras === false ? { loras } : {}),
             ...(count > 1 ? { count } : {}),
-            ...(title ? { title } : {}),
+            ...(setName ? { title: setName } : {}),
             ...(kept
               ? {
                   references: {
@@ -138,7 +159,7 @@ export function keptChoices(choices, input, at = Date.now()) {
       `references ${references.ids.join(", ")} (pass reference_asset_ids: [] to leave them out)`,
     );
   }
-  if (input.title === undefined && choices.title) next.title = choices.title;
+  if (input.title === undefined && choices.setName) next.title = choices.setName;
   if (input.loras === undefined && choices.loras === false) {
     next.loras = [];
     kept.push("no LoRAs");
