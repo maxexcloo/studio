@@ -675,6 +675,40 @@ test("a swap whose ComfyUI work went away leaves Radiance running", async () => 
   await controller.settled;
 });
 
+test("a cold swap returns as soon as its last waiting job goes away", async () => {
+  const { kube, controller } = fixture(["radiance"], { withRadiance: true });
+  await placeByHand(controller, ["radiance"]);
+  const { tiers, queue, modelWait } = fakeQueue();
+  controller.useQueue(queue);
+  kube.deployments.get("comfyui/image")!.unschedulable = "The worker image is still starting.";
+  tiers.set("image", 3);
+  await assert.rejects(controller.acquire("image"), /Studio is switching the GPUs/);
+  await settle();
+  await settle();
+  assert.equal(kube.deployments.get("comfyui/image")!.replicas, 1);
+  const swap = (await controller.observe()).operation!;
+  modelWait.add("image");
+  await settle();
+  assert.equal(controller.operation(swap.id).status, "running");
+
+  tiers.delete("image");
+  await controller.settled;
+  await settle();
+  await controller.settled;
+  assert.equal(controller.operation(swap.id).error, "No work is waiting for the GPU switch.");
+  assert.deepEqual(kube.log, [
+    "scale radiance/radiance 0",
+    "gone radiance/radiance",
+    "scale comfyui/image 1",
+    "scale comfyui/image 0",
+    "gone comfyui/image",
+    "scale radiance/radiance 1",
+  ]);
+  const status = await controller.observe();
+  assert.deepEqual(status.placement, ["radiance"]);
+  assert.match(status.history[0].requestedBy, /after the waiting work went away/);
+});
+
 test("a swap for ComfyUI work holds while Radiance has work of a higher tier waiting", async () => {
   const { kube, controller } = fixture(["radiance"], { withRadiance: true });
   await placeByHand(controller, ["radiance"]);
