@@ -335,7 +335,11 @@ export function registerCompareRoutes(
     if (!items) return galleryOff;
     // `members=1` lists only which results each comparison holds, for finding an item's comparison.
     const ratings = members ? {} : options.ratings(ownerId);
-    const showRecord = (record: ComparisonRecord) => show(record, items, ratings[record.id]);
+    const shown = members
+      ? []
+      : records
+          .map((record) => show(record, items, ratings[record.id]))
+          .filter(({ variants }) => variants.some(({ item }) => item));
     return {
       status: 200,
       payload: {
@@ -346,10 +350,10 @@ export function registerCompareRoutes(
               ...(itemIds ? { itemIds } : {}),
             }))
           : jobs
-            ? records.map(showRecord)
+            ? shown
             : // The whole list also holds the kept Dream comparisons, newest first.
               [
-                ...records.map(showRecord),
+                ...shown,
                 ...dreamComparisons(
                   ownerId,
                   options.dreamSides({ studioAccount: account ?? undefined, params: {} }, 100),

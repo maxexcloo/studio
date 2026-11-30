@@ -753,4 +753,18 @@ test("compare runs queue one seeded set, read back per owner and record the star
   const afterDelete = await request(`/${run.body.id}`);
   assert.equal(afterDelete.body.variants[0].item.id, "w-0");
   assert.equal(afterDelete.body.variants[1].item, null);
+
+  const listedAfterDelete = await request("");
+  assert.ok(listedAfterDelete.body.comparisons.some(({ id }: { id: string }) => id === "legacy"));
+  gallery = gallery.filter(({ id }) => id !== "old-a-0");
+  const empty = await request("/legacy");
+  assert.equal(empty.status, 200);
+  assert.deepEqual(
+    empty.body.variants.map(({ item }: { item: unknown }) => item),
+    [null, null],
+  );
+  for (const path of ["", "?jobIds=old-a"]) {
+    const listed = await request(path);
+    assert.ok(listed.body.comparisons.every(({ id }: { id: string }) => id !== "legacy"));
+  }
 });
