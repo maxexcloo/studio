@@ -120,6 +120,8 @@ Use an ordinary Studio account for this shared connection. Every authorised Open
 
 The optional prompt assistant accepts an OpenAI-compatible Chat Completions endpoint directly or through Bifrost. Set `STUDIO_ASSISTANT_URL`, `STUDIO_ASSISTANT_KEY` and `STUDIO_ASSISTANT_CLOUD_MODEL` to the endpoint's URL, key and model ID. Set `STUDIO_ASSISTANT_UNCENSORED_CLOUD_MODEL` to an optional counterpart for the default cloud model when an account can use uncensored models. Leave all three unset to run Studio without the assistant. With managed local text workloads, `STUDIO_LOCAL_TEXT_MODEL` supplies their model ID.
 
+Set `REFUSELESS_API_KEY` or `DEEPSEEK_API_KEY` to show that provider's available balance in **Settings › Workers › Cloud LLM Credits**. Only administrators can see balances. Studio checks them directly with each provider and bills assistant requests through the configured assistant endpoint.
+
 **Background AI** (**Settings › Studio**) has a switch for each task Studio does on its own, and a finished image is read once for the caption, title, review and suggested prompt it needs; [Settings](#settings) lists their variables. Face Check (about 260 MB) and Image Search (about 690 MB) download their CPU models into the data folder on first use.
 
 ## Downloads & Imports
