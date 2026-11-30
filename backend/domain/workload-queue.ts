@@ -3,8 +3,8 @@ import { queueJobTitle } from "../../shared/queueLabels.ts";
 import type { RuntimeJob, RuntimeQueueCancel } from "../../shared/runtime.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import type { WorkloadQueue } from "../runtime/controller.ts";
-import type { GenerationQueue } from "./queue.ts";
-import { type OwnedJob, everyone, queuePriority } from "./store.ts";
+import { type GenerationQueue, mediaRank } from "./queue.ts";
+import { type OwnedJob, everyone } from "./store.ts";
 
 /** Accepted work holds its workload until it finishes, as Studio retains it when it starts. */
 export const acceptedWork = (job: OwnedJob) =>
@@ -85,7 +85,7 @@ export function workloadQueue({
           .filter(
             (job) => !acceptedWork(job) && !pauses.has(job.ownerId) && !queue.dreamModelWait(job),
           )
-          .map((job) => job.priority ?? queuePriority.manual),
+          .map(mediaRank),
       );
     },
     memoryFailure(workload) {

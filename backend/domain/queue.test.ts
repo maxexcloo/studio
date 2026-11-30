@@ -188,7 +188,7 @@ test("Waiting positions follow tier, model affinity and manual moves at dispatch
   assert.deepEqual(submitted, [running.id, later.id]);
 });
 
-test("Waiting photos precede videos of the same priority on their worker", async (t) => {
+test("Waiting images run before videos across Studio, MCP and Dream", async (t) => {
   const { store, queue, submitted, observations } = fixture();
   t.after(() => store.close());
   const alice = store.createSession("alice");
@@ -208,22 +208,28 @@ test("Waiting photos precede videos of the same priority on their worker", async
   await queue.tick();
   const video = add("alice", alice.id, "video", "warm");
   const photo = add("alice", alice.id, "image", "cold");
+  const mcpVideo = add("bob", bob.id, "video", "warm", queuePriority.mcp);
   const mcpPhoto = add("bob", bob.id, "image", "warm", queuePriority.mcp);
+  const dreamVideo = add("alice", alice.id, "video", "warm", queuePriority.dream);
+  const dreamPhoto = add("alice", alice.id, "image", "warm", queuePriority.dream);
+  const ordered = [photo, mcpPhoto, dreamPhoto, video, mcpVideo, dreamVideo];
   await queue.tick();
 
   assert.deepEqual(submitted, [running.id]);
   assert.deepEqual(
-    [photo, video, mcpPhoto].map(({ id }) => queue.queuePosition(id)),
-    [1, 2, 3],
+    ordered.map(({ id }) => queue.queuePosition(id)),
+    [1, 2, 3, 4, 5, 6],
   );
 
-  observations.set(running.id, { status: "completed" });
-  await queue.tick();
-  assert.deepEqual(submitted, [running.id, photo.id]);
-
-  observations.set(photo.id, { status: "completed" });
-  await queue.tick();
-  assert.deepEqual(submitted, [running.id, photo.id, video.id]);
+  const jobs = [running, ...ordered];
+  for (const [index, job] of jobs.slice(0, -1).entries()) {
+    observations.set(job.id, { status: "completed" });
+    await queue.tick();
+    assert.deepEqual(
+      submitted,
+      jobs.slice(0, index + 2).map(({ id }) => id),
+    );
+  }
 });
 
 test("Waiting positions reflect the spare slot's reordered list during eligibility", async () => {
@@ -311,6 +317,20 @@ test("one local video runs at a time across workers; images and cloud videos go 
   } finally {
     store.close();
   }
+});
+
+test("Dream can run an image and a video on separate workers", async (t) => {
+  const { store, queue, submitted } = fixture();
+  t.after(() => store.close());
+  const session = store.createSession("alice").id;
+  const add = (kind: "image" | "video") =>
+    store.enqueue("alice", session, { kind }, "image", undefined, `worker:${kind}`, undefined, {
+      priority: queuePriority.dream,
+    });
+  const video = add("video");
+  const image = add("image");
+  await queue.tick();
+  assert.deepEqual(new Set(submitted), new Set([image.id, video.id]));
 });
 
 test("waiting transitions persist once, change their reason and resume when ready", async (t) => {

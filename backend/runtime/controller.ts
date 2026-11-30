@@ -75,7 +75,7 @@ export interface RuntimeStore {
 export interface WorkloadQueue {
   /** Each workload's accepted jobs and a preview of the queue waiting to start. */
   load(workloads: string[]): RuntimeQueueStatus["workloads"];
-  /** The most urgent tier (lowest `priority`) of unpaused work waiting to start on a workload; Infinity if none. */
+  /** The lowest scheduling rank of unpaused work waiting to start on a workload; Infinity if none. */
   waitingTier(workload: string): number;
   /** The reason a failed job needs Radiance to free its host memory. */
   memoryFailure?(workload: string): string | undefined;
