@@ -706,16 +706,14 @@ test("A member sees only their cards and Presets in the Library, and a group wit
   if (await nav.isVisible()) await expect(nav.getByRole("link")).toHaveText(["Presets", "Cards"]);
   else await expect(select).toHaveText("Cards");
   await signIn(page, { id: "member", role: "user", features: { characters: false } });
-  await page.goto("/library#presets");
-  // A hash-only navigation keeps the previous account in memory; load the new group's grants.
-  await page.reload();
-  await expect(page.getByText("No Presets", { exact: true })).toBeVisible();
   await page.goto("/images?compose=1");
   await expect(
     (await openReferenceChoices(page)).getByText("Characters", {
       exact: true,
     }),
   ).toHaveCount(0);
+  await page.goto("/library#cards");
+  await expect(page.getByText("No Presets", { exact: true })).toBeVisible();
 });
 
 test("Make Sheet follows the card's sheet until its views show on the card", async ({ page }) => {
