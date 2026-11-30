@@ -96,9 +96,17 @@ for (const review of [false, true]) {
       menu.getByRole("menuitem", { name: "Review Prompt", exact: true }),
     ).toHaveAttribute("aria-checked", "false");
     const length = "10s";
+    const localLength = { frames: 243, fps: 24 };
+    const expectedSeconds = review ? localLength.frames / localLength.fps : 10;
     await menu.getByText(length, { exact: true }).click();
     await expect(menu.getByRole("radio", { name: length, exact: true })).toBeChecked();
     if (review) await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+    await expect
+      .poll(() => state.preferences.preferences.actionSettings)
+      .toMatchObject({
+        "animate-length": expectedSeconds,
+        ...(review && { "animate-review": true }),
+      });
     const modifiers = menu.getByRole("menuitem", { name: "Modifiers", exact: true });
     await modifiers.click();
     const modifier = menu.getByRole("menuitem", { name: "Slow", exact: true });
@@ -120,8 +128,7 @@ for (const review of [false, true]) {
       expect(written).toHaveLength(1);
       expect(written[0]).toMatchObject({
         profileId: local.id,
-        frames: 243,
-        fps: 24,
+        ...localLength,
         assetId: "asset-length-bird",
         modifiers: ["slow"],
       });
@@ -133,8 +140,7 @@ for (const review of [false, true]) {
       review
         ? {
             profileId: local.id,
-            frames: 243,
-            fps: 24,
+            ...localLength,
             writing: { kind: "animate", prompt: "The bird lifts its wings.", modifiers: ["slow"] },
           }
         : {
@@ -152,6 +158,7 @@ for (const review of [false, true]) {
       await page.goto("/images");
       await tile.click();
       await viewerAction(page, "Animate");
+      await expect(menu.getByRole("radio", { name: length, exact: true })).toBeChecked();
       await modifiers.click();
       await expect(modifier).toHaveAttribute("aria-checked", "true");
     }

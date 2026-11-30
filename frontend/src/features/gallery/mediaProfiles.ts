@@ -4,17 +4,14 @@ import { useMemo } from "react";
 import { editsReferences } from "../../../../shared/characters";
 import type { MediaKind } from "../../types";
 import type { Action } from "../../ui/ActionBar";
-import { useRemembered } from "../auth/useRemembered";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { profileForBackend, takesReferences } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
+import { useActionSetting } from "../settings/accountPreferences";
 import { referenceProfilePriority } from "./editProfile";
 
 export function useActionProfile(kind: MediaKind) {
-  const [saved, select] = useRemembered<string | null>(
-    `${kind === "image" ? "edit" : "animate"}-profile`,
-    null,
-  );
+  const [saved, select] = useActionSetting(kind === "image" ? "edit-profile" : "animate-profile");
   const profiles = useQuery(modelsQuery).data?.profiles;
   const options = useMemo(() => {
     const eligible = (profiles || []).filter((profile) => {
