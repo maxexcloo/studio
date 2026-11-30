@@ -15,6 +15,7 @@ import { GenerationQueue, mediaRank } from "./queue.ts";
 import {
   DreamCeilingError,
   type OwnedJob,
+  type QueueOrigin,
   Store,
   everyone,
   jobSetGroup,
@@ -129,6 +130,7 @@ export function registerQueueRoutes(
       input: GenerationInput,
       account?: GenerationAccount,
       scope?: GenerationScope,
+      origin?: QueueOrigin,
     ) => Promise<DomainResponse>;
     /**
      * The owner's gallery records of a job. A job's own results are what its adapter reported (a
@@ -242,12 +244,31 @@ export function registerQueueRoutes(
         ))
     )
       return refused("Parent result must be one of your items.");
-    const admitted = await admit(input, account ?? undefined, {
-      sessionId: params.id,
-      operation: operation as GenerationScope["operation"],
-      parentJobId: parentJobId as string | undefined,
-      parentItemId: parentItemId as string | undefined,
-    });
+    const references: unknown[] = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
+    // Character cards record the selected asset in the draft. Only a still-placed asset
+    // opts out of the worker's automatic sheet substitution.
+    const exactReferences =
+      object(input.cardParts) &&
+      Object.values(input.cardParts).some(
+        (part) =>
+          object(part) &&
+          part.kind === "characters" &&
+          typeof part.selectedReferenceId === "string" &&
+          references.some(
+            (reference) => object(reference) && reference.assetId === part.selectedReferenceId,
+          ),
+      );
+    const admitted = await admit(
+      input,
+      account ?? undefined,
+      {
+        sessionId: params.id,
+        operation: operation as GenerationScope["operation"],
+        parentJobId: parentJobId as string | undefined,
+        parentItemId: parentItemId as string | undefined,
+      },
+      exactReferences ? { exactReferences: true } : undefined,
+    );
     if (admitted.status >= 400) return admitted;
     const job = store.job(ownerId, String(admitted.payload.jobId))!;
     return {

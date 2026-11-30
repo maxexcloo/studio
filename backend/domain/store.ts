@@ -22,8 +22,7 @@ import type { DreamOrigin } from "./dream.ts";
 export const queuePriority = { manual: 0, mcp: 1, dream: 3 } as const;
 /**
  * Where a job was admitted from: its tier, for an MCP call the set it was enqueued with, for a
- * Dream job its prompt and note, which its gallery items carry until the person keeps them, and
- * `faceRedo` for Face Check's automatic redo of its `parentItemId` (domain/face-redo.ts).
+ * Dream job its prompt and note, which its gallery items carry until the person keeps them.
  */
 export interface QueueOrigin {
   priority?: number;
@@ -35,6 +34,7 @@ export interface QueueOrigin {
   /** Use the references the caller placed without substituting character sheet panels. */
   exactReferences?: true;
   dream?: DreamOrigin;
+  /** An existing automatic redo, kept when its recorded job is retried. */
   faceRedo?: true;
   galleryAt?: string;
 }

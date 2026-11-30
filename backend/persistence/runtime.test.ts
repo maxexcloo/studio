@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { writeGalleryRows } from "./gallery-rows.ts";
+import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import {
   assertCurrentStorage,
   closeRuntimeDatabase,

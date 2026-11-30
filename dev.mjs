@@ -48,11 +48,10 @@ try {
 process.once("exit", () => fs.rmSync(lock, { force: true }));
 const apiPort = await freePort(process.env.STUDIO_DEV_API_PORT || 18787);
 const pagePort = await freePort(process.env.STUDIO_DEV_PORT || 5173);
-// The shell overrides these. Image Search and Face Check download about 950 MB of models.
+// The shell overrides these. Image Search downloads about 690 MB of models.
 const environment = {
   HOST: "127.0.0.1",
   STUDIO_ENV_FILE: path.join(dataDir, ".env"),
-  STUDIO_FACE_CHECK: "0",
   STUDIO_IMAGE_SEARCH: "0",
   STUDIO_MULTI_USER: "0",
   ...process.env,

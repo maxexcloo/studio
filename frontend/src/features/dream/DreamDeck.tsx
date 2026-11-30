@@ -443,6 +443,7 @@ export function DreamDeck({
   };
   /** Arrow keys judge and U or Z undoes in the deck. */
   function respond(event: KeyboardEvent) {
+    if (viewing) return;
     const direction = keyDirections[event.key];
     const undoKey = event.key === "u" || event.key === "z";
     if (

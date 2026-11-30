@@ -4,7 +4,7 @@ import { parentPort } from "node:worker_threads";
 import type { InferenceSession } from "onnxruntime-node";
 
 /**
- * Runs ONNX models for providers/onnx.ts (SigLIP 2, the face check). onnxruntime-node loads and
+ * Runs ONNX models for providers/onnx.ts. onnxruntime-node loads and
  * runs a model synchronously on the calling thread, which held Studio's event loop for about a
  * second per image.
  */

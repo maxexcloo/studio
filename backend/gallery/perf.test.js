@@ -9,7 +9,7 @@ const outputDir = temporaryFolder("studio-output-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
 const dataDir = temporaryFolder("studio-data-");
 process.env.STUDIO_DATA_DIR = dataDir;
-const { galleryKey, readGalleryRows } = await import("../persistence/gallery-rows.ts");
+const { galleryKey } = await import("../persistence/gallery-rows.ts");
 const { Store } = await import("../domain/store.ts");
 const { runtimeDatabase } = await import("../persistence/runtime.ts");
 const {
@@ -23,6 +23,7 @@ const {
   updateGalleryJob,
   visibleGenerationItems,
 } = await import("./store.js");
+const { readGalleryRows } = await import("../fixtures/gallery-rows.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 
 const output = (name, subfolder = "") => ({

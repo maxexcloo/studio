@@ -31,7 +31,6 @@ test("whereWorkRunsServerWide moves the administrator's choices to Studio's and 
   writeRuntimeDocument(dataDir, "settings", {
     STUDIO_DEFAULT_VIDEO_PROFILE: "kept-video",
     STUDIO_DREAM_OVERRIDE_VIDEO_BACKEND: "cloud",
-    STUDIO_FACE_CHECK: "0",
   });
   writeRuntimeDocument(dataDir, "preferences:admin", {
     tileCaptions: true,
@@ -70,7 +69,6 @@ test("whereWorkRunsServerWide moves the administrator's choices to Studio's and 
   assert.equal(whereWorkRunsServerWide(dataDir, { apply: true }).applied, true);
   assert.deepEqual(readRuntimeDocument(dataDir, "settings"), {
     STUDIO_DEFAULT_VIDEO_PROFILE: "kept-video",
-    STUDIO_FACE_CHECK: "0",
     ...plan.settings,
   });
   assert.deepEqual(readRuntimeDocument(dataDir, "preferences:admin"), { tileCaptions: true });

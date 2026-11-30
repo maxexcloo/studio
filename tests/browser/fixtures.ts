@@ -22,6 +22,7 @@ import {
   queueSetGroup,
   terminalStatuses,
 } from "../../shared/queue";
+import { usageStatisticsSetting } from "../../shared/usage-statistics";
 import { workSettings } from "../../shared/work-defaults";
 
 const noKeepRates: KeepRates = { profiles: {}, loras: {}, tags: {} };
@@ -265,11 +266,11 @@ export async function fixtures(page: Page) {
   > = {};
 
   const preferences = {
+    collectUsageStatistics: false,
     preferences: {
       loras: true,
       tileCaptions: false,
       uncensoredModels: true,
-      usageStatistics: false,
     } as Record<string, unknown>,
     saved: [] as string[],
     grants: { loras: false, uncensoredModels: false },
@@ -332,6 +333,7 @@ export async function fixtures(page: Page) {
         );
         if (setting) setting.value = body.value;
         if (body.key === "STUDIO_DEFAULT_TEXT_PROFILE") deploymentTextProfile = body.value;
+        if (body.key === usageStatisticsSetting) preferences.collectUsageStatistics = body.value;
       }
       const setting = (key: string) => ({
         key,
@@ -353,6 +355,14 @@ export async function fixtures(page: Page) {
           profiles: [],
         },
         catalogue: [
+          {
+            key: usageStatisticsSetting,
+            label: "Collect Usage Statistics",
+            description: "Count supported actions and wait times across Studio.",
+            value: preferences.collectUsageStatistics,
+            source: "default",
+            locked: false,
+          },
           {
             key: "STUDIO_GALLERY_CAPTIONS",
             label: "Gallery Captions",
@@ -444,8 +454,8 @@ export async function fixtures(page: Page) {
     if (path === "/api/assistant")
       return respond({
         available: true,
-        defaultPreset: "improve",
-        presets: [{ id: "improve", label: "Improve" }],
+        defaultPreset: "enhance",
+        presets: [{ id: "enhance", label: "Enhance" }],
         themes: [
           { id: "action", label: "Action" },
           { id: "cinematic", label: "Cinematic Camera" },
@@ -864,8 +874,6 @@ export async function fixtures(page: Page) {
             : (!similar && sort === "disliked") || i.rating !== "disliked") &&
           (!url.searchParams.has("tag") ||
             url.searchParams.getAll("tag").some((tag) => i.caption?.tags?.includes(tag))) &&
-          (!url.searchParams.has("character") ||
-            i.identity?.characterId === url.searchParams.get("character")) &&
           (!url.searchParams.has("set") || i.resultSet?.id === url.searchParams.get("set")) &&
           (!url.searchParams.has("chat") ||
             i.chat?.conversationId === url.searchParams.get("chat")) &&
@@ -1113,12 +1121,9 @@ export async function fixtures(page: Page) {
         ],
       });
     if (
-      [
-        "/api/gallery/captions",
-        "/api/gallery/captions/me",
-        "/api/gallery/embeddings",
-        "/api/gallery/faces",
-      ].includes(path)
+      ["/api/gallery/captions", "/api/gallery/captions/me", "/api/gallery/embeddings"].includes(
+        path,
+      )
     )
       return respond({
         state: "finished",

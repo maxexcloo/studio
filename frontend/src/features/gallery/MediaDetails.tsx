@@ -26,10 +26,8 @@ import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { useAccount, useGroupFeature } from "../auth/AccountGate";
-import { identityNote } from "../characters/identity";
-import { charactersQuery, promptCardsQuery } from "../characters/queries";
-import { useStartCard } from "../characters/useCardFrom";
+import { useAccount } from "../auth/AccountGate";
+import { itemCardContext } from "../characters/useCardFrom";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -412,30 +410,6 @@ function PartLabel({ children }: { children: React.ReactNode }) {
 }
 
 /**
- * Output › Face Check's finding for a result made with a character, naming the character, and
- * whether it is the automatic redo of a result whose face drifted.
- */
-function FaceCheck({ identity, faceRedo }: Pick<MediaItem, "identity" | "faceRedo">) {
-  const characters = useQuery(charactersQuery);
-  const name =
-    characters.data?.find((card) => card.id === identity?.characterId)?.name || "the character";
-  return (
-    <Stack gap={2}>
-      {identity && (
-        <Text span inherit c={identity.drifted ? "orange" : undefined}>
-          {identityNote(identity, name)}
-        </Text>
-      )}
-      {faceRedo && (
-        <Text span inherit>
-          Redone automatically after the face drifted.
-        </Text>
-      )}
-    </Stack>
-  );
-}
-
-/**
  * A caption folds to five lines when longer, its last line fading out under Expand at its end (WebKit
  * drops a clamped text's lines around a floated control); expanded, Collapse follows its last word.
  */
@@ -563,9 +537,9 @@ function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
 }
 
 const contextCards = [
-  { kind: "characters", key: "character", noun: "Character" },
-  { kind: "outfits", key: "outfit", noun: "Outfit" },
-  { kind: "scenes", key: "scene", noun: "Scene" },
+  { key: "character", noun: "Character" },
+  { key: "outfit", noun: "Outfit" },
+  { key: "scene", noun: "Scene" },
 ] as const;
 
 const gallerySearch = (item: MediaItem, words: string) => ({
@@ -573,28 +547,17 @@ const gallerySearch = (item: MediaItem, words: string) => ({
   state: { q: words } satisfies GalleryState,
 });
 
-/**
- * The cards the chat said a result shows: its character, outfit and scene, each searching the
- * gallery for the results that share it, with Create where Library has no card of that name.
- */
-function ContextCards({ item }: { item: MediaItem }) {
-  const context = item.resultSet?.context;
-  const cards = useGroupFeature("characters") && item.type === "image" && item.status === "done";
-  const startCard = useStartCard();
-  const lists = {
-    characters: useQuery({ ...charactersQuery, enabled: Boolean(cards && context?.character) }),
-    outfits: useQuery({
-      ...promptCardsQuery("outfits"),
-      enabled: Boolean(cards && context?.outfit),
-    }),
-    scenes: useQuery({ ...promptCardsQuery("scenes"), enabled: Boolean(cards && context?.scene) }),
-  };
-  if (!context) return null;
-  return contextCards.map(({ kind, key, noun }) => {
+/** Named cards recorded on a result, linked to the other Gallery results that share them. */
+function ContextCards({
+  item,
+  context,
+}: {
+  item: MediaItem;
+  context: ReturnType<typeof itemCardContext>;
+}) {
+  return contextCards.map(({ key, noun }) => {
     const named = context[key];
     if (!named) return null;
-    const saved = lists[kind].data;
-    const Icon = icons[key];
     return (
       <Stack key={key} gap={2}>
         <PartLabel>{noun}</PartLabel>
@@ -602,19 +565,6 @@ function ContextCards({ item }: { item: MediaItem }) {
           {named.name}
         </Anchor>
         {named.description && <DetailText>{named.description}</DetailText>}
-        {cards &&
-          saved &&
-          !saved.some((card) => card.name.toLowerCase() === named.name.toLowerCase()) && (
-            <Button
-              variant="subtle"
-              size="compact-sm"
-              leftSection={<Icon size={14} />}
-              style={{ alignSelf: "flex-start" }}
-              onClick={() => startCard(kind, item)}
-            >
-              Create {noun}
-            </Button>
-          )}
       </Stack>
     );
   });
@@ -943,7 +893,7 @@ export function MediaDetails({
   const size = useMediaSize(url);
   const details = useGenerationDetails(item, url && size.isPending ? null : size.data, source);
   const set = item.resultSet;
-  const context = set?.context;
+  const context = itemCardContext(item);
   const chatUrl = useAccount().data?.chatUrl;
   const { conversationId: conversation, turnId: turn } = item.chat || {};
   // LibreChat conversations have UUIDs; MCP session and placeholder IDs are not routable chats.
@@ -1046,7 +996,6 @@ export function MediaDetails({
       ],
     ] as [string, React.ReactNode][]
   ).filter(([, value]) => Boolean(value));
-  const faceCheck = Boolean(item.identity || item.faceRedo);
   return (
     <Stack gap="lg" fz="sm">
       <ResultNotes item={item} zIndex={zIndex} />
@@ -1118,25 +1067,12 @@ export function MediaDetails({
               Not used: {note}
             </Text>
           ))}
-          <ContextCards item={item} />
+          <ContextCards item={item} context={context} />
         </DetailSection>
       )}
       {/* Model already names its steps. */}
       <Section title="Settings" rows={details.settings.filter(([label]) => label !== "Steps")} />
-      <Section
-        title="Output"
-        rows={[
-          ...details.output,
-          ...(faceCheck
-            ? [
-                [
-                  "Face Check",
-                  <FaceCheck key="face" identity={item.identity} faceRedo={item.faceRedo} />,
-                ] as [string, React.ReactNode],
-              ]
-            : []),
-        ]}
-      />
+      <Section title="Output" rows={details.output} />
       <Section title="Timing" rows={details.timing} inOrder />
     </Stack>
   );

@@ -20,12 +20,12 @@ const result = (id: string, minute: number, parentItemId?: string, derived?: boo
 // Newest first, as the gallery lists them: an original, two edits of it and two runs of the first.
 const original = result("original", 0);
 const edit = result("edit", 1, "original");
-const other = result("other", 2, "original");
+const other = { ...result("other", 2, "original"), faceRedo: true };
 const again = result("again", 3, "edit");
 const latest = result("latest", 4, "edit");
 const items = [latest, again, other, edit, original];
 
-test("a version tree keeps each branch together, the one with the latest version last", () => {
+test("a version tree keeps each branch together, including a saved automatic redo", () => {
   const tree = versionTree(items, versionSources(items, []));
   assert.deepEqual(
     tree.map(({ item, source, depth }) => [item.id, source, depth]),

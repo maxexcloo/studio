@@ -1,57 +1,26 @@
-import { cardKinds } from "../../../../shared/characters";
 import { icons } from "../../ui/icons";
 import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
-/** Each instruction type's Prompting page, by the `area` its instructions carry. */
-export const instructionAreas = {
-  chatInstructions: { area: "Chat", icon: icons.chat },
-  composeInstructions: { area: "Compose", icon: icons.prompt },
-  dreamInstructions: { area: "Dream", icon: icons.dream },
-  galleryInstructions: { area: "Gallery", icon: icons.image },
-  libraryInstructions: { area: "Library", icon: icons.library },
-  writingInstructions: { area: "Writing Standard", icon: icons.writing },
-} as const;
-export type InstructionSection = keyof typeof instructionAreas;
-const instructionSection = (section: InstructionSection) => ({
-  label: instructionAreas[section].area,
-  description: `Manage the instructions Studio's ${instructionAreas[section].area} writers follow. Every saved version is kept.`,
-  icon: instructionAreas[section].icon,
-  admin: true,
-  group: "Prompting",
-});
-
-// Personal records first, then the shared Profiles, Prompting and Templates an administrator
-// manages; each group alphabetical, apart from Presets leading its own cards.
+// Inbox leads Personal, with Presets the default section when nothing is requested.
 export const librarySections = {
-  presets: {
-    label: "Presets",
-    description: "Open a saved prompt or set of generation settings in Composer.",
-    icon: icons.preset,
-    group: "Personal",
-  },
-  characters: {
-    label: "Characters",
-    description: "Reuse characters' descriptions and reference images across generations.",
-    icon: icons.character,
-    group: "Personal",
-  },
   inbox: {
     label: "Inbox",
     description: "Review suggested characters, outfits and scenes from your generated images.",
     icon: icons.inbox,
     group: "Personal",
   },
-  outfits: {
-    label: "Outfits",
-    description: "Reuse outfits across generations.",
-    icon: icons.outfit,
+  presets: {
+    label: "Presets",
+    description: "Open a saved prompt or set of generation settings in Composer.",
+    icon: icons.preset,
     group: "Personal",
+    initial: true,
   },
-  scenes: {
-    label: "Scenes",
-    description: "Reuse locations and settings across generations.",
-    icon: icons.scene,
+  cards: {
+    label: "Cards",
+    description: "Reuse characters, outfits and scenes in Composer.",
+    icon: icons.character,
     group: "Personal",
   },
   // Imports come first: they bring in what Files, LoRAs and Models then manage.
@@ -60,7 +29,7 @@ export const librarySections = {
     description: "Import shared models, LoRAs and recipes from Civitai, Hugging Face or images.",
     icon: icons.import,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   files: {
     label: "Files",
@@ -68,26 +37,22 @@ export const librarySections = {
       "Manage the shared checkpoints, diffusion models, text encoders and VAEs that models use.",
     icon: icons.files,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   loras: {
     label: "LoRAs",
     description: "Manage the shared style and subject adapters offered in Composer.",
     icon: icons.loras,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
   profiles: {
     label: "Models",
     description: "Manage the shared models and their workflows. Every saved version is kept.",
     icon: icons.profile,
     admin: true,
-    group: "Profiles",
+    group: "Model Setup",
   },
-  chatInstructions: instructionSection("chatInstructions"),
-  composeInstructions: instructionSection("composeInstructions"),
-  dreamInstructions: instructionSection("dreamInstructions"),
-  galleryInstructions: instructionSection("galleryInstructions"),
   guides: {
     label: "Guides",
     description:
@@ -96,28 +61,20 @@ export const librarySections = {
     admin: true,
     group: "Prompting",
   },
-  libraryInstructions: instructionSection("libraryInstructions"),
-  writingInstructions: instructionSection("writingInstructions"),
-  animateTemplates: {
-    label: "Animate",
-    description: "Manage the templates Animate offers.",
-    icon: icons.animate,
+  instructions: {
+    label: "Instructions",
+    description:
+      "Manage the instructions Studio uses for each workflow. Every saved version is kept.",
+    icon: icons.writing,
     admin: true,
-    group: "Templates",
+    group: "Prompting",
   },
-  changeTemplates: {
-    label: "Edit & Recreate",
-    description: "Manage the templates Edit and Recreate offer.",
-    icon: icons.edit,
+  templates: {
+    label: "Templates",
+    description: "Manage the templates offered by Animate, Edit, Recreate and Improve Prompt.",
+    icon: icons.templates,
     admin: true,
-    group: "Templates",
-  },
-  improveTemplates: {
-    label: "Improve Prompt",
-    description: "Manage the templates Improve Prompt offers.",
-    icon: icons.promptStyles,
-    admin: true,
-    group: "Templates",
+    group: "Prompting",
   },
 };
 /** Administrators see the whole Library; other accounts only their Presets and cards. */
@@ -129,7 +86,7 @@ export function useLibraryNavigation() {
     options: visibleSections(
       librarySections,
       admin,
-      (key) => characters || (key !== "inbox" && !Object.hasOwn(cardKinds, key)),
+      (key) => characters || (key !== "inbox" && key !== "cards"),
     ),
   };
 }
