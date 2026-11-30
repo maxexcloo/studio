@@ -116,6 +116,7 @@ export interface GalleryResultsPage {
   nextCursor: string;
   previousCursor?: string;
   hasMore: boolean;
+  revision?: number;
   /** How many items match, across every page. */
   totalApprox: number;
 }
@@ -173,15 +174,18 @@ export function galleryPage(
     windowed,
     previous,
     review,
+    count,
   }: {
     selection?: GalleryQuickSelect;
+    count?: boolean;
     windowed?: boolean;
     previous?: boolean;
     review?: { rating: GalleryReviewRating; since: number; sort: GalleryReviewSort; seed: string };
   } = {},
 ) {
   const params = galleryParams(listing);
-  params.set("limit", "60");
+  params.set("limit", count ? "1" : "60");
+  if (count) params.set("count", "1");
   params.set(previous ? "beforeCursor" : "cursor", cursor);
   if (selection) params.set("select", selection);
   if (windowed) params.set("window", "1");
@@ -280,7 +284,7 @@ export const galleryListingCountQuery = (listing: GalleryListing) =>
 
 export const galleryReviewKey = ["gallery-review"] as const;
 
-export const galleryReviewQuery = (
+export const galleryReviewQueries = (
   listing: GalleryListing,
   rating: GalleryReviewRating,
   since: number,
@@ -296,17 +300,37 @@ export const galleryReviewQuery = (
     },
   };
   const reviewSeed = seededReviewSort(sort) ? seed : "";
-  return infiniteQueryOptions({
-    queryKey: [...galleryReviewKey, galleryListingKey(reviewed), rating, since, sort, reviewSeed],
-    queryFn: ({ pageParam, signal }) =>
-      galleryPage(reviewed, pageParam, signal, {
-        review: { rating, since, sort, seed: reviewSeed },
-      }),
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
-    staleTime: Infinity,
-    gcTime: 0,
-  });
+  const key = [...galleryReviewKey, galleryListingKey(reviewed), rating, since, sort, reviewSeed];
+  return {
+    pages: infiniteQueryOptions({
+      queryKey: key,
+      queryFn: ({ pageParam, signal }) =>
+        galleryPage(reviewed, pageParam, signal, {
+          review: { rating, since, sort, seed: reviewSeed },
+        }),
+      initialPageParam: "",
+      getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
+      staleTime: Infinity,
+      gcTime: 0,
+    }),
+    remaining: queryOptions({
+      queryKey: [...key, "remaining"],
+      queryFn: async ({ signal }) => {
+        const { revision, totalApprox } = await galleryPage(
+          { ...reviewed, sort: "newest" },
+          "",
+          signal,
+          {
+            count: true,
+            review: { rating, since, sort: "newest", seed: "" },
+          },
+        );
+        return { revision, totalApprox };
+      },
+      enabled: false,
+      gcTime: 0,
+    }),
+  };
 };
 
 export const galleryQuery = (listing: GalleryListing, windowCursor?: string) =>

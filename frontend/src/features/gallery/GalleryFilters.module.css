@@ -44,7 +44,7 @@
 
 /* A tablet's toolbar has no room for the count and the slider; the size buttons stay. */
 @container (max-width: 56rem) {
-  .mode .count,
+  .mode .count:not([data-keep-count]),
   .mode .slider {
     display: none;
   }

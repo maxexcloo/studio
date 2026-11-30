@@ -1039,17 +1039,25 @@ export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
 }
 
 /** Accept records a review without changing the rating. Undo returns the item to Review. */
-export function setLibraryReviewed(ownerId, id, reviewed) {
+export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
   const result = findGalleryItem({ ownerId, ids: [id], status: "done", includeDisliked: true });
   if (!result || !["image", "video"].includes(result.type) || !hasGalleryMedia(result))
     return false;
-  const { libraryReviewedAt, ...item } = result;
-  if (reviewed === libraryReviewedAt > libraryReviewCutoff()) return true;
+  const { libraryReviewedAt, rating, ...item } = result;
+  const was = rating ?? null;
+  const selected = nextRating === undefined ? was : nextRating;
+  const ratingChanged = selected !== was;
+  if (!ratingChanged && reviewed === libraryReviewedAt > libraryReviewCutoff()) return {};
+  const updated = {
+    ...item,
+    ...(selected && { rating: selected }),
+    ...(reviewed && { libraryReviewedAt: Date.now() }),
+  };
   runtimeTransaction(dataDir, () => {
     markViewed(ownerId, id);
-    putGalleryItems([reviewed ? { ...item, libraryReviewedAt: Date.now() } : item]);
+    putGalleryItems([updated]);
   });
-  return true;
+  return { ratingChange: ratingChanged ? { ...updated, viewed: true, was } : undefined };
 }
 
 /* ---------------------------------------------------------------- Paging */
@@ -1114,6 +1122,21 @@ function* sortableRows(query) {
     const item = { url: row.key, createdAt: row.createdAt, rating: row.rating, status: row.status };
     if (hasGalleryMedia(item)) yield { row, item };
   }
+}
+
+function reviewTotal(query, filter, rank) {
+  let count = 0;
+  if (filter || rank) {
+    for (const { item } of visibleRows(query, filter))
+      if (!rank || rank(item) !== undefined) count++;
+  } else {
+    const { sql, params } = where(query);
+    const rows = statement(
+      `SELECT key AS url, json_extract(value, '$.createdAt') AS createdAt FROM studio_gallery ${indexFor(query)} ${sql}`,
+    ).iterate(...params);
+    for (const item of rows) if (hasGalleryMedia(item)) count++;
+  }
+  return count;
 }
 
 /** Number eligible results alongside those a verdict can remove, keeping their cursor positions. */
@@ -1274,6 +1297,7 @@ export function pageGallery({
   rank = null,
   sort = "newest",
   reviewSeed = "",
+  reviewCount = false,
   selection,
   dates = null,
   window = false,
@@ -1289,6 +1313,8 @@ export function pageGallery({
     ...(type && { type }),
     notStatus: [query.notStatus ?? [], "cancelled", ...(includeFailed ? [] : ["failed"])].flat(),
   };
+  if (reviewCount)
+    return { totalApprox: reviewTotal(sql, filter, rank), revision: galleryRevision };
   const list =
     filter || rank || sort !== "newest" || dates || window
       ? keptList(sql, filter, filterKey, rank, sort, reviewSeed)
@@ -1341,7 +1367,7 @@ export function pageGallery({
     nextCursor,
     hasMore: Boolean(nextCursor),
     revision: galleryRevision,
-    totalApprox: countGalleryItems(sql),
+    totalApprox: query.unreviewed ? reviewTotal(sql) : countGalleryItems(sql),
   };
 }
 

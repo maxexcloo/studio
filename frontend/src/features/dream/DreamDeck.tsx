@@ -103,7 +103,10 @@ export type Judgement = (
  * teach, and a Like or Dislike rates them too. A card whose item has gone since it was drawn
  * just leaves the deck; other failures put it back.
  */
-export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => void) {
+export function useJudge(
+  onFailed: (card: DeckCard, judgement: Judgement) => void,
+  onLibraryJudged?: () => void,
+) {
   const client = useQueryClient();
   const openComposer = useOpenComposer();
   const { setDraft } = useGenerationActions();
@@ -133,12 +136,13 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
       const { item } = judgement.card;
       const verdict = judgement.verdict as Verdict;
       if (judgement.card.kind === "library")
-        return verdict === "keep" || (judgement.passReason && judgement.passReason !== "taste")
-          ? post(libraryReviewPath(item), { reviewed: true })
-          : post("/api/gallery/favorite", {
-              ids: [item.id],
+        return post(libraryReviewPath(item), {
+          reviewed: true,
+          ...(verdict !== "keep" &&
+            (!judgement.passReason || judgement.passReason === "taste") && {
               rating: verdict === "like" ? "liked" : "disliked",
-            });
+            }),
+        });
       if (verdict === "discard") return post(dreamItemPath(item, "discard"));
       if (verdict === "more") return post(dreamItemPath(item, "more"));
       if (verdict === "variations") {
@@ -164,6 +168,9 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
       failure(error);
       onFailed(judgement.card, judgement);
     },
+    onSuccess: (_data, { card }) => {
+      if (card.kind === "library") onLibraryJudged?.();
+    },
     onSettled: () => refresh(client),
   });
 }
@@ -184,12 +191,11 @@ function useUndo(onFailed: (judgement: Judgement) => void, onGone: (card: DeckCa
   return useMutation({
     mutationFn: async ({ card, verdict, passReason }: Judgement) => {
       if (card.kind === "library")
-        return verdict === "keep" || (passReason && passReason !== "taste")
-          ? post(libraryReviewPath(card.item), { reviewed: false })
-          : post("/api/gallery/favorite", {
-              ids: [card.item.id],
-              rating: card.item.rating ?? null,
-            });
+        return post(libraryReviewPath(card.item), {
+          reviewed: false,
+          ...(verdict !== "keep" &&
+            (!passReason || passReason === "taste") && { rating: card.item.rating ?? null }),
+        });
       await post("/api/dream/undo", {
         ids: cardIds(card),
         ...(card.kind === "set" && { setId: card.setId }),
@@ -230,6 +236,7 @@ export function DreamDeck({
   setHistory,
   returnItems,
   libraryItems,
+  onLibraryJudged,
   libraryWaiting,
   media,
   empty,
@@ -241,6 +248,7 @@ export function DreamDeck({
   setHistory: Dispatch<SetStateAction<Judgement[]>>;
   returnItems: (items: DreamItem[]) => void;
   libraryItems?: MediaItem[];
+  onLibraryJudged?: () => void;
   libraryWaiting: boolean;
   media: DreamMedia;
   empty: ReactNode;
@@ -291,7 +299,7 @@ export function DreamDeck({
     setHistory((previous) => previous.filter((entry) => entry !== judgement));
     restoreJudgement(judgement);
     restoreDraft(judgement);
-  });
+  }, onLibraryJudged);
   const takeBack = useUndo(
     (judgement) => {
       decide(judgement.card);
