@@ -243,6 +243,12 @@ Retry a failed job through Queue after addressing its reason. If provider accept
 
 A download may have stopped early or saved a web page instead of the model. Replace the named file with a complete copy on the worker and retry.
 
+#### Radiance ran out of memory loading the model
+
+Check the Radiance worker log for the model's memory requirements and the memory available when the
+load failed. Studio can restart an idle Radiance worker and retry the job once. If the retry also
+fails, choose another model or make more memory available to the worker.
+
 #### The GPU ran out of memory
 
 Try a smaller size, fewer outputs or a lighter profile. Check other workloads on the same GPU. Do not stop a worker while accepted jobs are running or outputs are being saved.

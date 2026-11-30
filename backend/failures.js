@@ -19,6 +19,12 @@ const hints = [
     verbatim: /loras:\s*none of the adapters'? modules is a module of this model[^\n]*/i,
   },
   {
+    test: /Radiance:.*(?:startup failed with out of memory|cannot be pinned)/i,
+    title: "Radiance ran out of memory loading the model",
+    hint: "Choose another model or ask an administrator to check the worker's available memory.",
+    fix: "retry",
+  },
+  {
     test: /out of memory|OutOfMemoryError|Allocation on device/i,
     title: "The GPU ran out of memory",
     hint: "Free ComfyUI's memory and try again, or use a smaller size, fewer images per run, or a lighter model.",

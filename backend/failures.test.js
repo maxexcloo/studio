@@ -132,6 +132,17 @@ test("a Radiance LoRA refusal shows its own sentence, not a generic failure", ()
   );
 });
 
+test("Radiance startup memory failures explain the model load and stay eligible for retry", () => {
+  const message =
+    "Radiance: model 'fasth3-8-step-v2-i8' could not be loaded: startup failed with out of memory (see the log)";
+  const failure = describeFailure({ message });
+  assert.equal(failure.title, "Radiance ran out of memory loading the model");
+  assert.match(failure.hint, /worker's available memory/);
+  assert.equal(failure.summary, message);
+  assert.equal(failure.fix, "retry");
+  assert.equal(failure.permanent, false);
+});
+
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {
   const permanent = (message) => describeFailure({ message }).permanent;
   assert.equal(
