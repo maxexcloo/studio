@@ -1,14 +1,11 @@
-import { Anchor, Group, Stack, Text } from "@mantine/core";
+import { Anchor, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
 
-import { loraName } from "../../../../shared/profiles";
 import type { MediaKind } from "../../types";
-import { enabledLoras } from "../gallery/editProfile";
 import { galleryItemQuery } from "../gallery/queries";
 import { followed, viewerPath } from "../gallery/viewerLink";
-import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { DreamItem } from "./queries";
 
 /** How Dream came to make a result, from its arm (backend `DreamOrigin.arm`). */
@@ -47,8 +44,6 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 export function DreamWhy({ item, question }: { item: DreamItem; question?: string }) {
   const { dream } = item;
   const inputs = dream?.inputs ?? {};
-  const loras = dream ? (enabledLoras(item.settings) ?? []) : [];
-  const info = useQuery({ ...loraInfoQuery, enabled: loras.length > 0 });
   const recorded = inputs.prompts?.find((liked) => liked.id === item.parentItemId);
   const parent = useQuery({
     ...galleryItemQuery(item.parentItemId ?? ""),
@@ -127,18 +122,6 @@ export function DreamWhy({ item, question }: { item: DreamItem; question?: strin
       )}
       {inputs.choice && <Row label="Model">{inputs.choice}</Row>}
       {inputs.seed && <Row label="Seed">{inputs.seed}</Row>}
-      {loras.map(({ name }) => {
-        const file = String(name);
-        const title = loraName(file, info.data?.loras[file]);
-        return (
-          <Group key={file} gap="xs" wrap="nowrap" justify="space-between">
-            <Text size="xs" truncate>
-              LoRA: {title}
-            </Text>
-            <LoraRatings file={file} title={title} />
-          </Group>
-        );
-      })}
     </Stack>
   );
 }

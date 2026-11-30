@@ -34,7 +34,7 @@ import {
   comparisonOf,
 } from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
-import { loraInfoQuery } from "../generation/LoraPicker";
+import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import { backendLabel, isProfile, profileForBackend } from "../generation/payload";
 import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
@@ -81,7 +81,7 @@ interface Details {
   profile: string;
   /** Its profile and steps, which Details › Model shows. */
   model: string;
-  loras: { name: string; strength: string }[];
+  loras: { file: string; name: string; strength: string }[];
   references: RanReference[];
   /** What was supplied but did not reach the run. */
   unused: string[];
@@ -225,6 +225,7 @@ function generationDetails(
     profile: mediaProfileName(item, profiles),
     model: modelSummary(item, profiles),
     loras: (enabledLoras(settings) || []).map((lora) => ({
+      file: String(lora.name),
       name: loraTitle(String(lora.name)),
       strength: Number(lora.strength ?? 1).toFixed(2),
     })),
@@ -1029,13 +1030,14 @@ export function MediaDetails({
       {!!details.loras.length && (
         <DetailSection title="LoRAs">
           {details.loras.map((lora) => (
-            <Group key={lora.name} justify="space-between" wrap="nowrap" gap="xs">
-              <Text size="sm" truncate>
+            <Group key={lora.file} wrap="nowrap" gap="xs">
+              <Text size="sm" truncate flex={1} miw={0} title={lora.name}>
                 {lora.name}
               </Text>
               <Badge variant="default" radius="sm" style={{ flexShrink: 0 }}>
                 {lora.strength}
               </Badge>
+              {item.dream?.state === "unseen" && <LoraRatings file={lora.file} title={lora.name} />}
             </Group>
           ))}
         </DetailSection>

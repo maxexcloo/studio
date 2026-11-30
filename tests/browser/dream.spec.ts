@@ -2174,7 +2174,7 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
 test("Dream uses Gallery titles and keeps its reason and project in Details @shared", async ({
   page,
 }) => {
-  await fixtures(page);
+  const state = await fixtures(page);
   await serveDream(page, {
     unseen: [
       dreamItem("clip", {
@@ -2202,9 +2202,19 @@ test("Dream uses Gallery titles and keeps its reason and project in Details @sha
     }),
   ).toBeVisible();
   await expect(details).toContainText("Mirror Study");
-  await expect(
-    details.getByRole("button", { name: "Like Detail Slider", exact: true }),
-  ).toBeVisible();
+  await expect(details.getByRole("heading", { name: "LoRAs", exact: true })).toBeVisible();
+  const like = details.getByRole("button", { name: "Like Detail Slider", exact: true });
+  const dislike = details.getByRole("button", { name: "Dislike Detail Slider", exact: true });
+  await like.press("Enter");
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await dislike.click();
+  await expect(dislike).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => state.loraOperations)
+    .toEqual([
+      { op: "rating", name: "detail.safetensors", rating: "liked" },
+      { op: "rating", name: "detail.safetensors", rating: "disliked" },
+    ]);
 });
 
 test("A comparison keeps its layout while its pictures load", async ({ page }) => {

@@ -315,19 +315,20 @@ export function LoraRatings({ file, title }: { file: string; title: string }) {
           ["disliked", "Dislike", icons.dislike, "red"],
         ] as const
       ).map(([rating, label, Icon, color]) => (
-        <ActionIcon
-          key={rating}
-          variant="subtle"
-          color="gray"
-          aria-label={`${label} ${title}`}
-          aria-pressed={current === rating}
-          onClick={() => rate.mutate({ name: file, rating: current === rating ? null : rating })}
-        >
-          <Icon
-            size={16}
-            color={current === rating ? `var(--mantine-color-${color}-filled)` : "currentColor"}
-          />
-        </ActionIcon>
+        <Tooltip key={rating} label={`${label} ${title}`}>
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label={`${label} ${title}`}
+            aria-pressed={current === rating}
+            onClick={() => rate.mutate({ name: file, rating: current === rating ? null : rating })}
+          >
+            <Icon
+              size={16}
+              color={current === rating ? `var(--mantine-color-${color}-filled)` : "currentColor"}
+            />
+          </ActionIcon>
+        </Tooltip>
       ))}
     </Group>
   );
