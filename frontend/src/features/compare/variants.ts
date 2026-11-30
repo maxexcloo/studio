@@ -17,6 +17,7 @@ import { mediaDraft } from "../gallery/useMediaAction";
 import { submitBlockedReason } from "../generation/GenerationEditor";
 import {
   type Draft,
+  type DraftSubmission,
   defaultProfile,
   initialInput,
   inputForProfile,
@@ -172,13 +173,12 @@ function describeComparison(
 
 /** Queues the composer's variants as one comparison, sharing a seed unless they set their own. */
 export function useCompareRun(onQueued: (comparisonId: string) => void) {
-  const draft = useDraft(true);
   const { profiles, models } = useGeneration();
   const client = useQueryClient();
   return useMutation({
     meta: { inlineError: true },
-    mutationFn: async (staged?: Draft) => {
-      const next = staged ?? draft;
+    mutationFn: async ({ draft, prepare }: DraftSubmission) => {
+      const next = prepare ? await prepare() : draft;
       const loraMetadata = variantsOf(next, profiles).some(({ input }) => input.loras.length)
         ? (await client.ensureQueryData(loraInfoQuery)).loras
         : {};
