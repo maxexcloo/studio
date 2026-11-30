@@ -1,14 +1,7 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
-import {
-  fixtures,
-  image,
-  mediaAssistantCategory,
-  showGalleryView,
-  stamp,
-  toolbarSearch,
-} from "./fixtures";
+import { fixtures, image, showGalleryView, stamp, toolbarSearch } from "./fixtures";
 
 const result = (id: string, title: string, createdAt = stamp) => ({
   id,
@@ -274,11 +267,12 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
     "Dislike",
     "Super Like",
     "Accept",
-    "Assistant",
+    "Animate",
+    "Suggestions",
   ].entries())
     await expect(actions.getByRole("button").nth(index)).toHaveAccessibleName(name);
-  await mediaAssistantCategory(page, "Animate", actions);
-  const animate = page.getByRole("menu", { name: "Assistant", exact: true });
+  await actions.getByRole("button", { name: "Animate", exact: true }).click();
+  const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
@@ -385,7 +379,8 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
   await deck.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(card.getByText("Review Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  const menu = await mediaAssistantCategory(page, "Suggestions", deck);
+  await deck.getByRole("button", { name: "Suggestions", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "Suggestions", exact: true });
   const chosen = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",

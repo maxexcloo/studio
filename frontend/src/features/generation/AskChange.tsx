@@ -301,10 +301,19 @@ export const assistMenu = ({
     ? templates
     : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  const marked = suggestions
-    ? choices.map((option) => (option.icon ? option : { ...option, icon: icons.templates }))
-    : choices;
-  return [settings, suggestions?.options ?? [], marked, tail, ...others, last];
+  const ideas = suggestions?.options ?? [];
+  if (!ideas.length || !choices.length) return [settings, ideas, choices, tail, ...others, last];
+  return [
+    settings,
+    [{ id: "suggestion-heading", label: "Suggestions", heading: true }, ...ideas],
+    [
+      { id: "template-heading", label: "Templates", heading: true },
+      ...choices.map((option) => (option.icon ? option : { ...option, icon: icons.templates })),
+    ],
+    tail,
+    ...others,
+    last,
+  ];
 };
 
 function templateChoices<T extends AssistantChangeOption>(

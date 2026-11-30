@@ -15,7 +15,6 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useStageComparison } from "../compare/variants";
 import { AnimateDialog } from "../gallery/AnimateDialog";
 import { animateThemeActions } from "../gallery/animateThemes";
-import { itemAssistant } from "../gallery/itemActions";
 import { useItemChange } from "../gallery/useItemChange";
 import {
   type AnimateRequest,
@@ -40,7 +39,6 @@ import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import type { DeckCard } from "./deck";
 import { sideControl, sideIconSize } from "./DeckButtons";
-import { useDreamAnimate } from "./DreamReviewActions";
 import { sideLabel } from "./PairCard";
 
 interface DreamSuggestionsProps {
@@ -73,8 +71,6 @@ function ItemSuggestions({
   );
   const compare = useMutation({ mutationFn: () => stage.again(pair!), onSuccess: onApplied });
   const [opened, setOpened] = useState(false);
-  const [requested, setRequested] = useState(false);
-  const imageAnimation = useDreamAnimate(item);
   const [custom, setCustom] = useState(false);
   const [request, setRequest] = useState("");
   const editTemplates = useEditableChangeTemplates(JSON.stringify([custom, request]));
@@ -118,7 +114,7 @@ function ItemSuggestions({
     surface: "dream",
     query: nextStepsQuery(item, undefined, undefined, true),
     fresh: () => askNextSteps(item, true),
-    enabled: (requested || custom) && change.available,
+    enabled: (opened || custom) && change.available,
     disabled: change.pending || iteration.isPending,
     onPick: setSuggested,
   });
@@ -167,36 +163,13 @@ function ItemSuggestions({
     ...(canExtend ? animateThemeActions(videoThemes, animate, !animateProfile.data) : []),
   ];
   const loading = change.pending || iteration.isPending || compare.isPending || prepare.isPending;
-  const assistantAction = itemAssistant([
-    imageAnimation.action && { ...imageAnimation.action, drillDown: true },
-    change.available && {
-      id: "suggestions",
-      label: "Suggestions",
-      icon: icons.assistant,
-      drillDown: true,
-      onOpen: () => setRequested(true),
-      menu: assistMenu({
-        suggestions,
-        templates,
-        custom: [
-          {
-            id: "custom",
-            label: item.type === "video" ? "Rewrite Video Prompt…" : "Custom…",
-            icon: icons.custom,
-            disabled: loading,
-            onClick: () => setCustom(true),
-          },
-        ],
-        last: [],
-      }),
-    },
-  ]);
-  const unavailable = (!assistantAction || assistantAction.disabled) && !more.length;
+  // Nothing to suggest for this result: the control greys out.
+  const unavailable = !change.available && !more.length;
   const trigger = (
     <ActionIcon
       {...sideControl}
       data-touch-target
-      aria-label="Assistant"
+      aria-label="Suggestions"
       disabled={unavailable}
       loading={loading}
     >
@@ -207,7 +180,7 @@ function ItemSuggestions({
   return (
     <>
       <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setOpened}>
-        <PopupTooltip label="Assistant">
+        <PopupTooltip label="Suggestions">
           <Menu.Target>{trigger}</Menu.Target>
         </PopupTooltip>
         <Menu.Dropdown>
@@ -216,11 +189,28 @@ function ItemSuggestions({
               change.available &&
               card.kind === "pair" && <Menu.Label>{sideLabel(card, side)}</Menu.Label>
             }
-            groups={[...(assistantAction?.menu ?? []), more]}
+            groups={[
+              ...(change.available
+                ? assistMenu({
+                    suggestions,
+                    templates,
+                    custom: [
+                      {
+                        id: "custom",
+                        label: item.type === "video" ? "Rewrite Video Prompt…" : "Custom…",
+                        icon: icons.custom,
+                        disabled: loading,
+                        onClick: () => setCustom(true),
+                      },
+                    ],
+                    last: [],
+                  })
+                : []),
+              more,
+            ]}
           />
         </Menu.Dropdown>
       </Menu>
-      {imageAnimation.dialog}
       {varying && (
         <VariationDialog
           item={item}

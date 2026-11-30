@@ -93,7 +93,7 @@ for (const review of [false, true]) {
     }
     await tile.click();
     await viewerAction(page, "Animate");
-    const menu = page.getByRole("menu", { name: "Assistant", exact: true });
+    const menu = page.getByRole("menu", { name: "Animate", exact: true });
     await expect(
       menu.getByRole("menuitem", { name: "Review Prompt", exact: true }),
     ).toHaveAttribute("aria-checked", "false");
