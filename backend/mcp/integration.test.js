@@ -3297,6 +3297,35 @@ test("MCP selects a subject or background mask on an owned edit reference", asyn
   );
 });
 
+test("a requested mask skips an incompatible preferred model while keeping an explicit choice", async (t) => {
+  const f = await fixture(t);
+  const client = await chat(t, f, "alice", "mask-model-choice");
+  const capable = {
+    ...imageProfile,
+    id: "fixture-inpaint",
+    label: "Fixture Inpaint",
+    capabilities: { ...imageProfile.capabilities, inpaint: true },
+  };
+  await f.profiles([imageProfile, capable], { defaults: { image: imageProfile.id } });
+  await generate(client);
+  const { asset } = data(await call(client, "upload", { content_base64: png.toString("base64") }));
+  const input = {
+    prompts: ["A snow bank in a quiet field"],
+    reference_asset_ids: [asset.id],
+    mask_selection: "subject",
+  };
+
+  const preview = await call(client, "generate", { ...input, preview: true });
+  assert.notEqual(preview.isError, true, texts(preview));
+  assert.match(texts(preview), /Fixture Inpaint: A snow bank/);
+  await failure(client, "generate", { ...input, preview: true, profile_id: imageProfile.id });
+  assert.equal(f.submitted.length, 1);
+
+  const accepted = data(await call(client, "generate", input));
+  assert.equal(accepted.profile.id, capable.id);
+  assert.ok(f.submitted.at(-1).inpaint?.mask);
+});
+
 test("identical uploads sharing an upstream asset id preserve access for both uploading owners", async (t) => {
   const f = await fixture(t);
   f.deduplicateUploads();

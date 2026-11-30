@@ -264,7 +264,12 @@ export function assertAvoided({ name, brief }, prompts) {
  * run, the first ready one that takes the references (in the wanted tier first) standing in.
  * `known` is every profile the account has, ready or not, to read each listed one's kind.
  */
-export function projectTargets({ name, constraints }, targets, known, { references = 0 } = {}) {
+export function projectTargets(
+  { name, constraints },
+  targets,
+  known,
+  { references = 0, eligible } = {},
+) {
   const kind = targets[0]?.profile.kind;
   const listed = constraints.profiles
     .map((id) => known.find((profile) => profile.id === id))
@@ -282,7 +287,8 @@ export function projectTargets({ name, constraints }, targets, known, { referenc
       targets: kept,
       note: `${name} runs only on ${listed.map(label).join(", ")}, so ${others.join(", ")} didn't. `,
     };
-  const fits = (profile) => (profile.mediaInputs || []).length >= references;
+  const fits = (profile) =>
+    (profile.mediaInputs || []).length >= references && eligible?.(profile) !== false;
   const pick = listed.find(fits) || listed[0];
   return {
     targets: [{ profile: pick, note: "" }],
