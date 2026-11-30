@@ -1,3 +1,4 @@
+import { validActionSetting } from "../shared/action-settings.ts";
 import { maxModifiers } from "../shared/animate.ts";
 import { appearanceChoices } from "../shared/appearance.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
@@ -34,6 +35,7 @@ const preferenceChoices = Object.freeze({
 const known = (key) =>
   Object.hasOwn(preferenceDefaults, key) ||
   Object.hasOwn(preferenceChoices, key) ||
+  key === "actionSettings" ||
   key === "animateModifiers" ||
   key === "appearance" ||
   key === "galleryViews" ||
@@ -76,6 +78,16 @@ export function accountPreferences(ownerId = "") {
 /** Which preferences the account has saved, so a value carried over from a device never replaces one. */
 export const savedPreferenceKeys = (ownerId = "") => Object.keys(saved(ownerId));
 
+export function checkActionSettings(value) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    !Object.entries(value).every(([name, setting]) => validActionSetting(name, setting))
+  )
+    throw new Error("Choose valid action settings.");
+}
+
 export function saveAccountPreferences(ownerId, patch) {
   const entries = Object.entries(patch || {});
   if (!entries.length) throw new Error("Choose a preference to change.");
@@ -83,6 +95,10 @@ export function saveAccountPreferences(ownerId, patch) {
     const choices = preferenceChoices[key];
     if (choices) {
       if (!choices.includes(value)) throw new Error(`Set ${key} to ${choices.join(", ")}.`);
+      continue;
+    }
+    if (key === "actionSettings") {
+      checkActionSettings(value);
       continue;
     }
     if (key === "animateModifiers") {
@@ -141,9 +157,12 @@ export function saveAccountPreferences(ownerId, patch) {
     if (typeof value !== "boolean") throw new Error(`Set ${key} to true or false.`);
   }
   // Setting a preference to null restores its default.
+  const current = saved(ownerId);
   const next = Object.fromEntries(
-    Object.entries({ ...saved(ownerId), ...patch }).filter(([, value]) => value !== null),
+    Object.entries({ ...current, ...patch }).filter(([, value]) => value !== null),
   );
+  if (patch.actionSettings)
+    next.actionSettings = { ...current.actionSettings, ...patch.actionSettings };
   writeRuntimeDocument(dataDir, documentName(ownerId), next);
   cache.set(ownerId, next);
   return accountPreferences(ownerId);

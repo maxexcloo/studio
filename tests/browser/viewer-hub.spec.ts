@@ -881,6 +881,7 @@ test("Recreating in the composer returns to the source viewer on close and submi
   isMobile,
 }) => {
   const { state, viewer } = await seed(page, {}, async (_page, state) => {
+    state.gallery[0].settings.steps = 0;
     Object.assign(state.jobs[0].input, {
       chat: { conversationId: "source-chat" },
       resultSet: { id: "source-set", title: "Original Set", index: 0 },
@@ -893,7 +894,7 @@ test("Recreating in the composer returns to the source viewer on close and submi
     sessionId: "session-hub",
     parentJobId: "job-hub",
     parentItemId: "hub",
-    input: { count: 2, seed: 1234567 },
+    input: { count: 2, seed: 1234567, steps: 28 },
   });
   expect(state.jobs[1].input.chat).toBeUndefined();
   expect(state.jobs[1].input.resultSet).toBeUndefined();

@@ -19,6 +19,8 @@ const { generationSettings, makePendingItems } = await import("./records.js");
 test("the saved seed keeps zero and marks an unset seed Random", () => {
   const baseline = generationSettings({ seed: 0 });
   assert.equal(baseline.seed, 0);
+  assert.equal(generationSettings({ steps: 0 }).steps, undefined);
+  assert.equal(generationSettings({ steps: 8 }).steps, 8);
   assert.deepEqual(baseline.loras, []);
   assert.equal(generationSettings({ seed: "" }).seed, "Random");
 });

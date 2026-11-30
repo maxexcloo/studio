@@ -305,11 +305,15 @@ export function galleryCountsByOwner(query) {
   ).all(...params);
 }
 
+const coverSubject = `nullif(coalesce(nullif(json_extract(value, '$.resultMetadata.title'), ''),
+  nullif(json_extract(value, '$.resultSet.variation'), ''), nullif(json_extract(value, '$.title'), '')),
+  json_extract(value, '$.resultSet.title'))`;
+
 /** A chat's finished visible results grouped by recorded set ID. Text comes from each latest row. */
 export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
   return statement(
     `SELECT set_id AS id, count(*) AS count, max(gallery_ms) AS at,
-       json_extract(value, '$.resultSet.title') AS title,
+       json_extract(value, '$.resultSet.title') AS title, ${coverSubject} AS subject,
        json_extract(value, '$.resultSet.context.series') AS series,
        coalesce(nullif(json_extract(value, '$.resultSet.context.notes'), ''),
          json_extract(value, '$.resultSet.caption')) AS notes
@@ -343,12 +347,14 @@ export function galleryCollections(ownerId, type, group, search, offset, limit) 
            ELSE json_extract(value, '$.thumbnailUrl') END AS thumbnailUrl,
          coalesce(nullif(json_extract(value, '$.resultSet.title'), ''),
            ${group === "chats" ? "nullif(json_extract(value, '$.resultMetadata.title'), ''), nullif(json_extract(value, '$.title'), '')," : ""}
-           ?) AS title
+           ?) AS title,
+         ${coverSubject} AS subject
        FROM ranked JOIN studio_gallery USING (key)
        WHERE position = 1
      )
-     SELECT id, at, count, url, thumbnailUrl, title FROM collections
-     WHERE instr(lower(title), lower(?)) > 0
+     SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject
+     FROM collections
+     WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY at DESC, id LIMIT ? OFFSET ?`,
   ).all(
     ownerId,

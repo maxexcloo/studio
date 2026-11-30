@@ -25,10 +25,10 @@ import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { usePhone } from "../../ui/usePhone";
 import { useIsAdmin } from "../auth/AccountGate";
-import { useRemembered } from "../auth/useRemembered";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { queueQuery } from "../generation/Queue";
 import { downloadsQuery } from "../library/queries";
+import { useActionSetting } from "../settings/accountPreferences";
 import { itemAction } from "./itemActions";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";
@@ -64,7 +64,6 @@ export function useStopUpscale(item: MediaItem) {
   const jobId = upscaling(item) ? item.upscale?.jobId : undefined;
   return jobId ? { isPending: cancel.isPending, stop: () => cancel.mutate(jobId) } : null;
 }
-type UpscaleTarget = NonNullable<UpscaleRequest["target"]>;
 /**
  * Upscale's menu runs with its remembered settings: quality (Balanced until chosen), size (Automatic
  * until chosen, and only a size the worker offers) and Face Detail (off until chosen, and only where
@@ -72,13 +71,10 @@ type UpscaleTarget = NonNullable<UpscaleRequest["target"]>;
  */
 function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const kind = item.type === "video" ? "video" : "image";
-  const [engineChoice, setEngineChoices] = useRemembered<Record<UpscaleKind, UpscaleEngine>>(
-    "upscale-engine",
-    { image: "seedvr2", video: "seedvr2" },
-  );
-  const [quality, setQuality] = useRemembered<UpscaleQuality>("upscale-quality", "balanced");
-  const [size, setSize] = useRemembered<UpscaleTarget>("upscale-size", 0);
-  const [face, setFace] = useRemembered<boolean>("upscale-face-detail", false);
+  const [engineChoice, setEngine] = useActionSetting(`upscale-engine-${kind}`);
+  const [quality, setQuality] = useActionSetting("upscale-quality");
+  const [size, setSize] = useActionSetting("upscale-size");
+  const [face, setFace] = useActionSetting("upscale-face-detail");
   const cache = useQueryClient();
   const availability = useQuery({
     ...modelsQuery,
@@ -88,7 +84,7 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const workerAvailable = enabled && availability.data !== false;
   // The menu keeps its settings in place while another quality's status loads.
   const status = useQuery({
-    ...upscaleStatusQuery(quality, kind, engineChoice[kind]),
+    ...upscaleStatusQuery(quality, kind, engineChoice),
     enabled: workerAvailable,
     placeholderData: keepPreviousData,
   });
@@ -99,7 +95,7 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
     (status.data.ready || (status.data.engines?.length ?? 0) > 1);
   const canQueue =
     available && status.data?.ready && !status.isPlaceholderData && !status.isFetching;
-  const target = status.data?.targets.includes(size as Exclude<UpscaleTarget, 0>) ? size : 0;
+  const target = status.data?.targets.some((target) => target === size) ? size : 0;
   const queue = useItemMutation(item.id, "upscale", {
     mutationFn: (request: Omit<UpscaleRequest, "galleryItemId">) =>
       post<UpscaleResponse>("/api/upscale", {
@@ -140,8 +136,7 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
     status,
     request,
     engine: engine ?? "seedvr2",
-    setEngine: (next: UpscaleEngine) =>
-      setEngineChoices((previous) => ({ ...previous, [kind]: next })),
+    setEngine,
     available,
     canQueue,
     quality,

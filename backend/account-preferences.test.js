@@ -29,7 +29,7 @@ test("Saved gallery views follow the account and refuse malformed views", () => 
     assert.throws(() => saveAccountPreferences("alice", { galleryViews }), /gallery views/);
 });
 
-test("Animate selections follow the account, and a device cannot replace the saved selection", () => {
+function preferencePatch() {
   let save;
   registerPreferenceRoutes({
     get() {},
@@ -37,11 +37,15 @@ test("Animate selections follow the account, and a device cannot replace the sav
       save = handler;
     },
   });
-  const patch = (userId, body) => {
+  return (userId, body) => {
     let status;
     save({ studioAccount: { userId }, body }, { json: (data) => (status = data) });
     return status;
   };
+}
+
+test("Animate selections follow the account, and a device cannot replace the saved selection", () => {
+  const patch = preferencePatch();
   assert.deepEqual(
     patch("alice", { initialAnimateModifiers: ["slow"] }).preferences.animateModifiers,
     ["slow"],
@@ -56,5 +60,39 @@ test("Animate selections follow the account, and a device cannot replace the sav
   assert.throws(
     () => patch("alice", { animateModifiers: ["slow", "slow"] }),
     /animation modifiers/,
+  );
+});
+
+test("action settings merge by control and stale devices cannot change saved choices", () => {
+  const patch = preferencePatch();
+  const owner = "actions-account";
+  patch(owner, { initialActionSettings: { "animate-length": 8, "animate-review": true } });
+  patch(owner, { actionSettings: { "animate-review": false } });
+  patch(owner, { actionSettings: { "animate-profile": null } });
+  patch(owner, { actionSettings: { "upscale-engine-video": "flashvsr-plus" } });
+  patch(owner, { actionSettings: { "upscale-engine-image": "kandinsky-image" } });
+  reloadAccountPreferences();
+  assert.deepEqual(
+    patch(owner, {
+      initialActionSettings: {
+        "animate-length": 10,
+        "animate-profile": "wan",
+        "animate-review": true,
+        "upscale-quality": "high",
+      },
+    }).preferences.actionSettings,
+    {
+      "animate-length": 8,
+      "animate-profile": null,
+      "animate-review": false,
+      "upscale-engine-image": "kandinsky-image",
+      "upscale-engine-video": "flashvsr-plus",
+      "upscale-quality": "high",
+    },
+  );
+  assert.equal(accountPreferences("bob").actionSettings, undefined);
+  assert.throws(
+    () => patch(owner, { actionSettings: { "upscale-engine-image": "flashvsr-plus" } }),
+    /valid action settings/,
   );
 });
