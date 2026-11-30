@@ -28,6 +28,7 @@ concurrency:
   group: studio-${{ github.ref }}
 
 env:
+  KUBELAB_REPOSITORY: maxexcloo/kubelab
   IMAGE_NAME: ghcr.io/${{ github.repository }}
   STUDIO_CI_REPOSITORY: excloo/studio-ci
   # Fork pull requests cannot write packages.
@@ -354,8 +355,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     outputs:
-      version: ${{ steps.publish.outputs.version }}
-      worker: ${{ steps.tag.outputs.worker }}
+      deploy-pr: ${{ steps.deploy.outputs.pr }}
     # Serialises version numbering. A newer pending release replaces an older one, which it includes.
     concurrency:
       cancel-in-progress: false
@@ -375,6 +375,9 @@ jobs:
           # Runs can finish out of order; never release a commit the latest release already includes.
           if [ -n "$latest" ] && git merge-base --is-ancestor "$GITHUB_SHA" "$latest"; then
             echo "::notice::$latest already includes $GITHUB_SHA."
+            if [ "$(git rev-parse "$latest^{commit}")" = "$GITHUB_SHA" ]; then
+              echo "released=${latest#v}" >> "$GITHUB_OUTPUT"
+            fi
             exit 0
           fi
           day="$(date -u +%Y.%-m.%-d)"
@@ -475,32 +478,24 @@ jobs:
           gh release create "v$VERSION" --generate-notes --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Studio v$VERSION"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-  # Deploys each release through a kubelab pull request that merges once its Check passes; without
-  # KUBELAB_TOKEN, Renovate deploys it instead.
-  deploy:
-    name: Deploy
-    needs: release
-    # Release skips the image and browser jobs for an already verified tree; without !cancelled(),
-    # their skip would skip Deploy too.
-    if: ${{ !cancelled() && needs.release.outputs.version }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    # A newer release replaces the pending deployment.
-    concurrency:
-      cancel-in-progress: true
-      group: studio-deploy
-    steps:
-      - name: Update Kubelab
+      - name: Open Kubelab Deployment
+        id: deploy
+        if: steps.publish.outputs.version || steps.version.outputs.released
         env:
           GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
-          VERSION: ${{ needs.release.outputs.version }}
-          WORKER: ${{ needs.release.outputs.worker }}
+          RETRY: ${{ steps.version.outputs.released }}
+          VERSION: ${{ steps.publish.outputs.version || steps.version.outputs.released }}
+          WORKER: ${{ steps.tag.outputs.worker }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
             echo "::notice::KUBELAB_TOKEN isn't set, so Renovate deploys $VERSION."
             exit 0
           fi
-          repo=maxexcloo/kubelab
+          repo=$KUBELAB_REPOSITORY
+          if [ -n "$RETRY" ] &&
+            docker buildx imagetools inspect "$IMAGE_NAME-worker:$VERSION" >/dev/null 2>&1; then
+            WORKER=true
+          fi
           gh auth setup-git
           git clone --depth 1 --quiet "https://github.com/$repo.git" kubelab
           cd kubelab
@@ -531,20 +526,37 @@ jobs:
               -f head=studio-release -f base=main --jq .number)"
           fi
           gh pr merge "$pr" --auto --squash
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+  deploy:
+    name: Deploy
+    needs: release
+    if: ${{ !cancelled() && needs.release.outputs.deploy-pr }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      cancel-in-progress: true
+      group: studio-deploy
+    steps:
+      - name: Wait For Kubelab Deployment
+        env:
+          GH_TOKEN: ${{ secrets.KUBELAB_TOKEN }}
+          PR: ${{ needs.release.outputs.deploy-pr }}
+        run: |
           # kubelab requires an up-to-date branch, so keep this one current until it merges.
           for _ in $(seq 1 60); do
-            case "$(gh pr view "$pr" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
+            case "$(gh pr view "$PR" --repo "$KUBELAB_REPOSITORY" --json mergeStateStatus,state --jq '.state + " " + .mergeStateStatus')" in
               MERGED*) exit 0 ;;
-              CLOSED*) echo "::error::$pr was closed."; exit 1 ;;
+              CLOSED*) echo "::error::$PR was closed."; exit 1 ;;
               *BEHIND)
-                if ! gh pr update-branch "$pr"; then
+                if ! gh pr update-branch "$PR" --repo "$KUBELAB_REPOSITORY"; then
                   # Auto-merge can finish between the state check and the branch update.
-                  [ "$(gh pr view "$pr" --json state --jq .state)" = MERGED ] && exit 0
+                  [ "$(gh pr view "$PR" --repo "$KUBELAB_REPOSITORY" --json state --jq .state)" = MERGED ] && exit 0
                   exit 1
                 fi
                 ;;
             esac
             sleep 15
           done
-          echo "::error::$pr hasn't merged; check its Check run."
+          echo "::error::$PR hasn't merged; check its Check run."
           exit 1
