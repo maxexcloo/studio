@@ -734,7 +734,12 @@ export function DreamDeck({
         />
       )}
       {videos.map((item) => (
-        <DreamVideo key={item.id} item={item} slots={slots} />
+        <DreamVideo
+          key={item.id}
+          item={item}
+          metadata={(libraryItems ?? items).find(({ id }) => id === item.id)}
+          slots={slots}
+        />
       ))}
     </DreamVideoSlots.Provider>
   );

@@ -218,46 +218,43 @@ test("Upscale quality, 2K/4K size and face detail reach one submission while pen
   }
 });
 
-test("A new upscale is offered after the worker and its models are ready", async ({ page }) => {
-  const state = await fixtures(page);
-  state.gallery.push({ ...source });
-  let worker: "offline" | "missing models" | "ready" = "offline";
-  const submitted: UpscaleRequest[] = [];
-  await page.route("**/api/upscale/status*", (route) =>
-    worker === "offline"
-      ? route.fulfill({ status: 503, json: { error: "The selected upscale worker is offline." } })
-      : route.fulfill({
-          json: {
-            ...upscaleCapabilities,
-            ready: worker === "ready",
-            missingModels: worker === "ready" ? [] : ["dit"],
-          },
-        }),
-  );
-  await page.route("**/api/upscale", (route) => {
-    submitted.push(route.request().postDataJSON());
-    return route.fulfill({ json: { ok: true, jobId: "upscale", revision: 1, plan: {} } });
-  });
-  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
-  const open = async () => {
+for (const worker of ["offline", "missing models", "ready"] as const) {
+  test(`Upscale availability reflects a worker that is ${worker}`, async ({ page }) => {
+    const state = await fixtures(page);
+    state.gallery.push({ ...source });
+    const submitted: UpscaleRequest[] = [];
+    await page.route("**/api/upscale/status*", (route) =>
+      worker === "offline"
+        ? route.fulfill({ status: 503, json: { error: "The selected upscale worker is offline." } })
+        : route.fulfill({
+            json: {
+              ...upscaleCapabilities,
+              ready: worker === "ready",
+              missingModels: worker === "ready" ? [] : ["dit"],
+            },
+          }),
+    );
+    await page.route("**/api/upscale", (route) => {
+      submitted.push(route.request().postDataJSON());
+      return route.fulfill({ json: { ok: true, jobId: "upscale", revision: 1, plan: {} } });
+    });
+    const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
     await Promise.all([
       page.waitForResponse((response) => response.url().includes("/api/upscale/status?")),
-      page.goto(`/images/${source.id}`),
+      page.goto(`/images/${source.id}`, { waitUntil: "commit" }),
     ]);
     await expect(viewer).toBeVisible();
-  };
-  const upscale = viewer.getByRole("button", { name: "Upscale", exact: true });
-  await open();
-  await expect(upscale).toHaveCount(0);
-  worker = "missing models";
-  await open();
-  await expect(upscale).toHaveCount(0);
-  worker = "ready";
-  await open();
-  await viewerAction(page, "Upscale");
-  await page.getByRole("menuitem", { name: "Upscale", exact: true }).click();
-  await expect.poll(() => submitted.map(({ galleryItemId }) => galleryItemId)).toEqual([source.id]);
-});
+    if (worker !== "ready") {
+      await expect(viewer.getByRole("button", { name: "Upscale", exact: true })).toHaveCount(0);
+      return;
+    }
+    await viewerAction(page, "Upscale");
+    await page.getByRole("menuitem", { name: "Upscale", exact: true }).click();
+    await expect
+      .poll(() => submitted.map(({ galleryItemId }) => galleryItemId))
+      .toEqual([source.id]);
+  });
+}
 
 test("A running upscale can stop while its worker is offline and keeps the original", async ({
   page,
