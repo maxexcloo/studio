@@ -137,6 +137,8 @@ function cleanLocation(location: Location) {
   const params = new URLSearchParams(location.search);
   const base = location.pathname === "/video" ? "/videos" : location.pathname;
   const item = params.get("item");
+  const redlib = params.get("redlib");
+  const search = redlib === null ? "" : "?" + new URLSearchParams({ redlib });
   const state: PageState = { ...location.state };
   for (const name of ["chat", "q", "set", "shared", "show", "similar", "turn"] as const) {
     const value = params.get(name);
@@ -148,6 +150,7 @@ function cleanLocation(location: Location) {
     pathname: item
       ? `${galleryPath(galleryKind(base) || "image")}/${encodeURIComponent(item)}`
       : base,
+    search,
     state,
   };
 }
@@ -156,8 +159,9 @@ export function GalleryPage({ activeRouteKey }: { activeRouteKey: string }) {
   const location = useLocation();
   const comparisons = galleryRouteView(location.pathname) === "comparisons";
   if ((location.search && !comparisons) || location.pathname === "/video") {
-    const { pathname, state } = cleanLocation(location);
-    return <Navigate to={pathname} state={state} replace />;
+    const { pathname, search, state } = cleanLocation(location);
+    if (pathname !== location.pathname || search !== location.search)
+      return <Navigate to={{ pathname, search }} state={state} replace />;
   }
   return <Gallery activeRouteKey={activeRouteKey} />;
 }

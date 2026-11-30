@@ -21,6 +21,20 @@ export function redlibFeedPath(link: string) {
   if (["http:", "https:"].includes(protocol) && isRedlibFeedPath(path)) return path.toLowerCase();
 }
 
+export function redlibPagePath(value: unknown) {
+  if (
+    typeof value !== "string" ||
+    value.length > 8192 ||
+    !value.startsWith("/") ||
+    value.startsWith("//")
+  )
+    return;
+  const origin = "https://redlib.invalid";
+  if (!URL.canParse(value, origin)) return;
+  const page = new URL(value, origin);
+  if (page.origin === origin) return page.pathname + page.search + page.hash;
+}
+
 export function redlibPostId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9]{1,16}$/.test(value);
 }
