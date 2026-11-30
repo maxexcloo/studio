@@ -23,12 +23,7 @@ import {
 } from "./LibraryCatalogueTable";
 import { LibraryImports } from "./LibraryImports";
 import { LibraryInbox } from "./LibraryInbox";
-import {
-  type InstructionSection,
-  instructionAreas,
-  librarySections,
-  useLibraryNavigation,
-} from "./LibraryNavigation";
+import { librarySections, useLibraryNavigation } from "./LibraryNavigation";
 import { LibraryPresets } from "./LibraryPresets";
 import { GuideDefinitions, ProfileDefinitions, guidesQuery } from "./ProfileDefinitions";
 import { PromptInstructions } from "./PromptInstructions";
@@ -45,15 +40,6 @@ import {
 
 /** Update All reports the updates that failed to start. */
 type UpdateResult = { failed?: { key: string; error: string }[] };
-
-/** One entry per instruction type's page, as the Library's sections maps take them. */
-const instructionPages = <T,>(make: (section: InstructionSection) => T) =>
-  Object.fromEntries(
-    (Object.keys(instructionAreas) as InstructionSection[]).map((section) => [
-      section,
-      make(section),
-    ]),
-  ) as Record<InstructionSection, T>;
 
 export function LibraryPage() {
   const { admin, options } = useLibraryNavigation();
@@ -189,10 +175,8 @@ export function LibraryPage() {
           outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
-          animateTemplates: [promptStylesQuery],
-          changeTemplates: [promptStylesQuery],
-          improveTemplates: [promptStylesQuery],
-          ...instructionPages(() => [promptInstructionsQuery]),
+          templates: [promptStylesQuery],
+          instructions: [promptInstructionsQuery],
           scenes: [promptCardsQuery("scenes")],
         }}
         content={{
@@ -207,18 +191,8 @@ export function LibraryPage() {
           loras: catalogueSection("loras"),
           presets: (heading) => <LibraryPresets heading={heading} />,
           profiles: (heading) => <ProfileDefinitions heading={heading} />,
-          ...instructionPages((section) => (heading: ReactNode) => (
-            <PromptInstructions section={section} heading={heading} />
-          )),
-          animateTemplates: (heading) => (
-            <PromptTemplates kind="animate" label="Animate Templates" heading={heading} />
-          ),
-          changeTemplates: (heading) => (
-            <PromptTemplates kind="change" label="Edit & Recreate Templates" heading={heading} />
-          ),
-          improveTemplates: (heading) => (
-            <PromptTemplates kind="improve" label="Improve Prompt Templates" heading={heading} />
-          ),
+          instructions: (heading) => <PromptInstructions heading={heading} />,
+          templates: (heading) => <PromptTemplates heading={heading} />,
           files: catalogueSection("files"),
         }}
       />
