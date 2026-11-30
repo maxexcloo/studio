@@ -1817,6 +1817,75 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect.poll(() => dream.known.get("sb")?.rating).toBe("liked");
 });
 
+for (const labels of [
+  ["Soft", "Warm"],
+  ["Soft", "Midday", "Warm"],
+]) {
+  test(`Fullscreen Pass withdraws only the shown side of a ${labels.length}-way comparison @shared`, async ({
+    page,
+  }) => {
+    await fixtures(page);
+    const dream = await serveDream(page, {
+      unseen: labels.map((label, side) => {
+        const item = dreamItem(`option-${side}`);
+        return {
+          ...item,
+          dream: {
+            ...item.dream,
+            pair: {
+              id: "lighting",
+              side,
+              size: labels.length === 3 ? 3 : undefined,
+              question: "Which Lighting?",
+              label,
+            },
+          },
+        };
+      }),
+    });
+    await page.goto("/dream");
+    await page.getByRole("button", { name: `View B · ${labels[1]}`, exact: true }).click();
+    const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+    const actions = preview.getByRole("group", { name: "Dream Actions" });
+    const groupPass = actions.getByRole("button", {
+      name: labels.length === 3 ? "Pass All" : "Pass Both",
+      exact: true,
+    });
+    const pass = actions.getByRole("button", { name: "Pass", exact: true });
+    await pass.click();
+    const next = labels.length === 3 ? "option-2" : "option-0";
+    await expect(
+      preview.getByRole("img", { name: `Dream prompt ${next}`, exact: true }),
+    ).toBeVisible();
+    await expect(groupPass).toBeHidden();
+    await expect(pass).not.toBeFocused();
+    await expect
+      .poll(() => dream.requests[0]?.body)
+      .toEqual({
+        ids: ["option-1"],
+        reason: "skip",
+        shownPairId: "lighting",
+      });
+    expect(dream.unseen.map(({ id }) => id)).toEqual(
+      labels.map((_, index) => `option-${index}`).filter((id) => id !== "option-1"),
+    );
+    await actions.getByRole("button", { name: "Undo", exact: true }).click();
+    const results = preview.getByRole("radiogroup", { name: "Comparison Results" });
+    await expect(
+      results.getByRole("radio", { name: `B · ${labels[1]}`, exact: true }),
+    ).toBeChecked();
+    await expect.poll(() => dream.requests[1]?.body).toEqual({ ids: ["option-1"] });
+    await groupPass.click();
+    await expect(preview).toBeHidden();
+    await expect
+      .poll(() => dream.requests[2]?.body)
+      .toEqual({
+        ids: labels.map((_, index) => `option-${index}`),
+        reason: "skip",
+      });
+  });
+}
+
 test("Dream comparison marks follow variants and Undo brings them back @shared", async ({
   page,
 }) => {

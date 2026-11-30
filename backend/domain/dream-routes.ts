@@ -308,7 +308,7 @@ export function registerDreamRoutes(
     payload: { deleted: dream.deleteDiscards(owner(account)) },
   }));
   route("POST", "/api/dream/pass", (account, { body }) => {
-    const { ids, reason } = body || {};
+    const { ids, reason, shownPairId } = body || {};
     if (
       !Array.isArray(ids) ||
       ids.length < 1 ||
@@ -318,8 +318,13 @@ export function registerDreamRoutes(
       !dreamPassReasons.includes(reason)
     )
       return { status: 400, payload: { ok: false, error: "Choose a Pass reason." } };
+    if (
+      shownPairId !== undefined &&
+      (typeof shownPairId !== "string" || !shownPairId || ids.length !== 1)
+    )
+      return { status: 400, payload: { ok: false, error: "Choose one comparison image to pass." } };
     return answer(() => {
-      dream.pass(owner(account), ids, reason);
+      dream.pass(owner(account), ids, reason, shownPairId);
       return { ok: true };
     });
   });

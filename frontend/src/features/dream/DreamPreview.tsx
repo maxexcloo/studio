@@ -333,7 +333,13 @@ export function DreamPreview({
   // A tap shows or hides all the chrome at once: the top bar, the card's text and the verdicts.
   const [bare, setBare] = useState(false);
   const stage = useRef<HTMLDivElement>(null);
+  const previousCard = useRef(card.key);
   const choices = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (previousCard.current === card.key) return;
+    previousCard.current = card.key;
+    if (!layerAbove(stage.current)) stage.current?.focus({ preventScroll: true });
+  }, [card.key]);
   const cycleChrome = () => {
     // Hiding the chrome removes any focused control in it; the stage keeps the shortcuts working.
     if (!bare) stage.current?.focus({ preventScroll: true });

@@ -229,6 +229,7 @@ interface DreamMark extends Omit<DreamOrigin, "state"> {
   state: DreamState;
   decidedAt?: string;
   passReason?: DreamPassReason;
+  singlePass?: true;
   superLiked?: true;
   /** The former project kept feedback local when it was removed. */
   localTaste?: true;
@@ -4447,8 +4448,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         return saved;
       });
     },
-    /** Pass over a result or whole comparison, retaining any feedback alongside the decision. */
-    pass(ownerId: string, ids: string[], reason: DreamPassReason) {
+    /** Pass over a result, a shown comparison image or a whole comparison. */
+    pass(ownerId: string, ids: string[], reason: DreamPassReason, shownPairId?: string) {
       return runtimeTransaction(options.dataDir, () => {
         const available = unseen(ownerId);
         const first = available.find((item) => String(item.id) === ids[0]);
@@ -4457,27 +4458,33 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         if (set && available.some((item) => item !== first && dreamSet(item)?.id === set.id))
           throw failure("Choose a verdict for the set.", 409);
         const pairId = first.dream?.pair?.id;
-        const items = pairId
-          ? orderedSides(available.filter((item) => item.dream?.pair?.id === pairId))
-          : [first];
+        if (shownPairId && (shownPairId !== pairId || first.type !== "image"))
+          throw failure("That Dream comparison has changed.", 409);
+        const items =
+          pairId && !shownPairId
+            ? orderedSides(available.filter((item) => item.dream?.pair?.id === pairId))
+            : [first];
         if (items.length !== ids.length || items.some((item) => !ids.includes(String(item.id))))
           throw failure("That Dream comparison has changed.", 409);
         const decidedAt = stamp();
         const rating = disliking(reason) ? "disliked" : undefined;
         const teach = items.every(tasteFilter(ownerId));
-        for (const item of items)
+        for (const item of items) {
+          const saved = find(ownerId, String(item.id)).dream!;
           options.mark(
             ownerId,
             String(item.id),
             {
-              ...find(ownerId, String(item.id)).dream!,
+              ...saved,
               state: "discarded",
               decidedAt,
               passReason: reason,
+              ...(saved.pair && items.length === 1 && { singlePass: true as const }),
               localVerdict: teach ? undefined : true,
             },
             rating,
           );
+        }
         if (rating && teach)
           options.taste.record(ownerId, [
             items.length > 1
@@ -4756,8 +4763,10 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       if (items.length !== ids.length) throw failure("That result is unavailable.", 404);
       if (setId && items.some((item) => dreamSet(item)?.id !== setId || !item.dream))
         throw failure("That Dream set has changed.", 409);
+      const singlePass = ids.length === 1 && items[0].dream?.singlePass;
       if (
         !setId &&
+        !singlePass &&
         (ids.length === 3 ||
           items.some(({ dream }) => {
             if (dream?.pair?.size !== 3) return false;
@@ -4773,7 +4782,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           !pairId ||
           !items.every(
             (item) =>
-              item.dream?.pair?.id === pairId && (item.dream.comparison || item.dream.passReason),
+              item.dream?.pair?.id === pairId &&
+              !item.dream.singlePass &&
+              (item.dream.comparison || item.dream.passReason),
           ) ||
           !completeComparison(orderedSides(items))
         )
@@ -4797,6 +4808,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
               decidedAt: _,
               comparison,
               passReason: _passReason,
+              singlePass: _singlePass,
               superLiked: _superLiked,
               localVerdict: _localVerdict,
               ...mark

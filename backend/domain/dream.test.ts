@@ -3412,6 +3412,79 @@ test("Three-way Dream comparisons settle together, teach one choice and fall bac
   assert.equal(survivor.dream?.pair?.size, 3);
 });
 
+test("Passing a shown side leaves its peers unjudged and Undo restores the comparison", async (t) => {
+  const fx = fixture(t);
+  const { dream, state } = fx;
+  const request = await serve(t, fx);
+  for (const size of [2, 3]) {
+    const pairId = `pair-${size}`;
+    const members = ([0, 1, 2] as const).slice(0, size).map((side): DreamItem => ({
+      id: `${pairId}-${side}`,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      dream: {
+        state: "unseen",
+        prompt: "A scene",
+        why: "",
+        at: "",
+        pair: {
+          id: pairId,
+          side,
+          size: size === 3 ? 3 : undefined,
+          question: "Which Model?",
+          axis: "profile",
+          label: "Model",
+          value: "flux",
+        },
+      },
+    }));
+    state.items.push(...members);
+    const shown = members[1];
+    const ids = [shown.id];
+    const siblings = () =>
+      dream.unseen("alice").filter((item) => members.some(({ id }) => item.id === id));
+    assert.equal((await request("/pass", { ids, reason: "taste" })).status, 409);
+    assert.equal(
+      (await request("/pass", { ids, reason: "taste", shownPairId: "different" })).status,
+      409,
+    );
+    assert.equal(
+      (await request("/pass", { ids, reason: "taste", shownPairId: pairId })).status,
+      200,
+    );
+    assert.equal(shown.rating, "disliked");
+    assert.equal(shown.dream?.state, "discarded");
+    assert.equal(shown.dream?.pair?.id, pairId);
+    assert.equal(siblings().length, size - 1);
+    assert.ok(siblings().every((item) => !item.dream?.pair && !item.rating));
+
+    if (size === 3) {
+      const peerIds = [members[0].id];
+      assert.equal((await request("/pass", { ids: peerIds, reason: "glitch" })).status, 200);
+      assert.equal((await request("/undo", { ids: peerIds })).status, 200);
+      assert.equal(members[0].dream?.state, "unseen");
+    }
+    assert.equal((await request("/undo", { ids })).status, 200);
+    assert.equal(shown.rating, undefined);
+    assert.equal(siblings().length, size);
+    assert.ok(siblings().every((item) => item.dream?.pair?.id === pairId));
+    assert.equal((await request(`/pairs/${pairId}/answer`, { answer: "both" })).status, 200);
+    if (size === 3) {
+      assert.equal((await request("/undo", { ids: members.map(({ id }) => id) })).status, 200);
+      assert.equal(
+        (await request("/pass", { ids, reason: "skip", shownPairId: pairId })).status,
+        200,
+      );
+      assert.equal((await request(`/${members[0].id}/keep`, {})).status, 200);
+      assert.equal((await request("/undo", { ids })).status, 200);
+      assert.equal(members[0].dream?.state, "kept");
+      assert.equal(siblings().length, size - 1);
+      assert.ok(siblings().every((item) => !item.dream?.pair));
+    }
+  }
+});
+
 test("A comparison varies one thing on a kept image's prompt; answers keep, discard and teach", async (t) => {
   const fx = fixture(t);
   const { dataDir, dream, state, store, taste, finish, live, dreamOnce } = fx;
