@@ -1,5 +1,4 @@
 import { isComparisonSet } from "../../../../shared/compare";
-import { promptDescription, promptWords } from "../../../../shared/titles";
 import type { MediaItem, Profile } from "../../types";
 import { dateFormat } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
@@ -8,25 +7,7 @@ import { isProfile, profileName, shownProfileName } from "../generation/payload"
 export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =>
   isComparisonSet(resultSet) ? resultSet?.variation : undefined;
 
-/**
- * An item's user-edited, chat or generated title, then a prompt or upload name as a fallback.
- * Comparison variant labels have their own place (`comparisonVariant`).
- */
-export function mediaTitle(
-  item: Pick<
-    MediaItem,
-    "prompt" | "title" | "resultMetadata" | "resultSet" | "uploaded" | "filename" | "source"
-  >,
-) {
-  return (
-    item.resultMetadata?.title ||
-    (comparisonVariant(item) ? undefined : item.resultSet?.variation) ||
-    promptDescription(item.title) ||
-    item.source?.title?.trim() ||
-    promptWords(item.prompt) ||
-    (item.uploaded ? item.filename || "Upload" : "Untitled Generation")
-  );
-}
+export { resultDisplayTitle as mediaTitle } from "../../../../shared/result-metadata";
 
 const shortDate = dateFormat({ day: "numeric", month: "short" });
 const otherYear = dateFormat({ day: "numeric", month: "short", year: "numeric" });
