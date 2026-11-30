@@ -505,6 +505,40 @@ test("a restarted Studio resumes an interrupted Radiance image under the same ID
   assert.equal(store.jobs("").length, 4);
 });
 
+test("Radiance journals a temporary LoRA host-memory refusal for recovery", async (t) => {
+  const db = new Store(openDatabase(":memory:"));
+  t.after(() => db.close());
+  const owner = "";
+  const session = db.createSession(owner).id;
+  const refusal =
+    "Radiance: loras: 7.73 GiB of memory is available, 0 B more is still to be allocated (the pinned host pools, the prefix cache's host tier, the checkpoint slots and the host activation arenas), and this wants 218.00 MiB with 8.00 GiB to spare (--host-headroom-mib)";
+  const cases = [
+    { id: "lora-host-pressure", message: refusal, status: 503 },
+    {
+      id: "lora-not-compatible",
+      message: "Radiance: loras: none of the adapters' modules is a module of this model",
+      status: 400,
+    },
+  ];
+  for (const { id, message, status } of cases) {
+    const body = bodyFor(id);
+    const job = db.enqueue(owner, session, body, "image", undefined, "worker:radiance", id);
+    db.save({ ...job, status: "starting" });
+    pending(id, body);
+    await runRadianceJob(id, body, worker, {
+      store: db,
+      client: {
+        models: async () => [],
+        images: async () => {
+          throw Object.assign(new Error(message), { status });
+        },
+      },
+    });
+  }
+  assert.match(db.job(owner, "lora-host-pressure").memoryRecovery || "", /pinned host pools/);
+  assert.equal(db.job(owner, "lora-not-compatible").memoryRecovery, undefined);
+});
+
 test("a recorded Radiance pinning failure survives process loss and retries once after the old pod leaves", async (t) => {
   const filename = path.join(scratch, "memory-recovery.sqlite");
   const db = new Store(openDatabase(filename));

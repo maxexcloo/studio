@@ -2807,9 +2807,10 @@ test("Comparison tiles and their variants open their menus by right-click, the M
     "aria-pressed",
     "true",
   );
+  await expect(menu).toBeHidden();
   await card.focus();
   await card.press("Shift+F10");
-  await page.getByRole("menuitem", { name: "Open", exact: true }).click();
+  await menu.getByRole("menuitem", { name: "Open", exact: true }).press("Enter");
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   // A variant offers the gallery's item menu.
   await openMenu(page.getByRole("button", { name: "Open Variant A", exact: true }));

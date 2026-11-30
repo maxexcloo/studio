@@ -461,7 +461,13 @@ async function runRadiance(
       return;
     }
     const failure = describeFailure({ message: error.message });
-    if (/cannot be pinned|startup failed with out of memory/i.test(failure.summary))
+    const loraHostPressure =
+      error.status === 503 &&
+      /^Radiance: loras: .*more is still to be allocated/i.test(error.message);
+    if (
+      loraHostPressure ||
+      /cannot be pinned|startup failed with out of memory/i.test(failure.summary)
+    )
       store?.rememberMemoryFailure(ownerId, id, failure.summary);
     publishFailure(id, failure);
   } finally {
