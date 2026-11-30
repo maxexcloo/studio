@@ -168,7 +168,7 @@ export function dreamVideoProfile(profiles, options) {
     backend,
     extend,
     extendBackend,
-    unavailable,
+    cooldowns,
     choose,
     width,
     height,
@@ -200,12 +200,17 @@ export function dreamVideoProfile(profiles, options) {
         ? "Cloud video isn't available to this account."
         : "No local video model can animate images.",
     );
-  const healthy = candidates.filter((profile) => !unavailable.has(profile.id));
+  const healthy = candidates.filter((profile) => !cooldowns.has(profile.id));
   if (!healthy.length) {
-    const [profile] = candidates;
-    throw new Error(
-      `Dream's last video on ${profile.label || profile.id} failed; it waits to try again.`,
-    );
+    const [next] = candidates.toSorted((a, b) => cooldowns.get(a.id) - cooldowns.get(b.id));
+    const cooldownUntil = cooldowns.get(next.id);
+    const time = new Date(cooldownUntil).toISOString().slice(11, 19);
+    const label = next.label || next.id;
+    const reason =
+      candidates.length === 1
+        ? `Dream's last video on ${label} failed. It can try again from ${time} UTC.`
+        : `Dream's last videos failed on all ${candidates.length} compatible models. It can try ${label} first, from ${time} UTC.`;
+    throw Object.assign(new Error(reason), { cooldownUntil });
   }
   // Keep the usual model mix when several can come close to the requested length.
   const seconds = options.seconds || 0;

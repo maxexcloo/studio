@@ -4674,6 +4674,67 @@ test("A failed Dream video sets its profile aside rather than sending the next o
   assert.match(dream.status("alice").reason!, /last video on .* failed/);
 });
 
+test("Dream resumes videos as soon as the first compatible model leaves cooldown", async (t) => {
+  for (const count of [1, 2]) {
+    await t.test(`${count} compatible video ${count === 1 ? "model" : "models"}`, async (t) => {
+      const wan = profiles.find(({ id }) => id === "wan")!;
+      const alternate = { ...wan, id: "alternate", label: "Alternate" };
+      const { dream, state, store, live, generated } = fixture(
+        t,
+        count === 1 ? [wan] : [alternate, wan],
+      );
+      t.mock.timers.enable({ apis: ["Date"], now: state.clock });
+      const advance = (ms: number) => {
+        t.mock.timers.tick(ms);
+        state.clock += ms;
+      };
+      state.idleMinutes.video = 0;
+      await dream.save("alice", { enabled: true, images: false, dailyVideos: 10 });
+      generated({
+        id: "still",
+        ownerId: "alice",
+        type: "image",
+        status: "done",
+        prompt: "A coastal scene",
+        rating: "liked",
+      });
+      const session = store.createSession("alice").id;
+      const fail = (profileId: string) => {
+        const job = store.enqueue(
+          "alice",
+          session,
+          { kind: "video", profileId, prompt: "The camera moves" },
+          "animate",
+          undefined,
+          "worker:video",
+          undefined,
+          { priority: queuePriority.dream },
+        );
+        store.save({ ...job, status: "failed" });
+      };
+      const retryAt = state.clock + 6 * 3_600_000;
+      fail("wan");
+      advance(30 * 60_000);
+      if (count === 2) fail("alternate");
+      advance(retryAt - state.clock - 5_000);
+      await dream.tick();
+      assert.equal(live("alice").length, 0);
+      const waiting = dream.status("alice");
+
+      advance(5_000);
+      assert.deepEqual(dream.status("alice"), { status: "waiting" });
+      await dream.tick();
+      assert.equal(live("alice")[0]?.input.profileId, "wan");
+      assert.equal(waiting.status, "waiting");
+      assert.match(
+        waiting.reason!,
+        count === 1 ? /last video on Wan failed/ : /all 2 compatible models.*Wan first/,
+      );
+      assert.ok(waiting.reason!.includes(new Date(retryAt).toISOString().slice(11, 19)));
+    });
+  }
+});
+
 test("administrator overrides win over account choices, which they leave saved, and lock them", async (t) => {
   const { dream, projects, inbox, notes, state, dataDir, dreamOnce } = fixture(t);
   await dream.save("alice", { uncensored: true, dailyImages: 12, paused: false, videos: false });
