@@ -46,6 +46,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
@@ -55,7 +56,7 @@ import { keepRatesQuery } from "../dream/queries";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { isProfile, profileName } from "../generation/payload";
-import { ProfileSelect } from "../generation/ProfilePicker";
+import { profileOptions } from "../generation/ProfilePicker";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import { TasteVariety } from "./TasteReflection";
 
@@ -527,10 +528,10 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
   const [editingPrefer, setEditingPrefer] = useState(false);
   const [editingExclusions, setEditingExclusions] = useState(false);
   const [editingModels, setEditingModels] = useState<"favourites" | "less">();
-  const [selectedModel, setSelectedModel] = useState<string | null>(null);
+  const [selectedModels, setSelectedModels] = useState<string[]>([]);
   const editModels = (kind: "favourites" | "less") => {
     dialogChange.reset();
-    setSelectedModel(null);
+    setSelectedModels(own[kind]?.models ?? []);
     setEditingModels(kind);
   };
   const saved = (next: Taste) => {
@@ -899,24 +900,38 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         onClose={() => setEditingModels(undefined)}
       >
         <Stack>
-          <ProfileSelect
-            name="Model"
-            profiles={models.filter(
-              (model) => !(editingModels && own[editingModels]?.models?.includes(model.id)),
-            )}
-            value={selectedModel}
-            onChange={(model) => setSelectedModel(model?.id ?? null)}
-            field
+          <SelectionList
+            label="Models"
+            groups={profileOptions(models)}
+            value={selectedModels}
+            onChange={setSelectedModels}
+            searchable
+            empty="No Models Available"
           />
           {dialogChange.error && <Alert color="red">{dialogChange.error.message}</Alert>}
           <DialogFooter onCancel={() => setEditingModels(undefined)}>
             <Button
-              disabled={!selectedModel || !editingModels || dialogChange.isPending}
+              disabled={
+                !editingModels ||
+                dialogChange.isPending ||
+                JSON.stringify(selectedModels) === JSON.stringify(own[editingModels]?.models ?? [])
+              }
               onClick={() => {
-                if (selectedModel && editingModels)
-                  dialogChange.mutate(markChange("models", selectedModel, editingModels), {
-                    onSuccess: () => setEditingModels(undefined),
-                  });
+                if (editingModels) {
+                  const other = editingModels === "favourites" ? "less" : "favourites";
+                  dialogChange.mutate(
+                    {
+                      [editingModels]: { ...own[editingModels], models: selectedModels },
+                      [other]: {
+                        ...own[other],
+                        models: own[other]?.models?.filter((id) => !selectedModels.includes(id)),
+                      },
+                    },
+                    {
+                      onSuccess: () => setEditingModels(undefined),
+                    },
+                  );
+                }
               }}
             >
               Save

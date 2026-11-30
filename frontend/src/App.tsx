@@ -74,6 +74,7 @@ function Workspace() {
     hash: "",
   };
   const mode = (overlay ? background : location).pathname;
+  const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   return (
     <AppShell
@@ -83,7 +84,7 @@ function Workspace() {
       // The header and the page's sticky controls follow one inset in the same frame.
       transitionDuration={0}
     >
-      <AppShell.Header>
+      <AppShell.Header withBorder={!gallery}>
         <AppHeader mode={mode} />
       </AppShell.Header>
       <AppShell.Main>

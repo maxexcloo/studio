@@ -232,7 +232,16 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
     .click();
   await closeLoras(page);
 
-  const setup = await axis(page, "LoRA Strength");
+  const setup = await openCompare(page);
+  await setup.getByRole("combobox", { name: "What to Vary", exact: true }).click();
+  await expect(setup.getByRole("option")).toHaveText([
+    "LoRA",
+    "Model",
+    "Prompt",
+    "Resolution",
+    "Seed",
+  ]);
+  await setup.getByRole("option", { name: "LoRA", exact: true }).click();
   await setup.getByRole("checkbox", { name: "Detail Slider", exact: true }).check();
   await setup.getByRole("checkbox", { name: "Soft Style", exact: true }).check();
   const detail = setup.getByRole("group", { name: "Detail Slider", exact: true });
@@ -243,6 +252,8 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
   await detailAll.check();
   await expect(detail.getByRole("checkbox", { name: "10", exact: true })).toBeChecked();
   await setup.getByRole("checkbox", { name: "Mix Selected LoRAs", exact: true }).check();
+  await soft.getByText("0.25", { exact: true }).click();
+  await soft.getByText("0.5", { exact: true }).click();
   await expectVariantCount(page, 25);
   await expect(submitCompare(page)).not.toHaveAttribute("aria-disabled", "true");
   // An oversized set is visible as selected and stays blocked until enough strengths are removed.

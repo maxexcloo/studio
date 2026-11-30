@@ -12,7 +12,6 @@ import {
   dreamLimitSettings,
   dreamOverrideKeys,
   dreamTimingSettings,
-  dreamUnseenOffKey,
 } from "../../shared/dream";
 import { galleryOrigin } from "../../shared/gallery-origin";
 import type { QueueRetryResponse } from "../../shared/queue";
@@ -1206,7 +1205,7 @@ export async function pressGenerate(page: Page, name = "Generate Image") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 export async function openNav(page: Page, label: string) {
-  if (label === "Settings") {
+  if (label === "Settings" || label === "Library") {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
     return;
@@ -2052,9 +2051,5 @@ export const dreamPolicyFixture = () =>
     [
       "hardCeiling",
       { key: dreamHardCeilingKey, value: false, source: "default", locked: false },
-    ] as const,
-    [
-      "unseenOff",
-      { key: dreamUnseenOffKey, value: false, source: "default", locked: false },
     ] as const,
   ]);

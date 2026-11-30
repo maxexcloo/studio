@@ -151,17 +151,14 @@ export const dreamLimitSettings = {
   dailyVideos: { key: "STUDIO_DREAM_MAX_DAILY_VIDEOS", defaultValue: 100, bound: 2_000 },
   pauseAfterUnseen: { key: "STUDIO_DREAM_MAX_UNSEEN", defaultValue: 60, bound: 2_000 },
 };
-/** Whether accounts may turn Pause After Unseen off; it stays on unless an administrator allows. */
-export const dreamUnseenOffKey = "STUDIO_DREAM_ALLOW_UNSEEN_OFF";
 export const dreamHardCeilingKey = "STUDIO_DREAM_HARD_DAILY_CEILING";
 export type DreamLimit = keyof typeof dreamLimitSettings;
-export type DreamLimits = Record<DreamLimit, number> & { hardCeiling: boolean; unseenOff: boolean };
+export type DreamLimits = Record<DreamLimit, number> & { hardCeiling: boolean };
 export const defaultDreamLimits: DreamLimits = {
   dailyImages: dreamLimitSettings.dailyImages.defaultValue,
   dailyVideos: dreamLimitSettings.dailyVideos.defaultValue,
   pauseAfterUnseen: dreamLimitSettings.pauseAfterUnseen.defaultValue,
   hardCeiling: false,
-  unseenOff: false,
 };
 /** An account's settings within the limits: a lowered limit applies at once to every account. */
 export function withinDreamLimits(settings: DreamSettings, limits: DreamLimits): DreamSettings {
@@ -170,10 +167,7 @@ export function withinDreamLimits(settings: DreamSettings, limits: DreamLimits):
     ...normaliseDreamMix(settings),
     dailyImages: Math.min(settings.dailyImages, limits.dailyImages),
     dailyVideos: Math.min(settings.dailyVideos, limits.dailyVideos),
-    pauseAfterUnseen:
-      unseen === 0 && limits.unseenOff
-        ? 0
-        : Math.min(unseen || limits.pauseAfterUnseen, limits.pauseAfterUnseen),
+    pauseAfterUnseen: Math.min(unseen || limits.pauseAfterUnseen, limits.pauseAfterUnseen),
   };
 }
 export function dreamSettingError(
@@ -193,7 +187,7 @@ export function dreamSettingError(
       : `Choose Auto or one of these lengths in seconds: ${dreamVideoSeconds.slice(1).join(", ")}.`;
   if (key in dreamLimitSettings) {
     const max = limits[key as DreamLimit];
-    const min = key === "pauseAfterUnseen" && !limits.unseenOff ? 1 : 0;
+    const min = key === "pauseAfterUnseen" && max > 0 ? 1 : 0;
     return Number.isInteger(value) && Number(value) >= min && Number(value) <= max
       ? ""
       : `Set ${key} to a whole number from ${min} to ${max}.`;
