@@ -5,9 +5,8 @@ import { pipeline } from "node:stream/promises";
 import { ZipFile } from "yazl";
 
 import { ownedQuery, recordsForRequest } from "../account-ownership.js";
-import { isMediaUrl, mediaRoot } from "../media-paths.js";
-import { isInside } from "../paths.js";
-import { eachGalleryItem, filterVisibleGallery, outputFileCandidates } from "./store.js";
+import { mediaFile, mediaParams } from "../media-paths.js";
+import { eachGalleryItem, filterVisibleGallery } from "./store.js";
 
 function safeName(name, fallback) {
   return (
@@ -18,56 +17,46 @@ function safeName(name, fallback) {
   );
 }
 
-function archiveEntries(req = null, ids = null) {
-  const entries = [];
-  const names = new Set();
-  const add = (folder, item, source) => {
-    const original = safeName(item.outputName || item.filename, `${item.id || "output"}.png`);
-    let name = `${folder}/${original}`;
-    let suffix = 2;
-    while (names.has(name.toLowerCase())) {
-      const ext = path.extname(original);
-      name = `${folder}/${path.basename(original, ext)}-${suffix}${ext}`;
-      suffix += 1;
-    }
-    names.add(name.toLowerCase());
-    entries.push({ name, ...source, createdAt: item.createdAt });
-  };
+function* archiveEntries(req, ids) {
   const query = ownedQuery(req?.studioAccount);
-  const items = query
-    ? eachGalleryItem({
-        ...query,
-        status: "done",
-        unlisted: false,
-        ...(ids && { named: [...ids] }),
-      })
-    : [];
+  if (!query) return;
+  const names = new Set();
+  const items = eachGalleryItem({
+    ...query,
+    status: "done",
+    unlisted: false,
+    ...(ids && { named: [...ids] }),
+  });
   for (const item of items) {
     if (req && !recordsForRequest([item], req).length) continue;
     if (!filterVisibleGallery([item]).length) continue;
     if (ids && ![item.id, item.url].some((key) => ids.has(String(key)))) continue;
-    // Only Studio media is on this computer.
-    if (item.status !== "done" || !isMediaUrl(item.url)) continue;
-    const file = outputFileCandidates(item)
-      .map((candidate) => path.resolve(candidate))
-      .find((resolved) => {
-        if (!isInside(mediaRoot, resolved, { orSame: true })) return false;
-        try {
-          return fs.statSync(resolved).isFile();
-        } catch {
-          return false;
-        }
-      });
-    if (file) add("gallery", item, { file });
+    if (item.status !== "done") continue;
+    const upscaleUrl = item.upscaleActive && item.upscale?.url;
+    const media = mediaParams(upscaleUrl || item.url);
+    const file = media && mediaFile(media.filename, media.subfolder);
+    if (!file) continue;
+
+    const original = safeName(item.outputName || item.filename, `${item.id || "output"}.png`);
+    const originalExt = path.extname(original);
+    const stem = path.basename(original, originalExt);
+    const ext = upscaleUrl ? path.extname(file) : originalExt;
+    let name = `gallery/${stem}${ext}`;
+    let suffix = 2;
+    while (names.has(name.toLowerCase())) {
+      name = `gallery/${stem}-${suffix}${ext}`;
+      suffix += 1;
+    }
+    names.add(name.toLowerCase());
+    yield { name, file, createdAt: item.createdAt };
   }
-  return entries;
 }
 
 /** The attachment name of a download, such as `studio-gallery-2026-10-20.zip`. */
 export const exportFilename = (kind, extension, date = new Date()) =>
   `studio-${kind}-${date.toISOString().slice(0, 10)}.${extension}`;
 
-export async function sendGalleryExport(res, { req = null, ids = null } = {}) {
+export async function sendGalleryExport(res, { req, ids }) {
   const zip = new ZipFile();
   let reading;
   const fail = (error) => zip.outputStream.destroy(error);

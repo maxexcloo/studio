@@ -18,6 +18,7 @@ const { setGallery } = await import("../fixtures/gallery.js");
 const { accountOutputSubfolder } = await import("../account-ownership.js");
 const { exportFilename, sendGalleryExport } = await import("./export.js");
 const { registerGalleryHistoryRoutes } = await import("./routes.js");
+const { updateGalleryJob } = await import("./store.js");
 const ownerA = { studioAccount: { userId: "account-a" } };
 const ownerB = { studioAccount: { userId: "account-b" } };
 for (const [owner, name] of [
@@ -107,6 +108,29 @@ test("a selection exports only its own items, still within the account", async (
   assert.match(picked, /gallery\/account-a-2\.png/);
   assert.doesNotMatch(picked, /gallery\/account-a\.png/);
   assert.doesNotMatch(picked, /account-b\.png/);
+});
+
+test("a selection exports the saved rendition bytes under the matching extension", async () => {
+  const subfolder = accountOutputSubfolder("account-a");
+  fs.writeFileSync(path.join(output, subfolder, "account-a-upscaled.webp"), "upscale bytes");
+  updateGalleryJob("a", {
+    upscaleActive: true,
+    upscale: {
+      status: "done",
+      url: `/comfy/view?filename=account-a-upscaled.webp&subfolder=${subfolder}&type=media`,
+    },
+  });
+  try {
+    const ids = new Set(["a"]);
+    const upscaled = await archive(ownerA, ids);
+    assert.match(upscaled, /gallery\/account-a\.webpupscale bytesPK/);
+    assert.doesNotMatch(upscaled, /gallery\/account-a\.png/);
+    updateGalleryJob("a", { upscaleActive: false });
+    const original = await archive(ownerA, ids);
+    assert.match(original, /gallery\/account-a\.pngaccount-aPK/);
+  } finally {
+    updateGalleryJob("a", { upscaleActive: false });
+  }
 });
 
 test("downloads are named for Studio with the date", () => {
