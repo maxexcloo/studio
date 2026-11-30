@@ -819,18 +819,26 @@ export class Store {
     );
   }
 
-  /**
-   * Moves some of the owner's pending queue items (one, or a set's), together in their order, to
-   * place `to` (from 0) among the owner's other pending items. The items trade their places in the
-   * queue order (`created_at, rowid`), so other accounts' work keeps its place. Returns false when
-   * an item is not one of the owner's pending items.
-   */
-  move(ownerId: string, ids: string[], to: number): boolean {
-    const pending = this.movable(ownerId);
+  /** Moves waiting items together, exchanging only the allowed slots of this account. */
+  move(
+    ownerId: string,
+    ids: string[],
+    target: number | { beside: string; after: boolean; allows: (job: OwnedJob) => boolean },
+  ): boolean {
+    const pending = this.movable(ownerId).filter(
+      (job) => typeof target === "number" || target.allows(job),
+    );
     const moving = new Set(ids);
     const block = pending.filter((job) => moving.has(job.id)).map((job) => job.id);
     if (!block.length || block.length !== moving.size) return false;
     const order = pending.map((job) => job.id).filter((id) => !moving.has(id));
+    let to: number;
+    if (typeof target === "number") to = target;
+    else {
+      const beside = order.indexOf(target.beside);
+      if (beside < 0) return false;
+      to = beside + Number(target.after);
+    }
     order.splice(Math.min(order.length, to), 0, ...block);
     if (order.every((id, index) => id === pending[index].id)) return true;
     const read = this.db.prepare("SELECT rowid, created_at FROM studio_queue WHERE id = ?");

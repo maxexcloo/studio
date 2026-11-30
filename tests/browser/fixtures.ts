@@ -141,6 +141,10 @@ export async function fixtures(page: Page) {
     recents: [],
   };
   const loraOperations: any[] = [];
+  const moveGroup = (job: (typeof jobs)[number]) =>
+    job && !job.dream && ["writing", "queued", "waiting"].includes(job.status)
+      ? JSON.stringify([job.backend, job.input?.kind ?? "image", job.status === "writing"])
+      : undefined;
   const queuePause = { mine: false, all: false };
   const pausedGroups = new Set<string>();
   let clock = Date.parse(stamp);
@@ -526,6 +530,7 @@ export async function fixtures(page: Page) {
       );
       return respond({
         jobs: listed,
+        queueMoveGroups: Object.fromEntries(listed.map((job) => [job.id, moveGroup(job)])),
         clearableFailedSets: [...failedSets].filter((set) =>
           jobs.every((job) => job.queueSet !== set || ["failed", "cancelled"].includes(job.status)),
         ),
@@ -565,25 +570,16 @@ export async function fixtures(page: Page) {
       }
       return respond({ ok: true });
     }
-    if (path.match(/^\/api\/queue\/[^/]+\/move$/)) {
-      // The fixture has one account, so its waiting items trade places among themselves.
-      const waiting = jobs.filter((job) => ["writing", "queued", "waiting"].includes(job.status));
-      const job = jobs.find((j) => j.id === path.split("/")[3]);
-      const from = waiting.indexOf(job);
-      const to = Math.min(waiting.length - 1, body.to);
+    const move = /^\/api\/queue\/(sets\/)?([^/]+)\/move$/.exec(path);
+    if (move) {
+      const group = moveGroup(jobs.find((job) => job.id === body.beside));
+      const waiting = jobs.filter((job) => group !== undefined && moveGroup(job) === group);
       const slots = waiting.map((item) => jobs.indexOf(item));
-      waiting.splice(to, 0, ...waiting.splice(from, 1));
-      slots.forEach((slot, index) => (jobs[slot] = waiting[index]));
-      return respond({ ok: true });
-    }
-    const setMove = /^\/api\/queue\/sets\/([^/]+)\/move$/.exec(path);
-    if (setMove) {
-      // The set's waiting items move together, in their order, among the account's others.
-      const waiting = jobs.filter((job) => ["writing", "queued", "waiting"].includes(job.status));
-      const slots = waiting.map((item) => jobs.indexOf(item));
-      const block = waiting.filter((job) => job.queueSet === setMove[1]);
+      const block = waiting.filter((job) => (move[1] ? job.queueSet : job.id) === move[2]);
       const order = waiting.filter((job) => !block.includes(job));
-      order.splice(Math.min(order.length, body.to), 0, ...block);
+      const at = order.findIndex((job) => job.id === body.beside);
+      if (at < 0 || !block.length) return respond({ error: "Cannot reorder together." }, 409);
+      order.splice(at + Number(body.after), 0, ...block);
       slots.forEach((slot, index) => (jobs[slot] = order[index]));
       return respond({ ok: true });
     }
