@@ -50,7 +50,7 @@ export function SongGuide({
           <NumberInput
             key={guide?.assetId}
             label="Guide Frame"
-            description="Uses the first 15.6 seconds of the video’s audio. Negative frames count from the end."
+            description="Uses up to 15.6 seconds of audio from the selected video. Negative frames count from the end."
             defaultValue={guide?.frame ?? 0}
             disabled={!guide}
             min={-frames}
