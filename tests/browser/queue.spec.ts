@@ -252,6 +252,7 @@ test("Queue drag targets exclude waiting jobs on another worker @shared", async 
   await expect(queue.getByRole("button", { name: "Reordering Unavailable" })).toBeDisabled();
   const handles = queue.getByRole("button", { name: "Drag to Reorder", exact: true });
   await expect(handles).toHaveCount(2);
+  await expect(handles.last()).toBeEnabled();
   await handles.last().focus();
   await page.keyboard.press("Space");
   await page.keyboard.press("ArrowUp");
