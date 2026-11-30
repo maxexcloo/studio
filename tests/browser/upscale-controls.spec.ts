@@ -26,6 +26,9 @@ test("Upscale's menu sets quality and Face Detail like Animate's settings and ru
 }) => {
   const state = await fixtures(page);
   state.gallery.push({ ...source });
+  await page.route("**/api/upscale/status*", (route) =>
+    route.fulfill({ json: { ...upscaleCapabilities, engines: ["seedvr2"] } }),
+  );
   const submitted: UpscaleRequest[] = [];
   await page.route("**/api/upscale", (route) => {
     submitted.push(route.request().postDataJSON());
@@ -36,7 +39,7 @@ test("Upscale's menu sets quality and Face Detail like Animate's settings and ru
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  await expect(page.getByRole("menuitem", { name: "SeedVR2", exact: true })).toBeDisabled();
+  await expect(page.getByRole("menuitemradio", { name: "SeedVR2", exact: true })).toBeDisabled();
   // Quality is Balanced until another is chosen.
   const quality = page.getByRole("radiogroup", { name: "Upscale Quality", exact: true });
   await expect(quality.getByRole("radio", { name: "Balanced", exact: true })).toBeChecked();
