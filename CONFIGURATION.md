@@ -122,7 +122,7 @@ The optional prompt assistant accepts an OpenAI-compatible Chat Completions endp
 
 Set `REFUSELESS_API_KEY` or `DEEPSEEK_API_KEY` to show that provider's available balance in **Settings › Workers › Cloud Credits**. Studio checks balances directly with each provider and sends assistant requests through the configured assistant endpoint.
 
-**Background AI** (**Settings › Studio**) has a switch for each task Studio does on its own, and a finished image is read once for the caption, title, review and suggested prompt it needs; [Settings](#settings) lists their variables. Face Check (about 260 MB) and Image Search (about 690 MB) download their CPU models into the data folder on first use.
+**Background AI** (**Settings › Studio**) has a switch for each task Studio does on its own, and a finished image is read once for the caption, title, review and suggested prompt it needs; [Settings](#settings) lists their variables. Image Search (about 690 MB) downloads its CPU models into the data folder on first use.
 
 ## Downloads & Imports
 
@@ -183,8 +183,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_DREAM_VIDEO_BACKEND`        | `local` or `cloud`: where every account's Dream videos run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_VIDEO_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its videos          | `5`                                          | Dream (Administration) |
 | `STUDIO_ENV_FILE`                   | Settings file read on startup                                                               | `/data/.env` in the image, else `.env`       |                        |
-| `STUDIO_FACE_CHECK`                 | Compare the face in each character result with the character's                              | `1`                                          | Studio                 |
-| `STUDIO_FACE_REDO`                  | Run a recent result Face Check marks as drifted once more                                   | `1`                                          | Studio                 |
 | `STUDIO_GALLERY_CAPTIONS`           | Caption and tag new images for gallery search                                               | `1`                                          | Studio                 |
 | `STUDIO_GALLERY_TITLES`             | Title finished images and videos                                                            | `1`                                          | Studio                 |
 | `STUDIO_GALLERY_WHILE_BUSY`         | Run gallery work while Studio is generating                                                 | `0`                                          | Studio                 |

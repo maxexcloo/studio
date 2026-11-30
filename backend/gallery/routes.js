@@ -359,8 +359,6 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(chat && { conversationIds: [chat] }),
             ...(turn && { turnId: turn }),
             ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
-            // `character` keeps the results Face Check compared with that card.
-            ...(query.character && { characterId: one(query.character) }),
             ...(work === "none" && { notStatus: "pending" }),
             ...(finished && { status: "done" }),
             ...(unrated && { unrated }),

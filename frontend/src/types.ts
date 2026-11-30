@@ -176,16 +176,8 @@ export interface MediaItem {
   resultMetadata?: ResultMetadata;
   /** What the image shows, from Gallery Captions; older captions have no tags. */
   caption?: { text: string; tags?: string[]; model?: string; at?: string };
-  /** Face Check's comparison with the character whose image made it (backend/domain/face-check.ts). */
-  identity?: {
-    characterId: string;
-    score: number | null;
-    faces: number;
-    drifted: boolean;
-    checkedAt: string;
-  };
-  /** Face Check's automatic redo of its source result, whose face drifted (backend/domain/face-redo.ts). */
-  faceRedo?: boolean;
+  /** The character recorded on a previously checked result. */
+  identity?: { characterId: string };
   /** A prompt that would recreate an item made without one (an upload); Recreate uses it. */
   suggestedPrompt?: string;
   /** Self-review against its project's brief (backend/domain/review.ts). */

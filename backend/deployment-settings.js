@@ -45,16 +45,6 @@ export const catalogueFlags = [
     false,
   ),
   flag(
-    "STUDIO_FACE_CHECK",
-    "Face Check",
-    "Marks character results that show someone else or the character twice. Downloads about 260 MB.",
-  ),
-  flag(
-    "STUDIO_FACE_REDO",
-    "Face Redo",
-    "When Face Check marks a result from the last day as drifted, Studio runs it once more with a new seed in its owner's queue, as a version of it. A redo that drifts too is not redone.",
-  ),
-  flag(
     "STUDIO_GALLERY_CAPTIONS",
     "Gallery Captions",
     "When Studio has time, the assistant model captions and tags new images for gallery search. Needs a model that reads images.",

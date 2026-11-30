@@ -78,7 +78,7 @@ function bumpRevision() {
 }
 
 // Bumped by changes that can move items into, out of or across a list. Idle work's enrichment
-// (titles, captions, suggestions, reviews, face checks) leaves it be: a kept list picks those up
+// (titles, captions, suggestions, reviews) leaves it be: a kept list picks those up
 // when it next expires. An account's lists wait only for its own changes and those of no known
 // owner (delete markers).
 let listVersion = 0;
@@ -92,7 +92,6 @@ const enrichment = new Set([
   "caption",
   "cardSuggestions",
   "editSteps",
-  "identity",
   "motionIdeas",
   "nextSteps",
   "recreateSteps",
@@ -146,8 +145,7 @@ const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
  * items and `turnId` one turn of a chat; `ids` match items' ids, `named` their id, URL or gallery key
  * and `idPrefix` the start of their id; `since` keeps items made from then on (ms) and every
  * pending one, `before` those made by then; `limit` (galleryItems) reads only that many; `prompt` matches the prompt exactly and `titled` keeps
- * items with a title. `characterId` keeps results Face Check compared with that character
- * (domain/face-check.ts).
+ * items with a title.
  */
 function where(query = {}) {
   const terms = [];
@@ -238,8 +236,6 @@ function where(query = {}) {
     );
   if (query.prompt !== undefined) add("json_extract(value, '$.prompt') = ?", query.prompt);
   if (query.titled) add("json_extract(value, '$.title') IS NOT NULL");
-  if (query.characterId)
-    add("json_extract(value, '$.identity.characterId') = ?", String(query.characterId));
   if (query.since) {
     const pending =
       (query.status === undefined || [query.status].flat().includes("pending")) &&

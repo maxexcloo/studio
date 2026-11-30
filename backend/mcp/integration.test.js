@@ -3298,7 +3298,6 @@ test(
         HOST: "127.0.0.1",
         STUDIO_DATA_DIR: dir,
         STUDIO_ENV_FILE: envFile,
-        STUDIO_FACE_CHECK: "0",
         STUDIO_IMAGE_SEARCH: "0",
         STUDIO_MCP_API_KEY: mediaKey,
         STUDIO_WORKERS: JSON.stringify([

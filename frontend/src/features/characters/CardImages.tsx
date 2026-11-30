@@ -46,6 +46,7 @@ import { UploadTile } from "../generation/Picker";
 import { assistantQuery } from "../generation/PromptAssistant";
 import {
   type ReferenceTarget,
+  characterReferenceLabel,
   galleryReferenceType,
   nextReferenceTarget,
   referenceKey,
@@ -169,6 +170,7 @@ export function CardFields({
         images={images}
         value={description}
         onChange={onDescription}
+        label={kind === "characters" ? "Visual Description" : undefined}
         hint={hint}
         placeholder={placeholder}
       />
@@ -182,11 +184,13 @@ export function CardFields({
  * reads, suggests others (useCardIdeas).
  */
 export function CardDescription({
+  label = "Description",
   hint,
   placeholder,
   images,
   ...props
 }: Omit<Parameters<typeof useCardIdeas>[0], "field"> & {
+  label?: string;
   hint?: string;
   placeholder?: string;
 }) {
@@ -199,7 +203,7 @@ export function CardDescription({
   return (
     <>
       <TextBox
-        label="Description"
+        label={label}
         description={hint}
         placeholder={placeholder}
         autosize
@@ -509,8 +513,9 @@ function CardImages({
       }}
     />
   );
-  const rated = images.filter((asset) => ratings[asset.id]);
-  const noun = max > 1 ? "Images" : "Image";
+  const character = kind === "characters";
+  const rated = character ? [] : images.filter((asset) => ratings[asset.id]);
+  const noun = character ? "References" : max > 1 ? "Images" : "Image";
   return (
     <Input.Wrapper
       size="md"
@@ -527,7 +532,8 @@ function CardImages({
           // Only a slot chosen to fill or replace stands out; the next empty one is plain.
           target={chosen}
           caption={false}
-          emptyLabel={`Add ${noun}`}
+          primaryFirst={character}
+          emptyLabel={character ? "Add Reference" : `Add ${noun}`}
           onChoose={(next) => {
             setChosen(next);
             // Choosing an empty slot, or one to replace, picks its image.
@@ -544,14 +550,14 @@ function CardImages({
                 pictureItem({
                   ...each,
                   url: each.url || each.thumbnailUrl,
-                  name: `${noun} ${index + 1}`,
+                  name: character ? characterReferenceLabel(index) : `${noun} ${index + 1}`,
                 }),
               ),
               images.indexOf(asset),
             )
           }
         />
-        {assistant.vision && images.length > 0 && (
+        {!character && assistant.vision && images.length > 0 && (
           <Group gap="xs">
             <Button
               {...chipProps}
