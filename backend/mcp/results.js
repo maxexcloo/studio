@@ -1,6 +1,7 @@
 // MCP's tools for finished and running work: status, results, search, handover, review, cancel and uploads.
 import { z } from "zod";
 
+import { galleryOrigins } from "../../shared/gallery-origin.ts";
 import { galleryCollectionSortLabels } from "../../shared/gallery-sort.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
@@ -22,7 +23,7 @@ const date = z
     return Number.isFinite(day.getTime()) && day.toISOString().startsWith(`${value}T`);
   }, "Use a valid calendar date");
 const job = {
-  job_id: z.string().min(1).max(200).describe('A ref such as "result 3", or a job_id.'),
+  job_id: z.string().min(1).max(200).describe("Result ref (e.g. #3) or job ID."),
 };
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
@@ -115,7 +116,7 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Search results or group by chats or sets. uploads lists reference_asset_ids.",
+    "Find results, chats, sets or uploaded reference IDs.",
     {
       query: z.string().trim().max(200).default(""),
       group: z.enum(["chats", "sets"]).optional(),
@@ -124,6 +125,7 @@ export function registerResultTools({
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
       viewed: z.enum(["viewed", "unviewed"]).optional(),
+      origin: z.enum(galleryOrigins.map(({ value }) => value)).optional(),
       model: z.string().trim().max(200).optional(),
       lora: z.string().trim().max(200).optional(),
       aspect: z.enum(["landscape", "portrait", "square"]).optional(),
@@ -143,6 +145,7 @@ export function registerResultTools({
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
       if (group) {
+        if (args.origin) throw new Error("Origin filters individual results. Omit group.");
         const { query, kind = "image", cursor, limit, viewed, before, after } = args;
         if (summary || args.uploads || args.model || args.lora || args.aspect)
           throw new Error("Grouped search uses query, kind, rating, viewed, dates and sort.");

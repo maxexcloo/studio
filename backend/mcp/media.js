@@ -119,11 +119,23 @@ const maxListedResults = 24;
 const summaryItems = 5000;
 const summaryTop = 12;
 /** Search's arguments as /api/gallery's filters; its dates are whole UTC days. */
-const galleryFilters = ({ query, kind, rating, viewed, model, lora, aspect, before, after }) => ({
+const galleryFilters = ({
+  query,
+  kind,
+  rating,
+  viewed,
+  origin,
+  model,
+  lora,
+  aspect,
+  before,
+  after,
+}) => ({
   q: query,
   type: kind,
   rating,
   viewed,
+  origin,
   model,
   lora,
   aspect,
