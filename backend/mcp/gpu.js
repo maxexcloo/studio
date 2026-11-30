@@ -4,7 +4,7 @@ import { z } from "zod";
 import { mcpJson } from "./media.js";
 
 export const controlInstructions =
-  "GPU placement is manual: use these tools only on explicit request, and present a preview or mode preview and get approval before apply. Call restart only for what the user names. Media generation never changes the placement.";
+  "GPU placement is manual: use these tools only on explicit request, and present a preview or mode preview and get approval before apply. Call restart only for what the user names. ComfyUI starts only after this placement approval or an approval in Studio.";
 
 /**
  * The control `mode` tool's preset placement from the configured workloads and their observed

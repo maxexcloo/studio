@@ -1093,10 +1093,10 @@ const dream = createDream({
     };
   },
   cloudHeld: cloudLocalOnly,
-  canResumeAutomatically: (resource) => {
+  keepsWaitingWork: (resource) => {
     if (!resource.startsWith("worker:")) return false;
     const worker = workerById(resource.slice("worker:".length));
-    return Boolean(worker && runtime?.controller.canResumeAutomatically(worker.url));
+    return Boolean(worker && runtime?.controller.keepsWaitingWork(worker.url));
   },
   online: async (kind, backend) => {
     if (backend === "cloud") {

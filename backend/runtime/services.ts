@@ -352,7 +352,7 @@ export function createServicesObserver({
       runtime: {
         configured: Boolean(controller),
         reason: controller
-          ? "Studio switches GPU workloads when an administrator applies a placement, and swaps ComfyUI in for waiting work while Radiance is placed."
+          ? "Studio switches to ComfyUI only after an administrator approves its placement in Studio or MCP."
           : "Studio runtime control is not configured; GPU workloads are neither observed nor switched.",
       },
     };

@@ -790,7 +790,7 @@ export function createDream(options: {
   notes?(ownerId: string): ChatNote[];
   /** Whether the text model and the worker for a kind are reachable, or parked (stopped on purpose). */
   online(kind: Kind, backend: "local" | "cloud"): Promise<{ text: Reach; media: Reach }>;
-  canResumeAutomatically?(resource: string): boolean;
+  keepsWaitingWork?(resource: string): boolean;
   /** Whether cloud work holds back near its usage limit, so Dream's Cloud runs locally. */
   cloudHeld?(): Promise<boolean>;
   /** How many Dream jobs an account may have at once: one per media worker, so every idle GPU dreams. */
@@ -4139,8 +4139,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
                 key,
                 options.online(kind, backend).then((online) => online.media),
               );
-            return (await reach.get(key)) === "online" ||
-              options.canResumeAutomatically?.(job.resource)
+            return (await reach.get(key)) === "online" || options.keepsWaitingWork?.(job.resource)
               ? null
               : job;
           }),
