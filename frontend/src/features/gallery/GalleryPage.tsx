@@ -1164,7 +1164,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
                 ]
               : []),
           ]}
-          toggles={<ShowToggles value={filters} onChange={setFilters} />}
+          toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
           actions={
             <>
               <GalleryImport upload={upload} />

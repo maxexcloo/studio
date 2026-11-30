@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { fixtures, image, stamp } from "./fixtures";
+import { fixtures, image, selectionAction, stamp } from "./fixtures";
 
 test("Gallery Chats and Sets show counts and restore the sorted set after viewing", async ({
   page,
@@ -98,4 +98,19 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   await expect(page.getByRole("textbox", { name: "Search Sets", exact: true })).toHaveValue(
     "coast",
   );
+
+  // Chat and set pages remain cached when rating items back in Gallery.
+  const before = state.gallery.map(({ rating }) => rating);
+  await view.click();
+  await page.getByRole("menuitem", { name: "Gallery", exact: true }).click();
+  await page.getByRole("button", { name: "Select Items", exact: true }).click();
+  for (const name of ["Evening Jetty", "City Street"])
+    await page.getByRole("button", { name: `Select image: ${name}`, exact: true }).click();
+  await selectionAction(page, "Dislike").click();
+  await expect
+    .poll(() => state.gallery.map(({ rating }) => rating))
+    .toEqual(["disliked", "disliked"]);
+  const notice = page.getByRole("status").filter({ hasText: "2 disliked" });
+  await notice.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect.poll(() => state.gallery.map(({ rating }) => rating)).toEqual(before);
 });
