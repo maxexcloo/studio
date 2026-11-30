@@ -6,6 +6,7 @@ import {
   type QueueRetryResponse,
   type UnfinishedJob,
   pendingStatuses,
+  queuePromptGroup,
 } from "../../shared/queue.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
@@ -17,6 +18,7 @@ import {
   type QueueOrigin,
   Store,
   everyone,
+  jobSetGroup,
   publicJob,
   queuePriority,
 } from "./store.ts";
@@ -307,8 +309,10 @@ export function registerQueueRoutes(
     );
     const listedAt = performance.now();
     const order = dispatchOrder(rows, queue, workerName);
+    const pausedGroups = store.pausedGroups(ownerId);
     const payload = {
       jobs: queued(ownerId, jobs),
+      ...(pausedGroups.length ? { pausedGroups } : {}),
       ...(changes ? { ids: rows.map((job) => job.id) } : {}),
       ...order,
       paused: { mine: pauses.has(ownerId), all: pauses.has(everyone) },
@@ -397,11 +401,15 @@ export function registerQueueRoutes(
         chat === undefined ||
         (job.input.chat as { conversationId?: string } | undefined)?.conversationId === chat,
     );
+    return stopJobs(ownerId, work);
+  });
+
+  async function stopJobs(ownerId: string, jobs: OwnedJob[], waitingOnly = false) {
     const outcomes = await Promise.all(
-      work.map(async (initial) => {
+      jobs.map(async (initial) => {
         let error: string | undefined;
         try {
-          await queue.cancel(ownerId, initial.id);
+          await queue.cancel(ownerId, initial.id, waitingOnly);
         } catch {
           error = unconfirmedCancel;
         }
@@ -414,6 +422,31 @@ export function registerQueueRoutes(
       }),
     );
     return { status: 200, payload: { outcomes } satisfies QueueCancelAllResponse };
+  }
+
+  directRoute(app, "POST", "/api/queue/groups/:group/:action", (account, { params }) => {
+    const ownerId = ownerOf(account);
+    const { group, action } = params;
+    if (action === "resume") {
+      store.setGroupPaused(ownerId, group, false);
+      void queue.tick();
+      return { status: 200, payload: { ok: true } };
+    }
+    const jobs = store
+      .openJobs(ownerId)
+      .filter(
+        (job) => !job.cleared && (jobSetGroup(job) === group || queuePromptGroup(job) === group),
+      );
+    if (!jobs.length) return notFound;
+    const waiting = jobs.filter((job) => pendingStatuses.has(job.status));
+    if (action === "cancel") return stopJobs(ownerId, jobs);
+    if (action === "cancel-waiting") return stopJobs(ownerId, waiting, true);
+    if (action !== "pause") return notFound;
+    if (!waiting.length)
+      return { status: 409, payload: { error: "Only waiting work can be paused." } };
+    store.setGroupPaused(ownerId, group, true);
+    void queue.tick();
+    return { status: 200, payload: { ok: true } };
   });
   directRoute(app, "POST", "/api/queue/clear-failed", (account) => {
     const failed = listed(store, ownerOf(account)).filter((job) => job.status === "failed");

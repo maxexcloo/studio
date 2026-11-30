@@ -21,7 +21,6 @@ import {
   type OwnedJob,
   type QueuedCopy,
   Store,
-  everyone,
   queuePriority,
 } from "./store.ts";
 
@@ -326,7 +325,7 @@ export class GenerationQueue {
   }
 
   private updateModelIdle(jobs: Iterable<OwnedJob>) {
-    const held = this.held();
+    const held = this.store.queueHold();
     for (const job of jobs) {
       if (terminalStatuses.has(job.status) || tier(job) === queuePriority.dream) continue;
       const accepted = this.acceptedIds.has(job.id) || started(job);
@@ -483,17 +482,8 @@ export class GenerationQueue {
     return this.run().catch(this.tickFailed);
   }
 
-  /**
-   * Whether a paused queue holds the job: its owner's, or everyone's. Held work keeps its place,
-   * waiting as Paused, and nothing of it starts; started work runs on.
-   */
-  private held() {
-    const pauses = this.store.pauses();
-    return (job: OwnedJob) => pauses.has(everyone) || pauses.has(job.ownerId);
-  }
-
   private async run() {
-    const held = this.held();
+    const held = this.store.queueHold();
     const jobs = new Map(this.store.openJobs().map((job) => [job.id, job]));
     this.updateModelIdle(jobs.values());
     const save = (job: OwnedJob) => {
@@ -521,7 +511,12 @@ export class GenerationQueue {
       const resident = delay && (await this.adapter.dreamResidentModel?.(job));
       const latest = this.store.job(job.ownerId, job.id);
       if (this.stopped) return;
-      if (!latest || latest.status !== "writing" || this.held()(latest) || this.isWriting(job.id))
+      if (
+        !latest ||
+        latest.status !== "writing" ||
+        this.store.queueHold()(latest) ||
+        this.isWriting(job.id)
+      )
         continue;
       if (
         (!delay ||
@@ -642,7 +637,7 @@ export class GenerationQueue {
 
   private async admit() {
     if (this.stopped) return;
-    const held = this.held();
+    const held = this.store.queueHold();
     const wait = (job: OwnedJob, reason: string) => {
       if (job.status !== "waiting" || job.reason !== reason)
         this.store.save({ ...job, status: "waiting", reason });
@@ -794,7 +789,7 @@ export class GenerationQueue {
             const notReady = !residentModel && delay;
             if (this.stopped) return;
             const current = this.store.job(job.ownerId, job.id);
-            if (!current || !waitingNow(current) || this.held()(current)) continue;
+            if (!current || !waitingNow(current) || this.store.queueHold()(current)) continue;
             job = current;
             if (notReady) {
               wait(job, notReady);
@@ -811,7 +806,7 @@ export class GenerationQueue {
                 break;
               }
               const latest = this.store.job(job.ownerId, job.id);
-              if (!latest || !waitingNow(latest) || this.held()(latest)) continue;
+              if (!latest || !waitingNow(latest) || this.store.queueHold()(latest)) continue;
               job = latest;
             }
             let reason: string | undefined;
@@ -833,7 +828,7 @@ export class GenerationQueue {
               await this.adapter.settled?.(latest);
               continue;
             }
-            const heldNow = this.held();
+            const heldNow = this.store.queueHold();
             if (!latest || latest.resource !== resource || !waitingNow(latest, heldNow)) {
               this.adapter.releaseAdmission?.(job);
               if (latest && heldNow(latest)) deferred.push(latest);
@@ -1166,9 +1161,11 @@ export class GenerationQueue {
     await this.adapter.settled?.(ended);
   }
 
-  async cancel(ownerId: string, id: string): Promise<OwnedJob | undefined> {
+  async cancel(ownerId: string, id: string, waitingOnly = false): Promise<OwnedJob | undefined> {
     const job = this.store.job(ownerId, id);
     if (!job || terminalStatuses.has(job.status)) return job;
+    if (waitingOnly && (!pendingStatuses.has(job.status) || this.acceptedIds.has(job.id)))
+      return job;
     if (!this.acceptedIds.has(job.id)) {
       this.writing.get(job.id)?.abort();
       const cancelled = this.store.save({
