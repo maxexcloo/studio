@@ -384,7 +384,7 @@ export const families = {
     size: [1024, 1024],
   },
   flux2_klein_9b: {
-    label: "FLUX.2 [klein] 9B",
+    label: "FLUX.2 [klein]",
     kind: "image",
     native: draws2k,
     sources: ["unet", "checkpoint"],

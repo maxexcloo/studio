@@ -16,7 +16,7 @@ import { cloudHeld } from "./providers/cloud-usage.ts";
 import { configuredTextCredits } from "./providers/text-credits.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./queue-eta.js";
 import { requireAdmin } from "./route-access.js";
-import { profileStats, recentRuns } from "./stats.js";
+import { profileStats } from "./stats.js";
 import { capabilityForProfile, defaultWorker } from "./workers.js";
 
 // Whether the default worker's ComfyUI runs on this machine, for the bug report.
@@ -169,10 +169,10 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
     });
   });
 
-  // Library › Profiles: each profile's runs, failures, likes and speed across every account.
+  // Library › Models: each profile's runs, failures, likes and speed across every account.
   app.get("/api/stats/profiles", async (req, res) => {
     if (!requireAdmin(req, res)) return;
-    res.json({ ok: true, profiles: profileStats(await recentRuns()) });
+    res.json({ ok: true, profiles: await profileStats(queue.store) });
   });
 
   // Versions, system and GPU for a bug report (Settings › About, and a failed card's Copy report).

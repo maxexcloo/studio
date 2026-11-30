@@ -17,8 +17,8 @@ const {
   filterVisibleGallery,
   forgetGalleryItems,
   galleryItems,
+  galleryProfileOutputs,
   galleryRevisionValue,
-  galleryRuns,
   pageGallery,
   updateGalleryJob,
   visibleGenerationItems,
@@ -268,7 +268,7 @@ test("a search's list is kept across pages and enrichment, and rebuilt when item
   assert.equal(tested, 4000, "a status change rebuilds it");
 });
 
-test("profile health reads recent finished and failed runs from the runs index, a page at a time", () => {
+test("profile feedback pages through recent finished outputs including dislikes", () => {
   const at = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
   const run = (id, fields) => ({
     id,
@@ -282,20 +282,21 @@ test("profile health reads recent finished and failed runs from the runs index, 
   });
   setGallery([
     run("a"),
-    run("b", { status: "failed", createdAt: at(2) }),
+    run("b", { rating: "disliked", createdAt: at(2) }),
     run("c", { rating: "liked", createdAt: at(3) }),
+    run("failed", { status: "failed" }),
     run("pending", { status: "pending" }),
     run("old", { createdAt: at(40) }),
     run("dream", { dream: { state: "unseen" } }),
   ]);
-  const pages = [...galleryRuns(Date.now() - 30 * 86_400_000, 2)];
+  const pages = [...galleryProfileOutputs(Date.now() - 30 * 86_400_000, 2)];
   assert.equal(pages.length, 2);
   assert.deepEqual(
-    pages.flat().map((item) => [item.settings.profileId, item.status, item.rating]),
+    pages.flat().map((item) => [item.profileId, item.rating]),
     [
-      ["profile-c", "done", "liked"],
-      ["profile-b", "failed", null],
-      ["profile-a", "done", null],
+      ["profile-c", "liked"],
+      ["profile-b", "disliked"],
+      ["profile-a", null],
     ],
   );
 });
@@ -359,12 +360,16 @@ test("Dream draws ready, prompted seeds from the owner's generation records with
 });
 
 test("the Next Steps walk skips prepared items and resumes after a prepared cursor", () => {
+  const menu = { steps: [{ request: "A distinct change" }] };
   const items = bigGallery(12).map((item, i) => ({
     ...item,
-    ...(i % 2 === 1 ? { nextSteps: { ideas: [] } } : {}),
+    type: "image",
+    ...(i % 2 === 1
+      ? { nextSteps: menu, editSteps: menu, recreateSteps: menu, motionIdeas: menu }
+      : { nextSteps: menu }),
   }));
   setGallery(items);
-  const query = { withoutNextSteps: true, unlistedFirst: true };
+  const query = { withoutResultMenus: true, unlistedFirst: true };
   const pending = [...eachGalleryItem(query)];
   assert.deepEqual(
     pending.map((item) => item.id).sort(),
@@ -377,7 +382,7 @@ test("the Next Steps walk skips prepared items and resumes after a prepared curs
   assert.deepEqual(
     [...eachGalleryItem(query, galleryKey(middle))].map((item) => item.id),
     [...eachGalleryItem({}, galleryKey(middle))]
-      .filter((item) => !item.nextSteps)
+      .filter((item) => !item.motionIdeas)
       .map((item) => item.id),
   );
 });

@@ -20,7 +20,7 @@ import { uncensoredLoraNames } from "../lora/info.js";
 import { RadianceClient, radianceInfo } from "../providers/radiance.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { sharedRequests } from "../shared-requests.js";
-import { profileStats, recentRuns } from "../stats.js";
+import { recentProfileRuns } from "../stats.js";
 import { standaloneInfo } from "../upscale/standalone.js";
 import { workDefaults } from "../work-defaults.js";
 import {
@@ -411,6 +411,28 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     return info ? inferModels(info, stats) : offlineModelResult();
   };
 
+  let profileHealthAt = -Infinity;
+  let profileHealth = new Map();
+  /** The composer badges recent failures and MCP's automatic pick passes them over. */
+  function withFailing(models) {
+    if (!models?.profiles?.length) return models;
+    const now = Date.now();
+    if (now - profileHealthAt > 60_000) {
+      profileHealthAt = now;
+      try {
+        profileHealth = recentProfileRuns(store, now);
+      } catch (error) {
+        logWarning(`Profile health couldn't be counted: ${error.message}`);
+      }
+    }
+    return {
+      ...models,
+      profiles: models.profiles.map((profile) =>
+        profileHealth.get(profile.id)?.failing ? { ...profile, failing: true } : profile,
+      ),
+    };
+  }
+
   return {
     catalogueModels,
     comfyDownMessage,
@@ -420,6 +442,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     mediaModels,
     presetModels,
     unavailableModels,
+    withFailing,
     workerWorkloads,
   };
 }
@@ -525,33 +548,6 @@ export function modelsForAccount(models, req) {
     ...models,
     loras: lorasOn ? (models.loras || []).filter(allowed) : [],
     profiles,
-  };
-}
-
-/** Profiles whose recent runs mostly fail carry `failing`: the composer badges them and MCP's own pick passes them over. */
-// The visible gallery's profile health, counted in the background at most once a minute; a
-// catalogue read meanwhile uses the last count.
-let profileHealth = { at: -Infinity, stats: {}, counting: false };
-
-export function withFailing(models) {
-  if (!models?.profiles) return models;
-  if (!profileHealth.counting && Date.now() - profileHealth.at > 60_000) {
-    profileHealth.counting = true;
-    recentRuns()
-      .then(
-        (runs) => (profileHealth = { at: Date.now(), stats: profileStats(runs), counting: false }),
-      )
-      .catch((error) => {
-        profileHealth.counting = false;
-        logWarning(`Profile health couldn't be counted: ${error.message}`);
-      });
-  }
-  const { stats } = profileHealth;
-  return {
-    ...models,
-    profiles: models.profiles.map((profile) =>
-      stats[profile.id]?.failing ? { ...profile, failing: true } : profile,
-    ),
   };
 }
 

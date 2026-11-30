@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import threading
+from functools import lru_cache
 from pathlib import Path
 
 LOCK = threading.Lock()
@@ -99,6 +100,33 @@ def digest(file):
     return sha.hexdigest()
 
 
+@lru_cache(maxsize=512)
+def lora_rank(file, _stamp):
+    try:
+        with file.open("rb") as stream:
+            size = int.from_bytes(stream.read(8), "little")
+            if not 0 < size <= 8 * 1024**2:
+                return None
+            tensors = json.loads(stream.read(size))
+        return max(
+            (
+                tensor["shape"][0]
+                for name, tensor in tensors.items()
+                if re.search(
+                    r"\.(lora_down|lora_a)(\.default)?\.weight$", name, re.IGNORECASE
+                )
+                and isinstance(tensor, dict)
+                and isinstance(tensor.get("shape"), list)
+                and len(tensor["shape"]) >= 2
+                and type(tensor["shape"][0]) is int
+                and tensor["shape"][0] > 0
+            ),
+            default=None,
+        )
+    except (AttributeError, OSError, ValueError):
+        return None
+
+
 def state(root, folder, filename, hash_file=False):
     file = target(root, folder, filename, subfolders=True)
     if hash_file:
@@ -167,15 +195,18 @@ def inventory(root):
                     continue
                 if file.is_file() and file.suffix.lower() in FOLDERS[folder]:
                     stat = file.stat()
-                    files.append(
-                        {
-                            "path": folder
-                            + "/"
-                            + file.relative_to(directory).as_posix(),
-                            "size": stat.st_size,
-                            "mtimeMs": stat.st_mtime * 1000,
-                        }
-                    )
+                    item = {
+                        "path": folder + "/" + file.relative_to(directory).as_posix(),
+                        "size": stat.st_size,
+                        "mtimeMs": stat.st_mtime * 1000,
+                    }
+                    if folder == "loras" and file.suffix.lower() == ".safetensors":
+                        rank = lora_rank(
+                            file, (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
+                        )
+                        if rank is not None:
+                            item["rank"] = rank
+                    files.append(item)
                 elif (
                     file.is_file()
                     and file.name.endswith(".part.json")
