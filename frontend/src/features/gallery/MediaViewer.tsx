@@ -515,6 +515,8 @@ export function MediaViewer({
           aria-disabled={disabled || undefined}
           onClick={(event) => {
             event.stopPropagation();
+            if (retry && document.activeElement === event.currentTarget)
+              stage.current?.focus({ preventScroll: true });
             move(direction);
           }}
         >

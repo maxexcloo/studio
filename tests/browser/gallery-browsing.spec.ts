@@ -2312,8 +2312,11 @@ test("Gallery can retry the next page without closing its viewer", async ({ page
   await expect(current).toBeVisible();
   await expect(retry).toBeVisible();
   offline = false;
-  await retry.click();
+  await retry.focus();
+  await retry.press("Enter");
   await expect(current).toBeVisible();
+  await expect(viewer.locator('[data-side="next"]')).toHaveCount(1);
+  await expect(viewer.locator("[data-viewer-stage]")).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(viewer.getByRole("img", { name: "Browse Result 2", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/images\/browse-2$/);
