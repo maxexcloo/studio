@@ -14,12 +14,14 @@ import {
   type VariationDirection,
   changeActions,
   directionVariants,
+  imageChangeActions,
   maxMenuBrief,
   maxSuggestionReferences,
   maxSuggestions,
   variationDirections,
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
+import { changeTemplate } from "../prompt-styles.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
@@ -1308,6 +1310,7 @@ export function createSuggestions({
         referenceIds?: unknown;
         fresh?: unknown;
         request?: unknown;
+        templateId?: unknown;
         directions?: unknown;
         actions?: unknown;
         action?: unknown;
@@ -1351,8 +1354,22 @@ export function createSuggestions({
       )
         throw failure("Choose up to four reference images.", 400);
       const referenceIds = (references ?? []) as string[];
-      if (surface === "change" || (surface === "draft" && body.request !== undefined)) {
-        const request = clean(body.request, maxRequest);
+      const fromTemplate = body.templateId !== undefined;
+      if (
+        surface === "change" ||
+        (surface === "draft" && (fromTemplate || body.request !== undefined))
+      ) {
+        if (
+          fromTemplate &&
+          (typeof body.templateId !== "string" ||
+            !body.templateId ||
+            body.request !== undefined ||
+            body.directions !== undefined)
+        )
+          throw failure("Choose one change template or write a request.", 400);
+        const template = fromTemplate ? changeTemplate(body.templateId, explicit(ownerId)) : null;
+        if (fromTemplate && !template) throw failure("That template is no longer available.", 404);
+        const request = template?.instruction || clean(body.request, maxRequest);
         // In the order asked for, which the variations keep.
         const directions =
           body.directions === undefined
@@ -1376,12 +1393,16 @@ export function createSuggestions({
         ) {
           throw failure("Choose distinct Light, Outfit, Pose, Scene or Style directions.", 400);
         }
+        const templateActions: readonly ChangeAction[] | undefined = template
+          ? (template.actions ?? imageChangeActions)
+          : undefined;
         // A draft has nothing to upscale yet.
         const actions = changeActions.filter(
           (action) =>
             Array.isArray(body.actions) &&
             body.actions.includes(action) &&
-            (surface === "change" || action !== "upscale"),
+            (surface === "change" || action !== "upscale") &&
+            (!templateActions || templateActions.includes(action)),
         );
         if (surface === "draft" && body.kind !== "image" && body.kind !== "video")
           throw failure("Choose an image or video draft.", 400);
@@ -1397,6 +1418,8 @@ export function createSuggestions({
               }
             : sourceItem(ownerId, jobId, itemId);
         if (!source) throw failure("Result not found.", 404);
+        if (template && ("draft" in source ? source.kind !== "image" : source.type !== "image"))
+          throw failure("Choose an image for this template.", 400);
         if (directions && ("draft" in source || source.type !== "image"))
           throw failure("Choose an image to vary.", 400);
         if (!("draft" in source) && source.status !== "done")

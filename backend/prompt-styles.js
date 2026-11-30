@@ -201,6 +201,12 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   };
 }
 
+/** A selected change template that the caller's account may use. */
+export function changeTemplate(id, uncensored) {
+  const template = promptStyleStore().style("change", id);
+  return template && !template.custom && (uncensored || !template.uncensored) ? template : null;
+}
+
 const stores = new Map();
 /** The shared store for a data folder: one writer per file. */
 export function promptStyleStore(options = {}) {

@@ -349,20 +349,20 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(current(page)).toContainText("last-image");
 });
 
-test("Library Review sends each template with its declared action", async ({ page }) => {
+test("Library Review sends the selected template ID and the available actions", async ({
+  page,
+}) => {
   await fixtures(page);
   await serveDream(page, { library: [dreamItem("bird", { dream: undefined })] });
   const choices = [
     {
       id: "edit-light",
       label: "Edit the Light",
-      instruction: "soften the light",
       actions: ["edit"],
     },
     {
       id: "recreate-scene",
       label: "Recreate the Scene",
-      instruction: "move the scene indoors",
       actions: ["recreate"],
     },
   ];
@@ -392,11 +392,13 @@ test("Library Review sends each template with its declared action", async ({ pag
         request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
     );
     await menu.getByRole("menuitem", { name: choice.label, exact: true }).click();
-    expect((await sent).postDataJSON()).toMatchObject({
+    const body = (await sent).postDataJSON();
+    expect(body).toMatchObject({
       itemId: "bird",
-      request: choice.instruction,
-      actions: choice.actions,
+      templateId: choice.id,
+      actions: expect.arrayContaining(choice.actions),
     });
+    expect(body).not.toHaveProperty("request");
     await expect(menu).toBeHidden();
   }
 });

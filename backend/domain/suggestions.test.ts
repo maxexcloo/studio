@@ -6,6 +6,8 @@ import test, { type TestContext } from "node:test";
 import express from "express";
 
 import { type Change, maxMenuBrief, maxSuggestions } from "../../shared/suggestions.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
+import { seedUncensoredStyles } from "../fixtures/uncensored-styles.js";
 import type { userContent } from "./model-content.ts";
 import { createNextStepWork, createSuggestions, registerSuggestionRoutes } from "./suggestions.ts";
 import type { TasteRecord, TasteWriter } from "./taste.ts";
@@ -1438,6 +1440,65 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
   assert.match(calls[3][0].content, /Source Model.*Describe a full scene/);
   assert.match(calls[3][0].content, /Reply with JSON only: \{"label":/);
   assert.doesNotMatch(calls[3][0].content, /Edit Model|Choose the one action|"action":/);
+});
+
+test("an image template resolves its saved text and narrows the allowed actions on selection", async (t) => {
+  const dataDir = temporaryFolder("studio-change-template-");
+  const previous = process.env.STUDIO_DATA_DIR;
+  process.env.STUDIO_DATA_DIR = dataDir;
+  t.after(() => {
+    if (previous === undefined) delete process.env.STUDIO_DATA_DIR;
+    else process.env.STUDIO_DATA_DIR = previous;
+  });
+  const templates = seedUncensoredStyles(dataDir);
+  const saved = "Correct the reflection around the brass hinge.";
+  templates.save(
+    templates
+      .list()
+      .styles.map((entry: { id: string; instruction: string }) =>
+        entry.id === "repair-detail" ? { ...entry, instruction: saved } : entry,
+      ),
+  );
+  const { calls, suggestions } = fixture({
+    reply: () => JSON.stringify({ label: "Correct Reflection", prompt: "A corrected reflection" }),
+  });
+  const body = {
+    surface: "change",
+    jobId: "job-a",
+    templateId: "repair-detail",
+    actions: ["edit", "recreate", "animate"],
+  };
+  const answer = await suggestions.suggest("alice", body);
+  assert.deepEqual(answer.suggestions, [
+    {
+      action: "edit",
+      label: "Correct Reflection",
+      request: saved,
+      prompt: "A corrected reflection",
+    },
+  ]);
+  assert.match(calls[0][1].content, /Request: Correct the reflection around the brass hinge\./);
+  assert.doesNotMatch(calls[0][0].content, /Choose the one action|"action":/);
+  await assert.rejects(suggestions.suggest("alice", { ...body, templateId: "uncensored" }), {
+    status: 404,
+  });
+  await assert.rejects(suggestions.suggest("alice", { ...body, actions: ["recreate"] }), {
+    status: 400,
+  });
+  await assert.rejects(suggestions.suggest("alice", { ...body, request: "conflicting words" }), {
+    status: 400,
+  });
+  assert.equal(calls.length, 1);
+
+  const draft = await suggestions.suggest("alice", {
+    surface: "draft",
+    kind: "image",
+    templateId: "repair-detail",
+    prompt: "An antique brass door",
+    actions: ["edit", "recreate"],
+  });
+  assert.equal((draft.suggestions[0] as Change).action, "edit");
+  assert.match(calls[1][1].content, /Request: Correct the reflection around the brass hinge\./);
 });
 
 test("a change lands where an edit can make it, else recreates with the seed, written in place", async () => {

@@ -2,7 +2,11 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { ChangeAction, VariationDirection } from "../../../../shared/suggestions";
+import type {
+  ChangeAction,
+  ChangeRequest,
+  VariationDirection,
+} from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
 import { type Action, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
@@ -24,9 +28,10 @@ import {
 import { VariationDialog, keepAndVaryAction } from "../gallery/VariationDialog";
 import {
   assistMenu,
-  instructionTemplates,
+  changeTemplateChoices,
   requestTool,
   useChangeSuggestions,
+  useEditableChangeTemplates,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -67,6 +72,7 @@ function ItemSuggestions({
   const [opened, setOpened] = useState(false);
   const [custom, setCustom] = useState(false);
   const [request, setRequest] = useState("");
+  const editTemplates = useEditableChangeTemplates(JSON.stringify([custom, request]));
   const [requestActions, setRequestActions] = useState<ChangeAction[]>();
   const [animating, setAnimating] = useState<AnimateRequest>();
   const modifiers = useAnimateModifiers();
@@ -91,7 +97,8 @@ function ItemSuggestions({
   const prompt = typedPrompt(item);
   const canAskForMore = card.kind === "dream" && item.type === "image";
   const menuBounds = useActionMenuBounds(opened);
-  const send = (request: string, actions?: ChangeAction[]) => change.send(request, prompt, actions);
+  const send = (request: ChangeRequest, actions?: ChangeAction[]) =>
+    change.send(request, prompt, actions);
   const setSuggested = (text: string) => {
     setRequestActions(undefined);
     setRequest(text);
@@ -148,7 +155,9 @@ function ItemSuggestions({
       : []),
   ];
   const templates = [
-    ...(item.type === "image" ? instructionTemplates(assistant?.changes ?? [], send) : []),
+    ...(item.type === "image"
+      ? changeTemplateChoices(assistant?.changes ?? [], send, change.pending)
+      : []),
     ...(canExtend ? videoThemes : [])
       .filter((theme) => theme.id !== "custom")
       .map((theme): Action => ({
@@ -230,7 +239,7 @@ function ItemSuggestions({
         draft={{ value: request, onChange: setRequest }}
         tools={[
           requestTool(
-            instructionTemplates(
+            editTemplates(
               item.type === "image" ? (assistant?.changes ?? []) : [],
               (text, actions) => {
                 setRequest(text);

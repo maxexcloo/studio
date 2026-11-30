@@ -43,6 +43,9 @@ const steps = [
 ];
 
 async function serveTemplates(page: Page) {
+  await page.route("**/api/assistant/change-templates/softer?*", (route) =>
+    route.fulfill({ json: { instruction: "soften the shadows" } }),
+  );
   await page.route("**/api/assistant", (route) =>
     route.fulfill({
       json: {
@@ -54,7 +57,6 @@ async function serveTemplates(page: Page) {
             id: "softer",
             label: "Softer Shadows",
             description: "Gentler contrast.",
-            instruction: "soften the shadows",
             group: "Lighting & Weather",
           },
         ],
@@ -342,13 +344,11 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
           {
             id: "repair",
             label: "Repair Detail",
-            instruction: "repair the detail",
             actions: ["edit"],
           },
           {
             id: "viewpoint",
             label: "New Viewpoint",
-            instruction: "redesign the angle",
             actions: ["recreate"],
             group: "Reframe",
           },
@@ -530,7 +530,7 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
                 {
                   action: "recreate",
                   label: "Softer Shadows",
-                  request: body.request,
+                  request: "soften the shadows",
                   prompt: "An amber bird with softer shadows",
                 },
               ],
@@ -561,7 +561,8 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
   await template.click();
   await expect
     .poll(() => asked.find((body) => body.surface === "change"))
-    .toMatchObject({ request: "soften the shadows", actions: ["recreate"] });
+    .toMatchObject({ templateId: "softer", actions: ["recreate"] });
+  expect(asked.find((body) => body.surface === "change")).not.toHaveProperty("request");
 });
 
 test("Animate offers motions written for the image, then its templates and Custom…", async ({

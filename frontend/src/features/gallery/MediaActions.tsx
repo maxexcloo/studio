@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import type { CardKind } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
-import type { VariationDirection } from "../../../../shared/suggestions";
+import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
@@ -23,8 +23,8 @@ import {
 import { useStageComparison } from "../compare/variants";
 import {
   assistMenu,
+  changeTemplateChoices,
   changeTemplates,
-  instructionTemplates,
   requestTool,
   useChangeSuggestions,
 } from "../generation/AskChange";
@@ -241,7 +241,12 @@ interface MediaActionOptions {
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
-  onChange?: (mode: ViewerChange, request: string, profileId?: string, count?: number) => void;
+  onChange?: (
+    mode: ViewerChange,
+    request: ChangeRequest,
+    profileId?: string,
+    count?: number,
+  ) => void;
   /** Opens Custom Edit/Recreate from a tile without opening the viewer when Review Prompt is off. */
   onCustomChange?: (mode: ViewerChange, profileId?: string, count?: number) => void;
   onVary: (
@@ -445,7 +450,7 @@ export function useMediaActions(
       },
     });
   };
-  const pick = (mode: ViewerChange, request: string) => {
+  const pick = (mode: ViewerChange, request: ChangeRequest) => {
     const profileId = mode === "edit" ? editProfileId : undefined;
     const count = mode === "recreate" ? recreateCount : undefined;
     if (draft) return draft.pick(mode, request, profileId, count);
@@ -787,12 +792,17 @@ export function useMediaDialogs(
     enabled: change.available && Boolean(customChange),
     onPick: setCustomRequest,
   });
-  const sendChange = (mode: ViewerChange, request: string, profileId?: string, count?: number) =>
+  const sendChange = (
+    mode: ViewerChange,
+    request: ChangeRequest,
+    profileId?: string,
+    count?: number,
+  ) =>
     change.send(request, typedPrompt(item), item.type === "video" ? "animate" : mode, profileId, {
       preview: false,
       count,
     });
-  const sendCustom = (request: string) => {
+  const sendCustom = (request: ChangeRequest) => {
     if (!customChange) return;
     setCustomChange(null);
     sendChange(customChange.mode, request, customChange.profileId, customChange.count);
@@ -842,15 +852,7 @@ export function useMediaDialogs(
               change.available
                 ? [
                     requestTool(
-                      instructionTemplates(
-                        templates,
-                        (request) => {
-                          setCustomRequest(request);
-                          sendCustom(request);
-                        },
-                        change.pending,
-                        imageAction,
-                      ),
+                      changeTemplateChoices(templates, sendCustom, change.pending, imageAction),
                       customSuggestions,
                     ),
                   ]
