@@ -17,7 +17,7 @@ import { failure } from "./api";
 import { App } from "./App";
 import {
   useAppearancePreference,
-  useCarryAnimateModifiers,
+  useCarryActionSettings,
 } from "./features/settings/accountPreferences";
 import { singleEntry } from "./singleEntry";
 import { AppearanceProvider } from "./ui/Appearance";
@@ -48,7 +48,7 @@ const client = new QueryClient({
   },
 });
 function AccountAppearance({ children }: { children: ReactNode }) {
-  useCarryAnimateModifiers();
+  useCarryActionSettings();
   return <AppearanceProvider {...useAppearancePreference()}>{children}</AppearanceProvider>;
 }
 function AppNotifications() {

@@ -195,8 +195,9 @@ const loadCost = (job: OwnedJob, warm: OwnedJob[]) => {
 };
 const reuseBypassLimit = 3;
 const tier = (job: OwnedJob) => job.priority ?? queuePriority.manual;
-/** A job's place among waiting work: its tier, photos before videos. */
-export const mediaRank = (job: OwnedJob) => tier(job) + (job.input.kind === "video" ? 0.5 : 0);
+/** Images precede videos, with Studio, MCP and Dream in that order within each kind. */
+export const mediaRank = (job: OwnedJob) =>
+  tier(job) + (job.input.kind === "video" ? queuePriority.dream + 1 : 0);
 /** A local video job: on a worker, not a cloud provider. */
 const localVideo = (job: OwnedJob) =>
   job.resource.startsWith("worker:") && job.input.kind === "video";
@@ -329,7 +330,7 @@ export class GenerationQueue {
     for (const job of jobs) {
       if (terminalStatuses.has(job.status) || tier(job) === queuePriority.dream) continue;
       const accepted = this.acceptedIds.has(job.id) || started(job);
-      if (!accepted && held(job)) continue;
+      if (!accepted && (held(job) || job.input.kind === "video")) continue;
       this.modelIdleSince = undefined;
       return;
     }
@@ -518,7 +519,8 @@ export class GenerationQueue {
       if (!latest || latest.status !== "writing" || this.held()(latest) || this.isWriting(job.id))
         continue;
       if (
-        (!delay || (resident && !this.store.hasOpenOwnWork(!localVideo(job)))) &&
+        (!delay ||
+          (resident && !this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video"))) &&
         this.writing.size < maxWrites
       )
         this.write(latest);
@@ -662,15 +664,12 @@ export class GenerationQueue {
       all.filter((job) => job.queueSet && isStarted(job)).map((job) => job.queueSet),
     );
     const rank = (job: OwnedJob) =>
-      mediaRank(job) -
-      (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0) -
-      (tier(job) === queuePriority.dream && localVideo(job) ? 1 : 0);
+      mediaRank(job) - (job.queueSet && startedSets.has(job.queueSet) ? 0.25 : 0);
     this.rebalance(all, occupied, rank, held);
     const waitingNow = (item: OwnedJob) =>
       ["queued", "waiting"].includes(item.status) && !this.acceptedIds.has(item.id) && !held(item);
-    // Dream starts only while no one's own work waits, on any worker: a free worker otherwise
-    // keeps for the work routed to another.
-    const ownWaiting = all.some((item) => waitingNow(item) && tier(item) < queuePriority.dream);
+    const ownWaiting = all.filter((item) => waitingNow(item) && tier(item) < queuePriority.dream);
+    const ownImagesWaiting = ownWaiting.filter((item) => item.input.kind !== "video");
     const waiting = new Map<string, OwnedJob[]>();
     const heldBack = new Map<string, OwnedJob[]>();
     const writers: OwnedJob[] = [];
@@ -680,7 +679,11 @@ export class GenerationQueue {
         if (!this.isWriting(job.id)) writers.push(job);
       } else {
         const ready = waitingNow(job);
-        const dreamWaits = ownWaiting && job.priority === queuePriority.dream;
+        const dreamWaits =
+          job.priority === queuePriority.dream &&
+          (job.input.kind === "video"
+            ? ownWaiting.length > 0
+            : ownImagesWaiting.some((item) => item.resource !== job.resource));
         if (ready && dreamWaits) wait(job, "Waiting for user work to start.");
         const group = ready && !dreamWaits ? waiting : heldBack;
         const jobs = group.get(job.resource) ?? [];
@@ -697,8 +700,6 @@ export class GenerationQueue {
     for (const [resource, jobs] of heldBack)
       if (!waiting.has(resource)) showOrder(jobs.sort((a, b) => rank(a) - rank(b)));
     if (!waiting.size) return;
-    // User work goes first, with images ahead of videos. A Dream video gets the next Dream turn on
-    // its worker when foreground work allows it.
     // At the same rank, jobs reusing what the resource holds go first: the model and LoRAs of a job
     // running there or the last one it ran, then its model alone. A resource with several slots
     // reorders after each start, so its slots share a model rather than load another beside it.
@@ -806,7 +807,10 @@ export class GenerationQueue {
             // meets this. Synchronous from here to "starting", so two workers' passes can't both start.
             // A user can submit during an asynchronous readiness check.
             if (tier(job) === queuePriority.dream) this.updateModelIdle(this.store.openJobs());
-            if (residentModel && this.store.hasOpenOwnWork(!localVideo(job)))
+            if (
+              residentModel &&
+              this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video")
+            )
               reason ||= "Waiting for user work to start.";
             if (!residentModel) reason ||= this.dreamDelay(job) || this.dreamModelWait(job);
             if (!reason && localVideo(job) && this.videoRunning(job.id)) reason = videoWaitReason;

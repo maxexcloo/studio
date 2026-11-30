@@ -464,13 +464,14 @@ export class Store {
    * Whether any unfinished job is someone's own work, not Dream's, read from the priority index;
    * work a paused queue holds doesn't count.
    */
-  hasOpenOwnWork(waiting = false): boolean {
+  hasOpenOwnWork(waiting = false, imagesOnly = false): boolean {
     const statuses = waiting ? pendingStatuses : openStatuses;
     return Boolean(
       this.db
         .prepare(
           `SELECT 1 FROM studio_queue INDEXED BY studio_queue_priority
            WHERE status IN (${placeholders(statuses)}) AND ${jobPriority} IS NOT ${queuePriority.dream}
+             ${imagesOnly ? "AND json_extract(record, '$.input.kind') IS NOT 'video'" : ""}
              AND NOT (status IN (${placeholders(pendingStatuses)}) AND EXISTS (
                SELECT 1 FROM studio_queue_pauses WHERE studio_queue_pauses.owner_id IN (studio_queue.owner_id, ?)))
            LIMIT 1`,
