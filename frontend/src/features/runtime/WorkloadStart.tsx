@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RuntimeOperation, RuntimePreview } from "../../../../shared/runtime";
 import { api, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./RuntimeWorkloads";
+import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
 
 interface StartRequest {
   label: string;

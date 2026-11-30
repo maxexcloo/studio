@@ -1,17 +1,10 @@
-import { Stack } from "@mantine/core";
 import { useDisclosure } from "@mantine/hooks";
-import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import type { ReactNode } from "react";
 
-import { icons } from "../../ui/icons";
-import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
 import { ownAccountQuery } from "../auth/AccountGate";
 import { DreamPreferences } from "../dream/DreamSettings";
 import { dreamQuery } from "../dream/queries";
-import { textCreditsQuery } from "../runtime/CloudCredits";
-import { RuntimePanel, servicesStatusQuery } from "../runtime/RuntimePanel";
-import { runtimeQueueQuery, runtimeStatusQuery } from "../runtime/RuntimeWorkloads";
 import { TasteProfile, tasteQuery } from "../taste/TasteProfile";
 import { AboutStudio } from "./AboutStudio";
 import { GroupsAdmin, UsersAdmin, accountAdminQuery } from "./AccountAdmin";
@@ -25,54 +18,10 @@ import { StudioSettings } from "./StudioSettings";
 import { UnfinishedItems } from "./UnfinishedItems";
 import { WhereWorkRuns } from "./WhereWorkRuns";
 
-const workerQueries = [
-  servicesStatusQuery.queryKey,
-  runtimeStatusQuery.queryKey,
-  runtimeQueueQuery.queryKey,
-  textCreditsQuery.queryKey,
-];
-function WorkerSettings({
-  heading,
-  onOpenUnfinished,
-}: {
-  heading: ReactNode;
-  onOpenUnfinished: () => void;
-}) {
-  const client = useQueryClient();
-  const refreshing =
-    useIsFetching({
-      predicate: (query) => workerQueries.some((key) => key[0] === query.queryKey[0]),
-    }) > 0;
-  return (
-    <Stack gap="md">
-      <SectionHeader heading={heading}>
-        <SectionToolbar
-          label="Workers"
-          actions={
-            <>
-              <ToolbarAction
-                label="Unfinished Items"
-                icon={icons.unfinished}
-                variant="default"
-                onClick={onOpenUnfinished}
-              />
-              <ToolbarAction
-                label="Refresh"
-                icon={icons.refresh}
-                iconOnly
-                disabled={refreshing}
-                onClick={() =>
-                  workerQueries.forEach((queryKey) => void client.refetchQueries({ queryKey }))
-                }
-              />
-            </>
-          }
-        />
-      </SectionHeader>
-      <RuntimePanel />
-    </Stack>
-  );
-}
+const [WorkerSettings] = lazyLoaded(() =>
+  import("./WorkerSettings").then((module) => module.WorkerSettings),
+);
+
 export function SettingsPage() {
   const { admin, options } = useSettingsNavigation();
   const [unfinishedOpen, unfinished] = useDisclosure();

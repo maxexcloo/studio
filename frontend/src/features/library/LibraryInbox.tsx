@@ -50,8 +50,13 @@ function ReviewSuggestion({
       decide(suggestion, action, action === "accept" ? { name, description } : undefined),
     onSuccess: (_result, action) => {
       close();
-      client.setQueryData(cardInboxQuery.queryKey, (current) =>
-        current?.filter(({ id }) => id !== suggestion.id),
+      client.setQueryData(
+        cardInboxQuery.queryKey,
+        (current) =>
+          current && {
+            ...current,
+            suggestions: current.suggestions.filter(({ id }) => id !== suggestion.id),
+          },
       );
       if (action === "accept") void client.invalidateQueries({ queryKey: [suggestion.kind] });
     },
@@ -117,8 +122,13 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
       setFailure("");
       const ids = new Set(cards.map(({ id }) => id));
       await client.cancelQueries({ queryKey: cardInboxQuery.queryKey });
-      client.setQueryData(cardInboxQuery.queryKey, (current) =>
-        current?.filter(({ id }) => !ids.has(id)),
+      client.setQueryData(
+        cardInboxQuery.queryKey,
+        (current) =>
+          current && {
+            ...current,
+            suggestions: current.suggestions.filter(({ id }) => !ids.has(id)),
+          },
       );
     },
     onSuccess: (failures, { cards, action }) => {
@@ -127,10 +137,13 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
       const removed = new Set(succeeded.map(({ id }) => id));
       setSelection((current) => current.filter((id) => !removed.has(id)));
       if (failures.length) {
-        client.setQueryData(cardInboxQuery.queryKey, (current) => [
-          ...failures.map(({ card }) => card),
-          ...(current ?? []).filter(({ id }) => !failed.has(id)),
-        ]);
+        client.setQueryData(cardInboxQuery.queryKey, (current) => ({
+          hasPendingSuggestions: current?.hasPendingSuggestions ?? true,
+          suggestions: [
+            ...failures.map(({ card }) => card),
+            ...(current?.suggestions ?? []).filter(({ id }) => !failed.has(id)),
+          ],
+        }));
         const { reason } = failures[0];
         setFailure(
           failures.length === 1 && reason instanceof Error
@@ -148,10 +161,10 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
     },
   });
   const query = search.trim().toLowerCase();
-  const suggestions = inbox.data?.filter(({ name, kind, description }) =>
+  const suggestions = inbox.data?.suggestions.filter(({ name, kind, description }) =>
     `${name} ${cardKinds[kind].name} ${description}`.toLowerCase().includes(query),
   );
-  const selected = inbox.data?.filter(({ id }) => selection.includes(id)) ?? [];
+  const selected = inbox.data?.suggestions.filter(({ id }) => selection.includes(id)) ?? [];
   const visible = suggestions?.map(({ id }) => id) ?? [];
   const allVisible = visible.length > 0 && visible.every((id) => selection.includes(id));
   const close = () => setReviewing(null);
@@ -201,12 +214,27 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
         </Group>
       )}
       {failure && <Alert color="red">{failure}</Alert>}
-      {inbox.isError ? (
-        <Alert color="red">{inbox.error.message}</Alert>
-      ) : inbox.isPending ? (
+      {inbox.isError && (
+        <Alert color="red">
+          <Group justify="space-between">
+            <Text size="sm">{inbox.error.message}</Text>
+            <Button
+              variant="default"
+              size="compact-sm"
+              disabled={inbox.isFetching}
+              onClick={() => void inbox.refetch()}
+            >
+              Retry
+            </Button>
+          </Group>
+        </Alert>
+      )}
+      {inbox.isPending ? (
         <LoadingState label="Loading Inbox" view />
       ) : !suggestions?.length ? (
-        <EmptyState>{query ? "No Matching Suggestions" : "No Suggestions"}</EmptyState>
+        !inbox.isError && (
+          <EmptyState>{query ? "No Matching Suggestions" : "No Suggestions"}</EmptyState>
+        )
       ) : (
         <Stack gap="sm">
           {suggestions.map((suggestion) => (

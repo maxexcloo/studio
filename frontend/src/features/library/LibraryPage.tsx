@@ -28,7 +28,6 @@ import { GuideDefinitions, ProfileDefinitions, guidesQuery } from "./ProfileDefi
 import { PromptInstructions } from "./PromptInstructions";
 import { PromptTemplates } from "./PromptStyles";
 import {
-  cardInboxQuery,
   catalogueQuery,
   downloadsQuery,
   editableProfilesQuery,
@@ -171,7 +170,6 @@ export function LibraryPage() {
           cards: [charactersQuery, promptCardsQuery("outfits"), promptCardsQuery("scenes")],
           guides: [guidesQuery],
           imports: [importsQuery],
-          inbox: [cardInboxQuery],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
           templates: [promptStylesQuery],
