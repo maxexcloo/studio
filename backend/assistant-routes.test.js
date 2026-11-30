@@ -166,18 +166,52 @@ const post = async (route, body, account, headers = {}) => {
 const get = async (route, account) =>
   (await fetch(base + route, { headers: account ? { "x-test-account": account } : {} })).json();
 
-test("MCP discovers the same account-scoped animation themes as Studio", async () => {
+test("Template catalogue reads the same account-filtered menus without looking up models", async () => {
+  const catalogueApp = express();
+  const fail = () => assert.fail("Template metadata must not load any model or profile");
+  registerAssistantRoutes(catalogueApp, {
+    engine: { listModels: fail, supportsVision: fail, model: fail },
+    profiles: fail,
+    workloadModels: fail,
+  });
   const route = "/api/assistant";
-  const direct = findDirectRoute(app, "GET", route);
-  const themes = async (name) => {
-    const account = effectiveAccountAccess(accounts[name], profiles, [plain.id, uncensored.id]);
-    const { status, payload } = await direct.run(account, { params: direct.params, query: {} });
+  const direct = findDirectRoute(catalogueApp, "GET", route);
+  const catalogue = (account) =>
+    direct.run(account, { params: direct.params, query: { templates: "1" } });
+  const accountsFor = (name) =>
+    effectiveAccountAccess(accounts[name], profiles, [plain.id, uncensored.id]);
+  const plainAccount = accountsFor("user");
+  for (const name of ["user", "uncensored"]) {
+    const { status, payload } = await catalogue(accountsFor(name));
+    const { presets, themes, changes, modifiers, defaultPreset } = await get(route, name);
     assert.equal(status, 200);
-    assert.deepEqual(payload.themes, (await get(route, name)).themes);
-    return payload.themes;
-  };
-  assert.ok((await themes("user")).every(({ uncensored }) => !uncensored));
-  assert.ok((await themes("uncensored")).some(({ uncensored }) => uncensored));
+    assert.deepEqual(payload, {
+      ok: true,
+      available: true,
+      presets,
+      themes,
+      changes,
+      modifiers,
+      defaultPreset,
+    });
+    assert.equal(
+      [...presets, ...themes, ...changes, ...modifiers].some(({ uncensored }) => uncensored),
+      name === "uncensored",
+    );
+    assert.equal(changes.find(({ id }) => id === "relight").group, "Lighting & Weather");
+    assert.ok(changes.every((style) => !Object.hasOwn(style, "instruction")));
+  }
+  const denied = await catalogue({
+    ...plainAccount,
+    features: { ...plainAccount.features, promptAssistant: false },
+  });
+  assert.deepEqual(denied.payload, {
+    ok: true,
+    available: false,
+    presets: [],
+    themes: [],
+    changes: [],
+  });
 });
 
 test("A project brief suggestion can fill an empty field and responds only with that text", async () => {

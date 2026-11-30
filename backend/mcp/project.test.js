@@ -266,7 +266,7 @@ function projectTool(t, chat = "chat-a") {
     pageUrl: (_account, id, index) => `https://studio.test/results/${id}/${index}`,
     async request(method, route, body, account) {
       assert.equal(account, owner);
-      if (method === "GET" && route === "/api/assistant")
+      if (method === "GET" && route === "/api/assistant?templates=1")
         return {
           themes: [
             { id: "walk", label: "Walk", instruction: "Track the subject." },

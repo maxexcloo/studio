@@ -1195,6 +1195,30 @@ test("Mode maps its presets onto pooled workloads by what they run", () => {
   );
 });
 
+test("MCP Models reads only the caller's template catalogue", async (t) => {
+  const f = await fixture(t);
+  const catalogue = {
+    ok: true,
+    available: true,
+    defaultPreset: "enhance",
+    presets: [{ id: "enhance", label: "Enhance" }],
+    themes: [{ id: "candid", label: "Candid Continuation" }],
+    modifiers: [{ id: "lighting", label: "Lighting" }],
+    changes: [{ id: "relight", label: "Relight", group: "Lighting & Weather", actions: ["edit"] }],
+  };
+  f.app.get("/api/assistant", (req, res) => {
+    assert.deepEqual({ ...req.query }, { templates: "1" });
+    return res.json(catalogue);
+  });
+  const client = await f.client();
+  const before = f.requests.length;
+  assert.deepEqual(data(await call(client, "models", { templates: true })), catalogue);
+  assert.deepEqual(
+    f.requests.slice(before).map(({ path }) => path),
+    ["/assistant"],
+  );
+});
+
 test("Models uses only this studio, filters readiness and kind, and returns detailed capabilities on request", async (t) => {
   const f = await fixture(t);
   const client = await f.client("previously-unknown-user");

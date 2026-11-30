@@ -13,6 +13,7 @@ import { recordBelongsToAccount } from "../account-ownership.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { templateCataloguePath } from "./assistant.js";
 import { maxJobsPerCall } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.js";
@@ -484,7 +485,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
   };
   const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
   const themes = async (signal) => {
-    const { themes = [] } = await api("GET", "/api/assistant", undefined, signal);
+    const { themes = [] } = await api("GET", templateCataloguePath, undefined, signal);
     return themes.filter(({ id }) => id !== "custom").map(({ id, label }) => ({ id, label }));
   };
   const need = () => {
