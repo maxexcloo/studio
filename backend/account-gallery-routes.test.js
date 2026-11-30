@@ -1104,6 +1104,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
       createdAt: "2026-10-20T00:00:00Z",
       chat: { conversationId: "chat-one" },
       title: "Fog Over the Breakwater",
+      rating: "liked",
       resultSet: { id: "study", title: "Coastal Study", index: 1 },
       upscaleActive: true,
       upscale: { url: "/files/upscaled.png", thumbnailUrl: "/files/upscaled-thumb.png" },
@@ -1145,6 +1146,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
   const first = await read(owner);
   assert.equal(first.collections.length, 24);
   assert.equal(first.nextOffset, 24);
+  assert.equal(first.total, 27);
   assert.deepEqual(
     first.collections.slice(0, 2).map(({ id, title, count }) => ({ id, title, count })),
     [
@@ -1164,6 +1166,12 @@ test("Collections page finished account-owned chats and sets with a recent cover
   assert.equal(second.collections.length, 2);
   assert.equal(second.nextOffset, null);
   assert.equal(new Set([...first.collections, ...second.collections].map(({ id }) => id)).size, 26);
+  const liked = await read(owner, { group: "sets", rating: "liked" });
+  assert.equal(liked.total, 1);
+  assert.deepEqual(
+    liked.collections.map(({ id, count }) => ({ id, count })),
+    [{ id: "study", count: 1 }],
+  );
   const [set] = (await read(owner, { group: "sets", q: "breakwater" })).collections;
   assert.deepEqual(
     { title: set.title, subject: set.subject, count: set.count },

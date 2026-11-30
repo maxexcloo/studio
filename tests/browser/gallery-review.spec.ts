@@ -122,6 +122,8 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
+  await (await toolbarSearch(deck)).fill("Summer Harbour");
+  await expect(deck.getByText("No Results to Review")).toBeVisible();
   await showGalleryView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(deck).toBeHidden();
