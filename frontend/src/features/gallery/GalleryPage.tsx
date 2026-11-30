@@ -1051,6 +1051,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     );
   }
   if (routeView === "comparisons") return <ComparisonList view={view} />;
+  const collectionBack = collection && (
+    <Button
+      variant="subtle"
+      color="gray"
+      size="compact-sm"
+      leftSection={<ArrowLeft size={14} />}
+      onClick={() => void routerNavigate(-1)}
+    >
+      Back to {chat ? "Chats" : "Sets"}
+    </Button>
+  );
   return (
     <Stack
       ref={page}
@@ -1092,19 +1103,14 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           selection.selecting || Boolean(query || setId || chat) || hasFilters || undefined
         }
       >
-        {collection && (
-          <Button
-            variant="subtle"
-            color="gray"
-            size="compact-sm"
-            leftSection={<ArrowLeft size={14} />}
-            onClick={() => void routerNavigate(-1)}
-          >
-            Back to {chat ? "Chats" : "Sets"}
-          </Button>
-        )}
+        {!phone && collectionBack}
         <GalleryMediaToolbar
-          view={view}
+          view={
+            <>
+              {phone && collectionBack}
+              {view}
+            </>
+          }
           query={query}
           onQueryChange={setQuery}
           kind={kind}
