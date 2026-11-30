@@ -6486,10 +6486,11 @@ test("variants offers lettered options of a result, records the pick and takes l
       return res.json({
         preview: true,
         axis: req.body.axis,
-        variants: req.body.variants.map(({ label, prompt, loras }, index) => ({
+        variants: req.body.variants.map(({ label, prompt, loras, seed, resolution }, index) => ({
           label: `${letter(index)} · ${label}`,
           prompt: prompt ?? "A fox at noon",
-          seed: "7",
+          seed: String(seed ?? 7),
+          ...(resolution && { resolution }),
           loras: loras ?? [],
         })),
       });
@@ -6536,6 +6537,39 @@ test("variants offers lettered options of a result, records the pick and takes l
     ],
   );
   assert.equal(f.jobs.size, 1);
+  const seeds = data(
+    await call(client, "variants", {
+      result: "#1",
+      axis: "Seed",
+      preview: true,
+      options: [
+        { label: "Zero", seed: 0 },
+        { label: "Other Seed", seed: 17 },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    seeds.variants.map(({ seed }) => seed),
+    ["0", "17"],
+  );
+  const sizes = data(
+    await call(client, "variants", {
+      result: "#1",
+      axis: "Resolution",
+      preview: true,
+      options: [
+        { label: "Small", resolution: "1K" },
+        { label: "Large", resolution: "2K" },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    sizes.variants.map(({ seed, resolution }) => [seed, resolution]),
+    [
+      ["7", "1K"],
+      ["7", "2K"],
+    ],
+  );
   const mix = {
     result: "#1",
     axis: "LoRA Mix",
