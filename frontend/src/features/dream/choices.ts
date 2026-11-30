@@ -12,7 +12,7 @@ export type ComparisonViewerChoice = PairAnswer | "keep" | "like";
 
 /** One way to judge the top card, as the deck's bar and the viewer's bar both offer it. */
 export interface Choice {
-  choice: Verdict | PairAnswer;
+  choice: Verdict | PairAnswer | "like-all";
   /** The viewer's action id, which its keyboard shortcuts find (E Edit, F Super Like). */
   id: string;
   label: string;

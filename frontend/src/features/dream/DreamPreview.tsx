@@ -1,8 +1,8 @@
 import {
   ActionIcon,
   Box,
-  Button,
   Group,
+  Menu,
   Modal,
   SegmentedControl,
   Text,
@@ -10,7 +10,6 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -25,15 +24,17 @@ import {
   useState,
 } from "react";
 
+import { letter } from "../../../../shared/compare";
 import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
-import { likeColour } from "../../theme";
+import { likeColour, menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
+import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { mediaSource } from "../gallery/mediaSource";
-import { galleryItemQuery } from "../gallery/queries";
 import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
@@ -59,6 +60,8 @@ export function CardText({
   item,
   full = false,
   hideText,
+  variant,
+  wrapMetadata,
   leading,
   controls,
   ref,
@@ -66,12 +69,16 @@ export function CardText({
   item: MediaItem;
   full?: boolean;
   hideText?: boolean;
+  variant?: string;
+  wrapMetadata?: boolean;
   leading?: ReactNode;
   /** A video's play/pause and sound, after its metadata. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const metadata = !hideText && <ViewerMetadata item={item} />;
+  const metadata = !hideText && (
+    <ViewerMetadata item={item} variant={variant} full={wrapMetadata} />
+  );
   return (
     <div
       className={classes.overlay}
@@ -195,6 +202,7 @@ const previewKeys: Partial<Record<string, SwipeDirection>> = {
 /** The deck's cards in the shared viewer chrome, with Dream's own verdicts and Undo. */
 export function DreamPreview({
   card,
+  original,
   side,
   setSide,
   marked,
@@ -211,6 +219,8 @@ export function DreamPreview({
   playback,
 }: {
   card: DeckCard;
+  /** Null reserves the selector while an available source is being resolved. */
+  original: MediaItem | null | undefined;
   side: number;
   setSide: (side: number) => void;
   marked?: DreamPairSide[];
@@ -230,6 +240,8 @@ export function DreamPreview({
   const closeIfTop = closeWhenTop(id, close);
   const phone = usePhone();
   const [details, setDetails] = useState(false);
+  const [comparisonMenu, setComparisonMenu] = useState(false);
+  const menuBounds = useActionMenuBounds(comparisonMenu);
   const [originalFor, setOriginalFor] = useState<string>();
   // A tap shows or hides all the chrome at once: the top bar, the card's text and the verdicts.
   const [bare, setBare] = useState(false);
@@ -260,23 +272,16 @@ export function DreamPreview({
   const current = (
     card.kind === "pair" || card.kind === "set" ? card.items[side] : card.item
   ) as DreamItem;
-  const sourceId = !items && current.type === "image" ? current.parentItemId : undefined;
-  const original = useQuery({
-    ...galleryItemQuery(sourceId ?? ""),
-    enabled: Boolean(sourceId),
-    select: ({ item }) =>
-      item.id !== current.id && item.type === "image" && item.status === "done" && item.url
-        ? item
-        : undefined,
-  }).data;
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
   const showCaption = card.kind !== "library";
   const captionOverlay = showCaption && !bare;
   const { play, controls, progress } = playback;
-  const showOverlay = !bare && (showCaption || controls);
-  const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
+  const comparison = card.kind === "pair" ? card : undefined;
+  const hasSelector = Boolean(comparison) || original !== undefined;
+  const showOverlay = !bare && (showCaption || controls || hasSelector);
+  const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original ?? undefined);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
     if (layerAbove(stage.current) || (phone && details)) return false;
@@ -303,47 +308,105 @@ export function DreamPreview({
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
   }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
-  const comparisonChoices = card.kind === "pair" && (
+  const selector = hasSelector && (
     <Group
       gap="xs"
       wrap="nowrap"
       justify="center"
-      className={classes.previewComparison}
-      data-actions-hidden={(phone && details) || undefined}
-      inert={phone && details}
+      className={classes.previewSelector}
+      data-actions-hidden={original === null || (phone && details) || undefined}
+      inert={original === null || (phone && details)}
     >
       <Group ref={choices} wrap="nowrap" miw={0} className={classes.previewChoices}>
-        <SegmentedControl
-          aria-label="Comparison Results"
-          flex="none"
-          styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
-          value={String(side)}
-          onChange={(value) => setSide(Number(value))}
-          data={card.items.map((_, index) => ({
-            value: String(index),
-            label: (
-              <Group component="span" gap={4} wrap="nowrap" className={classes.previewChoiceLabel}>
-                <Text span size="sm" truncate title={sideLabel(card, index)}>
-                  {sideLabel(card, index)}
-                </Text>
-                <ChosenMark chosen={isMarked(index)} />
-                {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
-              </Group>
-            ),
-          }))}
-        />
+        {comparison ? (
+          <SegmentedControl
+            aria-label="Comparison Results"
+            flex="none"
+            styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
+            value={String(side)}
+            onChange={(value) => setSide(Number(value))}
+            data={comparison.items.map((_, index) => {
+              const label = sideLabel(comparison, index);
+              return {
+                value: String(index),
+                label: (
+                  <Group
+                    component="span"
+                    gap={4}
+                    wrap="nowrap"
+                    className={classes.previewChoiceLabel}
+                  >
+                    {phone ? (
+                      <>
+                        <Text span size="sm" aria-hidden="true">
+                          {letter(index)}
+                        </Text>
+                        <VisuallyHidden>{label}</VisuallyHidden>
+                      </>
+                    ) : (
+                      <Text span size="sm" truncate title={label}>
+                        {label}
+                      </Text>
+                    )}
+                    <ChosenMark chosen={isMarked(index)} />
+                    {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
+                  </Group>
+                ),
+              };
+            })}
+          />
+        ) : (
+          <SegmentedControl
+            aria-label="Image Versions"
+            value={showingOriginal ? "original" : "current"}
+            onChange={(value) => setOriginalFor(value === "original" ? current.id : undefined)}
+            data={[
+              { value: "original", label: "Original" },
+              { value: "current", label: "Current" },
+            ]}
+          />
+        )}
       </Group>
-      <Button
-        flex="none"
-        size="xs"
-        variant={isMarked(side) ? "light" : "default"}
-        aria-label="Mark This Variant"
-        aria-pressed={isMarked(side)}
-        leftSection={<icons.select size={16} />}
-        onClick={() => toggleMarked(comparisonVotes[side])}
-      >
-        Mark
-      </Button>
+      {comparison && (
+        <>
+          <Tooltip label="Mark This Variant">
+            <ActionIcon
+              flex="none"
+              size="sm"
+              data-touch-target
+              variant={isMarked(side) ? "light" : "default"}
+              aria-label="Mark This Variant"
+              aria-pressed={isMarked(side)}
+              onClick={() => toggleMarked(comparisonVotes[side])}
+            >
+              <icons.select size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setComparisonMenu}>
+            <PopupTooltip label="Comparison Actions">
+              <Menu.Target>
+                <ActionIcon
+                  flex="none"
+                  size="sm"
+                  data-touch-target
+                  variant="default"
+                  aria-label="Comparison Actions"
+                >
+                  <icons.more size={16} />
+                </ActionIcon>
+              </Menu.Target>
+            </PopupTooltip>
+            <Menu.Dropdown>
+              <Menu.Item
+                leftSection={<icons.superLike size={16} />}
+                onClick={() => act("like-all")}
+              >
+                Like All
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </>
+      )}
     </Group>
   );
   function onKeyDown(event: KeyboardEvent) {
@@ -392,16 +455,18 @@ export function DreamPreview({
           <div
             ref={stageRef}
             tabIndex={-1}
-            data-comparison={card.kind === "pair" || undefined}
+            data-preview-selector={hasSelector || undefined}
             data-caption-overlay={captionOverlay || undefined}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
               showOverlay
                 ? ({
                     "--overlay-space":
-                      showCaption && (items || sourceId)
-                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-comparison-inset, 0px))"
-                        : `${overlay.height}px`,
+                      showCaption && (items || hasSelector)
+                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-selector-inset, 0px))"
+                        : hasSelector
+                          ? "var(--preview-selector-inset)"
+                          : `${overlay.height}px`,
                   } as CSSProperties)
                 : undefined
             }
@@ -449,7 +514,9 @@ export function DreamPreview({
               <CardText
                 ref={overlay.ref}
                 hideText={!showCaption}
-                leading={comparisonChoices}
+                leading={selector}
+                variant={comparison?.labels?.[side]}
+                wrapMetadata={Boolean(phone && comparison)}
                 controls={controls}
                 item={item}
               />
@@ -471,23 +538,8 @@ export function DreamPreview({
             hidden={bare}
             data-actions-hidden={(phone && details) || undefined}
             data-source-image={showingOriginal || undefined}
-            inert={phone && details}
+            inert={(phone && details) || showingOriginal}
           >
-            {original && (
-              <Group gap="xs" justify="center" mb="xs">
-                <SegmentedControl
-                  aria-label="Image Versions"
-                  value={showingOriginal ? "original" : "current"}
-                  onChange={(value) =>
-                    setOriginalFor(value === "original" ? current.id : undefined)
-                  }
-                  data={[
-                    { value: "original", label: "Original" },
-                    { value: "current", label: "Current" },
-                  ]}
-                />
-              </Group>
-            )}
             {card.kind === "set" && (
               <Group
                 ref={choices}
@@ -541,7 +593,7 @@ export function DreamPreview({
               card={card}
               quickRating={quickRating}
               act={act}
-              hidden={showingOriginal}
+              hidden={false}
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
               marked={Boolean(marked?.length)}
@@ -555,7 +607,7 @@ export function DreamPreview({
                 />
               }
               leading={<DeckUndo disabled={!canUndo} onClick={undo} />}
-              item={item}
+              item={current}
             />
           </div>
         </div>

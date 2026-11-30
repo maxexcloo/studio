@@ -254,14 +254,6 @@
 .answer[data-size="large"] {
   --answer-size: 66px;
 }
-:where(:root[data-phone]:not([data-phone="sideways"])) .buttons[data-comparison-size] .answer {
-  --answer-size: 44px;
-}
-:where(:root[data-phone]:not([data-phone="sideways"]))
-  .buttons[data-comparison-size]
-  .answer[data-size="large"] {
-  --answer-size: clamp(44px, 14vw, 66px);
-}
 :where(:root[data-phone]:not([data-phone="sideways"])) .answer {
   --answer-size: 52px;
 }
@@ -273,10 +265,6 @@
 }
 .buttons[data-comparison-size="3"] .answer {
   --answer-size: 44px;
-}
-/* The smallest phones fit five answers beside Undo and Suggestions, their touch targets kept. */
-:where(:root[data-phone]) .buttons[data-comparison-size="3"] .answer {
-  --answer-size: clamp(38px, 11vw, 44px);
 }
 .thumb {
   display: block;
@@ -404,16 +392,16 @@
   min-height: 0;
   overflow: hidden;
 }
-.previewStage[data-comparison] {
-  --preview-comparison-controls: 2.5rem;
-  --preview-comparison-inset: calc(var(--preview-comparison-controls) + var(--mantine-spacing-xs));
+.previewStage[data-preview-selector] {
+  --preview-selector-height: 2.5rem;
+  --preview-selector-inset: calc(var(--preview-selector-height) + var(--mantine-spacing-xs));
 }
-.previewComparison {
-  min-block-size: var(--preview-comparison-controls);
+.previewSelector {
+  min-block-size: var(--preview-selector-height);
   padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
 }
-.previewComparison .previewChoices {
+.previewSelector .previewChoices {
   flex: 1;
   container-type: inline-size;
 }
@@ -454,6 +442,32 @@
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
   background: var(--studio-glass-chrome);
   border-top: 1px solid var(--mantine-color-default-border);
+}
+:where(:root[data-phone]) :is(.page, .previewButtons) {
+  container-type: inline-size;
+}
+/* Five comparison verdicts and four supporting controls share the phone footer. */
+:where(:root[data-phone]) .buttons[data-comparison-size] {
+  --choice-gap: min(1cqw, var(--mantine-spacing-xs));
+  --choice-size: min(44px, calc((100cqw - 8 * var(--choice-gap)) / 9));
+  flex-wrap: nowrap;
+  gap: var(--choice-gap);
+}
+:where(:root[data-phone]) .buttons[data-comparison-size] .answer {
+  --answer-size: var(--choice-size);
+}
+:where(:root[data-phone]) .buttons[data-comparison-size] > button:not(.answer) {
+  width: var(--choice-size);
+  height: var(--choice-size);
+  min-width: var(--choice-size);
+  min-height: var(--choice-size);
+}
+/* Adjacent compact controls keep distinct horizontal tap areas. */
+:where(:root[data-phone])
+  .previewButtons
+  > .buttons[data-comparison-size]
+  [data-touch-target]::after {
+  inset-inline: 0;
 }
 .previewButtons[data-source-image] > .buttons {
   visibility: hidden;

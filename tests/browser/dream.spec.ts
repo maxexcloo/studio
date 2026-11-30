@@ -1531,10 +1531,23 @@ test("A three-way comparison fits a small phone and can accept the selected side
     await expect(previewActions.getByRole("button", { name, exact: true })).toBeInViewport({
       ratio: 1,
     });
+  await expect
+    .poll(() =>
+      previewActions.getByRole("button").evaluateAll((buttons) => {
+        const centers = buttons.map((button) => {
+          const { top, height } = button.getBoundingClientRect();
+          return top + height / 2;
+        });
+        return Math.max(...centers) - Math.min(...centers);
+      }),
+    )
+    .toBeLessThan(2);
   const results = preview.getByRole("radiogroup", { name: "Comparison Results" });
-  await expect(results.getByText("C · Bold", { exact: true })).toBeVisible();
+  await expect(
+    preview.getByRole("group", { name: "Result Caption" }).getByText(/^Bold · /),
+  ).toBeVisible();
   await expect(results.getByRole("radio", { name: "C · Bold", exact: true })).toBeChecked();
-  await results.getByText("A · Plain", { exact: true }).click();
+  await results.getByText("A", { exact: true }).click();
   await expect(results.getByRole("radio", { name: "A · Plain", exact: true })).toBeChecked();
   await previewActions.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(preview).toBeHidden();
@@ -1542,8 +1555,17 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(card).toBeVisible();
   await expect.poll(() => dream.requests[3]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
-  await actions.getByRole("button", { name: "C", exact: true }).click();
-  await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "c" });
+  await card.getByRole("button", { name: "View C · Bold", exact: true }).click();
+  await preview.getByRole("button", { name: "Mark This Variant" }).click();
+  await preview.getByRole("button", { name: "Comparison Actions" }).click();
+  await page.getByRole("menuitem", { name: "Like All", exact: true }).click();
+  await expect(preview).toBeHidden();
+  await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "abc", like: true });
+  expect([0, 1, 2].map((side) => dream.known.get(`side-${side}`)?.rating)).toEqual([
+    "liked",
+    "liked",
+    "liked",
+  ]);
 });
 
 test("Comparison suggestions use the side shown in fullscreen @shared", async ({ page }) => {
@@ -1701,16 +1723,56 @@ test("A recreated Dream image can swipe back to its liked original", async ({
       }),
     ],
   });
+  let releaseSource!: () => void;
+  const source = new Promise<void>((resolve) => (releaseSource = resolve));
+  await page.route("**/api/gallery/items/liked-original", async (route) => {
+    await source;
+    await route.fallback();
+  });
+  const request = page.waitForRequest("**/api/gallery/items/liked-original");
   await page.goto("/dream");
+  await request;
   await page.getByRole("button", { name: "View", exact: true }).click();
   const viewer = page.getByRole("dialog");
   const versions = viewer.getByRole("radiogroup", { name: "Image Versions", exact: true });
-  const currentImage = viewer.getByRole("img", { name: "Recreated clockmaker", exact: true });
-  const originalImage = viewer.getByRole("img", { name: "Original clockmaker", exact: true });
+  const zoom = viewer.getByRole("button", { name: "Change Image Zoom", exact: true });
+  const currentImage = zoom.getByRole("img", { name: "Recreated clockmaker", exact: true });
+  const originalImage = zoom.getByRole("img", { name: "Original clockmaker", exact: true });
+  const caption = viewer.getByRole("group", { name: "Result Caption", exact: true });
+  const title = caption.getByText("Recreated Clockmaker", { exact: true });
+  await expect(currentImage).toBeInViewport();
+  await expect
+    .poll(() => currentImage.evaluate((image: HTMLImageElement) => image.naturalWidth))
+    .toBeGreaterThan(0);
+  await expect(versions).toBeHidden();
+  const initial = await currentImage.evaluate((image) => {
+    const { y, height } = image.getBoundingClientRect();
+    return { y, height };
+  });
+  releaseSource();
   await expect(versions.getByRole("radio", { name: "Current", exact: true })).toBeChecked();
+  await expect
+    .poll(async () => {
+      const [chip, text, picture] = await Promise.all([
+        versions.boundingBox(),
+        title.boundingBox(),
+        currentImage.boundingBox(),
+      ]);
+      if (!chip || !text || !picture) return;
+      return {
+        aboveCaption: chip.y + chip.height <= text.y,
+        centred: Math.abs(chip.x + chip.width / 2 - picture.x - picture.width / 2) < 2,
+        stableTop: Math.abs(picture.y - initial.y) < 2,
+        stableHeight: Math.abs(picture.height - initial.height) < 2,
+      };
+    })
+    .toEqual({ aboveCaption: true, centred: true, stableTop: true, stableHeight: true });
   if (isMobile && browserName === "chromium") await drag(page, currentImage, 160);
   else await page.keyboard.press("ArrowLeft");
   await expect(originalImage).toBeInViewport();
+  await expect
+    .poll(async () => Math.abs((await originalImage.boundingBox())!.height - initial.height))
+    .toBeLessThan(2);
   await expect(versions.getByRole("radio", { name: "Original", exact: true })).toBeChecked();
   await expect(viewer.getByRole("button", { name: "Accept", exact: true })).toBeHidden();
   expect(verdicts(dream)).toEqual([]);
