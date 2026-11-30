@@ -37,7 +37,6 @@ import { TextBox } from "../../ui/TextBox";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
-import { chipProps } from "../generation/chip";
 import { GalleryChoices } from "../generation/GalleryChoices";
 import { defaultProfile, modelsQuery } from "../generation/GenerationProvider";
 import { UploadTile } from "../generation/Picker";

@@ -27,7 +27,6 @@ import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { useAccount } from "../auth/AccountGate";
-import { charactersQuery } from "../characters/queries";
 import { itemCardContext } from "../characters/useCardFrom";
 import {
   type ComparisonLocationState,
