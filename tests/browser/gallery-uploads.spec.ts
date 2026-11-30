@@ -17,6 +17,17 @@ import {
 
 const png = (name: string) => ({ name, mimeType: "image/png", buffer: Buffer.from(name) });
 
+test("An installed app share failure opens Composer and reports the failed file", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await page.goto("/images?compose=1&shareFailed=1");
+  await expect(page.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Studio couldn’t add the shared file." }),
+  ).toBeVisible();
+});
+
 test("Import uploads many files or a folder, lists each failure and shows the new uploads", async ({
   page,
 }) => {

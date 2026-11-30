@@ -101,9 +101,9 @@ test(
     const metadata = (id) => api(`/api/reference-assets/${encodeURIComponent(id)}`);
     assert.deepEqual((await metadata(upload.id)).asset, upload);
     // The installed app's share target saves the image and opens the composer with it.
-    const share = (headers) => {
+    const share = (headers, file = new Blob([bytes], { type: "image/png" })) => {
       const shared = new FormData();
-      shared.append("image", new Blob([bytes], { type: "image/png" }), "shared.png");
+      shared.append("image", file, "shared.png");
       return fetch(base + "/share", { method: "POST", headers, body: shared, redirect: "manual" });
     };
     const sharedReply = await share({ cookie });
@@ -115,6 +115,12 @@ test(
       upload.id,
       "the same bytes reuse the reference",
     );
+    const failedShare = await share({ cookie }, new Blob(["invalid image"], { type: "image/png" }));
+    assert.equal(failedShare.status, 303);
+    const failedLocation = new URL(failedShare.headers.get("location"), base);
+    assert.equal(failedLocation.searchParams.get("compose"), "1");
+    assert.equal(failedLocation.searchParams.get("shareFailed"), "1");
+    assert.equal(failedLocation.searchParams.has("shared"), false);
     // Without a session, or from another site, nothing is saved.
     for (const headers of [{}, { cookie, "sec-fetch-site": "cross-site" }])
       assert.equal((await share(headers)).headers.get("location"), "/images");

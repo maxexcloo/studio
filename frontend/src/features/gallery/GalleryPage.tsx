@@ -30,6 +30,7 @@ import {
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import { terminalStatuses } from "../../../../shared/queue";
+import { failure } from "../../api";
 import type { MediaItem, MediaKind, QueueJob } from "../../types";
 import { EmptyState } from "../../ui/EmptyState";
 import { lazyLoaded } from "../../ui/lazyLoaded";
@@ -114,6 +115,7 @@ type PageState = GalleryState &
     /** Arrived from another mode and opened the unfiltered gallery. */
     home?: boolean;
     reviewQuery?: string;
+    shareFailed?: boolean;
     viewer?: boolean;
     viewFrom?: string;
   };
@@ -140,6 +142,7 @@ function cleanLocation(location: Location) {
     if (value) state[name] = value;
   }
   if (params.get("compose") === "1") state.compose = true;
+  if (params.get("shareFailed") === "1") state.shareFailed = true;
   return {
     pathname: item
       ? `${galleryPath(galleryKind(base) || "image")}/${encodeURIComponent(item)}`
@@ -266,6 +269,12 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     },
     [routerNavigate],
   );
+  const shareFailed = state?.shareFailed;
+  useEffect(() => {
+    if (!shareFailed) return;
+    failure("Studio couldn’t add the shared file.");
+    dropState("shareFailed");
+  }, [shareFailed, dropState]);
   const removeSimilar = useCallback(() => dropState("similar", false), [dropState]);
   useEffect(() => {
     if (similar) window.scrollTo(0, 0);
