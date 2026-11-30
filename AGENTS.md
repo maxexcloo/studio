@@ -321,8 +321,7 @@ recur across features.
   hides all its chrome at once: the header, the card's text over its scrim
   and the verdicts. With the chrome shown the media centres between the header
   and the card's text, which may cover it where the text runs long; swipe up
-  opens Details. The gallery viewer fits media between the header and bottom
-  controls by default. A video's play/pause and sound are one pair
+  opens Details. A video's play/pause and sound are one pair
   (`VideoControls`): in a corner over the media, or in Dream fullscreen at the
   right end of the card's text.
 - The gallery defaults to newest first, with a tile per result. Sets and
