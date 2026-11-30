@@ -94,6 +94,7 @@ import {
   type DreamWriter,
   type DreamWriting,
   continueAxes,
+  likedExampleCharacters,
   naturalFaces,
   writeDreamPrompt,
 } from "./dream-prompt.ts";
@@ -577,7 +578,7 @@ const avoidDislikes = 8;
 /**
  * Each new idea sees a few of the taste profile's likes and one of its styles, drawn afresh, so
  * no idea works through the whole profile as a checklist; and a few of the account's own liked
- * prompts from outside Dream, cut to this length. A fresh concept (`explore`) sees fewer of both,
+ * examples from outside Dream. A fresh concept (`explore`) sees fewer of both,
  * so familiar motifs don't lead it.
  */
 const tasteDraw = {
@@ -586,7 +587,6 @@ const tasteDraw = {
   styles: 1,
   prompts: [4, 6],
   explorePrompts: [0, 2],
-  characters: 600,
 };
 /** Profiles and LoRAs weigh by their keep rate over this many of the latest judged Dream images. */
 const judgedRates = 200;
@@ -2068,6 +2068,19 @@ export function createDream(options: {
       .filter(Boolean)
       .slice(0, 6);
   }
+  const likedPrompt = (item: DreamItem) => {
+    const prompt = item.prompt || item.dream?.prompt;
+    return {
+      link: {
+        id: String(item.id),
+        ...(item.number ? { number: item.number } : {}),
+        type: item.type || "image",
+        title: subjectOf(item.title, prompt),
+      },
+      prompt: clean(prompt, likedExampleCharacters),
+      caption: clean(item.caption?.text, likedExampleCharacters / 2),
+    };
+  };
   /**
    * Prompts the account liked outside Dream, from its whole history, spread by use and age
    * (like-spread.ts) so each idea sees different ones: Dream's own results would only echo its
@@ -2080,27 +2093,11 @@ export function createDream(options: {
     return likeUses
       .order(ownerId, "prompt", pool, random)
       .filter((item) => item.prompt)
-      .map((item) => ({
-        link: {
-          id: String(item.id),
-          ...(item.number ? { number: item.number } : {}),
-          type: item.type || "image",
-          title: subjectOf(item.title, item.prompt),
-        },
-        prompt: clean(item.prompt, tasteDraw.characters),
-      }));
+      .map(likedPrompt);
   }
   /** A project's results liked in it, in random order, as `tastePrompts` gives the account's. */
   const projectLikes = (items: DreamItem[]) =>
-    shuffled(items.filter((item) => item.rating === "liked")).map((item) => ({
-      link: {
-        id: String(item.id),
-        ...(item.number ? { number: item.number } : {}),
-        type: item.type || "image",
-        title: subjectOf(item.title, item.prompt || item.dream?.prompt),
-      },
-      prompt: clean(item.prompt || item.dream?.prompt, tasteDraw.characters),
-    }));
+    shuffled(items.filter((item) => item.rating === "liked")).map(likedPrompt);
   /** `count` entries drawn at random, or all where there are no more. */
   const sampled = <T>(entries: T[], count: number) => shuffled(entries).slice(0, count);
   /** Consecutive failed writes per account, and when Dream may try that account again. */
@@ -2301,7 +2298,7 @@ export function createDream(options: {
           initialMotifs: record.motifs,
           currentMotifs: () => read(ownerId).motifs,
           concept: async ({ newConcept, cooling }) => {
-            // Liked prompts that name what is excluded, cooling or passed as too similar would lead back to it.
+            // Liked examples can reintroduce motifs through either their prompt or their caption.
             const [least, most] = explore ? tasteDraw.explorePrompts : tasteDraw.prompts;
             const likedPrompts = (
               !taste.on
@@ -2311,9 +2308,11 @@ export function createDream(options: {
                   : await tastePrompts(ownerId)
             )
               .filter(
-                ({ prompt }) =>
+                ({ prompt, caption }) =>
                   !namedMotif(prompt, forbidden) &&
+                  !namedMotif(caption, forbidden) &&
                   !repeatedMotif(prompt, cooling) &&
+                  !repeatedMotif(caption, cooling) &&
                   !similar.some((item) => similarPrompt(prompt, item.prompt || item.dream?.prompt)),
               )
               .slice(0, least + random(most - least + 1));

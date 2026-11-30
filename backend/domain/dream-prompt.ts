@@ -51,6 +51,7 @@ export const continueAxes: Record<string, string> = {
 const uncensoredTheme = () => promptInstruction("dream-extended");
 /** Image and video models overdo expressions; Dream asks for natural ones unless taste says otherwise. */
 export const naturalFaces = () => promptInstruction("dream-expressions");
+export const likedExampleCharacters = 600;
 const writerHistory = { subjects: 30, prompts: 10, characters: 320, openings: 12 };
 /** A single history keyed by the given wording. Keep observations and verdicts distinct. */
 function recentIdeas(
@@ -199,7 +200,7 @@ interface DreamPromptContext {
   initialMotifs?: string[][];
   currentMotifs(): string[][] | undefined;
   concept(options: { newConcept: boolean; cooling: string[] }): Promise<{
-    likedPrompts: { link: DreamLikedPrompt; prompt: string }[];
+    likedPrompts: { link: DreamLikedPrompt; prompt: string; caption: string }[];
     openCards: { label: string; name: string; description: string }[];
     repeats: string[];
     observations: string[];
@@ -391,6 +392,12 @@ export async function writeDreamPrompt({
     });
     likedUsed = likedPrompts.map(({ link }) => link);
     const liked = likedPrompts.map(({ prompt }) => prompt);
+    const rendered = "\n  Rendered: ";
+    const examples = likedPrompts.map(({ prompt, caption }) =>
+      caption
+        ? `${clean(prompt, likedExampleCharacters - rendered.length - caption.length)}${rendered}${caption}`
+        : prompt,
+    );
     const variedConcept = like ? undefined : direction(request, Boolean(brief.length));
     noveltyPrompts.push(...liked);
     if (newConcept && inspiration) noveltyPrompts.push(clean(inspiration, recentPromptCharacters));
@@ -466,7 +473,7 @@ export async function writeDreamPrompt({
               ]
             : []),
           "Liked prompts:",
-          ...(liked.length ? liked.map((prompt) => `- ${prompt}`) : ["(none yet)"]),
+          ...(examples.length ? examples.map((example) => `- ${example}`) : ["(none yet)"]),
           ...history,
           ...(cooling.length
             ? [`Recently repeated optional motifs to leave out this time: ${cooling.join(", ")}.`]
