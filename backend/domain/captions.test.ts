@@ -208,6 +208,26 @@ test("an image that fails is skipped; failures in a row pause instead of skippin
   assert.equal(down.state.items[0].caption?.text, "a picture of a", "the paused images come back");
 });
 
+test("catch-up can retry the last failed item without counting it twice in the finished pass", async () => {
+  const { state, captioner } = fixture([image("mine"), image("other", "bob")]);
+  state.fail.add("mine");
+  captioner.startPass("outdated", "alice");
+  await captioner.settled();
+  const first = await captioner.status("alice");
+  assert.deepEqual(
+    [first.state, first.failed, first.total, first.remaining, first.scopes.outdated],
+    ["finished", 1, 1, 0, 1],
+  );
+  assert.equal((await captioner.status("bob")).scopes.outdated, 1);
+
+  state.fail.clear();
+  captioner.startPass("outdated", "alice");
+  await captioner.settled();
+  const retried = await captioner.status("alice");
+  assert.deepEqual([retried.done, retried.failed, retried.scopes.outdated], [1, 0, 0]);
+  assert.deepEqual(state.sent, ["mine", "mine"]);
+});
+
 test("a pass captions everything flat out, two at a time, including older captions", async () => {
   const { state, captioner, release } = fixture([
     image("a"),

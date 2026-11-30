@@ -187,8 +187,8 @@ export function createIdleWork<Item extends IdleItem>(options: {
   let finished = 0;
   const defaultTarget: PassTarget = { scope: "outdated", startedAt: "" };
   /** Whether a record is open to the work before `wanted` weighs it. */
-  const open = (item: Item) =>
-    item.status === "done" && !failed.has(key(item)) && !direct.has(key(item));
+  const open = (item: Item, retry = false) =>
+    item.status === "done" && (retry || !failed.has(key(item))) && !direct.has(key(item));
   const inScope = (item: Item, ownerId?: string) =>
     ownerId === undefined || (item.ownerId || "") === ownerId;
   /** Whether the item's owner may have the work done and the item shows in the gallery. */
@@ -215,28 +215,37 @@ export function createIdleWork<Item extends IdleItem>(options: {
   // Status is asked for every few seconds while Settings shows it.
   const counted = new Map<
     string | undefined,
-    { state: string; at: number; counts: Record<PassScope, number> }
+    {
+      state: string;
+      at: number;
+      progress: { scopes: Record<PassScope, number>; remaining: number };
+    }
   >();
   async function scopeCounts(ownerId: string | undefined, shownPass: IdlePass | undefined) {
     // Work done outside the gallery (an image's search vector) moves the pass and trickle counts.
     const state = `${options.changes?.()}|${options.revision?.()}|${shownPass?.state}|${shownPass?.startedAt}|${shownPass?.done}|${trickle.count}|${failed.size}|${direct.size}`;
     const last = counted.get(ownerId);
     if (options.changes && state === last?.state && now() - last.at <= recheckMs)
-      return last.counts;
+      return last.progress;
+    const active = options.continuous || shownPass?.state === "running";
+    const currentScope = shownPass?.scope || "outdated";
     const startedAt = options.continuous
       ? defaultTarget.startedAt
       : shownPass?.state === "running"
         ? shownPass.startedAt
         : stamp();
-    const counts = { all: 0, outdated: 0, missing: 0 };
+    const progress = { scopes: { all: 0, outdated: 0, missing: 0 }, remaining: 0 };
     const visible = shown();
     for await (const item of turns(options.items(undefined, undefined, ownerId))) {
-      if (!inScope(item, ownerId) || !open(item)) continue;
+      if (!inScope(item, ownerId) || !open(item, !active)) continue;
       const wanted = passScopes.filter((scope) => options.wanted(item, true, { scope, startedAt }));
-      if (wanted.length && visible(item)) for (const scope of wanted) counts[scope] += 1;
+      if (!wanted.length || !visible(item)) continue;
+      for (const scope of wanted) progress.scopes[scope] += 1;
+      // A fresh pass retries failures. The current pass has already counted them.
+      if (wanted.includes(currentScope) && !failed.has(key(item))) progress.remaining += 1;
     }
-    counted.set(ownerId, { state, at: now(), counts });
-    return counts;
+    counted.set(ownerId, { state, at: now(), progress });
+    return progress;
   }
 
   /** Runs `tick` in the background; `settled` waits for every such run. */
@@ -524,9 +533,8 @@ export function createIdleWork<Item extends IdleItem>(options: {
       const active = Boolean(options.continuous || shownPass?.state === "running");
       const blocked = Boolean(running() && !active);
       const reason = unavailableReason || (blocked ? occupied : "");
-      const scopes = await scopeCounts(ownerId, shownPass);
+      const { scopes, remaining } = await scopeCounts(ownerId, shownPass);
       const scope = shownPass?.scope || "outdated";
-      const remaining = scopes[scope];
       const done = shownPass?.done || 0;
       const failures = shownPass?.failed || 0;
       const span = finishes.length > 1 ? finishes.at(-1)! - finishes[0] : 0;
