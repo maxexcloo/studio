@@ -9,9 +9,16 @@ import { chipProps, iconChipProps } from "./chip";
 import { GenerationSettings } from "./GenerationSettings";
 import { lengthChoices } from "./length";
 import { LoraPicker, type LoraPickerState, type LoraSuggestions } from "./LoraPicker";
-import { backendInputPatch, backendLabel, generationCountLimit, profileForLoras } from "./payload";
+import {
+  backendInputPatch,
+  backendLabel,
+  generationCountLimit,
+  profileForBackend,
+  profileForLoras,
+} from "./payload";
 import { ProfilePicker } from "./ProfilePicker";
 import { SizePicker } from "./SizePicker";
+import { SongGuide } from "./SongGuide";
 
 import classes from "./GenerationInputControls.module.css";
 
@@ -148,6 +155,9 @@ export const GenerationInputControls = memo(function GenerationInputControls({
   const backends = profile?.backendOptions || [];
   const seed = input.seed === "" || input.seed == null ? "" : String(input.seed);
   const length = lengthChoices(input, profile);
+  const guideAvailable = Boolean(
+    profileForBackend(profile, input.profileBackend, hasReferences)?.capabilities.audioGuide,
+  );
   return (
     <ChipRail label="Generation Inputs">
       <ProfilePicker value={input} onChange={onChange} startParked />
@@ -193,6 +203,14 @@ export const GenerationInputControls = memo(function GenerationInputControls({
           value={length.value}
           onChange={(value) => onChange({ [length.key]: Number(value) })}
           data={length.data}
+        />
+      )}
+      {input.kind === "video" && (guideAvailable || input.audioGuide) && (
+        <SongGuide
+          guide={input.audioGuide}
+          frames={input.frames}
+          available={guideAvailable}
+          onChange={(audioGuide) => onChange({ audioGuide })}
         />
       )}
       {seed && profile?.capabilities.seed !== false && (

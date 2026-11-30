@@ -331,24 +331,25 @@ export function useGalleryReference(itemId?: string) {
 }
 
 /**
- * Finished gallery images to pick from, a page at a time. Uploads are gallery images too, behind
- * the gallery's Uploads filter. The key and request match the gallery's Images view, so pages it
+ * Finished gallery media to pick from, a page at a time. Uploads are available behind
+ * the gallery's Uploads filter. The key and request match the gallery, so pages it
  * already loaded show at once; searching and filtering keep the current tiles until the new ones
  * arrive.
  */
-export function useGalleryImages(
+export function useGalleryMedia(
   search: string,
   filters: GalleryFilterValues,
   enabled: boolean,
   sort?: GallerySort,
+  kind: "image" | "video" = "image",
 ) {
   const listing = useInfiniteQuery({
-    ...galleryQuery({ search, kind: "image", filters, sort }),
+    ...galleryQuery({ search, kind, filters, sort }),
     enabled,
     placeholderData: keepPreviousData,
   });
   const items = (listing.data?.pages.flatMap((page) => page.items) || []).filter(
-    (item) => item.type === "image" && item.status === "done",
+    (item) => item.type === kind && item.status === "done",
   );
   return { listing, items };
 }

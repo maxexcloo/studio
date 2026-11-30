@@ -7,7 +7,7 @@ import { catalogueLoraInfo } from "./lora/info.js";
 import { keptTriggers, recommendedNegative } from "./lora/prompts.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { inferModels, workflowFamilyStep } from "./model/models.js";
-import { radianceImageFits } from "./providers/radiance.ts";
+import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
 import { hasReferenceImage, resolveImageMode } from "./workflow-modes.js";
 
 function clampNumber(value, fallback, min, max) {
@@ -343,6 +343,17 @@ export function sanitizeGenerateBody(
   const modelName =
     (loras.length && customWorkflow.loraStack?.model) ||
     (crowded && models.includes(twin) ? twin : model);
+  const frames = kind === "video" ? videoFrames(input.frames, frameRange) : 0;
+  let audioGuide;
+  if (input.audioGuide != null) {
+    if (!profile.capabilities.audioGuide || !radianceSongGuide(stats.radiance, modelName))
+      throw new Error("This model does not support a song guide.");
+    const { assetId, frame } = input.audioGuide;
+    if (typeof assetId !== "string" || !assetId || assetId.length > 2048)
+      throw new Error("Choose a video for the song guide.");
+    checkGuideFrame(frame, frames);
+    audioGuide = { assetId, ...(frame === undefined ? {} : { frame }) };
+  }
   const cfg =
     profile.capabilities?.cfg === false
       ? undefined
@@ -405,7 +416,8 @@ export function sanitizeGenerateBody(
       : {}),
     // The size tier the run's width and height came from (shared/resolution.ts), kept for reuse.
     ...(isResolution(input.resolutionTier) ? { resolutionTier: input.resolutionTier } : {}),
-    frames: kind === "video" ? videoFrames(input.frames, frameRange) : 0,
+    frames,
+    audioGuide,
     fps: snapInteger(input.fps, fpsRange.default, fpsRange),
     referenceAssets,
     autoResizeInputs: input.autoResizeInputs !== false,

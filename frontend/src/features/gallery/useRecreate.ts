@@ -40,6 +40,7 @@ export function useRecreateAction(
           seed: "",
           referenceAssets: [],
           referenceDetails: [],
+          audioGuide: undefined,
         },
       }));
       onApplied("composer");

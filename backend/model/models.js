@@ -16,6 +16,7 @@ import {
   radianceImageLimits,
   radianceImageNode,
   radianceNodeSizeStep,
+  radianceSongGuide,
   radianceVideoLimits,
   radianceVideoNode,
 } from "../providers/radiance.ts";
@@ -362,6 +363,9 @@ export function inferModels(
     const radianceImage = Object.values(workflow.graph || {}).some(
       (node) => node.class_type === radianceImageNode,
     );
+    const radianceVideo = Object.values(workflow.graph || {}).find(
+      (node) => node.class_type === radianceVideoNode,
+    );
     // Radiance's Qwen-Image 2.1 family (Noct included) repaints a mask and draws transparency itself.
     const radianceQwen = radianceImage && loraFamilyId(workflow.family) === "qwen_image_21";
     // FLUX.3 [klein] repaints a mask on Radiance too, where its profile permits.
@@ -448,10 +452,7 @@ export function inferModels(
       });
       Object.assign(fpsRange, { default: 24, min: 24, max: 24, step: 1 });
     }
-    if (
-      loraFamilyId(workflow.family) === "ltx2" &&
-      Object.values(workflow.graph || {}).some((node) => node.class_type === radianceVideoNode)
-    ) {
+    if (loraFamilyId(workflow.family) === "ltx2" && radianceVideo) {
       Object.assign(frameRange, {
         ...radianceVideoLimits(String(defaults.model || "")).frames,
         default: Number(defaults.frames || 121),
@@ -565,6 +566,12 @@ export function inferModels(
         // Mask strength and edge softness shape ComfyUI's stitch; Radiance repaints the mask exactly.
         inpaintStitch: !radianceImage,
         transparent: radianceQwen,
+        audioGuide:
+          Boolean(radianceVideo) &&
+          radianceSongGuide(
+            stats.radiance,
+            String(defaults.model || radianceVideo.inputs.model || ""),
+          ),
       },
       mediaInputs: workflow.mediaInputs || [],
       aspectPolicy: workflow.aspectPolicy,

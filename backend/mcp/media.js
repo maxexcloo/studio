@@ -659,6 +659,8 @@ export class McpMedia {
       reference_asset_ids = [],
       reference_role,
       reference_strengths = [],
+      guide_audio_asset_id,
+      guide_frame,
       // Set by generate only, never by a caller: the slot each reference fills, by place.
       reference_slots = [],
       // Set by generate only: each prompt's own references after those, `{ assetId, slot }` (a shot's
@@ -771,6 +773,14 @@ export class McpMedia {
       workflow: profile.workflow,
       loras: stack.map(({ fixed: _fixed, ...adapter }) => ({ ...adapter, enabled: true })),
       referenceAssets: placed,
+      ...(guide_audio_asset_id !== undefined
+        ? {
+            audioGuide: {
+              assetId: guide_audio_asset_id,
+              ...(guide_frame === undefined ? {} : { frame: guide_frame }),
+            },
+          }
+        : {}),
     };
     // A video's length comes only from Reuse's length (videoLength).
     for (const key of ["width", "height", "steps", "duration", "frames", "fps"])
@@ -1762,7 +1772,7 @@ export class McpMedia {
     return item;
   }
   /** Generate arguments that run a finished output again with its profile and settings; the seed is new. */
-  async rerun(owner, item, { prompt, count = 1 } = {}) {
+  async rerun(owner, item, { prompt, count = 1, keepAudioGuide = false } = {}) {
     const settings = item.settings;
     const base = (await this.profiles(item.type === "video" ? "video" : "image", owner)).find(
       (profile) => profile.id === settings.profileId,
@@ -1804,6 +1814,10 @@ export class McpMedia {
       args.height = item.height;
     }
     if (item.type === "video") {
+      if (keepAudioGuide && settings.audioGuide?.assetId) {
+        args.guide_audio_asset_id = settings.audioGuide.assetId;
+        args.guide_frame = settings.audioGuide.frame;
+      }
       if (settings.duration > 0) args.duration = settings.duration;
       if (settings.frames > 0) args.frames = settings.frames;
       if (settings.fps > 0) args.fps = settings.fps;

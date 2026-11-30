@@ -530,7 +530,13 @@ export function useIterate() {
     }
     const payload = {
       ...generationInput(
-        { ...draft.input, prompt, seed: sameSeed ? (seed ?? "") : "", count },
+        {
+          ...draft.input,
+          prompt,
+          seed: sameSeed ? (seed ?? "") : "",
+          count,
+          audioGuide: repeat && prompt === draft.input.prompt ? draft.input.audioGuide : undefined,
+        },
         profile,
         draft.references,
       ),

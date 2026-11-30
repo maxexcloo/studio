@@ -21,7 +21,7 @@ import { MorePages } from "../gallery/MorePages";
 import { versionGroups } from "../gallery/versions";
 import { PickerGrid, PickerHeader, PickerTile } from "./Picker";
 import { queueQuery } from "./Queue";
-import { galleryReferenceType, useGalleryImages } from "./references";
+import { galleryReferenceType, useGalleryMedia } from "./references";
 import type { ReferenceBrowser } from "./useReferenceBrowser";
 
 type Tab = ReferenceBrowser["state"]["tab"];
@@ -40,6 +40,7 @@ export const galleryTabs: { value: Tab; label: string }[] = [
  */
 export function GalleryChoices({
   label,
+  kind = "image",
   more = [],
   uploadTile,
   browser,
@@ -51,6 +52,7 @@ export function GalleryChoices({
 }: {
   /** Names the picker and its grid, such as "References". */
   label: string;
+  kind?: "image" | "video";
   more?: { value: Tab; label: string }[][];
   uploadTile?: ReactNode;
   browser: ReferenceBrowser;
@@ -80,7 +82,7 @@ export function GalleryChoices({
   const applied = uploads ? { ...filters, rating: "" as const, uploads } : filters;
   const grouped = !uploads && originalsOnly;
   const filterProps = {
-    kind: "image" as const,
+    kind,
     value: filters,
     onChange: (filters: GalleryFilterValues) => browse({ filters }),
   };
@@ -97,7 +99,13 @@ export function GalleryChoices({
       : []),
   ]);
   const [search] = useDebouncedValue(query, 250);
-  const { listing, items: loaded } = useGalleryImages(search, applied, enabled, sorting?.value);
+  const { listing, items: loaded } = useGalleryMedia(
+    search,
+    applied,
+    enabled,
+    sorting?.value,
+    kind,
+  );
   const queue = useQuery({ ...queueQuery, enabled: grouped }).data?.jobs;
   const items = grouped ? versionGroups(loaded, queue || []).map((group) => group[0]) : loaded;
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
@@ -195,12 +203,12 @@ export function GalleryChoices({
       {notice}
       {/* Loading and empty states fill the space under the header, centred in it. */}
       {listing.isPending && !leadingTile ? (
-        <LoadingState fill label="Loading Images" />
+        <LoadingState fill label={kind === "video" ? "Loading Videos" : "Loading Images"} />
       ) : listing.error && !listing.data && !leadingTile ? (
         <Alert color="red">{listing.error.message}</Alert>
       ) : !items.length && !leadingTile ? (
         <EmptyState fill action={morePages}>
-          {search ? "No Matches" : "No Images"}
+          {search ? "No Matches" : kind === "video" ? "No Videos" : "No Images"}
         </EmptyState>
       ) : (
         <ScrollArea.Autosize
@@ -227,13 +235,13 @@ export function GalleryChoices({
                   key={item.id}
                   {...tile(item, title)}
                   title={uploads ? item.source?.title || item.filename || title : undefined}
-                  image={item.thumbnailUrl || item.url}
+                  image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
                   drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
                   preview={{
                     // A result's prompt names its tile already.
                     label: item.uploaded ? `Preview ${title}` : "Preview",
                     image: {
-                      src: item.url,
+                      src: kind === "video" ? item.thumbnailUrl || item.url : item.url,
                       alt: title,
                       aspect:
                         item.width && item.height ? `${item.width} / ${item.height}` : undefined,
@@ -246,7 +254,7 @@ export function GalleryChoices({
           </PickerGrid>
           {leadingTile &&
             (listing.isPending ? (
-              <LoadingState label="Loading Images" />
+              <LoadingState label={kind === "video" ? "Loading Videos" : "Loading Images"} />
             ) : listing.error && !listing.data ? (
               <Alert color="red">{listing.error.message}</Alert>
             ) : !items.length ? (
