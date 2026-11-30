@@ -5,9 +5,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { anyConstraints } from "../../shared/projects.ts";
-import { createProjects, projectPatch } from "../domain/projects.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { closeRuntimeDatabase, writeRuntimeDocument } from "../persistence/runtime.ts";
-import {
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-project-runtime-");
+const { createProjects, projectPatch } = await import("../domain/projects.ts");
+const {
   assertAvoided,
   briefLine,
   createChatChoices,
@@ -17,7 +20,7 @@ import {
   projectTargets,
   registerProjectTool,
   withoutTasteExclusions,
-} from "./project.js";
+} = await import("./project.js");
 
 const dataDir = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-project-"));

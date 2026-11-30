@@ -9,9 +9,12 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import express from "express";
 
 import { fakeStudio } from "../fixtures/fake-studio.js";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { closeRuntimeDatabase, databaseFile, runtimeDatabase } from "../persistence/runtime.ts";
-import { createChatAssistantMemory } from "./assistant.js";
-import { registerMcpRoutes } from "./mcp.js";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-assistant-runtime-");
+const { createChatAssistantMemory } = await import("./assistant.js");
+const { registerMcpRoutes } = await import("./mcp.js");
 
 const gateway = {
   STUDIO_ASSISTANT_URL: "http://fixture-writer.invalid:4000",

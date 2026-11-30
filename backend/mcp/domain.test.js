@@ -4,13 +4,16 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createGenerationAdmission } from "../domain/admission.ts";
-import { findDirectRoute } from "../domain/direct-route.ts";
-import { GenerationQueue } from "../domain/queue.ts";
-import { registerQueueRoutes } from "../domain/routes.ts";
-import { Store } from "../domain/store.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { openDatabase } from "../persistence/runtime.ts";
-import { McpMedia } from "./media.js";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-domain-runtime-");
+const { createGenerationAdmission } = await import("../domain/admission.ts");
+const { findDirectRoute } = await import("../domain/direct-route.ts");
+const { GenerationQueue } = await import("../domain/queue.ts");
+const { registerQueueRoutes } = await import("../domain/routes.ts");
+const { Store } = await import("../domain/store.ts");
+const { McpMedia } = await import("./media.js");
 
 test("MCP generation uses shared durable admission and owned reads without HTTP", async () => {
   const directory = mkdtempSync(path.join(os.tmpdir(), "studio-mcp-domain-"));

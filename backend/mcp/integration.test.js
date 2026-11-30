@@ -18,15 +18,18 @@ import { pausedReason } from "../../shared/queue.ts";
 import { startDemoWorker } from "../fixtures/demo-worker.js";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { fakeStudio } from "../fixtures/fake-studio.js";
-import { withPreferredDefaults } from "../model/catalogue.js";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument } from "../persistence/runtime.ts";
 import { RuntimeController } from "../runtime/controller.ts";
 import { KubernetesEngine } from "../runtime/kubernetes.ts";
-import { createGuideLog, registerGenerateTools } from "./generate.js";
-import { presetPlacement } from "./gpu.js";
-import { registerMcpRoutes } from "./mcp.js";
-import { McpMedia } from "./media.js";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
+const { withPreferredDefaults } = await import("../model/catalogue.js");
+const { createGuideLog, registerGenerateTools } = await import("./generate.js");
+const { presetPlacement } = await import("./gpu.js");
+const { registerMcpRoutes } = await import("./mcp.js");
+const { McpMedia } = await import("./media.js");
 
 const ownership = (dataDir) => mcpOwnership(runtimeDatabase(dataDir));
 const mediaKey = "fixture-media-credential";

@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { McpMedia } from "./media.js";
+import { temporaryFolder } from "../fixtures/temporary.js";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
+const { McpMedia } = await import("./media.js");
 
 test("concurrent profile discovery shares one scan and refreshes after the cache expires", async () => {
   const media = Object.assign(Object.create(McpMedia.prototype), { prompting: () => null });
