@@ -1103,6 +1103,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
     result("second-study", {
       createdAt: "2026-10-20T00:00:00Z",
       chat: { conversationId: "chat-one" },
+      title: "Fog Over the Breakwater",
       resultSet: { id: "study", title: "Coastal Study", index: 1 },
       upscaleActive: true,
       upscale: { url: "/files/upscaled.png", thumbnailUrl: "/files/upscaled-thumb.png" },
@@ -1156,7 +1157,11 @@ test("Collections page finished account-owned chats and sets with a recent cover
   assert.equal(second.collections.length, 2);
   assert.equal(second.nextOffset, null);
   assert.equal(new Set([...first.collections, ...second.collections].map(({ id }) => id)).size, 26);
-  assert.equal((await read(owner, { group: "sets", q: "coastal" })).collections[0].count, 2);
+  const [set] = (await read(owner, { group: "sets", q: "breakwater" })).collections;
+  assert.deepEqual(
+    { title: set.title, subject: set.subject, count: set.count },
+    { title: "Coastal Study", subject: "Fog Over the Breakwater", count: 2 },
+  );
   assert.deepEqual(
     (await read(owner, { type: "video" })).collections.map(({ title }) => title),
     ["Coastal Motion"],

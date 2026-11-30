@@ -47,6 +47,7 @@ export function useRecordGalleryView(item: MediaItem | undefined) {
 interface GalleryChatSet {
   id: string;
   title: string | null;
+  subject: string | null;
   series: string | null;
   notes: string | null;
   count: number;
@@ -68,6 +69,7 @@ export type CollectionGroup = "chats" | "sets";
 export interface GalleryCollection {
   id: string;
   title: string;
+  subject: string | null;
   count: number;
   at: number | null;
   url: string;

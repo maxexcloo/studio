@@ -152,7 +152,7 @@ export function GalleryCollections({
       ) : collections.length ? (
         <SimpleGrid cols={Math.min(columns, 4)} spacing="sm">
           {collections.map((collection) => {
-            const { id, title, count, at, url, thumbnailUrl } = collection;
+            const { id, title, subject, count, at, url, thumbnailUrl } = collection;
             const cover = thumbnailUrl || (kind === "image" ? url : videoPosterUrl(url));
             const scope = { [group === "chats" ? "chat" : "set"]: id };
             return (
@@ -190,6 +190,11 @@ export function GalleryCollections({
                 <Text fw={600} lineClamp={2} mt="xs">
                   {title}
                 </Text>
+                {subject && (
+                  <Text size="sm" c="dimmed" lineClamp={1}>
+                    {subject}
+                  </Text>
+                )}
                 <Text size="xs" c="dimmed">
                   {plural(count, kind === "image" ? "Image" : "Video")}
                 </Text>
