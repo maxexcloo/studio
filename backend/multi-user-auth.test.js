@@ -715,6 +715,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["POST", "/api/gallery/frame"],
     ["POST", "/api/gallery/video-edit"],
     ["POST", "/api/gallery/library-review/:id"],
+    ["POST", "/api/gallery/items/:id/viewed"],
     ["POST", "/api/result-sets/more"],
     ["GET", "/api/dream/inbox"],
     ["POST", "/api/dream/inbox/clear"],

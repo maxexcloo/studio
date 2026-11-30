@@ -1,0 +1,213 @@
+import {
+  Alert,
+  AspectRatio,
+  Button,
+  Card,
+  Center,
+  Group,
+  Image,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+  Tooltip,
+  VisuallyHidden,
+} from "@mantine/core";
+import { useDebouncedValue } from "@mantine/hooks";
+import { useInfiniteQuery } from "@tanstack/react-query";
+import { Search } from "lucide-react";
+import { type ReactNode, useLayoutEffect, useRef, useState } from "react";
+
+import { videoPosterUrl } from "../../../../shared/media";
+import type { MediaKind } from "../../types";
+import { formatDateTime } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
+import { icons } from "../../ui/icons";
+import { LoadingState } from "../../ui/LoadingState";
+import { plural } from "../../ui/plural";
+import { SearchInput } from "../../ui/SearchInput";
+import { usePhone } from "../../ui/usePhone";
+import { iconChipProps } from "../generation/chip";
+import { MorePages } from "./MorePages";
+import { type CollectionGroup, type GalleryCollection, galleryCollectionsQuery } from "./queries";
+import { useGalleryColumns } from "./useGalleryLayout";
+import { type GalleryState, galleryPath } from "./viewerLink";
+
+import toolbarClasses from "../../ui/PageToolbar.module.css";
+import classes from "./GalleryPage.module.css";
+
+export interface CollectionReturn {
+  id: string;
+  top: number;
+}
+
+export function GalleryCollections({
+  kind,
+  group,
+  onGroupChange,
+  query,
+  onQueryChange,
+  view,
+  returning,
+  onRestore,
+  onOpen,
+}: {
+  kind: MediaKind;
+  group: CollectionGroup;
+  onGroupChange: (group: CollectionGroup) => void;
+  query: string;
+  onQueryChange: (query: string) => void;
+  view: ReactNode;
+  returning?: CollectionReturn;
+  onRestore: () => void;
+  onOpen: (collection: GalleryCollection, scope: Pick<GalleryState, "chat" | "set">) => void;
+}) {
+  const phone = usePhone();
+  const { columns } = useGalleryColumns();
+  const [searchOpen, setSearchOpen] = useState(Boolean(query));
+  const [search] = useDebouncedValue(query.trim(), 250);
+  const listing = useInfiniteQuery(galleryCollectionsQuery(kind, group, search));
+  const selected = useRef<HTMLAnchorElement>(null);
+  const searchInput = useRef<HTMLInputElement>(null);
+  const searchButton = useRef<HTMLButtonElement>(null);
+  const collections = listing.data?.pages.flatMap((page) => page.collections) ?? [];
+  useLayoutEffect(() => {
+    if (!returning || listing.isPending) return;
+    window.scrollTo({ top: returning.top, behavior: "instant" });
+    selected.current?.focus({ preventScroll: true });
+    onRestore();
+  }, [returning, listing.isPending, onRestore]);
+
+  const searchField = (
+    <SearchInput
+      aria-label="Search Collections"
+      value={query}
+      flex={1}
+      maw={360}
+      ref={searchInput}
+      onChange={(event) => onQueryChange(event.currentTarget.value)}
+      onClear={() => onQueryChange("")}
+      onClose={
+        phone
+          ? () => {
+              setSearchOpen(false);
+              onQueryChange("");
+              requestAnimationFrame(() => searchButton.current?.focus());
+            }
+          : undefined
+      }
+    />
+  );
+  return (
+    <Stack gap="sm" className={classes.page}>
+      <VisuallyHidden component="h1">Collections</VisuallyHidden>
+      <div className={toolbarClasses.band}>
+        <Group gap="xs" mih={44} wrap="nowrap">
+          {view}
+          <SegmentedControl
+            aria-label="Collection Type"
+            value={group}
+            onChange={(type) => onGroupChange(type as CollectionGroup)}
+            data={[
+              { value: "chats", label: "Chats" },
+              { value: "sets", label: "Sets" },
+            ]}
+          />
+          {!phone
+            ? searchField
+            : !searchOpen && (
+                <Tooltip label="Search Collections">
+                  <Button
+                    {...iconChipProps}
+                    aria-label="Search Collections"
+                    ref={searchButton}
+                    onClick={() => {
+                      setSearchOpen(true);
+                      requestAnimationFrame(() => searchInput.current?.focus());
+                    }}
+                  >
+                    <Search size={16} />
+                  </Button>
+                </Tooltip>
+              )}
+        </Group>
+        {phone && searchOpen && searchField}
+      </div>
+      {listing.isPending ? (
+        <LoadingState fill label="Loading Collections" />
+      ) : listing.isError && !listing.data ? (
+        <Alert color="red" title="Couldn't Load Collections">
+          <Stack gap="sm" align="flex-start">
+            {listing.error.message}
+            <Button
+              size="compact-sm"
+              variant="default"
+              disabled={listing.isFetching}
+              onClick={() => void listing.refetch()}
+            >
+              Retry
+            </Button>
+          </Stack>
+        </Alert>
+      ) : collections.length ? (
+        <SimpleGrid cols={Math.min(columns, 4)} spacing="sm">
+          {collections.map((collection) => {
+            const { id, title, count, at, url, thumbnailUrl } = collection;
+            const cover = thumbnailUrl || (kind === "image" ? url : videoPosterUrl(url));
+            const scope = { [group === "chats" ? "chat" : "set"]: id };
+            return (
+              <Card
+                key={id}
+                component="a"
+                ref={returning?.id === id ? selected : undefined}
+                href={`${galleryPath(kind)}?${new URLSearchParams(scope)}`}
+                onClick={(event) => {
+                  if (
+                    event.button ||
+                    event.metaKey ||
+                    event.ctrlKey ||
+                    event.shiftKey ||
+                    event.altKey
+                  )
+                    return;
+                  event.preventDefault();
+                  onOpen(collection, scope);
+                }}
+                withBorder
+                p="sm"
+              >
+                <Card.Section>
+                  <AspectRatio ratio={16 / 10} bg="var(--mantine-color-default-hover)">
+                    {cover ? (
+                      <Image src={cover} alt="" loading="lazy" />
+                    ) : (
+                      <Center c="dimmed">
+                        {kind === "image" ? <icons.image size={24} /> : <icons.video size={24} />}
+                      </Center>
+                    )}
+                  </AspectRatio>
+                </Card.Section>
+                <Text fw={600} lineClamp={2} mt="xs">
+                  {title}
+                </Text>
+                <Text size="xs" c="dimmed">
+                  {plural(count, kind === "image" ? "Image" : "Video")}
+                </Text>
+                {at !== null && (
+                  <Text component="time" dateTime={new Date(at).toISOString()} size="xs" c="dimmed">
+                    {formatDateTime(at)}
+                  </Text>
+                )}
+              </Card>
+            );
+          })}
+        </SimpleGrid>
+      ) : (
+        <EmptyState>
+          {search ? "No Matching Collections" : group === "chats" ? "No Chats" : "No Sets"}
+        </EmptyState>
+      )}
+      <MorePages listing={listing} results={JSON.stringify([kind, group, search])} />
+    </Stack>
+  );
+}

@@ -13,6 +13,7 @@ import {
   videoDuration,
 } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
+import { useRecordGalleryView } from "./queries";
 
 import classes from "./MediaViewer.module.css";
 
@@ -75,20 +76,25 @@ export function ViewerChrome({
   label,
   actions,
   hidden,
+  hideInfo,
   close,
   closeLabel,
   details,
   focusClose,
+  recordView = true,
 }: {
   item?: MediaItem;
   label?: ReactNode;
   actions?: ReactNode;
   hidden?: boolean;
+  hideInfo?: boolean;
   close: () => void;
   closeLabel: string;
   details?: { opened: boolean; phone: boolean; toggle: () => void };
   focusClose?: boolean;
+  recordView?: boolean;
 }) {
+  useRecordGalleryView(recordView ? item : undefined);
   if (hidden) return null;
   return (
     <Group
@@ -103,7 +109,7 @@ export function ViewerChrome({
     >
       <Group gap={6} wrap="nowrap" miw={0}>
         {/* Docked Details carries the title itself. */}
-        {item && !(details?.opened && !details.phone) && (
+        {item && !hideInfo && !(details?.opened && !details.phone) && (
           <Paper withBorder radius="md" px="sm" py={4} miw={0}>
             <ViewerTitle item={item} truncate />
             <ViewerMetadata item={item} />

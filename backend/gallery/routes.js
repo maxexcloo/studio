@@ -27,6 +27,7 @@ import {
   forgetGalleryItems,
   galleryChangeCount,
   galleryChatSets,
+  galleryCollections,
   galleryCountsByOwner,
   galleryFilter,
   galleryItem,
@@ -44,6 +45,7 @@ import {
   searchWords,
   setGalleryRatings,
   setGalleryResultMetadata,
+  setGalleryViewed,
   setLibraryReviewed,
   visibleGallery,
 } from "./store.js";
@@ -288,7 +290,8 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const includeFailed = query.includeFailed !== "0";
     const unrated = query.unrated === "1";
     const unreviewed = query.unreviewed === "1";
-    const finished = query.finished === "1" || unrated || unreviewed;
+    const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
+    const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
     const randomReview = unreviewed && requestedSort === "random";
     const reviewSeed = randomReview ? one(query.reviewSeed) : "";
@@ -361,6 +364,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(finished && { status: "done" }),
             ...(unrated && { unrated }),
             ...(unreviewed && { unreviewed }),
+            ...(viewed && { viewed: viewed === "viewed" }),
             ...(Number.isFinite(since) && since && { since }),
             ...(Number.isFinite(before) && { before }),
             ...(words.length && { contains: words, ...(looksLike && { orKeys: looksLike.keys }) }),
@@ -445,6 +449,28 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     };
   }
   directRoute(app, "GET", "/api/gallery", readGallery);
+  directRoute(app, "GET", "/api/gallery/collections", (account, { query }) => {
+    const { type, group } = query;
+    const offset = Number(query.offset ?? 0);
+    if (
+      !["image", "video"].includes(type) ||
+      !["chats", "sets"].includes(group) ||
+      !Number.isSafeInteger(offset) ||
+      offset < 0
+    )
+      return { status: 400, payload: { error: "Choose a collection and media type." } };
+    const payload = ownedQuery(account)
+      ? galleryCollections(
+          ownerIdForRequest({ studioAccount: account }),
+          type,
+          group,
+          one(query.q).trim(),
+          offset,
+          24,
+        )
+      : { collections: [], nextOffset: null };
+    return { status: 200, payload };
+  });
   directRoute(app, "GET", "/api/gallery/chat-sets", (account, { query }) => {
     const scope = storedChatRecord({ conversationId: query.chat, turnId: query.turn });
     if (!["image", "video"].includes(query.type) || !scope || (query.turn && !scope.turnId))
@@ -541,6 +567,13 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
     const updated = setGalleryResultMetadata(item, { title: title.trim(), notes: notes.trim() });
     return { status: 200, payload: { item: resultNumbers.numbered([updated])[0] } };
   });
+
+  directRoute(app, "POST", "/api/gallery/items/:id/viewed", (account, { params }) =>
+    ownedQuery(account) &&
+    setGalleryViewed(ownerIdForRequest({ studioAccount: account }), params.id)
+      ? { status: 200, payload: { ok: true } }
+      : { status: 404, payload: { error: "That result is unavailable." } },
+  );
 
   directRoute(app, "POST", "/api/gallery/library-review/:id", (account, { params, body }) => {
     if (typeof body?.reviewed !== "boolean")

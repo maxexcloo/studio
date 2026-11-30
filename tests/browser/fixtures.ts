@@ -14,6 +14,7 @@ import {
   dreamTimingSettings,
   dreamUnseenOffKey,
 } from "../../shared/dream";
+import { galleryOrigin } from "../../shared/gallery-origin";
 import type { QueueRetryResponse } from "../../shared/queue";
 import { workSettings } from "../../shared/work-defaults";
 
@@ -290,7 +291,16 @@ export async function fixtures(page: Page) {
     }
     if (path === "/api/preferences") {
       if (method === "PATCH") {
-        const { previousGalleryViews: _previousGalleryViews, ...patch } = body;
+        const {
+          initialAnimateModifiers,
+          previousGalleryViews: _previousGalleryViews,
+          ...patch
+        } = body;
+        if (
+          initialAnimateModifiers !== undefined &&
+          preferences.preferences.animateModifiers === undefined
+        )
+          patch.animateModifiers ??= initialAnimateModifiers;
         Object.assign(preferences.preferences, patch);
         preferences.saved = [...new Set([...preferences.saved, ...Object.keys(patch)])];
       }
@@ -706,6 +716,7 @@ export async function fixtures(page: Page) {
         .map((item) => {
           const was = item.rating ?? null;
           item.rating = body.rating ?? undefined;
+          item.viewed = true;
           return { ...item, was };
         });
       return respond({ ok: true, items });
@@ -714,8 +725,10 @@ export async function fixtures(page: Page) {
     if (review && method === "POST") {
       const item = gallery.find((item) => item.id === decodeURIComponent(review[1]));
       if (!item) return respond({ error: "Result not found" }, 404);
-      if (body.reviewed) item.libraryReviewedAt = Date.now();
-      else delete item.libraryReviewedAt;
+      if (body.reviewed) {
+        item.libraryReviewedAt = Date.now();
+        item.viewed = true;
+      } else delete item.libraryReviewedAt;
       return respond({ ok: true });
     }
     if (path === "/api/gallery/delete" && method === "POST") {
@@ -743,6 +756,12 @@ export async function fixtures(page: Page) {
       if (resultMetadata.title || resultMetadata.notes) item.resultMetadata = resultMetadata;
       else delete item.resultMetadata;
       return respond({ item });
+    }
+    const viewed = path.match(/^\/api\/gallery\/items\/([^/]+)\/viewed$/);
+    if (viewed && method === "POST") {
+      const item = gallery.find((item) => item.id === decodeURIComponent(viewed[1]));
+      if (item) item.viewed = true;
+      return respond({ ok: true });
     }
     if (path.startsWith("/api/gallery/items/")) {
       const item = gallery.find((i) => i.id === decodeURIComponent(path.split("/")[4]));
@@ -774,9 +793,11 @@ export async function fixtures(page: Page) {
       const rating = url.searchParams.get("rating");
       const sort = url.searchParams.get("sort");
       const similar = url.searchParams.get("similar");
+      const origins = url.searchParams.getAll("origin");
       const unrated = url.searchParams.get("unrated") === "1";
       const unreviewed = url.searchParams.get("unreviewed") === "1";
-      const finished = unrated || unreviewed || url.searchParams.get("finished") === "1";
+      const viewed = url.searchParams.get("viewed");
+      const finished = unrated || unreviewed || viewed || url.searchParams.get("finished") === "1";
       const since = url.searchParams.get("since");
       const search = url.searchParams.get("q") || "";
       const items = gallery.filter(
@@ -785,6 +806,15 @@ export async function fixtures(page: Page) {
           (!finished || i.status === "done") &&
           (!unrated || !i.rating) &&
           (!unreviewed || !i.libraryReviewedAt) &&
+          (!origins.length || origins.includes(galleryOrigin(i))) &&
+          (!viewed ||
+            (viewed === "viewed") ===
+              Boolean(
+                i.viewed ||
+                i.rating ||
+                i.libraryReviewedAt ||
+                gallery.some((child) => child.parentItemId === i.id && child.status === "done"),
+              )) &&
           (!since || Date.parse(i.createdAt) >= Date.parse(since)) &&
           (!search ||
             i.prompt?.includes(search) ||
@@ -1924,13 +1954,12 @@ export async function serveDream(
     const answered = /^\/api\/dream\/pairs\/([^/]+)\/answer$/.exec(path);
     if (answered) {
       const pairId = decodeURIComponent(answered[1]);
-      if (body.like) {
-        const winner = state.unseen.find(
-          (item) =>
-            item.dream?.pair?.id === pairId &&
-            item.dream.pair.side === ["a", "b", "c"].indexOf(body.answer),
-        );
-        if (winner) winner.rating = "liked";
+      const kept = body.answer === "both" ? "abc" : body.answer === "neither" ? "" : body.answer;
+      for (const item of state.unseen) {
+        if (item.dream?.pair?.id !== pairId) continue;
+        const keep = kept.includes(["a", "b", "c"][item.dream.pair.side]);
+        item.dream = { ...item.dream, state: keep ? "kept" : "discarded" };
+        item.rating = keep ? (body.like ? "liked" : undefined) : "disliked";
       }
       state.unseen = state.unseen.filter((item) => item.dream?.pair?.id !== pairId);
       return route.fulfill({ json: { items: [] } });

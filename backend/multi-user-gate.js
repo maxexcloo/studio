@@ -39,13 +39,14 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/queue\/cancel$/],
   [
     "GET",
-    /^\/api\/(gallery(\/chat-sets|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/library-review|\/results\/\d+|\/timeline)?|results\/\d+)$/,
+    /^\/api\/(gallery(\/chat-sets|\/collections|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/library-review|\/results\/\d+|\/timeline)?|results\/\d+)$/,
   ],
   [
     "POST",
     /^\/api\/gallery\/(delete|export|favorite|frame|import\/link|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
   ],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
+  ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],
   ["GET", /^\/api\/prompts$/],
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],

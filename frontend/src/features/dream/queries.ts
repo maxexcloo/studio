@@ -38,8 +38,7 @@ export type DreamItem = MediaItem & {
   };
 };
 /** A comparison's answer: a side, all or none. */
-export const comparisonVotes = ["a", "b", "c"] as const;
-export type PairAnswer = (typeof comparisonVotes)[number] | "both" | "neither";
+export { type PairAnswer, dreamPairSides as comparisonVotes } from "../../../../shared/dream";
 export type SetOverride = "like" | "discard";
 export type SetOverrides = Record<string, SetOverride>;
 export interface Dream {

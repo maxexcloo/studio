@@ -169,7 +169,13 @@ export function GalleryToolbar({
               />
             }
           >
-            <GalleryFilterPanel kind={kind} value={value} onChange={onChange} toggles={toggles} />
+            <GalleryFilterPanel
+              kind={kind}
+              value={value}
+              onChange={onChange}
+              toggles={toggles}
+              viewed
+            />
           </ChipPopup>
           {results && !phone && (
             <Text size="sm" c="dimmed" className={classes.count}>

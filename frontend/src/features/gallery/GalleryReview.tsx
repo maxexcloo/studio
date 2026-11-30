@@ -1,13 +1,22 @@
-import { Alert, Button, Group, VisuallyHidden } from "@mantine/core";
+import { Alert, Button, Group, Stack, VisuallyHidden } from "@mantine/core";
 import { useInfiniteQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 
 import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../shared/gallery-sort";
+import { ChipPopup } from "../../ui/ChipPopup";
 import { EmptyState } from "../../ui/EmptyState";
+import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu } from "../../ui/SortMenu";
-import { ViewMenu } from "../../ui/ViewMenu";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
-import { dateCutoff, galleryDates, ratingChoices } from "./GalleryFilters";
+import { FilterButton } from "../generation/Picker";
+import {
+  type GalleryViewed,
+  ShowToggles,
+  dateCutoff,
+  galleryDates,
+  ratingChoices,
+  viewedChoices,
+} from "./GalleryFilters";
 import { type GalleryListing, type GalleryReviewRating, galleryReviewQuery } from "./queries";
 import { reviewSuggestionCount } from "./usePrefetchResultSuggestions";
 
@@ -25,21 +34,31 @@ export function GalleryReview({
   view: ReactNode;
 }) {
   const id = useId();
-  const [time, setTime] = useState("all");
+  const [time, setTime] = useState("");
+  const [origin, setOrigin] = useState(listing.filters.origin);
+  const [filtering, setFiltering] = useState(false);
+  const [viewed, setViewed] = useState<GalleryViewed>(listing.filters.viewed);
   const [sort, setSort] = useState<GalleryReviewSort>("newest");
   const [seed] = useState(() => crypto.randomUUID());
   const [rating, setRating] = useState<GalleryReviewRating>(listing.filters.rating || "unrated");
   const times = [
-    { value: "all", label: "All" },
     ...galleryDates,
     ...(leftAt ? [{ value: "visit", label: "New Since Last Visit" }] : []),
   ];
-  const since =
-    time === "all"
-      ? 0
-      : time === "visit"
-        ? leftAt + 1
-        : dateCutoff(time as Parameters<typeof dateCutoff>[0]).getTime();
+  const since = !time
+    ? 0
+    : time === "visit"
+      ? leftAt + 1
+      : dateCutoff(time as Parameters<typeof dateCutoff>[0]).getTime();
+  const filters = { ...listing.filters, origin, viewed };
+  const filterCount =
+    origin.length + Number(Boolean(viewed)) + Number(Boolean(time)) + Number(rating !== "unrated");
+  const clear = () => {
+    setOrigin([]);
+    setRating("unrated");
+    setTime("");
+    setViewed("");
+  };
   return (
     <section className={classes.page} aria-labelledby={id}>
       <VisuallyHidden id={id} component="h1">
@@ -49,8 +68,48 @@ export function GalleryReview({
         <Group gap="xs" mih={44} wrap="nowrap" className={filterClasses.mode}>
           {view}
           <div className={filterClasses.chips} />
-          <ViewMenu label="Time" value={time} groups={[times]} onChange={setTime} />
-          <ViewMenu label="Rating" value={rating} groups={[ratingChoices]} onChange={setRating} />
+          <ChipPopup
+            title="Filters"
+            spacious={false}
+            opened={filtering}
+            onOpenedChange={setFiltering}
+            onClear={clear}
+            clearDisabled={!filterCount}
+            target={
+              <FilterButton
+                label="Review Filters"
+                count={filterCount}
+                opened={filtering}
+                onClick={() => setFiltering(!filtering)}
+              />
+            }
+          >
+            <Stack gap="md">
+              <ShowToggles
+                label="Origin"
+                value={filters}
+                onChange={({ origin }) => setOrigin(origin)}
+              />
+              <FilterChoices
+                label="Rating"
+                data={ratingChoices.filter(({ value }) => value !== "all")}
+                value={rating === "all" ? null : rating}
+                onChange={(value) => setRating((value ?? "all") as GalleryReviewRating)}
+              />
+              <FilterChoices
+                label="Time"
+                data={times}
+                value={time || null}
+                onChange={(value) => setTime(value ?? "")}
+              />
+              <FilterChoices
+                label="Viewed Status"
+                data={viewedChoices.filter(({ value }) => value)}
+                value={viewed || null}
+                onChange={(value) => setViewed((value ?? "") as GalleryViewed)}
+              />
+            </Stack>
+          </ChipPopup>
           <SortMenu
             label="Sort Review"
             groups={[galleryReviewSortLabels]}
@@ -62,7 +121,7 @@ export function GalleryReview({
       </div>
       <GalleryReviewDeck
         key={`${rating}:${time}`}
-        listing={listing}
+        listing={{ ...listing, filters }}
         rating={rating}
         since={since}
         sort={sort}
@@ -105,7 +164,7 @@ function GalleryReviewDeck({
   }, [items.length, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError]);
   return (
     <DreamDeck
-      key={sort}
+      key={`${sort}:${listing.filters.viewed}`}
       quickRating
       items={[]}
       setDecided={setDecided}
@@ -130,7 +189,9 @@ function GalleryReviewDeck({
           </Alert>
         ) : (
           <EmptyState fill>
-            {rating === "unrated" ? "No Unrated Results" : "No Results to Review"}
+            {rating === "unrated" && !listing.filters.viewed
+              ? "No Unrated Results"
+              : "No Results to Review"}
           </EmptyState>
         )
       }

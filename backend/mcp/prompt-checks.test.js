@@ -7,7 +7,6 @@ import {
   promptListProblem,
   repeatedSetProblem,
   requestedCount,
-  turnCountProblem,
 } from "./prompt-checks.js";
 
 test("a full-body or wide shot of a person counts; portraits and empty scenes do not", () => {
@@ -120,12 +119,8 @@ test("prompts repeating an earlier set are refused with the set they repeat", ()
   assert.equal(repeatedSetProblem(["A heron wades through reeds at dawn"], earlier), "");
 });
 
-test("a turn queues no more images than its request asks for", () => {
+test("an omitted count can use a number mentioned in the request", () => {
   assert.equal(requestedCount("make 200 more"), 200);
   assert.equal(requestedCount("five photos of my dog"), 5);
   assert.equal(requestedCount("a cat on a sofa"), 0);
-  assert.equal(turnCountProblem("give me twelve images", 10, 2), "");
-  assert.match(turnCountProblem("give me twelve images", 10, 4), /queue at most 2 more/);
-  assert.match(turnCountProblem("give me twelve images", 12, 1), /queued them all/);
-  assert.equal(turnCountProblem("a cat", 50, 10), "");
 });

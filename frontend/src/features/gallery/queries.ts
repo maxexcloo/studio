@@ -1,7 +1,14 @@
-import { type QueryClient, infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+import {
+  type QueryClient,
+  infiniteQueryOptions,
+  queryOptions,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
 import type { GalleryReviewSort, GallerySort } from "../../../../shared/gallery-sort";
-import { api } from "../../api";
+import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
 import {
   type GalleryFilterValues,
@@ -12,6 +19,31 @@ import { type GalleryState, isResultNumber } from "./viewerLink";
 
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */
 export const galleryKey = ["gallery"] as const;
+
+export function useRecordGalleryView(item: MediaItem | undefined) {
+  const viewed = useRef(new Set<string>());
+  const client = useQueryClient();
+  const { mutate } = useMutation({
+    mutationFn: (id: string) => post(`/api/gallery/items/${encodeURIComponent(id)}/viewed`),
+    onError: (_error, id) => {
+      viewed.current.delete(id);
+    },
+    onSuccess: () =>
+      client.invalidateQueries({
+        queryKey: galleryKey,
+        predicate: ({ queryKey }) =>
+          Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
+        refetchType: "none",
+      }),
+  });
+
+  const id = item?.status === "done" && item.url && !item.viewed ? item.id : undefined;
+  useEffect(() => {
+    if (!id || viewed.current.has(id)) return;
+    viewed.current.add(id);
+    mutate(id);
+  }, [id, mutate]);
+}
 interface GalleryChatSet {
   id: string;
   title: string | null;
@@ -29,6 +61,31 @@ export const galleryChatSetsQuery = (type: MediaKind, chat: string, turn: string
       if (turn) params.set("turn", turn);
       return api<{ sets: GalleryChatSet[] }>(`/api/gallery/chat-sets?${params}`, { signal });
     },
+    staleTime: 30_000,
+  });
+
+export type CollectionGroup = "chats" | "sets";
+export interface GalleryCollection {
+  id: string;
+  title: string;
+  count: number;
+  at: number | null;
+  url: string;
+  thumbnailUrl: string | null;
+}
+
+export const galleryCollectionsQuery = (type: MediaKind, group: CollectionGroup, q: string) =>
+  infiniteQueryOptions({
+    queryKey: [...galleryKey, "collections", type, group, q],
+    queryFn: ({ signal, pageParam }) => {
+      const params = new URLSearchParams({ type, group, q, offset: String(pageParam) });
+      return api<{ collections: GalleryCollection[]; nextOffset: number | null }>(
+        `/api/gallery/collections?${params}`,
+        { signal },
+      );
+    },
+    initialPageParam: 0,
+    getNextPageParam: (page) => page.nextOffset ?? undefined,
     staleTime: 30_000,
   });
 

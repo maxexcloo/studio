@@ -19,7 +19,7 @@ import {
   type DreamSettings,
   type KeepCount,
   type KeepRates,
-  type PairAnswer,
+  type PairVerdict,
   defaultDreamLimits,
   dreamCardCounts,
   dreamDefaults,
@@ -27,6 +27,7 @@ import {
   dreamMixBudget,
   dreamMixKeys,
   dreamMixTotal,
+  dreamPairSides,
   dreamSeriesLength,
   dreamSet,
   withinDreamLimits,
@@ -67,6 +68,7 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { animateTheme } from "../prompt-animate.js";
+import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
 import { resolveImageMode, runProfile } from "../workflow-modes.js";
@@ -483,6 +485,8 @@ const ideaDraws = 3;
 const seriesShare = 2;
 /** Percent of videos that extend one of the account's videos rather than animate a still. */
 const extendShare = 35;
+/** Percent of standalone still animations that try a checked modifier when one is available. */
+const animateModifierShare = 25;
 /** Percent of videos that remaster a kept or liked clip, drawn only while one qualifies (`remaster`). */
 const remasterShare = 10;
 /** A remaster's frame has at least this many times its source's pixels, unless its model is a stronger tier. */
@@ -842,6 +846,8 @@ export function createDream(options: {
     itemId: string,
     frame?: "last",
   ): { id: string; source?: string };
+  /** The owner's checked Animate modifiers. */
+  animateModifiers?(ownerId: string): readonly string[];
   /** Measures the original video for older gallery records. */
   videoDuration(item: DreamItem): Promise<number | undefined>;
   /**
@@ -1867,14 +1873,15 @@ export function createDream(options: {
   const lorasOf = (profile: DreamProfile, input: GenerationInput) =>
     fit(profile, requestedLoras(input));
   /** One verdict has the same Elo weight with two or three variants. */
-  function rate(record: DreamRecord, ids: string[], winner: number) {
+  function rate(record: DreamRecord, ids: string[], kept: boolean[]) {
     const ratings = (record.ratings ||= {});
     const previous = ids.map((id) => ratings[id] ?? elo.start);
+    const tied = kept.every((keep) => keep === kept[0]);
     for (const [index, rating] of previous.entries()) {
       let delta = 0;
       for (const [other, opponent] of previous.entries()) {
-        if (other === index || (winner >= 0 && winner !== index && winner !== other)) continue;
-        const score = winner < 0 ? 0.5 : Number(winner === index);
+        if (other === index || (!tied && kept[index] === kept[other])) continue;
+        const score = tied ? 0.5 : Number(kept[index]);
         delta += score - 1 / (1 + 10 ** ((opponent - rating) / 400));
       }
       ratings[ids[index]] = Math.round(rating + (elo.k * delta) / (ids.length - 1));
@@ -3399,6 +3406,20 @@ export function createDream(options: {
         ? selectedTheme
         : undefined;
     const uncensored = theme?.uncensored || uncensoredShare(record, access);
+    const checked = !extend && !project?.animationTheme && options.animateModifiers?.(ownerId);
+    const modifiers =
+      checked && checked.length
+        ? promptStyleStore({ dataDir: options.dataDir })
+            .modifiers()
+            .filter(
+              (modifier: { id: string; uncensored?: boolean }) =>
+                checked.includes(modifier.id) && (uncensored || !modifier.uncensored),
+            )
+        : [];
+    const modifier =
+      modifiers.length && chance(animateModifierShare)
+        ? modifiers[random(modifiers.length)]
+        : undefined;
     const recentClips = store
       .jobsSince(ownerId, new Date(now() - 7 * 86_400_000).toISOString())
       .filter((job) => job.dream && kindOf(job.input) === "video");
@@ -3438,6 +3459,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ? context
           : motionInstruction(Boolean(uncensored), recentClips.length, context),
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
+      ...(modifier ? { modifiers: [modifier.id] } : {}),
       ...(extend ? { extend: true } : {}),
     };
     if (continuation) {
@@ -4503,20 +4525,28 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           planContinuations(ownerId, options.items(ownerId, ids));
       });
     },
-    /** A choice keeps one side, Both keeps every side, and Neither discards them. */
-    answer(ownerId: string, pairId: string, answer: PairAnswer, like = false) {
+    /** Keeps the chosen sides and passes the rest. */
+    answer(ownerId: string, pairId: string, answer: PairVerdict, like = false) {
       const sides = orderedSides(unseen(ownerId).filter((item) => item.dream?.pair?.id === pairId));
       if (!completeComparison(sides)) throw failure("That comparison is unavailable.", 404);
-      const winner = ["a", "b", "c"].indexOf(answer);
-      if (winner >= sides.length) throw failure("That side is unavailable.", 400);
+      const selected = dreamPairSides.slice(0, sides.length);
+      const marked =
+        answer === "both"
+          ? selected
+          : answer === "neither"
+            ? []
+            : dreamPairSides.filter((side) => answer.includes(side));
+      if (marked.some((side) => !selected.includes(side)))
+        throw failure("That side is unavailable.", 400);
+      const kept = selected.map((side) => marked.includes(side));
       return runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
         const teach = sides.every(tasteFilter(ownerId));
         const ids = sides.map((item) => String(item.id));
-        const previous = rate(record, ids, winner);
+        const previous = rate(record, ids, kept);
         const decidedAt = stamp();
         const items = sides.map((item, index) => {
-          const keep = index === winner || answer === "both";
+          const keep = kept[index];
           const liked = like && keep;
           const rating = keep && item.rating !== "disliked" ? item.rating : undefined;
           const dream: DreamMark = {
@@ -4524,7 +4554,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             state: keep ? "kept" : "discarded",
             decidedAt,
             localVerdict: teach ? undefined : true,
-            ...(liked && index === winner && { superLiked: true as const }),
+            ...(liked && { superLiked: true as const }),
             comparison: {
               delta: record.ratings![ids[index]] - previous[index],
               previousRating:
@@ -4543,7 +4573,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             [
               pairSignal(
                 sides[0].dream!.pair!,
-                answer,
+                answer === "neither" ? answer : marked,
                 pairSide(sides[0]),
                 pairSide(sides[1]),
                 sides[2] && pairSide(sides[2]),

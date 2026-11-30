@@ -69,7 +69,6 @@ import {
   promptListProblem,
   repeatedSetProblem,
   requestedCount,
-  turnCountProblem,
 } from "./prompt-checks.js";
 import { compactGuide } from "./prompting.js";
 import { output, shortPrompt } from "./results.js";
@@ -564,10 +563,7 @@ export function registerGenerateTools({
       face_detail: z.boolean().optional(),
     }),
     (input, signal) => {
-      if (turn && !input.request)
-        throw new Error(
-          "Pass the user's latest message as request, including the original total in every batch.",
-        );
+      if (turn && !input.request) throw new Error("Pass the user's latest message as request.");
       // Identical calls share pending work and its reply for two minutes after it settles.
       // A transport retry cannot queue another set; later or different requests queue anew.
       const now = Date.now();
@@ -929,14 +925,6 @@ export function registerGenerateTools({
       promptListProblem(args.prompts) ||
       repeatedSetProblem(args.prompts, turnRuns.get(turnKey)?.sets || []);
     if (listProblem) throw new Error(listProblem);
-    // Without a stated total, keep the shorthand of one image per prompt over the batch limit.
-    if (
-      !requested &&
-      args.count > 1 &&
-      args.count === args.prompts?.length &&
-      args.count * args.prompts.length > maxJobsPerCall
-    )
-      args.count = 1;
     // Checked before any prompt is written, so an oversized call costs nothing and says how to split.
     assertJobCount(args.prompts?.length || 1, args.count ?? 1, maxSplitJobs);
     const named = args.reference_asset_ids || [];
@@ -1095,21 +1083,10 @@ export function registerGenerateTools({
     const queued = turnRuns.get(turnKey)?.images || 0;
     const remaining = requested - queued;
     const outputsPerCount = targets.length * args.prompts.length;
-    // The chat may repeat the total as count beside an already complete list of prompts.
-    if (remaining === outputsPerCount && args.count === args.prompts.length) args.count = 1;
     const singleImage = outputsPerCount === 1 && targets[0].profile.kind === "image";
     if (singleImage && args.count === undefined && remaining > maxJobsPerCall)
       throw new Error(
         `The user asked for ${remaining} more images. Pass up to ${maxJobsPerCall} repeats per prompt with count, or supply more distinct prompts to batch the images.`,
-      );
-    if (
-      args.count === undefined &&
-      !singleImage &&
-      remaining <= maxSplitJobs &&
-      outputsPerCount < remaining
-    )
-      throw new Error(
-        `The user asked for ${remaining} more images, but these prompts and models give ${outputsPerCount}. Supply the remaining distinct prompts, or set count explicitly to repeat prompts or submit a deliberate batch.`,
       );
     const inferredCount = singleImage && remaining > 0 ? remaining : undefined;
     const count = (args.count ??= inferredCount ?? mcpGenerationCount);
@@ -1118,8 +1095,6 @@ export function registerGenerateTools({
       throw new Error(
         `${targets.length} models × ${jobs / targets.length} images each would queue ${jobs}; one call queues at most ${maxSplitJobs}. Lower count, pass fewer profile_ids, or name a tier.`,
       );
-    const tooMany = turnCountProblem(request, queued, jobs);
-    if (tooMany) throw new Error(tooMany);
     // A preview's prompts run as shown when the same call follows without preview.
     // Keyed by what the call runs, so references a preview named carry into the call that confirms it.
     const previewKey = `${refs || owner}\n${stableJson({ ...remembered.args, preview: undefined })}`;

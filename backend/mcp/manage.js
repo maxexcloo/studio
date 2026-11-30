@@ -18,7 +18,7 @@ import {
 } from "../../shared/characters.ts";
 import { letter } from "../../shared/compare.ts";
 import {
-  dreamPairAnswers,
+  dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
   dreamSet,
@@ -106,6 +106,7 @@ export function registerManageTools({
         ...videoEditKinds,
         "review",
         "unreview",
+        "mark_viewed",
       ]),
       results: z.array(result).min(1).max(maxResults).optional(),
       output_index: z.number().int().min(0).max(999).optional(),
@@ -205,7 +206,9 @@ export function registerManageTools({
       if (
         videoEdit ||
         chooseUpscale ||
-        ["more_image", "more_set", "save_frame", "review", "unreview"].includes(action)
+        ["more_image", "more_set", "save_frame", "review", "unreview", "mark_viewed"].includes(
+          action,
+        )
       ) {
         if (items.length !== 1 || items[0].status !== "done")
           throw new Error("Choose one finished result by its number.");
@@ -246,6 +249,10 @@ export function registerManageTools({
             reference_asset_id: asset.id,
             link: `${media.publicUrl}/images/${encodeURIComponent(itemId)}`,
           });
+        }
+        if (action === "mark_viewed") {
+          await api("POST", `/api/gallery/items/${encodeURIComponent(item.id)}/viewed`, {}, signal);
+          return mcpJson({ viewed: true, result: changed[0] });
         }
         if (action === "review" || action === "unreview") {
           const reviewed = action === "review";
@@ -502,7 +509,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Review Dream and Inbox. Status gives IDs. Pass or undo all comparison sides. Use set_id or proposal_id.",
+    "Dream & Inbox. Status gives IDs. Answer keeps lettered sides, passing the rest. Pass or undo whole comparisons.",
     {
       action: z.enum([
         "status",
@@ -526,7 +533,7 @@ export function registerManageTools({
       item_id: dreamItemId.optional(),
       item_ids: z.array(dreamItemId).min(1).max(dreamSeriesLength).optional(),
       pair_id: result.optional(),
-      answer: z.enum(dreamPairAnswers).optional(),
+      answer: z.enum(dreamPairVerdicts).optional(),
       like: z.boolean().optional(),
       set_id: result.optional(),
       verdict: z.enum(["keep", "discard", "like"]).optional(),
@@ -615,7 +622,7 @@ export function registerManageTools({
       }
       if (action === "answer") {
         if (!pair_id || !answer)
-          throw new Error("Pass pair_id and answer (a, b, c, both or neither).");
+          throw new Error("Pass pair_id and answer (for example, ac to keep A and C).");
         const { items = [] } = await api(
           "POST",
           `/api/dream/pairs/${encodeURIComponent(pair_id)}/answer`,
