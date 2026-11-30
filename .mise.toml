@@ -12,6 +12,9 @@ run = "npm run build"
 depends = ["check:app", "check:python", "check:shell", "test:python"]
 
 [tasks."check:app"]
+depends = ["check:static", "test"]
+
+[tasks."check:static"]
 depends = [
   "check:actions",
   "check:apostrophes",
@@ -21,7 +24,6 @@ depends = [
   "check:typescript",
   "check:updates",
   "check:whitespace",
-  "test",
 ]
 
 # Copy uses straight apostrophes.
@@ -38,7 +40,9 @@ run = "node dev.mjs"
 run = "node dev.mjs --demo"
 
 [tasks.test]
-run = "node --test --test-timeout=60000 'backend/**/*.test.{js,ts}' 'frontend/**/*.test.ts'"
+run = '''
+node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.{js,ts}' 'frontend/**/*.test.ts'
+'''
 
 [tasks."test:browser"]
 run = "playwright test"
