@@ -670,6 +670,14 @@ export class GenerationQueue {
       ["queued", "waiting"].includes(item.status) && !this.acceptedIds.has(item.id) && !held(item);
     const ownWaiting = all.filter((item) => waitingNow(item) && tier(item) < queuePriority.dream);
     const ownImagesWaiting = ownWaiting.filter((item) => item.input.kind !== "video");
+    const videoResources = new Set(ownWaiting.filter(localVideo).map(({ resource }) => resource));
+    const modelWait = (job: OwnedJob) =>
+      // A queued video on this worker shouldn't renew the switch grace before a waiting photo.
+      job.input.kind !== "video" &&
+      this.modelIdleSince !== undefined &&
+      videoResources.has(job.resource)
+        ? undefined
+        : this.dreamModelWait(job);
     const waiting = new Map<string, OwnedJob[]>();
     const heldBack = new Map<string, OwnedJob[]>();
     const writers: OwnedJob[] = [];
@@ -755,7 +763,7 @@ export class GenerationQueue {
               }
               continue;
             }
-            const delay = this.dreamDelay(job) || this.dreamModelWait(job);
+            const delay = this.dreamDelay(job) || modelWait(job);
             const residentModel = delay && (await this.adapter.dreamResidentModel?.(job));
             const notReady = !residentModel && delay;
             if (this.stopped) return;
@@ -812,7 +820,7 @@ export class GenerationQueue {
               this.store.hasOpenOwnWork(!localVideo(job), job.input.kind !== "video")
             )
               reason ||= "Waiting for user work to start.";
-            if (!residentModel) reason ||= this.dreamDelay(job) || this.dreamModelWait(job);
+            if (!residentModel) reason ||= this.dreamDelay(job) || modelWait(job);
             if (!reason && localVideo(job) && this.videoRunning(job.id)) reason = videoWaitReason;
             if (reason) {
               this.adapter.releaseAdmission?.(job);
