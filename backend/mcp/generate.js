@@ -976,6 +976,17 @@ export function registerGenerateTools({
     const named = args.reference_asset_ids || [];
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
+    const eligible = args.mask_selection
+      ? (candidate) => {
+          const active = media.runProfile(candidate, {
+            references: true,
+            loras: Boolean(args.loras?.length),
+          });
+          return Boolean(
+            mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
+          );
+        }
+      : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
     // A model named by profile_id or in the request is used even for a character.
@@ -988,9 +999,10 @@ export function registerGenerateTools({
       const local = localUnlessAsked(await media.profiles(kind || "image", owner), { request });
       targets = (wanted ? profilesForTier(local, wanted) : local)
         .filter(
-          ({ mediaInputs = [] }) =>
-            mediaInputs.length >= references &&
-            mediaInputs.filter((slot) => slot.required).length <= references,
+          (profile) =>
+            (profile.mediaInputs || []).length >= references &&
+            (profile.mediaInputs || []).filter((slot) => slot.required).length <= references &&
+            eligible?.(profile) !== false,
         )
         .map((profile) => ({ profile, note: "" }));
       if (!targets.length)
@@ -1026,10 +1038,13 @@ export function registerGenerateTools({
             references: references > 0,
             loras: Boolean(args.loras?.length),
           });
-          const { max, required } = referenceCount(
-            references ? { ...profile, ...profile.imageModes?.reference } : profile,
-          );
-          if (references >= required && references <= max) {
+          const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
+          const { max, required } = referenceCount(active);
+          if (
+            references >= required &&
+            references <= max &&
+            eligible?.(candidate.profile) !== false
+          ) {
             keptModel = candidate;
             remembered.kept.push(candidate.profile.label || keptId);
           }
@@ -1048,6 +1063,7 @@ export function registerGenerateTools({
                   references,
                   loras: args.loras || [],
                   cloud,
+                  eligible,
                 }),
               )
           : namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
@@ -1059,7 +1075,9 @@ export function registerGenerateTools({
     if (card?.referenceIds.length && !modelNamed && !several && (kind || "image") === "image") {
       const defaultId = (await media.catalogue(owner)).defaults?.imageModel;
       const ranked = characterProfiles(
-        localUnlessAsked(await media.profiles("image", owner), { request }),
+        localUnlessAsked(await media.profiles("image", owner), { request }).filter(
+          (profile) => eligible?.(profile) !== false,
+        ),
         [defaultId],
       );
       for (const pool of [ranked.filter(keepsCharacterFaces), ranked]) {
@@ -1081,6 +1099,7 @@ export function registerGenerateTools({
     if (project) {
       const kept = projectTargets(project, targets, await media.profiles("all", owner), {
         references,
+        eligible,
       });
       targets = kept.targets;
       projectNote = `${waitingNote}${constrained.note}${kept.note}${briefLine(project)}`;

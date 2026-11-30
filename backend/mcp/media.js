@@ -461,9 +461,15 @@ export class McpMedia {
    * The profiles choose() picks from (`pool`), its usual pick (`profile`), so Generate can pick by the request,
    * and `note`, to pass on, where that pick is a default that gave way to the other side.
    */
-  async choices(owner, { kind = "image", tier, references = 0, loras = [], cloud = false } = {}) {
+  async choices(
+    owner,
+    { kind = "image", tier, references = 0, loras = [], cloud = false, eligible } = {},
+  ) {
     const models = await this.catalogue(owner);
-    const ready = await this.profiles(kind, owner);
+    const listed = await this.profiles(kind, owner);
+    const ready = eligible ? listed.filter(eligible) : listed;
+    if (eligible && listed.length && !ready.length)
+      throw new Error("No available model offers the requested controls.");
     const defaultId = models.defaults?.[kind === "video" ? "videoModel" : "imageModel"];
     const defaultSide = isCloudProfile(ready.find((profile) => profile.id === defaultId));
     // Near the cloud's usage limit a cloud default gives way to a local profile; asked for, it still runs.
