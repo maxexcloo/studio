@@ -15,7 +15,6 @@ import { api, post } from "../../api";
 import type { MediaItem, QueueJob, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
-import { useRemembered } from "../auth/useRemembered";
 import {
   defaultProfile,
   initialInput,
@@ -37,7 +36,11 @@ import {
 } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueJobQuery, queueQuery } from "../generation/Queue";
-import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
+import {
+  preferencesQuery,
+  useActionSetting,
+  useSavePreferences,
+} from "../settings/accountPreferences";
 import { type VideoSide, animationInput, retainedAnimationProfile } from "./animateLength";
 import { automaticEditProfile, enabledLoras } from "./editProfile";
 import { useItemMutation } from "./useItemMutation";
@@ -54,12 +57,12 @@ interface AnimateChoice {
 }
 
 /** The preferred animation length in seconds; unset keeps the selected profile's default. */
-const useAnimateLength = () => useRemembered<number | null>("animate-length", null);
+const useAnimateLength = () => useActionSetting("animate-length");
 
 /** Animate's Review Prompt: templates write the prompt for editing before it runs; off until chosen. */
-export const useAnimateReview = () => useRemembered<boolean>("animate-review", false);
+export const useAnimateReview = () => useActionSetting("animate-review");
 /** A change's proposal fills the viewer's prompt before it runs when Review Prompt is on. */
-export const useMediaReview = () => useRemembered<boolean | null>("viewer-review-first", null);
+export const useMediaReview = () => useActionSetting("viewer-review-first");
 /** The prompt as typed, for the prompt field: Studio adds LoRA trigger words only to the run. */
 export const typedPrompt = (item: MediaItem) =>
   typeof item.settings?.typedPrompt === "string" ? item.settings.typedPrompt : item.prompt || "";

@@ -99,6 +99,12 @@ for (const review of [false, true]) {
     await menu.getByText(length, { exact: true }).click();
     await expect(menu.getByRole("radio", { name: length, exact: true })).toBeChecked();
     if (review) await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+    await expect
+      .poll(() => state.preferences.preferences.actionSettings)
+      .toMatchObject({
+        "animate-length": 10,
+        ...(review && { "animate-review": true }),
+      });
     const modifiers = menu.getByRole("menuitem", { name: "Modifiers", exact: true });
     await modifiers.click();
     const modifier = menu.getByRole("menuitem", { name: "Slow", exact: true });
@@ -152,6 +158,7 @@ for (const review of [false, true]) {
       await page.goto("/images");
       await tile.click();
       await viewerAction(page, "Animate");
+      await expect(menu.getByRole("radio", { name: length, exact: true })).toBeChecked();
       await modifiers.click();
       await expect(modifier).toHaveAttribute("aria-checked", "true");
     }
