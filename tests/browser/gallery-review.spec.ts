@@ -372,6 +372,11 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
   );
   await menu.getByRole("menuitem", { name: "Later Light", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Custom Request", exact: true });
+  await expect(editor.getByRole("textbox", { name: "Change", exact: true })).toHaveValue(
+    "change the light",
+  );
+  await editor.getByRole("button", { name: "Run", exact: true }).click();
   expect((await chosen).postDataJSON()).toMatchObject({
     itemId: "review-1",
     request: "change the light",

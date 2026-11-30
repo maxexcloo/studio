@@ -95,6 +95,7 @@ function ItemSuggestions({
   const setSuggested = (text: string) => {
     setRequestActions(undefined);
     setRequest(text);
+    setCustom(true);
   };
   const animate = (theme: string) => {
     const choice = { theme, modifiers: modifiers.ticked };
@@ -103,11 +104,11 @@ function ItemSuggestions({
   };
   const suggestions = useChangeSuggestions({
     surface: "dream",
-    query: nextStepsQuery(item),
+    query: nextStepsQuery(item, undefined, undefined, true),
     fresh: () => askNextSteps(item, true),
     enabled: (opened || custom) && change.available,
     disabled: change.pending || iteration.isPending,
-    onPick: custom ? setSuggested : send,
+    onPick: setSuggested,
   });
   const canVary =
     change.available &&
