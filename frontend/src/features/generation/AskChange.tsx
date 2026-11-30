@@ -22,6 +22,7 @@ import type { SuggestionUsageSurface } from "../../../../shared/usage-statistics
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { keepResultMenus } from "../taste/suggestions";
 import { recordUsage } from "../usage/recordUsage";
 import { SuggestionImpression } from "../usage/SuggestionImpression";
 import { changeSummary } from "./changeSummary";
@@ -252,7 +253,10 @@ export function useChangeSuggestions<K extends QueryKey>({
   const steps = useQuery({ ...query, enabled });
   const refresh = useMutation({
     mutationFn: ({ fetch }: { key: K; fetch: typeof fresh }) => fetch(),
-    onSuccess: (answer, { key }) => client.setQueryData<Suggestions<NextStep>>(key, answer),
+    onSuccess: async (answer, { key }) => {
+      if (answer.resultMenus) await keepResultMenus(client, key, answer.resultMenus);
+      client.setQueryData<Suggestions<NextStep>>(key, answer);
+    },
   });
   const options = [...(steps.data?.suggestions ?? [])]
     .slice(0, maxSuggestions)

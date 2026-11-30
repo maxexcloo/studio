@@ -49,7 +49,23 @@ function fixture(
             },
       );
       calls.push(seen);
-      return { text: await (options.reply || replies)(seen[0].content, signal) };
+      const system = seen[0].content;
+      const text = await (options.reply || replies)(system, signal);
+      if (!system.includes('Reply with JSON only: {"edit":[')) return { text };
+      try {
+        const { steps } = JSON.parse(text.slice(text.indexOf("{")));
+        if (Array.isArray(steps)) {
+          const still = steps.filter((idea) => idea.label !== "Small Movement");
+          return {
+            text: JSON.stringify({
+              edit: still,
+              recreate: still.length > 3 ? still.slice(3) : still,
+              motion: steps,
+            }),
+          };
+        }
+      } catch {}
+      return { text };
     },
   };
   const records: Record<string, { learnt: string; exclusions?: string[]; signals: unknown[] }> = {
@@ -120,7 +136,7 @@ function fixture(
       const available = typeof options.image === "function" ? options.image() : options.image;
       return available ? { mime: "image/jpeg", data: "AAAA" } : null;
     },
-    save: (item, field, steps) => Object.assign(item, { [field]: steps }),
+    save: (item, steps) => Object.assign(item, steps),
     ideas: () => options.switches?.ideas ?? true,
     nextSteps: () => options.switches?.nextSteps ?? true,
     target:
@@ -247,7 +263,10 @@ test("each suggestion picker caps an oversized reply at six distinct ideas", asy
     });
     assert.equal(result.suggestions.length, 6, surface);
     assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 6);
-    assert.match(calls[0][0].content, /(?:Write|Suggest) 6 useful, distinct|Offer 6 distinct/);
+    assert.match(
+      calls[0][0].content,
+      /(?:Write|Suggest) 6 useful, distinct|Offer 6 distinct|ideas in each group/,
+    );
   }
 });
 
@@ -270,7 +289,7 @@ test("older saved suggestions appear immediately and rewrite only on Refresh", a
   assert.equal(calls.length, 1);
   assert.equal(answer.suggestions.length, 2, "never pad a short usable answer");
   advance(11 * 60_000);
-  assert.deepEqual(await suggestions.suggest("alice", body), answer);
+  assert.deepEqual(await suggestions.suggest("alice", body), { suggestions: answer.suggestions });
   assert.equal(calls.length, 1);
 });
 
@@ -567,10 +586,7 @@ test("Animate saves its own image-grounded motion instructions", async () => {
   });
   assert.match(calls[0][0].content, /becomes a short video/);
   assert.match(calls[0][0].content, /plausible trigger or first motion and a visible end state/);
-  assert.match(
-    calls[0][0].content,
-    /camera move only when it reveals or follows something specific/,
-  );
+  assert.match(calls[0][0].content, /give a camera move a reason to happen/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
   assert.doesNotMatch(calls[0][1].content, /A lighthouse in fog/);
@@ -581,11 +597,10 @@ test("Animate saves its own image-grounded motion instructions", async () => {
     result,
   );
   assert.equal(calls.length, 1);
-  assert.equal(items["alice:job-a"].nextSteps, undefined);
-  // The viewer's next steps are still their own.
+  assert.ok(items["alice:job-a"].nextSteps);
   await suggestions.suggest("alice", { surface: "viewer", jobId: "job-a" });
-  assert.equal(calls.length, 2);
-  assert.match(calls[1][0].content, /small edits.*fuller alternatives/);
+  assert.equal(calls.length, 1);
+  assert.match(calls[0][0].content, /small edits.*fuller alternatives/);
 });
 
 test("viewer next steps vary across relevant areas, specific, and uncensored only where the account may", async () => {
@@ -613,8 +628,8 @@ test("viewer next steps vary across relevant areas, specific, and uncensored onl
   assert.match(calls[0][0].content, /Choose compatible angles/);
   assert.match(calls[0][0].content, /small edits.*fuller alternatives/);
   assert.match(calls[0][0].content, /pick out what is particular to this subject and scene/);
-  assert.match(calls[0][0].content, /Name the actual visible change/);
-  assert.match(calls[0][0].content, /Keep the subject's identity/);
+  assert.match(calls[0][0].content, /an observable change or event/);
+  assert.match(calls[0][0].content, /Preserve identity/);
   assert.doesNotMatch(calls[0][0].content, /non-graphic body alternatives/);
   await labels("bob", "job-b");
   assert.match(
@@ -623,45 +638,62 @@ test("viewer next steps vary across relevant areas, specific, and uncensored onl
   );
 });
 
-test("viewer generates mode-specific options without replacing a result's saved mixed ideas", async () => {
+test("one image write prepares every menu and refreshing any menu replaces all four", async () => {
+  let writes = 0;
   const { calls, items, suggestions } = fixture({
-    reply: (system) =>
-      JSON.stringify({
-        steps: [
-          /Every idea is an edit/.test(system)
-            ? { label: "Brass Cleat", request: "Replace the nearer boat's iron cleat with brass" }
-            : /Each idea is a new version/.test(system)
-              ? {
-                  label: "From the Breakwater",
-                  request: "View the moored boats from the breakwater",
-                }
-              : {
-                  label: "After the Fog",
-                  request: "Show the same boats just after the fog clears",
-                },
-        ],
-      }),
+    image: true,
+    reply: () => {
+      const batch = ++writes;
+      return JSON.stringify({
+        edit: [{ label: `Cleat ${batch}`, request: `Change the cleat to metal ${batch}.` }],
+        recreate: [{ label: `Pier ${batch}`, request: `Reframe the boat from jetty ${batch}.` }],
+        motion: [{ label: `Water ${batch}`, request: `Ripples reach post ${batch}.` }],
+      });
+    },
   });
-  const result = { surface: "viewer", jobId: "job-a" };
-  const ask = (action?: string) => suggestions.suggest("alice", { ...result, action });
-  const mixed = await ask();
-  const saved = items["alice:job-a"].nextSteps;
-  const [edit, recreate] = await Promise.all([ask("edit"), ask("recreate")]);
-  assert.equal(edit.suggestions[0].label, "Brass Cleat");
-  assert.equal(recreate.suggestions[0].label, "From the Breakwater");
-  assert.equal(items["alice:job-a"].nextSteps, saved);
-  // Each action's menu is saved apart, so the viewer shows the set it last wrote.
-  const steps = (field: string) => (items["alice:job-a"][field] as { steps: unknown[] }).steps;
-  assert.deepEqual(steps("editSteps"), edit.suggestions);
-  assert.deepEqual(steps("recreateSteps"), recreate.suggestions);
-  assert.deepEqual(await ask(), mixed);
-  assert.deepEqual(await ask("edit"), edit);
-  assert.deepEqual(await ask("recreate"), recreate);
-  assert.equal(calls.length, 3);
+  const result = { jobId: "job-a", itemId: "result-a" };
+  const menus = [
+    { surface: "viewer" },
+    { surface: "viewer", action: "edit" },
+    { surface: "viewer", action: "recreate" },
+    { surface: "animate" },
+  ];
+  const read = (savedOnly: boolean) =>
+    Promise.all(
+      menus.map((menu) => suggestions.suggest("alice", { ...result, ...menu, savedOnly })),
+    );
+  const labels = (answers: Awaited<ReturnType<typeof read>>) =>
+    answers.map(({ suggestions }) => suggestions.map(({ label }) => label));
+  const batch = (i: number) => [
+    [`Cleat ${i}`, `Pier ${i}`],
+    [`Cleat ${i}`],
+    [`Pier ${i}`],
+    [`Water ${i}`],
+  ];
+  assert.deepEqual(labels(await read(false)), batch(1));
+  assert.equal(calls.length, 1, "all four cold requests share one write");
+  assert.equal(calls[0][1].images, 1);
 
-  await suggestions.suggest("alice", { ...result, action: "edit", fresh: true });
-  assert.match(calls[3][1].content, /Already suggested.*Brass Cleat/);
-  assert.doesNotMatch(calls[3][1].content, /From the Breakwater/);
+  for (const menu of menus) {
+    const refreshed = await suggestions.suggest("alice", { ...result, ...menu, fresh: true });
+    assert.deepEqual(
+      [
+        refreshed.resultMenus?.viewer,
+        refreshed.resultMenus?.edit,
+        refreshed.resultMenus?.recreate,
+        refreshed.resultMenus?.animate,
+      ].map((ideas) => ideas?.map(({ label }) => label)),
+      batch(writes),
+    );
+    assert.deepEqual(labels(await read(true)), batch(writes));
+  }
+  const fields = ["nextSteps", "editSteps", "recreateSteps", "motionIdeas"];
+  assert.equal(
+    new Set(fields.map((field) => (items["alice:job-a"][field] as { at: string }).at)).size,
+    1,
+  );
+  assert.equal(calls.length, 5, "four refreshes write four complete batches");
+  assert.match(calls[1][1].content, /Already suggested.*Cleat 1.*Pier 1.*Water 1/);
 });
 
 test("suggestions never repeat a fixed option in the same menu, and the writer is told them", async () => {
@@ -674,17 +706,17 @@ test("suggestions never repeat a fixed option in the same menu, and the writer i
   assert.deepEqual(await labels("viewer"), ["Warmer Light Please Now", "Closer Crop"]);
   assert.match(
     calls[0][1].content,
-    /The menu already offers \(suggest different ideas\): Night Version$/,
+    /The menu already offers \(suggest different ideas\): Night Version/m,
   );
   // Matching ignores case and punctuation, and each menu has its own fixed options.
   assert.deepEqual(await labels("animate"), ["Warmer Light Please Now", "Small Movement"]);
-  assert.match(calls[1][1].content, /already offers[^\n]*: closer-crop!$/);
+  assert.match(calls[0][1].content, /already offers[^\n]*: closer-crop!$/);
   fixed.improve = ["WARMER light, please now"];
   assert.deepEqual(await labels("draft", { kind: "image", prompt: "A harbour" }), ["Closer Crop"]);
   // An image's kept steps leave out a fixed option added since they were written.
   fixed.change.push("Closer Crop");
   assert.deepEqual(await labels("viewer"), ["Warmer Light Please Now"]);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 2);
 });
 
 test("all creative suggestion surfaces share context and variety while motion keeps its task", async () => {
@@ -701,10 +733,12 @@ test("all creative suggestion surfaces share context and variety while motion ke
       assert.match(system.content, /current prompt and reference images first/);
       assert.match(system.content, /Preserve identity, species, breed, age/);
       assert.match(system.content, /not synonyms or near-duplicates/);
-      assert.match(system.content, /"brief": "<short brief>"/);
+      assert.match(system.content, /"brief":\s*"(?:<short brief>|\.\.\.)"/);
       assert.match(system.content, /one plain line of about 40 characters/);
       assert.match(context.content, /35-year-old woman with a broad build/);
-      if (surface === "animate" || kind === "video") {
+      if (surface === "animate") {
+        assert.match(system.content, /plausible trigger or first motion/);
+      } else if (kind === "video") {
         assert.match(system.content, /Vary motion, subject action/);
         assert.doesNotMatch(system.content, /one or two non-graphic body alternatives/);
       } else {
@@ -713,6 +747,10 @@ test("all creative suggestion surfaces share context and variety while motion ke
       await suggestions.suggest("bob", { surface, kind, prompt, jobId: "job-b", fresh: true });
       const [prefix, sample] = system.content.split("\nSampled angles: ");
       const [refreshedPrefix, refreshedSample] = calls[1][0].content.split("\nSampled angles: ");
+      if (surface === "viewer" || surface === "animate") {
+        assert.match(calls[1][1].content, /Already suggested/);
+        continue;
+      }
       assert.ok(sample && refreshedSample);
       assert.equal(refreshedPrefix, prefix);
     }
@@ -794,7 +832,7 @@ test("a refresh of only repeated choices keeps the current batch and reports no 
     const savedField = surface === "viewer" ? "nextSteps" : "motionIdeas";
     const saved = source[savedField];
     assert.deepEqual(await suggestions.suggest("alice", { ...body, fresh: true }), {
-      ...current,
+      suggestions: current.suggestions,
       notice: "No new suggestions. Previous choices kept.",
     });
     assert.equal(source[savedField], saved);
@@ -879,7 +917,7 @@ test("an editorial change refreshes only the selected result's writer context", 
     request,
     actions: ["recreate"],
   });
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 3);
   assert.doesNotMatch(calls[0][1].content, /Editorial context/);
   for (const [system, user] of calls.slice(1)) {
     assert.doesNotMatch(system.content, /Leave every lantern unlit/);
@@ -888,11 +926,11 @@ test("an editorial change refreshes only the selected result's writer context", 
     assert.match(user.content, /"title":"First Crossing","notes":"Leave every lantern unlit\."/);
     assert.doesNotMatch(user.content, /Second output only/);
   }
-  assert.ok(calls[3][1].content.endsWith(`Request: ${request}`));
+  assert.ok(calls[2][1].content.endsWith(`Request: ${request}`));
   assert.equal((changed.suggestions[0] as Change).request, request);
 
   await suggestions.suggest("alice", { jobId: "job-a", surface: "animate" });
-  assert.doesNotMatch(calls[4][1].content, /Editorial context/);
+  assert.doesNotMatch(calls[3][1].content, /Editorial context/);
   await assert.rejects(suggestions.suggest("bob", { ...result, surface: "animate" }), {
     status: 404,
   });
@@ -1022,8 +1060,16 @@ test("each output supplies its own picture and saved ideas without crossing owne
     ["result-a", "result-b"],
   );
   assert.notStrictEqual(items["alice:job-a"].nextSteps, items["alice:second"].nextSteps);
-  await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", itemId: "result-b" });
-  assert.match(calls[2][1].content, /Prompt: A black poodle/);
+  const motion = await suggestions.suggest("alice", {
+    surface: "animate",
+    jobId: "job-a",
+    itemId: "result-b",
+  });
+  assert.deepEqual(
+    motion.suggestions,
+    (items["alice:second"].motionIdeas as { steps: unknown[] }).steps,
+  );
+  assert.equal(calls.length, 2);
   for (const body of [
     { jobId: "other-job", itemId: "result-b" },
     { jobId: "job-a", itemId: "missing" },
@@ -1050,7 +1096,7 @@ test("an image's next steps are kept with it, and More asks for different ones",
   assert.equal(calls.length, 2);
   assert.match(
     calls[1][1].content,
-    /Already suggested.*Warmer Light Please Now: make the light warmer, Closer Crop: crop closer/,
+    /Already suggested.*Warmer Light Please Now: make the light warmer; Closer Crop: crop closer/,
   );
 });
 
@@ -1087,13 +1133,13 @@ test("opening a menu joins its initial preparation and reuses the saved choices"
   release();
   const first = await opening;
   await preparing;
-  assert.equal(calls.length, 1, "one write for next steps; Animate's ideas wait for its menu");
+  assert.equal(calls.length, 1, "one write for all result menus");
   assert.equal(first.suggestions.length, 2);
   advance(11 * 60_000);
   assert.deepEqual(await suggestions.suggest("alice", { ...body, surface: "viewer" }), first);
   const motion = await suggestions.suggest("alice", { ...body, surface: "animate" });
   assert.equal(motion.suggestions.length, 3);
-  assert.equal(calls.length, 2, "the saved next steps outlive the request cache");
+  assert.equal(calls.length, 1, "every saved menu outlives the request cache");
 });
 
 test("disconnecting Suggestions aborts the model request", async (t) => {
@@ -1169,17 +1215,17 @@ test("turning explicit wording on or off writes an image's kept next steps and c
   await steps();
   assert.equal(calls.length, 4);
   assert.ok(calls.slice(2).every(([system]) => /Explicit content is allowed/.test(system.content)));
-  // Off again, the earlier answer serves while cached; after that, the steps are written again.
+  // The saved bundle has different content permissions, so all menus are prepared again.
   explicit = false;
   assert.deepEqual(await steps(), first);
-  assert.equal(calls.length, 4);
+  assert.equal(calls.length, 5);
   advance(11 * 60_000);
   await steps();
   assert.equal(calls.length, 5);
   assert.doesNotMatch(calls[4][0].content, /Explicit content is allowed/);
 });
 
-test("background work saves exact result changes, leaving motion ideas to Animate's menu", async () => {
+test("background work saves the complete menu bundle for each image", async () => {
   let vision = true;
   const { calls, pictures, suggestions } = fixture({ image: () => vision });
   const items = [
@@ -1204,7 +1250,7 @@ test("background work saves exact result changes, leaving motion ideas to Animat
   assert.match(calls[0][0].content, /what the attached image shows/);
   assert.equal((items[0] as { nextSteps?: { steps: unknown[] } }).nextSteps?.steps.length, 2);
   assert.deepEqual(pictures, [items[0]]);
-  assert.equal((items[0] as { motionIdeas?: unknown }).motionIdeas, undefined);
+  assert.ok((items[0] as { motionIdeas?: unknown }).motionIdeas);
   vision = false;
   clock += 10_000;
   assert.equal(await work.tick(), "done");
