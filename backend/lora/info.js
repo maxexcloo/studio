@@ -2,6 +2,7 @@ import { workerReachable } from "../comfy/backends.js";
 import { comfy } from "../comfy/comfy.js";
 import { families as modelFamilies } from "../family-catalogue.js";
 import { catalogueStore } from "../library/catalogue.js";
+import { workerInventory } from "../worker-models.js";
 import { isRadianceWorker, workerById } from "../workers.js";
 import { enrichLocalLoraInfo, enrichLoraInfo, withFamilyRefinements } from "./catalogue.js";
 
@@ -209,8 +210,16 @@ export async function loraInfos(worker, names = [], { concurrency = 6, remote: a
   await Promise.all(Array.from({ length: Math.max(1, concurrency) }, reader));
   // One catalogue view for the whole list, rather than a manifest check per LoRA.
   const view = loraCatalogue().loraView();
-  for (const name of names)
-    result[name] = catalogueLoraInfo(name, result[name] || { families: [], triggers: [] }, view);
+  const ranks = new Map(
+    workerInventory()
+      .files.filter(({ rank }) => rank > 0)
+      .map(({ path, rank }) => [path, rank]),
+  );
+  for (const name of names) {
+    const info = catalogueLoraInfo(name, result[name] || { families: [], triggers: [] }, view);
+    const rank = ranks.get(`loras/${name}`);
+    result[name] = rank ? { ...info, rank } : info;
+  }
   return result;
 }
 

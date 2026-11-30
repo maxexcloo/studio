@@ -834,31 +834,25 @@ export const visibleGallery = (query = {}, options = {}) =>
   );
 
 /**
- * The finished and failed runs made from `since` (ms) that the gallery lists,
- * with only the fields profile health counts, a page of `size` at a time: each page reads only
- * the runs index, and the caller may give other work a turn between pages.
+ * The finished outputs made from `since` (ms), including rated items hidden from the gallery.
+ * Each page reads only the runs index, so the caller can give other work a turn between pages.
  */
-export function* galleryRuns(since, size = 200) {
+export function* galleryProfileOutputs(since, size = 200) {
   for (let after = [since, ""]; ;) {
     const rows = statement(
-      `SELECT key, status, rating, created_ms,
+      `SELECT key, rating, created_ms,
          json_extract(value, '$.settings.profileId') AS profileId,
          json_extract(value, '$.timing.queueMs') AS queueMs,
          json_extract(value, '$.timing.runMs') AS runMs
        FROM studio_gallery INDEXED BY studio_gallery_runs
-       WHERE (created_ms, key) > (?, ?) AND unlisted = 0 AND status IN ('done', 'failed')
+       WHERE (created_ms, key) > (?, ?) AND status = 'done' AND (unlisted = 0 OR rating IS NOT NULL)
        ORDER BY created_ms, key LIMIT ?`,
     ).all(...after, size);
-    yield rows
-      .map((row) => ({ ...row, createdAt: new Date(row.created_ms).toISOString() }))
-      .filter((row) => !isGalleryHidden({ url: row.key, createdAt: row.createdAt }))
-      .map((row) => ({
-        status: row.status,
-        rating: row.rating,
-        createdAt: row.createdAt,
-        settings: { profileId: row.profileId },
-        timing: { queueMs: row.queueMs, runMs: row.runMs },
-      }));
+    yield rows.filter(
+      (row) =>
+        row.profileId &&
+        !isGalleryHidden({ url: row.key, createdAt: new Date(row.created_ms).toISOString() }),
+    );
     if (rows.length < size) return;
     after = [rows.at(-1).created_ms, rows.at(-1).key];
   }

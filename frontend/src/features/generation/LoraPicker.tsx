@@ -76,7 +76,12 @@ interface LoraInfo {
   strengthRange?: { min: number; max: number; step: number; default?: number };
   recommendedStrength?: number;
   compatibility?: LoraConstraints;
+  rank?: number;
 }
+
+const loraRankWarning = (rank?: number, limit?: number) =>
+  rank && limit && rank > limit ? `Rank ${rank} may reduce to ${limit}` : "";
+
 type Lora = GenerationInput["loras"][number];
 export const loraInfoQuery = queryOptions({
   queryKey: ["lora-info"],
@@ -367,6 +372,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   const keepRates = useQuery(keepRatesQuery);
   const typeOf = (file: string) => metadata[file]?.type || "";
   const familiesOf = (file: string) => metadata[file]?.families || [];
+  const rankLimit = profile?.loraBase?.maxRank;
   // A LoRA the Library hides isn't offered; a stack that has one keeps it.
   const available = (profile?.options?.loras || []).filter(
     (file) =>
@@ -461,6 +467,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
             detail={
               reason ||
               [
+                loraRankWarning(metadata[file]?.rank, rankLimit),
                 familiesOf(file)
                   .map((key) => modelFamilyLabel(key))
                   .join(", "),
@@ -521,6 +528,11 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   return (
     <div className={classes.choices}>
       {header}
+      {rankLimit && (
+        <Text size="xs" c="dimmed">
+          Radiance may approximate adapters above rank {rankLimit}.
+        </Text>
+      )}
       {state ? (
         <Stack flex={1} mih={0}>
           {state}
@@ -619,6 +631,7 @@ function StackPreset(props: LoraPickerProps) {
 function LoraStack(props: LoraPickerProps) {
   const phone = usePhone();
   const { input, profile, update, metadata, title, compatible } = useStackDraft(props);
+  const rankLimit = profile?.loraBase?.maxRank;
   const enabledCount = input.loras.filter(
     (lora) => activeLora(lora) && compatible.includes(lora.name),
   ).length;
@@ -631,9 +644,9 @@ function LoraStack(props: LoraPickerProps) {
       ) : (
         <ScrollArea className={classes.stack}>
           <Stack gap="xs">
-            {profile?.loraNote && (
+            {rankLimit && enabledCount > 1 && (
               <Text size="xs" c="dimmed">
-                {profile.loraNote}
+                Radiance may reduce combined adapters to rank {rankLimit}.
               </Text>
             )}
             {!!profile?.maxLoras && enabledCount > profile.maxLoras && (
@@ -655,6 +668,7 @@ function LoraStack(props: LoraPickerProps) {
                   title={title(lora.name)}
                   info={metadata[lora.name]}
                   compatible={compatible.includes(lora.name)}
+                  rankLimit={rankLimit}
                   unavailable={loraUnavailableReason(profile, metadata[lora.name])}
                   onChange={(patch) =>
                     update(
@@ -679,6 +693,7 @@ function StackEntry({
   title,
   info,
   compatible,
+  rankLimit,
   unavailable,
   onChange,
   onRemove,
@@ -687,6 +702,7 @@ function StackEntry({
   title: string;
   info?: LoraInfo;
   compatible: boolean;
+  rankLimit?: number;
   unavailable?: string;
   onChange: (patch: Partial<Lora>) => void;
   onRemove: () => void;
@@ -696,6 +712,7 @@ function StackEntry({
   const enabled = compatible && lora.enabled !== false;
   const active = compatible && activeLora(lora);
   const strengthIssue = active && loraStrengthIssue(info, lora.strength, title);
+  const rankWarning = active && loraRankWarning(info?.rank, rankLimit);
   // The trigger words switched on lead the prompt when the run is sent (backend/lora/prompts.js).
   const triggers = info?.triggers || [];
   const chosenTriggers = loraTriggerWords(lora, info);
@@ -751,6 +768,11 @@ function StackEntry({
       {!compatible && (
         <Text size="xs" c="dimmed">
           {unavailable || "Unavailable on this model."}
+        </Text>
+      )}
+      {rankWarning && (
+        <Text size="xs" c="yellow">
+          {rankWarning}.
         </Text>
       )}
       <Stack gap={4} className={classes.details}>

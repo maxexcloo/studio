@@ -273,7 +273,7 @@ export function createUpdateChecker({
     if (checking) return checking;
     checking = (async () => {
       const current = load();
-      const have = await installed().catch(() => new Set());
+      const have = await installed();
       const entries = Object.entries(catalogue.entries())
         .filter(
           ([key, entry]) =>
@@ -283,8 +283,7 @@ export function createUpdateChecker({
         )
         .slice(0, checkLimit);
       for (const [key, entry] of entries) {
-        // An update on its way, or done with the old file kept for what still uses it, isn't offered again.
-        if (["downloading", "kept"].includes(current.applied[key]?.state)) continue;
+        if (current.applied[key]?.state === "downloading") continue;
         // A new check replaces a failed update's outcome.
         if (current.applied[key]?.state === "failed") delete current.applied[key];
         try {
@@ -303,33 +302,83 @@ export function createUpdateChecker({
         if (!have.has(key) && !keys) delete current.byEntry[key];
       if (!keys) current.checkedAt = iso(now());
       save();
-      return summary();
+      return summary(have);
     })().finally(() => {
       checking = null;
     });
     return checking;
   }
 
-  /** Updates for the browser: every entry's state, the applied ones, and how many are available. */
-  function summary() {
+  function offers(have) {
+    const current = load();
+    let hashes;
+    const alreadyInstalled = (key, choice) => {
+      if (!have || !choice?.spec?.sha256) return false;
+      hashes ??= new Set(
+        Object.entries(catalogue.entries())
+          .filter(([key, entry]) => have.has(key) && entry.sha256)
+          .map(([key, entry]) => `${splitCatalogueKey(key).folder}/${entry.sha256}`),
+      );
+      const folder = choice.spec.folder || splitCatalogueKey(key).folder;
+      return hashes.has(`${folder}/${choice.spec.sha256}`);
+    };
+    const byEntry = {};
+    for (const [key, item] of Object.entries(current.byEntry)) {
+      if (have && !have.has(key)) continue;
+      if (item.state === "available" && current.applied[key]?.state !== "downloading") {
+        if (alreadyInstalled(key, item.latest)) {
+          byEntry[key] = { state: "current", note: "", checkedAt: item.checkedAt };
+          continue;
+        }
+        if (alreadyInstalled(key, item.freeAlternative)) {
+          const { freeAlternative, ...rest } = item;
+          byEntry[key] = {
+            ...rest,
+            note: `${item.latest.unavailable.note} ${freeAlternative.name} is already installed.`,
+          };
+          continue;
+        }
+      }
+      byEntry[key] = item;
+    }
+    return byEntry;
+  }
+
+  /** Reconcile update offers with the observed library, keeping recorded transfer outcomes. */
+  async function summary(have) {
+    if (have === undefined) have = await installed().catch(() => null);
     const current = load();
     const byEntry = Object.fromEntries(
-      Object.entries(current.byEntry).map(([key, item]) => [key, publicUpdate(item)]),
+      Object.entries(offers(have)).map(([key, item]) => [key, publicUpdate(item)]),
+    );
+    const applied = Object.fromEntries(
+      Object.entries(current.applied).map(([key, record]) => [
+        key,
+        record.state === "removed" && have?.has(key)
+          ? {
+              ...record,
+              state: "kept",
+              note: `Updated to ${record.to.name}. The earlier file is installed.`,
+            }
+          : record,
+      ]),
     );
     return {
       checkedAt: current.checkedAt,
-      available: Object.values(current.byEntry).filter((item) => item.state === "available").length,
+      available: Object.entries(byEntry).filter(
+        ([key, item]) => item.state === "available" && applied[key]?.state !== "downloading",
+      ).length,
       byEntry,
-      applied: current.applied,
+      applied,
     };
   }
 
-  /** Download an update (or its free alternative) under its own name. */
-  async function apply(key, { alternative = false, by = "" } = {}) {
+  async function start(key, item, { alternative = false, by = "" } = {}) {
     const current = load();
-    const item = current.byEntry[key];
     if (item?.state !== "available")
       throw new Error("No update is available for that file. Choose Updates › Check first.");
+    if (current.applied[key]?.state === "downloading")
+      throw new Error("That file is already updating.");
     const choice = alternative ? item.freeAlternative : item.latest;
     if (!choice) throw new Error("That update has no free version.");
     if (!choice.spec)
@@ -366,6 +415,11 @@ export function createUpdateChecker({
     return current.applied[key];
   }
 
+  /** Download an update (or its free alternative) under its own name. */
+  async function apply(key, options) {
+    return start(key, offers(await installed())[key], options);
+  }
+
   /**
    * Update All: applies every available update that downloads for free (the latest version, else
    * its free alternative), skipping those already under way. One that fails to start leaves the
@@ -376,13 +430,13 @@ export function createUpdateChecker({
     const free = (choice) => Boolean(choice?.spec);
     let started = 0;
     const failed = [];
-    for (const [key, item] of Object.entries(current.byEntry)) {
+    for (const [key, item] of Object.entries(offers(await installed()))) {
       if (item.state !== "available") continue;
-      if (["downloading", "kept", "removed"].includes(current.applied[key]?.state)) continue;
+      if (current.applied[key]?.state === "downloading") continue;
       const alternative = !free(item.latest);
       if (alternative && !free(item.freeAlternative)) continue;
       try {
-        await apply(key, { alternative, by });
+        await start(key, item, { alternative, by });
         started++;
       } catch (error) {
         failed.push({ key, error: error.message });
@@ -395,11 +449,11 @@ export function createUpdateChecker({
    * Finishes updates whose download has landed: the catalogue moves to the new file, then the
    * old file is removed when nothing references it (Decision 4), or kept with the reason.
    */
-  function settle() {
+  function settle(have) {
     settling ||= finishDownloads().finally(() => {
       settling = null;
     });
-    return settling;
+    return settling.then(() => summary(have));
   }
   async function finishDownloads() {
     const current = load();
@@ -532,7 +586,6 @@ export function createUpdateChecker({
       changed = true;
     }
     if (changed) save();
-    return summary();
   }
 
   return {
