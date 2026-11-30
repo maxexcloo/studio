@@ -105,43 +105,6 @@ async function applyMappedInputs(graph, workflow, body) {
     setMappedInput(graph, controls.startImage, stagedReference);
 }
 
-function omitUnusedMossReferences(graph, workflow) {
-  const unused = new Set();
-  for (const { required, control } of workflow.mediaInputs || []) {
-    const loader = graph[control?.node];
-    if (
-      !required &&
-      control?.input === "image" &&
-      loader?.class_type === "LoadImage" &&
-      !loader.inputs?.image
-    )
-      unused.add(control.node);
-  }
-  if (!unused.size) return;
-  for (const [id, node] of Object.entries(graph)) {
-    const image = node.inputs?.image;
-    if (
-      node.class_type === "ImageScaleToTotalPixels" &&
-      Array.isArray(image) &&
-      unused.has(image[0])
-    )
-      unused.add(id);
-  }
-  for (const node of Object.values(graph)) {
-    if (node.class_type !== "TextEncodeMOSSImageEdit") continue;
-    const keys = Object.keys(node.inputs)
-      .filter((key) => /^images\.image_\d+$/.test(key))
-      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
-    const kept = keys
-      .map((key) => node.inputs[key])
-      .filter((image) => !Array.isArray(image) || !unused.has(image[0]));
-    if (keys.length === kept.length) continue;
-    for (const key of keys) delete node.inputs[key];
-    // ComfyUI's variable-length image input reads consecutively numbered links.
-    for (const [index, image] of kept.entries()) node.inputs[`images.image_${index}`] = image;
-  }
-}
-
 function enabledLoras(body, limit) {
   return Array.isArray(body.loras)
     ? body.loras.filter((item) => item?.name && activeLora(item)).slice(0, limit)
@@ -272,7 +235,6 @@ export async function customWorkflowGraph(body) {
         }
       : body,
   );
-  if (workflow.family === "moss_image") omitUnusedMossReferences(graph, workflow);
   if (inpaint) inpaintGraph(graph, inpaint, workflow.controls?.count ? Number(body.count) || 1 : 1);
   // ComfyUI's tiled decode: its default tiles, and for video 64 frames at a time.
   if (body.tiledDecode)

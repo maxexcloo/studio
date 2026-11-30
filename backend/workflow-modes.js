@@ -17,7 +17,12 @@ export function selectImageMode(workflow, body) {
   );
   const hasImage = hasReferenceImage(body);
   const mode = resolveImageMode(workflow, body);
-  if (mode === workflow && workflow.kind !== "video") return workflow;
+  if (
+    mode === workflow &&
+    workflow.kind !== "video" &&
+    !(hasImage && workflow.family === "moss_image")
+  )
+    return workflow;
   const selected = { ...workflow, ...mode, graph: structuredClone(mode.graph || workflow.graph) };
   if (!hasImage && selected.kind !== "video") return selected;
 
@@ -32,7 +37,21 @@ export function selectImageMode(workflow, body) {
     if (slot.required || slot.min > 0) continue;
     omitReference(selected.graph, slot.control?.node);
   }
+  if (selected.family === "moss_image") packMossImageInputs(selected.graph);
   return selected;
+}
+
+// ComfyUI reads MOSS's variable-length reference inputs in consecutive index order.
+function packMossImageInputs(graph) {
+  for (const node of Object.values(graph)) {
+    if (node.class_type !== "TextEncodeMOSSImageEdit") continue;
+    const keys = Object.keys(node.inputs)
+      .filter((key) => /^images\.image_\d+$/.test(key))
+      .sort((a, b) => a.localeCompare(b, "en", { numeric: true }));
+    const images = keys.map((key) => node.inputs[key]);
+    for (const key of keys) delete node.inputs[key];
+    for (const [index, image] of images.entries()) node.inputs[`images.image_${index}`] = image;
+  }
 }
 
 function linkedTo(value, id) {

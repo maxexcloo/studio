@@ -213,7 +213,7 @@ test("MOSS edit conditioning keeps the staged and configured references in order
   for (const [index, slot] of references.entries()) {
     graph[slot] = {
       class_type: "LoadImage",
-      inputs: { image: slot === "configured" ? "saved.png" : "" },
+      inputs: { image: slot === "configured" ? "saved.png" : "reference.png" },
     };
     graph[`scale-${index}`] = {
       class_type: "ImageScaleToTotalPixels",
@@ -231,11 +231,13 @@ test("MOSS edit conditioning keeps the staged and configured references in order
           prompt: { node: "positive", input: "text" },
           negative: { node: "negative", input: "text" },
         },
-        mediaInputs: references.map((id, index) => ({
-          id,
-          required: index === 0,
-          control: { node: id, input: "image" },
-        })),
+        mediaInputs: references
+          .filter((id) => id !== "configured")
+          .map((id, index) => ({
+            id,
+            required: index === 0,
+            control: { node: id, input: "image" },
+          })),
       },
       graph,
     }),
@@ -244,7 +246,7 @@ test("MOSS edit conditioning keeps the staged and configured references in order
     workflow: "custom:moss-optional-references",
     prompt: "Change the red circle to blue",
     referenceAssets: [
-      { slot: "third", comfyName: "third.png" },
+      { slot: "second", comfyName: "second.png" },
       { slot: "first", comfyName: "first.png" },
     ],
   });
@@ -253,13 +255,14 @@ test("MOSS edit conditioning keeps the staged and configured references in order
       Object.entries(result[id].inputs).filter(([key]) => key.startsWith("images.")),
       [
         ["images.image_0", ["scale-0", 0]],
-        ["images.image_1", ["scale-2", 0]],
+        ["images.image_1", ["scale-1", 0]],
         ["images.image_2", ["scale-3", 0]],
       ],
     );
   }
   assert.equal(result.first.inputs.image, "first.png");
-  assert.equal(result.third.inputs.image, "third.png");
+  assert.equal(result.second.inputs.image, "second.png");
+  assert.equal(result.third, undefined);
   assert.equal(result.configured.inputs.image, "saved.png");
 });
 
