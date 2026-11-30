@@ -1,6 +1,3 @@
-import { notifications } from "@mantine/notifications";
-
-import type { Profile } from "../../types";
 import {
   type Draft,
   defaultProfile,
@@ -11,18 +8,17 @@ import { useOpenComposer } from "../generation/openComposer";
 import {
   isProfile,
   profileForBackend,
-  profileName,
   referenceDetails,
   referencePatch,
 } from "../generation/payload";
 import { orderedReferences } from "../generation/references";
 import { promptCardApplied, rememberCard, withPromptCard } from "./cardParts";
-import { characterEditor, switchedText } from "./CharacterChoices";
+import { characterEditor } from "./CharacterChoices";
+import { useCharacterPlacement } from "./CharacterPlacement";
 import {
   type CharacterCard,
   type PromptCard,
   type PromptCardKind,
-  applyCharacter,
   characterApplied,
 } from "./queries";
 
@@ -31,52 +27,65 @@ import {
  * References sheet does, then opens the composer. A card already in the draft stays as it is.
  */
 export function useCardInComposer() {
-  const { changeKind, setDraft, profiles, models } = useGeneration();
+  const { changeKind, draftForKind, setDraft, profiles, models } = useGeneration();
+  const placement = useCharacterPlacement();
   const openComposer = useOpenComposer();
-  function stage(update: (draft: Draft, profile?: Profile) => Draft) {
+  function stage(update: (draft: Draft) => Draft) {
     changeKind("image");
-    setDraft((previous) => {
-      const selected = previous.input.profileId
-        ? profiles.find((profile) => isProfile(profile, previous.input.profileId))
-        : defaultProfile(models.data, "image");
-      return update(previous, profileForBackend(selected, previous.input.profileBackend, true));
-    });
+    setDraft(update);
     openComposer("image");
   }
   return {
-    character(card: CharacterCard) {
-      let switched = "";
-      stage((draft, profile) => {
-        const prompt = String(draft.input.prompt || "");
-        const references = orderedReferences(
-          referenceDetails(draft.references, draft.input, profile),
-          profile,
-        );
-        if (characterApplied(card, references, prompt, draft.input.cardParts)) return draft;
-        const editor = characterEditor(profile, models.data);
-        const next = applyCharacter(
+    dialog: placement.dialog,
+    character(card: CharacterCard, review = false) {
+      const draft = draftForKind("image");
+      const selected = draft.input.profileId
+        ? profiles.find((profile) => isProfile(profile, draft.input.profileId))
+        : defaultProfile(models.data, "image");
+      const profile = profileForBackend(selected, draft.input.profileBackend, true);
+      const prompt = String(draft.input.prompt || "");
+      const parts = draft.input.cardParts;
+      const references = orderedReferences(
+        referenceDetails(draft.references, draft.input, profile),
+        profile,
+      );
+      if (!review && characterApplied(card, references, prompt, parts)) {
+        openComposer("image");
+        return;
+      }
+      placement.choose(
+        {
           card,
-          references,
-          prompt,
-          editor || profile,
-          draft.input.cardParts,
-        );
-        if (editor) {
-          switched = profileName(editor);
-          return draftForProfile(draft, editor, next);
-        }
-        return {
-          ...draft,
-          references: next.references,
-          input: {
-            ...draft.input,
-            prompt: next.prompt,
-            cardParts: next.cardParts,
-            ...referencePatch(draft.input, draft.references, next.references, profile),
+          context: {
+            references,
+            prompt,
+            parts,
+            profile,
+            editor: characterEditor(profile, models.data),
           },
-        };
-      });
-      if (switched) notifications.show({ message: switchedText(switched) });
+          apply: (next) =>
+            stage((previous) =>
+              next.profile
+                ? draftForProfile(previous, next.profile, next)
+                : {
+                    ...previous,
+                    references: next.references,
+                    input: {
+                      ...previous.input,
+                      prompt: next.prompt,
+                      cardParts: next.cardParts,
+                      ...referencePatch(
+                        previous.input,
+                        previous.references,
+                        next.references,
+                        profile,
+                      ),
+                    },
+                  },
+            ),
+        },
+        review,
+      );
     },
     promptCard(kind: PromptCardKind, card: PromptCard) {
       stage((draft) => {

@@ -119,6 +119,7 @@ export interface GenerationInput extends Record<string, unknown> {
       text: string;
       ownsText: boolean;
       cardReferenceIds?: string[];
+      selectedReferenceId?: string;
       references?: Pick<ReferenceAsset, "id" | "slot">[];
     }
   >;
