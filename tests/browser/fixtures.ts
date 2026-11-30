@@ -452,6 +452,7 @@ export async function fixtures(page: Page) {
       });
     if (path === "/api/assistant/rewrite")
       return respond({ prompt: "A cinematic amber bird", source: "model" });
+    if (path === "/api/providers/text-credits") return respond({ providers: [] });
     if (path === "/api/services/status")
       return respond({
         services: {
