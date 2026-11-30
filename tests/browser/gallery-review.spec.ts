@@ -270,6 +270,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
   await expandAssistantMenu(animate, "Templates");
+  await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });

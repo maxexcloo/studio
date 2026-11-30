@@ -500,6 +500,7 @@ test("Custom Animation suggests what could happen from the image, filling the in
     .getByRole("button", { name: "AI Instruction Actions", exact: true })
     .click();
   const menu = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
+  await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: "Wings Unfold", exact: true }).click();
   expect(asked.length).toBeGreaterThan(0);
   for (const body of asked)
@@ -607,11 +608,13 @@ test("Animate offers motions written for the image, then its templates and Custo
   await expandAssistantMenu(menu, "Templates");
   const templateRows = menu.getByRole("group", { name: "Templates", exact: true });
   await expect(templateRows.getByRole("menuitem")).toHaveText([
-    "Action",
     "Cinematic Camera",
-    "Dialogue",
-    "Living Photo",
+    "Subject Movement",
   ]);
+  await menu.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  const movementRows = menu.getByRole("group", { name: "Subject Movement", exact: true });
+  await expect(movementRows.getByRole("menuitem")).toHaveText(["Action", "Living Photo"]);
+  await backToActionMenu(menu);
   await expandAssistantMenu(menu, "Suggestions");
   await expect(templateRows).toBeHidden();
   const ideaRows = menu.getByRole("group", { name: "Suggestions", exact: true });

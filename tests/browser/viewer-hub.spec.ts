@@ -1370,10 +1370,11 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
   await expandAssistantMenu(page, "Templates");
-  const theme = page.getByRole("menuitem", { name: "Living Photo", exact: true });
-  await expect(theme).toBeDisabled();
+  const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
+  await expect(themes).toBeDisabled();
   release();
-  await theme.click();
+  await themes.click();
+  await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
     operation: "animate",
@@ -1471,6 +1472,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   }
   await animate.click();
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
 
@@ -1527,6 +1529,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
@@ -1686,6 +1689,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
   await expandAssistantMenu(page, "Templates");
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1751,6 +1755,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await expect(
     page.getByRole("menuitem", { name: "Extend in Composer", exact: true }),
   ).toBeVisible();
+  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.referenceRequests.at(-1)).toEqual({ galleryItemId: "clip", frame: "last" });
