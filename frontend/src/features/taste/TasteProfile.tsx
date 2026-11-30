@@ -41,11 +41,12 @@ import { menuWidth } from "../../theme";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { HistoryTable, compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
-import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
 import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -84,12 +85,10 @@ const areaLabels: Record<TasteArea, string> = {
 };
 /** What each area's switch changes, in plain words; Exclusions apply whatever it says. */
 const areaEffects: Record<TasteArea, string> = {
-  dream:
-    "Dream's ideas follow your taste and liked prompts. Models, LoRAs and shapes follow your ratings either way.",
-  suggestions: "Ideas in the composer and the viewer follow your taste and the prompts you rated.",
-  writing:
-    "Improve Prompt and Animate follow your taste. Improve Prompt learns from your liked prompts either way.",
-  chats: "Prompts written in chats follow your taste.",
+  dream: "Applies to ideas. Models, LoRAs and shapes follow your ratings either way.",
+  suggestions: "Applies to ideas in the composer and viewer.",
+  writing: "Applies to Improve Prompt and Animate. Improve Prompt also uses liked prompts.",
+  chats: "Applies to prompts written in chats.",
 };
 
 const markLabels: Record<TasteMarkKind, string> = {
@@ -263,7 +262,7 @@ function TasteEnabled() {
     tasteAreas: { ...areas, [area]: { ...areas[area], ...setting } },
   });
   return (
-    <SettingGroup title="Enabled">
+    <SettingGroup title="Use My Taste In">
       {[...tasteAreas]
         .sort((a, b) => compareNames(areaLabels[a], areaLabels[b]))
         .map((area) => (
@@ -275,7 +274,7 @@ function TasteEnabled() {
               aria-label={`Edit ${areaLabels[area]} Guidance`}
               onClick={() => setEditing(area)}
             >
-              Edit Guidance
+              Guidance
             </Button>
             <Switch
               aria-label={`Use My Taste in ${areaLabels[area]}`}
@@ -301,7 +300,7 @@ function TasteEnabled() {
   );
 }
 
-/** A removable value of the person's own (a Favourite, an Exclusion), under a line saying how they get there. */
+/** Values the person can remove directly. */
 function OwnPills({
   hint,
   values,
@@ -309,7 +308,7 @@ function OwnPills({
   remove,
   pending,
 }: {
-  hint: string;
+  hint?: string;
   values: { key: string; label: string }[];
   name: string;
   remove: (key: string) => void;
@@ -317,9 +316,11 @@ function OwnPills({
 }) {
   return (
     <>
-      <Text span inherit display="block">
-        {hint}
-      </Text>
+      {hint && (
+        <Text span inherit display="block">
+          {hint}
+        </Text>
+      )}
       {values.length ? (
         <PreviewList items={[...values].sort((a, b) => compareNames(a.label, b.label))} inline>
           {(shown) => (
@@ -345,9 +346,7 @@ function OwnPills({
           )}
         </PreviewList>
       ) : (
-        <Text span size="sm" c="text" display="block">
-          None
-        </Text>
+        !hint && "None"
       )}
     </>
   );
@@ -518,7 +517,9 @@ function KeepRateTable({
 export function TasteProfile({ heading }: { heading: ReactNode }) {
   const client = useQueryClient();
   const taste = useQuery(tasteQuery);
-  const keepRates = useQuery(keepRatesQuery);
+  const [showDetails, setShowDetails] = useState(false);
+  const keepRates = useQuery({ ...keepRatesQuery, enabled: showDetails });
+  const [chatContext, setChatContext] = useState<"Chat Choices" | "Chat Notes">();
   const nameOf = useValueNames();
   const models = useQuery(modelsQuery).data?.profiles ?? [];
   const change = useTasteChange();
@@ -563,7 +564,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
   });
   const data = taste.data;
   const rates = keepRates.data;
-  const error = refresh.error || taste.error || keepRates.error;
+  const error = refresh.error || taste.error;
   const own = data?.preferences ?? {};
   const exclusions = own.exclusions ?? [];
   const markChange = (kind: TasteMarkKind, value: string, to: "favourites" | "less" | "never") => {
@@ -587,8 +588,6 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         label: `${markLabels[kind]}: ${nameOf(kind, value) ?? value}`,
       })),
     );
-  const favourites = pills(own.favourites);
-  const less = pills(own.less);
   const shared = data && { taste: data, mark, pending: change.isPending };
   const loraLabel = (name: string) => {
     const strength = data?.loraScores.find((lora) => lora.name === name)?.strength;
@@ -647,7 +646,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         return rows.length ? [{ title, kind, rows }] : [];
       });
   };
-  const ratings = data && rates ? ratingGroups(data, rates) : [];
+  const ratings = showDetails && data && rates ? ratingGroups(data, rates) : [];
   const learntPatterns = data
     ? [
         { label: "Leans Away From", values: data.learnt.avoid },
@@ -656,13 +655,12 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
         { label: "Styles", values: data.learnt.styles },
       ].filter(({ values }) => values.length)
     : [];
-  const hasLearntTaste = data && (data.learnt.note || learntPatterns.length || ratings.length);
   const phone = usePhone();
   const learntLine =
     data &&
     [
       data.signals && `${data.signals} Recent ${data.signals === 1 ? "Signal" : "Signals"}`,
-      data.updatedAt && `Summary updated ${formatDateTime(data.updatedAt)}`,
+      data.updatedAt && `Updated ${formatDateTime(data.updatedAt)}`,
     ]
       .filter(Boolean)
       .join(" · ");
@@ -673,139 +671,145 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           label="Taste"
           actions={
             data?.writer && (
-              <ToolbarAction
-                label="Refresh"
-                icon={icons.refresh}
-                iconOnly
+              <Button
+                size="compact-sm"
+                leftSection={<icons.refresh size={16} />}
+                aria-label="Refresh Taste Summary"
                 disabled={refresh.isPending || !data.signals}
                 onClick={() => refresh.mutate()}
-              />
+              >
+                Refresh
+              </Button>
             )
           }
         />
       </SectionHeader>
       {error && <Alert color="red">{error.message}</Alert>}
-      <Text size="sm" c="dimmed">
-        Studio learns your taste from ratings, comparisons and iterations. Set where it applies and
-        add preferences to steer it yourself.
-      </Text>
-      <TasteEnabled />
       {taste.isPending && <LoadingState label="Loading Taste" />}
       {data && (
-        <>
-          <SettingGroup title="Preferences">
-            <SettingRow
-              label="Exclusions"
-              description={
-                <OwnPills
-                  hint="Leave these out everywhere, even where taste is off."
-                  values={exclusions.map((value) => ({ key: value, label: value }))}
-                  name="Exclusions"
-                  pending={change.isPending}
-                  remove={(value) =>
-                    change.mutate({
-                      exclusions: exclusions.filter((entry) => entry !== value),
-                    })
-                  }
-                />
-              }
+        <SettingGroup title="Preferences">
+          <SettingRow
+            label="In My Words"
+            description={
+              own.prefer ? (
+                <Text span size="sm" c="text" style={{ whiteSpace: "pre-wrap" }}>
+                  {own.prefer}
+                </Text>
+              ) : (
+                "Tell Studio what you want wherever taste is enabled."
+              )
+            }
+          >
+            <Button
+              size="compact-sm"
+              variant="default"
+              aria-label="Edit In My Words"
+              onClick={() => setEditingPrefer(true)}
             >
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label="Edit Exclusions"
-                onClick={() => setEditingExclusions(true)}
-              >
-                Edit
-              </Button>
-            </SettingRow>
-            <SettingRow
-              label="In My Words"
-              description={
-                own.prefer ? (
-                  <Text span size="sm" c="text" style={{ whiteSpace: "pre-wrap" }}>
-                    {own.prefer}
-                  </Text>
-                ) : (
-                  "Tell Studio what you want wherever taste is enabled."
-                )
-              }
+              Edit
+            </Button>
+          </SettingRow>
+          <SettingRow
+            label="Exclusions"
+            description={
+              <OwnPills
+                hint="Leave these out everywhere, even where taste is off."
+                values={exclusions.map((value) => ({ key: value, label: value }))}
+                name="Exclusions"
+                pending={change.isPending}
+                remove={(value) =>
+                  change.mutate({
+                    exclusions: exclusions.filter((entry) => entry !== value),
+                  })
+                }
+              />
+            }
+          >
+            <Button
+              size="compact-sm"
+              variant="default"
+              aria-label="Edit Exclusions"
+              onClick={() => setEditingExclusions(true)}
             >
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label="Edit In My Words"
-                onClick={() => setEditingPrefer(true)}
+              Edit
+            </Button>
+          </SettingRow>
+          {(
+            [
+              ["favourites", "Favourites"],
+              ["less", "Less Of"],
+            ] as const
+          ).map(([kind, label]) => {
+            const values = pills(own[kind]);
+            return (
+              <SettingRow
+                key={kind}
+                label={label}
+                description={
+                  <OwnPills
+                    values={values}
+                    name={label}
+                    pending={change.isPending}
+                    remove={(key) => {
+                      const mark = values.find((entry) => entry.key === key)!;
+                      change.mutate({ [kind]: without(own[kind], mark.kind, mark.value) });
+                    }}
+                  />
+                }
               >
-                Edit
-              </Button>
-            </SettingRow>
-            <SettingRow
-              label="Favourites"
-              description={
-                <OwnPills
-                  hint="Add a model here or choose an item from the ratings below."
-                  values={favourites}
-                  name="Favourites"
-                  pending={change.isPending}
-                  remove={(key) => {
-                    const { kind, value } = favourites.find((entry) => entry.key === key)!;
-                    change.mutate({ favourites: without(own.favourites, kind, value) });
-                  }}
-                />
-              }
-            >
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label="Edit Favourites"
-                onClick={() => editModels("favourites")}
-              >
-                Edit
-              </Button>
-            </SettingRow>
-            <SettingRow
-              label="Less Of"
-              description={
-                <OwnPills
-                  hint="Add a model here or choose an item from the ratings below."
-                  values={less}
-                  name="Less Of"
-                  pending={change.isPending}
-                  remove={(key) => {
-                    const { kind, value } = less.find((entry) => entry.key === key)!;
-                    change.mutate({ less: without(own.less, kind, value) });
-                  }}
-                />
-              }
-            >
-              <Button
-                size="compact-sm"
-                variant="default"
-                aria-label="Edit Less Of"
-                onClick={() => editModels("less")}
-              >
-                Edit
-              </Button>
-            </SettingRow>
-          </SettingGroup>
-        </>
+                <Button
+                  size="compact-sm"
+                  variant="default"
+                  aria-label={`Edit ${label}`}
+                  onClick={() => editModels(kind)}
+                >
+                  Edit
+                </Button>
+              </SettingRow>
+            );
+          })}
+        </SettingGroup>
       )}
+      <TasteEnabled />
       {data && (
         <SettingGroup title="Learnt From Your Ratings">
-          {hasLearntTaste ? (
+          <SettingRow
+            label="Summary"
+            description={
+              <Stack gap={4} component="span">
+                <Text span size="sm" c="text" style={{ overflowWrap: "anywhere" }}>
+                  {data.learnt.note ||
+                    (data.signals
+                      ? "Studio hasn't written a summary yet."
+                      : "Like, compare or iterate on results to teach Studio your taste.")}
+                </Text>
+                {learntLine && <span>{learntLine}</span>}
+                {!data.writer && <span>Summary refresh is unavailable for this account.</span>}
+              </Stack>
+            }
+          >
+            <Button
+              size="compact-sm"
+              variant="default"
+              aria-expanded={showDetails}
+              onClick={() => setShowDetails(!showDetails)}
+            >
+              {showDetails ? "Hide Details" : "Show Details"}
+            </Button>
+          </SettingRow>
+          {showDetails && (
             <Stack gap="md">
+              {keepRates.isPending && <LoadingState label="Loading Rating Details" />}
+              {keepRates.error && <Alert color="red">{keepRates.error.message}</Alert>}
               {Boolean(learntPatterns.length || ratings.length) && (
                 <Text size="sm" c="dimmed">
-                  Open an item's menu to add it to Favourites, Less Of or Exclusions where
-                  available.
+                  Use an item's menu to add it to Favourites, Less Of or Exclusions.
                 </Text>
               )}
-              {data.learnt.note && (
-                <Text size="sm" style={{ overflowWrap: "anywhere" }}>
-                  {data.learnt.note}
-                </Text>
-              )}
+              {!keepRates.isPending &&
+                !keepRates.error &&
+                !learntPatterns.length &&
+                !ratings.length && <EmptyState inline>No Details Yet</EmptyState>}
               {learntPatterns.length > 0 && (
                 <SimpleGrid cols={phone ? 1 : 2} spacing="sm">
                   {learntPatterns.map((pattern) => (
@@ -816,31 +820,39 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
               {ratings.length > 0 && (
                 <SettingGroup title="Recent Dream Image Verdicts">
                   <Stack gap="sm">
-                    <Text size="xs" c="dimmed">
-                      How often you kept results with each model, LoRA or tag.
-                    </Text>
                     {ratings.map((category) => (
                       <KeepRateTable {...shared!} {...category} key={category.title} />
                     ))}
                   </Stack>
                 </SettingGroup>
               )}
-              {learntLine && (
-                <Text size="xs" c="dimmed">
-                  {learntLine}
-                </Text>
-              )}
             </Stack>
-          ) : (
-            <Text size="sm" c="dimmed">
-              Nothing learnt yet. Like, compare or iterate on results to teach Studio your taste.
-            </Text>
           )}
         </SettingGroup>
       )}
-      <ChatChoices />
-      <ChatNotes />
       <TasteVariety />
+      <SettingGroup title="Chat Context">
+        <SettingRow label="Chat Choices" description="Models and settings remembered in each chat.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Choices"
+            onClick={() => setChatContext("Chat Choices")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+        <SettingRow label="Chat Notes" description="Notes from chats that Dream can use.">
+          <Button
+            variant="default"
+            size="compact-sm"
+            aria-label="Manage Chat Notes"
+            onClick={() => setChatContext("Chat Notes")}
+          >
+            Manage
+          </Button>
+        </SettingRow>
+      </SettingGroup>
       <SettingGroup danger>
         <SettingRow
           label="Reset Learnt Taste"
@@ -871,6 +883,19 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           </Button>
         </SettingRow>
       </SettingGroup>
+      <TasteEditDialog
+        id="taste-chat-context"
+        title={chatContext ?? ""}
+        opened={chatContext !== undefined}
+        onClose={() => setChatContext(undefined)}
+      >
+        <Stack>
+          {chatContext === "Chat Choices" ? <ChatChoices /> : <ChatNotes />}
+          <DialogFooter>
+            <Button onClick={() => setChatContext(undefined)}>Done</Button>
+          </DialogFooter>
+        </Stack>
+      </TasteEditDialog>
       <TextDialog
         id="taste-preferences"
         title="Edit Preferences"
