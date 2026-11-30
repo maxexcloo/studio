@@ -17,7 +17,7 @@ import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { mediaDefaultProfileKeys } from "../generation-defaults.js";
 import { uncensoredLoraNames } from "../lora/info.js";
-import { RadianceClient, radianceInfo } from "../providers/radiance.ts";
+import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { sharedRequests } from "../shared-requests.js";
 import { recentProfileRuns } from "../stats.js";
@@ -149,7 +149,10 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
     let models;
     const library = installedLoras();
     try {
-      models = await new RadianceClient(worker.url).models(signal);
+      models = retainRadianceSongGuides(
+        await new RadianceClient(worker.url).models(signal),
+        store.workerModels(worker.id, worker.url)?.stats?.radiance,
+      );
       noteComfyReachable(worker.id);
     } catch (error) {
       contextFailures.set(worker.id, { error, at: Date.now() });

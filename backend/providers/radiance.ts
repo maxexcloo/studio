@@ -14,6 +14,7 @@ interface RadianceModel {
   id: string;
   /** cold, loading, resident, closing, parked or failed. */
   state: string;
+  loads?: number;
   capabilities?: { video_guide_audio?: boolean };
 }
 interface RadianceVideo {
@@ -110,10 +111,6 @@ function radianceGuidance(cfg: number, family: string) {
   return family === "krea2" ? Math.max(0, cfg - 1) : cfg;
 }
 
-/**
- * What the two nodes take, in ComfyUI's node-list shape, so a Radiance worker's catalogue reads
- * like any worker's: their `model` lists every model the process serves.
- */
 export function radianceSongGuide(models: RadianceModel[] | undefined, id: string) {
   return (
     models?.some((model) => model.id === id && model.capabilities?.video_guide_audio === true) ??
@@ -121,6 +118,33 @@ export function radianceSongGuide(models: RadianceModel[] | undefined, id: strin
   );
 }
 
+/** A nonresident model can omit its capabilities while keeping the same load counter. */
+export function retainRadianceSongGuides(
+  models: RadianceModel[],
+  previous: RadianceModel[] = [],
+): RadianceModel[] {
+  const observed = new Map(previous.map((model) => [model.id, model]));
+  return models.map((model) => {
+    const old = observed.get(model.id);
+    if (
+      model.state !== "resident" &&
+      model.capabilities?.video_guide_audio === undefined &&
+      model.loads &&
+      old?.loads === model.loads &&
+      old.capabilities?.video_guide_audio === true
+    )
+      return {
+        ...model,
+        capabilities: { ...model.capabilities, video_guide_audio: true },
+      };
+    return model;
+  });
+}
+
+/**
+ * What the two nodes take, in ComfyUI's node-list shape, so a Radiance worker's catalogue reads
+ * like any worker's: their `model` lists every model the process serves.
+ */
 export function radianceInfo(models: RadianceModel[], loras: string[] = []) {
   const names = models.map((model) => model.id).sort();
   const node = (required: Values, optional: Values, output: string[]) => ({

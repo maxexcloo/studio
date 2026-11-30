@@ -498,6 +498,7 @@ async function saveToLibrary(page: Page, kind: "Character" | "Outfit" | "Scene")
 
 test("Save to Library opens a Character from a Gallery image, named and described by the assistant", async ({
   page,
+  isMobile,
 }) => {
   const state = await fixtures(page);
   state.gallery.push({
@@ -548,7 +549,9 @@ test("Save to Library opens a Character from a Gallery image, named and describe
   await page
     .getByRole("button", { name: "Open image: Ranger in a Green Cloak", exact: true })
     .click({ button: "right" });
-  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
+  if (isMobile) await edit.click();
+  else await edit.press("ArrowRight");
   const save = page.getByRole("menuitem", { name: "Save to Library…", exact: true });
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport();
