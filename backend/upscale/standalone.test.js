@@ -11,7 +11,14 @@ import { setTimeout as delay } from "node:timers/promises";
 import { Store } from "../domain/store.ts";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { standaloneInfo } from "./standalone.js";
+
+const runtime = fs.mkdtempSync(path.join(os.tmpdir(), "studio-standalone-upscale-import-"));
+process.env.STUDIO_DATA_DIR = runtime;
+test.after(() => {
+  closeRuntimeDatabase(runtime);
+  fs.rmSync(runtime, { recursive: true, force: true });
+});
+const { standaloneInfo } = await import("./standalone.js");
 
 test("parked SeedVR2 can be queued without a model library or a ComfyUI worker", async () => {
   assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
