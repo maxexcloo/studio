@@ -36,7 +36,8 @@ test("Upscale's menu sets quality and Face Detail like Animate's settings and ru
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  // Quality is a segmented control at the top, Balanced until another is chosen.
+  await expect(page.getByRole("menuitem", { name: "SeedVR2", exact: true })).toBeDisabled();
+  // Quality is Balanced until another is chosen.
   const quality = page.getByRole("radiogroup", { name: "Upscale Quality", exact: true });
   await expect(quality.getByRole("radio", { name: "Balanced", exact: true })).toBeChecked();
   // The run, last in Upscale's menu.
@@ -91,7 +92,7 @@ test("Upscale remembers the selected engine and sends it with the gallery reques
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  await page.getByRole("menuitem", { name: "Upscale Engine" }).click();
+  await page.getByRole("menuitem", { name: "Upscale Model" }).click();
   await page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" }).click();
   const run = page.getByRole("menuitem", { name: "Upscale", exact: true }).last();
   await expect(run).toBeHidden();
@@ -99,7 +100,7 @@ test("Upscale remembers the selected engine and sends it with the gallery reques
   await run.click();
   await expect.poll(() => submitted[0]?.engine).toBe("kandinsky-image");
   await viewerAction(page, "Upscale");
-  await page.getByRole("menuitem", { name: "Upscale Engine" }).click();
+  await page.getByRole("menuitem", { name: "Upscale Model" }).click();
   await expect(page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" })).toHaveAttribute(
     "aria-checked",
     "true",

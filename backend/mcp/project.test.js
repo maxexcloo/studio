@@ -87,6 +87,12 @@ test("a conversation keeps its own LoRAs off, tier and count where a call leaves
   assert.equal(choices.list(alice).length, 1);
   choices.forget(alice, "chat-a");
   assert.deepEqual(choices.read("alice", "chat-a"), {});
+  choices.remember("alice", "chat-a", { count: 2 });
+  choices.remember("alice", "chat-b", { count: 3 });
+  choices.remember("bob", "chat-a", { count: 4 });
+  choices.forget(alice);
+  assert.deepEqual(choices.list(alice), []);
+  assert.equal(choices.list(bob)[0].count, 4);
 });
 
 test("Taste exclusions leave a prompt with what they name removed, unless little would remain", () => {

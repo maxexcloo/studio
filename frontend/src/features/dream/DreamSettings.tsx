@@ -116,7 +116,12 @@ export function DreamPreferences() {
           toggle("uncensored", "Uncensored", "Allow explicit themes.")}
       </SettingGroup>
       <SettingGroup title="Images">
-        {toggle("images", "Enabled", "", "Enable Dream Images")}
+        {toggle(
+          "images",
+          "Make Images",
+          "Generate still images while Studio is idle.",
+          "Enable Dream Images",
+        )}
         {number(
           "dailyImages",
           "Daily Images",
@@ -124,28 +129,28 @@ export function DreamPreferences() {
           !settings.images,
           limits.dailyImages,
         )}
-        <SettingGroup title="Image Mix">
-          <Text size="sm" c="dimmed">
-            Relative weights for the kinds of images Dream makes. Dream can use another kind when
-            work is unavailable.
-          </Text>
-          {dreamMixKeys.map((key) => (
-            <SettingRow key={key} label={mixLabels[key]} description={note(key).trim()}>
-              <NumberSetting
-                key={settings[key]}
-                label={mixLabels[key]}
-                value={settings[key]}
-                min={0}
-                max={dreamMixBudget - dreamMixTotal(settings) + settings[key]}
-                disabled={!settings.images || locked(key)}
-                onSave={(value) => save.mutate({ [key]: value })}
-              />
-            </SettingRow>
-          ))}
-        </SettingGroup>
+      </SettingGroup>
+      <SettingGroup title="Mix">
+        <Text size="sm" c="dimmed">
+          Set how often Dream makes each kind of image. Lower another weight first if the total is
+          already 100.
+        </Text>
+        {dreamMixKeys.map((key) => (
+          <SettingRow key={key} label={mixLabels[key]} description={note(key).trim()}>
+            <NumberSetting
+              key={settings[key]}
+              label={mixLabels[key]}
+              value={settings[key]}
+              min={0}
+              max={dreamMixBudget - dreamMixTotal(settings) + settings[key]}
+              disabled={!settings.images || locked(key)}
+              onSave={(value) => save.mutate({ [key]: value })}
+            />
+          </SettingRow>
+        ))}
       </SettingGroup>
       <SettingGroup title="Videos">
-        {toggle("videos", "Enabled", "Animate kept or liked images.", "Enable Dream Videos")}
+        {toggle("videos", "Make Videos", "Animate images you keep or like.", "Enable Dream Videos")}
         {number(
           "dailyVideos",
           "Daily Videos",

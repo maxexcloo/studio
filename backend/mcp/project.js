@@ -123,7 +123,10 @@ export function createChatChoices({ dataDir, now = Date.now }) {
       const saved = all();
       for (const stored of Object.keys(saved)) {
         const [owner, named] = stored.split("\n");
-        if (named === chat && recordBelongsToAccount({ ownerId: owner }, account))
+        if (
+          (chat === undefined || named === chat) &&
+          recordBelongsToAccount({ ownerId: owner }, account)
+        )
           delete saved[stored];
       }
       writeRuntimeDocument(dataDir, "mcp-chat-choices", saved);
@@ -138,6 +141,10 @@ export function registerChatChoiceRoutes(app, { dataDir }) {
     status: 200,
     payload: { chats: choices.list(account) },
   }));
+  directRoute(app, "DELETE", "/api/chat-choices", (account) => {
+    choices.forget(account);
+    return { status: 200, payload: { chats: choices.list(account) } };
+  });
   directRoute(app, "DELETE", "/api/chat-choices/:chat", (account, { params }) => {
     choices.forget(account, params.chat);
     return { status: 200, payload: { chats: choices.list(account) } };

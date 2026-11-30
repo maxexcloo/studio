@@ -1040,9 +1040,9 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   const mine = page.getByRole("region", { name: "Preferences", exact: true });
   await expect(mine.getByText("Model: Image Quality", { exact: true })).toBeVisible();
 
-  // Learnt words are steered from their menus: Add to Less Of waits under Less Of until removed.
+  // Learnt words are steered from their menus: Prefer Less appears under the matching preference until removed.
   await learnt.getByRole("button", { name: "foxes in snow", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Add to Less Of", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Prefer Less", exact: true }).click();
   await expect
     .poll(() => dream.requests.at(-1)?.body)
     .toEqual({
@@ -1052,7 +1052,7 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
       },
     });
   await mine
-    .getByRole("button", { name: "Remove Word: foxes in snow from Less Of", exact: true })
+    .getByRole("button", { name: "Remove Word: foxes in snow from Prefer Less", exact: true })
     .click();
   await expect.poll(() => dream.requests.at(-1)?.body?.preferences.less).toEqual({ words: [] });
   await learnt.getByRole("button", { name: "crowds", exact: true }).click();
@@ -1061,10 +1061,10 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await expect(mine.getByText("crowds", { exact: true })).toBeVisible();
 
   // The preference note is saved from its dialog.
-  await mine.getByRole("button", { name: "Edit In My Words", exact: true }).click();
-  const editor = page.getByRole("dialog", { name: "Edit Preferences", exact: true });
+  await mine.getByRole("button", { name: "Edit Taste Notes", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Taste Notes", exact: true });
   const text = "Photographic, natural light.";
-  await fillBox(editor, "In My Words", text, Boolean(testInfo.project.use.isMobile));
+  await fillBox(editor, "Taste Notes", text, Boolean(testInfo.project.use.isMobile));
   await editor.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => dream.requests.at(-1)?.body).toEqual({ preferences: { prefer: text } });
   await expect(editor).toBeHidden();
@@ -1076,6 +1076,21 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await expect(notes.getByText("No Chat Notes", { exact: true })).toBeVisible();
   await notes.getByRole("button", { name: "Done", exact: true }).click();
   await expect(notes).toBeHidden();
+
+  let cleared = false;
+  await page.route("**/api/chat-choices", (route) => {
+    if (route.request().method() === "DELETE") cleared = true;
+    return route.fulfill({
+      json: { chats: cleared ? [] : [{ chat: "one", title: "One Chat", count: 2, at: stamp }] },
+    });
+  });
+  await chat.getByRole("button", { name: "Manage Chat Choices", exact: true }).click();
+  const choices = page.getByRole("dialog", { name: "Chat Choices", exact: true });
+  await choices.getByRole("button", { name: "Clear All", exact: true }).click();
+  const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
+  await confirm.getByRole("button", { name: "Clear All", exact: true }).click();
+  await expect(choices.getByText("No Chat Choices", { exact: true })).toBeVisible();
+  await choices.getByRole("button", { name: "Done", exact: true }).click();
 
   const danger = page.getByRole("region", { name: "Danger Zone", exact: true });
   await danger.getByRole("button", { name: "Clear", exact: true }).scrollIntoViewIfNeeded();
