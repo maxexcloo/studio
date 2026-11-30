@@ -835,8 +835,6 @@ export async function fixtures(page: Page) {
             : (!similar && sort === "disliked") || i.rating !== "disliked") &&
           (!url.searchParams.has("tag") ||
             url.searchParams.getAll("tag").some((tag) => i.caption?.tags?.includes(tag))) &&
-          (!url.searchParams.has("character") ||
-            i.identity?.characterId === url.searchParams.get("character")) &&
           (!url.searchParams.has("set") || i.resultSet?.id === url.searchParams.get("set")) &&
           (!url.searchParams.has("chat") ||
             i.chat?.conversationId === url.searchParams.get("chat")) &&
@@ -1084,12 +1082,9 @@ export async function fixtures(page: Page) {
         ],
       });
     if (
-      [
-        "/api/gallery/captions",
-        "/api/gallery/captions/me",
-        "/api/gallery/embeddings",
-        "/api/gallery/faces",
-      ].includes(path)
+      ["/api/gallery/captions", "/api/gallery/captions/me", "/api/gallery/embeddings"].includes(
+        path,
+      )
     )
       return respond({
         state: "finished",

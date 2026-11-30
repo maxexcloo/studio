@@ -27,7 +27,6 @@ import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
-import { identityNote } from "../characters/identity";
 import { charactersQuery, promptCardsQuery } from "../characters/queries";
 import { useStartCard } from "../characters/useCardFrom";
 import {
@@ -408,30 +407,6 @@ function PartLabel({ children }: { children: React.ReactNode }) {
     <Text size="xs" c="dimmed">
       {children}
     </Text>
-  );
-}
-
-/**
- * Output › Face Check's finding for a result made with a character, naming the character, and
- * whether it is the automatic redo of a result whose face drifted.
- */
-function FaceCheck({ identity, faceRedo }: Pick<MediaItem, "identity" | "faceRedo">) {
-  const characters = useQuery(charactersQuery);
-  const name =
-    characters.data?.find((card) => card.id === identity?.characterId)?.name || "the character";
-  return (
-    <Stack gap={2}>
-      {identity && (
-        <Text span inherit c={identity.drifted ? "orange" : undefined}>
-          {identityNote(identity, name)}
-        </Text>
-      )}
-      {faceRedo && (
-        <Text span inherit>
-          Redone automatically after the face drifted.
-        </Text>
-      )}
-    </Stack>
   );
 }
 
@@ -1046,7 +1021,6 @@ export function MediaDetails({
       ],
     ] as [string, React.ReactNode][]
   ).filter(([, value]) => Boolean(value));
-  const faceCheck = Boolean(item.identity || item.faceRedo);
   return (
     <Stack gap="lg" fz="sm">
       <ResultNotes item={item} zIndex={zIndex} />
@@ -1123,20 +1097,7 @@ export function MediaDetails({
       )}
       {/* Model already names its steps. */}
       <Section title="Settings" rows={details.settings.filter(([label]) => label !== "Steps")} />
-      <Section
-        title="Output"
-        rows={[
-          ...details.output,
-          ...(faceCheck
-            ? [
-                [
-                  "Face Check",
-                  <FaceCheck key="face" identity={item.identity} faceRedo={item.faceRedo} />,
-                ] as [string, React.ReactNode],
-              ]
-            : []),
-        ]}
-      />
+      <Section title="Output" rows={details.output} />
       <Section title="Timing" rows={details.timing} inOrder />
     </Stack>
   );

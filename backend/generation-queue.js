@@ -417,8 +417,7 @@ export function createGenerationQueue({
           logEvent("Dropped a Dream job that failed for good", { job: job.id });
         }
         if (job.status !== "completed") return;
-        // Its results keep the result it was made from, once the run has left the queue too, and
-        // whether Face Check's redo made them (domain/face-redo.ts).
+        // Saved versions keep their source link and recorded origin.
         if (job.parentItemId)
           updateGalleryJob(job.id, {
             ...resultSource(job, job.parentItemId, {

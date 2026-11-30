@@ -13,12 +13,6 @@ import { ClearUsageStatistics, UsageStatistics } from "./UsageStatistics";
 
 /** Background features with a catch-up pass over the gallery, each a row in Catch Up. */
 const passes: Record<string, Omit<ComponentProps<typeof GalleryPass>, "label">> = {
-  STUDIO_FACE_CHECK: {
-    route: "/api/gallery/faces",
-    description: "Check existing gallery images for faces.",
-    remaining: "to check",
-    progressLabel: "Face Check Progress",
-  },
   STUDIO_GALLERY_CAPTIONS: {
     route: "/api/gallery/captions",
     description: "Caption existing gallery images.",
