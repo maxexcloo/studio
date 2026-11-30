@@ -9,6 +9,7 @@ import {
   projectRangeInputs,
 } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
+import { placeholderTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
@@ -26,9 +27,6 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
-const numberedRun =
-  /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
-
 function requestedName(title, request, subject = "set|series") {
   if (!title || !request) return false;
   const name = escape(title);
@@ -40,14 +38,14 @@ function requestedName(title, request, subject = "set|series") {
   return new RegExp(String.raw`\b${affirmative}(?:${direct}|${assignment})`, "iu").test(request);
 }
 
-/** A numbered run label only names the set when the person asked for that name. */
+/** A placeholder only names the set when the person asked for that name. */
 export function descriptiveSetTitle(title, request) {
-  return title && (!numberedRun.test(title) || requestedName(title, request)) ? title : undefined;
+  return title && (!placeholderTitle(title) || requestedName(title, request)) ? title : undefined;
 }
 
 export function descriptiveResultTitle(title, request) {
   const subject = String.raw`(?:\w+\s+)?(?:clip|image|photo|result|variant|video)`;
-  return numberedRun.test(title) && !requestedName(title, request, subject) ? "" : title;
+  return placeholderTitle(title) && !requestedName(title, request, subject) ? "" : title;
 }
 
 /**
