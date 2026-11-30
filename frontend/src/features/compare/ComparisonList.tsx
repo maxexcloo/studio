@@ -64,6 +64,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
     ratingChoices.find(({ value }) => value === requested && value !== "all")?.value ?? "all";
   const { columns } = useGalleryColumns();
   const comparisons = useQuery(comparisonsQuery);
+  const words = query.toLowerCase().trim().split(/\s+/).filter(Boolean);
   // The winner, else the first variant with media, else the first still in the gallery, is the cover.
   const cards = (comparisons.data?.comparisons || []).flatMap((comparison) => {
     const rated = comparison.rating || "unrated";
@@ -81,7 +82,6 @@ export function ComparisonList({ view }: { view: ReactNode }) {
         : cover.resultSet?.id === comparison.id
           ? comparison.variants.find(({ item }) => item === cover)!.label
           : mediaTitle(cover);
-    const words = query.toLowerCase().trim().split(/\s+/);
     const text = [
       title,
       comparison.prompt,
@@ -107,6 +107,16 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       nameReverse: -name,
     }[sort];
   });
+  const count = { image: 0, video: 0 };
+  for (const { comparison } of cards)
+    for (const { item } of comparison.variants)
+      if (item?.url && (item.type === "image" || item.type === "video")) count[item.type]++;
+  const results = [
+    count.image && plural(count.image, "Image"),
+    count.video && plural(count.video, "Video"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   // Holding a card's tile opens its menu, which is keyed by the cover's ID.
   const [menu, setMenu] = useState<string | null>(null);
   const hold = useHoldToSelect(
@@ -127,7 +137,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
           query={query}
           onQueryChange={(value) => update("q", value)}
           searchLabel="Search Comparisons"
-          results={cards.length ? plural(cards.length, "Comparison") : undefined}
+          results={results || undefined}
           sort={{
             label: "Sort Comparisons",
             groups: [galleryCollectionSortLabels],
