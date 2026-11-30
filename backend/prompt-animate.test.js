@@ -55,6 +55,8 @@ test("each profile shape gets its guide's format, with sound where supported", (
     assert.match(system, /makes sound with the picture/, profile.id);
     assert.match(system, /only 8 seconds long: write for exactly that time/, profile.id);
     assert.match(system, /Preserve requested dialogue/, profile.id);
+    assert.match(system, /Preserve requested wording, language and accent/, profile.id);
+    assert.match(system, /carry forward their spoken language and voice/, profile.id);
     assert.match(system, /Honor requested silence/, profile.id);
     assert.match(system, /speech to at most about 20 words/, profile.id);
   }
@@ -64,6 +66,7 @@ test("each profile shape gets its guide's format, with sound where supported", (
     clip: { seconds: 5, fps: 16 },
   });
   assert.match(silent, /makes no sound/);
+  assert.doesNotMatch(silent, /language and accent/);
   assert.doesNotMatch(silent, /dialogue with who says it/);
   assert.match(silent, /only 5 seconds long at 16 fps/);
   assert.match(silent, /At 16 fps fast motion judders/);

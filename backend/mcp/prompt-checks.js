@@ -1,5 +1,4 @@
 // Checks generate applies to prompt text: a full-body person gets face detail, and exact prompts must not carry instructions.
-import { similarPrompt } from "../domain/dream-concepts.ts";
 import { maxGenerationImages } from "./controls.js";
 
 const numberWords = {
@@ -85,18 +84,6 @@ export function promptListProblem(prompts) {
       return `prompts ${seen.get(key) + 1} and ${index + 1} have the same words, so they make the same image. For more images of one prompt, raise count; otherwise make each prompt distinct (vary framing, angle, pose, outfit or setting) and call generate again.`;
     seen.set(key, index);
   }
-  return "";
-}
-
-/**
- * The refusal for prompts that repeat one of the conversation's earlier sets (`earlier`, each its
- * number and prompts), or '' when none does: a large batch otherwise circles the same ideas.
- */
-export function repeatedSetProblem(prompts, earlier) {
-  for (const [index, prompt] of prompts.entries())
-    for (const set of earlier)
-      if (set.prompts.some((other) => similarPrompt(prompt, other)))
-        return `prompt ${index + 1} repeats set ${set.number}. Give each prompt a new idea (subject, setting, outfit, action or framing) that earlier sets haven't used, and call generate again.`;
   return "";
 }
 

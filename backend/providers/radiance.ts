@@ -78,6 +78,8 @@ export const isFastH3 = (model: string) => model.toLowerCase().includes("fasth3"
 /** LTX-2.5: text or a first frame to video; the distilled release runs only its eight steps. */
 const isLtx = (model: string) => model.toLowerCase().startsWith("ltx-");
 const isDistilledLtx = (model: string) => isLtx(model) && model.toLowerCase().includes("distilled");
+export const fixedVideoSteps = (model: string) =>
+  isFastH3(model) || isDistilledLtx(model) ? 8 : undefined;
 
 /**
  * Qwen and Noct limits, shared by their profiles and requests. A one-GPU IQ8R entry's 8192-token
@@ -390,7 +392,7 @@ export function videoRequest(
   const loras = radianceLoras(values.loras);
   if (loras.length) body.loras = loras;
   // FastH3 and distilled LTX-2.5 run only their trained schedules; tuning from another profile is left out.
-  const fixed = isFastH3(model) ? 8 : isDistilledLtx(model) ? 8 : 0;
+  const fixed = fixedVideoSteps(model);
   const total = fixed || Number(values.steps);
   if (!fixed) body.num_inference_steps = total;
   // Only LTX-2.5's base model is guided; the others refuse a guidance scale and negative.
