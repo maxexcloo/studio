@@ -186,14 +186,15 @@ jobs:
       # Every shard reports its failures; one failing shard doesn't hide the others'.
       fail-fast: false
       matrix:
-        # Desktop and WebKit cases take longer than Chromium phone cases.
         project: ${{ fromJSON(needs.prepare.outputs.webkit-run && '["desktop"]' || '["desktop","phone-webkit"]') }}
-        shard: [1/3, 2/3, 3/3]
+        shard: [1/4, 2/4, 3/4, 4/4]
         include:
           - project: phone
-            shard: 1/2
+            shard: 1/3
           - project: phone
-            shard: 2/2
+            shard: 2/3
+          - project: phone
+            shard: 3/3
     container:
       image: ${{ needs.prepare.outputs.browser-image }}
       options: --init --ipc=host

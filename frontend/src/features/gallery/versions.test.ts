@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import type { MediaItem } from "../../types";
+import type { MediaItem, QueueJob } from "../../types";
 import { derivations, versionGroups, versionSources, versionTree } from "./versions.ts";
 
 const result = (id: string, minute: number, parentItemId?: string, derived?: boolean) =>
@@ -47,6 +47,55 @@ test("groups hold only versions, ordered by their latest, not runs sharing a ses
     groups.map((group) => group.map(({ id }) => id)),
     [["derived"], ["unrelated"], ["original", "other", "edit", "again", "latest"]],
   );
+});
+
+test("an in-flight version joins only the named result of a multi-result run", () => {
+  const first = { ...original, jobId: "source-run" };
+  const sibling = { ...result("sibling", 0), jobId: first.jobId };
+  const pending = { ...result("pending", 1), jobId: "rerun", status: "pending", url: "" };
+  const source: QueueJob = {
+    id: first.jobId,
+    jobId: first.jobId,
+    sessionId: "session",
+    operation: "image",
+    status: "completed",
+    reason: "",
+    input: {
+      kind: "image",
+      profileId: "image:test",
+      prompt: first.prompt!,
+      negative: "",
+      width: 1024,
+      height: 1024,
+      steps: 12,
+      cfg: 4,
+      seed: "",
+      count: 2,
+      fps: 24,
+      frames: 1,
+      loras: [],
+      referenceAssets: [],
+    },
+    items: [first, sibling],
+    outputs: [first, sibling],
+    createdAt: first.createdAt!,
+    updatedAt: first.createdAt!,
+  };
+  const rerun: QueueJob = {
+    ...source,
+    id: pending.jobId,
+    jobId: pending.jobId,
+    parentJobId: first.jobId,
+    parentItemId: first.id,
+    status: "running",
+    items: [pending],
+    outputs: [],
+  };
+
+  assert.deepEqual(versionGroups([pending, sibling, first], [source, rerun]), [
+    [first, pending],
+    [sibling],
+  ]);
 });
 
 test("a version whose source is not loaded starts its own tree", () => {
