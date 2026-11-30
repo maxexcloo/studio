@@ -24,6 +24,79 @@ test("parked SeedVR2 can be queued without a model library or a ComfyUI worker",
   assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
 });
 
+test("Gallery upscales keep the media kind and the Studio or MCP queue priority", async (t) => {
+  const engines = { image: "seedvr2", video: "kandinsky-video" };
+  const previous = process.env.STUDIO_WORKERS;
+  process.env.STUDIO_WORKERS = JSON.stringify(
+    Object.values(engines).map((engine) => ({
+      id: engine,
+      backend: engine,
+      url: `http://${engine}:8188`,
+      capabilities: ["upscale"],
+    })),
+  );
+  t.after(() => {
+    if (previous === undefined) delete process.env.STUDIO_WORKERS;
+    else process.env.STUDIO_WORKERS = previous;
+  });
+  const { findDirectRoute } = await import("../domain/direct-route.ts");
+  const { mediaRank } = await import("../domain/queue.ts");
+  const { createMcpDomainRequest } = await import("../mcp/studio-requests.js");
+  const { registerUpscaleRoutes } = await import("./routes.js");
+  const app = { get() {} };
+  const db = runtimeDatabase(runtime);
+  const store = new Store(db);
+  const cases = [
+    ["video", true],
+    ["image", true],
+    ["video", false],
+    ["image", false],
+  ];
+  writeGalleryRows(
+    db,
+    cases.map(([kind, fromMcp]) => {
+      const id = `${kind}-${fromMcp ? "mcp" : "studio"}`;
+      const filename = `${id}.${kind === "video" ? "mp4" : "png"}`;
+      return {
+        id,
+        type: kind,
+        status: "done",
+        url: `/comfy/view?filename=${filename}&subfolder=studio&type=media`,
+        width: 96,
+        height: 64,
+        createdAt: new Date().toISOString(),
+      };
+    }),
+  );
+  registerUpscaleRoutes(app, {
+    loadComfyContext: async () => ({ info: { upscaleReady: true } }),
+    store,
+    queue: { tick() {} },
+  });
+  const request = createMcpDomainRequest({ app });
+  const route = "/api/upscale";
+  const results = [];
+  for (const [kind, fromMcp] of cases) {
+    const galleryItemId = `${kind}-${fromMcp ? "mcp" : "studio"}`;
+    const body = { galleryItemId, engine: engines[kind] };
+    const result = fromMcp
+      ? await request("POST", route, body, "", undefined)
+      : await findDirectRoute(app, "POST", route).run(undefined, { body });
+    assert.equal(result.status, 200, JSON.stringify(result.payload));
+    results.push(store.job("", result.payload.jobId));
+  }
+  results.sort((a, b) => mediaRank(a) - mediaRank(b));
+  assert.deepEqual(
+    results.map(({ input, priority }) => [input.galleryItemId, priority]),
+    [
+      ["image-studio", 0],
+      ["image-mcp", 1],
+      ["video-studio", 0],
+      ["video-mcp", 1],
+    ],
+  );
+});
+
 for (const [mode, engine = "seedvr2", kind = "image"] of [
   ["Gallery"],
   ["Gallery deleted while running"],
