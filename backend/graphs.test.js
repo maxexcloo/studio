@@ -201,6 +201,68 @@ test("a guiding reference's strength reaches its mapped input; without one the g
   assert.equal(graph["3"].inputs.strength, 1.25);
 });
 
+test("MOSS edit conditioning keeps the staged and configured references in order", async () => {
+  const references = ["first", "second", "third", "configured"];
+  const images = Object.fromEntries(
+    references.map((_, index) => [`images.image_${index}`, [`scale-${index}`, 0]]),
+  );
+  const graph = {
+    positive: { class_type: "TextEncodeMOSSImageEdit", inputs: { text: "", ...images } },
+    negative: { class_type: "TextEncodeMOSSImageEdit", inputs: { text: "", ...images } },
+  };
+  for (const [index, slot] of references.entries()) {
+    graph[slot] = {
+      class_type: "LoadImage",
+      inputs: { image: slot === "configured" ? "saved.png" : "" },
+    };
+    graph[`scale-${index}`] = {
+      class_type: "ImageScaleToTotalPixels",
+      inputs: { image: [slot, 0] },
+    };
+  }
+  fs.writeFileSync(
+    path.join(userWorkflowsDir, "moss-optional-references.json"),
+    JSON.stringify({
+      studio: {
+        id: "moss-optional-references",
+        kind: "image",
+        family: "moss_image",
+        controls: {
+          prompt: { node: "positive", input: "text" },
+          negative: { node: "negative", input: "text" },
+        },
+        mediaInputs: references.map((id, index) => ({
+          id,
+          required: index === 0,
+          control: { node: id, input: "image" },
+        })),
+      },
+      graph,
+    }),
+  );
+  const result = await customWorkflowGraph({
+    workflow: "custom:moss-optional-references",
+    prompt: "Change the red circle to blue",
+    referenceAssets: [
+      { slot: "third", comfyName: "third.png" },
+      { slot: "first", comfyName: "first.png" },
+    ],
+  });
+  for (const id of ["positive", "negative"]) {
+    assert.deepEqual(
+      Object.entries(result[id].inputs).filter(([key]) => key.startsWith("images.")),
+      [
+        ["images.image_0", ["scale-0", 0]],
+        ["images.image_1", ["scale-2", 0]],
+        ["images.image_2", ["scale-3", 0]],
+      ],
+    );
+  }
+  assert.equal(result.first.inputs.image, "first.png");
+  assert.equal(result.third.inputs.image, "third.png");
+  assert.equal(result.configured.inputs.image, "saved.png");
+});
+
 test("each run names its saves, so ComfyUI reruns them for an exact repeat", () => {
   const graph = () => ({
     1: { class_type: "SaveImage", inputs: { filename_prefix: "studio/image" } },
