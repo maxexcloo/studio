@@ -24,6 +24,7 @@ export function registerVariantsTool({
   const summary = ({
     id,
     createdAt,
+    title,
     axis,
     prompt,
     dream,
@@ -36,7 +37,7 @@ export function registerVariantsTool({
   }) => ({
     id,
     link: link(id),
-    title: dream?.question || card?.name || comparisonTitle(prompt, axis),
+    title: title || dream?.question || card?.name || comparisonTitle(prompt, axis),
     created_at: createdAt,
     rating,
     variants: variants.length,
@@ -336,7 +337,7 @@ export function registerVariantsTool({
             text: `Queued options ${letter(0)}–${letter(jobs.length - 1)} of ${source}, varying ${axis}, with its seed. Share the comparison link and options, ask the user to pick a letter, and end your turn.\n\n[Compare Side by Side](${compare})\n${lines.join("\n")}\n${scopeMarkdown(links, "image")}`,
           },
         ],
-        structuredContent: { compare, links },
+        structuredContent: { compare, title: made.title, links },
       };
     },
   );

@@ -1,4 +1,4 @@
-import { promptWords } from "./titles.ts";
+import { promptWords, titleCase } from "./titles.ts";
 
 /** How many variants one compare set holds, up to one per letter from A to Z. */
 export const compareVariants = { min: 2, max: 26 };
@@ -10,7 +10,7 @@ export const comparisonSetTitle = "Comparison";
 export function comparisonTitle(prompt?: unknown, axis?: string) {
   const subject = promptWords(typeof prompt === "string" ? prompt : "");
   const cleanAxis = String(axis || "").trim();
-  const prefix = cleanAxis ? `Compare ${cleanAxis}` : "Compare";
+  const prefix = cleanAxis ? `Compare ${titleCase(cleanAxis)}` : "Compare";
   return subject ? `${prefix}: ${subject}`.slice(0, 80) : cleanAxis ? prefix : comparisonSetTitle;
 }
 

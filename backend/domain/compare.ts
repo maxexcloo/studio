@@ -4,11 +4,13 @@ import type { CharacterView } from "../../shared/characters.ts";
 import {
   type ComparisonRating,
   compareVariants,
+  comparisonSetTitle,
   comparisonTitle,
   letter,
 } from "../../shared/compare.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
+import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
@@ -23,6 +25,7 @@ export interface ComparisonRecord {
   id: string;
   ownerId: string;
   createdAt: string;
+  title?: string;
   /** The shared seed; empty when the variants were drawn with different seeds. */
   seed: string;
   jobIds: string[];
@@ -44,10 +47,15 @@ type GalleryItem = QueueMedia & {
   uploaded?: boolean;
   type?: string;
   status?: string;
-  resultSet?: { id: string };
+  resultSet?: { id: string; title?: string };
+  resultMetadata?: ResultMetadata;
+  source?: { title?: string };
   settings?: GenerationInput;
   dream?: { state?: string; pair?: { id: string; side: number; label: string; question: string } };
 };
+const comparisonSubject = (item?: GalleryItem | null) =>
+  item?.resultMetadata?.title || item?.title || item?.source?.title || item?.prompt;
+
 interface Request {
   studioAccount?: GenerationAccount;
   params: Record<string, string>;
@@ -182,8 +190,14 @@ export function registerCompareRoutes(
     const sets = new Set(variants.map((variant) => variant.item?.resultSet?.id));
     const [set] = sets;
     const card = options.card?.(record.ownerId, record.id);
+    const savedTitle = variants
+      .map(({ item }) => item?.resultSet)
+      .find((set) => set?.id === record.id && set.title && set.title !== comparisonSetTitle)?.title;
+    const subject = variants.map(({ item }) => comparisonSubject(item)).find(Boolean);
+    const title = card?.name || record.title || savedTitle || comparisonTitle(subject, record.axis);
     return {
       id: record.id,
+      title,
       ...(card ? { card } : {}),
       createdAt: record.createdAt,
       seed: record.seed,
@@ -231,6 +245,7 @@ export function registerCompareRoutes(
       return [
         {
           ...show(record, items, ratings[record.id]),
+          title: items[0].dream!.pair!.question,
           dream: { question: items[0].dream!.pair!.question },
         },
       ];
@@ -271,6 +286,14 @@ export function registerCompareRoutes(
       vote: null,
       ...extra,
     };
+    const subject = jobIds
+      .map(
+        (jobId, index) =>
+          comparisonSubject(recordItem(record, items, index)) ||
+          store.job(ownerId, jobId)?.input.prompt,
+      )
+      .find(Boolean);
+    if (subject) record.title = comparisonTitle(subject, record.axis);
     save(record);
     return record;
   }
@@ -573,8 +596,9 @@ export function registerCompareRoutes(
       return { status: 200, payload: { preview: true, axis, variants: planned } };
     }
     const id = randomUUID();
+    const source = repeat?.sources[0]?.item ?? items.find(({ id }) => id === parentItemId);
     const setTitle = comparisonTitle(
-      variants[0]?.input?.prompt,
+      comparisonSubject(source) || variants[0]?.input?.prompt,
       typeof axis === "string" ? axis : undefined,
     );
     const session =
@@ -617,6 +641,7 @@ export function registerCompareRoutes(
       id,
       ownerId,
       createdAt: new Date().toISOString(),
+      title: setTitle,
       seed: new Set(seeds).size === 1 ? shared : "",
       jobIds,
       labels: variants.map((variant) => String(variant.label).trim()),

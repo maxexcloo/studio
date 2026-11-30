@@ -862,6 +862,7 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
     createdAt: stamp,
     seed: "7",
     axis: "lighting",
+    title: "Compare Lighting: Fox at Dusk",
     vote: winner?.jobId ?? null,
     winnerItemId: winner?.id ?? null,
     variants: items.map((item, index) => ({
@@ -883,7 +884,9 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
     }),
   );
   await page.goto("/compare/fox-options");
-  await expect(page.getByRole("heading", { name: "Which Lighting?", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("heading", { name: "Compare Lighting: Fox at Dusk", exact: true }),
+  ).toBeVisible();
   if (testInfo.project.use.isMobile) {
     const viewport = page.viewportSize()!;
     await page.setViewportSize({ width: 740, height: 320 });

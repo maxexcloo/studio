@@ -233,7 +233,7 @@ export function ComparePage() {
         </Stack>
       </Alert>
     );
-  const { variants, seed, prompt, negative, set, axis, dream, card, sourceComparisonId } =
+  const { variants, seed, prompt, negative, set, title, axis, dream, card, sourceComparisonId } =
     comparison.data;
   const gallerySet = comparisonSearch === undefined ? set : undefined;
   const kind = items[0]?.type ?? "image";
@@ -305,7 +305,7 @@ export function ComparePage() {
   // Sized like the Gallery's view menu beside its toolbar, not a page heading.
   const heading = (
     <Title order={1} fz={phone ? "sm" : "md"} fw={600} lh={1.2}>
-      {comparisonTitle({ axis, dream })}
+      {comparisonTitle({ title, axis, dream })}
     </Title>
   );
   const layoutSwitch = (

@@ -6126,7 +6126,12 @@ test("variants offers lettered options of a result, records the pick and takes l
       f.jobs.set(id, job);
       return { jobId: id, label: name, item: { jobId: id, index: 0, number: f.numbered(job) } };
     });
-    res.status(201).json({ id: "fox-options", axis: req.body.axis, variants });
+    res.status(201).json({
+      id: "fox-options",
+      title: "Compare Lighting: Fox on the Ridge",
+      axis: req.body.axis,
+      variants,
+    });
   });
   f.app.put("/api/comparisons/:id/vote", (req, res) => {
     votes.push([req.params.id, req.body]);
@@ -6196,6 +6201,7 @@ test("variants offers lettered options of a result, records the pick and takes l
     },
   ]);
   const text = texts(offered);
+  assert.equal(data(offered).title, "Compare Lighting: Fox on the Ridge");
   assert.match(text, /^Queued options A–B of #1, varying lighting/);
   assert.match(
     text,

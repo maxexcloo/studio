@@ -16,6 +16,7 @@ export interface ComparisonLocationState {
 export interface Comparison {
   id: string;
   createdAt: string;
+  title?: string;
   sourceComparisonId?: string;
   /** The shared seed; empty when the variants used different seeds. */
   seed: string;
@@ -58,9 +59,13 @@ export const comparisonsQuery = queryOptions({
   queryFn: () => api<{ comparisons: Comparison[] }>("/api/comparisons"),
 });
 
-/** A comparison's heading: Dream's question or the one its axis asks, else Compare. */
-export const comparisonTitle = ({ axis, dream }: Pick<Comparison, "axis" | "dream">) =>
-  dream?.question || (axis ? `Which ${titleCase(axis)}?` : "Compare");
+/** The saved comparison title, with a heading for records that did not name the comparison. */
+export const comparisonTitle = ({
+  title,
+  axis,
+  dream,
+}: Pick<Comparison, "title" | "axis" | "dream">) =>
+  title || dream?.question || (axis ? `Which ${titleCase(axis)}?` : "Compare");
 
 /** Compare Again recreates finished images, with the winner first. */
 export const againItems = ({ variants, winnerItemId }: Comparison) =>

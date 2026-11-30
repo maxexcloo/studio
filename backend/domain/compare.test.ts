@@ -152,6 +152,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
     projectId: "foxes",
   });
   assert.equal(run.status, 201);
+  assert.equal(run.body.title, "Compare Steps: Fox");
   const jobs = run.body.variants.map((entry: { jobId: string }) =>
     store.job("alice", entry.jobId)!,
   );
@@ -168,8 +169,8 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.deepEqual(
     jobs.map((job: { input: Record<string, unknown> }) => job.input.resultSet),
     [
-      { id: run.body.id, title: "Compare steps: Fox", index: 0, variation: "Steps 20" },
-      { id: run.body.id, title: "Compare steps: Fox", index: 1, variation: "Steps 40" },
+      { id: run.body.id, title: "Compare Steps: Fox", index: 0, variation: "Steps 20" },
+      { id: run.body.id, title: "Compare Steps: Fox", index: 1, variation: "Steps 40" },
     ],
   );
   assert.equal(new Set(jobs.map((job: { sessionId: string }) => job.sessionId)).size, 1);
@@ -296,6 +297,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
   // Compare Selected names each job's chosen image, which shows and wins in place of its first.
   gallery.push({
     id: "w-1",
+    resultMetadata: { title: "Fox Beside Pines" },
     jobId: winner.jobId,
     ownerId: "alice",
     type: "image",
@@ -316,6 +318,11 @@ test("compare runs queue one seeded set, read back per owner and record the star
     404,
     "an image must belong to its job",
   );
+
+  assert.equal(selected.body.title, "Compare: Fox Beside Pines");
+  const picked = await request(`/${selected.body.id}/vote`, { itemId: "o-0" }, "PUT");
+  assert.equal(picked.body.winnerItemId, "o-0");
+  assert.equal((await request(`/${selected.body.id}`)).body.title, selected.body.title);
 
   // The whole list adds the owner's kept Dream comparisons, in date order.
   const history = (await request("")).body.comparisons;
