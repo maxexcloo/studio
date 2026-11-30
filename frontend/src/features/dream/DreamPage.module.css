@@ -108,6 +108,9 @@
 .fit[data-cover] > video {
   object-fit: cover;
 }
+.fit[data-align-top]:not([data-cover]) > :is(img:not(.backdrop), video) {
+  object-position: center top;
+}
 .fit > .backdrop {
   object-fit: cover;
   filter: blur(20px) brightness(0.64);
@@ -162,11 +165,8 @@
   left: var(--mantine-spacing-sm);
   pointer-events: none;
 }
-.pairDuration {
-  position: absolute;
-  right: var(--mantine-spacing-xs);
-  bottom: var(--mantine-spacing-xs);
-  pointer-events: none;
+.caption[data-video] {
+  padding-bottom: var(--mantine-spacing-lg);
 }
 .hint {
   position: absolute;
@@ -440,6 +440,9 @@
 /* Incoming and selected media fit into the same space above the caption. */
 .previewStrip > * {
   padding-bottom: min(var(--overlay-space, 0px), 25dvh);
+}
+.previewStage[data-caption-overlay] .previewStrip > [data-side] {
+  align-items: flex-start;
 }
 .previewContent .previewMain {
   grid-template-rows: auto minmax(0, 1fr) auto;

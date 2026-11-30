@@ -19,7 +19,15 @@ function MediaBackdrop({ src }: { src?: string }) {
  * its box where little is cropped (`covers`), and otherwise shows whole over its `MediaBackdrop`;
  * the choice follows the recorded size alone, so it holds while the media loads.
  */
-export function DeckMedia({ item, videoSlot }: { item: MediaItem; videoSlot?: VideoSlot }) {
+export function DeckMedia({
+  item,
+  videoSlot,
+  alignTop,
+}: {
+  item: MediaItem;
+  videoSlot?: VideoSlot;
+  alignTop?: boolean;
+}) {
   const source = mediaSource(item);
   const { ref, box } = useBoxShape<HTMLDivElement>();
   const slots = useContext(DreamVideoSlots);
@@ -36,7 +44,12 @@ export function DeckMedia({ item, videoSlot }: { item: MediaItem; videoSlot?: Vi
   const image = item.type === "video" ? source.thumbnailUrl : source.displayUrl;
   const still = image && failedImage !== image ? image : undefined;
   return (
-    <div ref={fit} className={classes.fit} data-cover={cover || undefined}>
+    <div
+      ref={fit}
+      className={classes.fit}
+      data-cover={cover || undefined}
+      data-align-top={alignTop || undefined}
+    >
       {!cover && <MediaBackdrop src={still} />}
       {still && (
         <img

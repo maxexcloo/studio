@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Badge,
   Box,
   Button,
   Group,
@@ -27,16 +26,12 @@ import {
 } from "react";
 
 import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
-import { loraName } from "../../../../shared/profiles";
-import { promptDescription, promptWords } from "../../../../shared/titles";
 import { likeColour } from "../../theme";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
-import { enabledLoras } from "../gallery/editProfile";
-import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { galleryItemQuery } from "../gallery/queries";
 import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
@@ -45,7 +40,6 @@ import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChro
 import { ViewerDetails, dismissViewer } from "../gallery/ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "../gallery/ViewerMediaStrip";
 import { ZoomImage } from "../gallery/zoomImage";
-import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
@@ -60,97 +54,9 @@ import { type Fly, SwipeCard } from "./SwipeCard";
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
-function dreamCaption(item: DreamItem, title?: string) {
-  const video = item.type === "video";
-  const label = (text?: string) => (video ? promptDescription(text) : text);
-  const resultTitle = label(item.title) || (video ? promptWords(item.prompt) : "");
-  const savedWhy = video
-    ? item.dream?.why?.split(" · ").map(promptDescription).filter(Boolean).join(" · ")
-    : item.dream?.why;
-  // Clips written before Dream named them say how they were made, over their gallery title.
-  const why =
-    savedWhy ||
-    (video
-      ? [item.dream?.arm === "extend" ? "Extended" : "Animated", resultTitle]
-          .filter(Boolean)
-          .join(" · ")
-      : "");
-  const [direction, ...details] = why.split(" · ");
-  // How a clip was made heads nothing when the subject can: it belongs in the reason.
-  const made = /^(?:Extended|Animated) with /.test(direction);
-  const customTitle = label(title);
-  const heading =
-    customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
-  const reason = customTitle || made ? why : details.join(" · ");
-  return { heading, reason };
-}
-
-/** Why Dream made a result and the LoRAs it tried, each rated here. */
-function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
-  const info = useQuery(loraInfoQuery);
-  const { heading, reason } = dreamCaption(item, title);
-  // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
-  const loras = (enabledLoras(item.settings) ?? []).map((lora) => String(lora.name));
-  const project = item.dream?.inputs?.project;
-  return (
-    <div className={classes.caption}>
-      {project && (
-        <Badge
-          size="xs"
-          variant="default"
-          mb={4}
-          w="fit-content"
-          leftSection={<icons.project size={12} />}
-        >
-          {project}
-        </Badge>
-      )}
-      {heading && (
-        <Text fw={600} lineClamp={full ? undefined : 1}>
-          {heading}
-        </Text>
-      )}
-      {reason && (
-        <Text size="sm" c="dimmed" lineClamp={full ? undefined : 2}>
-          {reason}
-        </Text>
-      )}
-      {loras.map((file) => {
-        const title = loraName(file, info.data?.loras[file]);
-        return (
-          <Group key={file} gap="xs" wrap="nowrap" justify="space-between">
-            <Text size="xs" truncate>
-              LoRA: {title}
-            </Text>
-            <LoraRatings file={file} title={title} />
-          </Group>
-        );
-      })}
-    </div>
-  );
-}
-
-function LibraryCaption({ item, full }: { item: MediaItem; full: boolean }) {
-  const title = mediaTitle(item);
-  const prompt = item.type === "video" ? promptDescription(item.prompt) : item.prompt?.trim();
-  return (
-    <div className={classes.caption}>
-      <ViewerTitle item={item} title={title} lineClamp={full ? undefined : 2} />
-      <ViewerMetadata item={item} />
-      {prompt && prompt.toLowerCase() !== title.toLowerCase() && (
-        <Text size="sm" c="dimmed" lineClamp={full ? undefined : 2}>
-          {prompt}
-        </Text>
-      )}
-    </div>
-  );
-}
-
 /** The deck's short caption over the media, or alongside it when held sideways. */
 export function CardText({
   item,
-  dreamt,
-  title,
   full = false,
   hideText,
   leading,
@@ -158,40 +64,33 @@ export function CardText({
   ref,
 }: {
   item: MediaItem;
-  dreamt: boolean;
-  title?: string;
   full?: boolean;
   hideText?: boolean;
   leading?: ReactNode;
-  /** A video's play/pause and sound, at the text's right end. */
+  /** A video's play/pause and sound, after its metadata. */
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const caption = hideText ? null : dreamt ? (
-    <Caption item={item as DreamItem} full={full} title={title} />
-  ) : (
-    <LibraryCaption item={item} full={full} />
-  );
+  const metadata = !hideText && <ViewerMetadata item={item} />;
   return (
     <div
       className={classes.overlay}
       data-video={Boolean(controls) || undefined}
-      role={ref && !hideText ? "group" : undefined}
-      aria-label={ref && !hideText ? "Result Caption" : undefined}
+      role={hideText ? undefined : "group"}
+      aria-label={hideText ? undefined : "Result Caption"}
     >
       {leading}
-      <div ref={ref}>
+      <div className={classes.caption} data-video={Boolean(controls) || undefined} ref={ref}>
+        {!hideText && <ViewerTitle item={item} lineClamp={full ? undefined : 2} />}
         {controls ? (
-          <Group wrap="nowrap" align="flex-end" gap={0}>
+          <Group wrap="nowrap" gap="xs">
             <Box flex={1} miw={0}>
-              {caption}
+              {metadata}
             </Box>
-            <Box pr="md" pb="lg">
-              {controls}
-            </Box>
+            {controls}
           </Group>
         ) : (
-          caption
+          metadata
         )}
       </div>
     </div>
@@ -204,13 +103,14 @@ interface FaceProps {
   /** A tap or click on the media, which shows or hides all the chrome. */
   onTap: () => void;
   bare: boolean;
+  alignTop: boolean;
 }
 
-function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
+function PreviewImage({ item, swipe, onTap, bare, alignTop }: FaceProps) {
   const source = mediaSource(item);
   return (
     <div className={classes.fit}>
-      <Suspense fallback={<DeckMedia item={item} />}>
+      <Suspense fallback={<DeckMedia item={item} alignTop={alignTop} />}>
         <ZoomImage
           mediaId={item.id}
           src={source.displayUrl}
@@ -222,13 +122,14 @@ function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
           swipe={swipe}
           onTap={onTap}
           hideControls={bare}
+          fitAtTop={alignTop}
         />
       </Suspense>
     </div>
   );
 }
 
-function PreviewFace({ item, swipe, onTap, bare }: FaceProps) {
+function PreviewFace({ item, swipe, onTap, bare, alignTop }: FaceProps) {
   const videoSwipe = useTouchSwipe(swipe);
   const dragged = useRef(false);
   return (
@@ -251,9 +152,9 @@ function PreviewFace({ item, swipe, onTap, bare }: FaceProps) {
       })}
     >
       {item.type === "image" ? (
-        <PreviewImage item={item} swipe={swipe} onTap={onTap} bare={bare} />
+        <PreviewImage item={item} swipe={swipe} onTap={onTap} bare={bare} alignTop={alignTop} />
       ) : (
-        <DeckMedia key={item.id} item={item} videoSlot="preview" />
+        <DeckMedia key={item.id} item={item} videoSlot="preview" alignTop={alignTop} />
       )}
     </div>
   );
@@ -275,9 +176,12 @@ function isPreviewBackdrop(target: HTMLElement, x: number, y: number) {
   if (!width || !height) return false;
   const rect = media.getBoundingClientRect();
   const scale = Math.min(rect.width / width, rect.height / height);
+  const fittedHeight = height * scale;
+  const top = fit.dataset.alignTop ? rect.top : rect.top + (rect.height - fittedHeight) / 2;
   return (
     Math.abs(x - (rect.x + rect.width / 2)) > (width * scale) / 2 ||
-    Math.abs(y - (rect.y + rect.height / 2)) > (height * scale) / 2
+    y < top ||
+    y > top + fittedHeight
   );
 }
 
@@ -368,11 +272,8 @@ export function DreamPreview({
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
-  const captionTitle =
-    card.kind === "set" ? card.title : card.kind === "pair" ? card.question : undefined;
   const showCaption = card.kind !== "library";
-  const dreamt = showCaption && !showingOriginal;
-  const caption = dreamCaption(item, captionTitle);
+  const captionOverlay = showCaption && !bare;
   const { play, controls, progress } = playback;
   const showOverlay = !bare && (showCaption || controls);
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
@@ -492,6 +393,7 @@ export function DreamPreview({
             ref={stageRef}
             tabIndex={-1}
             data-comparison={card.kind === "pair" || undefined}
+            data-caption-overlay={captionOverlay || undefined}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
               showOverlay
@@ -532,7 +434,13 @@ export function DreamPreview({
                           : undefined
                   }
                 >
-                  <PreviewFace item={item} swipe={strip.gesture} onTap={cycleChrome} bare={bare} />
+                  <PreviewFace
+                    item={item}
+                    swipe={strip.gesture}
+                    onTap={cycleChrome}
+                    bare={bare}
+                    alignTop={captionOverlay}
+                  />
                 </section>
                 <Neighbour item={next} side="next" />
               </div>
@@ -544,8 +452,6 @@ export function DreamPreview({
                 leading={comparisonChoices}
                 controls={controls}
                 item={item}
-                dreamt={dreamt}
-                title={captionTitle}
               />
             )}
             {showOverlay && progress}
@@ -554,7 +460,7 @@ export function DreamPreview({
           <ViewerChrome
             item={item}
             hidden={bare}
-            hideInfo={showCaption && (!dreamt || Boolean(caption.heading || caption.reason))}
+            hideInfo={showCaption}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
             closeLabel="Close Preview"

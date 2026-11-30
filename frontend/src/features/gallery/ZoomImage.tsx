@@ -26,6 +26,7 @@ export function ZoomImage({
   doubleClickZoom = false,
   hideControls,
   fill = false,
+  fitAtTop,
 }: {
   mediaId?: string;
   src: string;
@@ -44,6 +45,7 @@ export function ZoomImage({
   hideControls?: boolean;
   /** Rests filling the viewport, cropped, rather than whole; it doesn't pan there. */
   fill?: boolean;
+  fitAtTop?: boolean;
 }) {
   const instructions = useId();
   const [size, setSize] = useState({ width: width || 1, height: height || 1 });
@@ -62,6 +64,7 @@ export function ZoomImage({
     disabled: loading || failed,
     resetKey: displayed.mediaId,
     rest: fill ? "Fill" : "Fit",
+    fitAtTop,
   });
   const image = useRef<HTMLImageElement>(null);
   const suppressClick = useRef(false);
