@@ -9898,6 +9898,58 @@ test("axis varies one thing at one seed, one image each, as a lettered side-by-s
   assert.equal(f.submitted.length, 0);
 });
 
+test("MCP compares ten scenes across ten models as ten real Gallery comparisons", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const profiles = Array.from({ length: 10 }, (_, index) => ({
+    ...imageProfile,
+    id: `fixture-matrix-${index}`,
+    label: `Model ${index + 1}`,
+    backend: "radiance",
+    backendOptions: [],
+  }));
+  await f.profiles(profiles);
+  const prompts = Array.from({ length: 10 }, (_, index) => `Scene ${index + 1} with a blue bird`);
+  const args = {
+    prompts,
+    profile_ids: profiles.map(({ id }) => id),
+    profile_backend: "radiance",
+    axis: "Model",
+    loras: [],
+    seed: 41,
+  };
+  const unsupported = await call(client, "generate", { ...args, profile_backend: "comfyui" });
+  assert.equal(unsupported.isError, true);
+  assert.match(texts(unsupported), /unavailable on ComfyUI/);
+  assert.equal(f.submitted.length, 0);
+  const reply = await call(client, "generate", args);
+  const output = data(reply);
+  assert.equal(reply.isError, undefined);
+  assert.equal(f.submitted.length, 100);
+  assert.equal(output.comparisons.length, 10);
+  assert.match(texts(reply), /Saved 10 of 10 requested side-by-side comparisons/);
+  const saved = f.requests.filter((request) => request.path === "/comparisons");
+  for (const [index, prompt] of prompts.entries()) {
+    const expected = f.submitted.filter((body) => body.prompt === prompt);
+    assert.deepEqual(
+      expected.map(({ profileId }) => profileId),
+      args.profile_ids,
+    );
+    assert.ok(
+      expected.every(
+        ({ seed, profileBackend }) => seed === String(41 + index) && profileBackend === "radiance",
+      ),
+    );
+    const row = saved.find(({ body }) => body.jobIds[0] === expected[0].clientJobId);
+    assert.ok(row, `comparison saved for scene ${index + 1}`);
+    assert.deepEqual(
+      row.body.jobIds,
+      expected.map(({ clientJobId }) => clientJobId),
+    );
+    assert.match(output.comparisons[index].link, /\/compare\/fixture-comparison-/);
+  }
+});
+
 test("MCP preserves supplied prompts and removes what explicit exclusions name", async (t) => {
   const f = await fixture(t);
   const client = await f.client();
