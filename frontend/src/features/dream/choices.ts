@@ -4,10 +4,11 @@ import { letter } from "../../../../shared/compare";
 import type { Action, ActionGroups } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import type { ViewerActions } from "../gallery/MediaViewerActions";
-import type { DeckCard } from "./deck";
+import type { DeckCard, PairDeckCard } from "./deck";
 import { type PairAnswer, comparisonVotes } from "./queries";
 
 export type Verdict = "discard" | "keep" | "variations" | "like" | "refine" | "more";
+export type ComparisonViewerChoice = PairAnswer | "keep" | "like";
 
 /** One way to judge the top card, as the deck's bar and the viewer's bar both offer it. */
 export interface Choice {
@@ -102,6 +103,24 @@ const action =
     emphasis: emphasis && choice.main ? (choice.primary ? "filled" : "default") : undefined,
     onClick: () => act(choice.choice),
   });
+
+export function comparisonViewerChoices(
+  card: PairDeckCard,
+  act: (choice: ComparisonViewerChoice) => void,
+  pending: boolean,
+): ViewerActions {
+  const choose = action((choice) => act(choice as ComparisonViewerChoice), true);
+  const groups = dreamChoices(card, card.items[0].type === "image").map((choices) =>
+    choices
+      .filter(({ id }) => id !== "discard")
+      .map((choice) => ({ ...choose(choice), disabled: pending })),
+  );
+  return {
+    label: "Dream Actions",
+    groups,
+    labelled: groups.flat().map(({ id }) => id),
+  };
+}
 
 /**
  * A result's choices as the viewer's action groups, on one row in the item bar's order: Animate and

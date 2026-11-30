@@ -50,7 +50,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       uploaded(item);
       res.redirect(303, `/images?compose=1&shared=${encodeURIComponent(asset.id)}`);
     } catch {
-      res.redirect(303, "/images?compose=1");
+      res.redirect(303, "/images?compose=1&shareFailed=1");
     }
   });
 

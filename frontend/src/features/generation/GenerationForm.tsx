@@ -31,6 +31,7 @@ import {
 } from "./GenerationEditor";
 import {
   type Draft,
+  type DraftSubmission,
   defaultProfile,
   draftForInput,
   draftForProfile,
@@ -46,6 +47,7 @@ import { CompactPromptFields, useDraftChange } from "./PromptFields";
 import { usePromptHistory } from "./PromptHistory";
 import { usePromptIdeas } from "./PromptIdeas";
 import { queueQuery } from "./Queue";
+import { composerGalleryPlacement, waitForComposerGalleryPlacement } from "./references";
 
 import classes from "./ComposerDock.module.css";
 
@@ -59,25 +61,24 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   return useMutation({
     meta: { inlineError: true },
     onMutate: () => (collectsUsageStatistics(client) ? performance.now() : undefined),
-    onSettled: (_jobId, error, staged, started) => {
+    onSettled: (_jobId, error, { draft: submitted }, started) => {
       if (started === undefined) return;
-      const next = staged ?? draft;
       recordUsage(client, {
         action: "composer-submitted",
-        surface: next.parentJobId || next.parentItemId ? "iteration" : "composer",
+        surface: submitted.parentJobId || submitted.parentItemId ? "iteration" : "composer",
         outcome: error ? "failed" : "accepted",
         wait: usageWait(performance.now() - started),
       });
     },
-    mutationFn: async (staged?: Draft) => {
-      const next = staged ?? draft;
+    mutationFn: async ({ draft: submitted, prepare }: DraftSubmission) => {
+      const next = prepare ? await prepare() : submitted;
       const { input, references, operation, parentJobId, parentItemId } = next;
       if (!profile) throw new Error("Choose an available model first.");
       const listedProfile = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
       const loraMetadata = input.loras.length
         ? (await client.ensureQueryData(loraInfoQuery)).loras
         : {};
-      if (staged) {
+      if (prepare) {
         if (client.isMutating({ mutationKey: ["reference-upload"] }) > 0)
           throw new Error("Wait for your references to finish uploading.");
         const reason = submitBlockedReason({
@@ -186,8 +187,9 @@ export function GenerationForm({
   onDone?: () => void;
   onNegativeWritten?: () => void;
 }) {
-  const { setDraft, update, profile, profiles, selectProfile, models } = useGeneration();
+  const { getDraft, setDraft, update, profile, profiles, selectProfile, models } = useGeneration();
   const phone = usePhone();
+  const client = useQueryClient();
   const draft = useDraft(true);
   const settled = useDraft();
   const { input } = draft;
@@ -216,19 +218,38 @@ export function GenerationForm({
   const label = submitLabel ?? submitState.label;
   const { blockedReason } = submitState;
   const { assistantScope, ask: change, ideas } = useContext(composerPrompt)!;
-  const latest = useRef(draft);
-  latest.current = draft;
   const ask = {
     ...change,
     runTemplate: (patch: Partial<GenerationInput>, operation?: Draft["operation"]) => {
       if (submit.isPending) return;
-      const base = latest.current;
-      const next = {
-        ...base,
-        operation: operation ?? base.operation,
-        input: { ...base.input, ...patch },
-      };
-      submit.mutate(next, { onSuccess: change.done });
+      const base = getDraft();
+      submit.mutate(
+        {
+          draft: base,
+          prepare: async () => {
+            const placing = waitForComposerGalleryPlacement(client);
+            if (placing) await placing;
+            const current = getDraft();
+            if (
+              current.input.kind !== base.input.kind ||
+              current.input.profileId !== base.input.profileId ||
+              current.input.profileBackend !== base.input.profileBackend ||
+              current.input.prompt !== base.input.prompt ||
+              current.parentItemId !== base.parentItemId ||
+              current.sessionId !== base.sessionId
+            )
+              throw new Error(
+                "The draft changed while the reference was loading. Review it before generating.",
+              );
+            return {
+              ...current,
+              operation: operation ?? current.operation,
+              input: { ...current.input, ...patch },
+            };
+          },
+        },
+        { onSuccess: change.done },
+      );
     },
   };
   const recent = usePromptHistory({
@@ -242,7 +263,10 @@ export function GenerationForm({
     },
   }).popup;
   const undo = ask.proposal ? ask.undo : (ideas.undo ?? undefined);
-  const generate = () => submit.mutate(undefined, { onSuccess: ask.done });
+  const generate = () => {
+    if (!client.isMutating(composerGalleryPlacement))
+      submit.mutate({ draft: getDraft() }, { onSuccess: ask.done });
+  };
   // Clear turns into Undo, which restores the whole draft, until the draft next changes.
   const [cleared, setCleared] = useState<typeof draft | null>(null);
   const clearing = useRef(false);

@@ -26,7 +26,8 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
-import type { Verdict } from "./choices";
+import { type ComparisonViewerChoice, type Verdict, comparisonViewerChoices } from "./choices";
+import { type PairDeckCard, deckCards } from "./deck";
 import { Thumbnail } from "./DiscardedDreams";
 import { useJudge } from "./DreamDeck";
 import { DreamResultViewer } from "./DreamResultViewer";
@@ -43,6 +44,8 @@ import { BriefDiff, ProposalList } from "./ProjectInbox";
 import {
   type DreamItem,
   chatChoicesQuery,
+  comparisonVotes,
+  dreamQuery,
   inboxQuery,
   keepRatesQuery,
   projectPath,
@@ -115,6 +118,7 @@ function ChangeRow({
  */
 function Results({ projectId }: { projectId: string }) {
   const results = useInfiniteQuery(projectResultsQuery(projectId));
+  const { data: dream } = useQuery(dreamQuery);
   const [viewing, setViewing] = useState<string | null>(null);
   const judge = useJudge(() => undefined);
   if (results.isPending) return <LoadingState label="Loading Results" />;
@@ -136,8 +140,38 @@ function Results({ projectId }: { projectId: string }) {
     );
   const items = results.data.pages.flatMap((page) => page.items);
   if (!items.length) return <EmptyState fill>No Results</EmptyState>;
-  const current = viewing ? items.find((item) => item.id === viewing) : undefined;
+  const ready = dream?.unseen.find(
+    ({ id, dream }) => id === viewing && dream?.projectId === projectId,
+  );
+  const current = items.find(({ id }) => id === viewing) ?? ready;
   if (viewing && !current) setViewing(null);
+  const waitingPair = current?.dream?.state === "unseen" && current.dream.pair;
+  const readyPair = waitingPair && ready?.dream?.pair?.id;
+  const card =
+    current && dream && readyPair
+      ? deckCards(
+          dream.unseen.filter(({ dream }) => dream?.pair?.id === readyPair),
+          {
+            depth: 1,
+            media: current.type,
+          },
+        )[0]
+      : undefined;
+  const comparison = card?.kind === "pair" ? card : undefined;
+  const inspectOnly = waitingPair && (!ready || (readyPair && !comparison));
+  function answer(card: PairDeckCard, item: DreamItem, choice: ComparisonViewerChoice) {
+    const side = card.items.findIndex(({ id }) => id === item.id);
+    const verdict = choice === "keep" || choice === "like" ? comparisonVotes[side] : choice;
+    judge.mutate(
+      {
+        card,
+        verdict,
+        ...(verdict === "neither" && { passReason: "skip" as const }),
+        ...(choice === "like" && { superLike: true }),
+      },
+      { onSuccess: () => setViewing(null) },
+    );
+  }
   function act(item: DreamItem, verdict: Verdict) {
     // A disliked result leaves the project's results, so the viewer moves on.
     if (verdict === "discard") {
@@ -182,10 +216,32 @@ function Results({ projectId }: { projectId: string }) {
       {current && (
         <DreamResultViewer
           item={current}
-          items={items}
+          items={comparison?.items ?? items}
+          sideBySide={Boolean(comparison) && current.type === "image"}
+          itemLabel={
+            comparison
+              ? ({ id }) =>
+                  comparison.items.find((item) => item.id === id)?.dream?.pair?.label ?? ""
+              : undefined
+          }
           navigate={(item) => setViewing(item.id)}
           close={() => setViewing(null)}
-          act={current.dream?.state === "unseen" ? (choice) => act(current, choice) : undefined}
+          actions={
+            comparison
+              ? comparisonViewerChoices(
+                  comparison,
+                  (choice) => answer(comparison, current, choice),
+                  judge.isPending,
+                )
+              : inspectOnly
+                ? { label: "Dream Actions", groups: [], labelled: [] }
+                : undefined
+          }
+          act={
+            current.dream?.state === "unseen" && !comparison && !inspectOnly
+              ? (choice) => act(current, choice)
+              : undefined
+          }
           pending={judge.isPending}
         />
       )}

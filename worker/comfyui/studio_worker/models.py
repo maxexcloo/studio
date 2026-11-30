@@ -100,6 +100,10 @@ def digest(file):
     return sha.hexdigest()
 
 
+def fingerprint(stat):
+    return f"{stat.st_dev}:{stat.st_ino}:{stat.st_size}:{stat.st_mtime_ns}:{stat.st_ctime_ns}"
+
+
 @lru_cache(maxsize=512)
 def lora_rank(file, _stamp):
     try:
@@ -135,8 +139,9 @@ def state(root, folder, filename, hash_file=False):
         partial = Path(str(file) + ".part")
         note = Path(str(file) + ".part.json")
         fetch = FETCHES.get(str(file))
+        stat = file.stat() if file.is_file() else None
         result = {
-            "size": file.stat().st_size if file.is_file() else 0,
+            "size": stat.st_size if stat else 0,
             "partialBytes": max(
                 partial.stat().st_size if partial.is_file() else 0,
                 fetch["bytes"] if fetch else 0,
@@ -150,10 +155,14 @@ def state(root, folder, filename, hash_file=False):
             result["fetching"] = not fetch["done"]
             if fetch["error"]:
                 result["error"] = fetch["error"]
-        if file.is_file():
-            result["mtimeMs"] = file.stat().st_mtime * 1000
+        if stat:
+            result["mtimeMs"] = stat.st_mtime * 1000
             if hash_file:
+                stamp = fingerprint(stat)
                 result["sha256"] = digest(file)
+                if fingerprint(file.stat()) != stamp:
+                    raise OSError("The model changed during verification.")
+                result["fingerprint"] = stamp
         if note.is_file():
             try:
                 parsed = json.loads(note.read_text())
@@ -199,11 +208,10 @@ def inventory(root):
                         "path": folder + "/" + file.relative_to(directory).as_posix(),
                         "size": stat.st_size,
                         "mtimeMs": stat.st_mtime * 1000,
+                        "fingerprint": fingerprint(stat),
                     }
                     if folder == "loras" and file.suffix.lower() == ".safetensors":
-                        rank = lora_rank(
-                            file, (stat.st_mtime_ns, stat.st_ctime_ns, stat.st_size)
-                        )
+                        rank = lora_rank(file, item["fingerprint"])
                         if rank is not None:
                             item["rank"] = rank
                     files.append(item)

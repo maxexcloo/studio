@@ -996,29 +996,39 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
       note: "Quiet coastal scenes in soft, misty light.",
       shapes: ["0.67"],
       signals: 40,
+      writer: true,
       preferences: { favourites: { models: ["image:test"] } },
     },
   });
-  const sameness = { recent: null, earlier: null, converging: false, examples: [] };
-  await page.route("**/api/taste/reflection?*", (route) =>
+  await page.route("**/api/taste/refresh", (route) =>
     route.fulfill({
       json: {
-        sameness: { made: sameness, liked: sameness },
-        days: [19, 18, 17, 16].map((day) => ({
-          day: `2026-11-${day}`,
-          profileId: "image:test",
-          profileName: "Image Quality",
-          model: "test.safetensors",
-          made: 10,
-          liked: 2,
-          disliked: 1,
-        })),
+        learnt: {
+          likes: ["misty harbours", "foxes in snow"],
+          avoid: ["crowds"],
+          styles: ["film grain"],
+          note: "Still harbours in soft light.",
+          shapes: ["0.67"],
+          models: [],
+          loras: [],
+          tags: [],
+        },
+        loraScores: [],
+        preferences: { favourites: { models: ["image:test"] } },
+        updatedAt: stamp,
+        signals: 40,
+        writer: true,
       },
     }),
   );
   await page.goto("/settings#taste");
   const learnt = page.getByRole("region", { name: "Learnt From Your Ratings", exact: true });
   await expect(learnt.getByText("Quiet coastal scenes in soft, misty light.")).toBeVisible();
+  await expect(learnt.getByText("40 Recent Signals", { exact: true })).toBeVisible();
+  await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeHidden();
+  await page.getByRole("button", { name: "Refresh Taste Summary", exact: true }).click();
+  await expect(learnt.getByText("Still harbours in soft light.", { exact: true })).toBeVisible();
+  await learnt.getByRole("button", { name: "Show Details", exact: true }).click();
   await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeVisible();
   const mine = page.getByRole("region", { name: "Preferences", exact: true });
   await expect(mine.getByText("Model: Image Quality", { exact: true })).toBeVisible();
@@ -1053,6 +1063,13 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await expect(editor).toBeHidden();
   await expect(mine.getByText(text, { exact: true })).toBeVisible();
 
+  const chat = page.getByRole("region", { name: "Chat Context", exact: true });
+  await chat.getByRole("button", { name: "Manage Chat Notes", exact: true }).click();
+  const notes = page.getByRole("dialog", { name: "Chat Notes", exact: true });
+  await expect(notes.getByText("No Chat Notes", { exact: true })).toBeVisible();
+  await notes.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(notes).toBeHidden();
+
   const danger = page.getByRole("region", { name: "Danger Zone", exact: true });
   await danger.getByRole("button", { name: "Clear", exact: true }).scrollIntoViewIfNeeded();
   await danger.getByRole("button", { name: "Clear", exact: true }).click();
@@ -1061,17 +1078,17 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   ).toBeVisible();
 });
 
-test("Taste Enabled switches an area at once and says what it changes @shared", async ({
+test("Use My Taste In switches an area at once and says what it changes @shared", async ({
   page,
 }) => {
   await fixtures(page);
   await serveDream(page);
   await page.goto("/settings#taste");
-  const areas = page.getByRole("region", { name: "Enabled", exact: true });
+  const areas = page.getByRole("region", { name: "Use My Taste In", exact: true });
   const writing = areas.getByRole("switch", { name: "Use My Taste in Prompt Writing" });
   await expect(writing).not.toBeChecked();
   await expect(areas.getByRole("switch", { name: "Use My Taste in Dream" })).toBeChecked();
-  await expect(areas.getByText(/^Improve Prompt and Animate follow your taste\./)).toBeVisible();
+  await expect(areas.getByText(/^Applies to Improve Prompt and Animate\./)).toBeVisible();
   const saved = page.waitForRequest(
     (request) => request.url().endsWith("/api/preferences") && request.method() === "PATCH",
   );
@@ -1102,6 +1119,7 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
     },
   });
   await page.goto("/settings#taste");
+  await page.getByRole("button", { name: "Show Details", exact: true }).click();
   const table = (name: string) => page.getByRole("table", { name, exact: true });
   const row = (name: string, value: string) =>
     table(name).getByRole("row", { name: value, exact: true });
@@ -1799,6 +1817,75 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   await expect.poll(() => dream.known.get("sb")?.rating).toBe("liked");
 });
 
+for (const labels of [
+  ["Soft", "Warm"],
+  ["Soft", "Midday", "Warm"],
+]) {
+  test(`Fullscreen Pass withdraws only the shown side of a ${labels.length}-way comparison @shared`, async ({
+    page,
+  }) => {
+    await fixtures(page);
+    const dream = await serveDream(page, {
+      unseen: labels.map((label, side) => {
+        const item = dreamItem(`option-${side}`);
+        return {
+          ...item,
+          dream: {
+            ...item.dream,
+            pair: {
+              id: "lighting",
+              side,
+              size: labels.length === 3 ? 3 : undefined,
+              question: "Which Lighting?",
+              label,
+            },
+          },
+        };
+      }),
+    });
+    await page.goto("/dream");
+    await page.getByRole("button", { name: `View B · ${labels[1]}`, exact: true }).click();
+    const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+    const actions = preview.getByRole("group", { name: "Dream Actions" });
+    const groupPass = actions.getByRole("button", {
+      name: labels.length === 3 ? "Pass All" : "Pass Both",
+      exact: true,
+    });
+    const pass = actions.getByRole("button", { name: "Pass", exact: true });
+    await pass.click();
+    const next = labels.length === 3 ? "option-2" : "option-0";
+    await expect(
+      preview.getByRole("img", { name: `Dream prompt ${next}`, exact: true }),
+    ).toBeVisible();
+    await expect(groupPass).toBeHidden();
+    await expect(pass).not.toBeFocused();
+    await expect
+      .poll(() => dream.requests[0]?.body)
+      .toEqual({
+        ids: ["option-1"],
+        reason: "skip",
+        shownPairId: "lighting",
+      });
+    expect(dream.unseen.map(({ id }) => id)).toEqual(
+      labels.map((_, index) => `option-${index}`).filter((id) => id !== "option-1"),
+    );
+    await actions.getByRole("button", { name: "Undo", exact: true }).click();
+    const results = preview.getByRole("radiogroup", { name: "Comparison Results" });
+    await expect(
+      results.getByRole("radio", { name: `B · ${labels[1]}`, exact: true }),
+    ).toBeChecked();
+    await expect.poll(() => dream.requests[1]?.body).toEqual({ ids: ["option-1"] });
+    await groupPass.click();
+    await expect(preview).toBeHidden();
+    await expect
+      .poll(() => dream.requests[2]?.body)
+      .toEqual({
+        ids: labels.map((_, index) => `option-${index}`),
+        reason: "skip",
+      });
+  });
+}
+
 test("Dream comparison marks follow variants and Undo brings them back @shared", async ({
   page,
 }) => {
@@ -2111,6 +2198,76 @@ test("Project results remain visible when the next page fails and can be retried
     results.getByRole("button", { name: "View Dream prompt tern", exact: true }),
   ).toBeVisible();
   await expect(first).toBeVisible();
+});
+
+test("Project results judge intact comparisons together and interrupted results on their own @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const projectId = "project-coast";
+  const side = (id: string, index: number, pairId: string) => {
+    const item = dreamItem(id);
+    return {
+      ...item,
+      dream: {
+        ...item.dream,
+        projectId,
+        pair: {
+          id: pairId,
+          side: index,
+          size: 3,
+          question: "Which Model?",
+          label: ["Model A", "Model B", "Model C"][index],
+        },
+      },
+    };
+  };
+  const sides = ["a", "b", "c"].map((id, index) => side(id, index, "intact"));
+  const survivor = side("survivor", 0, "interrupted");
+  const dream = await serveDream(page, {
+    projects: [
+      {
+        id: projectId,
+        name: "Coast",
+        brief: { description: "", styles: "", avoid: "" },
+        constraints: { profiles: [], aspects: [], resolutions: [], loras: [], ranges: {} },
+      },
+    ],
+    stats: {
+      [projectId]: {
+        kept: 0,
+        liked: 0,
+        missed: 0,
+        discarded: 0,
+        review: null,
+        share: 0,
+        results: [sides[0], survivor],
+      },
+    },
+    unseen: [...sides, { ...survivor, dream: { ...survivor.dream, pair: undefined } }],
+  });
+
+  await page.goto(`/dream/projects/${projectId}`);
+  const projectResults = page.getByRole("region", { name: "Results", exact: true });
+  await projectResults.getByRole("button", { name: "View Dream prompt a", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
+  const actions = preview.getByRole("group", { name: "Dream Actions" });
+  await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(preview.getByRole("img", { name: "Dream prompt b", exact: true })).toBeVisible();
+  await actions.getByRole("button", { name: "Super Like", exact: true }).click();
+  await expect(preview).toBeHidden();
+  expect(dream.requests).toContainEqual({
+    method: "POST",
+    path: "/api/dream/pairs/intact/answer",
+    body: { answer: "b", like: true },
+  });
+
+  await projectResults
+    .getByRole("button", { name: "View Dream prompt survivor", exact: true })
+    .click();
+  await actions.getByRole("button", { name: "Pass", exact: true }).click();
+  await expect.poll(() => verdicts(dream)).toContain("POST /api/dream/survivor/discard");
 });
 
 test("Dream's projects show how they fare, open in detail with Undo, and are created, edited, paused and deleted", async ({

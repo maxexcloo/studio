@@ -8,7 +8,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { PreviewList } from "../../ui/PreviewList";
-import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { type RememberedChat, chatChoicesQuery } from "./queries";
 
@@ -35,7 +35,7 @@ export function ChatChoices() {
   const title = (choices: RememberedChat) => choices.title || `Chat ${choices.chat.slice(0, 8)}`;
   const items = [...(chats.data?.chats ?? [])].sort((a, b) => compareNames(title(a), title(b)));
   return (
-    <SettingGroup title="Chat Choices">
+    <>
       {chats.isPending && <LoadingState label="Loading Chat Choices" />}
       {chats.data && !chats.data.chats.length && <EmptyState inline>No Chat Choices</EmptyState>}
       {items.length ? (
@@ -73,6 +73,6 @@ export function ChatChoices() {
         </PreviewList>
       ) : null}
       {chats.error && <Alert color="red">{chats.error.message}</Alert>}
-    </SettingGroup>
+    </>
   );
 }

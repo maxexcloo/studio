@@ -52,8 +52,8 @@ test("the first list starts from the gallery's finished runs", () => {
 });
 
 test("account prompt histories are stored separately from each other and legacy history", () => {
-  history.recordPrompt("account a secret", "positive", "account-a");
-  history.recordPrompt("account b secret", "positive", "account-b");
+  history.recordGenerationPrompts({ prompt: "account a secret", ownerId: "account-a" });
+  history.recordGenerationPrompts({ prompt: "account b secret", ownerId: "account-b" });
   assert.deepEqual(
     history.listPrompts("positive", "account-a").map((entry) => entry.text),
     ["account a secret"],
@@ -62,6 +62,9 @@ test("account prompt histories are stored separately from each other and legacy 
     history.listPrompts("positive", "account-b").map((entry) => entry.text),
     ["account b secret"],
   );
+  history.setPromptHistoryEnabled(false, "account-b");
+  history.recordGenerationPrompts({ prompt: "a later cloud prompt", ownerId: "account-b" });
+  assert.deepEqual(history.listPrompts("positive", "account-b"), []);
   assert.deepEqual(
     history.listPrompts().map((entry) => entry.text),
     ["A  red fox", "a blue owl"],

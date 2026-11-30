@@ -1725,9 +1725,21 @@ export async function serveDream(
     declined: new Map<string, { proposal: any; index: number }>(),
     requests: [] as { method: string; path: string; body: any }[],
   };
+  const available = () => {
+    const split = new Set(
+      state.discarded.flatMap((item) =>
+        item.dream?.singlePass && item.dream.pair ? [item.dream.pair.id] : [],
+      ),
+    );
+    return state.unseen.map((item) =>
+      split.has(item.dream?.pair?.id)
+        ? { ...item, dream: { ...item.dream, pair: undefined } }
+        : item,
+    );
+  };
   const show = () => ({
     settings: state.settings,
-    unseen: state.unseen,
+    unseen: available(),
     since: options.since ?? null,
     today: state.today,
     usage: state.usage,
@@ -1758,7 +1770,7 @@ export async function serveDream(
     loraScores: options.taste?.loraScores ?? [],
     updatedAt: "",
     signals: options.taste?.signals ?? 0,
-    writer: false,
+    writer: options.taste?.writer === true,
     preferences: (options.taste?.preferences ?? {}) as Record<string, any>,
     learnt: Object.fromEntries(
       Object.entries(fields).map(([key, none]) => [key, options.taste?.[key] ?? none]),
@@ -1830,7 +1842,7 @@ export async function serveDream(
         if (!item) continue;
         state.discarded = state.discarded.filter((entry) => entry !== item);
         item.rating = undefined;
-        item.dream = { ...item.dream, state: "unseen" };
+        item.dream = { ...item.dream, state: "unseen", singlePass: undefined };
         if (!state.unseen.includes(item)) state.unseen.push(item);
       }
       return route.fulfill({ json: { ok: true } });
@@ -1849,7 +1861,7 @@ export async function serveDream(
         },
       });
     if (path === "/api/dream/count")
-      return route.fulfill({ json: dreamCardCounts(state.unseen, state.settings) });
+      return route.fulfill({ json: dreamCardCounts(available(), state.settings) });
     if (path === "/api/dream/settings") {
       Object.assign(state.settings, body);
       return route.fulfill({ json: show() });
@@ -1969,8 +1981,12 @@ export async function serveDream(
     if (path === "/api/dream/pass") {
       const passed = state.unseen.filter((item) => body.ids.includes(item.id));
       for (const item of passed) {
-        item.dream = { ...item.dream, state: "discarded" };
-        item.rating = body.reason === "taste" ? "disliked" : undefined;
+        item.dream = {
+          ...item.dream,
+          state: "discarded",
+          ...(body.shownPairId && { singlePass: true }),
+        };
+        item.rating = body.reason === "taste" || body.reason === "skip" ? "disliked" : undefined;
       }
       state.discarded.unshift(...passed);
       state.unseen = state.unseen.filter((item) => !body.ids.includes(item.id));

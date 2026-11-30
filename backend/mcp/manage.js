@@ -531,7 +531,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Dream & Inbox. Status gives IDs. Answer keeps lettered sides, passing the rest. Pass or undo whole comparisons.",
+    "Dream & Inbox. Answer by letter. Pass and undo comparisons as a group. Keep or discard singles.",
     {
       action: z.enum([
         "status",

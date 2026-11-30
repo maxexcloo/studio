@@ -35,6 +35,7 @@ import {
 import { type DraftChange, PromptFields, useGenerationPromptAssistant } from "./PromptFields";
 import type { usePromptIdeas } from "./PromptIdeas";
 import { ReferencePicker } from "./ReferencePicker";
+import { composerGalleryPlacement, galleryPlacementPendingReason } from "./references";
 import { useReferenceBrowser } from "./useReferenceBrowser";
 
 import textClasses from "../../ui/TextBox.module.css";
@@ -56,6 +57,7 @@ export function useSubmitState({
   comparison?: { blockedReason?: string };
 }) {
   const uploading = useIsMutating({ mutationKey: ["reference-upload"] }) > 0;
+  const placing = useIsMutating(composerGalleryPlacement) > 0;
   const assisting = useIsMutating({ mutationKey: ["prompt-assistance"] }) > 0;
   const { data } = useQuery({ ...loraInfoQuery, enabled: !!input.loras.length && !comparison });
   const many = (input.count || 1) > 1;
@@ -66,6 +68,7 @@ export function useSubmitState({
   return {
     label,
     blockedReason:
+      (placing ? galleryPlacementPendingReason : undefined) ||
       (comparison
         ? comparison.blockedReason
         : submitBlockedReason({ input, profile, references, loraMetadata: data?.loras ?? {} })) ||

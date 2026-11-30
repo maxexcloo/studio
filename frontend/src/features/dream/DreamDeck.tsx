@@ -89,7 +89,13 @@ const keyDirections: Record<string, Direction> = {
   ArrowDown: "down",
 };
 export type Judgement = (
-  | { card: SingleCard; verdict: Verdict; likedId?: string; overrides?: SetOverrides }
+  | {
+      card: SingleCard;
+      verdict: Verdict;
+      likedId?: string;
+      overrides?: SetOverrides;
+      fromComparison?: PairDeckCard;
+    }
   | { card: PairDeckCard; verdict: PairVerdict; marked?: DreamPairSide[] }
 ) & { passReason?: DreamPassReason; superLike?: true };
 
@@ -108,6 +114,8 @@ export function useJudge(onFailed: (card: DeckCard, judgement: Judgement) => voi
         return post("/api/dream/pass", {
           ids: cardIds(judgement.card),
           reason: judgement.passReason,
+          ...("fromComparison" in judgement &&
+            judgement.fromComparison && { shownPairId: judgement.fromComparison.pairId }),
         });
       if (judgement.card.kind === "pair") {
         return post(pairAnswerPath(judgement.card.pairId), {
@@ -257,14 +265,22 @@ export function DreamDeck({
   const [setDraft, setSetDraft] = useState<{ key: string; overrides: SetOverrides }>();
   const [departing, setDeparting] = useState<string>();
   /** Puts a card back on the deck, after a failed verdict or an Undo. */
-  const restore = (card: DeckCard) => {
+  const restore = (card: DeckCard, ids = cardIds(card)) => {
     if (card.kind === "library") setRestoredLibrary(card.key);
     setCurrent(card);
     setDecided((previous) => {
       const next = new Set(previous);
-      for (const id of cardIds(card)) next.delete(id);
+      for (const id of ids) next.delete(id);
       return next;
     });
+  };
+  const restoreJudgement = (judgement: Judgement) => {
+    const comparison = "fromComparison" in judgement ? judgement.fromComparison : undefined;
+    if (!comparison) return restore(judgement.card);
+    const ids = cardIds(judgement.card);
+    restore(comparison, ids);
+    const side = comparison.items.findIndex(({ id }) => id === ids[0]);
+    setViewing((open) => (open ? { key: comparison.key, side } : open));
   };
   const restoreDraft = (judgement: Judgement) => {
     if ("marked" in judgement && judgement.marked?.length)
@@ -272,9 +288,9 @@ export function DreamDeck({
     if ("overrides" in judgement && judgement.overrides)
       setSetDraft({ key: judgement.card.key, overrides: judgement.overrides });
   };
-  const judge = useJudge((card, judgement) => {
-    setHistory((previous) => previous.filter((judgement) => judgement.card !== card));
-    restore(card);
+  const judge = useJudge((_card, judgement) => {
+    setHistory((previous) => previous.filter((entry) => entry !== judgement));
+    restoreJudgement(judgement);
     restoreDraft(judgement);
   });
   const takeBack = useUndo(
@@ -336,9 +352,9 @@ export function DreamDeck({
   const busy = useRef(false);
 
   /** Takes the card off the deck. */
-  function decide(card: DeckCard) {
+  function decide(card: DeckCard, nextCard?: DeckCard) {
     setRestoredLibrary(undefined);
-    setCurrent(undefined);
+    setCurrent(nextCard);
     setDecided((previous) => {
       const next = new Set(previous);
       for (const id of cardIds(card)) next.add(id);
@@ -346,7 +362,7 @@ export function DreamDeck({
     });
   }
   /** Takes the card off the deck and sends its judgement, which Undo can take back. */
-  function commit(judgement: Judgement) {
+  function commit(judgement: Judgement, nextCard?: DeckCard) {
     if (judgement.card.kind === "pair" && marked?.length) {
       judgement = { ...judgement, marked } as Judgement;
       setPairDraft(undefined);
@@ -356,7 +372,7 @@ export function DreamDeck({
         judgement = { ...judgement, overrides: setDraft.overrides } as Judgement;
       setSetDraft(undefined);
     }
-    decide(judgement.card);
+    decide(judgement.card, nextCard);
     judge.mutate(judgement);
     setHistory((previous) => [...previous, judgement]);
   }
@@ -369,7 +385,7 @@ export function DreamDeck({
     const { card } = last;
     if (card.kind === "dream") returnItems([card.item]);
     else if (card.kind === "pair" || card.kind === "set") returnItems(card.items);
-    restore(card);
+    restoreJudgement(last);
     restoreDraft(last);
     takeBack.mutate(last);
   }
@@ -391,6 +407,19 @@ export function DreamDeck({
     };
     try {
       if (top.kind === "pair") {
+        const item = top.items[shown];
+        if (viewing && choice === "discard" && passReason && item.type === "image") {
+          const next = top.items[shown + 1] ?? top.items[shown - 1];
+          return commit(
+            {
+              card: { kind: "dream", key: item.id, item },
+              verdict: "discard",
+              passReason,
+              fromComparison: top,
+            },
+            { kind: "dream", key: next.id, item: next },
+          );
+        }
         const selected = choice === "like" || choice === "keep";
         if (selected && viewing && marked?.length) {
           await leave(directions[choice]);

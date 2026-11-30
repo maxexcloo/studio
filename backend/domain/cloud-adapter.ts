@@ -23,6 +23,7 @@ interface CloudAdapterOptions {
   store: Store;
   provider: CliProxyMedia;
   resolve(job: OwnedJob): Promise<CloudRequest>;
+  rememberPrompt?(job: OwnedJob): void;
   /**
    * The job's prompt rewritten by the prompt assistant to pass moderation, keeping its subject,
    * scene, action and camera; throws when it cannot.
@@ -69,6 +70,7 @@ export function createCloudQueueAdapter({
   store,
   provider,
   resolve,
+  rememberPrompt,
   soften,
   saveMedia,
   saveGallery,
@@ -331,6 +333,7 @@ export function createCloudQueueAdapter({
       } catch (error) {
         return { status: "failed", reason: (error as Error).message, permanent: true };
       }
+      rememberPrompt?.(job);
       const { reference: _reference, lastFrame: _lastFrame, ...request } = input;
       return send(
         job,
