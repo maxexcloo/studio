@@ -2,7 +2,7 @@
 
 /** How every title writer asks for one. */
 export const titleRule =
-  "a Title Case title of two to five words naming its subject, a complete phrase that reads as a name rather than a sentence or request";
+  "a Title Case title of two to five words naming the subject and a distinguishing action, setting or detail, phrased as a name";
 
 // Lower case inside a title.
 const minor =

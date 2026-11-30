@@ -1178,4 +1178,23 @@ test("Collections page finished account-owned chats and sets with a recent cover
     ["Private"],
   );
   assert.deepEqual((await read(undefined)).collections, []);
+
+  setGallery([
+    result("coast", {
+      createdAt: "2026-11-01T00:00:00Z",
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "beach", title: "Coastal Study", index: 0 },
+    }),
+    result("winter", {
+      createdAt: "2026-11-02T00:00:00Z",
+      url: "/files/winter.png",
+      chat: { conversationId: "chat-one" },
+      resultSet: { id: "winter", title: "Winter Breakwater", index: 0 },
+    }),
+  ]);
+  const [chat] = (await read(owner, { q: "coast" })).collections;
+  assert.deepEqual(
+    { title: chat.title, subject: chat.subject, url: chat.url, count: chat.count },
+    { title: "Coastal Study", subject: "Winter Breakwater", url: "/files/winter.png", count: 2 },
+  );
 });

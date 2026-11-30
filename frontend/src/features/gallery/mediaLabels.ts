@@ -15,13 +15,14 @@ export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =
 export function mediaTitle(
   item: Pick<
     MediaItem,
-    "prompt" | "title" | "resultMetadata" | "resultSet" | "uploaded" | "filename"
+    "prompt" | "title" | "resultMetadata" | "resultSet" | "uploaded" | "filename" | "source"
   >,
 ) {
   return (
     item.resultMetadata?.title ||
     (comparisonVariant(item) ? undefined : item.resultSet?.variation) ||
     promptDescription(item.title) ||
+    item.source?.title?.trim() ||
     promptWords(item.prompt) ||
     (item.uploaded ? item.filename || "Upload" : "Untitled Generation")
   );
