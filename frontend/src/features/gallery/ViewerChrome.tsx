@@ -13,7 +13,6 @@ import {
   videoDuration,
 } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
-import { useRecordGalleryView } from "./queries";
 
 import classes from "./MediaViewer.module.css";
 
@@ -89,7 +88,6 @@ export function ViewerChrome({
   closeLabel,
   details,
   focusClose,
-  recordView = true,
 }: {
   item?: MediaItem;
   label?: ReactNode;
@@ -100,9 +98,7 @@ export function ViewerChrome({
   closeLabel: string;
   details?: { opened: boolean; phone: boolean; toggle: () => void };
   focusClose?: boolean;
-  recordView?: boolean;
 }) {
-  useRecordGalleryView(recordView ? item : undefined);
   if (hidden) return null;
   return (
     <Group

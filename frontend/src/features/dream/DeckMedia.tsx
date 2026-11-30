@@ -1,4 +1,4 @@
-import { useCallback, useContext, useState } from "react";
+import { useCallback, useContext, useEffect, useRef, useState } from "react";
 
 import type { MediaItem } from "../../types";
 import { mediaSource } from "../gallery/mediaSource";
@@ -17,10 +17,12 @@ export function DeckMedia({
   item,
   videoSlot,
   alignTop,
+  onDisplayed,
 }: {
   item: MediaItem;
   videoSlot?: VideoSlot;
   alignTop?: boolean;
+  onDisplayed?: (item: MediaItem) => void;
 }) {
   const source = mediaSource(item);
   const slots = useContext(DreamVideoSlots);
@@ -34,16 +36,22 @@ export function DeckMedia({
   const [failedImage, setFailedImage] = useState<string>();
   const image = item.type === "video" ? source.thumbnailUrl : source.displayUrl;
   const still = image && failedImage !== image ? image : undefined;
+  const picture = useRef<HTMLImageElement>(null);
+  useEffect(() => {
+    if (picture.current?.complete && picture.current.naturalWidth) onDisplayed?.(item);
+  }, [item, onDisplayed, still]);
   return (
     <div ref={attach} className={classes.fit} data-align-top={alignTop || undefined}>
       <MediaBackdrop src={still} />
       {still && (
         <img
+          ref={picture}
           src={still}
           alt={slot ? "" : item.prompt || (item.type === "video" ? "Dream video" : "Dream image")}
           aria-hidden={Boolean(slot) || undefined}
           draggable={false}
           decoding="async"
+          onLoad={() => onDisplayed?.(item)}
           onError={() => setFailedImage(still)}
         />
       )}
