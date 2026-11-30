@@ -194,12 +194,14 @@ async function removeInstalled(want) {
     names.some((folder) => item.path === `${folder}/${want.file}`),
   );
   if (!file) return { removed: false };
-  await workerModelFile(
+  const { removed } = await workerModelFile(
     { folder: file.path.split("/")[0], file: want.file, sha256: want.sha256 || "" },
     "remove",
   );
-  await refreshWorkerModels({ force: true });
-  return { removed: true };
+  const latest = await refreshWorkerModels({ force: true });
+  if (latest.files.some((item) => item.path === file.path))
+    throw new Error("The file is still installed.");
+  return { removed };
 }
 
 /** Each import's own picture (longest edge 1280 px, WebP); `recorded(id)`: its import is kept. */
@@ -530,9 +532,9 @@ export function registerLibraryRoutes(
       return spec;
     },
   });
-  const installedKeys = async () =>
+  const installedKeys = (files) =>
     new Set(
-      Object.entries(await installedNow().catch(() => ({}))).flatMap(([folder, names]) =>
+      Object.entries(files).flatMap(([folder, names]) =>
         (names || []).map((file) => `${folder}/${file}`),
       ),
     );
@@ -541,7 +543,7 @@ export function registerLibraryRoutes(
       entries: () => withCatalogueSources(catalogue().entries({ throttleMs: 5000 })),
       edit: (...args) => catalogue().edit(...args),
     },
-    installed: installedKeys,
+    installed: async () => installedKeys((await latestInstalled()).files),
     json,
     hfMetadata: (repo) => hfRevision(repo, "main", { request: hfRequest }),
     familiesOf,
@@ -704,7 +706,8 @@ export function registerLibraryRoutes(
       loraInfo(files.loras || [], { remote: current }).catch(() => ({})),
       profileDefinitions().catch(() => []),
     ]);
-    const state = await updates.settle().catch(() => updates.summary());
+    const have = inventoryError ? null : installedKeys(files);
+    const state = await updates.settle(have).catch(() => updates.summary(have));
     const transfers = downloads();
     const byFile = new Map(
       [
@@ -864,14 +867,16 @@ export function registerLibraryRoutes(
   });
   route("POST", "/api/library/updates/apply", async (account, { body }) => {
     // Update All: `{ all: true }` applies every free update at once.
-    if (body?.all === true)
-      return ok({ ...updates.summary(), ...(await updates.applyAll({ by: by(account) })) });
+    if (body?.all === true) {
+      const applied = await updates.applyAll({ by: by(account) });
+      return ok({ ...(await updates.summary()), ...applied });
+    }
     const applied = await updates.apply(String(body?.key || ""), {
       alternative: body?.alternative === true,
       by: by(account),
     });
     // `applied` is this key's record; the summary's map of every applied update would hide it.
-    return ok({ ...updates.summary(), applied });
+    return ok({ ...(await updates.summary()), applied });
   });
   return { engine, updates, importLink };
 }
