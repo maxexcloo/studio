@@ -101,8 +101,13 @@ type DraftReference = { image?: ModelImage; caption?: string };
 const surfaces = new Set<SuggestionSurface>(["composer", "viewer", "animate", "change", "draft"]);
 const cacheMs = 10 * 60_000;
 const cacheLimit = 500;
-type SavedField = "nextSteps" | "editSteps" | "recreateSteps" | "motionIdeas";
+const imageMenuFields = ["nextSteps", "editSteps", "recreateSteps", "motionIdeas"] as const;
+type SavedField = (typeof imageMenuFields)[number];
 export type SavedResultSteps = Partial<Record<SavedField, SavedSteps>>;
+export const hasResultMenus = (item?: SavedResultSteps & { type?: string }) =>
+  item?.type === "video"
+    ? Boolean(item.nextSteps?.steps?.length)
+    : imageMenuFields.every((field) => Boolean(item?.[field]?.steps?.length));
 const metadataKey = (item?: SuggestionItem) => {
   const context = resultEditorialContext(item?.resultMetadata);
   return context ? createHash("sha256").update(context).digest("hex") : undefined;
@@ -476,8 +481,8 @@ export function createSuggestions({
   item: (ownerId: string, jobId?: string, itemId?: string) => SuggestionItem | undefined;
   /** A small (≤512 px) copy of the image where the running text model reads images, else null. */
   image: (item: SuggestionItem, upscaled?: boolean) => Promise<ModelImage | null>;
-  /** Keeps the suggestions for this exact result and menu. */
-  save: (item: SuggestionItem, field: SavedField, steps: SavedSteps) => void;
+  /** Keeps the suggestions for this exact result. */
+  save: (item: SuggestionItem, steps: SavedResultSteps) => void;
   /** The Settings › Studio switch for the composer's prompt ideas (STUDIO_PROMPT_IDEAS). */
   ideas: () => boolean;
   /** The switch for next steps, an image's and the composer draft's (STUDIO_NEXT_STEPS). */
@@ -503,6 +508,8 @@ export function createSuggestions({
   >();
   type Choice = PromptIdea | NextStep;
   const shown = new Map<string, { current: Choice[]; recent: Choice[] }>();
+  type ImageMenus = { menus: SavedResultSteps; reason?: string };
+  const writingImageMenus = new Map<string, { value: Promise<ImageMenus>; signal?: AbortSignal }>();
   function sourceItem(ownerId: string, jobId?: string, itemId?: string) {
     const source = item(ownerId, jobId, itemId);
     // A job-only request has no selected output.
@@ -567,7 +574,116 @@ export function createSuggestions({
     steps: (PromptIdea | NextStep)[],
     uncensored: boolean,
   ) {
-    save(source, field, savedSteps(steps, uncensored, metadataKey(source)));
+    save(source, { [field]: savedSteps(steps, uncensored, metadataKey(source)) });
+  }
+
+  async function imageMenus(
+    model: Writer,
+    ownerId: string,
+    source: SuggestionItem,
+    exclusions: string[],
+    readPicture?: () => Promise<ModelImage | null>,
+    signal?: AbortSignal,
+  ): Promise<ImageMenus> {
+    const uncensored = explicit(ownerId);
+    const sourceMetadata = metadataKey(source);
+    const key = JSON.stringify([
+      ownerId,
+      source.id,
+      source.jobId,
+      sourceMetadata,
+      uncensored,
+      exclusions,
+    ]);
+    const pending = writingImageMenus.get(key);
+    if (pending && !pending.signal?.aborted) {
+      const result = await pending.value;
+      if (!pending.signal?.aborted || signal?.aborted) return result;
+      return imageMenus(model, ownerId, source, exclusions, readPicture, signal);
+    }
+    const task = service.enrichTask(source, ownerId, true);
+    const persisted = imageMenuFields.flatMap((field) => {
+      const saved = source[field];
+      return saved?.sourceMetadata === sourceMetadata && Boolean(saved?.uncensored) === uncensored
+        ? (saved?.steps ?? []).filter(allowedIdea(exclusions))
+        : [];
+    });
+    const previous = persisted.length ? (shown.get(key)?.recent ?? persisted) : persisted;
+    const value = (async (): Promise<ImageMenus> => {
+      try {
+        model.settings();
+        if (!(await online())) return { menus: {}, reason: "The text model is offline." };
+        const picture = await (readPicture?.() ?? image(source)).catch(() => null);
+        if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
+        const { text } = await model.chat({
+          call: "suggestions",
+          model: await model.model("suggestions", false, promptWriter(ownerId)),
+          messages: [
+            {
+              role: "system",
+              content: `${task.instructions}\nReply with JSON only: ${task.shape}`,
+            },
+            {
+              role: "user",
+              content: userContent(
+                [
+                  task.context,
+                  previous.length &&
+                    `Already suggested (offer different ones): ${[...new Set(previous.map(describeIdea))].join("; ")}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n\n"),
+                picture ? [picture] : [],
+                true,
+              ),
+            },
+          ],
+          temperature: 0.4,
+          timeout: 45_000,
+          signal,
+        });
+        if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
+        const menus = task.keep(json(text));
+        if (!hasResultMenus(menus))
+          return { menus: {}, reason: "The text model did not write ideas for every menu." };
+        const previousRequests = new Set(
+          previous.map((step) => sameLabel("request" in step ? step.request : step.prompt)),
+        );
+        const previousLabels = new Set(previous.map(({ label }) => sameLabel(label)));
+        for (const field of imageMenuFields) {
+          const menu = menus[field]!;
+          menu.steps = menu.steps.filter(
+            ({ label, request }) =>
+              !previousLabels.has(sameLabel(label)) && !previousRequests.has(sameLabel(request)),
+          );
+        }
+        if (!hasResultMenus(menus))
+          return { menus: {}, reason: "No new suggestions. Previous choices kept." };
+        save(source, menus);
+        const suggestions = imageMenuFields.flatMap((field) => menus[field]!.steps);
+        const distinct = new Map(
+          [...suggestions, ...previous].map((step) => [describeIdea(step), step]),
+        );
+        shown.delete(key);
+        if (shown.size >= cacheLimit) shown.delete(shown.keys().next().value!);
+        shown.set(key, {
+          current: suggestions,
+          recent: [...distinct.values()].slice(0, maxSuggestions * 6),
+        });
+        return { menus };
+      } catch (error) {
+        return {
+          menus: {},
+          reason: `The text model couldn't answer (${(error as { reason?: string }).reason || "unreachable"}).`,
+        };
+      }
+    })();
+    writingImageMenus.set(key, { value, signal });
+    try {
+      return await value;
+    } finally {
+      if (writingImageMenus.get(key)?.value === value) writingImageMenus.delete(key);
+    }
   }
 
   async function write(
@@ -1017,8 +1133,7 @@ export function createSuggestions({
      * the same source as the viewer's own ask, which the read's image and prompt complete.
      * `keep` answers the record to save from the task's reply, if it is usable.
      */
-    enrichTask(source: SuggestionItem) {
-      const ownerId = source.ownerId || "";
+    enrichTask(source: SuggestionItem, ownerId = source.ownerId || "", includePrompt = false) {
       const uncensored = explicit(ownerId);
       const offered = fixed(fixedKinds.viewer);
       const motions = fixed(fixedKinds.animate);
@@ -1030,7 +1145,13 @@ export function createSuggestions({
             'For the "steps" task write up to four ideas in each group. Give each a Title Case label of up to four words.',
             '"edit": bounded changes that preserve the framing and main subject.',
             '"recreate": distinct versions that develop the framing, setting, action or visual treatment.',
-            `"motion": short video instructions, each with a different visible event starting from this frame. ${openingFrameGrounding}`,
+            `"motion": what an existing subject, object or visible relationship does when this image becomes a short video. Give each a plausible trigger or first motion and a visible end state. ${openingFrameGrounding}`,
+            "Ground the choices in what the attached image shows, or in its caption and prompt.",
+            `Choose compatible angles from ${angleReference}.`,
+            specifics("image"),
+            promptInstruction("image-mixed-ideas"),
+            promptInstruction("opening-frame-idea-directions", { angles: angleReference }),
+            variety(),
             changeChoices("image", uncensored),
             resultGrounding,
             contentRule(uncensored),
@@ -1041,7 +1162,7 @@ export function createSuggestions({
         ),
         shape: `{"edit":${shape},"recreate":${shape},"motion":${shape}}`,
         context: [
-          describeItem(source, false),
+          describeItem(source, includePrompt),
           exclusionLine(exclusions),
           ...(offered.length
             ? [`The menu already offers (suggest different ideas): ${offered.join(", ")}`]
@@ -1077,18 +1198,20 @@ export function createSuggestions({
         },
       };
     },
-    /**
-     * Prepares the viewer's next steps the owner can request when viewing the result; Animate's
-     * ideas are written when its menu opens. Throws when none could be written so idle work can
-     * back off a failing model.
-     */
+    /** Prepares missing menus and backs off when the writer cannot complete them. */
     async prepare(source: SuggestionItem, signal: AbortSignal): Promise<void> {
       const answer = await service.suggest(
         source.ownerId || "",
-        { surface: "viewer", jobId: source.jobId, itemId: source.id },
+        {
+          surface: "viewer",
+          jobId: source.jobId,
+          itemId: source.id,
+          fresh: source.type !== "video",
+        },
         { prepared: source, readPicture: () => image(source), signal },
       );
-      if (answer.reason && !signal.aborted) throw new Error(answer.reason);
+      const problem = answer.reason ?? answer.notice;
+      if (problem && !signal.aborted) throw new Error(problem);
     },
     /** Looks at one owned still without changing the item, its rating or the queue. */
     async inspect(
@@ -1337,6 +1460,24 @@ export function createSuggestions({
           : [];
       if (!fresh && savedChoices.length) return { suggestions: savedChoices };
       if (body.savedOnly === true) return { suggestions: [] };
+      if (!edited && source?.type === "image" && (surface === "viewer" || surface === "animate")) {
+        const result = await imageMenus(model, ownerId, source, exclusions, readPicture, signal);
+        if (result.reason)
+          return savedChoices.length
+            ? { suggestions: savedChoices, notice: result.reason }
+            : empty(result.reason);
+        return {
+          suggestions: result.menus[field]?.steps ?? [],
+          ...(fresh && {
+            resultMenus: {
+              viewer: result.menus.nextSteps!.steps,
+              edit: result.menus.editSteps!.steps,
+              recreate: result.menus.recreateSteps!.steps,
+              animate: result.menus.motionIdeas!.steps,
+            },
+          }),
+        };
+      }
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
       if (surface === "draft" && !prompt) return empty("Write a prompt to change first.");
@@ -1517,7 +1658,7 @@ export function createNextStepWork(options: {
     wanted: (item) =>
       !item.uploaded &&
       Boolean(item.jobId && item.id && (item.prompt || item.suggestedPrompt)) &&
-      !item.nextSteps,
+      !hasResultMenus(item),
     run: options.suggestions.prepare,
   });
 }
