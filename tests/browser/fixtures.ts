@@ -16,6 +16,7 @@ import {
 import { galleryOrigin } from "../../shared/gallery-origin";
 import {
   type QueueRetryResponse,
+  pausedReason,
   pendingStatuses,
   queuePromptGroup,
   queueSetGroup,
@@ -566,7 +567,10 @@ export async function fixtures(page: Page) {
           queuePause.all ||
           pausedGroups.has(queueSetGroup(job) ?? "") ||
           pausedGroups.has(queuePromptGroup(job) ?? "");
-        Object.assign(job, { reason: held ? "Paused" : "" });
+        if (held) {
+          if (job.status === "waiting") job.status = "queued";
+          job.reason = pausedReason;
+        } else if (job.reason === pausedReason) job.reason = "";
       }
       return respond({ ok: true });
     }
