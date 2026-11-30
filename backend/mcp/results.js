@@ -3,7 +3,12 @@ import { z } from "zod";
 
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
-import { maxUploadBase64, maxUploadMegabytes, uploadLinkMinutes } from "./reference-uploads.js";
+import {
+  maxUploadBase64,
+  maxUploadMegabytes,
+  uploadLinkMinutes,
+  uploadResultPrefix,
+} from "./reference-uploads.js";
 
 // The status and result tools wait briefly at most: a chat waiting on a tool blocks its turn.
 const wait = z.number().int().min(0).max(20).default(0);
@@ -171,12 +176,14 @@ export function registerResultTools({
       if (args.uploads) {
         const results = hits.map((item) => ({
           reference_asset_id: item.assetId,
+          result: `${uploadResultPrefix}${item.id}`,
           name: item.filename || "",
           created_at: item.createdAt || "",
         }));
         const lines = hits.map((item) =>
           [
             `- ${item.assetId}`,
+            `${uploadResultPrefix}${item.id}`,
             item.filename,
             String(item.createdAt || "").slice(0, 10),
             (item.caption?.text || item.suggestedPrompt) &&
@@ -189,7 +196,7 @@ export function registerResultTools({
           content: [
             {
               type: "text",
-              text: `${hits.length === 1 ? "One upload" : `${hits.length} uploads`}, newest first. Pass a confirmed match in reference_asset_ids. If the requested image cannot be identified, use upload_link.\n\n${lines.join("\n")}`,
+              text: `${hits.length === 1 ? "One upload" : `${hits.length} uploads`}, newest first. Pass a confirmed reference in reference_asset_ids. Use the upload: handle in gallery to export or delete. If the requested image cannot be identified, use upload_link.\n\n${lines.join("\n")}`,
             },
           ],
           structuredContent: { results },

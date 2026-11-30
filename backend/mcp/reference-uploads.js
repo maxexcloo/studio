@@ -7,6 +7,7 @@ export const maxUploadMegabytes = 20;
 export const maxUploadBytes = maxUploadMegabytes * 1_000_000;
 export const maxUploadBase64 = maxUploadBytes * 1.4;
 export const uploadLinkMinutes = 15;
+export const uploadResultPrefix = "upload:";
 
 export const attachmentInstructions =
   "When the user asks to use a chat attachment, search with uploads: true, kind: image, and the exact filename if known. Omit query if the filename is unknown or the filename search misses. Use a confirmed match in reference_asset_ids. If missing or ambiguous, give the user an upload_link and wait for their upload before generating.";
