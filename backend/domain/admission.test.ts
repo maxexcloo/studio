@@ -6,7 +6,7 @@ import { createGenerationAdmission } from "./admission.ts";
 import type { GenerationQueue } from "./queue.ts";
 import { Store, queuePriority } from "./store.ts";
 
-test("a profile that can't batch queues Count as separate seeded runs in one set", async () => {
+test("Count splits into provider-sized seeded runs in one set", async () => {
   const store = new Store(openDatabase(":memory:"));
   const admit = createGenerationAdmission({
     store,
@@ -15,10 +15,11 @@ test("a profile that can't batch queues Count as separate seeded runs in one set
     resourceFor: async () => "local-media",
     pendingItems: () => [],
     revision: () => 0,
-    separateRuns: (input) => input.profileId === "single",
+    imageBatchSize: (input) =>
+      input.profileId === "single" ? 1 : input.profileId === "medium" ? 4 : undefined,
   });
-  const run = async (profileId: string, seed?: number | string) => {
-    const done = await admit({ kind: "image", prompt: "p", profileId, count: 3, seed } as never, {
+  const run = async (profileId: string, seed?: number | string, count = 3) => {
+    const done = await admit({ kind: "image", prompt: "p", profileId, count, seed } as never, {
       userId: "alice",
       role: "user",
     });
@@ -47,6 +48,19 @@ test("a profile that can't batch queues Count as separate seeded runs in one set
     [3],
   );
   assert.equal(batched[0].queueBatch, undefined);
+  const oversized = await run("medium", "10", 7);
+  assert.deepEqual(
+    oversized.map((job) => [job.input.count, job.input.seed]),
+    [
+      [4, "10"],
+      [3, "14"],
+    ],
+  );
+  assert.ok(oversized.every((job) => job.queueBatch === oversized[0].id));
+  assert.deepEqual(
+    (await run("medium", "10", 4)).map((job) => job.input.count),
+    [4],
+  );
 });
 
 test("Dream's work queues in one set, while the account's own work stays alone", async () => {
@@ -114,7 +128,7 @@ test("a Count whose derived ID is taken queues nothing, then and on retry", asyn
     resourceFor: async () => "local-media",
     pendingItems: () => [],
     revision: () => 0,
-    separateRuns: () => true,
+    imageBatchSize: () => 1,
   });
   store.enqueue("bob", store.createSession("bob").id, {}, "image", undefined, undefined, "run-2");
   const request = (clientJobId: string) =>

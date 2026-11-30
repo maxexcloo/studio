@@ -8,11 +8,13 @@ import {
   profileBackendLabels,
   sharedProfileFields,
 } from "../shared/profiles.ts";
+import { maxImageCount } from "../shared/resolution.ts";
 import { dataDir } from "./data-dir.js";
 import { writeJsonFile } from "./json-store.js";
-import { isFastH3 } from "./providers/radiance.ts";
+import { isFastH3, radianceImageBatchSize, radianceImageNode } from "./providers/radiance.ts";
 import { chainReferenceSlots } from "./reference-chains.js";
 import { isObject } from "./values.js";
+import { resolveImageMode } from "./workflow-modes.js";
 
 export { profileBackendLabels, sharedProfileFields };
 
@@ -209,8 +211,23 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
   }
   const meta = workflowMeta(raw);
   const id = safeId(meta.id || path.basename(file || "", path.extname(file || "")));
-  const graph = graphFromJson(raw);
-  const controls = meta.controls || {};
+  const savedGraph = graphFromJson(raw);
+  const provider = Object.entries(savedGraph).find(
+    ([, node]) => node?.class_type === radianceImageNode,
+  );
+  const batchSize = provider
+    ? radianceImageBatchSize(provider[1].inputs?.model, meta.family)
+    : maxImageCount;
+  const graph =
+    provider && batchSize === 1
+      ? {
+          ...savedGraph,
+          [provider[0]]: { ...provider[1], inputs: { ...provider[1].inputs, count: 1 } },
+        }
+      : savedGraph;
+  const controls = { ...meta.controls };
+  const countControl = controls.count;
+  if (batchSize === 1) delete controls.count;
   const mediaInputs = mediaInputsConfig(meta, controls, graph);
   const promptComposition = promptCompositionConfig(meta);
   const graphDefault = (key) => {
@@ -240,7 +257,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
       mode,
       metadataFromJson(
         {
-          graph: variant.graph || graph,
+          graph: variant.graph || savedGraph,
           studio: {
             ...meta,
             ...variant,
@@ -280,6 +297,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
     recipe: meta.recipe,
     graph,
     controls,
+    batchSize: controls.count ? batchSize : 1,
     options: meta.options || {},
     loraStack,
     imageModes,
@@ -307,7 +325,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
       steps: graphDefault("steps") || undefined,
       cfg: graphDefault("cfg") || undefined,
       denoise: graphDefault("denoise") || undefined,
-      count: graphDefault("count") || undefined,
+      count: savedGraph[countControl?.node]?.inputs?.[countControl?.input] || undefined,
       frames: graphDefault("frames") || undefined,
       fps: graphDefault("fps") || undefined,
       duration: graphDefault("duration") || undefined,
@@ -343,6 +361,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
       clipType: Boolean(controls.clipType),
       weightDtype: Boolean(controls.weightDtype),
       ...meta.capabilities,
+      ...(batchSize === 1 ? { batch: false } : {}),
     },
     path: file || "",
   };
@@ -551,6 +570,12 @@ export function getCustomWorkflow(profileId, backend = "") {
   );
   // A run's own copy, so nothing it changes reaches the shared list.
   return workflow ? workflowOnBackend(structuredClone(workflow), backend) : null;
+}
+
+/** Provider batch width after choosing the backend and image mode for a request. */
+export function customImageBatchSize(input) {
+  const workflow = getCustomWorkflow(input.profileId, input.profileBackend);
+  return workflow ? resolveImageMode(workflow, input).batchSize : undefined;
 }
 
 export function saveImportedWorkflow(raw, meta = {}) {

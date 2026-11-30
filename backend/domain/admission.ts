@@ -1,4 +1,5 @@
 import type { GenerationInput, GenerationOperation, QueueMedia } from "../../shared/queue.ts";
+import { maxImageCount } from "../../shared/resolution.ts";
 import { referencedResult } from "../../shared/versions.ts";
 import { step } from "../event-loop.js";
 import { GenerationQueue } from "./queue.ts";
@@ -39,21 +40,24 @@ interface AdmissionOptions {
   ): Promise<{ resource?: string; wait?: string } | undefined>;
   pendingItems(id: string, input: GenerationInput): QueueMedia[];
   revision(): number;
-  /** Whether a request's profile can't batch images, so its Count becomes separate runs. */
-  separateRuns?(input: GenerationInput): boolean;
+  /** How many images the selected workflow can make in one provider request. */
+  imageBatchSize?(input: GenerationInput): number | undefined;
   /** Hears each newly queued job, for the taste profile; must not throw. */
   admitted?(job: OwnedJob): void;
 }
 
-/** One copy of a request per image where its profile can't batch, each with its own seed. */
-function splitRuns(input: GenerationInput, separate?: boolean): GenerationInput[] {
-  const count = Math.min(8, Math.max(1, Math.round(Number(input.count) || 1)));
-  if (!separate || count < 2) return [input];
+/** Split only the counts the selected provider can't make in one run. */
+function splitRuns(input: GenerationInput, batchSize = maxImageCount): GenerationInput[] {
+  const count = Math.min(maxImageCount, Math.max(1, Math.round(Number(input.count) || 1)));
+  if (count <= batchSize) return [input];
   const seed = Number(input.seed);
-  return Array.from({ length: count }, (_, index) => ({
+  return Array.from({ length: Math.ceil(count / batchSize) }, (_, index) => ({
     ...input,
-    count: 1,
-    seed: (input.seed === 0 || input.seed) && Number.isFinite(seed) ? String(seed + index) : "",
+    count: Math.min(batchSize, count - index * batchSize),
+    seed:
+      (input.seed === 0 || input.seed) && Number.isFinite(seed)
+        ? String(seed + index * batchSize)
+        : "",
   }));
 }
 
@@ -110,9 +114,8 @@ export function createGenerationAdmission(options: AdmissionOptions) {
                 )
               : options.store.createSession(ownerId, title))
           ).id;
-        // A profile that can't batch makes Count separate runs of one request: seed, seed+1, …
-        // or fresh random seeds, queued together as one set. Dream's own work is always one set.
-        const copies = splitRuns(input, options.separateRuns?.(input));
+        // Split Counts share one set and advance the seed by the images in each earlier run.
+        const copies = splitRuns(input, options.imageBatchSize?.(input));
         const queueSet =
           copies.length > 1
             ? origin?.queueSet || crypto.randomUUID()

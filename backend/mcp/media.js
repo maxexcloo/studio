@@ -12,9 +12,15 @@ import {
   profileBackendLabels,
   runBackend,
 } from "../../shared/profiles.ts";
-import { isResolution, selectedResolution, withResolution } from "../../shared/resolution.ts";
+import {
+  isResolution,
+  maxImageCount,
+  selectedResolution,
+  withResolution,
+} from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.js";
 import { animateProfile, frameSize } from "../animate-profile.js";
+import { customImageBatchSize } from "../custom-workflows.js";
 import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { topCaptionTags } from "../gallery/filters.js";
@@ -723,12 +729,20 @@ export class McpMedia {
     } else if (face_detail) throw new Error("Choose upscale_quality to enable face_detail.");
     const runs = count;
     assertJobCount(prompts.length, runs);
-    // A profile that batches (as the composer's Count) draws a prompt's images as one job, its model
-    // loaded once; one that can't (no count control) runs a job per image, each tracked here, since
-    // Studio would split a Count it can't batch into jobs it reports only the first of.
+    // Track each provider-sized run here, since admission reports only the first of a split Count.
     const batch =
       (profile.capabilities?.batch ?? profile.capabilities?.variations ?? profile.kind === "image")
-        ? Math.min(profile.constraints?.count?.max ?? 8, 8)
+        ? Math.min(
+            (profile.kind === "image" &&
+              customImageBatchSize({
+                profileId: profile_id,
+                profileBackend: profile.backend,
+                referenceAssets: placed,
+              })) ||
+              maxImageCount,
+            profile.constraints?.count?.max ?? maxImageCount,
+            maxImageCount,
+          )
         : 1;
     const body = {
       ...profile.defaults,
