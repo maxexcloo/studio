@@ -123,7 +123,7 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(search).toHaveValue("Bird");
 });
 
-test("Gallery and Review filter for Chat, Dream and neither source", async ({ page }) => {
+test("Gallery and Review filter for Chat, Dream and neither source", async ({ page, isMobile }) => {
   const { gallery } = await fixtures(page);
   gallery.push(
     { ...result("chat", "Chat Bird"), chat: { conversationId: "chat-1" } },
@@ -151,12 +151,24 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await expect(other).toBeHidden();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(other).toBeVisible();
-  await page.getByRole("button", { name: "Review Filters", exact: true }).click();
+  const reviewFilters = page.getByRole("button", { name: "Review Filters", exact: true });
+  const removeChat = page.getByRole("button", { name: "Remove Chat Filter", exact: true });
+  await reviewFilters.click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
   await origin.getByRole("button", { name: "Neither", exact: true }).click();
   await origin.getByRole("button", { name: "Chat", exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
+  if (isMobile) {
+    await expect(removeChat).toBeHidden();
+    await reviewFilters.click();
+  }
+  await removeChat.click();
+  await expect(removeChat).toBeHidden();
+  if (!isMobile) await reviewFilters.click();
+  await origin.getByRole("button", { name: "Dream", exact: true }).click();
+  await page.keyboard.press("Escape");
+  await expect(card.getByText("Dream Bird", { exact: true })).toBeVisible();
 });
 
 test("Gallery Review sorts results and Undo restores a card after changing sort", async ({
