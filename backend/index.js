@@ -39,7 +39,7 @@ import { listenForAgentSignIn } from "./agent-sign-in.js";
 import { dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
-import { isSlider } from "./assistant.js";
+import { isSlider, matchVideoLoras } from "./assistant.js";
 import { registerCardReferenceRoutes } from "./card-references.js";
 import {
   addPickedReference,
@@ -164,7 +164,7 @@ import { modelFileReferences, profileDefinitions } from "./library/file-users.js
 import { importStore } from "./library/imports.js";
 import { fillVideoMetadata } from "./library/library.js";
 import { registerLibraryRoutes } from "./library/routes.js";
-import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import {
   catalogueLoraInfo,
   familiesFromMetadata,
@@ -1168,12 +1168,21 @@ const dream = createDream({
       const { min, max } = loraStrengthRange(info);
       // The LoRA picker's default for a LoRA added without a strength.
       const strength = Math.min(max, Math.max(min, lora.strength ?? loraDefaultStrength(info)));
-      return info?.hidden || optionalLoraPolicyIssue({ name: lora.name, strength }, info, profile)
+      return info?.hidden ||
+        optionalLoraIssue([lora], { [lora.name]: info }) ||
+        optionalLoraPolicyIssue({ name: lora.name, strength }, info, profile)
         ? []
         : [{ ...lora, strength }];
     }),
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
   loraSlider: (name) => isSlider({ name, info: catalogueLoraInfo(name) }),
+  matchVideoLoras: (profile, prompt, avoid, names) =>
+    matchVideoLoras({
+      profile,
+      prompt,
+      avoid,
+      loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
+    }),
   visibleSliders: async (ownerId, profile, caption, negative, names) =>
     (
       await assistantEngine?.matchLoras({

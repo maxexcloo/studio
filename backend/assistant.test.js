@@ -7,6 +7,7 @@ import {
   createThinkFilter,
   draftedProfile,
   gatewaySettings,
+  matchVideoLoras,
   preFilterLoras,
   readServerSentEvents,
   stripThinking,
@@ -617,6 +618,31 @@ const library = [
     info: { title: "Cabin Turbo", families: ["krea2"], role: "acceleration" },
   },
 ];
+
+test("Video LoRA exploration requires a verified target and a relevant, allowed effect", () => {
+  const family = "minimax_h3";
+  const video = { id: "h3-quality", family };
+  const motion = (name, info) => ({ name, info: { families: [family], ...info } });
+  assert.deepEqual(
+    matchVideoLoras({
+      profile: video,
+      prompt: "Light snow blows past a runner on the coast",
+      avoid: "No snowflakes on the lens or handheld camera",
+      loras: [
+        motion("coastal", { title: "Coastal", tags: ["coast"] }),
+        motion("snow", { title: "Snow", tags: ["snowflakes"] }),
+        motion("weak", { title: "Glisten", description: "A rush of light" }),
+        motion("slider", { title: "Light Slider", type: "slider" }),
+        motion("unverified", { title: "Coast Runner", families: [] }),
+        motion("fast-only", {
+          title: "Coast Runner",
+          compatibility: { profileIds: ["h3-fast"], unlisted: "other" },
+        }),
+      ],
+    }),
+    ["coastal"],
+  );
+});
 
 test("LoRA matching pre-filters by family, role and words, then ranks with the model within the candidates", async () => {
   const candidates = preFilterLoras({
