@@ -1266,7 +1266,7 @@ test("Dream rotates a liked Gallery image through size, model and LoRA recreatio
     rating: "liked",
     width: 768,
     height: 1024,
-    settings: { seed: "17" },
+    settings: { seed: "17", steps: 0 },
   };
   state.items.push({ ...liked, id: "at-native-limit", jobId: fullSize.id }, liked);
   // Nine of the day's Dream images, as new ideas and comparisons the deck has shown, with `existing`

@@ -1849,11 +1849,16 @@ export function createDream(options: {
       recentSeeds,
     );
   };
-  /** The settings of a seed's input a continued idea or a comparison keeps. */
+  /** The settings Dream keeps from a seed. Zero steps means the result did not record them. */
   const settingsOf = (input: GenerationInput): GenerationInput =>
     Object.fromEntries(
       ["steps", "cfg", "width", "height", "sampler", "scheduler", "negative"]
-        .filter((key) => input[key] !== undefined && input[key] !== "")
+        .filter(
+          (key) =>
+            input[key] !== undefined &&
+            input[key] !== "" &&
+            (key !== "steps" || Number(input.steps) > 0),
+        )
         .map((key) => [key, input[key]]),
     );
   const requestedLoras = (input: GenerationInput): DreamLora[] =>
