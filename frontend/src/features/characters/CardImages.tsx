@@ -548,7 +548,7 @@ function CardImages({
           setPicking(false);
           setChosen(null);
         })}
-        title={`Add ${noun}`}
+        title={character ? "Choose Character References" : "Add Cover"}
         size="xl"
         fullScreen={phone}
         returnFocus={false}
@@ -567,6 +567,7 @@ function CardImages({
           },
         }}
       >
+        {phone && <FocusTrap.InitialFocus />}
         <Stack gap="xs" flex={1} mih={0} h={phone ? undefined : "min(70dvh, 640px)"}>
           <GalleryChoices
             label="Images"

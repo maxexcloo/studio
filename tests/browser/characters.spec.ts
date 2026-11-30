@@ -372,9 +372,18 @@ test("New Character saves a visual description and primary reference from the Re
   await expect(description).toHaveValue("red-haired ranger");
   const addReference = editor.getByRole("button", { name: "Add Reference", exact: true });
   await addReference.press("Enter");
-  const picker = page.getByRole("dialog", { name: "Add References", exact: true });
-  // Escape closes only the popup, leaving the card under it.
+  const picker = page.getByRole("dialog", { name: "Choose Character References", exact: true });
+  // The card picker owns focus until Escape returns it to the editor.
   await expect(picker).toBeVisible();
+  if (phone) {
+    await expect(page.getByRole("dialog", { name: "Add References", exact: true })).toHaveCount(0);
+    await expect
+      .poll(() => picker.evaluate((dialog) => dialog.contains(document.activeElement)))
+      .toBe(true);
+    await expect(
+      picker.getByRole("textbox", { name: "Search Gallery", exact: true }),
+    ).not.toBeFocused();
+  }
   await page.keyboard.press("Escape");
   await expect(picker).toBeHidden();
   await expect(editor).toBeVisible();
