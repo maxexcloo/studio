@@ -844,12 +844,9 @@ export function createAssistant(
         cause: error,
       });
     }
-    if (!stripThinking(raw))
-      throw new AssistantError(
-        finish === "length" ? "reply cut off at the token limit" : "empty reply",
-      );
     return {
       text: stripThinking(raw),
+      finish,
       thinking: reasoning.trim(),
       raw,
       model,
@@ -864,31 +861,39 @@ export function createAssistant(
   async function chat(options) {
     const started = now();
     const what = `Prompt assistant ${options.call} with ${options.model}`;
+    let result;
     try {
-      const reply = await request(options);
-      const by = reply.served && reply.served !== options.model ? ` (${reply.served})` : "";
-      const usage = reply.usage;
-      const details = usage?.prompt_tokens_details;
-      const metrics = Object.entries({
-        inputTokens: usage?.prompt_tokens,
-        outputTokens: usage?.completion_tokens,
-        cacheReadTokens:
-          details?.cached_tokens ??
-          usage?.prompt_cache_hit_tokens ??
-          usage?.cache_read_input_tokens,
-        cacheWriteTokens: details?.cached_write_tokens ?? usage?.cache_creation_input_tokens,
-        firstTextMs: reply.firstTextMs,
-      })
-        .filter(([, value]) => Number.isFinite(value))
-        .map(([field, value]) => ` ${field}=${value}`)
-        .join("");
-      log.info?.(`${what}${by} in ${reply.ms} ms${metrics}`);
-      return reply;
+      result = await request(options);
     } catch (error) {
       if (error.reason !== "cancelled")
         log.warn?.(`${what} failed after ${now() - started} ms: ${error.message}`);
       throw error;
     }
+    const { finish, ...reply } = result;
+    const by = reply.served && reply.served !== options.model ? ` (${reply.served})` : "";
+    const usage = reply.usage;
+    const details = usage?.prompt_tokens_details;
+    const metrics = Object.entries({
+      inputTokens: usage?.prompt_tokens,
+      outputTokens: usage?.completion_tokens,
+      reasoningTokens: usage?.completion_tokens_details?.reasoning_tokens,
+      cacheReadTokens:
+        details?.cached_tokens ?? usage?.prompt_cache_hit_tokens ?? usage?.cache_read_input_tokens,
+      cacheWriteTokens: details?.cached_write_tokens ?? usage?.cache_creation_input_tokens,
+      firstTextMs: reply.firstTextMs,
+    })
+      .filter(([, value]) => Number.isFinite(value))
+      .map(([field, value]) => ` ${field}=${value}`)
+      .join("");
+    if (!reply.text) {
+      const error = new AssistantError(
+        finish === "length" ? "reply cut off at the token limit" : "empty reply",
+      );
+      log.warn?.(`${what}${by} failed after ${reply.ms} ms: ${error.message}${metrics}`);
+      throw error;
+    }
+    log.info?.(`${what}${by} in ${reply.ms} ms${metrics}`);
+    return reply;
   }
   const failure = (error) => (error instanceof AssistantError ? error.reason : "unusable reply");
   const rethrowCancel = (error) => {
