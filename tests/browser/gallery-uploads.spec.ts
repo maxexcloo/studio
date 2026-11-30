@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  expandAssistantMenu,
   fixtures,
   image,
   selectionMenuItem,
@@ -206,6 +207,7 @@ test("A Recreate template on an upload queues a new version of the upload", asyn
   await showOnly(page, "Uploads");
   await page.getByRole("button", { name: "Open image: Imported Barn", exact: true }).click();
   await viewerChangeMenu(page, "Recreate");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "After Dark", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.jobs[0]).toMatchObject({

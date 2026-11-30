@@ -190,11 +190,7 @@ export function suggested(
     disabled: true,
   };
   const options = list.length
-    ? list.map((option) => ({
-        ...option,
-        icon: option.icon ?? icons.assistant,
-        ...(disabled && { disabled }),
-      }))
+    ? list.map((option) => (disabled ? { ...option, disabled } : option))
     : [waiting];
   if (surface && !disabled) {
     options[0] = {
@@ -305,10 +301,9 @@ export const assistMenu = ({
   if (!ideas.length || !choices.length) return [settings, ideas, choices, tail, ...others, last];
   return [
     settings,
-    [{ id: "suggestion-heading", label: "Suggestions", heading: true }, ...ideas],
     [
-      { id: "template-heading", label: "Templates", heading: true },
-      ...choices.map((option) => (option.icon ? option : { ...option, icon: icons.templates })),
+      { id: "suggestions", label: "Suggestions", icon: icons.assistant, menu: [ideas] },
+      { id: "templates", label: "Templates", icon: icons.templates, menu: [choices] },
     ],
     tail,
     ...others,

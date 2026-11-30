@@ -181,6 +181,7 @@ export function ReportIssueDialog({
             autosize
             minRows={2}
             inline
+            autoFocusEditor
             value={details}
             onChange={setDetails}
             tools={
