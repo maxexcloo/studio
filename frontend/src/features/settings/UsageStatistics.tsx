@@ -1,6 +1,6 @@
 import { Alert, Button } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { type UsageTotal, usageDays } from "../../../../shared/usage-statistics";
 import { api } from "../../api";
@@ -42,13 +42,14 @@ const waits = {
   none: "—",
 };
 
-export function UsageStatistics() {
+export function UsageStatistics({ settings }: { settings?: ReactNode }) {
   const statistics = useQuery(usageStatisticsQuery);
   return (
     <SettingGroup title="Usage Statistics">
+      {settings}
       <SettingRow
         label={`Last ${usageDays} Days`}
-        description="Combined counts from accounts that opted in. Suggestions waits count openings that reached a result."
+        description="Combined counts across Studio. Suggestion waits count openings that reached a result."
       >
         <Button
           size="compact-sm"

@@ -15,6 +15,7 @@ import {
 } from "../../shared/dream";
 import { galleryOrigin } from "../../shared/gallery-origin";
 import type { QueueRetryResponse } from "../../shared/queue";
+import { usageStatisticsSetting } from "../../shared/usage-statistics";
 import { workSettings } from "../../shared/work-defaults";
 
 const noKeepRates: KeepRates = { profiles: {}, loras: {}, tags: {} };
@@ -253,11 +254,11 @@ export async function fixtures(page: Page) {
   > = {};
 
   const preferences = {
+    collectUsageStatistics: false,
     preferences: {
       loras: true,
       tileCaptions: false,
       uncensoredModels: true,
-      usageStatistics: false,
     } as Record<string, unknown>,
     saved: [] as string[],
     grants: { loras: false, uncensoredModels: false },
@@ -320,6 +321,7 @@ export async function fixtures(page: Page) {
         );
         if (setting) setting.value = body.value;
         if (body.key === "STUDIO_DEFAULT_TEXT_PROFILE") deploymentTextProfile = body.value;
+        if (body.key === usageStatisticsSetting) preferences.collectUsageStatistics = body.value;
       }
       const setting = (key: string) => ({
         key,
@@ -341,6 +343,14 @@ export async function fixtures(page: Page) {
           profiles: [],
         },
         catalogue: [
+          {
+            key: usageStatisticsSetting,
+            label: "Collect Usage Statistics",
+            description: "Count supported actions and wait times across Studio.",
+            value: preferences.collectUsageStatistics,
+            source: "default",
+            locked: false,
+          },
           {
             key: "STUDIO_GALLERY_CAPTIONS",
             label: "Gallery Captions",

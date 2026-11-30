@@ -3,11 +3,11 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { UsageEvent } from "../../../../shared/usage-statistics";
 import { preferencesQuery } from "../settings/accountPreferences";
 
-export const sharesUsageStatistics = (client: QueryClient) =>
-  client.getQueryData(preferencesQuery.queryKey)?.preferences.usageStatistics === true;
+export const collectsUsageStatistics = (client: QueryClient) =>
+  client.getQueryData(preferencesQuery.queryKey)?.collectUsageStatistics === true;
 
 export function recordUsage(client: QueryClient, event: UsageEvent) {
-  if (!sharesUsageStatistics(client)) return;
+  if (!collectsUsageStatistics(client)) return;
   void fetch("/api/usage-statistics", {
     method: "POST",
     credentials: "same-origin",
