@@ -42,7 +42,7 @@ import {
   varyLoras,
   videoLength,
 } from "./controls.js";
-import { McpReferenceUploads } from "./reference-uploads.js";
+import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
 import { choicePool, chooseProfile } from "./tiers.js";
 
 /** What a failed job's own error says, as one sentence for the chat (a Radiance LoRA refusal reads as it was written). */
@@ -1772,6 +1772,19 @@ export class McpMedia {
     const job = await this.job(owner, jobId, 0, options);
     const output = this.available(job, index);
     return this.readOutput(output, owner);
+  }
+  async galleryUpload(owner, ref, signal) {
+    const id = ref.slice(uploadResultPrefix.length);
+    const { item } = await this.request(
+      "GET",
+      `/api/gallery/items/${encodeURIComponent(id)}`,
+      undefined,
+      owner,
+      { signal },
+    );
+    if (!item?.uploaded || !item.url || item.status !== "done")
+      throw new Error(`No available upload for "${ref}".`);
+    return item;
   }
   /** A finished, visible output's gallery record with its prompt and settings, for Reuse to run it again or animate it. */
   async source(owner, jobId, index) {
