@@ -106,9 +106,14 @@ test("A comparison names its blocked variant and only sends each model's compati
   await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
   await runComparison(page);
   await expect.poll(() => state.comparisons.length).toBe(1);
-  expect(state.comparisons[0].requests.map((variant: any) => variant.input.loras)).toEqual([
-    [{ name: "detail.safetensors", strength: 0.8, enabled: true, triggers: true }],
-    [],
+  expect(
+    state.comparisons[0].requests.map((variant: any) => [variant.label, variant.input.loras]),
+  ).toEqual([
+    [
+      "Image Quality · Detail Slider 0.8 · 20 Steps",
+      [{ name: "detail.safetensors", strength: 0.8, enabled: true, triggers: true }],
+    ],
+    ["Image Fast · Without Selected LoRA · 4 Steps", []],
   ]);
 });
 

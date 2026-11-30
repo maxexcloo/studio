@@ -114,11 +114,18 @@ function describeComparison(
   models: Models | undefined,
   lora: NonNullable<Parameters<typeof compatibleLoras>[1]>,
 ) {
-  const variants = variantsOf(draft, profiles);
   const listedProfileOf = (input: GenerationInput) =>
     input.profileId
       ? profiles.find((profile) => isProfile(profile, input.profileId))
       : defaultProfile(models, input.kind);
+  const variants = variantsOf(draft, profiles).map((variant) => {
+    const { input, references } = variant;
+    const hasReferences = Boolean(references.length || input.referenceAssets.length);
+    const loras = generationLoras(input, listedProfileOf(input), hasReferences, lora).filter(
+      activeLora,
+    );
+    return { ...variant, input: { ...input, loras } };
+  });
   const profileOf = (input: GenerationInput) =>
     profileForBackend(
       listedProfileOf(input),
@@ -137,17 +144,15 @@ function describeComparison(
   const keys = variants.map(({ input, references }, index) => {
     const listed = listedProfileOf(input);
     const hasReferences = Boolean(references.length || input.referenceAssets.length);
-    const loras = generationLoras(input, listed, hasReferences, lora);
     const backend = profileForBackend(
       listed,
       input.profileBackend,
       hasReferences,
-      loras.some(activeLora),
+      input.loras.length > 0,
     );
     const { referenceDetails: _details, ...recipe } = input;
     return JSON.stringify({
       ...recipe,
-      loras,
       seed: seeds[index],
       referenceAssets: references.length
         ? referenceDetails(references, input, backend).map(referenceAsset)
@@ -198,12 +203,11 @@ export function useCompareRun(onQueued: (comparisonId: string) => void) {
         variants: variants.map(({ input, references }, index) => {
           const profile = listedProfileOf(input);
           const hasReferences = Boolean(references.length || input.referenceAssets.length);
-          const loras = generationLoras(input, profile, hasReferences, loraMetadata);
           const backend = profileForBackend(
             profile,
             input.profileBackend,
             hasReferences,
-            loras.some(activeLora),
+            input.loras.length > 0,
           );
           return {
             label: labels[index],
