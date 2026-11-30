@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { Store } from "./domain/store.ts";
-import { readGalleryRows, writeGalleryRows } from "./persistence/gallery-rows.ts";
+import { readGalleryRows, writeGalleryRows } from "./fixtures/gallery-rows.ts";
 import {
   closeRuntimeDatabase,
   readRuntimeDocument,
