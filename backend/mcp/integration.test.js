@@ -2385,12 +2385,13 @@ test("a character's image goes into an Identity slot, on a profile Studio picks 
   };
   const face = await upload("mara.png");
   const pose = await upload("pose.png");
+  const alternate = await upload("alternate.png");
   f.characters.push({
     id: "chr-mara",
     name: "Mara",
     description: "red-haired ranger, green cloak",
-    referenceIds: [face],
-    references: [{ id: face }],
+    referenceIds: [face, alternate],
+    references: [{ id: face }, { id: alternate }],
   });
   // Neither edits with references; only the second keeps a face, through its Identity slot.
   await f.profiles([
@@ -2416,6 +2417,30 @@ test("a character's image goes into an Identity slot, on a profile Studio picks 
     { slot: "start", assetId: pose },
     { slot: "face", assetId: face },
   ]);
+  const useAlternate = {
+    prompts: ["Reading beside a window"],
+    character: "Mara",
+    character_reference: alternate,
+    reference_asset_ids: [pose],
+  };
+  const preview = await call(client, "generate", { ...useAlternate, preview: true });
+  assert.match(texts(preview), new RegExp(`Character reference: ${alternate}`));
+  assert.equal(f.submitted.length, 1);
+  await failure(client, "generate", { ...useAlternate, character_reference: pose });
+  await failure(client, "generate", { ...useAlternate, character: undefined });
+  await failure(client, "generate", {
+    ...useAlternate,
+    profile_id: imageProfile.id,
+    any_model: true,
+  });
+  assert.equal(f.submitted.length, 1);
+  const used = await call(client, "generate", useAlternate);
+  assert.notEqual(used.isError, true, used.content?.[0]?.text);
+  assert.deepEqual(f.submitted.at(-1).referenceAssets, [
+    { slot: "start", assetId: pose },
+    { slot: "face", assetId: alternate },
+  ]);
+  assert.deepEqual(f.characters[0].referenceIds, [face, alternate]);
 });
 
 test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the character's where slots take them, else stay words", async (t) => {
