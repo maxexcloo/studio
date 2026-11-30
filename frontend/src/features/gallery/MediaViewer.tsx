@@ -250,7 +250,7 @@ function ViewerVideo({
 
 /**
  * Decodes the display copies (a video's still) two either side of the current one, so navigation
- * lands on a picture, and downloads the videos either side so they start at once.
+ * lands on a picture, and warms the video metadata on either side.
  */
 function useNeighbourPrefetch(items: MediaItem[], index: number) {
   const neighbours =
