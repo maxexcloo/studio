@@ -118,13 +118,19 @@ jobs:
         run: |
           # Allow runners to start while the frontend builds. Keep a bounded fallback for free quotas.
           for _ in {1..6}; do
-            if ready="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN/jobs" \
-                --jq '(.jobs | length) == 3 and all(.jobs[]; .status == "in_progress" or .status == "completed")')" &&
-                [[ "$ready" == true ]]; then
-              echo "run=$RUN" >> "$GITHUB_OUTPUT"
-              echo "[WebKit on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$RUN)" >> "$GITHUB_STEP_SUMMARY"
-              exit 0
-            fi
+            admission="$(gh api "repos/$STUDIO_CI_REPOSITORY/actions/runs/$RUN/jobs" --jq '
+              if any(.jobs[]; .status == "completed" and (.runner_name // "") == "") then "unavailable"
+              elif (.jobs | length) == 3 and all(.jobs[]; (.runner_name // "") != "") then "ready"
+              else "waiting" end
+            ')" || admission=
+            case "$admission" in
+              unavailable) break ;;
+              ready)
+                echo "run=$RUN" >> "$GITHUB_OUTPUT"
+                echo "[WebKit on Studio CI](https://github.com/$STUDIO_CI_REPOSITORY/actions/runs/$RUN)" >> "$GITHUB_STEP_SUMMARY"
+                exit 0
+                ;;
+            esac
             sleep 5
           done
           gh run cancel "$RUN" --repo "$STUDIO_CI_REPOSITORY" || true
