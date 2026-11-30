@@ -26,7 +26,7 @@ import {
 import { maxDismissReason } from "../../shared/inbox.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
-import { reportPromptRequest } from "../../shared/suggestions.ts";
+import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
@@ -113,13 +113,22 @@ export function registerManageTools({
       output_index: z.number().int().min(0).max(999).optional(),
       frame_ms: z.number().int().nonnegative().optional(),
       issue: z.string().trim().min(1).max(300).optional(),
+      template_id: result.optional(),
+      mode: z.enum(imageChangeActions).optional(),
       title: z.string().max(resultMetadataLimits.title).optional(),
       notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index, frame_ms, issue, title, notes }, signal) => {
+    async (
+      { action, results, output_index, frame_ms, issue, template_id, mode, title, notes },
+      signal,
+    ) => {
       if (frame_ms !== undefined && action !== "save_frame")
         throw new Error("frame_ms is for save_frame.");
-      if (action === "fix_prompt" && !issue) throw new Error("Pass the issue to fix.");
+      if (template_id && (action !== "fix_prompt" || issue))
+        throw new Error("Pass template_id to fix_prompt instead of issue.");
+      if (mode && !template_id) throw new Error("Choose mode with template_id.");
+      if (action === "fix_prompt" && !issue && !template_id)
+        throw new Error("Pass the issue to fix or a template_id to preview.");
       if (issue && action !== "fix_prompt" && action !== "dislike")
         throw new Error("issue is for fix_prompt or dislike.");
       if (action === "clear_failed") {
@@ -181,7 +190,7 @@ export function registerManageTools({
         const [item] = items;
         if (items.length !== 1 || item.type !== "image" || item.status !== "done")
           throw new Error("Choose one finished image by its number.");
-        const source = { jobId: item.jobId, itemId: item.id };
+        const source = { jobId: item.jobId || undefined, itemId: item.id };
         if (action === "inspect") {
           const found = await api("POST", "/api/suggestions/inspect", source, signal);
           return mcpJson({ ...found, result: changed[0] });
@@ -192,14 +201,30 @@ export function registerManageTools({
           {
             ...source,
             surface: "change",
-            request: reportPromptRequest(issue),
-            actions: ["recreate"],
+            ...(template_id
+              ? { templateId: template_id, actions: mode ? [mode] : imageChangeActions }
+              : { request: reportPromptRequest(issue), actions: ["recreate"] }),
           },
           signal,
         );
-        const prompt = suggestions?.[0]?.prompt;
-        if (!prompt) throw new Error(reason || "The assistant couldn't suggest a fix.");
-        return mcpJson({ prompt, result: changed[0] });
+        const proposal = suggestions?.[0];
+        if (!proposal?.prompt)
+          throw new Error(
+            reason ||
+              (template_id
+                ? "The template couldn't write a prompt."
+                : "The assistant couldn't suggest a fix."),
+          );
+        if (template_id)
+          return mcpJson({
+            result: changed[0],
+            template_id,
+            preview: true,
+            action: proposal.action,
+            prompt: proposal.prompt,
+            ...(proposal.profileBackend ? { profile_backend: proposal.profileBackend } : {}),
+          });
+        return mcpJson({ prompt: proposal.prompt, result: changed[0] });
       }
       if (action === "export") {
         const { href } = await api(
