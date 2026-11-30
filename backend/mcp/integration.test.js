@@ -5246,6 +5246,13 @@ test("Search finds the account's own finished work through the gallery search, a
   await call(alice, "search", { origin: "other", summary: true });
   assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.origin, "other");
   await failure(alice, "search", { origin: "dream", group: "chats" });
+  const oldest = await search(alice, { sort: "oldest" });
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "oldest");
+  assert.match(texts(oldest.result), /matches, oldest first/);
+  await search(alice, { sort: "liked" });
+  assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "liked");
+  await failure(alice, "search", { sort: "most" });
+  await failure(alice, "search", { sort: "liked", group: "chats" });
   const liked = await search(alice, { liked: true, model: "wan", aspect: "landscape" });
   // Likes and the gallery's filters pass through, and a liked hit says so.
   assert.deepEqual(f.requests.findLast((request) => request.path === "/gallery").query, {

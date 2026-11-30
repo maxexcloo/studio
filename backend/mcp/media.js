@@ -128,6 +128,7 @@ const galleryFilters = ({
   model,
   lora,
   aspect,
+  sort,
   before,
   after,
 }) => ({
@@ -139,6 +140,7 @@ const galleryFilters = ({
   model,
   lora,
   aspect,
+  sort,
   before: before && `${before}T23:59:59.999Z`,
   since: after,
 });
@@ -1127,12 +1129,8 @@ export class McpMedia {
         }
       : { status: "missing", outputs: [] };
   }
-  /**
-   * A page of the account's finished gallery outputs as its gallery search finds them (GET
-   * /api/gallery: the words, Image Search's "looks like", kind and rating), newest first, with the
-   * search's `total` and the `cursor` of the next page. Each hit's job joins this scope's refs, so
-   * Reuse, Review and Result take it; a job another MCP owner holds is left out.
-   */
+  /** Gallery search with its total and cursor. Each hit joins this scope's refs for Reuse,
+   * Review and Result. Jobs held by another MCP owner are excluded. */
   async search(owner, scope, { uploads, limit, cursor, ...search }, { signal } = {}) {
     const filters = galleryFilters(search);
     if (uploads)
