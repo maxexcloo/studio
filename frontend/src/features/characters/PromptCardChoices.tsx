@@ -66,6 +66,7 @@ export function PromptCardChoices({
           />
           {cards.map((card) => {
             const on = Boolean(applied(card));
+            const cover = card.references[0];
             return (
               <PickerTile
                 key={card.id}
@@ -73,6 +74,7 @@ export function PromptCardChoices({
                 title={card.name}
                 detail={card.description}
                 selected={on}
+                image={cover?.thumbnailUrl || cover?.url}
                 placeholder={kind === "outfits" ? icons.outfit : icons.scene}
                 onToggle={() => toggle(card)}
                 action={

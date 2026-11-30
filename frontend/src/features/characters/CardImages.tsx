@@ -1,7 +1,6 @@
 import {
   Anchor,
   AspectRatio,
-  Badge,
   Box,
   Button,
   Card,
@@ -18,7 +17,7 @@ import {
   getDefaultZIndex,
 } from "@mantine/core";
 import { useFocusReturn } from "@mantine/hooks";
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "react-router";
 
@@ -30,7 +29,6 @@ import {
   maxCardDescription,
   maxCardName,
 } from "../../../../shared/characters";
-import { post } from "../../api";
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
@@ -170,7 +168,7 @@ export function CardFields({
         images={images}
         value={description}
         onChange={onDescription}
-        label={kind === "characters" ? "Visual Description" : undefined}
+        label={kind === "characters" ? "Visual Description" : "Prompt"}
         hint={hint}
         placeholder={placeholder}
       />
@@ -427,21 +425,18 @@ export function LibraryCard({
 
 /**
  * Whether the account's text model writes (`text`, for Improve) and reads a card's images
- * (`vision`, for its ideas and Rate Images).
+ * (`vision`, for its ideas).
  */
 function useCardAssistant() {
   const { data } = useQuery(assistantQuery);
   return { text: Boolean(data?.available), vision: Boolean(data?.available && data.vision) };
 }
 
-type Rating = { rating: number; note: string };
-
 /**
  * A card's images as numbered slots, reordered by drag or each slot's menu, whose Preview shows one
  * full size. An empty slot opens the References sheet's gallery choices in their own popup (tabs,
  * search, Filter ▾ and tiles, Uploads starting with Upload), so the form stays short; a tap fills
- * the chosen slot, else the next empty one, and a chosen image's tile removes it. Rate Images
- * scores each as the kind's reference.
+ * the chosen slot, else the next empty one, and a chosen image's tile removes it.
  */
 function CardImages({
   kind,
@@ -457,7 +452,9 @@ function CardImages({
   onChange: (images: ReferenceAsset[]) => void;
 }) {
   const phone = usePhone();
-  const layout = { mediaInputs: [{ id: "image", label: max > 1 ? "Images" : "Image", max }] };
+  const character = kind === "characters";
+  const noun = character ? "References" : "Cover";
+  const layout = { mediaInputs: [{ id: "image", label: noun, max }] };
   const images = value.map((asset) =>
     asset.slot === "image" ? asset : { ...asset, slot: "image" },
   );
@@ -475,19 +472,7 @@ function CardImages({
   const pickerId = useId();
   const returnPickerFocus = useFocusReturn({ opened: picking, shouldReturnFocus: false });
   const target = nextReferenceTarget(images, layout, chosen);
-  const assistant = useCardAssistant();
   const preview = useMediaPreview();
-  // Each image's rating, by its asset id, from the last Rate Images.
-  const [ratings, setRatings] = useState<Record<string, Rating>>({});
-  const rate = useMutation({
-    mutationFn: (assets: ReferenceAsset[]) =>
-      post<{ ratings: Rating[] }>("/api/assistant/cards/rate", {
-        kind,
-        assetIds: assets.map((asset) => asset.id),
-      }),
-    onSuccess: ({ ratings: scored }, assets) =>
-      setRatings(Object.fromEntries(assets.map((asset, index) => [asset.id, scored[index]]))),
-  });
   function drop(data: DataTransfer, into: ReferenceTarget) {
     const cell = data.getData(referenceCellType);
     const gallery = data.getData(galleryReferenceType);
@@ -513,9 +498,6 @@ function CardImages({
       }}
     />
   );
-  const character = kind === "characters";
-  const rated = character ? [] : images.filter((asset) => ratings[asset.id]);
-  const noun = character ? "References" : max > 1 ? "Images" : "Image";
   return (
     <Input.Wrapper
       size="md"
@@ -550,53 +532,13 @@ function CardImages({
                 pictureItem({
                   ...each,
                   url: each.url || each.thumbnailUrl,
-                  name: character ? characterReferenceLabel(index) : `${noun} ${index + 1}`,
+                  name: character ? characterReferenceLabel(index) : "Cover",
                 }),
               ),
               images.indexOf(asset),
             )
           }
         />
-        {!character && assistant.vision && images.length > 0 && (
-          <Group gap="xs">
-            <Button
-              {...chipProps}
-              leftSection={<icons.assistant size={15} />}
-              loading={rate.isPending}
-              onClick={() => rate.mutate(images)}
-            >
-              Rate {noun}
-            </Button>
-          </Group>
-        )}
-        {rate.error && (
-          <Text size="xs" c="red">
-            {rate.error.message}
-          </Text>
-        )}
-        {rated.length > 0 && (
-          <Stack gap={6} aria-label="Image Ratings">
-            {rated.map((asset) => {
-              const { rating, note: why } = ratings[asset.id];
-              return (
-                <Group key={asset.id} gap="xs" wrap="nowrap" align="flex-start">
-                  <Text size="xs" fw={500} style={{ flexShrink: 0 }}>
-                    {`${noun.replace(/s$/, "")} ${images.indexOf(asset) + 1}`}
-                  </Text>
-                  <Badge
-                    color={rating >= 4 ? "green" : rating >= 3 ? "yellow" : "red"}
-                    style={{ flexShrink: 0 }}
-                  >
-                    {rating}/5
-                  </Badge>
-                  <Text size="xs" c="dimmed">
-                    {why}
-                  </Text>
-                </Group>
-              );
-            })}
-          </Stack>
-        )}
       </Stack>
       {preview.element}
       <Modal
@@ -607,7 +549,7 @@ function CardImages({
           setPicking(false);
           setChosen(null);
         })}
-        title="Add Images"
+        title={`Add ${noun}`}
         size="xl"
         fullScreen={phone}
         returnFocus={false}
