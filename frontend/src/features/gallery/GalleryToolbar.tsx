@@ -101,6 +101,7 @@ export function GalleryToolbar<Sort extends string>({
   tileSize,
   view,
   results,
+  showResultsOnPhone,
   actions,
 }: {
   query: string;
@@ -123,6 +124,7 @@ export function GalleryToolbar<Sort extends string>({
   tileSize?: boolean;
   view: ReactNode;
   results?: string;
+  showResultsOnPhone?: boolean;
   actions?: ReactNode;
 }) {
   const phone = usePhone();
@@ -212,7 +214,8 @@ export function GalleryToolbar<Sort extends string>({
           onOpenedChange={setFiltering}
           position="bottom-start"
           detail={
-            results && (
+            results &&
+            !showResultsOnPhone && (
               <Text size="sm" c="dimmed">
                 {results}
               </Text>
@@ -239,8 +242,14 @@ export function GalleryToolbar<Sort extends string>({
           )}
         </ChipPopup>
       )}
-      {results && (!phone || !filters) && (
-        <Text size="sm" c="dimmed" className={classes.count}>
+      {results && (showResultsOnPhone || !phone || !filters) && (
+        <Text
+          size="sm"
+          c="dimmed"
+          className={classes.count}
+          data-keep-count={showResultsOnPhone || undefined}
+          role={showResultsOnPhone ? "status" : undefined}
+        >
           {results}
         </Text>
       )}

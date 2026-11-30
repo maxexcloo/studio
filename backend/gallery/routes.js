@@ -295,6 +295,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const includeFailed = query.includeFailed !== "0";
     const unrated = query.unrated === "1";
     const unreviewed = query.unreviewed === "1";
+    const reviewCount = unreviewed && query.count === "1";
     const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
     const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
@@ -347,6 +348,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
           rank: similarTo,
           sort,
           reviewSeed,
+          reviewCount,
           type,
           limit: limit || 200,
           cursor,
@@ -395,6 +397,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
           totalApprox: 0,
         };
     if (dates) return { status: 200, payload: owned ? page : { days: [] } };
+    if (reviewCount) return { status: 200, payload: page };
     // Work the queue holds has no tiles until it starts; with queued work shown, the first page
     // leads with them. Dream's stays in its own pool; an upscale has no tile.
     const retried = new Set();
@@ -598,11 +601,14 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
   directRoute(app, "POST", "/api/gallery/library-review/:id", (account, { params, body }) => {
     if (typeof body?.reviewed !== "boolean")
       return { status: 400, payload: { error: "Specify whether the item was reviewed." } };
-    if (
-      !ownedQuery(account) ||
-      !setLibraryReviewed(ownerIdForRequest({ studioAccount: account }), params.id, body.reviewed)
-    )
+    if (body.rating !== undefined && ![null, "liked", "disliked"].includes(body.rating))
+      return { status: 400, payload: { error: "Supply a valid rating." } };
+    const owner = ownedQuery(account);
+    const result =
+      owner && setLibraryReviewed(owner.ownerId, params.id, body.reviewed, body.rating);
+    if (!result)
       return { status: 404, payload: { error: "That item is no longer available for review." } };
+    if (result.ratingChange) rated({ studioAccount: account }, [result.ratingChange], "");
     return { status: 200, payload: { ok: true } };
   });
 
