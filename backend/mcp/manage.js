@@ -24,7 +24,7 @@ import {
   dreamSet,
 } from "../../shared/dream.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
-import { terminalStatuses } from "../../shared/queue.ts";
+import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shared/queue.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
@@ -86,7 +86,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Jobs select all outputs. Upload handles work. Delete removes files.",
+    "Jobs select all outputs. Delete removes files.",
     {
       action: z.enum([
         "like",
@@ -381,42 +381,104 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Pause holds new work. cancel_all defaults to this chat. Position 0 goes next.",
+    "List in dispatch order. Move beside a job. cancel_all defaults to this chat.",
     {
       action: z.enum([
         "list",
         "pause",
         "resume",
         "cancel_all",
+        "cancel",
+        "cancel_waiting",
         "clear_failed",
         "retry",
         "clear",
         "move",
       ]),
       job_id: result.optional(),
+      group_id: result.optional(),
+      cursor: result.optional(),
+      beside: result.optional(),
+      after: z.boolean().optional(),
       position: z.number().int().min(0).max(999).optional(),
       scope: z.enum(["chat", "account"]).optional(),
     },
-    async ({ action, job_id, position, scope }, signal) => {
-      const single = ["retry", "clear", "move"].includes(action);
+    async ({ action, job_id, group_id, position, beside, after, cursor, scope }, signal) => {
+      if (job_id && group_id) throw new Error("Pass job_id or group_id.");
+      const single = !group_id && ["retry", "clear", "move"].includes(action);
       if (single !== Boolean(job_id))
-        throw new Error(
-          single ? `Pass job_id: the job to ${action}.` : `${action} takes no job_id.`,
-        );
-      if ((action === "move") !== (position !== undefined))
-        throw new Error(action === "move" ? "Pass position: 0 is next." : "position is for move.");
+        throw new Error(single ? `Pass job_id to ${action}.` : `${action} takes no job_id.`);
+      if (
+        (after !== undefined && !beside) ||
+        (action !== "move" && (beside || position !== undefined))
+      )
+        throw new Error("beside, after and position are for move. after requires beside.");
+      if (action === "move" && Boolean(beside) === (position !== undefined))
+        throw new Error("Move beside a job, or pass position for a single job.");
+      if (cursor && action !== "list") throw new Error("cursor is for list.");
       if (scope && action !== "cancel_all") throw new Error("scope is for cancel_all.");
-      if (action === "list") {
-        const { jobs = [], paused = {} } = await api("GET", "/api/queue", undefined, signal);
-        const listed = jobs.filter(
-          (job) => !terminalStatuses.has(job.status) || job.status === "failed",
+      const cancels = (outcomes = []) => ({
+        cancelled: outcomes.filter(
+          (outcome) =>
+            !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
+        ).length,
+        ...(outcomes.some((outcome) => outcome.error)
+          ? { note: "Some jobs could not confirm their cancel. Check queue list." }
+          : {}),
+      });
+      if (group_id) {
+        if (action === "move" || action === "clear_failed") {
+          if (!group_id.startsWith("set:") || group_id.length === 4)
+            throw new Error(`Only sets can use ${action}. Use the set group_id from queue list.`);
+          if (action === "move" && !beside)
+            throw new Error("Move a set beside a waiting job in its dispatch group.");
+          const set = encodeURIComponent(group_id.slice(4));
+          const path = action === "move" ? "move" : "clear-failed";
+          const move = beside ? { beside: await owned(beside), after: after ?? false } : {};
+          return mcpJson({
+            group_id,
+            ...(await api("POST", `/api/queue/sets/${set}/${path}`, move, signal)),
+          });
+        }
+        if (!["pause", "resume", "cancel", "cancel_waiting"].includes(action))
+          throw new Error(
+            "Choose pause, resume, cancel, cancel_waiting, move or clear_failed for a group.",
+          );
+        const path = action === "cancel_waiting" ? "cancel-waiting" : action;
+        const answer = await api(
+          "POST",
+          `/api/queue/groups/${encodeURIComponent(group_id)}/${path}`,
+          {},
+          signal,
         );
-        const named = handles(listed.map((job) => job.id));
+        return mcpJson({ group_id, ...(answer.outcomes ? cancels(answer.outcomes) : answer) });
+      }
+      if (action === "cancel" || action === "cancel_waiting")
+        throw new Error("Pass group_id, or use the cancel tool for a single job.");
+      if (action === "list") {
+        const {
+          jobs = [],
+          paused = {},
+          pausedGroups,
+          queueOrder,
+          queuePositions,
+          queueMoveGroups,
+          queueWorkers,
+        } = await api("GET", "/api/queue", undefined, signal);
+        const listed = jobsInDispatchOrder(jobs, queueOrder);
+        const start = cursor ? listed.findIndex(({ id }) => id === cursor) + 1 : 0;
+        if (cursor && start === 0)
+          throw new Error("The cursor left the queue. Call queue list without a cursor.");
+        const end = start + maxListed;
+        const page = listed.slice(start, end);
+        const named = handles(page.map((job) => job.id));
         return mcpJson({
           paused: Boolean(paused.mine),
           ...(paused.all ? { paused_by_administrator: true } : {}),
+          ...(pausedGroups?.length ? { paused_groups: pausedGroups } : {}),
           total: listed.length,
-          jobs: listed.slice(0, maxListed).map((job) => ({
+          ...(end < listed.length ? { cursor: page.at(-1).id } : {}),
+          jobs: page.map((job) => ({
             ...(named[job.id] ? { ref: named[job.id] } : {}),
             job_id: job.id,
             status: job.status,
@@ -424,6 +486,11 @@ export function registerManageTools({
             ...(job.reason ? { reason: short(job.reason, 200) } : {}),
             kind: job.input?.kind || "image",
             ...(job.input?.prompt ? { prompt: short(job.input.prompt) } : {}),
+            ...(job.queueSet || job.dream ? { group_id: queueSetGroup(job) } : {}),
+            ...(job.queueBatch ? { prompt_group_id: queuePromptGroup(job) } : {}),
+            ...(queuePositions?.[job.id] !== undefined ? { position: queuePositions[job.id] } : {}),
+            ...(queueMoveGroups?.[job.id] ? { move_group: queueMoveGroups[job.id] } : {}),
+            ...(queueWorkers?.[job.id] ? { worker: queueWorkers[job.id] } : {}),
             created_at: job.createdAt,
           })),
         });
@@ -442,13 +509,7 @@ export function registerManageTools({
         );
         return mcpJson({
           scope: account ? "account" : "chat",
-          cancelled: (answer.outcomes || []).filter(
-            (outcome) =>
-              !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
-          ).length,
-          ...(answer.outcomes?.some((outcome) => outcome.error)
-            ? { note: "Some jobs could not confirm their cancel; check queue list." }
-            : {}),
+          ...cancels(answer.outcomes),
         });
       }
       if (!single) {
@@ -458,7 +519,12 @@ export function registerManageTools({
       }
       const id = await owned(job_id);
       const route = `/api/queue/${encodeURIComponent(id)}/${action}`;
-      const answer = await api("POST", route, action === "move" ? { to: position } : {}, signal);
+      const move = beside
+        ? { beside: await owned(beside), after: after ?? false }
+        : action === "move"
+          ? { to: position }
+          : {};
+      const answer = await api("POST", route, move, signal);
       if (action !== "retry") return mcpJson({ job_id: id, [action]: true });
       const retried = answer.job?.id || id;
       const ref = handles([retried])[retried];
@@ -529,7 +595,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Dream & Inbox. Answer by letter. Pass and undo comparisons as a group. Keep or discard singles.",
+    "Dream and Inbox. Answer comparisons by letter.",
     {
       action: z.enum([
         "status",
@@ -559,24 +625,17 @@ export function registerManageTools({
       verdict: z.enum(["keep", "discard", "like"]).optional(),
       liked_item_id: dreamItemId.optional(),
       overrides: z.record(dreamItemId, z.enum(["like", "discard"])).optional(),
-      previous_rating: z
-        .enum(["liked", "disliked"])
-        .nullable()
-        .optional()
-        .describe("Rating to restore on single-result undo."),
+      previous_rating: z.enum(["liked", "disliked"]).nullable().optional(),
       count: z.number().int().min(1).max(8).default(4),
       // Dream's settings route checks each name and range.
       settings: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
       proposal_id: result.optional(),
-      change: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe("Edited proposal fields on accept."),
+      change: z.record(z.string(), z.unknown()).optional(),
       reason: z
         .string()
         .max(maxDismissReason)
         .optional()
-        .describe("Pass: taste, similar, glitch, skip. Dismiss: explanation."),
+        .describe("Pass: taste, similar, glitch, skip. Dismiss: text."),
     },
     async (
       {
@@ -729,7 +788,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Library cards and Inbox. Review with id and source_id. image_ids uses assets or result numbers. views uses card asset IDs.",
+    "Cards and Inbox. image_ids takes assets or result numbers. views takes card asset IDs.",
     {
       action: z.enum([
         "list",
@@ -932,7 +991,7 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Dream notes can link results.",
+    "Taste and LoRA ratings. Reset keeps preferences. Link results to Dream notes.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])
