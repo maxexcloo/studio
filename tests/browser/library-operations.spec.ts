@@ -20,7 +20,7 @@ async function updates(page: Page, action: "Check" | "Update All") {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-test("The Library opens on Presets and groups Personal, Model Setup, Prompting and Templates", async ({
+test("The Library opens on Presets and groups Personal, Model Setup and Prompting", async ({
   page,
 }) => {
   await fixtures(page);
@@ -28,8 +28,7 @@ test("The Library opens on Presets and groups Personal, Model Setup, Prompting a
   const groups = {
     Personal: ["Inbox", "Presets", "Characters", "Outfits", "Scenes"],
     "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
-    Prompting: ["Chat", "Compose", "Dream", "Gallery", "Guides", "Library", "Writing Standard"],
-    Templates: ["Animate", "Edit & Recreate", "Improve Prompt"],
+    Prompting: ["Guides", "Instructions", "Templates"],
   };
   const order = Object.values(groups).flat();
   if ((page.viewportSize()?.width || 1440) < 768) {

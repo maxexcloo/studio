@@ -3,24 +3,6 @@ import { icons } from "../../ui/icons";
 import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
-/** Each instruction type's Prompting page, by the `area` its instructions carry. */
-export const instructionAreas = {
-  chatInstructions: { area: "Chat", icon: icons.chat },
-  composeInstructions: { area: "Compose", icon: icons.prompt },
-  dreamInstructions: { area: "Dream", icon: icons.dream },
-  galleryInstructions: { area: "Gallery", icon: icons.image },
-  libraryInstructions: { area: "Library", icon: icons.library },
-  writingInstructions: { area: "Writing Standard", icon: icons.writing },
-} as const;
-export type InstructionSection = keyof typeof instructionAreas;
-const instructionSection = (section: InstructionSection) => ({
-  label: instructionAreas[section].area,
-  description: `Manage the instructions Studio's ${instructionAreas[section].area} writers follow. Every saved version is kept.`,
-  icon: instructionAreas[section].icon,
-  admin: true,
-  group: "Prompting",
-});
-
 // Inbox leads Personal, with Presets the default section when nothing is requested.
 export const librarySections = {
   inbox: {
@@ -84,10 +66,6 @@ export const librarySections = {
     admin: true,
     group: "Model Setup",
   },
-  chatInstructions: instructionSection("chatInstructions"),
-  composeInstructions: instructionSection("composeInstructions"),
-  dreamInstructions: instructionSection("dreamInstructions"),
-  galleryInstructions: instructionSection("galleryInstructions"),
   guides: {
     label: "Guides",
     description:
@@ -96,28 +74,20 @@ export const librarySections = {
     admin: true,
     group: "Prompting",
   },
-  libraryInstructions: instructionSection("libraryInstructions"),
-  writingInstructions: instructionSection("writingInstructions"),
-  animateTemplates: {
-    label: "Animate",
-    description: "Manage the templates Animate offers.",
-    icon: icons.animate,
+  instructions: {
+    label: "Instructions",
+    description:
+      "Manage the instructions Studio uses for each workflow. Every saved version is kept.",
+    icon: icons.writing,
     admin: true,
-    group: "Templates",
+    group: "Prompting",
   },
-  changeTemplates: {
-    label: "Edit & Recreate",
-    description: "Manage the templates Edit and Recreate offer.",
-    icon: icons.edit,
+  templates: {
+    label: "Templates",
+    description: "Manage the templates offered by Animate, Edit, Recreate and Improve Prompt.",
+    icon: icons.templates,
     admin: true,
-    group: "Templates",
-  },
-  improveTemplates: {
-    label: "Improve Prompt",
-    description: "Manage the templates Improve Prompt offers.",
-    icon: icons.promptStyles,
-    admin: true,
-    group: "Templates",
+    group: "Prompting",
   },
 };
 /** Administrators see the whole Library; other accounts only their Presets and cards. */
