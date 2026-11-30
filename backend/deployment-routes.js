@@ -4,7 +4,6 @@ import {
   dreamOverrideKeys,
   dreamSettingError,
   dreamTimingSettings,
-  dreamUnseenOffKey,
   maxDreamIdleMinutes,
 } from "../shared/dream.ts";
 import { workSettings } from "../shared/work-defaults.ts";
@@ -96,7 +95,7 @@ export function registerDeploymentRoutes(
       res.json({ ok: true, dream: describeDreamPolicy() });
       return;
     }
-    if (key === dreamHardCeilingKey || key === dreamUnseenOffKey) {
+    if (key === dreamHardCeilingKey) {
       if (typeof value !== "boolean") throw new Error("Choose on or off.");
       saveDeploymentSetting(key, value ? "1" : "");
       res.json({ ok: true, dream: describeDreamPolicy() });

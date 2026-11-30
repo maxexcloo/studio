@@ -43,6 +43,14 @@ export function HeaderOptions() {
             )}
             <Menu.Item
               component={Link}
+              to="/library"
+              state={{ backgroundLocation: location }}
+              leftSection={<icons.library size={16} />}
+            >
+              Library
+            </Menu.Item>
+            <Menu.Item
+              component={Link}
               to="/settings"
               state={{ backgroundLocation: location }}
               leftSection={<icons.settings size={16} />}

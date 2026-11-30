@@ -1,4 +1,4 @@
-import { ActionIcon, Image } from "@mantine/core";
+import { ActionIcon, Box, Group, Image } from "@mantine/core";
 import { useQueryClient } from "@tanstack/react-query";
 import { type ComponentProps, type ReactNode, type Ref, memo, useState } from "react";
 
@@ -229,28 +229,50 @@ export function PromptFields({
           }),
         }
       : undefined);
+  const field = (
+    <PromptBox
+      name="prompt"
+      label="Prompt"
+      value={input.prompt}
+      onChange={(prompt) => onChange({ prompt })}
+      fill={fill}
+      assistant={assistantTool}
+      after={assistant.dialog}
+      ref={textareaRef}
+      busy={assistant.working}
+      data-composer-prompt={compact || undefined}
+      data-expanded-prompt={!compact || undefined}
+      bare={compact}
+      data-autofocus={autoFocus || undefined}
+      autosize={!fill}
+      minRows={compact ? 1 : negative ? 4 : 3}
+      maxRows={compact ? 1 : negative ? 4 : 10}
+      wrap={compact ? "off" : undefined}
+      onClick={compact && phone ? (event) => event.preventDefault() : undefined}
+      onKeyDown={(event) => {
+        // Undoing the proposal comes first; a second Escape closes the composer.
+        if (event.key === "Escape" && proposal && !event.nativeEvent.isComposing) {
+          event.preventDefault();
+          ask.undo();
+        }
+      }}
+      below={
+        proposal ? (
+          <ProposalLabel proposal={proposal} before={base} labels={draftLabels} />
+        ) : (
+          ideas.label && <span>{ideas.label}</span>
+        )
+      }
+    />
+  );
   return (
     <>
-      <PromptBox
-        name="prompt"
-        label="Prompt"
-        value={input.prompt}
-        onChange={(prompt) => onChange({ prompt })}
-        fill={fill}
-        assistant={assistantTool}
-        after={assistant.dialog}
-        ref={textareaRef}
-        busy={assistant.working}
-        data-composer-prompt={compact || undefined}
-        data-expanded-prompt={!compact || undefined}
-        bare={compact}
-        data-autofocus={autoFocus || undefined}
-        autosize={!fill}
-        minRows={compact ? 1 : negative ? 4 : 3}
-        maxRows={compact ? 1 : negative ? 4 : 10}
-        wrap={compact ? "off" : undefined}
-        rightSection={
-          cover && (
+      {compact ? (
+        <Group gap={0} wrap="nowrap">
+          <Box flex={1} miw={0}>
+            {field}
+          </Box>
+          {cover && (
             <ActionIcon
               aria-label="Preview References"
               variant="transparent"
@@ -265,26 +287,11 @@ export function PromptFields({
                 radius="md"
               />
             </ActionIcon>
-          )
-        }
-        rightSectionWidth={cover ? 44 : undefined}
-        rightSectionPointerEvents={cover ? "all" : undefined}
-        onClick={compact && phone ? (event) => event.preventDefault() : undefined}
-        onKeyDown={(event) => {
-          // Undoing the proposal comes first; a second Escape closes the composer.
-          if (event.key === "Escape" && proposal && !event.nativeEvent.isComposing) {
-            event.preventDefault();
-            ask.undo();
-          }
-        }}
-        below={
-          proposal ? (
-            <ProposalLabel proposal={proposal} before={base} labels={draftLabels} />
-          ) : (
-            ideas.label && <span>{ideas.label}</span>
-          )
-        }
-      />
+          )}
+        </Group>
+      ) : (
+        field
+      )}
       {preview.element}
       {negative && (
         <NegativePrompt

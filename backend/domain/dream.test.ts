@@ -2903,11 +2903,11 @@ test("A plain Pass dislikes a result and keeps it for reference, and a full back
   state.limits.pauseAfterUnseen = 100;
   assert.equal(dream.read("alice").settings.pauseAfterUnseen, 100);
   assert.ok(await dreamOnce());
-  // Off never waits, only where the administrator allows it.
-  await dream.save("alice", { pauseAfterUnseen: 0 });
-  assert.equal(dream.read("alice").settings.pauseAfterUnseen, 100);
-  state.limits.unseenOff = true;
+  // A zero administrative cap disables the limit for every account.
+  state.limits.pauseAfterUnseen = 0;
   assert.equal(dream.read("alice").settings.pauseAfterUnseen, 0);
+  state.limits.pauseAfterUnseen = 60;
+  assert.equal(dream.read("alice").settings.pauseAfterUnseen, 60);
 });
 
 test("Dream's amounts stay within the administrator's limits, which saving checks", () => {
@@ -2915,7 +2915,7 @@ test("Dream's amounts stay within the administrator's limits, which saving check
   assert.equal(dreamSettingError("dailyImages", 1000, limits), "");
   assert.match(dreamSettingError("dailyImages", 1001, limits), /from 0 to 1000/);
   assert.match(dreamSettingError("pauseAfterUnseen", 0, limits), /from 1 to 60/);
-  assert.equal(dreamSettingError("pauseAfterUnseen", 0, { ...limits, unseenOff: true }), "");
+  assert.equal(dreamSettingError("pauseAfterUnseen", 0, { ...limits, pauseAfterUnseen: 0 }), "");
   assert.equal(dreamSettingError("mixNew", 100, limits), "");
 });
 

@@ -232,7 +232,16 @@ test("Compare ▾ selects all strengths and mixes the chosen LoRAs", async ({ pa
     .click();
   await closeLoras(page);
 
-  const setup = await axis(page, "LoRA Strength");
+  const setup = await openCompare(page);
+  await setup.getByRole("combobox", { name: "What to Vary", exact: true }).click();
+  await expect(setup.getByRole("option")).toHaveText([
+    "LoRA",
+    "Model",
+    "Prompt",
+    "Resolution",
+    "Seed",
+  ]);
+  await setup.getByRole("option", { name: "LoRA", exact: true }).click();
   await setup.getByRole("checkbox", { name: "Detail Slider", exact: true }).check();
   await setup.getByRole("checkbox", { name: "Soft Style", exact: true }).check();
   const detail = setup.getByRole("group", { name: "Detail Slider", exact: true });

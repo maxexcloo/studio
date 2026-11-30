@@ -307,7 +307,6 @@ export function GenerationForm({
             />
           </div>
           {undo && <ClearButton onClear={undo} onUndo={undo} />}
-          {recent}
           <Tooltip label={blockedReason || label} disabled={phone}>
             <ActionIcon
               type="submit"

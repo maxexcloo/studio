@@ -500,12 +500,10 @@ test("Account menu names the account by its email and opens the account workspac
   await more.click();
   await expect(more).toHaveAttribute("aria-expanded", "true");
   await expect(page.getByRole("tooltip", { name: "Actions", exact: true })).toBeHidden();
-  await expect(
-    page.getByRole("banner").getByRole("link", { name: "Library", exact: true }),
-  ).toBeVisible();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Account",
     ...(testInfo.project.use.isMobile ? ["Install Studio"] : []),
+    "Library",
     "Settings",
     "Sign Out",
   ]);
