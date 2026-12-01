@@ -153,7 +153,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
             presetHolds(preset),
           ]}
           initialSort={{ key: "type", descending: false }}
-          empty="No Presets"
+          empty="No presets."
           selection={
             selection
               ? {

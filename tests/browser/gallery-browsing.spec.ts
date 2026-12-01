@@ -1123,7 +1123,7 @@ test("Offline views report the API error and support retry @shared", async ({ pa
   await expect(page.getByRole("alert")).toContainText("The gallery is temporarily unavailable");
   fails = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByText("No Images", { exact: true })).toBeVisible();
+  await expect(page.getByText("No images.", { exact: true })).toBeVisible();
 });
 
 test("Gallery search closes cleanly and the status panel stops active and clears failed work", async ({
@@ -1182,7 +1182,7 @@ test("Gallery search closes cleanly and the status panel stops active and clears
       ["completed", false],
       ["failed", true],
     ]);
-  await expect(queue.getByText("Empty Queue", { exact: true })).toBeVisible();
+  await expect(queue.getByText("The queue is empty.", { exact: true })).toBeVisible();
 });
 
 test("Retry All retries every failed job in the queue @shared", async ({ page }) => {
@@ -2773,7 +2773,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(dreamCard).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open Comparison:/ })).toHaveCount(1);
   await page.goto("/images/comparisons?rating=disliked&q=Variant+A");
-  await expect(page.getByText("No Disliked Comparisons", { exact: true })).toBeVisible();
+  await expect(page.getByText("No disliked comparisons.", { exact: true })).toBeVisible();
   await page.goto("/images/comparisons?rating=disliked&q=30+Steps");
   await expect(dreamCard).toBeVisible();
   await dreamCard.click();
@@ -2803,7 +2803,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(dreamCard).toHaveCount(0);
   expect(state.gallery.every((item) => !item.rating)).toBe(true);
   await like.click();
-  await expect(page.getByText("No Liked Comparisons", { exact: true })).toBeVisible();
+  await expect(page.getByText("No liked comparisons.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Gallery View", exact: true })).toHaveText(
     "Comparisons",
   );

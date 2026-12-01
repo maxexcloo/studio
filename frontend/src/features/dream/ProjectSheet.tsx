@@ -138,7 +138,7 @@ function Results({ projectId }: { projectId: string }) {
       </Alert>
     );
   const items = results.data.pages.flatMap((page) => page.items);
-  if (!items.length) return <EmptyState fill>No Results</EmptyState>;
+  if (!items.length) return <EmptyState fill>No results.</EmptyState>;
   const ready = dream?.unseen.find(
     ({ id, dream }) => id === viewing && dream?.projectId === projectId,
   );
@@ -284,7 +284,7 @@ function Chats({ project }: { project: Project }) {
           </SettingRow>
         ))
       ) : (
-        <EmptyState fill>No Chats</EmptyState>
+        <EmptyState fill>No chats.</EmptyState>
       )}
     </SettingGroup>
   );
@@ -409,7 +409,7 @@ function ProjectDetail({
             ))}
           </Stack>
         ) : (
-          <EmptyState fill>No Changes</EmptyState>
+          <EmptyState fill>No changes.</EmptyState>
         )}
       </SettingGroup>
     </Stack>

@@ -169,7 +169,7 @@ export function ProjectPins({
               clearable
               searchable
               comboboxProps={{ withinPortal: false }}
-              nothingFoundMessage="No Matches"
+              nothingFoundMessage="No matches."
               onChange={(value) => {
                 const next = { ...cards };
                 if (value) next[kind] = value;
@@ -317,7 +317,7 @@ export function ProjectForm({
         aria-label={label}
         placeholder={value.length ? undefined : "Any"}
         searchable
-        nothingFoundMessage="No Matches"
+        nothingFoundMessage="No matches."
         maxValues={max}
         comboboxProps={{ withinPortal: false }}
         data={data}

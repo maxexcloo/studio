@@ -614,11 +614,11 @@ export function SavedName<T extends SavedItem>({
   }
   const empty = mode
     ? typed
-      ? "Name in Use"
-      : "Type a Name"
+      ? "Name in use."
+      : "Type a name."
     : records.length
-      ? "No Matches"
-      : `No Saved ${noun}s`;
+      ? "No matches."
+      : `No saved ${noun.toLowerCase()}s.`;
   const shared = (name: string) => records.filter((record) => record.name === name).length > 1;
   useEffect(() => {
     if (text !== null) combobox.selectFirstOption();

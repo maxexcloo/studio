@@ -44,12 +44,12 @@ export function ChatSetPicker({
       onChange={(id) => onChange(id && id !== allSets ? id : undefined)}
       nothingFoundMessage={
         query.isPending
-          ? "Loading Chat Sets…"
+          ? "Loading chat sets…"
           : query.isError
-            ? "Couldn't Load Chat Sets"
+            ? "Couldn't load chat sets."
             : sets.length
-              ? "No Matching Sets"
-              : "No Finished Sets"
+              ? "No matching sets."
+              : "No finished sets."
       }
       renderOption={({ option, checked }) => {
         const set = byId.get(option.value);

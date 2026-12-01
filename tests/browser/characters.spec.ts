@@ -639,7 +639,7 @@ test("Save to Library opens a Character from a Gallery image, named and describe
     .getByRole("dialog", { name: "Delete Character", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
-  await expect(page.getByText("No Characters", { exact: true })).toBeVisible();
+  await expect(page.getByText("No characters.", { exact: true })).toBeVisible();
   expect(state.characters).toEqual([]);
 });
 
@@ -733,7 +733,7 @@ test("A member sees only their cards and Presets in the Library, and a group wit
   await fixtures(page);
   await signIn(page, { id: "member", role: "user", features: {} });
   await page.goto("/library#characters");
-  await expect(page.getByText("No Characters", { exact: true })).toBeVisible();
+  await expect(page.getByText("No characters.", { exact: true })).toBeVisible();
   // The administration sections stay hidden.
   const select = page.getByRole("combobox", { name: "Library Section", exact: true });
   const nav = page.getByRole("navigation", { name: "Library Sections", exact: true });
@@ -755,7 +755,7 @@ test("A member sees only their cards and Presets in the Library, and a group wit
     }),
   ).toHaveCount(0);
   await page.goto("/library#characters");
-  await expect(page.getByText("No Presets", { exact: true })).toBeVisible();
+  await expect(page.getByText("No presets.", { exact: true })).toBeVisible();
 });
 
 test("A character can be edited while its portrait is being made", async ({ page }) => {
@@ -995,7 +995,7 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   await search.fill("Harbour");
   if (await page.getByRole("button", { name: "Close Search", exact: true }).isVisible())
     await page.getByRole("button", { name: "Close Search", exact: true }).click();
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await section(page, "Library", "Scenes");
   await expect(page).toHaveURL(/\/library#scenes$/);
   await openSearch();
@@ -1017,6 +1017,6 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   const deletion = page.getByRole("dialog", { name: "Delete Scene", exact: true });
   await deletion.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(deletion).toBeHidden();
-  await expect(page.getByText("No Scenes", { exact: true })).toBeVisible();
+  await expect(page.getByText("No scenes.", { exact: true })).toBeVisible();
   expect(state.outfits).toHaveLength(2);
 });

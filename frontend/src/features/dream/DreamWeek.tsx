@@ -38,7 +38,7 @@ export function DreamWeek() {
     );
   const { top, best, passedThemes, reasons, next } = week.data;
   if (!week.data.kept && !week.data.passed)
-    return <EmptyState fill>No Verdicts This Week</EmptyState>;
+    return <EmptyState fill>No verdicts this week.</EmptyState>;
   const current = viewing ? top.find((item) => item.id === viewing) : undefined;
   const rows = (["models", "loras", "themes"] as const).flatMap((kind) =>
     best[kind].map((row) => ({

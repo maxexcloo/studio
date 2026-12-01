@@ -341,7 +341,7 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
             instruction.text,
             writes(instruction),
           ]}
-          empty={`No ${label}`}
+          empty={`No ${label.toLowerCase()}.`}
           initialSort={{ key: mixed ? "writes" : "name", descending: false }}
           columns={[
             {

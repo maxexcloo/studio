@@ -237,7 +237,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
   await page.getByRole("menuitem", { name: "Clear", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Clear Unfinished Item", exact: true });
   await confirm.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   // Every listed job at once: Stop All and Clear All confirm first.
   jobs = [job("one", "member", "A first owl"), job("two", "admin", "A second owl")];
   await page.reload();
@@ -252,7 +252,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Clear All", exact: true }).click();
   await clearAll.getByRole("button", { name: "Clear All", exact: true }).click();
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   expect(actions).toEqual([
     ["retry", { ownerId: "member", id: "stuck" }],
     ["delete", { ownerId: "admin", id: "slow" }],
@@ -278,7 +278,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
 
   await unfinished.focus();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(unfinished).toBeFocused();

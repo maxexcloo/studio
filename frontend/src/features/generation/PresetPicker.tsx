@@ -335,7 +335,7 @@ export function PresetPicker({
           </Text>
         ) : (
           <EmptyState fill>
-            {records.length ? "Choose a Saved Preset" : "No Saved Presets"}
+            {records.length ? "Choose a saved preset." : "No saved presets."}
           </EmptyState>
         )}
       </Stack>

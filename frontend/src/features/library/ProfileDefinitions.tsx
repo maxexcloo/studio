@@ -377,7 +377,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
               guideOf(entry),
             ]}
             initialSort={{ key: "kind", descending: false }}
-            empty={profiles.length ? "No Matches" : "No Models"}
+            empty={profiles.length ? "No matches." : "No models."}
             columns={[
               {
                 key: "kind",
@@ -604,7 +604,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
           query={guideQuery}
           searchText={(entry) => [entry.name, entry.packId]}
           initialSort={{ key: "name", descending: false }}
-          empty="No Guides"
+          empty="No guides."
           columns={[
             {
               key: "name",

@@ -232,7 +232,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
         <LoadingState label="Loading Inbox" view />
       ) : !suggestions?.length ? (
         !inbox.isError && (
-          <EmptyState>{query ? "No Matching Suggestions" : "No Suggestions"}</EmptyState>
+          <EmptyState>{query ? "No matching suggestions." : "No suggestions."}</EmptyState>
         )
       ) : (
         <Stack gap="sm">

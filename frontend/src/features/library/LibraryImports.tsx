@@ -329,7 +329,7 @@ export function LibraryImports({
         ...lacking(record),
       ]}
       initialSort={{ key: "name", descending: false }}
-      empty="No Matches"
+      empty="No matches."
       compact
       columns={[
         {
@@ -484,7 +484,7 @@ export function LibraryImports({
           rowKey={(record) => record.id}
           rowName={nameOf}
           loading={imports.isPending && "Loading Imports"}
-          empty={view === "action" ? "Nothing Needs Action" : "Nothing In Progress"}
+          empty={view === "action" ? "Nothing needs action." : "Nothing in progress."}
           columns={[]}
         />
       ) : view !== "action" ? (
@@ -517,7 +517,7 @@ export function LibraryImports({
                   rowName={(row) => `${nameOf(row.record)}: ${fileName(row.resource)}`}
                   selection={{ selected, onChange: selectSubstitutes, disabled: deciding }}
                   initialSort={{ key: "original", descending: false }}
-                  empty="No Matches"
+                  empty="No matches."
                   compact
                   columns={[
                     {

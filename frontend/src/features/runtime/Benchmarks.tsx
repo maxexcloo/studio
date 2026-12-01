@@ -196,7 +196,7 @@ export function BenchmarkDialog({
           />
         ) : inventory.isSuccess ? (
           <EmptyState fill>
-            {isMedia ? "No Radiance Models Available" : "No Text Models Available"}
+            {isMedia ? "No Radiance models available." : "No text models available."}
           </EmptyState>
         ) : null}
         {error && <Alert color="red">{error.message}</Alert>}
@@ -269,7 +269,7 @@ export function BenchmarkResults() {
             .filter(Boolean)
             .join(" · ")
         }
-        empty="No Benchmarks"
+        empty="No benchmarks."
         rowActions={(run) =>
           (run.startedAt || canStop(run)) && (
             <>

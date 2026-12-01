@@ -71,7 +71,7 @@ function Empty({ dream }: { dream: Dream }) {
           )
         }
       >
-        Dream Is Off
+        Dream is off.
       </EmptyState>
     );
   if (dream.status === "paused") return <EmptyState fill>Dream is paused.</EmptyState>;
@@ -86,7 +86,7 @@ function Empty({ dream }: { dream: Dream }) {
         </Stack>
       }
     >
-      Nothing New Yet
+      Nothing new yet.
     </EmptyState>
   );
 }
@@ -285,7 +285,7 @@ export function DreamPage() {
       ) : !reviewing && dream.isPending ? (
         <LoadingState fill label="Loading Dream" />
       ) : !reviewing && dream.isError ? (
-        <LoadFailed error={dream.error}>Couldn't Load Dream</LoadFailed>
+        <LoadFailed error={dream.error}>Couldn't load Dream.</LoadFailed>
       ) : (
         <DreamDeck
           key={deckKey}

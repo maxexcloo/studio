@@ -180,7 +180,7 @@ export function ServiceHealthSummary() {
       {available.filter(({ kind }) => kind !== "text").map(summary)}
       {cloud}
       {available.filter(({ kind }) => kind === "text").map(summary)}
-      {status.data && !available.length && <EmptyState fill>No Services</EmptyState>}
+      {status.data && !available.length && <EmptyState fill>No services.</EmptyState>}
     </Stack>
   );
 }

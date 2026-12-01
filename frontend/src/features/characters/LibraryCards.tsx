@@ -102,7 +102,9 @@ function CardList<T extends CharacterCard | PromptCard>({
       ) : busy ? (
         <LoadingState fill label={`Loading ${label}`} />
       ) : !cards.length ? (
-        <EmptyState>{records?.length && query.trim() ? "No Matches" : `No ${label}`}</EmptyState>
+        <EmptyState>
+          {records?.length && query.trim() ? "No matches." : `No ${label.toLowerCase()}.`}
+        </EmptyState>
       ) : (
         <PickerGrid
           label={label}
