@@ -1,16 +1,4 @@
-import {
-  ActionIcon,
-  Divider,
-  Drawer,
-  FocusTrap,
-  Group,
-  Popover,
-  Progress,
-  Stack,
-  Text,
-  Tooltip,
-  UnstyledButton,
-} from "@mantine/core";
+import { ActionIcon, Divider, Progress, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
@@ -18,12 +6,8 @@ import { Link, useLocation } from "react-router";
 import { plural } from "../../../../shared/plural";
 import { activeStatuses, terminalStatuses } from "../../../../shared/queue";
 import type { QueueJob } from "../../types";
-import { PopupHeading } from "../../ui/ChipPopup";
+import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { closeWhenTop } from "../../ui/popupClicks";
-import { PopupTooltip } from "../../ui/PopupTooltip";
-import { usePhone } from "../../ui/usePhone";
-import { useSwipeClose } from "../../ui/useSwipeClose";
 import { useIsAdmin } from "../auth/AccountGate";
 import { failedForGood } from "../generation/JobProgress";
 import { Queue, QueueActions, queueEntries, useQueue } from "../generation/Queue";
@@ -59,20 +43,17 @@ function queueProgress(jobs: QueueJob[], unfinished: QueueJob[]) {
 }
 
 /**
- * The one header entry to work in progress and service health on every breakpoint. Desktop opens
- * the queue as a dropdown under the icon; phones slide in a drawer.
+ * The one header entry to work in progress and service health on every breakpoint.
  */
 export function StatusAction() {
   const [opened, setOpened] = useState(false);
   const close = () => setOpened(false);
-  const phone = usePhone();
   const queue = useQueue();
   const summary = serviceSummary(useQuery(servicesStatusQuery));
   const jobs = queue.data?.jobs ?? [];
   const unfinished = jobs.filter((job) => !terminalStatuses.has(job.status));
   const paused = queue.data?.paused;
   const held = paused?.mine || paused?.all;
-  const title = "Queue";
   const downloads = useModelDownloads();
   // The header's count is the popup's: every entry it lists.
   const count = queueEntries(jobs).length + downloads.length;
@@ -94,9 +75,6 @@ export function StatusAction() {
   useEffect(() => {
     void client.invalidateQueries({ queryKey: servicesStatusQuery.queryKey });
   }, [client, runningKey]);
-  const heading = count ? `${title} (${count})` : title;
-  // A sideways touch drag pulls the drawer with the finger; far enough, and it closes.
-  const swipe = useSwipeClose("left", close);
   const downloadLabels = [
     ["downloading", "in Progress"],
     ["queued", "Queued"],
@@ -169,66 +147,31 @@ export function StatusAction() {
       <ServiceHealthSummary />
     </div>
   );
-  if (!phone)
-    return (
-      <>
-        <Popover
-          opened={opened}
-          onChange={setOpened}
-          position="bottom-start"
-          width="var(--studio-popup-width)"
-          returnFocus
-          shadow="md"
-        >
-          <PopupTooltip label={tooltip}>
-            <Popover.Target>{trigger}</Popover.Target>
-          </PopupTooltip>
-          <Popover.Dropdown aria-label={title} aria-labelledby="" className={classes.dropdown}>
-            <Stack gap={2}>
-              <PopupHeading title={heading} actions={<QueueActions />} />
-              {overall}
-            </Stack>
-            <div className={classes.list}>
-              <Queue downloads={downloads} />
-            </div>
-            <Divider />
-            {status}
-          </Popover.Dropdown>
-        </Popover>
-      </>
-    );
   return (
-    <>
-      <Tooltip label={tooltip}>{trigger}</Tooltip>
-      <Drawer.Root
-        id="status"
-        opened={opened}
-        onClose={closeWhenTop("status", close)}
-        position="left"
-        size="85%"
-        classNames={{ content: classes.content }}
-      >
-        <Drawer.Overlay />
-        <Drawer.Content {...swipe}>
-          <Drawer.Header pb={overall ? "xs" : undefined}>
-            <Drawer.Title aria-label={title}>{heading}</Drawer.Title>
-            {/* The queue's actions sit beside Close, as on desktop beside the title. */}
-            <Group gap="xs" wrap="nowrap">
-              <QueueActions />
-              <Drawer.CloseButton aria-label={`Close ${title}`} />
-            </Group>
-          </Drawer.Header>
-          <Drawer.Body className={classes.body}>
-            <FocusTrap.InitialFocus />
-            {overall}
-            <div className={classes.list}>
-              <Queue downloads={downloads} />
-            </div>
-            <Divider />
-            {status}
-          </Drawer.Body>
-        </Drawer.Content>
-      </Drawer.Root>
-    </>
+    <ChipPopup
+      title="Queue"
+      detail={
+        count > 0 && (
+          <Text size="sm" c="dimmed">
+            {plural(count, "Item")}
+          </Text>
+        )
+      }
+      actions={<QueueActions />}
+      tooltip={tooltip}
+      position="bottom-start"
+      opened={opened}
+      onOpenedChange={setOpened}
+      target={trigger}
+    >
+      <div className={classes.panel}>
+        {overall}
+        <div className={classes.list}>
+          <Queue downloads={downloads} />
+        </div>
+        <Divider />
+        {status}
+      </div>
+    </ChipPopup>
   );
 }

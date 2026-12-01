@@ -1427,9 +1427,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await expect(await toolbarSearch(page)).toHaveValue(expected);
 });
 
-test("The phone Generations drawer fills the screen height and swipes away", async ({
-  page,
-}, testInfo) => {
+test("The phone Queue sheet fills the screen and swipes away", async ({ page }, testInfo) => {
   test.skip(
     !testInfo.project.use.isMobile || testInfo.project.use.browserName === "webkit",
     "Touch input is dispatched through Chromium's protocol.",
@@ -1437,14 +1435,14 @@ test("The phone Generations drawer fills the screen height and swipes away", asy
   await fixtures(page);
   await page.goto("/images");
   await page.getByRole("button", { name: "Open Status", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Queue", exact: true });
-  await expect(drawer).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(sheet).toBeVisible();
   const viewport = page.viewportSize()!;
-  // Once it has slid in, it spans the full height and most of the width.
-  await expect.poll(async () => (await drawer.boundingBox())!.x).toBe(0);
-  const box = (await drawer.boundingBox())!;
+  // Once it has risen, it spans the screen.
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(0);
+  const box = (await sheet.boundingBox())!;
   expect(box.height).toBe(viewport.height);
-  expect(box.width).toBeGreaterThan(viewport.width * 0.8);
+  expect(box.width).toBe(viewport.width);
   const touch = await page.context().newCDPSession(page);
   const x = viewport.width / 2;
   const y = viewport.height / 2;
@@ -1452,10 +1450,10 @@ test("The phone Generations drawer fills the screen height and swipes away", asy
   for (const step of [40, 80, 150])
     await touch.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: x - step, y }],
+      touchPoints: [{ x, y: y + step }],
     });
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await expect(drawer).toBeHidden();
+  await expect(sheet).toBeHidden();
 });
 
 test("On a phone held sideways, Gallery Filters fits the screen and scrolls", async ({

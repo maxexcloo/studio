@@ -102,11 +102,9 @@ test("Retry pending state holds while unrelated jobs remain cancellable", async 
     await page.goto("/images");
     await page.getByRole("button", { name: "Open Status", exact: true }).click();
     const queue = page.getByRole("dialog", { name: "Queue", exact: true });
-    // WebKit can click a row while the phone drawer is still sliding to its final position.
+    // WebKit can click a row while the phone sheet is still rising to its final position.
     if (isMobile)
-      await expect
-        .poll(() => queue.evaluate((drawer) => drawer.getBoundingClientRect().left))
-        .toBe(0);
+      await expect.poll(() => queue.evaluate((sheet) => sheet.getBoundingClientRect().top)).toBe(0);
     const retry = queue.getByRole("button", { name: "Retry", exact: true });
     await retry.click();
     await expect.poll(() => calls).toBe(1);

@@ -47,7 +47,7 @@ export function ViewerDetails({
 }) {
   const id = useId();
   const closeSheet = closeWhenTop(id, close);
-  const swipe = useSwipeClose("down", closeSheet);
+  const swipe = useSwipeClose(closeSheet);
   const saved = useQuery({
     ...galleryItemQuery(item.id),
     enabled: opened && item.status === "done" && Boolean(item.url),
