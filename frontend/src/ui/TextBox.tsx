@@ -71,7 +71,7 @@ export function TextBox({
   onChange: (value: string) => void;
   /** The box's tools menu; AI uses the magic icon, other tools More. */
   tools?: Action[];
-  /** The send, which stays beside the text. */
+  /** The send, which stays beside the text and out of the phone editor. */
   send?: ReactNode;
   /** Popups its tools open (Recent Prompts), anchored at the box's end where the ⋯ stands. */
   popups?: ReactNode;
@@ -92,12 +92,9 @@ export function TextBox({
   oneLine?: boolean;
   /** A one-line box stays expanded while its surrounding controls or their menus are in use. */
   expandWithin?: string;
-  /** The text Clear returns to, as Reset, where the box starts from a text of its own. */
+  /** The text Clear returns to on desktop, as Reset, where the box starts from a text of its own. */
   reset?: string;
-  /**
-   * The form's sends, offered in the phone editor above the keyboard; the last is primary. Each
-   * returns to the page.
-   */
+  /** An in-place phone box's sends, above the keyboard beside its tools; the last is primary. */
   submit?: {
     label: string;
     disabled: boolean;
@@ -136,9 +133,10 @@ export function TextBox({
   const editorViewport = editing ? viewport : undefined;
   const title = (typeof props.label === "string" && props.label) || props["aria-label"] || "Text";
   useKeyboardDrop(editing, () => close());
-  // The text an in-place box had when it took focus: changed since, Reset returns to it.
+  // The text a phone box had when typing began: changed since, Reset returns to it.
   const [original, setOriginal] = useState<string>();
-  const resetTo = reset ?? (original && value !== original ? original : undefined);
+  const resetTo =
+    (mobile ? undefined : reset) ?? (original && value !== original ? original : undefined);
   const start = resetTo ?? "";
   // Clear and Reset turn into Undo, which restores the text, until the text next changes.
   const [cleared, setCleared] = useState<{ from: string; to: string } | null>(null);
@@ -167,9 +165,7 @@ export function TextBox({
   };
   // Phones show Copy and Clear above the keyboard; desktop boxes leave them to the browser, keeping
   // only Reset and its Undo, beside the text while they can act.
-  const edits: Action[] = tools
-    ? [copy, ...(reset === undefined || value !== reset || cleared ? [clear] : [])]
-    : [];
+  const edits: Action[] = tools ? [copy, clear] : [];
   const edit = !mobile && reset !== undefined && !clear.disabled ? clear : undefined;
   const editButton = (action: Action) => (
     <Button
@@ -459,6 +455,7 @@ export function TextBox({
     closing.current = true;
     setMenuOpened(false);
     setEditing(false);
+    setOriginal(undefined);
     const focused = document.activeElement;
     if (focused instanceof HTMLElement && content.current?.contains(focused)) focused.blur();
   };
@@ -487,8 +484,10 @@ export function TextBox({
       inputMode={phone ? "none" : props.inputMode}
       onClick={(event) => {
         onClick?.(event);
-        if (phone && !event.defaultPrevented && !props.readOnly && !props.disabled)
+        if (phone && !event.defaultPrevented && !props.readOnly && !props.disabled) {
+          setOriginal(value);
           setEditing(true);
+        }
       }}
       // While the phone editor is open, it alone carries the actions.
       rightSection={
@@ -542,33 +541,26 @@ export function TextBox({
       })}
     />
   );
-  const showDone = editing && !submit && !send;
   const editor = (field: ReactNode) => (
     <div className={classes.editor} data-text-editor>
       {field}
       {below && <div className={classes.below}>{below}</div>}
       {/* Tools and form sends share the pinned row above the keyboard. */}
-      {(tools || send || submit || rightSection || showDone) && (
+      {(tools || submit || rightSection || editing) && (
         <div className={`${classes.toolbar} ${classes.footerSurface}`} onMouseDown={keepFocus}>
-          <div className={classes.editActions} role="group" aria-label={`${title} Tools`}>
+          <div className={classes.barTools} role="group" aria-label={`${title} Tools`}>
             {(phone ? editing : !inside) && menu}
-            {edits.filter((action) => action.id !== "clear").map(barEdit)}
-            {!tools && !send && rightSection}
+            {edits.map(barEdit)}
+            {!tools && rightSection}
           </div>
           <div className={classes.sends}>
-            {edits.filter((action) => action.id === "clear").map(barEdit)}
-            {!submit && send}
-            {showDone && (
+            {editing && (
               <Button radius="xl" onPointerDown={keepFocus} onClick={close}>
                 Done
               </Button>
             )}
             {submit?.map((each, index) => {
               const primary = index === submit.length - 1;
-              const send = () => {
-                if (!inline) close();
-                each.onSubmit();
-              };
               if (!primary)
                 return (
                   <Tooltip key={each.label} label={each.label}>
@@ -578,7 +570,7 @@ export function TextBox({
                       color="gray"
                       disabled={each.disabled}
                       onPointerDown={keepFocus}
-                      onClick={send}
+                      onClick={each.onSubmit}
                     >
                       <ArrowUp size={16} />
                     </ActionIcon>
@@ -593,7 +585,7 @@ export function TextBox({
                   disabled={each.disabled}
                   // Sending before the keyboard drops keeps the text's blur from closing first.
                   onPointerDown={keepFocus}
-                  onClick={send}
+                  onClick={each.onSubmit}
                 >
                   {each.label}
                 </Button>

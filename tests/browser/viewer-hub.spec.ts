@@ -120,8 +120,8 @@ async function newSeed(page: Page) {
 }
 
 /**
- * Types into the viewer's prompt field and sends it: Enter on desktop, the full-screen editor's
- * send arrow on phones.
+ * Types into the viewer's prompt field and sends it: Enter on desktop; on phones the full-screen
+ * editor's Done, then the send beside the text.
  */
 async function sendField(page: Page, name: string, text: string, send: string) {
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
@@ -137,7 +137,9 @@ async function sendField(page: Page, name: string, text: string, send: string) {
   await expect(input).toBeFocused();
   await input.fill(text);
   await expect(input).toHaveValue(text);
-  await editor.getByRole("button", { name: send, exact: true }).click();
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await viewer.getByRole("button", { name: send, exact: true }).click();
 }
 
 test("The viewer's prompt field runs an edited prompt with the item's settings as a version", async ({
@@ -709,10 +711,10 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
       window.visualViewport!.dispatchEvent(new Event("resize"));
       return height;
     });
-    const submit = editor.getByRole("button", { name: "Generate", exact: true });
+    const done = editor.getByRole("button", { name: "Done", exact: true });
     await expect
       .poll(async () => {
-        const box = (await submit.boundingBox())!;
+        const box = (await done.boundingBox())!;
         return box.y + box.height;
       })
       .toBeLessThanOrEqual(keyboardTop);
@@ -827,6 +829,60 @@ test("Viewer prompt offers Reset once edited, without a menu, and restores its o
   await expect(field).toHaveValue("A bird at night");
 });
 
+test("The phone viewer's prompt editor has the composer's typing tools and Done", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Desktop edits the viewer's prompt in place");
+  await page.addInitScript(() => {
+    document.execCommand = (command: string) => {
+      const field = document.activeElement as HTMLTextAreaElement;
+      if (command !== "copy" || field?.tagName !== "TEXTAREA") return false;
+      (window as any).copied = field.value;
+      return true;
+    };
+  });
+  const { state, viewer } = await seed(page);
+  const summary = viewer.getByRole("textbox", { name: "Prompt", exact: true });
+  const open = async () => {
+    await summary.click();
+    const editor = page.getByRole("dialog", { name: "Prompt", exact: true });
+    await expect(editor.getByRole("heading", { name: "Prompt", exact: true })).toBeVisible();
+    return editor;
+  };
+  let editor = await open();
+  const field = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  const tools = editor.getByRole("group", { name: "Prompt Tools", exact: true });
+  await expect(tools).toBeVisible();
+  const names = await tools
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+  expect(names).toEqual(["AI for Prompt", "Copy", "Clear"]);
+  // The send stays beside the text; the editor ends in Done.
+  await expect(editor.getByRole("button", { name: "Generate", exact: true })).toHaveCount(0);
+  await tools.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).copied)).toBe("An amber bird");
+  await tools.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(field).toHaveValue("");
+  await tools.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird");
+  await field.fill("An amber bird at dusk");
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(summary).toHaveValue("An amber bird at dusk");
+  // Reset returns to the text the editor opened with, not the item's prompt.
+  editor = await open();
+  await expect(tools.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+  await field.fill("An amber bird at night");
+  await tools.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird at dusk");
+  await tools.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird at night");
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(viewer.getByRole("button", { name: "Generate", exact: true })).toBeEnabled();
+  expect(state.jobs).toHaveLength(1);
+});
+
 test("The expanded viewer prompt stays open through its action bar menu", async ({
   page,
   isMobile,
@@ -890,7 +946,11 @@ test("The viewer prompt offers suggestions for review beside the field and in th
     await expect(editor.getByRole("button", { name: "Close Prompt", exact: true })).toBeVisible();
   }
   await suggest(editor);
-  await editor.getByRole("button", { name: "Generate", exact: true }).click();
+  if (isMobile) {
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+  }
+  await viewer.getByRole("button", { name: "Generate", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1].input.prompt).toBe("An amber bird at dusk");
 });
