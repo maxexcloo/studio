@@ -164,7 +164,7 @@ export function ProfileSelect({
                   </Badge>
                 )}
                 {profile?.failing && (
-                  <Badge size="xs" color="red" title="Most of its runs in the last week failed">
+                  <Badge size="xs" color="red" title="Recent model load or generation failures">
                     Failing
                   </Badge>
                 )}
