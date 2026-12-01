@@ -55,12 +55,14 @@ export function GalleryRedlibFeed({
   feeds: RedlibFeed[];
   pending: boolean;
   error?: string;
-  onSave: (next: RedlibFeed[]) => void;
+  /** The edited feeds and the saved ones the edit started from, for the conflict check. */
+  onSave: (next: RedlibFeed[], previous: RedlibFeed[]) => void;
   onClose: () => void;
 }) {
   const dialog = useId();
   const phone = usePhone();
   const client = useQueryClient();
+  const [base] = useState(feeds);
   const [draft, setDraft] = useState(feeds);
   const [additions, setAdditions] = useState("");
   const [problem, setProblem] = useState<string>();
@@ -79,7 +81,7 @@ export function GalleryRedlibFeed({
   const nameUsed = others.some(
     ({ name }) => name.toLowerCase() === current.name.trim().toLowerCase(),
   );
-  const changed = JSON.stringify(draft) !== JSON.stringify(feeds);
+  const changed = JSON.stringify(draft) !== JSON.stringify(base);
 
   const update = (id: string, names: string[]) => {
     const path = feedPath([...new Set(names)].sort());
@@ -156,7 +158,7 @@ export function GalleryRedlibFeed({
         onSubmit={(event) => {
           event.preventDefault();
           if (!pending && changed && subreddits.length && current.name.trim() && !nameUsed)
-            onSave(draft);
+            onSave(draft, base);
         }}
       >
         <Stack>

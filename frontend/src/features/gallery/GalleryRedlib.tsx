@@ -150,8 +150,8 @@ export function GalleryRedlib({
     return () => window.removeEventListener("message", identify);
   }, [origin]);
 
-  const saveFeeds = (next: RedlibFeed[], onSuccess: () => void) =>
-    save.mutate({ redlibFeeds: next, previousRedlibFeeds: feeds }, { onSuccess });
+  const saveFeeds = (next: RedlibFeed[], onSuccess: () => void, previous = feeds) =>
+    save.mutate({ redlibFeeds: next, previousRedlibFeeds: previous }, { onSuccess });
 
   return (
     <>
@@ -398,7 +398,7 @@ export function GalleryRedlib({
           feeds={feeds}
           pending={save.isPending}
           error={save.error?.message}
-          onSave={(next) => saveFeeds(next, () => setEditing(false))}
+          onSave={(next, previous) => saveFeeds(next, () => setEditing(false), previous)}
           onClose={() => setEditing(false)}
         />
       )}
