@@ -300,6 +300,18 @@ function seconds(frames: number) {
     : String(frames / fps);
 }
 
+/** MiniMax H3's required opening line for a clip pinned to a start and/or end frame. */
+function h3AlignmentLine(prompt: string, frames: number, start: boolean, end: boolean) {
+  const last = (frames / fps).toFixed(2);
+  const line =
+    start && end
+      ? `How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ${last}-second mark of the target video.`
+      : start
+        ? "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced."
+        : `How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the ${last}-second mark of the target video.`;
+  return prompt.includes(line) ? prompt : `${line}\n\n${prompt}`;
+}
+
 /**
  * A video size within the model's area on the 32-pixel grid, keeping its shape: a preset sized for
  * another model's area (1:1 as 1024 × 1024 on H3) shrinks to fit rather than being refused.
@@ -378,7 +390,10 @@ export function videoRequest(
   ];
   const body: Values = {
     model,
-    prompt: values.prompt,
+    prompt:
+      !isLtx(model) && (start.length || end.length)
+        ? h3AlignmentLine(String(values.prompt), frames, !!start.length, !!end.length)
+        : values.prompt,
     seconds: seconds(frames),
     size: `${width}x${height}`,
     seed: Number(values.seed),
