@@ -871,9 +871,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     server,
     "profile_edit",
     "edit profile or guide",
-    'Change a profile, guide or the guide bindings when the user asks; every change is a new version recorded as from chat. edit saves text (the whole JSON) or patch (a JSON merge patch; null removes a key, so {"profiles": {"custom:<id>": null}} removes a profile\'s binding and {"families": {"<family>": {"image": "<pack>"}}} sets a family\'s guide); draft saves the same way but marks it AI-Drafted, visible to administrators only until approved; approve clears AI-Drafted; revert restores version as a new version; remove deletes a profile (its versions stay), or a guide no profile or family uses (its versions stay, so revert restores it), only when the user asks to remove it. edit, draft, revert and remove need base_hash from profiles get: a stale one is refused. Profiles are checked like Library › Profiles; warnings come back. bindings takes no id.',
+    'Change a profile, guide or the guide bindings when the user asks; every change is a new version recorded as from chat. create takes a new profile id and its whole JSON as text and saves it as AI-Drafted. edit saves text (the whole JSON) or patch (a JSON merge patch; null removes a key, so {"profiles": {"custom:<id>": null}} removes a profile\'s binding and {"families": {"<family>": {"image": "<pack>"}}} sets a family\'s guide); draft saves the same way but marks it AI-Drafted, visible to administrators only until approved; approve clears AI-Drafted; revert restores version as a new version; remove deletes a profile (its versions stay), or a guide no profile or family uses (its versions stay, so revert restores it), only when the user asks to remove it. edit, draft, revert and remove need base_hash from profiles get: a stale one is refused. Profiles are checked like Library › Profiles; warnings come back. bindings takes no id.',
     {
-      action: z.enum(["draft", "edit", "approve", "revert", "remove"]),
+      action: z.enum(["create", "draft", "edit", "approve", "revert", "remove"]),
       target: z.enum(["profile", "guide", "bindings"]).default("profile"),
       id: z.string().trim().min(1).max(120).optional(),
       text: z.string().min(2).max(2000000).optional(),
@@ -895,6 +895,13 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           ...(saved.version || saved.meta ? { version: saved.version || saved.meta } : {}),
           ...(saved.warnings?.length ? { warnings: saved.warnings } : {}),
         });
+      if (action === "create") {
+        if (target !== "profile" || !text || patch || base_hash || version)
+          throw new Error("Create takes a new profile id and its whole JSON as text.");
+        return reply(
+          await api("POST", "/api/profiles/editable", { id: name, text, draft: true }, signal),
+        );
+      }
       if (action === "approve") {
         const { meta } = await api("POST", `${base}/approve`, {}, signal);
         return mcpJson({ target, id: name, approved: true, meta });
