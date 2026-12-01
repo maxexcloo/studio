@@ -4,6 +4,7 @@ import type { Profile } from "../../frontend/src/types";
 import {
   closeReferences,
   create,
+  finishTyping,
   fixtures,
   image,
   openReferenceChoices,
@@ -281,20 +282,20 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
 }) => {
   const state = await fixtures(page);
   const profile: Profile = {
-    ...profiles[0],
+    ...profiles[1],
     mediaInputs: [
       { id: "image", label: "Reference" },
       { id: "clip", kind: "video", label: "Video" },
     ],
   };
-  await serveProfiles(page, [profile]);
+  await serveProfiles(page, [profiles[0], profile]);
   state.gallery.push(
     {
       id: "still",
       jobId: "job-still",
       type: "image",
       status: "done",
-      prompt: "Harbour still",
+      prompt: "Harbour Still",
       url: image,
       thumbnailUrl: image,
       width: 1024,
@@ -306,7 +307,7 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
       jobId: "job-wave",
       type: "video",
       status: "done",
-      prompt: "Rolling wave",
+      prompt: "Rolling Wave",
       url: "/test-media/wave.mp4",
       thumbnailUrl: image,
       width: 1024,
@@ -332,8 +333,9 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
       },
     });
   });
-  await create(page);
+  await page.goto("/videos?compose=1");
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("<Video 1> at dusk");
+  await finishTyping(page);
   // Choosing the Video slot offers the Gallery's videos, placed whole.
   await openReferenceChoices(page);
   await showReferenceStack(page);
@@ -347,7 +349,7 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
   ).toHaveCount(0);
   await choices.getByRole("button", { name: "Use reference: Rolling Wave", exact: true }).click();
   await closeReferences(page);
-  await pressGenerate(page);
+  await pressGenerate(page, "Generate Video");
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(placements).toEqual([{ galleryItemId: "wave", clip: true }]);
   expect(state.jobs[0].input.referenceAssets).toEqual([{ assetId: "asset-wave", slot: "clip" }]);
