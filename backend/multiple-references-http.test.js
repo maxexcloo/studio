@@ -221,8 +221,9 @@ test(
       assert.equal(accepted.status, 202, JSON.stringify(accepted.body));
       const actual = await next;
       const binding = actual.prompt[target.control.node].inputs[target.control.input];
-      assert.equal(binding, `fixture-input-${worker.uploads.length}.png`);
-      assert.ok(worker.uploads.at(-1).includes(expected));
+      // The character's other images may follow the one bound here.
+      const at = worker.uploads.findLastIndex((upload) => upload.includes(expected));
+      assert.equal(binding, `fixture-input-${at + 1}.png`);
       return actual;
     };
     const scene = {

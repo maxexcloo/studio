@@ -172,12 +172,12 @@ const listedModels = (info, workflow) => {
 };
 
 /**
- * The two-GPU copy a run of three or more pictures may take on Radiance where the worker lists
+ * The two-GPU copy a run of two or more pictures may take on Radiance where the worker lists
  * one: the model's `-fast` twin, or the `-refs` one for Qwen and Noct. A run with LoRAs keeps its
  * stack's model, and one already on `-refs` has no further twin.
  */
 export function fastTwin(body, info) {
-  if (body.kind !== "image" || body.count < 3 || body.loras?.length) return "";
+  if (body.kind !== "image" || body.count < 2 || body.loras?.length) return "";
   const workflow = resolveImageMode(
     getCustomWorkflow(body.workflow, body.profileBackend) || {},
     body,
