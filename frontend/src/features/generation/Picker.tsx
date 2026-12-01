@@ -65,6 +65,29 @@ export function usePickerChoices(opened: boolean, empty: boolean) {
   return [adding, setAdding] as const;
 }
 
+/** The Stack heading's count of what is in use out of what the model takes. */
+export function StackCount({
+  active,
+  capacity,
+  noun,
+}: {
+  active: number;
+  capacity?: number;
+  noun: string;
+}) {
+  return (
+    <Text
+      span
+      size="xs"
+      c="dimmed"
+      style={{ whiteSpace: "nowrap" }}
+      aria-label={capacity ? `${active} of ${capacity} ${noun}` : `${active} ${noun}`}
+    >
+      {capacity ? `${active}/${capacity}` : active}
+    </Text>
+  );
+}
+
 /**
  * Tabs, then the search, Filter ▾ and `actions` in one compact row, in the gallery toolbar's order
  * and size; Filter ▾ opens the filters in a popup, as the gallery's does, and counts those applied

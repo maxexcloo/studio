@@ -6,7 +6,6 @@ import {
   Group,
   ScrollArea,
   Scroller,
-  Select,
   Stack,
   Switch,
   Text,
@@ -14,7 +13,7 @@ import {
 } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 
 import { keptLabel } from "../../../../shared/dream";
 import { ratingSortLabels } from "../../../../shared/gallery-sort";
@@ -40,6 +39,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { OrderedItems } from "../../ui/OrderedItems";
 import { plural } from "../../ui/plural";
+import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
@@ -55,6 +55,7 @@ import {
   PickerHeader,
   PickerTile,
   SavedName,
+  StackCount,
   useNaming,
   usePickerChoices,
 } from "./Picker";
@@ -202,8 +203,6 @@ export function LoraPicker({
       />
     </Button>
   );
-  const choices = <LoraChoices value={value} onChange={onChange} picker={picker} />;
-  const stack = <LoraStack value={value} onChange={onChange} picker={picker} />;
   const suggest = suggestions && (
     <ActionIcon
       variant="subtle"
@@ -216,6 +215,10 @@ export function LoraPicker({
       <icons.assistant size={18} />
     </ActionIcon>
   );
+  const choices = (
+    <LoraChoices value={value} onChange={onChange} picker={picker} suggest={suggest} />
+  );
+  const stack = <LoraStack value={value} onChange={onChange} picker={picker} />;
   const feedback = suggestions && (suggestions.loading || suggestions.feedback) && (
     <Text
       role={suggestions.feedback?.error ? "alert" : "status"}
@@ -251,7 +254,6 @@ export function LoraPicker({
                 Add
               </Button>
             }
-            leading={suggest}
           >
             {feedback}
             {choices}
@@ -270,7 +272,6 @@ export function LoraPicker({
       onOpenedChange={picker.setOpened}
       target={trigger}
       aside={stack}
-      leading={suggest}
       {...clear}
     >
       {feedback}
@@ -363,7 +364,12 @@ function useLoraDraft({ value, onChange }: Omit<LoraPickerProps, "picker">) {
 }
 
 /** The LoRAs to choose from, with search and family filters. */
-function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
+function LoraChoices({
+  value,
+  onChange,
+  picker,
+  suggest,
+}: LoraPickerProps & { suggest?: ReactNode }) {
   const { input, profile, update, info, metadata, title, compatible } = useLoraDraft({
     value,
     onChange,
@@ -497,25 +503,19 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
       label="LoRAs"
       query={picker.query}
       onQueryChange={picker.setQuery}
+      filters={
+        <FilterChoices
+          label="Family"
+          data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
+          value={family === "all" ? null : family}
+          onChange={(value) => picker.setFamily(value ?? "all")}
+        />
+      }
+      filterCount={Number(family !== "all")}
+      onClearFilters={() => picker.setFamily("all")}
       actions={
         <>
-          <Select
-            aria-label="Family"
-            size="sm"
-            radius="xl"
-            flex="0 1 46%"
-            miw={0}
-            maw="14rem"
-            data={[
-              { value: "all", label: "All Families" },
-              ...families.map((value) => ({ value, label: modelFamilyLabel(value) })),
-            ]}
-            value={family}
-            onChange={(value) => value && picker.setFamily(value)}
-            allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
-            data-mantine-stop-propagation
-          />
+          {suggest}
           <SortMenu
             label="Sort LoRAs"
             groups={loraSortGroups}
@@ -638,7 +638,13 @@ function LoraStack(props: LoraPickerProps) {
   ).length;
   return (
     <>
-      {!phone && <PopupHeading title="Stack" name={<StackPreset {...props} />} />}
+      {!phone && (
+        <PopupHeading
+          title="Stack"
+          detail={<StackCount active={enabledCount} capacity={profile?.maxLoras} noun="LoRAs" />}
+          name={<StackPreset {...props} />}
+        />
+      )}
       {/* With nothing chosen, the empty state centres in the pane. */}
       {!input.loras.length ? (
         <EmptyState fill>Choose LoRAs or a preset.</EmptyState>
