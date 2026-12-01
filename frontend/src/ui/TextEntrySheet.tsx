@@ -77,11 +77,7 @@ export function TextEntrySheet({
   });
 
   const fieldTitle = field && fieldTitles?.[field];
-  const swipe = useSwipeClose(
-    "down",
-    onClose,
-    props.opened && !hidden && !field && !keyboard.inset,
-  );
+  const swipe = useSwipeClose(onClose, props.opened && !hidden && !field && !keyboard.inset);
   const motion = motionTransition(useMotionDuration());
   return (
     <Drawer.Root

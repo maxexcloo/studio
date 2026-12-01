@@ -162,7 +162,7 @@ export function ChipPopup({
     </DialogFooter>
   );
   // Pulling the phone sheet down by its header, or its content from the top, closes it.
-  const swipe = useSwipeClose("down", close);
+  const swipe = useSwipeClose(close);
   // The popup handles its own Escape, so the composer's Drawer behind it stays open. A dialog it
   // opens, such as a card editor, portals elsewhere and keeps its own Escape.
   const layer = {

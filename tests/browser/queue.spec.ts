@@ -308,7 +308,7 @@ test("a request's jobs group as one set that moves and stops together", async ({
   await status.click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   // The set is one row: its title and progress, its jobs under it once opened.
-  await expect(queue.getByText("Queue (2)", { exact: true })).toBeVisible();
+  await expect(queue.getByText("2 Items", { exact: true })).toBeVisible();
   await expect(queue.getByText("1 of 4 Finished", { exact: true })).toBeVisible();
   await expect(queue.getByRole("progressbar", { name: "Overall Queue Progress" })).toHaveAttribute(
     "aria-valuenow",
@@ -362,7 +362,7 @@ test("a request's jobs group as one set that moves and stops together", async ({
     ]);
   await expect(set).toBeHidden();
   await expect(status).toHaveText("1");
-  await expect(queue.getByText("Queue (1)", { exact: true })).toBeVisible();
+  await expect(queue.getByText("1 Item", { exact: true })).toBeVisible();
   await queue.getByRole("button", { name: "Stop All", exact: true }).click();
   const stopAll = page.getByRole("dialog", { name: "Stop All Generations", exact: true });
   await expect(stopAll).toContainText("Studio stops your 1 unfinished generation.");
@@ -421,7 +421,7 @@ test("Dream groups images and videos into separate queue rows", async ({ page })
   await page.goto("/");
   await page.getByRole("button", { name: "Open Status", exact: true }).click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
-  await expect(queue.getByText("Queue (2)", { exact: true })).toBeVisible();
+  await expect(queue.getByText("2 Items", { exact: true })).toBeVisible();
   const images = queue.getByRole("button", { name: /^Dream · Images/ });
   const videos = queue.getByRole("button", { name: /^Dream · Videos/ });
   await expect(images).toContainText("0 of 2 Done");
@@ -506,7 +506,7 @@ test("a request of several prompts lists each prompt once, its split runs stoppi
   await page.goto("/");
   await page.getByRole("button", { name: "Open Status", exact: true }).click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
-  await expect(queue.getByText("Queue (1)", { exact: true })).toBeVisible();
+  await expect(queue.getByText("1 Item", { exact: true })).toBeVisible();
   await queue.getByRole("button", { name: /^Fox Clips/ }).click();
   const fox = queue.getByRole("button", { name: /^A fox runs/ });
   await expect(fox).toContainText("0 of 2 Done");
