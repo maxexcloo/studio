@@ -169,7 +169,7 @@ test("Dream centres whole portrait, landscape and square card images @shared", a
   });
   await page.goto("/dream");
   const checked = [];
-  for (const _shape of shapes) {
+  for (const index of shapes.keys()) {
     const image = current(page).getByRole("img");
     await expect(image).toBeInViewport();
     await expect
@@ -177,8 +177,10 @@ test("Dream centres whole portrait, landscape and square card images @shared", a
       .toBeGreaterThan(0);
     await expect(image).toHaveCSS("object-fit", "contain");
     await expect(image).toHaveCSS("object-position", "50% 50%");
-    checked.push(await image.getAttribute("alt"));
+    const label = (await image.getAttribute("alt"))!;
+    checked.push(label);
     await dreamAction(page, "Accept");
+    if (index + 1 < shapes.length) await expect(image).not.toHaveAttribute("alt", label);
   }
   expect(checked.sort()).toEqual(shapes.map(([id]) => `Dream prompt ${id}`).sort());
 });
@@ -3150,7 +3152,8 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
       })
       .toBe(true);
     await expect(card.getByText("5 s", { exact: true })).toHaveCount(0);
-    await expect(player.locator("..")).toHaveAttribute("data-align-top", "true");
+    await expect(player).toHaveCSS("object-fit", "contain");
+    await expect(player).toHaveCSS("object-position", "50% 50%");
     const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
     const bottomGap = async (slider: Locator, media: Locator) => {
       const [track, frame] = await Promise.all([slider.boundingBox(), media.boundingBox()]);
