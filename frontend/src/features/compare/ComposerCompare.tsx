@@ -26,6 +26,7 @@ import {
 import { availableResolutions } from "../../../../shared/resolution";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
 import { SelectionList } from "../../ui/SelectionList";
@@ -180,8 +181,9 @@ export function CompareMenu({ labels }: { labels: string[] }) {
         </Button>
       }
       onClear={compare ? () => apply(undefined) : undefined}
-      spacious={Boolean(compare)}
+      spacious
     >
+      {!compare && <EmptyState fill>Choose What to Vary</EmptyState>}
       <Stack gap="sm" display={compare ? undefined : "none"}>
         {set && opened && <VariantOverview labels={labels} />}
         {axis === "Model" && (

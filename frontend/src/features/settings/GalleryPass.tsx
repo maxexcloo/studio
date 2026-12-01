@@ -110,7 +110,6 @@ export function GalleryPass({
   return (
     <SettingRow
       label={label}
-      wide={scopeLabel ? !users : Boolean(users)}
       description={
         <>
           {description}
@@ -129,7 +128,7 @@ export function GalleryPass({
         <Select
           aria-label={`${label} Users`}
           size="xs"
-          w={scopeLabel ? 160 : undefined}
+          w={170}
           data={users.map(({ value, label, ownerId }) => {
             const total =
               value === owner && data
@@ -155,7 +154,7 @@ export function GalleryPass({
         <Select
           aria-label={scopeLabel}
           size="xs"
-          w={190}
+          w={170}
           data={(["all", "missing", "outdated"] as const).map((value) => ({
             value,
             label: data

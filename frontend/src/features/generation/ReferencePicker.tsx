@@ -31,6 +31,7 @@ import {
   PickerGrid,
   PickerHeader,
   PickerTile,
+  StackCount,
   UploadTile,
   usePickerChoices,
 } from "./Picker";
@@ -229,15 +230,7 @@ export function ReferencePicker({
     },
   };
   const count = capacity > 0 && (
-    <Text
-      span
-      size="xs"
-      c="dimmed"
-      style={{ whiteSpace: "nowrap" }}
-      aria-label={`${active.length} of ${capacity} References`}
-    >
-      {active.length}/{capacity}
-    </Text>
+    <StackCount active={active.length} capacity={capacity} noun="References" />
   );
   // Choosing a slot opens the choices on phones.
   const stackContent = (
@@ -324,7 +317,7 @@ export function ReferencePicker({
       // position.
       flex={phone ? 1 : undefined}
       mih={0}
-      h={phone ? undefined : "min(70dvh, 620px)"}
+      h={phone ? undefined : "var(--studio-picker-height)"}
       {...fileProps}
     >
       {cardTab && (

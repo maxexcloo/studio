@@ -27,7 +27,7 @@ import {
 import { api, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, HistoryTable } from "../../ui/DataTable";
-import { dateFormat } from "../../ui/dates";
+import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
@@ -99,8 +99,6 @@ function changePhase(
   return {};
 }
 
-const shortDateTime = dateFormat({ dateStyle: "short", timeStyle: "short" });
-
 /** A change's steps as timestamped lines, then how it ended once it has. */
 function logText(entry: RuntimeOperation) {
   const time = (at: string) => logTime.format(new Date(at));
@@ -127,7 +125,7 @@ const changeSummary = (
   change: (entry: RuntimeOperation) => string,
   who: (requestedBy: string) => string,
 ) =>
-  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${shortDateTime.format(new Date(entry.startedAt))}`;
+  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${formatDateTime(entry.startedAt)}`;
 
 /** A runtime change's log: its steps, then the pods of each workload it started. */
 function OperationLog({
@@ -397,20 +395,39 @@ export function RuntimeWorkloads({
     <Stack gap="md">
       {placement(
         workloads.length > 0 && (
-          <Select
-            aria-label="GPU Placement"
-            w={phone ? "100%" : 280}
-            flex="none"
-            allowDeselect={false}
-            value={individual ? "custom" : preset?.value}
-            data={[...options, { value: "custom", label: "Custom" }]}
-            disabled={Boolean(operation)}
-            onChange={(value) => {
-              setCustom(value === "custom");
-              if (value !== "custom")
-                setSelection(options.find((option) => option.value === value)?.target ?? null);
-            }}
-          />
+          <Group gap="xs" wrap="nowrap" flex="none">
+            <Select
+              aria-label="GPU Placement"
+              w={phone ? undefined : 240}
+              flex={phone ? 1 : "none"}
+              allowDeselect={false}
+              value={individual ? "custom" : preset?.value}
+              data={[...options, { value: "custom", label: "Custom" }]}
+              disabled={Boolean(operation)}
+              onChange={(value) => {
+                setCustom(value === "custom");
+                if (value !== "custom")
+                  setSelection(options.find((option) => option.value === value)?.target ?? null);
+              }}
+            />
+            <Button
+              variant="default"
+              disabled={Boolean(operation) || (!selection && !custom)}
+              onClick={() => {
+                setSelection(null);
+                setCustom(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
+              loading={previewing.isPending}
+              onClick={() => previewing.mutate(chosen)}
+            >
+              Preview Changes
+            </Button>
+          </Group>
         ),
       )}
       <DataTable
@@ -479,9 +496,10 @@ export function RuntimeWorkloads({
           {
             key: "gpus",
             header: "GPUs",
-            hideOnPhone: true,
             sortValue: (item) => item.gpus,
-            cell: (item) => <Text size="sm">{item.gpus}</Text>,
+            cell: (item) => (
+              <Text size={phone ? "xs" : "sm"}>{phone ? plural(item.gpus, "GPU") : item.gpus}</Text>
+            ),
           },
           {
             key: "state",
@@ -605,25 +623,6 @@ export function RuntimeWorkloads({
         ) : (
           <span />
         )}
-        <Group gap="xs" ml="auto">
-          <Button
-            variant="default"
-            disabled={Boolean(operation) || (!selection && !custom)}
-            onClick={() => {
-              setSelection(null);
-              setCustom(false);
-            }}
-          >
-            Reset
-          </Button>
-          <Button
-            disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
-            loading={previewing.isPending}
-            onClick={() => previewing.mutate(chosen)}
-          >
-            Preview Changes
-          </Button>
-        </Group>
       </Group>
       <OperationLog
         entry={history.find((entry) => entry.id === logId)}
@@ -731,7 +730,7 @@ export function RuntimeHistory() {
             header: "Time",
             cell: (entry) => (
               <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {shortDateTime.format(new Date(entry.startedAt))}
+                {formatDateTime(entry.startedAt)}
               </Text>
             ),
           },

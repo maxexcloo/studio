@@ -608,6 +608,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-panel-min-height": "min(6rem, 18dvh)",
       "--studio-popup-width": "25rem",
       "--studio-popup-wide-width": "56rem",
+      "--studio-picker-height": "clamp(18rem, calc(100dvh - 440px), 620px)",
       "--studio-motion-duration": `${theme.other.motionDuration}ms`,
       "--studio-motion-exit": `${exitDuration(theme.other.motionDuration)}ms`,
       "--studio-ease-enter": easing.enter,
@@ -615,10 +616,11 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-scroll-behavior": theme.other.motionDuration ? "smooth" : "auto",
       "--studio-like": `var(--mantine-color-${likeColour}-5)`,
       "--studio-glass-filter": transparency ? "blur(24px) saturate(1.5)" : "none",
-      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
       "--mantine-primary-color-filled-hover": alpha("var(--mantine-primary-color-filled)", 0.9),
     },
+    // Mantine sets its placeholder per scheme, so each scheme restates it.
     dark: {
+      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
       "--mantine-color-body": background.dark,
       "--mantine-color-default": "#18181b",
       "--mantine-color-default-hover": "#27272a",
@@ -629,6 +631,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       ...glassTokens("dark", transparency),
     },
     light: {
+      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
       "--mantine-color-body": background.light,
       "--mantine-color-default": "#ffffff",
       "--mantine-color-default-hover": "#f4f4f5",

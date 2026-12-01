@@ -93,9 +93,6 @@ function PassButton({
             aria-label={title}
             aria-description={description}
             aria-keyshortcuts="Shift+F10"
-            aria-haspopup="menu"
-            aria-expanded={opened}
-            aria-controls={opened ? `${idBase}-dropdown` : undefined}
             data-pass
             {...hold}
             onClick={(event) => {

@@ -59,7 +59,6 @@ export function WhereWorkRuns() {
       description={`Where Dream's ${label.toLowerCase()} run; Dream waits while that side is unavailable.${lockedNote(work[name])}`}
     >
       <SegmentedControl
-        role="radiogroup"
         aria-label={`Dream ${label}`}
         fullWidth
         data={sides}

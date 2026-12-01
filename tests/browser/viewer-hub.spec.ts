@@ -110,7 +110,7 @@ test("The viewer resolves an older result’s checkpoint to its profile name @sh
   await expect(header.getByText(/^Krea 2 Turbo( · |$)/)).toBeVisible();
   const timestamp = header.locator("time");
   await expect(timestamp).toHaveAttribute("datetime", stamp);
-  await expect(timestamp).toHaveText(/^(?:[01]\d|2[0-3]):[0-5]\d, Today$/);
+  await expect(timestamp).toHaveText(/^\d{1,2}:[0-5]\d\s[ap]m, Today$/);
 });
 
 /** Recreate › Run Again: queues the same settings with a new seed, without the composer. */
@@ -2131,7 +2131,7 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
   await expect(details.getByText("my favourite bird", { exact: true })).toBeVisible();
   // The title carries its time beside it, as the viewer header does; Output carries no result
   // number.
-  await expect(details.getByText(/^\d{2}:\d{2}, 23 Oct(?: 2026)?$/)).toBeVisible();
+  await expect(details.getByText(/^\d{1,2}:\d{2}\s[ap]m, 23 Oct(?: 2026)?$/)).toBeVisible();
   await expect(details.getByRole("cell", { name: "#866", exact: true })).toHaveCount(0);
   // A long caption folds with Expand on its last line and folds again on Collapse; its tags stay
   // in sight.

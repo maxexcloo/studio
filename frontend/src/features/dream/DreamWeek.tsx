@@ -84,7 +84,7 @@ export function DreamWeek() {
           rows={rows}
           rowKey={(row) => `${row.kind}:${row.name}`}
           rowName={(row) => row.name}
-          empty="Too Few Verdicts Yet"
+          empty="Too few verdicts yet."
           columns={[
             {
               key: "name",

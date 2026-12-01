@@ -183,7 +183,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await galleryFilters.click();
   await page
     .getByRole("group", { name: "Origin", exact: true })
-    .getByRole("button", { name: "Neither" })
+    .getByText("Neither", { exact: true })
     .click();
   await page.keyboard.press("Escape");
   await expect(galleryFilters).toHaveAttribute("aria-expanded", "false");
@@ -204,8 +204,8 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   const removeChat = page.getByRole("button", { name: "Remove Chat Filter", exact: true });
   await reviewFilterTrigger.click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
-  await origin.getByRole("button", { name: "Neither", exact: true }).click();
-  await origin.getByRole("button", { name: "Chat", exact: true }).click();
+  await origin.getByText("Neither", { exact: true }).click();
+  await origin.getByText("Chat", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
   if (isMobile) {
@@ -215,7 +215,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await removeChat.click();
   await expect(removeChat).toBeHidden();
   if (!isMobile) await reviewFilterTrigger.click();
-  await origin.getByRole("button", { name: "Dream", exact: true }).click();
+  await origin.getByText("Dream", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Dream Bird", { exact: true })).toBeVisible();
 });
@@ -264,12 +264,12 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const sort = deck.getByRole("button", { name: "Sort Review" });
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "View", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
   await expect.poll(() => state.gallery.find(({ id }) => id === newest.id)?.viewed).toBe(true);
   expect(state.gallery.find(({ id }) => id === newest.id)?.libraryReviewedAt).toBeUndefined();
   expect(state.gallery.find(({ id }) => id === newest.id)?.rating).toBeUndefined();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Viewed"]);
   await expect(card.getByText("Previously Viewed Bird", { exact: true })).toBeVisible();

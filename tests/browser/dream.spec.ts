@@ -279,7 +279,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
 
   // The preview shows the card's full text in Details and judges with the deck's buttons.
   await current(page).getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const details = await previewDetails(preview, isMobile);
   await expect(details).toContainText("A familiar scene in quieter light.");
   await expect(details).toContainText("Taste was off when this idea was written.");
@@ -350,7 +350,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
   await expect(undo).toBeDisabled();
   await page.getByRole("button", { name: "Super Like", exact: true }).click();
-  await expect(page.getByText("Library Review Complete")).toBeVisible();
+  await expect(page.getByText("Library review is complete.")).toBeVisible();
   await expect.poll(() => dream.library[1].rating).toBe("liked");
 
   await showMedia(page, "Images");
@@ -366,7 +366,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect.poll(() => dream.library[2].rating).toBe("liked");
   await page.getByRole("button", { name: "Pass", exact: true }).press("Shift+F10");
   await confirmPass(page);
-  await expect(page.getByText("Library Review Complete")).toBeVisible();
+  await expect(page.getByText("Library review is complete.")).toBeVisible();
   await expect.poll(() => dream.library[3].rating).toBe("disliked");
 
   await undo.click();
@@ -707,7 +707,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   expect(asked.slice(0, 2)).toEqual(["review-0:viewer", "review-1:viewer"]);
 
   await card.getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
   const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
   await expect(header.getByText("Library Result 0", { exact: true })).toBeVisible();
@@ -909,7 +909,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   ).toBeVisible();
   await expect(page.getByText("12/200 images · 1/100 videos today", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Pause Dream", exact: true }).click();
-  await expect(page.getByText("Dream Is Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is paused.", { exact: true })).toBeVisible();
   expect(dream.settings.paused).toBe(true);
 
   await page.goto("/settings#dream");
@@ -1268,7 +1268,7 @@ test("Dream navigation orders its views and History shows retained activity and 
       },
       {
         at: "2026-10-22T12:00:00.000Z",
-        action: "Kept",
+        action: "Accepted",
         item: { title: "Older Fox", media: "image" },
       },
     ],
@@ -1364,7 +1364,7 @@ test("Dream Set Animate uses the cover or the member shown without a verdict", a
   };
   await queue(deckActions, "cover");
   await page.getByRole("button", { name: "View Set (2)", exact: true }).click();
-  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await viewer.getByRole("radio", { name: "2", exact: true }).press("Space");
   const active = viewer.getByRole("region", { name: "Result 2", exact: true });
   await expect(active).toBeVisible();
@@ -1408,7 +1408,7 @@ test("Liking an expanded Dream Set rates the shown member and keeps the set", as
   const third = preview.getByRole("radio", { name: "3", exact: true });
   await third.press("Space");
   await preview.getByRole("button", { name: "Deny This Image", exact: true }).click();
-  await preview.getByRole("button", { name: "Close Preview", exact: true }).click();
+  await preview.getByRole("button", { name: "Close Generation", exact: true }).click();
   await set.getByRole("button", { name: "View Set (3)", exact: true }).click();
   await third.press("Space");
   await expect(
@@ -1489,7 +1489,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   const answers = viewer.getByRole("group", { name: "Dream Actions" });
   for (const name of ["Pass Both", "Pass", "Super Like", "Accept", "Accept Both", "AI"])
     await expect(answers.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
-  await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
+  await expect(viewer.getByRole("button", { name: "Close Generation" })).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(pair).toContainText("A · 20 Steps");
@@ -1575,7 +1575,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await expect(card).toBeVisible();
   await expect.poll(() => dream.requests[1]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
   await card.getByRole("button", { name: "View C · Bold", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const previewActions = preview.getByRole("group", { name: "Dream Actions" });
   for (const name of [
     "Undo",
@@ -1650,7 +1650,7 @@ test("Comparison suggestions use the side shown in fullscreen @shared", async ({
   );
   await page.goto("/dream");
   await page.getByRole("button", { name: "View A · Quiet", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const bright = preview.getByRole("radio", { name: "B · Bright", exact: true });
   await bright.press("Space");
   await expect(bright).toBeChecked();
@@ -1790,7 +1790,7 @@ test("Dream records the shown card and fullscreen set members once @shared", asy
   await expect.poll(() => viewed).toEqual(["lead", "cover"]);
 
   await page.getByRole("button", { name: "View Set (3)", exact: true }).click();
-  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer.getByRole("img", { name: "Dream prompt cover", exact: true })).toBeVisible();
   await viewer.getByRole("radio", { name: "2", exact: true }).press("Space");
   await expect(viewer.getByRole("img", { name: "Dream prompt middle", exact: true })).toBeVisible();
@@ -1906,7 +1906,7 @@ test("The fullscreen comparison keeps the active result in its selector", async 
   await page.getByRole("button", { name: `View A · ${labels[0]}`, exact: true }).click();
   const viewer = page.getByRole("dialog");
   const options = viewer.getByRole("radiogroup", { name: "Comparison Results", exact: true });
-  await expect(viewer.getByRole("button", { name: "Close Preview", exact: true })).toBeFocused();
+  await expect(viewer.getByRole("button", { name: "Close Generation", exact: true })).toBeFocused();
   await page.keyboard.press("ArrowRight");
   await expect(options.getByRole("radio", { name: `B · ${labels[1]}`, exact: true })).toBeChecked();
   await page.keyboard.press("ArrowRight");
@@ -1959,7 +1959,7 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   ).not.toHaveAttribute("data-align-top");
   await comparisonCard.getByRole("button", { name: "View A · 20 Steps", exact: true }).click();
   const viewer = page.getByRole("dialog");
-  await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
+  await expect(viewer.getByRole("button", { name: "Close Generation" })).toBeFocused();
   // The top names the shown side, and arrow keys switch sides as swipes do.
   await expect(viewer.getByRole("region", { name: "A · 20 Steps", exact: true })).toBeVisible();
   const first = viewer.getByRole("img", { name: "Side 20 Steps" });
@@ -2046,7 +2046,7 @@ for (const labels of [
     });
     await page.goto("/dream");
     await page.getByRole("button", { name: `View B · ${labels[1]}`, exact: true }).click();
-    const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+    const preview = page.getByRole("dialog", { name: "Generation", exact: true });
     const actions = preview.getByRole("group", { name: "Dream Actions" });
     const groupPass = actions.getByRole("button", {
       name: labels.length === 3 ? "Pass All" : "Pass Both",
@@ -2106,7 +2106,7 @@ test("Dream comparison marks follow variants and Undo brings them back @shared",
   const comparison = page.getByRole("group", { name: "Which Lighting?", exact: true });
   const first = comparison.getByRole("button", { name: "View A · Soft", exact: true });
   await first.click();
-  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   const mark = viewer.getByRole("button", { name: "Mark This Variant", exact: true });
   await mark.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
@@ -2117,7 +2117,7 @@ test("Dream comparison marks follow variants and Undo brings them back @shared",
   await expect(mark).toHaveAttribute("aria-pressed", "false");
   await page.keyboard.press("ArrowRight");
   await mark.click();
-  await viewer.getByRole("button", { name: "Close Preview" }).click();
+  await viewer.getByRole("button", { name: "Close Generation" }).click();
   await expect(viewer).toBeHidden();
   await first.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
@@ -2150,7 +2150,7 @@ test("Preview uses viewer gestures and its buttons judge and undo", async ({
   });
   await page.goto("/dream");
   await current(page).getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const card = preview.getByRole("group", { name: "Current Dream", exact: true });
   await expect(card.getByRole("img", { name: "Dream prompt one", exact: true })).toBeVisible();
   if (isMobile && browserName === "chromium") {
@@ -2215,7 +2215,7 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
   await page.goto("/dream");
   const open = current(page).getByRole("button", { name: "View", exact: true });
   await open.click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const card = preview.getByRole("group", { name: "Current Dream", exact: true });
   const picture = card
     .getByRole("button", { name: "Change Image Zoom", exact: true })
@@ -2261,7 +2261,7 @@ test("Dream fullscreen closes from the letterbox and a tap shows or hides all it
   await expect(caption).toBeVisible();
   await expect(actions).toBeVisible();
   // Hiding the chrome from one of its own controls keeps the shortcut working.
-  await header.getByRole("button", { name: "Close Preview", exact: true }).focus();
+  await header.getByRole("button", { name: "Close Generation", exact: true }).focus();
   await page.keyboard.press("c");
   await expect(header).toBeHidden();
   await expect(caption).toBeHidden();
@@ -2290,7 +2290,7 @@ test("Dream uses Gallery titles and keeps its reason and project in Details @sha
   });
   await page.goto("/dream");
   await current(page).getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const caption = preview.getByRole("group", { name: "Result Caption", exact: true });
   await expect(caption.getByText("Laugh at the Mirror", { exact: true })).toBeVisible();
   await expect(caption).not.toContainText("Arcing handheld camera to the mirror.");
@@ -3003,7 +3003,7 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   await expect(playerA).toHaveJSProperty("muted", false);
 
   await pair.getByText("Audio B", { exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toHaveCount(0);
   await expect(playerA).toHaveJSProperty("muted", true);
   await expect(playerB).toHaveJSProperty("muted", false);
   await pair.getByRole("button", { name: "Mute", exact: true }).click();
@@ -3011,7 +3011,7 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
 
   await playerB.evaluate((video) => (video.dataset.playerIdentity = "comparison-b"));
   await pair.getByRole("button", { name: "View B · Later", exact: true }).click();
-  const viewer = page.getByRole("dialog", { name: "Preview" });
+  const viewer = page.getByRole("dialog", { name: "Generation" });
   await expect(page.locator("video")).toHaveCount(1);
   const player = viewer.locator("video");
   await expect(player).toHaveAttribute("aria-label", "Dream prompt video-b");
@@ -3024,7 +3024,7 @@ test("Dream autoplays silently when sound is blocked and lets the viewer choose 
   expect(corner.y + corner.height).toBeGreaterThan(stage.y + stage.height * 0.75);
   await unmute.click();
   await expect(player).toHaveJSProperty("muted", false);
-  await viewer.getByRole("button", { name: "Close Preview", exact: true }).click();
+  await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
   await expect(playerB).toHaveAttribute("data-player-identity", "comparison-b");
   await expect(playerA).toHaveJSProperty("muted", true);
   await expect(playerB).toHaveJSProperty("muted", false);
@@ -3204,7 +3204,7 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
     });
 
     await card.getByRole("button", { name: "View", exact: true }).click();
-    const preview = page.getByRole("dialog", { name: "Preview", exact: true });
+    const preview = page.getByRole("dialog", { name: "Generation", exact: true });
     const fullscreen = preview.locator("video");
     const fullscreenCaption = preview.getByRole("group", { name: "Result Caption", exact: true });
     if (surface === "Dream") {
@@ -3235,7 +3235,7 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
     await fullscreen.evaluate((video) =>
       video.addEventListener("pause", () => (video.dataset.pausedOnClose = "true")),
     );
-    await preview.getByRole("button", { name: "Close Preview", exact: true }).click();
+    await preview.getByRole("button", { name: "Close Generation", exact: true }).click();
     await expect(player).toHaveAttribute("data-player-identity", "opened-in-deck");
     await expect(player).toHaveJSProperty("paused", false);
     await expect(player).not.toHaveAttribute("data-reloaded", "true");
@@ -3269,8 +3269,8 @@ test("Dream keeps Images and Videos separate through deck, preview, history and 
     ],
     discarded: [dreamItem("discard-image"), video("discard-video")],
     history: [
-      { at: stamp, action: "Kept", item: { title: "Image History", media: "image" } },
-      { at: stamp, action: "Kept", item: { title: "Video History", media: "video" } },
+      { at: stamp, action: "Accepted", item: { title: "Image History", media: "image" } },
+      { at: stamp, action: "Accepted", item: { title: "Video History", media: "video" } },
     ],
   });
   await page.goto("/dream");
@@ -3279,10 +3279,10 @@ test("Dream keeps Images and Videos separate through deck, preview, history and 
   await expect(page.getByRole("radio", { name: "Videos (1)", exact: true })).toBeChecked();
   const pair = page.getByRole("group", { name: "Which Video?", exact: true });
   await pair.getByRole("button", { name: "View A · Earlier", exact: true }).click();
-  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await expect(viewer).toBeVisible();
   const player = viewer.locator("video");
-  const close = viewer.getByRole("button", { name: "Close Preview", exact: true });
+  const close = viewer.getByRole("button", { name: "Close Generation", exact: true });
   await expect(player).toHaveCount(1);
   await expect(player).toHaveAttribute("aria-label", "Dream prompt video-a");
   await expect(player).toHaveAttribute("src", /#video-a$/);
@@ -3395,5 +3395,5 @@ test("new Dream generations follow the active comparison and survive Undo @share
     current(page).getByRole("img", { name: "Dream prompt old", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByText("Dream Is Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is paused.", { exact: true })).toBeVisible();
 });

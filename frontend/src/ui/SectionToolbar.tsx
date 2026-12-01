@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Chip, Group, Input, Stack, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Chip, Group, Input, Stack, Text, Tooltip } from "@mantine/core";
 import { ChevronDown, type LucideIcon, Search } from "lucide-react";
 import {
   type AnimationEvent,
@@ -10,7 +10,7 @@ import {
 } from "react";
 
 import { ChipPopup } from "./ChipPopup";
-import { icons } from "./icons";
+import { FilterButton } from "./FilterButton";
 import { ScrollingSegments } from "./ScrollingSegments";
 import { SearchInput } from "./SearchInput";
 import { usePhone } from "./usePhone";
@@ -19,17 +19,9 @@ import { ViewMenu } from "./ViewMenu";
 import classes from "./SectionToolbar.module.css";
 
 /** A section's heading (from `WorkspaceSections`) with its toolbar beside it. */
-export function SectionHeader({
-  heading,
-  children,
-  singleLine,
-}: {
-  heading: ReactNode;
-  children: ReactNode;
-  singleLine?: boolean;
-}) {
+export function SectionHeader({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   return (
-    <div className={singleLine ? `${classes.header} ${classes.singleLine}` : classes.header}>
+    <div className={classes.header}>
       {heading}
       <div>{children}</div>
     </div>
@@ -88,34 +80,96 @@ export function ToolbarAction({
 }
 
 /**
- * One filter's choices, inline in a toolbar's Filter popover: All, then each option; exactly one
- * is chosen, and All (`null`) filters nothing.
+ * One filter's choices, inline in a toolbar's Filter popover: All, then each option. A single
+ * filter chooses exactly one, and All (`null`) filters nothing; `multiple` ones combine options,
+ * and All (empty) is chosen while none are. A long list (`searchable`) gets a search and scrolls
+ * inside its own area.
  */
-export function FilterChoices({
-  label,
-  data,
-  value,
-  onChange,
-}: {
-  label: string;
-  data: (string | { value: string; label: string })[];
-  value: string | null;
-  onChange: (value: string | null) => void;
-}) {
+export function FilterChoices(
+  props: {
+    label: string;
+    data: (string | { value: string; label: string; description?: string; count?: number })[];
+    searchable?: boolean;
+  } & (
+    | { multiple?: false; value: string | null; onChange: (value: string | null) => void }
+    | { multiple: true; value: string[]; onChange: (value: string[]) => void }
+  ),
+) {
+  const { label, data, searchable } = props;
+  const [search, setSearch] = useState("");
   const options = data.map((option) =>
     typeof option === "string" ? { value: option, label: option } : option,
   );
+  const shown = searchable
+    ? options.filter((option) => option.label.toLowerCase().includes(search.trim().toLowerCase()))
+    : options;
+  const chip = (option: (typeof options)[number]) => (
+    <Chip
+      key={option.value}
+      value={option.value}
+      size="xs"
+      variant="light"
+      title={option.description}
+    >
+      {option.label}
+      {option.count !== undefined && (
+        <Text span size="xs" c="dimmed" ml={4}>
+          {option.count}
+        </Text>
+      )}
+    </Chip>
+  );
+  const chips = (all: ReactNode) => (
+    <Group
+      gap={6}
+      mt={4}
+      role={props.multiple ? "group" : "radiogroup"}
+      aria-label={label}
+      className={searchable ? classes.longChoices : undefined}
+    >
+      {all}
+      {shown.map(chip)}
+      {searchable && !shown.length && (
+        <Text size="xs" c="dimmed">
+          No Matches
+        </Text>
+      )}
+    </Group>
+  );
   return (
     <Input.Wrapper label={label} labelElement="div">
-      <Chip.Group value={value ?? ""} onChange={(next) => onChange(next || null)}>
-        <Group gap={6} mt={4} role="radiogroup" aria-label={label}>
-          {[{ value: "", label: "All" }, ...options].map((option) => (
-            <Chip key={option.value} value={option.value} size="xs" variant="light">
-              {option.label}
-            </Chip>
-          ))}
-        </Group>
-      </Chip.Group>
+      {searchable && (
+        <SearchInput
+          mt={4}
+          size="xs"
+          aria-label={`Search ${label}`}
+          value={search}
+          onChange={(event) => setSearch(event.currentTarget.value)}
+          onClear={() => setSearch("")}
+        />
+      )}
+      {props.multiple ? (
+        <Chip.Group multiple value={props.value} onChange={props.onChange}>
+          {chips(
+            <Chip
+              checked={!props.value.length}
+              size="xs"
+              variant="light"
+              onChange={() => props.onChange([])}
+            >
+              All
+            </Chip>,
+          )}
+        </Chip.Group>
+      ) : (
+        <Chip.Group value={props.value ?? ""} onChange={(next) => props.onChange(next || null)}>
+          {chips(
+            <Chip value="" size="xs" variant="light">
+              All
+            </Chip>,
+          )}
+        </Chip.Group>
+      )}
     </Input.Wrapper>
   );
 }
@@ -252,7 +306,6 @@ export function SectionToolbar({
         {filters && (
           <ChipPopup
             title={`Filter ${label}`}
-            tooltip
             floating
             opened={filtering}
             onOpenedChange={setFiltering}
@@ -260,28 +313,12 @@ export function SectionToolbar({
             onClear={onClearFilters}
             clearDisabled={!filterCount}
             target={
-              <ActionIcon
-                aria-label={`Filter ${label}`}
-                variant={filterCount ? "light" : "subtle"}
-                color={filterCount ? undefined : "gray"}
-                pos="relative"
+              <FilterButton
+                label={`Filter ${label}`}
+                count={filterCount}
+                opened={filtering}
                 onClick={() => setFiltering(!filtering)}
-              >
-                <icons.filter size={18} />
-                {filterCount > 0 && (
-                  <Badge
-                    size="xs"
-                    circle
-                    variant="filled"
-                    pos="absolute"
-                    top={0}
-                    right={0}
-                    aria-hidden
-                  >
-                    {filterCount}
-                  </Badge>
-                )}
-              </ActionIcon>
+              />
             }
           >
             <Stack gap="sm">{filters}</Stack>

@@ -14,9 +14,8 @@ export function ViewMenu<T extends string>({
   value,
   groups,
   actions = [],
-  rating,
-  onChange,
   onOpen,
+  onChange,
   describedBy,
   ref,
 }: {
@@ -29,18 +28,12 @@ export function ViewMenu<T extends string>({
     /** How many items the view holds, once known. */
     count?: number;
   }[])[];
-  /** A setting for the views, checked like them, in its own section after the first group. */
-  rating?: {
-    value: string;
-    choices: readonly { value: string; label: string; count?: number }[];
-    onChange: (value: string) => void;
-  };
   /** Actions on the views, after a divider: saving the one shown, say. */
   actions?: { label: string; disabled?: boolean; onClick: () => void }[];
   onChange: (value: T) => void;
-  describedBy?: string;
   /** Runs as the menu opens, so counts load only once wanted. */
   onOpen?: () => void;
+  describedBy?: string;
   ref?: Ref<HTMLButtonElement>;
 }) {
   const phone = usePhone();
@@ -70,30 +63,19 @@ export function ViewMenu<T extends string>({
       <Menu.Dropdown>
         {groups.map((choices, index) => (
           <Fragment key={index}>
-            {index === 1 && rating && (
-              <>
-                <Menu.Divider />
-                {rating.choices.map((choice) => (
-                  <Menu.Item
-                    key={choice.value}
-                    aria-label={choice.label}
-                    rightSection={
-                      <Marks count={choice.count} checked={choice.value === rating.value} />
-                    }
-                    onClick={() => rating.onChange(choice.value)}
-                  >
-                    {choice.label}
-                  </Menu.Item>
-                ))}
-              </>
-            )}
             {index > 0 && <Menu.Divider />}
             {choices.map((choice) => (
               <Menu.Item
                 key={choice.value}
                 aria-label={choice.label}
                 disabled={choice.disabled}
-                rightSection={<Marks count={choice.count} checked={choice.value === value} />}
+                rightSection={
+                  <Marks
+                    count={choice.count}
+                    reserved={"count" in choice}
+                    checked={choice.value === value}
+                  />
+                }
                 onClick={() => onChange(choice.value)}
               >
                 {choice.label}
@@ -113,12 +95,21 @@ export function ViewMenu<T extends string>({
 }
 
 /** A menu choice's count, once known, and its check. */
-function Marks({ count, checked }: { count?: number; checked: boolean }) {
+function Marks({
+  count,
+  reserved,
+  checked,
+}: {
+  count?: number;
+  /** The view has a count, still loading: its room is held so the menu doesn't shift. */
+  reserved: boolean;
+  checked: boolean;
+}) {
   return (
     <Group gap="xs" wrap="nowrap">
-      {count !== undefined && (
+      {(count !== undefined || reserved) && (
         <Text size="xs" c="dimmed" className={classes.count}>
-          {count.toLocaleString()}
+          {count?.toLocaleString()}
         </Text>
       )}
       <ChosenMark chosen={checked} />

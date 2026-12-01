@@ -74,7 +74,7 @@ function Empty({ dream }: { dream: Dream }) {
         Dream Is Off
       </EmptyState>
     );
-  if (dream.status === "paused") return <EmptyState fill>Dream Is Paused</EmptyState>;
+  if (dream.status === "paused") return <EmptyState fill>Dream is paused.</EmptyState>;
   const quota = dreamQuota(dream);
   return (
     <EmptyState
@@ -227,13 +227,7 @@ export function DreamPage() {
     <div className={classes.page}>
       <VisuallyHidden component="h1">{viewLabel}</VisuallyHidden>
       <div className={toolbarClasses.band}>
-        <Group
-          role="group"
-          aria-label="Dream Toolbar"
-          gap="xs"
-          mih={44}
-          wrap={phone ? "wrap" : "nowrap"}
-        >
+        <Group role="group" aria-label="Dream Toolbar" gap="xs" mih={44} wrap="nowrap">
           <ViewMenu
             label="Dream View"
             value={view}
@@ -244,6 +238,17 @@ export function DreamPage() {
           {waiting && <VisuallyHidden id={waitingId}>{waiting}</VisuallyHidden>}
           {selector}
           <Group gap={4} wrap="nowrap" ml="auto">
+            {view === "projects" && (
+              <Button
+                size="compact-sm"
+                variant="default"
+                leftSection={<icons.add size={14} />}
+                onClick={() => setCreatingProject(true)}
+              >
+                New Project
+              </Button>
+            )}
+            {data && <DreamAllocation dream={data} />}
             {data?.settings.enabled && (
               <Tooltip label={data.settings.paused ? "Resume Dream" : "Pause Dream"}>
                 <ActionIcon
@@ -257,17 +262,6 @@ export function DreamPage() {
                 </ActionIcon>
               </Tooltip>
             )}
-            {view === "projects" && (
-              <Button
-                size="compact-sm"
-                variant="default"
-                leftSection={<icons.add size={14} />}
-                onClick={() => setCreatingProject(true)}
-              >
-                New Project
-              </Button>
-            )}
-            {data && <DreamAllocation dream={data} />}
           </Group>
         </Group>
       </div>
@@ -328,7 +322,7 @@ export function DreamPage() {
                   </Button>
                 </Alert>
               ) : (
-                <EmptyState fill>Library Review Complete</EmptyState>
+                <EmptyState fill>Library review is complete.</EmptyState>
               )
             ) : (
               <Empty dream={data!} />

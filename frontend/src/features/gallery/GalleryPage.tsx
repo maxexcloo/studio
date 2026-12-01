@@ -4,7 +4,6 @@ import {
   type InfiniteData,
   focusManager,
   useInfiniteQuery,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -52,12 +51,7 @@ import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { ChatSetPicker } from "./ChatSetPicker";
 import { type CollectionReturn, GalleryCollections } from "./GalleryCollections";
-import {
-  type GalleryFilterValues,
-  ShowToggles,
-  emptyGalleryFilters,
-  ratingChoices,
-} from "./GalleryFilters";
+import { type GalleryFilterValues, ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
@@ -75,7 +69,6 @@ import {
   galleryArrivalsQuery,
   galleryCollectionCountsQuery,
   galleryKey,
-  galleryListingCountQuery,
   galleryListingKey,
   galleryPage,
   galleryQuery,
@@ -834,7 +827,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const page = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const viewButton = useRef<HTMLButtonElement>(null);
-  const [countsWanted, setCountsWanted] = useState(false);
   const viewScroll = useRef<{
     key: string;
     top: number;
@@ -877,6 +869,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       void routerNavigate(base, { replace: true });
     }
   };
+  const [countsWanted, setCountsWanted] = useState(false);
   const saved = useSavedViews(kind, { search: query, filters, sort }, countsWanted);
   function showView(next: GalleryView) {
     if (next === routeView) return;
@@ -932,21 +925,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     ...galleryCollectionCountsQuery(kind),
     enabled: countsWanted,
   }).data;
-  // Each rating's count in the listing shown, Gallery or Uploads.
-  const ratingCounts = useQueries({
-    queries: ratingChoices.map(({ value }) => ({
-      ...galleryListingCountQuery({
-        search: "",
-        kind,
-        filters: {
-          ...emptyGalleryFilters,
-          uploads: results.uploads,
-          rating: value === "all" ? "" : value,
-        },
-      }),
-      enabled: countsWanted,
-    })),
-  });
   const comparisons = useQuery({
     ...comparisonMembersQuery,
     enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
@@ -980,22 +958,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         ...(saved.choices.length ? [saved.choices] : []),
       ]}
       actions={routeView ? [] : saved.actions}
-      rating={
-        routeView
-          ? undefined
-          : {
-              value: filters.rating || "all",
-              choices: ratingChoices.map((choice, index) => ({
-                ...choice,
-                count: ratingCounts[index].data,
-              })),
-              onChange: (rating) =>
-                setFilters({
-                  ...filters,
-                  rating: rating === "all" ? "" : (rating as GalleryFilterValues["rating"]),
-                }),
-            }
-      }
       onChange={showView}
     />
   );

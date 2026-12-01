@@ -361,6 +361,11 @@ export function GenerationEditor({
         }}
       >
         <div className={classes.fields} data-generation-fields aria-label="Generation Fields">
+          {phone && blockedReason && (
+            <Text size="xs" c="dimmed">
+              {blockedReason}
+            </Text>
+          )}
           <TextToolsBar.Provider value={fill ? toolsBar : null}>
             <PromptFields
               textareaRef={prompt}
@@ -378,11 +383,6 @@ export function GenerationEditor({
           {!fill && inputs}
           {!!error && (
             <Alert color="red">{error instanceof Error ? error.message : String(error)}</Alert>
-          )}
-          {phone && blockedReason && (
-            <Text size="xs" c="dimmed">
-              {blockedReason}
-            </Text>
           )}
         </div>
         <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>

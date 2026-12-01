@@ -405,7 +405,10 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
   const toolbar = page
     .getByRole("button", { name: "Filter Models", exact: true })
     .locator("xpath=..");
-  const search = toolbar.getByRole("textbox", { name: "Search Models", exact: true });
+  // A narrow toolbar shows search as an icon button.
+  const search = toolbar
+    .getByRole("textbox", { name: "Search Models", exact: true })
+    .or(toolbar.getByRole("button", { name: "Search Models", exact: true }));
   const filter = toolbar.getByRole("button", { name: "Filter Models", exact: true });
   const download = toolbar.getByRole("link", { name: "Download All", exact: true });
   const importing = toolbar.getByRole("button", { name: "Import", exact: true });
@@ -647,7 +650,7 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
   await expect(draft).toHaveValue("My unsaved template.");
   expect(saves.at(-1).baseHash).toBe(editedHash);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Versions…", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
   await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();
   await page.getByRole("menuitem", { name: "Restore…", exact: true }).click();

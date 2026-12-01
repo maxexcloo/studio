@@ -1,4 +1,12 @@
-import { Button, NumberInput, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
+import {
+  Button,
+  Group,
+  NumberInput,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { ChevronDown, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { useState } from "react";
 
@@ -15,6 +23,7 @@ import {
 } from "../../../../shared/resolution";
 import type { GenerationInput, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
+import { ChosenMark } from "../../ui/NameWithFlags";
 import { chipProps } from "./chip";
 import { primaryReference } from "./payload";
 
@@ -190,15 +199,18 @@ export function SizePicker({
                   key={preset.label}
                   fullWidth
                   justify="space-between"
-                  variant={selected ? "light" : "subtle"}
-                  color={selected ? undefined : "gray"}
+                  variant="subtle"
+                  color="gray"
                   aria-pressed={selected}
                   rightSection={
-                    size && (
-                      <Text component="span" size="xs" c="dimmed">
-                        {size.w} × {size.h}
-                      </Text>
-                    )
+                    <Group gap="xs" wrap="nowrap">
+                      {size && (
+                        <Text component="span" size="xs" c="dimmed">
+                          {size.w} × {size.h}
+                        </Text>
+                      )}
+                      <ChosenMark chosen={selected} />
+                    </Group>
                   }
                   onClick={() =>
                     onChange({

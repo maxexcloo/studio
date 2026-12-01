@@ -51,10 +51,10 @@ test("the visible queue puts running work first and follows dispatch order withi
     queue.getByRole("progressbar", { name: "Generation Progress", exact: true }),
   ).toHaveAttribute("aria-valuenow", "25");
   await expect(
-    queue.getByText("Generating – Krea 2 Turbo · Step 2 of 8 · About 20s Left", { exact: true }),
+    queue.getByText("Generating · Krea 2 Turbo · Step 2 of 8 · About 20s Left", { exact: true }),
   ).toBeVisible();
   await expect(
-    queue.getByText("Waiting – Krea 2 Turbo · #2 in Radiance Queue", { exact: true }),
+    queue.getByText("Waiting · Krea 2 Turbo · #2 in Radiance Queue", { exact: true }),
   ).toBeVisible();
   await expect(queue.getByText("Waiting for the model to load.", { exact: true })).toBeVisible();
 });
@@ -131,7 +131,7 @@ test("the queue pauses, resumes and reorders the account's waiting work", async 
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
   const order = () => queue.getByText(/^(running-job|first|second|third)$/).allTextContents();
   await expect.poll(order).toEqual(["running-job", "first", "second", "third"]);
-  await expect(queue.getByText("Generating – Image Quality", { exact: true })).toBeVisible();
+  await expect(queue.getByText("Generating · Image Quality", { exact: true })).toBeVisible();
 
   // An administrator's one Pause holds every account's work.
   await queue.getByRole("button", { name: "Pause", exact: true }).click();
@@ -316,7 +316,7 @@ test("a request's jobs group as one set that moves and stops together", async ({
   );
   const set = queue.getByRole("button", { name: /^Fox Studies/ });
   await expect(set).toContainText("1 of 3 Done");
-  await expect(set).toContainText("Queued – Krea 2 Turbo");
+  await expect(set).toContainText("Queued · Krea 2 Turbo");
   // Dragging has loaded once the handles work, so the rows stay mounted.
   const handles = queue.getByRole("button", { name: "Drag to Reorder", exact: true });
   await expect(handles.first()).toBeEnabled();
@@ -682,7 +682,7 @@ test("while work runs the queue polls only for changes and still shows the work 
   await expect(status).toHaveText("1");
   await status.click();
   const queue = page.getByRole("dialog", { name: "Queue", exact: true });
-  const generating = queue.getByText("Generating – Image Quality", { exact: true });
+  const generating = queue.getByText("Generating · Image Quality", { exact: true });
   await expect(generating).toBeVisible();
   await polled;
   job.status = "completed";

@@ -169,7 +169,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
   const close = () => setReviewing(null);
   return (
     <Stack gap="md">
-      <SectionHeader heading={heading} singleLine>
+      <SectionHeader heading={heading}>
         <SectionToolbar label="Inbox" query={search} onQueryChange={setSearch} />
       </SectionHeader>
       {(visible.length > 0 || selected.length > 0) && (
@@ -294,6 +294,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
                     </Button>
                     <Button
                       size="compact-sm"
+                      variant="default"
                       onClick={() => review.mutate({ cards: [suggestion], action: "accept" })}
                     >
                       Accept

@@ -1,0 +1,14 @@
+.button {
+  flex-shrink: 0;
+  font-weight: 500;
+}
+
+/* Two classes outrank Mantine's own Button padding, which would leave a phone icon a sliver. */
+.button.icon {
+  aspect-ratio: 1;
+  padding-inline: 0;
+}
+
+.icon svg {
+  flex: none;
+}

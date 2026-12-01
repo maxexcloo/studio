@@ -56,6 +56,7 @@ import {
   resolutions,
   snapDimension,
 } from "../../shared/resolution.ts";
+import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
@@ -4339,14 +4340,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     exploring,
     history(ownerId: string): DreamActivity[] {
       const labels = {
-        "calibrate-like": "Chose Gallery Image",
-        "calibrate-pass": "Passed Gallery Image",
+        "calibrate-like": "Liked in Library",
+        "calibrate-pass": "Passed in Library",
         compare: "Compared",
         delete: "Deleted",
-        discard: "Discarded",
+        discard: "Passed",
         dislike: "Disliked",
         iterate: "Iterated",
-        keep: "Kept",
+        keep: "Accepted",
         like: "Liked",
         "pair-both": "Chose Both",
         "pair-neither": "Chose Neither",
@@ -4361,7 +4362,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ...(item && item.dream?.state !== "discarded"
             ? { id: signal.itemId, number: item.number }
             : {}),
-          title: signal.title || signal.prompt || "Result",
+          title: signal.title || signal.prompt || resultDisplayTitle(item || {}),
           media: signal.media,
         };
       };
