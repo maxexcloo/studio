@@ -298,13 +298,10 @@ export const assistMenu = ({
     : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
   const ideas = suggestions?.options ?? [];
-  if (!ideas.length || !choices.length) return [settings, ideas, choices, tail, ...others, last];
   return [
     settings,
-    [
-      { id: "suggestions", label: "Suggestions", icon: icons.assistant, menu: [ideas] },
-      { id: "templates", label: "Templates", icon: icons.templates, menu: [choices] },
-    ],
+    choices.length ? ideas.map((idea) => ({ ...idea, icon: idea.icon ?? icons.assistant })) : ideas,
+    choices,
     tail,
     ...others,
     last,
