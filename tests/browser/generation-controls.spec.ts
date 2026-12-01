@@ -1419,7 +1419,7 @@ test("Profile search waits for a touch and preserves typing and selection", asyn
   await expect(page.locator("html")).not.toHaveAttribute("data-profile-search-focused");
   await search.tap();
   await search.fill("No Such Profile");
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await search.fill("Image Quality");
   await expect(search).toBeFocused();
   const option = page.getByRole("option", { name: /Image Quality/ });

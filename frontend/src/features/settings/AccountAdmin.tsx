@@ -317,7 +317,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
         rowKey={(group) => group.id}
         rowName={(group) => group.name}
         initialSort={{ key: "group", descending: false }}
-        empty="No Groups"
+        empty="No groups."
         columns={[
           {
             key: "group",
@@ -681,7 +681,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
         query={query}
         searchText={(account) => [account.username]}
         initialSort={{ key: "account", descending: false }}
-        empty="No Users"
+        empty="No users."
         columns={[
           {
             key: "account",

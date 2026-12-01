@@ -17,7 +17,7 @@ export function SelectionList({
   disabled,
   max = Infinity,
   searchable = false,
-  empty = "No Matches",
+  empty = "No matches.",
 }: {
   label: string;
   groups: ChoiceGroup[];
@@ -103,7 +103,7 @@ export function SelectionList({
             </Checkbox.Group>
           </ScrollArea.Autosize>
         ) : (
-          <EmptyState>No Matches</EmptyState>
+          <EmptyState>No matches.</EmptyState>
         )}
       </Stack>
     </Paper>

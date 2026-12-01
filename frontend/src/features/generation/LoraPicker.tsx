@@ -444,7 +444,7 @@ function LoraChoices({
             },
           ],
     );
-  const empty = terms || family !== "all" ? "No Matches" : "No LoRAs";
+  const empty = terms || family !== "all" ? "No matches." : "No LoRAs.";
   // Loading and empty states take the scroll pane's place, centred in its space.
   const state = info.isPending ? (
     <LoadingState fill label="Loading LoRAs" />

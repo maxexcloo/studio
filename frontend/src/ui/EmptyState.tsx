@@ -1,7 +1,7 @@
 import { Center, Stack, Text } from "@mantine/core";
 import type { ReactNode } from "react";
 
-/** One short Title Case line such as No Images, with an optional action beneath. */
+/** One short sentence such as No images., with an optional action beneath. */
 export function EmptyState({
   children,
   action,

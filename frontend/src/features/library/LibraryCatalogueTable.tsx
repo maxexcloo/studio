@@ -342,14 +342,14 @@ export function LibraryCatalogueTable({
         initialSort={{ key: withType ? "type" : "family", descending: false }}
         empty={
           inView.length
-            ? "No Matches"
+            ? "No matches."
             : inventoryError
-              ? "Installation Status Unknown"
+              ? "Installation status unknown."
               : view === "outdated"
-                ? "Everything Is Up to Date"
+                ? "Everything is up to date."
                 : view === "installed"
-                  ? `No ${label} Installed`
-                  : `No Other ${label} Catalogued`
+                  ? `No ${label === "Files" ? "files" : label} installed.`
+                  : `No other ${label === "Files" ? "files" : label} catalogued.`
         }
         columns={[
           ...(withType

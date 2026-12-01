@@ -131,7 +131,7 @@ export function FilterChoices(
       {shown.map(chip)}
       {searchable && !shown.length && (
         <Text size="xs" c="dimmed">
-          No Matches
+          No matches.
         </Text>
       )}
     </Group>

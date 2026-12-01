@@ -208,7 +208,7 @@ export function GalleryChoices({
         <Alert color="red">{listing.error.message}</Alert>
       ) : !items.length && !leadingTile ? (
         <EmptyState fill action={morePages}>
-          {search ? "No Matches" : kind === "video" ? "No Videos" : "No Images"}
+          {search ? "No matches." : kind === "video" ? "No videos." : "No images."}
         </EmptyState>
       ) : (
         <ScrollArea.Autosize
@@ -259,7 +259,7 @@ export function GalleryChoices({
               <Alert color="red">{listing.error.message}</Alert>
             ) : !items.length ? (
               <EmptyState fill>
-                {search ? "No Matches" : "Upload, paste or drop images."}
+                {search ? "No matches." : "Upload, paste or drop images."}
               </EmptyState>
             ) : null)}
           {morePages}

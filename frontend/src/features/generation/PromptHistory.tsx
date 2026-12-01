@@ -306,7 +306,7 @@ export function usePromptHistory({
                   </Group>
                 ))}
                 {!filtered.length && (
-                  <EmptyState fill>{query.trim() ? "No Matches" : "No Saved Prompts"}</EmptyState>
+                  <EmptyState fill>{query.trim() ? "No matches." : "No saved prompts."}</EmptyState>
                 )}
               </Combobox.Options>
             </ScrollArea.Autosize>

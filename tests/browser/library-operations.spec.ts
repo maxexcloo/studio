@@ -108,7 +108,7 @@ test("Inbox applies quick decisions immediately and restores only failed selecti
   await inbox.getByRole("button", { name: "Decline", exact: true }).click();
   await expect(workshop).toHaveCount(0);
   await confirmed;
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/library#inbox$/);
 
   const close = page.getByRole("button", { name: "Close Library", exact: true });
@@ -118,7 +118,7 @@ test("Inbox applies quick decisions immediately and restores only failed selecti
   await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
   await expect(page).toHaveURL(/\/library$/);
   await page.goto("/library#inbox");
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
   await close.click();
   await expect(close).toBeHidden();
 
@@ -151,7 +151,7 @@ test("The Library Inbox stays reachable after a failed read and offers retry @sh
   await expect(inbox.getByText("Inbox is temporarily unavailable.", { exact: true })).toBeVisible();
   available = true;
   await inbox.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
+  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
 });
 
 test("The queue lists model downloads to stop, resume, retry or discard one at a time", async ({
@@ -531,7 +531,7 @@ test("A paused LoRA installation can be resumed from the catalogue and moves to 
   await chooseView(page, "LoRAs", "Installed");
   await expect(row).toBeVisible();
   await chooseView(page, "LoRAs", "Outdated");
-  await expect(page.getByText("Everything Is Up to Date", { exact: true })).toBeVisible();
+  await expect(page.getByText("Everything is up to date.", { exact: true })).toBeVisible();
 });
 
 test("A checkpoint profile draft can be retried after failure and refreshed into the model choices", async ({
@@ -950,7 +950,7 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   await expect(table).toContainText("Flux.safetensors");
   await expect(table).not.toContainText("xl.safetensors");
   await (await toolbarSearch(page, "Files")).fill("nothing");
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear Search", exact: true }).click();
   await page.keyboard.press("Escape");
   await chooseView(page, "Files", "Available");
@@ -993,7 +993,7 @@ test("LoRA rows distinguish same-title files and show unknown installation statu
 
   inventoryError = "Installed files are unknown.";
   await page.reload();
-  await expect(page.getByText("Installation Status Unknown", { exact: true })).toBeVisible();
+  await expect(page.getByText("Installation status unknown.", { exact: true })).toBeVisible();
   await chooseView(page, "LoRAs", "Available");
   await expect(table.getByText("Unknown", { exact: true })).toHaveCount(2);
 });

@@ -249,7 +249,7 @@ export function GalleryRedlibFeed({
             compact
             query={query}
             searchText={(name) => [name]}
-            empty="No Subreddits"
+            empty="No subreddits."
             selection={{
               selected,
               disabled: pending,

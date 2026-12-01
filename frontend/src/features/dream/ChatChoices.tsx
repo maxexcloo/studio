@@ -46,7 +46,7 @@ export function ChatChoices() {
   return (
     <>
       {chats.isPending && <LoadingState label="Loading Chat Choices" />}
-      {chats.data && !chats.data.chats.length && <EmptyState inline>No Chat Choices</EmptyState>}
+      {chats.data && !chats.data.chats.length && <EmptyState inline>No chat choices.</EmptyState>}
       {items.length > 0 && (
         <Group justify="flex-end">
           <Button

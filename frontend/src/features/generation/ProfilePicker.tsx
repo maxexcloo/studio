@@ -139,7 +139,7 @@ export function ProfileSelect({
       name={name}
       searchable
       clearable={clearable}
-      nothingFoundMessage="No Matches"
+      nothingFoundMessage="No matches."
       data={[
         ...(unset && !clearable ? [{ value: "", label: unset }] : []),
         ...profileOptions(profiles),

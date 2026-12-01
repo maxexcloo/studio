@@ -218,12 +218,12 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       ) : (
         <EmptyState fill>
           {rating === "liked"
-            ? "No Liked Comparisons"
+            ? "No liked comparisons."
             : rating === "disliked"
-              ? "No Disliked Comparisons"
+              ? "No disliked comparisons."
               : rating === "unrated"
-                ? "No Unrated Comparisons"
-                : "No Comparisons"}
+                ? "No unrated comparisons."
+                : "No comparisons."}
         </EmptyState>
       )}
     </Stack>

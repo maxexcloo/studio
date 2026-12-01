@@ -198,7 +198,7 @@ export function DataTable<T>({
   if (loading) return <LoadingState fill={compact} view={!compact} label={loading} />;
   const matching = filterTableRows(rows, query, searchText);
   if (!matching.length) {
-    const line = rows.length ? "No Matches" : empty;
+    const line = rows.length ? "No matches." : empty;
     return typeof line === "string" ? <EmptyState fill={compact}>{line}</EmptyState> : line;
   }
   const sortValue = columns.find((column) => column.key === sort?.key)?.sortValue;

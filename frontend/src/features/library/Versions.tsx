@@ -84,7 +84,7 @@ export function VersionsDialog<Value>({
         rowKey={({ version }) => String(version)}
         rowName={({ version }) => `Version ${version}`}
         loading={versions.isPending && "Loading Versions"}
-        empty="No Versions"
+        empty="No versions."
         initialSort={{ key: "version", descending: true }}
         columns={[
           {

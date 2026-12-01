@@ -235,8 +235,8 @@ function GalleryReviewDeck({
         ) : (
           <EmptyState fill>
             {listing.filters.rating === "unrated" && !listing.filters.viewed
-              ? "No Unrated Results"
-              : "No Results to Review"}
+              ? "No unrated results."
+              : "No results to review."}
           </EmptyState>
         )
       }

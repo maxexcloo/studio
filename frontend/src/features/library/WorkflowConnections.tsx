@@ -223,7 +223,7 @@ export function WorkflowConnections({
         heading="Control"
         nodes={nodes}
         disabled={disabled}
-        empty="No Control Mappings"
+        empty="No control mappings."
         rows={Object.entries(controls).map(([key, mapping]) => {
           const legacy = key === "startImage" && mediaInputs.length > 0;
           return {
@@ -243,7 +243,7 @@ export function WorkflowConnections({
           heading="Reference"
           nodes={nodes}
           disabled={disabled}
-          empty="No Reference Inputs"
+          empty="No reference inputs."
           rows={mediaInputs.flatMap((slot, index) => {
             const label = record(slot)
               ? String(slot.label || slot.id || `Reference ${index + 1}`)

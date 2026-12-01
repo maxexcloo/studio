@@ -435,7 +435,7 @@ export function RuntimeWorkloads({
         rows={workloads}
         rowKey={(item) => item.id}
         rowName={(item) => item.label}
-        empty="No GPU Workloads"
+        empty="No GPU workloads."
         compact
         columns={[
           ...(!individual
@@ -718,7 +718,7 @@ export function RuntimeHistory() {
         rows={history}
         rowKey={(entry) => entry.id}
         rowName={change}
-        empty="No Changes"
+        empty="No changes."
         rowActions={(entry) => (
           <Menu.Item leftSection={<icons.log size={16} />} onClick={() => setLogId(entry.id)}>
             View Logs

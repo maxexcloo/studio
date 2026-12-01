@@ -183,7 +183,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
       onClear={compare ? () => apply(undefined) : undefined}
       spacious
     >
-      {!compare && <EmptyState fill>Choose What to Vary</EmptyState>}
+      {!compare && <EmptyState fill>Choose what to vary.</EmptyState>}
       <Stack gap="sm" display={compare ? undefined : "none"}>
         {set && opened && <VariantOverview labels={labels} />}
         {axis === "Model" && (
@@ -197,7 +197,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
             }}
             max={compareVariants.max - 1}
             searchable
-            empty="No Other Models Available"
+            empty="No other models available."
           />
         )}
         {loraCompare && (
@@ -219,7 +219,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
               }
               max={compareVariants.max}
               searchable
-              empty="No Compatible LoRAs"
+              empty="No compatible LoRAs."
             />
             <Checkbox
               label="Include Without Selected LoRAs"
@@ -290,7 +290,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
               change({ sizes: value });
             }}
             max={compareVariants.max}
-            empty="No Resolutions Available"
+            empty="No resolutions available."
           />
         )}
         {axis === "Seed" && (

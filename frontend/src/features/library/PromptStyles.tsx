@@ -378,7 +378,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
             style.instruction,
             usedInLabel(style),
           ]}
-          empty="No Templates"
+          empty="No templates."
           initialSort={{ key: "name", descending: false }}
           columns={[
             {

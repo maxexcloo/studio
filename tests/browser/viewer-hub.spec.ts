@@ -2969,7 +2969,7 @@ test("Viewer deletion retains failed media and waits for confirmed removal", asy
     release();
     await expect(viewer).toBeHidden();
     await expect(confirmation).toBeHidden();
-    await expect(page.getByText("No Images", { exact: true })).toBeVisible();
+    await expect(page.getByText("No images.", { exact: true })).toBeVisible();
     expect(state.gallery).toHaveLength(0);
   } finally {
     release();

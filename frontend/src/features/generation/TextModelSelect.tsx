@@ -44,7 +44,7 @@ export function TextModelSelect({
       name={name}
       searchable
       clearable={clearable}
-      nothingFoundMessage="No Matches"
+      nothingFoundMessage="No matches."
       data={[...(clearable ? [] : [{ value: "", label: unset }]), ...groups]}
       value={value ?? (clearable ? null : "")}
       renderOption={({ option, checked }) => <ChipOption label={option.label} checked={checked} />}

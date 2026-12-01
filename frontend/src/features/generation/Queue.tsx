@@ -1124,7 +1124,7 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
           )
         }
       >
-        Empty Queue
+        The queue is empty.
       </EmptyState>
     );
   }

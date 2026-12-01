@@ -26,7 +26,7 @@ export function WhereWorkRuns() {
   const save = useDeploymentSetting();
   if (!deployment.data)
     return deployment.error ? (
-      <LoadFailed error={deployment.error}>Couldn't Load Where Work Runs</LoadFailed>
+      <LoadFailed error={deployment.error}>Couldn't load Where Work Runs.</LoadFailed>
     ) : (
       <LoadingState fill label="Loading Where Work Runs" />
     );

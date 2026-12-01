@@ -1274,14 +1274,14 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           }
         >
           {similar
-            ? "No Similar Images Yet"
+            ? "No similar images yet."
             : toggledOnly
-              ? "No Uploads"
+              ? "No uploads."
               : search || hasFilters
-                ? "No Matches"
+                ? "No matches."
                 : kind === "video"
-                  ? "No Videos"
-                  : "No Images"}
+                  ? "No videos."
+                  : "No images."}
         </EmptyState>
       )}
       <MorePages listing={gallery} results={listingScope} paused={!!itemId || !!review} />

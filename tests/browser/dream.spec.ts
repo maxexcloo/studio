@@ -293,7 +293,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   await expectActions(preview.getByRole("group", { name: "Dream Actions" }), dreamActions);
   await preview.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(preview).toBeHidden();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   // Up likes: it accepts the result and rates it Liked.
   await expect
     .poll(() => verdicts(dream))
@@ -338,7 +338,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   const video = page.getByRole("group", { name: "Current Gallery Video" });
   const image = page.getByRole("group", { name: "Current Gallery Image" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect(image).toHaveCount(0);
 
   await showMedia(page, "Videos");
@@ -901,9 +901,9 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await fixtures(page);
   const dream = await serveDream(page, { enabled: false, uncensoredAvailable: true });
   await page.goto("/dream");
-  await expect(page.getByText("Dream Is Off", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Turn On", exact: true }).click();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect(
     page.getByText("Dream works when the queue is free.", { exact: true }),
   ).toBeVisible();
@@ -984,7 +984,7 @@ test("Dream settings an administrator forces stay locked for the account @shared
     locked: ["enabled"],
   });
   await page.goto("/dream");
-  await expect(page.getByText("Dream Is Off", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
   await expect(page.getByText("Set by an administrator.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Turn On", exact: true })).toHaveCount(0);
   await page.goto("/settings#dream");
@@ -1023,7 +1023,7 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
   await page.goto("/dream");
   await showMedia(page, "Videos");
   const view = page.getByRole("button", { name: "Dream View", exact: true });
-  await expect(page.getByText("Dream Is Off", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
   await expect(view).toHaveAccessibleDescription("0 images and 0 videos waiting");
   await page.getByRole("button", { name: "Turn On", exact: true }).click();
   await expect(current(page)).toBeVisible();
@@ -1061,7 +1061,7 @@ test("Library Review stays available while Dream is off @shared", async ({ page 
     library: [dreamItem("library-image", { dream: undefined, title: "Library Image" })],
   });
   await page.goto("/dream");
-  await expect(page.getByText("Dream Is Off", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
   await showView(page, "Library Review");
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   await expect(card.getByText("Library Image", { exact: true })).toBeVisible();
@@ -1149,7 +1149,7 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   const chat = page.getByRole("region", { name: "Chat Context", exact: true });
   await chat.getByRole("button", { name: "Manage Chat Notes", exact: true }).click();
   const notes = page.getByRole("dialog", { name: "Chat Notes", exact: true });
-  await expect(notes.getByText("No Chat Notes", { exact: true })).toBeVisible();
+  await expect(notes.getByText("No chat notes.", { exact: true })).toBeVisible();
   await notes.getByRole("button", { name: "Done", exact: true }).click();
   await expect(notes).toBeHidden();
 
@@ -1165,7 +1165,7 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await choices.getByRole("button", { name: "Clear All", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
   await confirm.getByRole("button", { name: "Clear All", exact: true }).click();
-  await expect(choices.getByText("No Chat Choices", { exact: true })).toBeVisible();
+  await expect(choices.getByText("No chat choices.", { exact: true })).toBeVisible();
   await choices.getByRole("button", { name: "Done", exact: true }).click();
 
   const danger = page.getByRole("region", { name: "Danger Zone", exact: true });
@@ -1317,7 +1317,7 @@ test("An empty Dream deck says why nothing is new @shared", async ({ page }) => 
   await fixtures(page);
   await serveDream(page, { reason: "The prompt assistant is not configured." });
   await page.goto("/dream");
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect(
     page.getByText("The prompt assistant is not configured.", { exact: true }),
   ).toBeVisible();
@@ -1510,7 +1510,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await third.getByRole("button", { name: "View A · Guidance 3", exact: true }).click();
   expect(dream.requests.length).toBe(2);
   await viewer.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   // Undo remains available when the deck is empty.
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(
@@ -1520,7 +1520,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await expect(third).toContainText("Guidance 3");
   await third.getByRole("button", { name: "View A · Guidance 3", exact: true }).click();
   await viewer.getByRole("button", { name: "Accept Both", exact: true }).click();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect
     .poll(() => dream.requests.map((request) => `${request.path} ${JSON.stringify(request.body)}`))
     .toEqual([
@@ -1756,7 +1756,7 @@ test("Discarded Dream results can be viewed and accepted after all, or deleted a
   const confirm = page.getByRole("dialog", { name: "Delete All Discards", exact: true });
   await confirm.getByRole("button", { name: "Delete All", exact: true }).click();
   await expect(confirm).toBeHidden();
-  await expect(page.getByText("No Discards", { exact: true })).toBeVisible();
+  await expect(page.getByText("No discards.", { exact: true })).toBeVisible();
   expect(verdicts(dream)).toEqual([
     "POST /api/dream/gone/keep",
     "POST /api/dream/other/keep",
@@ -2011,7 +2011,7 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   ]);
   await answers.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect(viewer).toBeHidden();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect.poll(() => dream.requests.length).toBe(1);
   expect(verdicts(dream)).toEqual(["POST /api/dream/pairs/steps/answer"]);
   expect(dream.requests[0].body).toEqual({ answer: "b", like: true });
@@ -2123,7 +2123,7 @@ test("Dream comparison marks follow variants and Undo brings them back @shared",
   await expect(mark).toHaveAttribute("aria-pressed", "true");
   await expect(viewer.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
   await viewer.getByRole("button", { name: "Super Like Marked", exact: true }).click();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   const ratings = () => names.map((_, side) => dream.known.get(`marked-${side}`)?.rating);
   await expect.poll(ratings).toEqual(["liked", "disliked", "liked"]);
   await page.getByRole("button", { name: "Undo", exact: true }).click();
@@ -2132,7 +2132,7 @@ test("Dream comparison marks follow variants and Undo brings them back @shared",
   await page.keyboard.press("ArrowRight");
   await expect(mark).toHaveAttribute("aria-pressed", "false");
   await viewer.getByRole("button", { name: "Accept Marked", exact: true }).click();
-  await expect(page.getByText("Nothing New Yet", { exact: true })).toBeVisible();
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect.poll(ratings).toEqual([undefined, "disliked", undefined]);
   expect(
     dream.requests.filter(({ path }) => path.endsWith("/answer")).map(({ body }) => body),
@@ -2597,7 +2597,7 @@ test("Dream's projects show how they fare, open in detail with Undo, and are cre
   // Its chats each detach.
   const chats = detail.getByRole("region", { name: "Chats", exact: true });
   await chats.getByRole("button", { name: "Detach", exact: true }).click();
-  await expect(chats).toContainText("No Chats");
+  await expect(chats).toContainText("No chats.");
   expect(dream.requests.at(-1)).toMatchObject({
     method: "POST",
     path: "/api/dream/projects/attach",

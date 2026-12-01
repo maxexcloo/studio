@@ -203,7 +203,7 @@ function CharacterForm({
         <EditorSection
           label="Sheet"
           description="Face, front, side and back views, each sent in place of the first image when a prompt names that view."
-          empty="No Sheet Yet"
+          empty="No sheet yet."
           action={
             <Button
               {...chipProps}

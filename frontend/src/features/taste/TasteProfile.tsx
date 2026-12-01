@@ -463,7 +463,7 @@ function KeepRateTable({
         rows={rows}
         rowKey={(row) => row.value}
         rowName={(row) => row.name}
-        empty="None"
+        empty="None."
         compact
         columns={[
           {
@@ -807,7 +807,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
               {!keepRates.isPending &&
                 !keepRates.error &&
                 !learntPatterns.length &&
-                !ratings.length && <EmptyState inline>No Details Yet</EmptyState>}
+                !ratings.length && <EmptyState inline>No details yet.</EmptyState>}
               {learntPatterns.length > 0 && (
                 <SimpleGrid cols={phone ? 1 : 2} spacing="sm">
                   {learntPatterns.map((pattern) => (
@@ -929,7 +929,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
             value={selectedModels}
             onChange={setSelectedModels}
             searchable
-            empty="No Models Available"
+            empty="No models available."
           />
           {dialogChange.error && <Alert color="red">{dialogChange.error.message}</Alert>}
           <DialogFooter onCancel={() => setEditingModels(undefined)}>
