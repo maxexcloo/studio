@@ -87,6 +87,8 @@ test("ordinary accounts reach only reviewed owner-scoped routes; administrators 
     ["POST", "/api/queue/pause"],
     ["POST", "/api/queue/abc-1/move"],
     ["POST", "/api/queue/abc-1/clear"],
+    ["POST", "/api/queue/groups/set%3Aabc-1/pause"],
+    ["POST", "/api/queue/groups/dream:video/resume"],
     ["POST", "/api/queue/clear-failed"],
     ["GET", "/api/presets"],
     ["GET", "/api/presets/123/thumbnail"],
@@ -110,6 +112,7 @@ test("ordinary accounts reach only reviewed owner-scoped routes; administrators 
     ["POST", "/api/runtime/restart"],
     ["POST", "/api/runtime/workloads/radiance/cancel-queue"],
     ["POST", "/api/queue/pause-all"],
+    ["POST", "/api/queue/groups/set%3Aabc-1/pause-all"],
   ]) {
     const denied = call(path, user, method);
     assert.equal(denied.continued, false, `${method} ${path}`);
