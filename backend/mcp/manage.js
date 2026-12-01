@@ -36,6 +36,17 @@ const maxResults = 50;
 const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
 const dreamItemId = z.string().trim().min(1).max(400);
+// The account preferences a chat may read and change (account-preferences.js); Appearance, saved
+// gallery views and Redlib feeds belong to the app's own screens.
+const chatPreferences = [
+  "actionSettings",
+  "animateModifiers",
+  "galleryWork",
+  "loras",
+  "tasteAreas",
+  "tileCaptions",
+  "uncensoredModels",
+];
 const short = (value, max = 120) => {
   const flat = String(value || "")
     .replace(/\s+/g, " ")
@@ -1159,5 +1170,31 @@ export function registerManageTools({
           : await api("POST", "/api/taste/reset", {}, signal);
       return mcpJson({ exclusions: answer.preferences?.exclusions ?? [] });
     },
+  );
+
+  tool(
+    server,
+    "preferences",
+    "preferences",
+    "Read or change Settings › Preferences on request.",
+    {
+      changes: z.record(z.string(), z.unknown()).optional().describe("Omit to read."),
+    },
+    async ({ changes }, signal) => {
+      const other = Object.keys(changes || {}).find((key) => !chatPreferences.includes(key));
+      if (other) throw new Error(`Change only ${chatPreferences.join(", ")}.`);
+      const answer = changes
+        ? await api("PATCH", "/api/preferences", changes, signal)
+        : await api("GET", "/api/preferences", undefined, signal);
+      return mcpJson({
+        preferences: Object.fromEntries(
+          chatPreferences.flatMap((key) =>
+            answer.preferences[key] === undefined ? [] : [[key, answer.preferences[key]]],
+          ),
+        ),
+        grants: answer.grants,
+      });
+    },
+    { destructiveHint: false },
   );
 }

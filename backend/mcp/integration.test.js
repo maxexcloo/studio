@@ -987,6 +987,7 @@ test("media and administrator credentials discover only their own friendly tools
     "generate",
     "handover",
     "models",
+    "preferences",
     "presets",
     "project",
     "queue",
@@ -1010,6 +1011,7 @@ test("media and administrator credentials discover only their own friendly tools
     generate: "generate",
     handover: "copy chat summary",
     models: "find models",
+    preferences: "preferences",
     presets: "manage presets",
     project: "project",
     queue: "manage queue",
@@ -1109,7 +1111,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 26550,
+    JSON.stringify(tools).length + media.getInstructions().length < 26950,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -9749,6 +9751,31 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   );
   assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
   await failure(mine, "taste", { action: "read", preferences: { prefer: "Fog" } });
+  // Preferences: the account's own, as Settings › Preferences reads and saves them; the app's own
+  // screens' preferences stay out of the chat.
+  const saved = {
+    preferences: { loras: true, uncensoredModels: true, appearance: { scheme: "dark" } },
+    grants: { loras: true, uncensoredModels: false },
+  };
+  f.app.get("/api/preferences", record("preferences", saved));
+  f.app.patch(
+    "/api/preferences",
+    record("preferences-save", (req) => ({
+      ...saved,
+      preferences: { ...saved.preferences, ...req.body },
+    })),
+  );
+  assert.deepEqual(data(await call(mine, "preferences", {})), {
+    preferences: { loras: true, uncensoredModels: true },
+    grants: { loras: true, uncensoredModels: false },
+  });
+  assert.equal(
+    data(await call(mine, "preferences", { changes: { loras: false } })).preferences.loras,
+    false,
+  );
+  assert.deepEqual(seen.at(-1).body, { loras: false });
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  await failure(mine, "preferences", { changes: { appearance: { scheme: "light" } } });
   assert.deepEqual(
     data(
       await call(mine, "taste", {
