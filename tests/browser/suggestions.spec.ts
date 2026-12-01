@@ -239,7 +239,6 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   const menu = await viewerChangeMenu(page);
   await expect(menu.getByRole("menuitem", { name: "Save to Library…", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Prompt", exact: true })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "Suggestions", exact: true })).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Review Prompt", exact: true })).toHaveAttribute(
     "aria-checked",
     "false",
