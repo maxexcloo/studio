@@ -9,11 +9,12 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useId } from "react";
 
 import { popupMiddlewares } from "../theme";
 import { ClearButton } from "./ClearButton";
 import { DialogFooter } from "./ConfirmDialog";
+import { closeWhenTop } from "./popupClicks";
 import { PopupTooltip } from "./PopupTooltip";
 import { usePhone, useTouch } from "./usePhone";
 import { useSwipeClose } from "./useSwipeClose";
@@ -155,6 +156,7 @@ export function ChipPopup({
   const phone = usePhone();
   const touch = useTouch();
   const close = () => onOpenedChange(false);
+  const sheetId = useId();
   const footer = (
     <DialogFooter leading={leading}>
       {onClear && <ClearButton disabled={clearDisabled} onClear={onClear} />}
@@ -185,11 +187,11 @@ export function ChipPopup({
           {target}
         </Tooltip>
         <Modal.Root
+          id={sheetId}
           opened={opened}
-          onClose={close}
+          onClose={closeWhenTop(sheetId, close)}
           fullScreen
           trapFocus={trap}
-          closeOnEscape={false}
           returnFocus
           classNames={{ content: classes.sheet, body: classes.sheetBody }}
         >
