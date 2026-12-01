@@ -68,4 +68,5 @@ run = "node backend/commands/assistant-eval.mjs"
 
 # Setup
 [tasks.setup]
+depends = ["hooks:install"]
 run = "npm ci --no-audit --no-fund"
