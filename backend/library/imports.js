@@ -983,7 +983,7 @@ export function createImportEngine({
    */
   async function chooseSubstitute(id, index, accept, expected) {
     const record = store.get(id);
-    // A bulk review records its choices before any of them refreshes and rebuilds the files.
+    // A refresh can rebuild the files between displaying a substitute and choosing it.
     const resource =
       expected === undefined
         ? record?.resources?.[index]
