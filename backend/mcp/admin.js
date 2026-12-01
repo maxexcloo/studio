@@ -227,6 +227,87 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
 
   tool(
     server,
+    "prompting",
+    "manage prompting",
+    "Read Library Instructions and Templates, or edit them on explicit request. Edit and revert need base_hash from get. Templates edit replaces the full ordered list. draft marks templates AI-Drafted until approved. defaults adopts the current instructions as site defaults.",
+    {
+      target: z.enum(["instructions", "templates"]),
+      action: z.enum(["list", "get", "history", "edit", "revert", "approve", "defaults"]),
+      id: id.optional(),
+      text: z.string().optional(),
+      styles: z.array(z.record(z.string(), z.unknown())).optional(),
+      version: z.number().int().positive().optional(),
+      base_hash: z.string().optional(),
+      draft: z.boolean().optional(),
+    },
+    async ({ target, action, id: name, text, styles, version, base_hash, draft }, signal) => {
+      if (version && action !== "get" && action !== "revert")
+        throw new Error("version is for get or revert.");
+      if (name && (target === "templates" || action === "list" || action === "defaults"))
+        throw new Error("id selects an individual instruction.");
+      if ((styles || draft !== undefined) && (target !== "templates" || action !== "edit"))
+        throw new Error("styles and draft are for editing Templates.");
+      if (text !== undefined && (target !== "instructions" || action !== "edit"))
+        throw new Error("text is for editing an instruction.");
+      if ((action === "edit" || action === "revert") && !base_hash)
+        throw new Error("Pass base_hash from get.");
+      if (action === "revert" && !version) throw new Error("Pass a saved version.");
+      if (target === "templates") {
+        const base = "/api/profiles/prompt-styles";
+        if (action === "defaults") throw new Error("Only Instructions have site defaults.");
+        if (action === "history")
+          return mcpJson(await api("GET", `${base}/versions`, undefined, signal));
+        if (action === "approve") return mcpJson(await api("POST", `${base}/approve`, {}, signal));
+        if (action === "revert")
+          return mcpJson(
+            await api("POST", `${base}/revert`, { version, baseHash: base_hash }, signal),
+          );
+        if (action === "edit") {
+          if (!styles)
+            throw new Error("Pass the full ordered styles list from get with your edits.");
+          return mcpJson(await api("PUT", base, { styles, baseHash: base_hash, draft }, signal));
+        }
+        if (version)
+          return mcpJson(await api("GET", `${base}/versions/${version}`, undefined, signal));
+        const current = await api("GET", base, undefined, signal);
+        return mcpJson(
+          action === "list"
+            ? {
+                ...current,
+                styles: current.styles.map(({ instruction, ...info }) => info),
+              }
+            : current,
+        );
+      }
+
+      const base = "/api/profiles/prompt-instructions";
+      if (action === "approve") throw new Error("Only draft Templates need approval.");
+      if (action === "defaults") return mcpJson(await api("POST", `${base}/defaults`, {}, signal));
+      if (action === "list" || action === "get") {
+        const { instructions } = await api("GET", base, undefined, signal);
+        if (action === "list")
+          return mcpJson({ instructions: instructions.map(({ text, initial, ...info }) => info) });
+        const entry = instructions.find(({ id }) => id === name);
+        if (!entry) throw new Error("Pass an instruction ID from list.");
+        if (!version) return mcpJson(entry);
+      }
+      if (!name) throw new Error("Pass an instruction ID from list.");
+      const route = `${base}/${encodeURIComponent(name)}`;
+      if (action === "history" || action === "revert" || (action === "get" && version)) {
+        const history = await api("GET", `${route}/history`, undefined, signal);
+        if (action === "history") return mcpJson(history);
+        const saved = history.versions.find((entry) => entry.version === version);
+        if (!saved) throw new Error("Choose a saved version from history.");
+        if (action === "get") return mcpJson(saved);
+        text = saved.text;
+      }
+      if (!text) throw new Error("Pass the complete instruction including its placeholders.");
+      return mcpJson(await api("PUT", route, { text, baseHash: base_hash }, signal));
+    },
+  );
+
+  tool(
+    server,
     "library",
     "library",
     "Search or read Studio's LoRAs and models with provenance (source, origin, version, triggers, strength, links). view installed (default), catalogue (catalogued, installed or not) or updates (available updates). get with key returns one entry in full.",

@@ -7646,6 +7646,58 @@ const adminToken = "administrator-mcp-token-long-enough-for-the-fixture";
 const userToken = "ordinary-user-mcp-token-long-enough-for-the-fixture";
 const toolNames = async (client) => (await client.listTools()).tools.map((tool) => tool.name);
 
+test("Prompting uses the existing instruction history and template draft and approval routes", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    environment: adminEnvironment,
+    authenticateAccountToken: (value) => (value === adminToken ? adminAccount : null),
+  });
+  const instructions = "/api/profiles/prompt-instructions";
+  const templates = "/api/profiles/prompt-styles";
+  const entry = {
+    id: "chat-media",
+    text: "current {{value}}",
+    initial: "{{value}}",
+    hash: "current-hash",
+  };
+  let mutation;
+  f.app.get(instructions, (_req, res) => res.json({ instructions: [entry] }));
+  f.app.get(`${instructions}/chat-media/history`, (_req, res) =>
+    res.json({ versions: [{ version: 1, text: "previous {{value}}" }] }),
+  );
+  f.app.put(`${instructions}/chat-media`, (req, res) => {
+    mutation = req.body;
+    res.json(entry);
+  });
+  f.app.put(templates, (req, res) => {
+    mutation = req.body;
+    res.json({ meta: { aiDrafted: true } });
+  });
+  f.app.post(`${templates}/approve`, (_req, res) => res.json({ meta: { aiDrafted: false } }));
+  const admin = await f.client("", adminToken);
+  const prompting = async (args) => data(await call(admin, "prompting", args));
+  const get = { target: "instructions", action: "get", id: "chat-media" };
+  assert.deepEqual(await prompting(get), entry);
+  assert.equal((await prompting({ ...get, version: 1 })).text, "previous {{value}}");
+  await failure(admin, "prompting", { ...get, action: "revert", version: 1 });
+  assert.equal(mutation, undefined);
+  await prompting({ ...get, action: "revert", version: 1, base_hash: entry.hash });
+  assert.deepEqual(mutation, { text: "previous {{value}}", baseHash: "current-hash" });
+  const styles = [
+    { id: "subtle", kind: "animate", label: "Subtle", instruction: "A brief motion." },
+  ];
+  const draft = await prompting({
+    target: "templates",
+    action: "edit",
+    styles,
+    draft: true,
+    base_hash: "styles-hash",
+  });
+  assert.deepEqual(mutation, { styles, draft: true, baseHash: "styles-hash" });
+  assert.equal(draft.meta.aiDrafted, true);
+  assert.equal((await prompting({ target: "templates", action: "approve" })).meta.aiDrafted, false);
+});
+
 test("admin tools register only for an administrator's own token, and for a gateway-linked administrator only with Chat Gateway Admin Tools on", async (t) => {
   let gatewayAdmin = false;
   const f = await fixture(t, {
@@ -7667,6 +7719,7 @@ test("admin tools register only for an administrator's own token, and for a gate
     "catalogue_edit",
     "profiles",
     "profile_edit",
+    "prompting",
     "combine_backends",
     "export",
     "placement",
