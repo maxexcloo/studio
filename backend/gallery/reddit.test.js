@@ -10,7 +10,6 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_REDLIB_URL = "https://redlib.example.test";
-process.env.STUDIO_REDLIB_MULTI_URL = "https://lists.example.test";
 process.env.STUDIO_REDLIB_EMBED_URL = "https://embedded-redlib.example.test";
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { importRedditPost, inspectRedditPost, redditPostPath } = await import("./reddit.js");
@@ -30,34 +29,41 @@ function setupRoutes(fetchReddit) {
     findDirectRoute(app, method, path).run({ userId }, { params: {}, query: {}, ...options });
 }
 
-test("Redlib Multi links resolve only configured lists into complete feed paths", async () => {
+test("subreddit checks read each state from Redlib and never guess from a failure", async () => {
   const calls = [];
-  let response = Response.json({ revision: 4, subreddits: ["aiArt", "photos"] });
+  let response;
   const call = setupRoutes(async (url, options) => {
-    calls.push([url.href, options.redirect, options.headers]);
-    return response;
+    calls.push([url.href, options.redirect]);
+    return response();
   });
-  const resolve = (url) =>
-    call("POST", "/api/gallery/import/reddit/feed", "viewer", { body: { url } });
-  assert.equal((await resolve("https://other.example.test/photos")).status, 400);
-  assert.equal((await resolve("https://token@lists.example.test/photos")).status, 400);
-  assert.equal(calls.length, 0);
-
-  const link = "https://lists.example.test/My-Photos/?view=all";
-  assert.deepEqual(await resolve(link), { status: 200, payload: { path: "/r/aiart+photos" } });
-  assert.deepEqual(calls, [
-    ["https://lists.example.test/api/lists/My-Photos", "manual", undefined],
-  ]);
-
-  response = Response.json({ revision: 0, subreddits: [] });
-  assert.match((await resolve(link)).payload.error, /empty or doesn't exist/);
-  response = Response.redirect("https://another.example.test/");
-  assert.equal((await resolve(link)).status, 400);
-  response = Response.json({
-    revision: 5,
-    subreddits: Array.from({ length: 400 }, (_, index) => `photographyimages${index}`),
-  });
-  assert.match((await resolve(link)).payload.error, /too large for one feed/);
+  const check = (subreddit) =>
+    call("POST", "/api/gallery/import/reddit/status", "viewer", { body: { subreddit } });
+  const page =
+    (html, status = 200) =>
+    () =>
+      new Response(html, { status });
+  const cases = [
+    [page('<p id="sub_name">r/AskReddit</p>'), "available"],
+    [page('<div id="error"><h1>r/askreddit has been banned from Reddit</h1></div>', 404), "banned"],
+    [page('<div id="error"><h1>r/askreddit is a private community</h1></div>', 403), "private"],
+    [page('<div id="wall"><h1>r/askreddit is quarantined</h1></div>'), "restricted"],
+    [page('<div id="error"><h1>Reddit rate limit exceeded</h1></div>'), "unknown"],
+    [page('<p id="sub_name">r/askreddit</p>', 429), "unknown"],
+    [() => Response.redirect("https://elsewhere.example.test/"), "unknown"],
+    [
+      () => {
+        throw new Error("offline");
+      },
+      "unknown",
+    ],
+  ];
+  for (const [reply, status] of cases) {
+    response = reply;
+    assert.deepEqual(await check("askreddit"), { status: 200, payload: { status } });
+  }
+  assert.deepEqual(calls[0], ["https://redlib.example.test/r/askreddit?limit=1", "manual"]);
+  assert.equal((await check("../admin")).status, 400);
+  assert.equal(calls.length, cases.length);
 });
 
 const picture = (background) =>

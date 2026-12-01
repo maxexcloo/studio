@@ -21,9 +21,9 @@ import {
   changeActions,
   directionVariants,
   imageChangeActions,
-  maxMenuBrief,
   maxSuggestionReferences,
   maxSuggestions,
+  menuBrief,
   variationDirections,
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
@@ -428,7 +428,7 @@ function readSteps(reply: { steps?: unknown } | null, offered: string[], motion 
     .map((step: Record<string, unknown>): NextStep => {
       const request = clean(step?.request, maxRequest);
       const prompt = motion ? request : promptText(step?.prompt);
-      const brief = clean(step?.brief, maxMenuBrief).trimEnd();
+      const brief = menuBrief(clean(step?.brief));
       return {
         label: shortTitle(clean(step?.label, 40), 4),
         ...(brief && { brief }),
@@ -834,7 +834,7 @@ export function createSuggestions({
       const prompts = new Set<string>();
       const ideas = (Array.isArray(reply?.ideas) ? reply.ideas : [])
         .map((idea: Record<string, unknown>): PromptIdea => {
-          const brief = clean(idea?.brief, maxMenuBrief).trimEnd();
+          const brief = menuBrief(clean(idea?.brief));
           return {
             label: shortTitle(clean(idea?.label, 40), 4),
             ...(brief && { brief }),

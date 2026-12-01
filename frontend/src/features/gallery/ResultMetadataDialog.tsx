@@ -1,4 +1,4 @@
-import { Alert, Button, FocusTrap, Modal, Stack, TextInput } from "@mantine/core";
+import { Alert, Button, FocusTrap, Stack, TextInput } from "@mantine/core";
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
@@ -6,6 +6,7 @@ import { resultMetadataLimits } from "../../../../shared/result-metadata";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
@@ -66,7 +67,7 @@ export function ResultMetadataDialog({
     },
   });
   return (
-    <Modal
+    <PhoneModal
       id={id}
       opened
       title="Edit Title & Notes"
@@ -74,7 +75,6 @@ export function ResultMetadataDialog({
         if (!save.isPending) close();
       })}
       closeButtonProps={{ "aria-label": "Close", disabled: save.isPending }}
-      fullScreen={phone}
       zIndex={zIndex}
     >
       {phone && <FocusTrap.InitialFocus />}
@@ -112,6 +112,6 @@ export function ResultMetadataDialog({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

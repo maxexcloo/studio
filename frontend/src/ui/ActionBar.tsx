@@ -129,7 +129,7 @@ const itemLabel = ({ label, description }: Action, describedBy: string) =>
   description ? (
     <>
       {label}
-      <Text id={describedBy} size="xs" c="dimmed" lineClamp={2}>
+      <Text id={describedBy} size="xs" c="dimmed" lineClamp={1}>
         {description}
       </Text>
     </>

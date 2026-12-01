@@ -168,10 +168,11 @@ test("gateway settings are all or nothing and name an OpenAI-compatible endpoint
     assert.equal(gatewaySettings(at(url)).endpoint, endpoint);
 });
 
-test("the writer guide drops sources, review dates, sampling and operator notes at every level", () => {
+test("the writer guide drops sources, licences, review dates, sampling and operator notes at every level", () => {
   const guide = JSON.parse(
     writerGuide({
       summary: "S",
+      licence: "Adapted from the maker's guide.",
       sources: ["x"],
       reviewed_on: "d",
       sampling: { steps: 8 },
@@ -264,7 +265,7 @@ test("a rewrite streams visible text, returns the cleaned prompt, and logs no pr
   assert.match(body.messages[0].content, /generation model cannot read the chat/);
   assert.match(
     body.messages[0].content,
-    /Use section labels when the guide requires them, preserve any literal quotations/,
+    /Use section labels when the guide requires them, and omit preamble/,
   );
   assert.match(body.messages[0].content, /Keep words that describe the scene or its motion/);
   assert.match(
