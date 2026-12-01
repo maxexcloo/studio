@@ -1,4 +1,12 @@
-import { Button, Group, NumberInput, SegmentedControl, SimpleGrid, Stack, Text } from "@mantine/core";
+import {
+  Button,
+  Group,
+  NumberInput,
+  SegmentedControl,
+  SimpleGrid,
+  Stack,
+  Text,
+} from "@mantine/core";
 import { ChevronDown, RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { useState } from "react";
 

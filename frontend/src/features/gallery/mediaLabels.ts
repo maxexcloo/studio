@@ -1,6 +1,6 @@
 import { isComparisonSet } from "../../../../shared/compare";
 import type { MediaItem, Profile } from "../../types";
-import { formatDate, formatShortDate, formatTime } from "../../ui/dates";
+import { dateFormat, formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
 
 /** The label of the compare variant an item is ("Seed 583061750"), which names what sets it apart. */
@@ -96,5 +96,5 @@ export function dayHeading(day: string, now = new Date()) {
   const days = Math.round((today.getTime() - shown.getTime()) / 86_400_000);
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
-  return (year === now.getFullYear() ? thisYear : otherYear).format(shown);
+  return year === now.getFullYear() ? thisYear.format(shown) : formatDate(shown);
 }

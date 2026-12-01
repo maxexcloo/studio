@@ -27,7 +27,7 @@ test("The Library opens on Presets and groups Cards, Model Setup and Prompting",
   await page.goto("/library");
   const groups = {
     Cards: ["Inbox", "Characters", "Outfits", "Scenes"],
-    "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
+    "Model Setup": ["Files", "Imports", "LoRAs", "Models"],
     Prompting: ["Guides", "Instructions", "Presets", "Templates"],
   };
   const order = Object.values(groups).flat();
