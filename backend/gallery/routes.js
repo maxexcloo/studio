@@ -39,8 +39,10 @@ import {
   galleryItem,
   galleryItems,
   galleryJobItems,
+  galleryOwnedMedia,
   galleryRevisionValue,
   gallerySummaryRows,
+  galleryUsageSince,
   hasGalleryMedia,
   hideGalleryItems,
   outputFileCandidates,
@@ -732,11 +734,11 @@ function ownedGalleries() {
 }
 
 const usageDays = 30;
-/** The bytes an account's items take on disk: each saved file and its upscale. */
-async function storedBytes(items) {
-  const files = items.flatMap((item) => [
-    ...outputFileCandidates(item),
-    ...(item.upscale?.url ? outputFileCandidates({ url: item.upscale.url }) : []),
+/** The bytes galleryOwnedMedia rows' files take on disk: each saved file and its upscale. */
+async function storedBytes(rows) {
+  const files = rows.flatMap((row) => [
+    ...outputFileCandidates({ url: row.key }),
+    ...(row.upscaleUrl ? outputFileCandidates({ url: row.upscaleUrl }) : []),
   ]);
   const sizes = await Promise.all(
     files.map((file) =>
@@ -756,13 +758,15 @@ export function registerGalleryDeleteRoute(app, { deleted = () => {} } = {}) {
   directRoute(app, "GET", "/api/gallery/owners", async (account) => {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
-    const since = Date.now() - usageDays * 86_400_000;
+    // Indexes and recent records only: parsing every record takes seconds on a large gallery.
+    const recent = galleryUsageSince(Date.now() - usageDays * 86_400_000);
+    const owned = Map.groupBy(galleryOwnedMedia(), (row) => row.ownerId);
     const owners = await Promise.all(
-      [...ownedGalleries()].map(async ([owner, items]) => {
-        const recent = items.filter((item) => Date.parse(item.createdAt || "") >= since);
-        const { images, videos, cloudJobs, gpuMs } = galleryStats(recent);
-        const bytes = await storedBytes(items);
-        return [owner, { items: items.length, images, videos, cloudJobs, gpuMs, bytes }];
+      [...owned].map(async ([owner, rows]) => {
+        const usage = rows.flatMap((row) => recent.get(row.key) || []);
+        const { images, videos, cloudJobs, gpuMs } = galleryStats(usage);
+        const bytes = await storedBytes(rows);
+        return [owner, { items: rows.length, images, videos, cloudJobs, gpuMs, bytes }];
       }),
     );
     return { status: 200, payload: { ok: true, owners: Object.fromEntries(owners) } };
