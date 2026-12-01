@@ -4,7 +4,6 @@ import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
 import { reloadDeploymentSettings } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { extensionClips } from "./extension-clips.js";
 import { projectsSimplify } from "./projects-simplify.js";
 import { tasteSimplify } from "./taste-simplify.js";
 import { uncensoredNames } from "./uncensored-names.js";
@@ -60,12 +59,6 @@ const steps = [
       reloadDeploymentSettings();
       reloadAccountPreferences();
     },
-  },
-  {
-    name: "extensionClips",
-    run: extensionClips,
-    changes: (plan) => plan.clips.length,
-    online: true,
   },
   {
     name: "civitaiPresets",
