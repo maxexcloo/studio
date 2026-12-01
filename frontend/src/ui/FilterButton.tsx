@@ -33,6 +33,7 @@ export function FilterButton({
         radius="xl"
         className={phone ? `${classes.button} ${classes.icon}` : classes.button}
         aria-label={label}
+        aria-haspopup="dialog"
         aria-expanded={opened}
         variant={count || opened ? "light" : "default"}
         leftSection={phone ? undefined : <icons.filter size={15} />}

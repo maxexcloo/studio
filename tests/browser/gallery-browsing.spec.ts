@@ -1324,7 +1324,7 @@ test("Model filters list each clean name once and find it by any part @shared", 
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
   const models = page.getByRole("group", { name: "Models", exact: true });
   // Files and ids read as the composer's names, without folder, backend or quantisation.
-  await expect(models.getByRole("checkbox")).toHaveText([
+  await expect(models.locator("label")).toHaveText([
     "All",
     "Ideogram 3",
     "Ideogram Turbo",
@@ -1332,7 +1332,7 @@ test("Model filters list each clean name once and find it by any part @shared", 
     "Studio Image",
   ]);
   await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
-  await expect(models.getByRole("checkbox")).toHaveText(["All", "Ideogram 3", "Ideogram Turbo"]);
+  await expect(models.locator("label")).toHaveText(["All", "Ideogram 3", "Ideogram Turbo"]);
   await models.getByText("Ideogram 3", { exact: true }).click();
   await page.keyboard.press("Escape");
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
@@ -1474,7 +1474,7 @@ test("On a phone held sideways, Gallery Filters fits the screen and scrolls", as
   };
   await expect.poll(bottom).toBeLessThanOrEqual(390);
   // The last filter is reachable by scrolling inside the popup.
-  const square = filters.getByRole("button", { name: "Square", exact: true });
+  const square = filters.getByText("Square", { exact: true });
   await square.scrollIntoViewIfNeeded();
   await expect(square).toBeInViewport();
 });
@@ -1693,7 +1693,7 @@ test("The Tags facet lists caption tags by name with counts and filters by them 
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
   // A list by name, each with its count.
   const tags = page.getByRole("group", { name: "Tags", exact: true });
-  await expect(tags.getByRole("checkbox")).toHaveText(["All", "beach2", "snow1", "sunset2"]);
+  await expect(tags.locator("label")).toHaveText(["All", "beach2", "snow1", "sunset2"]);
   await tags.getByText("snow", { exact: false }).click();
   await expect.poll(() => state.galleryRequests.at(-1)).toContain("tag=snow");
   await page.keyboard.press("Escape");
