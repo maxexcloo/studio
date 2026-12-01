@@ -1116,10 +1116,10 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "Taste, LoRA ratings and Dream notes. Reset keeps preferences.",
+    "Taste, LoRA ratings and Dream notes. Reset keeps preferences; edit replaces each given one.",
     {
       action: z
-        .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])
+        .enum(["read", "edit", "reset", "rate_lora", "note", "list_notes", "delete_note"])
         .default("read"),
       lora: z.string().trim().min(1).max(400).optional(),
       rating: z.enum(["like", "dislike", "none"]).optional(),
@@ -1130,8 +1130,13 @@ export function registerManageTools({
         .max(100)
         .optional(),
       results: z.array(result).min(1).max(30).optional(),
+      preferences: z
+        .record(z.string(), z.unknown())
+        .optional()
+        .describe("prefer, exclusions, favourites, less; null clears."),
     },
-    async ({ action, lora, rating, note, note_id, results }, signal) => {
+    async ({ action, lora, rating, note, note_id, results, preferences }, signal) => {
+      if (preferences && action !== "edit") throw new Error("preferences is for edit.");
       if (action === "note") {
         if (!note?.trim()) throw new Error("Write the note.");
         const ids = results ? await Promise.all(results.map(owned)) : undefined;
@@ -1172,6 +1177,11 @@ export function registerManageTools({
           signal,
         );
         return mcpJson({ lora, rating: library.ratings?.[lora] || "none" });
+      }
+      if (action === "edit") {
+        if (!preferences) throw new Error("Pass preferences to edit.");
+        const answer = await api("PUT", "/api/taste", { preferences }, signal);
+        return mcpJson({ preferences: answer.preferences ?? {} });
       }
       const answer =
         action === "read"

@@ -134,6 +134,8 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before,
   after,
 }) => ({
@@ -152,6 +154,8 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before: before && `${before}T23:59:59.999Z`,
   since: after,
 });
@@ -815,8 +819,17 @@ export class McpMedia {
           }
         : {}),
     };
-    // A video's length comes only from Reuse's length (videoLength).
-    for (const key of ["width", "height", "steps", "duration", "frames", "fps"])
+    // A video's length comes only from a length argument (videoLength).
+    for (const key of [
+      "width",
+      "height",
+      "steps",
+      "duration",
+      "frames",
+      "fps",
+      "sound",
+      "transparent",
+    ])
       if (args[key] !== undefined) body[key] = args[key];
     // A profile framed by its reference draws at the primary reference's proportions, as the
     // composer does, unless that reference only guides (reference_role "reference").
