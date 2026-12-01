@@ -20,6 +20,7 @@ import {
   maxContextNotes,
   maxNewCharacters,
   minCharacterAge,
+  sceneShot,
   startImageSlot,
   withCharacter,
 } from "../../shared/characters.ts";
@@ -603,7 +604,8 @@ export function registerGenerateTools({
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
-      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a card.
+      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a
+      // card, and camera a scene card's approved angle.
       shots: z
         .array(
           z.object({
@@ -938,12 +940,21 @@ export function registerGenerateTools({
               cardNamed("outfits", shot.outfit),
               cardNamed("scenes", shot.scene),
             ]);
+            // A scene's approved angle lends its camera and image; a new viewpoint keeps its layout.
+            const place =
+              scene &&
+              sceneShot(
+                { ...scene, referenceIds: scene.references.map((asset) => asset.id) },
+                shot.camera,
+              );
             return {
               ...shot,
               outfit: outfit ? outfit.description : shot.outfit,
-              scene: scene ? scene.description : shot.scene,
+              ...(place
+                ? { scene: place.scene, layout: place.layout, camera: place.camera }
+                : { scene: shot.scene }),
               // Each card's image, which joins the character's only behind STUDIO_CARD_IMAGES.
-              images: { outfit: outfit?.references?.[0]?.id, scene: scene?.references?.[0]?.id },
+              images: { outfit: outfit?.references?.[0]?.id, scene: place?.image },
             };
           }),
         )
