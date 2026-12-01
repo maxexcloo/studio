@@ -31,7 +31,6 @@ interface AccountStatus {
   /** The chat site (STUDIO_CHAT_URL) the navigation links to, if the deployment names one. */
   chatUrl?: string;
   redlibEmbedUrl?: string;
-  redlibMultiUrl?: string;
   redlibUrl?: string;
 }
 export const accountQuery = queryOptions({

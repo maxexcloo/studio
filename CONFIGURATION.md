@@ -95,7 +95,7 @@ Every MCP action calls the route its UI action calls with the caller's own crede
 
 `STUDIO_REDLIB_URL` (such as `https://reddit.example.com`) is the [Redlib](https://github.com/redlib-org/redlib) front end that importing a Reddit post reads from; unset, that import is refused.
 
-`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Redlib**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate. Set `STUDIO_REDLIB_MULTI_URL` to also accept named Redlib Multi list links in **Add Feed**. Studio copies the list into the account’s feeds when saved.
+`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Redlib**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate.
 
 ### LibreChat Without a Gateway
 
@@ -210,7 +210,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_QUALITYBENCH_IMAGE`         | QualityBench image for text quality benchmarks ([Runtime Control](#runtime-control))        | none: no QualityBench                        |                        |
 | `STUDIO_RADIANCE_KEY`               | API key Studio sends to Radiance                                                            | none                                         |                        |
 | `STUDIO_REDLIB_EMBED_URL`           | Dedicated private Redlib browser origin                                                     | none: embedded browsing disabled             |                        |
-| `STUDIO_REDLIB_MULTI_URL`           | Redlib Multi origin for importing named feeds                                               | none: only direct Redlib feed links accepted |                        |
 | `STUDIO_REDLIB_URL`                 | Redlib front end for Reddit imports                                                         | none: Reddit imports refused                 |                        |
 | `STUDIO_SELF_REVIEW`                | Score recent Dream project images against their project's brief                             | `1`                                          | Studio                 |
 | `STUDIO_SUGGESTED_PROMPTS`          | Write prompts for uploads and other items without one                                       | `1`                                          | Studio                 |
