@@ -927,6 +927,17 @@ function localLink(f, publicLink) {
   assert.match(url.pathname, /^\/mcp\/results\//);
   return f.base + url.pathname;
 }
+/** The saved comparison a comparison link opens. */
+function comparisonOf(f, link) {
+  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1))?.comparison;
+}
+/** Where a result link's public page offers to open it in Studio. */
+async function studioLink(f, link) {
+  const page = await fetch(localLink(f, link));
+  assert.equal(page.status, 200);
+  const [, href] = /<a href="([^"]+)">Open in Studio<\/a>/.exec(await page.text());
+  return href.replaceAll("&amp;", "&");
+}
 
 const adminEnvironment = { STUDIO_CONTROL_MCP_API_KEY: controlKey };
 
@@ -2145,9 +2156,10 @@ test("cards improves a typed description, then saves a new card with lettered re
       chat: { conversationId: "mara-chat" },
     },
   ]);
-  assert.match(texts(reply), /\[Compare Side by Side\]\([^)]+\/compare\/mara-candidates\)/);
+  const { candidates } = data(reply).character;
+  assert.equal(comparisonOf(f, candidates), "mara-candidates");
+  assert.ok(texts(reply).includes(`[Compare Side by Side](${candidates})`));
   assert.match(texts(reply), /\[A\]\([^)]+\) #1\n\[B\]\([^)]+\) #2/);
-  assert.match(data(reply).character.candidates, /\/compare\/mara-candidates$/);
   // The user's letter picks a candidate, which Studio adds to the card's images.
   data(await call(client, "variants", { pick: "C" }));
   assert.deepEqual(votes, [["mara-candidates", { jobId: "candidate-2", by: "chat" }]]);
@@ -2159,7 +2171,7 @@ test("cards improves a typed description, then saves a new card with lettered re
     view: "portrait",
   });
   assert.equal(made.at(-1).view, "portrait");
-  assert.match(data(portrait).character.view_candidates.portrait, /\/compare\/mara-candidates$/);
+  assert.equal(data(portrait).character.view_candidates.portrait, candidates);
   assert.equal(data(portrait).profile_id, "different-profile");
   assert.match(
     texts(portrait),
@@ -2684,10 +2696,14 @@ test("image Result returns one short linked preview that opens the unchanged ori
   const [preview] = previews(result);
   assert.match(link, /^https:\/\/studio\.example\.test\/mcp\/results\/[A-Za-z0-9]{10}$/);
   assert.equal(preview, `${link}.jpg`);
-  // The image opens its page in Studio, not the bare file.
-  const page = await fetch(localLink(f, links(result)[0]), { redirect: "manual" });
+  // The image opens its page, not the bare file, which shows it without sign-in.
+  const page = await fetch(localLink(f, links(result)[0]));
   assert.notEqual(links(result)[0], link);
-  assert.equal(page.headers.get("content-type")?.startsWith("image/"), false);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type"), /^text\/html/);
+  const html = await page.text();
+  assert.ok(html.includes(`<a href="${link}"><img src="${preview}"`), html);
+  assert.match(html, /<figcaption>#1<\/figcaption>/);
   assert.match(
     result.content[0].text,
     /\n\n\*\*#1\*\* · Fixture Image\n\[!\[#1\]\([^)]+\.jpg\)\]\([^)]+\)$/,
@@ -2759,9 +2775,8 @@ test("Result reads current per-output user feedback for single, all and set requ
   assert.equal((await read("#2", [expected[1]])).ref, "#2");
   const { outputs } = data(await call(alice, "status", { job_id: id }));
   await read(outputs[2].url, [expected[2]]);
-  const viewer = await fetch(localLink(f, outputs[2].link), { redirect: "manual" });
   assert.equal(
-    viewer.headers.get("location"),
+    await studioLink(f, outputs[2].link),
     `https://studio.example.test/images/${job.numbers[2]}`,
   );
   const fromViewerLink = await read(outputs[2].link, [expected[2]]);
@@ -3152,7 +3167,7 @@ test("background Result collects a later completion without another submission",
   assert.equal(f.submitted.length, 1);
 });
 
-test("Older video job links open the Videos viewer without kind in prompt metadata", async (t) => {
+test("video job links play without sign-in and open the Videos viewer without kind in prompt metadata", async (t) => {
   const f = await fixture(t);
   const client = await f.client();
   const {
@@ -3164,9 +3179,15 @@ test("Older video job links open the Videos viewer without kind in prompt metada
   const rows = ownership(f.dataDir);
   const { kind: _kind, ...record } = rows.prompt(job.job_id);
   rows.setPrompt(job.job_id, record);
-  const opened = await fetch(localLink(f, job.link), { redirect: "manual" });
-  assert.equal(opened.status, 302);
-  assert.equal(opened.headers.get("location"), "https://studio.example.test/videos/1");
+  assert.equal(await studioLink(f, job.link), "https://studio.example.test/videos/1");
+  assert.match(await (await fetch(localLink(f, job.link))).text(), /Still generating/);
+  // Once done, its page plays the video, whose link answers a player's byte ranges.
+  finish(f, "mp4");
+  const [, src] = /<video src="([^"]+)"/.exec(await (await fetch(localLink(f, job.link))).text());
+  const part = await fetch(localLink(f, src), { headers: { range: "bytes=0-3" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 0-3/${png.length}`);
+  assert.equal((await part.arrayBuffer()).byteLength, 4);
 });
 
 test("explicit status waiting has a bounded deadline and terminal jobs return without waiting", async (t) => {
@@ -3944,7 +3965,7 @@ test("Generate previews and saves fresh comparison options with exact seeds, siz
   assert.equal(f.submitted.length, 0);
   assert.equal(preview.options[1].seed, 0);
   const reply = data(await call(client, "generate", args));
-  assert.ok(reply.compare?.includes("/compare/"));
+  assert.ok(comparisonOf(f, reply.compare));
   assert.deepEqual(
     f.submitted.map(({ seed, resolution }) => [String(seed), resolution]),
     [
@@ -4091,13 +4112,10 @@ test("Generate returns per-conversation refs with result links that tools accept
   // Bob's conversation with the same identifier cannot reach Alice's numbers.
   await failure(await conversation("bob", "conversation-a"), "status", { job_id: "#1" });
 
-  // A job's link opens it in Studio's viewer among its chat's results; Studio's sign-in decides
-  // who sees them.
+  // A job's link opens its page, which offers it in Studio's viewer among its chat's results.
   const page = localLink(f, secondJob.link);
-  const opened = await fetch(page, { redirect: "manual" });
-  assert.equal(opened.status, 302);
   assert.equal(
-    opened.headers.get("location"),
+    await studioLink(f, secondJob.link),
     "https://studio.example.test/images/2?chat=conversation-a",
   );
   // A job's link has no preview, and an unknown id opens nothing.
@@ -4361,7 +4379,7 @@ test("a client without a conversation header gets its MCP session's own results;
   // header opens the account's gallery.
   const allLink = async (reply) => {
     const [, link] = /\[(?:Gallery Images|Chat Images)\]\((https?:\/\/[^)]+)\)/.exec(texts(reply));
-    return (await fetch(localLink(f, link), { redirect: "manual" })).headers.get("location");
+    return studioLink(f, link);
   };
   assert.equal(await allLink(other), "https://studio.example.test/images");
   // LibreChat's conversation header scopes by itself, whatever session carries it.
@@ -6846,10 +6864,7 @@ test("variants offers lettered options of a result, records the pick and takes l
   const text = texts(offered);
   assert.equal(data(offered).title, "Compare Lighting: Fox on the Ridge");
   assert.match(text, /^Queued options A–B of #1, varying lighting/);
-  assert.match(
-    text,
-    /\[Compare Side by Side\]\(https:\/\/studio\.example\.test\/compare\/fox-options\)/,
-  );
+  assert.equal(comparisonOf(f, /\[Compare Side by Side\]\(([^)]+)\)/.exec(text)[1]), "fox-options");
   assert.match(text, /\[A · Blue Hour\]\([^)]+\) #2\n\[B · Golden Dusk\]\([^)]+\) #3/);
   assert.deepEqual(
     data(await call(client, "result", { job_id: "all" })).results.map((result) => result.job_id),
@@ -7070,20 +7085,19 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
   // from All Results, a result in its turn's.
   assert.deepEqual(f.submitted.at(-1).chat, { conversationId: "plush-chat", turnId: "turn-1" });
   const page = localLink(f, links.chat);
-  const opened = (link) =>
-    fetch(link, { redirect: "manual" }).then((reply) => reply.headers.get("location"));
-  assert.equal(await opened(page), "https://studio.example.test/images?chat=plush-chat");
+  const opened = (link) => studioLink(f, link);
+  assert.equal(await opened(links.chat), "https://studio.example.test/images?chat=plush-chat");
   assert.equal(
-    await opened(localLink(f, links.turn)),
+    await opened(links.turn),
     "https://studio.example.test/images?chat=plush-chat&turn=turn-1",
   );
   assert.equal(
-    await opened(localLink(f, links.set)),
+    await opened(links.set),
     `https://studio.example.test/images?chat=plush-chat&set=${f.submitted[0].resultSet.id}`,
   );
   const [first, second] = queued.structuredContent.jobs;
   assert.equal(
-    await opened(localLink(f, first.link)),
+    await opened(first.link),
     "https://studio.example.test/images/1?chat=plush-chat&turn=turn-1",
   );
   assert.equal((await fetch(`${page}.jpg`)).status, 404);
@@ -7096,6 +7110,10 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
       status: "done",
       outputs: [{ url: `/comfy/view?filename=${file}` }],
     });
+  // The chat's link shows its finished results, and that more are on the way.
+  const chatPage = await (await fetch(page)).text();
+  assert.equal(chatPage.match(/<figure>/g).length, 2);
+  assert.match(chatPage, /Still generating/);
   const shown = await call(client, "result", { job_id: "all" });
   const body = texts(shown);
   assert.match(
@@ -7114,7 +7132,7 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
   );
   const exact = data(await call(client, "result", { job_id: "#2" }));
   assert.equal(
-    await opened(localLink(f, exact.link)),
+    await opened(exact.link),
     "https://studio.example.test/images/2?chat=plush-chat&turn=turn-1",
   );
   assert.equal(data(await call(client, "status", { job_id: exact.link })).job_id, second.job_id);
@@ -7127,13 +7145,13 @@ test("chat links open the exact result, set, turn or cumulative media view", asy
     }),
   );
   assert.equal(
-    await opened(localLink(f, video.links.turn)),
+    await opened(video.links.turn),
     "https://studio.example.test/videos?chat=plush-chat&turn=turn-2",
   );
   const cumulative = data(await call(secondTurn, "result", { job_id: "all" }));
   assert.equal(cumulative.links.image.chat, links.chat);
   assert.equal(
-    await opened(localLink(f, cumulative.links.video.chat)),
+    await opened(cumulative.links.video.chat),
     "https://studio.example.test/videos?chat=plush-chat",
   );
   // Another conversation and another account see only their own results, and with none here
@@ -7598,6 +7616,7 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
         number: f.numbered(job, index),
         status: "done",
         type: "image",
+        url: `/comfy/view?filename=batch-${index}.png`,
       },
     })),
   };
@@ -7612,7 +7631,9 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
     res.status(201).json(comparison);
   });
   const owns = (req, res, next) => {
-    if (f.owner(req) === job.owner && req.params.id === comparison.id) return next();
+    // A result link reads as the account itself rather than by its token.
+    if ([job.owner, plainAccount.userId].includes(f.owner(req)) && req.params.id === comparison.id)
+      return next();
     res.status(404).json({ error: "That comparison is unavailable." });
   };
   f.app.get("/api/comparisons/:id", owns, (_req, res) => res.json(comparison));
@@ -7659,6 +7680,13 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   );
   const created = await actions({ results: ["#2", "#3"], axis: "Lighting" });
   assert.equal(created.id, comparison_id);
+  // Its link shows the variants without sign-in, and opens the comparison in Studio.
+  const sides = await (await fetch(localLink(f, created.link))).text();
+  assert.deepEqual(
+    [...sides.matchAll(/<figcaption>([^<]+)</g)].map(([, label]) => label),
+    ["Light 1", "Light 2"],
+  );
+  assert.equal(await studioLink(f, created.link), "https://studio.example.test/compare/clip-study");
   assert.equal(f.submitted.length, 1, "comparing finished images doesn't queue another generation");
   assert.deepEqual(
     (await actions({})).comparisons.map(({ id }) => id),
@@ -7704,7 +7732,7 @@ test("MCP compares owned batch outputs, reopens the comparison and records exact
   assert.equal(f.jobs.size, beforePreview);
   const repeated = await actions({ comparison_id, again: true, choices: "AB" });
   assert.equal(repeated.id, "clip-study-repeated");
-  assert.equal(repeated.source_comparison, `https://studio.example.test/compare/${comparison_id}`);
+  assert.equal(comparisonOf(f, repeated.source_comparison), comparison_id);
   assert.deepEqual(
     repeated.variants.map(({ status }) => status),
     ["pending", "pending"],
@@ -7774,7 +7802,7 @@ test("Reuse compare queues one linked recreation at the source's seed and return
     mode: "compare",
     prompt: "A landscape under morning mist",
   });
-  assert.equal(data(reply).compare, "https://studio.example.test/compare/recreated-study");
+  assert.equal(comparisonOf(f, data(reply).compare), "recreated-study");
   assert.match(texts(reply), /\[Compare Side by Side\]/);
   assert.equal(data(reply).accepted, 1);
   assert.equal(data(reply).jobs[0].job_id, queued.input.clientJobId);
@@ -8703,7 +8731,7 @@ test("one Generate call fans out over several models with the same prompts and r
   );
   assert.match(
     texts(reply),
-    /^Queued 2 sets, one per model\.[^\n]+\n\n\[Compare Side by Side\]\([^)]+\/compare\/fixture-comparison-[^)]+\)\nFixture Image: \[#1\]\([^)]+\)\nOther Image: \[#2\]\([^)]+\)\n\[This Set\].*\[Gallery Images\]/,
+    /^Queued 2 sets, one per model\.[^\n]+\n\n\[Compare Side by Side\]\([^)]+\/mcp\/results\/[^)]+\)\nFixture Image: \[#1\]\([^)]+\)\nOther Image: \[#2\]\([^)]+\)\n\[This Set\].*\[Gallery Images\]/,
   );
   // One shared seed, and one labelled comparison of the two jobs.
   assert.equal(new Set(f.submitted.map((body) => String(body.seed))).size, 1);
@@ -8711,7 +8739,7 @@ test("one Generate call fans out over several models with the same prompts and r
     "Fixture Image",
     "Other Image",
   ]);
-  assert.match(data(reply).compare, /\/compare\/fixture-comparison-/);
+  assert.match(comparisonOf(f, data(reply).compare), /^fixture-comparison-/);
   assert.doesNotMatch(texts(reply), /Lead with the light|Tags, comma/);
   // LoRAs belong to one model.
   const loras = await call(client, "generate", {
@@ -10709,7 +10737,7 @@ test("MCP compares ten scenes across ten models as ten real Gallery comparisons"
       row.body.jobIds,
       expected.map(({ clientJobId }) => clientJobId),
     );
-    assert.match(output.comparisons[index].link, /\/compare\/fixture-comparison-/);
+    assert.match(comparisonOf(f, output.comparisons[index].link), /^fixture-comparison-/);
   }
 });
 

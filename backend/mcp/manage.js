@@ -892,13 +892,13 @@ export function registerManageTools({
           view_candidates: Object.fromEntries(
             Object.entries(card.viewCandidates).map(([view, id]) => [
               view,
-              `${media.publicUrl}/compare/${encodeURIComponent(id)}`,
+              media.compareUrl(owner, id),
             ]),
           ),
         }
       : {}),
     ...(card.portrait ? { portrait: card.portrait.status } : {}),
-    ...(card.candidates ? { candidates: `${media.publicUrl}/compare/${card.candidates}` } : {}),
+    ...(card.candidates ? { candidates: media.compareUrl(owner, card.candidates) } : {}),
   });
   tool(
     server,
@@ -1093,7 +1093,7 @@ export function registerManageTools({
         media.adopt(owner, refs, { jobs });
         media.noteNumbers(comparison.variants.map((variant) => variant.item).filter(Boolean));
         media.offer(owner, refs, comparison.id, jobs);
-        const link = `${media.publicUrl}/compare/${encodeURIComponent(comparison.id)}`;
+        const link = media.compareUrl(owner, comparison.id);
         const lines = jobs.map(
           (jobId, index) =>
             `[${letter(index)}](${media.pageUrl(owner, jobId)}) ${media.refOf(jobId) || ""}`,

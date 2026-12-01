@@ -118,6 +118,8 @@ const sheetGap = 8;
 const sheetGround = "#18181b";
 // An "all" Result covers a conversation's most recent results.
 const maxListedResults = 24;
+// A result link's public page shows at most this many of its newest results.
+const maxPageResults = 100;
 // A search summary reads at most this many results, and names the most common few of each.
 const summaryItems = 5000;
 const summaryTop = 12;
@@ -286,8 +288,28 @@ export function outputIndex(item) {
  * A page titled `title` (in its tab and heading), with `css` beside the shared style; the static
  * CSP allows inline style and no script.
  */
-export const resultPage = (title, body, css = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title><style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+export const resultPage = (title, body, css = "", head = "") =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>${head}<style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+
+/**
+ * A result link's public page (McpMedia.publicPage): its results' media, or a note that it is
+ * still running, which refreshes the page, and Open in Studio for a signed-in viewer.
+ */
+export function resultsPage({ title, items, running, studio }) {
+  const figure = ({ type, caption, src, preview }) =>
+    `<figure>${
+      type === "video"
+        ? `<video src="${escapeHtml(src)}" controls playsinline preload="metadata"></video>`
+        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}"></a>`
+    }${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
+  const image = items.find((item) => item.preview)?.preview;
+  return resultPage(
+    title,
+    `${running ? "<p>Still generating. The page refreshes until it finishes.</p>" : ""}<main${items.length === 1 ? ' class="one"' : ""}>${items.map(figure).join("")}</main><p><a href="${escapeHtml(studio)}">Open in Studio</a></p>`,
+    "main{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}figure{margin:0}img,video{display:block;width:100%;height:auto;border-radius:.25rem}main.one{grid-template-columns:1fr}main.one img,main.one video{max-height:80vh;object-fit:contain}figcaption{margin-top:.25rem}",
+    `<meta property="og:title" content="${escapeHtml(title)}">${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ""}${running ? '<meta http-equiv="refresh" content="10">' : ""}`,
+  );
+}
 
 export class McpMedia {
   constructor({
@@ -1371,7 +1393,7 @@ export class McpMedia {
         : -1;
       return {
         id: comparison.id,
-        link: `${this.publicUrl}/compare/${safeId(comparison.id)}`,
+        link: this.compareUrl(owner, comparison.id),
         variants,
         winner: winner < 0 ? null : variants[winner],
       };
@@ -1714,13 +1736,17 @@ export class McpMedia {
     });
     return id;
   }
-  /** A job or exact output in Studio's viewer. Media links retain their original bytes. */
+  /** A job or exact output on its public page (publicPage). Media links retain their original bytes. */
   pageUrl(owner, jobId, index) {
     const id =
       index === undefined
         ? this.shortId(owner, jobId)
         : this.groupLink(owner, jobId, `page:${index}`, { jobId, index, page: true });
     return `${this.publicUrl}/mcp/results/${id}`;
+  }
+  /** A saved comparison's side-by-side page. */
+  compareUrl(owner, id) {
+    return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `compare:${id}`, "compare", { comparison: id })}`;
   }
   galleryUrl(owner, gallery) {
     return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `gallery:${JSON.stringify(gallery)}`, "gallery", { gallery })}`;
@@ -1772,11 +1798,12 @@ export class McpMedia {
       if (
         !link ||
         link.audience !== this.publicUrl ||
-        (short[2] && (link.page || link.all || link.gallery)) ||
+        (short[2] && (link.page || link.all || link.gallery || link.comparison)) ||
         (link.sheet && !short[2])
       )
         throw new Error("Invalid result link.");
       if (link.gallery) return { owner: link.owner, gallery: link.gallery };
+      if (link.comparison) return { owner: link.owner, comparison: link.comparison };
       if (link.all) return { owner: link.owner, scope: link.scope, all: true };
       if (link.sheet) {
         for (const [jobId] of link.sheet) this.own(link.owner, jobId);
@@ -2536,11 +2563,12 @@ export class McpMedia {
     };
   }
   /**
-   * Where a result link opens in Studio: the gallery showing the chat's results, this turn's
+   * Where a result link's Open in Studio goes: the gallery showing the chat's results, this turn's
    * first (a conversation's All Results link shows the whole chat), with a job's own result open
-   * in the viewer. Studio's sign-in decides who sees them.
+   * in the viewer, or a comparison's own page. Studio's sign-in decides who sees them.
    */
   async studioUrl(claims) {
+    if (claims.comparison) return `${this.publicUrl}/compare/${safeId(claims.comparison)}`;
     const path = (kind) => (kind === "video" ? "videos" : "images");
     if (claims.gallery) {
       const { kind, chat, turn, set } = claims.gallery;
@@ -2576,6 +2604,83 @@ export class McpMedia {
       (claims.index !== undefined && job?.outputs?.[index]?.galleryItemId);
     if (claims.index !== undefined && !target) throw new Error("Result not found.");
     return `${this.publicUrl}/${path(record.kind || job?.kind)}${target ? `/${safeId(target)}` : ""}${params.size ? `?${params}` : ""}`;
+  }
+  /**
+   * What a page, group or comparison link shows without sign-in (resultsPage): its owner's
+   * finished results, each read as the owner (`credential`) and rechecked here, at most
+   * `maxPageResults`, and whether more are still `running`; a link with nothing left throws.
+   */
+  async publicPage(claims, credential) {
+    const { owner } = claims;
+    const get = (route) => this.request("GET", route, undefined, owner, { credential });
+    const owned = (item) =>
+      item?.status === "done" &&
+      typeof item.jobId === "string" &&
+      mcpOutputPath(item.url) &&
+      this.rows.jobOwner(item.jobId) === owner;
+    const caption = (item) =>
+      [item.number && `#${item.number}`, item.resultMetadata?.title || item.title]
+        .filter(Boolean)
+        .join(" · ");
+    let items = [];
+    let title = "";
+    let running = false;
+    if (claims.comparison) {
+      const { variants = [], ...comparison } = await get(
+        `/api/comparisons/${safeId(claims.comparison)}`,
+      );
+      // A comparison made in Studio holds the account's own jobs, which its owner here takes.
+      for (const { jobId } of variants)
+        if (typeof jobId === "string" && this.rows.jobOwner(jobId) === undefined)
+          this.rows.setJobOwner(jobId, owner);
+      items = variants
+        .filter(({ item }) => owned(item))
+        .map(({ label, item }) => ({ ...item, caption: label }));
+      title = comparison.title || "Comparison";
+    } else if (claims.gallery) {
+      const { kind, chat, turn, set } = claims.gallery;
+      const params = new URLSearchParams({ type: kind, includeFailed: "0", limit: maxPageResults });
+      for (const [key, value] of Object.entries({ chat, turn, set }))
+        if (value) params.set(key, value);
+      const listed = (await get(`/api/gallery?${params}`)).items || [];
+      items = listed.filter(owned);
+      running = listed.some((item) => item.status === "pending");
+      title =
+        (set && listed.find((item) => item.resultSet?.id === set)?.resultSet?.title) ||
+        `${chat ? "Chat " : ""}${kind === "video" ? "Videos" : "Images"}`;
+    } else {
+      const jobIds = claims.all
+        ? this.rows.latestRefs(claims.scope, maxPageResults).map(({ jobId }) => jobId)
+        : [claims.jobId];
+      for (const jobId of jobIds.filter((id) => this.rows.jobOwner(id) === owner))
+        items.push(
+          ...((await get(`/api/gallery/jobs/${safeId(jobId)}`)).items || []).filter(
+            (item) =>
+              owned(item) && (claims.index === undefined || outputIndex(item) === claims.index),
+          ),
+        );
+      items = items.slice(-maxPageResults);
+      if (!items.length && !claims.all) {
+        const job = await this.job(owner, claims.jobId, 0, { credential });
+        running = !terminal.has(job.status);
+      }
+    }
+    if (!items.length && !running) throw new Error("Result not found.");
+    const titles = new Set(items.map((item) => item.resultMetadata?.title || item.title || ""));
+    return {
+      title: title || (titles.size === 1 && [...titles][0]) || "Result",
+      running,
+      studio: await this.studioUrl(claims).catch(() => this.publicUrl),
+      items: items.map((item) => {
+        const src = this.url(owner, item.jobId, outputIndex(item));
+        return {
+          type: item.type,
+          caption: item.caption ?? caption(item),
+          src,
+          ...(item.type === "video" ? {} : { preview: `${src}.jpg` }),
+        };
+      }),
+    };
   }
   summary(job) {
     return Object.fromEntries(
