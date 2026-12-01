@@ -78,25 +78,21 @@ function CharacterForm({
   const [referenceChanges, setImages] = useState<ReferenceAsset[]>();
   const characters = useQuery({ ...charactersQuery, enabled: Boolean(character) });
   const current = characters.data?.find((card) => card.id === character?.id) || character;
-  // An in-flight portrait can supply the card's first reference while this form is open.
-  const images =
-    referenceChanges ??
-    (character?.portrait ? current : character)?.references ??
-    start?.references ??
-    [];
-  const [views, setViews] = useState<NonNullable<Character["views"]>>(() =>
+  const [viewChanges, setViews] = useState<NonNullable<Character["views"]>>();
+  const images = referenceChanges ?? current?.references ?? start?.references ?? [];
+  const views =
+    viewChanges ??
     Object.fromEntries(
-      Object.entries(character?.views || {}).filter(([, id]) =>
+      Object.entries(current?.views || {}).filter(([, id]) =>
         images.some((image) => image.id === id),
       ),
-    ),
-  );
+    );
   const save = useSaveCharacter(character?.id);
   const making = useMakeSheet();
   const sheet = current?.sheet;
+  const descriptionFields = () => ({ name: name.trim(), description: description.trim() });
   const fields = () => ({
-    name: name.trim(),
-    description: description.trim(),
+    ...descriptionFields(),
     referenceIds: images.map((asset) => asset.id),
     views,
   });
@@ -111,7 +107,11 @@ function CharacterForm({
   return (
     <CardForm
       onSubmit={() => {
-        if (canSave) save.mutate(fields(), { onSuccess: onClose });
+        if (!canSave) return;
+        // Keep a portrait or reference that arrived since the last read unless the form edited it.
+        const payload =
+          character && !referenceChanges && !viewChanges ? descriptionFields() : fields();
+        save.mutate(payload, { onSuccess: onClose });
       }}
     >
       <CardFields
@@ -127,9 +127,9 @@ function CharacterForm({
         images={images}
         onImages={(images) => {
           setImages(images);
-          setViews((previous) =>
+          setViews(
             Object.fromEntries(
-              Object.entries(previous).filter(([, id]) => images.some((image) => image.id === id)),
+              Object.entries(views).filter(([, id]) => images.some((image) => image.id === id)),
             ),
           );
         }}

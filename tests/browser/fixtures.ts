@@ -980,7 +980,16 @@ export async function fixtures(page: Page) {
         return respond({ ok: true, [noun]: list.at(-1) }, 201);
       }
       if (method === "PUT") {
-        list[index] = { ...list[index], ...card(body, id), rating: list[index].rating };
+        list[index] = {
+          ...list[index],
+          ...card(
+            cardKind === "characters"
+              ? { referenceIds: list[index].referenceIds ?? [], ...body }
+              : body,
+            id,
+          ),
+          rating: list[index].rating,
+        };
         return respond({ ok: true, [noun]: list[index] });
       }
       if (method === "PATCH") {

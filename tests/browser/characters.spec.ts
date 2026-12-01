@@ -759,7 +759,14 @@ test("A character can be edited while its portrait is being made", async ({ page
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   const editor = page.getByRole("dialog", { name: "Edit Character", exact: true });
   await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara Vale");
+  const saved = page.waitForRequest(
+    (request) => request.method() === "PUT" && request.url().endsWith("/api/characters/chr-mara"),
+  );
   await editor.getByRole("button", { name: "Save", exact: true }).click();
+  expect((await saved).postDataJSON()).toEqual({
+    name: "Mara Vale",
+    description: mara.description,
+  });
   await expect(editor).toBeHidden();
   await expect(page.getByRole("listitem", { name: "Mara Vale", exact: true })).toContainText(
     "Making Portrait",
