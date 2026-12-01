@@ -7,10 +7,10 @@ import {
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
+import { failure } from "./direct-route.ts";
 
 const maxNotes = 50;
 const keptMs = 30 * 24 * 60 * 60_000;
-const failure = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /** Each account's latest chat context (MCP), newest first: at most 50, none older than 30 days. */
 export function createChatNotes({

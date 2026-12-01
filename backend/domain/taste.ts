@@ -26,7 +26,7 @@ import {
 } from "../persistence/runtime.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse } from "./admission.ts";
-import { type RouteAccount, directRoute } from "./direct-route.ts";
+import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
 import { ruleBans } from "./dream-concepts.ts";
 import { agePools, likeLedger } from "./like-spread.ts";
 import { australianEnglish } from "./writing-standard.ts";
@@ -217,7 +217,6 @@ const summariseAfter = 10;
 const summariseGapMs = 10 * 60_000;
 /** The longest summary of learnt taste a text model reads, in characters. */
 const maxTasteSummary = 1000;
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const instructions = () => promptInstruction("summarise-taste", { australianEnglish });
 const loraText = (lora: TasteLora) =>
   typeof lora === "string"

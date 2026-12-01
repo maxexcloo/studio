@@ -15,11 +15,11 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import { activeStatuses, terminalStatuses } from "../../../../shared/queue";
 import type { QueueJob } from "../../types";
 import { PopupHeading } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";

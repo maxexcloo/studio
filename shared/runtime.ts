@@ -109,6 +109,10 @@ export interface RuntimeStatus {
   workloads: RuntimeWorkload[];
 }
 
+/** Whether two placements run the same workloads, in any order. */
+export const samePlacement = (a: string[], b: string[]) =>
+  a.length === b.length && a.every((id) => b.includes(id));
+
 /** Which test/benchmark suite a run executes. */
 export type BenchmarkSuite = "betterbench" | "qualitybench" | "radiance-media";
 

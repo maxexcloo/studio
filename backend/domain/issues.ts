@@ -1,6 +1,7 @@
 import { maxTasteRule } from "../../shared/taste.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
+import { failure } from "./direct-route.ts";
 import type { PromptWriter, Taste, TasteWriter } from "./taste.ts";
 import { americanEnglish } from "./writing-standard.ts";
 
@@ -48,7 +49,6 @@ const issueInstructions = () =>
   });
 
 const clean = (text: string, length: number) => text.replace(/\s+/g, " ").trim().slice(0, length);
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 
 /**
  * Per-account recurring issues in the runtime document store, as `issues:<ownerId>`: the text model

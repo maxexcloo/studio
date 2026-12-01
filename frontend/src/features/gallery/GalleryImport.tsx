@@ -6,6 +6,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import { redlibPagePath } from "../../../../shared/redlib";
 import { api, failure, post } from "../../api";
 import { menuWidth } from "../../theme";
@@ -14,7 +15,6 @@ import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
-import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";

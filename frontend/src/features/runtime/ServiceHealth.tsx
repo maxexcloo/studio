@@ -2,6 +2,7 @@ import { Group, Stack, Text } from "@mantine/core";
 import { type UseQueryResult, queryOptions, useQuery } from "@tanstack/react-query";
 import { Circle } from "lucide-react";
 
+import { plural } from "../../../../shared/plural";
 import type {
   ServiceHealth,
   ServiceKind,
@@ -10,7 +11,6 @@ import type {
 } from "../../../../shared/services";
 import { api } from "../../api";
 import { EmptyState } from "../../ui/EmptyState";
-import { plural } from "../../ui/plural";
 
 const services = [
   { kind: "image", label: "Images" },

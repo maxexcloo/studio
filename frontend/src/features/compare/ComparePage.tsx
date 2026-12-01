@@ -28,11 +28,11 @@ import {
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { characterViewLabels } from "../../../../shared/characters";
+import { plural } from "../../../../shared/plural";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";

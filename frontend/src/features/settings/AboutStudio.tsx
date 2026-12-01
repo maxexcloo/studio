@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 
 import { homepage as repository } from "../../../../package.json";
+import { plural } from "../../../../shared/plural";
 import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";

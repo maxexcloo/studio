@@ -20,6 +20,7 @@ import { useForm } from "@mantine/form";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useRef, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { isCloudProfile } from "../../../../shared/profiles";
 import { api, post } from "../../api";
 import type { Account } from "../../types";
@@ -30,7 +31,6 @@ import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useFailureBanner } from "../../ui/useFailureBanner";

@@ -32,6 +32,7 @@ import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useRemembered } from "../auth/useRemembered";
 import { queueQuery } from "../generation/Queue";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
+import { ZoomImage } from "./lazyZoomImage";
 import { MediaJobStatus } from "./MediaJobStatus";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
@@ -50,7 +51,6 @@ import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
-import { ZoomImage } from "./zoomImage";
 
 import classes from "./MediaViewer.module.css";
 export const [MediaComparison, loadMediaComparison] = lazyLoaded(() =>
