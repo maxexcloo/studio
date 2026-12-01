@@ -1,6 +1,6 @@
 import type { GenerationInput, MediaItem, Profile } from "../../types";
 import { withLength } from "../generation/length.ts";
-import { isProfile, profileForBackend, takesReferences } from "../generation/payload.ts";
+import { isProfile, profileForRun, takesReferences } from "../generation/payload.ts";
 
 /** Where videos run: the side of Studio's default video model. */
 export type VideoSide = "cloud" | "local";
@@ -14,7 +14,7 @@ export function retainedAnimationProfile(
   if (item.type !== "video" || videos === "cloud") return undefined;
   const priorId = String(item.settings?.profileId || "");
   return profiles.find((listed) => {
-    const profile = profileForBackend(listed, undefined, true)!;
+    const profile = profileForRun(listed, true)!;
     return (
       profile.kind === "video" &&
       profile.ready !== false &&
@@ -30,7 +30,7 @@ export function retainedAnimationProfile(
  * person last chose in Animate, else Studio's configured video length.
  */
 export function animationInput(input: GenerationInput, listed: Profile, seconds?: number | null) {
-  const profile = profileForBackend(listed, undefined, true)!;
+  const profile = profileForRun(listed, true)!;
   const mode = profile.imageModes?.reference;
   const run = { ...profile, capabilities: { ...profile.capabilities, ...mode?.capabilities } };
   const next = { ...input, ...profile.defaults, ...mode?.defaults };

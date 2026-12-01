@@ -67,7 +67,10 @@ window.addEventListener(
       event.key === "Escape" &&
       !event.isComposing &&
       top &&
-      context?.closeOnEscape &&
+      // A chip popup handles Escape inside itself, and here once focus has left it, such as when
+      // the row that held focus is gone.
+      context &&
+      (context.closeOnEscape || top.hasAttribute("data-chip-popup")) &&
       !top.hasAttribute("data-hover-card") && // a HoverCard dismisses itself on Escape
       (submenu || !top.contains(event.target as Node))
     ) {

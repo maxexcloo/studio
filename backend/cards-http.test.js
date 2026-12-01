@@ -215,7 +215,7 @@ test(
       listed.map((item) => [item.name, item.referenceIds]),
       [["Mara the Ranger", [side.id]]],
     );
-    // Outfits and scenes need a description and take at most one image, kept for picking only.
+    // Outfits and scenes need a description; an outfit takes at most one image.
     const outfit = await call("/api/outfits", {
       method: "POST",
       cookie: cookies.artist,
@@ -272,6 +272,48 @@ test(
         item.references.length,
       ]),
       [["Harbour", 1]],
+    );
+    // A scene keeps its layout and approved angles, each angle's image one of its own.
+    const sceneRoute = `/api/scenes/${scene.body.scene.id}`;
+    const angles = [
+      { name: "Entrance", camera: "From the pier, looking out to sea", referenceId: front.id },
+      { name: "Lighthouse", camera: "From the lighthouse, looking back at the boats" },
+    ];
+    const angled = await call(sceneRoute, {
+      method: "PUT",
+      cookie: cookies.artist,
+      body: {
+        ...scene.body.scene,
+        referenceIds: [front.id, side.id],
+        layout: "Boats moored on the left, lighthouse at the far end of the pier",
+        angles,
+      },
+    });
+    assert.equal(angled.status, 200, angled.body.error);
+    assert.deepEqual(angled.body.scene.angles, angles);
+    for (const wrong of [
+      [{ name: "Foreign", camera: "Overhead", referenceId: "elsewhere" }],
+      [angles[0], { ...angles[1], name: "entrance" }],
+    ])
+      assert.equal(
+        (
+          await call(sceneRoute, {
+            method: "PUT",
+            cookie: cookies.artist,
+            body: { ...angled.body.scene, angles: wrong },
+          })
+        ).status,
+        400,
+      );
+    // Left out, both stay; an angle loses an image the scene no longer has.
+    const trimmed = await call(sceneRoute, {
+      method: "PUT",
+      cookie: cookies.artist,
+      body: { name: "Harbour", description: "a foggy harbour at dawn", referenceIds: [side.id] },
+    });
+    assert.deepEqual(
+      [trimmed.body.scene.layout, trimmed.body.scene.angles],
+      [angled.body.scene.layout, [{ name: "Entrance", camera: angles[0].camera }, angles[1]]],
     );
     // Cards are per account, and a group without Characters is refused.
     assert.deepEqual(

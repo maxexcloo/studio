@@ -32,7 +32,7 @@ import {
   dreamSet,
   withinDreamLimits,
 } from "../../shared/dream.ts";
-import { activeLora, isCloudProfile, maxLoras } from "../../shared/profiles.ts";
+import { activeLora, isCloudProfile, maxLoras, runBackend } from "../../shared/profiles.ts";
 import {
   type Project,
   type ProjectConstraints,
@@ -286,7 +286,13 @@ export interface DreamProfile extends NonNullable<Parameters<typeof availableRes
   /** The LoRA files this profile can load. */
   options?: { loras?: string[]; resolutions?: string[] };
   backend?: string;
-  backendOptions?: { id: string; profile?: DreamProfile; ready?: boolean }[];
+  backendOptions?: {
+    id: string;
+    profile?: DreamProfile;
+    ready?: boolean;
+    references?: number;
+    loras?: boolean;
+  }[];
   aspectPresets?: {
     label: string;
     w: number;
@@ -443,22 +449,22 @@ export function deckOrder(
 }
 
 /**
- * The video profiles that would remaster a clip made at its size on a model of `sourceLabel`'s tier:
- * none weaker or framing it smaller, each framing it at `remasterScale` times its pixels or of a
- * stronger tier.
+ * The video profiles that would remaster a clip made at its size on `source`, a profile or its
+ * recorded defaults (tierOf): none weaker or framing it smaller, each framing it at
+ * `remasterScale` times its pixels or of a stronger tier.
  */
 export function remasterTargets(
   { width, height }: { width: number; height: number },
-  sourceLabel: string,
+  source: Pick<DreamProfile, "defaults">,
   profiles: DreamProfile[],
 ) {
   if (!(width > 0 && height > 0)) return [];
-  const source = tierRanks[tierOf({ label: sourceLabel })];
+  const sourceRank = tierRanks[tierOf(source)];
   return profiles.filter((profile) => {
     const rank = tierRanks[tierOf(profile)];
     const frame = frameSize(profile, width, height);
     const scale = frame ? (frame.width * frame.height) / (width * height) : 0;
-    return rank >= source && scale >= 1 && (rank > source || scale >= remasterScale);
+    return rank >= sourceRank && scale >= 1 && (rank > sourceRank || scale >= remasterScale);
   });
 }
 
@@ -668,6 +674,7 @@ const motionActions = [
   "handling a prop that is in the frame",
   "an exchange with someone in the frame, or someone stepping in from out of frame",
   "a playful or surprising moment that ends in a laugh or a reaction",
+  "a quiet moment: a glance, a breath or a small gesture that shifts the mood",
   "a reveal: they show, open or uncover something in the scene",
   "the weather, light or something in the place changes and they respond",
 ];
@@ -2930,6 +2937,17 @@ export function createDream(options: {
     );
   };
 
+  /** The backend Studio routes a run of `input` on a combined profile to (runBackend). */
+  const routedBackend = (profile: DreamProfile, input: GenerationInput) =>
+    profile.backend
+      ? runBackend(
+          profile.backendOptions ?? [],
+          profile.backend,
+          Array.isArray(input.referenceAssets) && input.referenceAssets.length > 0,
+          Array.isArray(input.loras) && input.loras.some(activeLora),
+        )
+      : undefined;
+
   function recreatedModel(
     source: DreamProfile,
     profiles: DreamProfile[],
@@ -2941,7 +2959,7 @@ export function createDream(options: {
     const refs = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
     for (const listed of shuffled(profiles)) {
       if (listed.id === source.id) continue;
-      const backend = input.profileBackend ?? listed.backend;
+      const backend = routedBackend(listed, input);
       const pinned = listed.backendOptions?.find(
         (entry) => entry.id === backend && entry.profile && entry.ready !== false,
       );
@@ -2976,7 +2994,6 @@ export function createDream(options: {
           profileId: profile.id,
           model: profile.model,
           workflow: profile.workflow,
-          profileBackend: pinned?.id,
           ...canvas,
           referenceAssets: input.referenceAssets,
           referenceRole: input.referenceRole,
@@ -3073,18 +3090,24 @@ export function createDream(options: {
       if (!source || !(width > 0 && height > 0)) continue;
       const cloud = isCloudProfile(source.profile);
       if (!cloud && !hasSeed) continue;
-      const profileBackend = saved.profileBackend ?? source.input.profileBackend;
-      if (
-        source.profile.backendOptions?.length &&
-        !source.profile.backendOptions.some(
-          (option) => option.id === profileBackend && option.profile && option.ready !== false,
-        )
-      )
-        continue;
-      const profile: DreamProfile = runProfile(source.profile, profileBackend);
       const referenceAssets = saved.referenceAssets ?? source.input.referenceAssets;
       const referenceRole = saved.referenceRole ?? source.input.referenceRole;
       const sizing: GenerationInput = { ...source.input, referenceAssets, referenceRole };
+      // The same seed matches only on the backend it ran on, so one routed elsewhere now is skipped.
+      const profileBackend = routedBackend(source.profile, {
+        ...sizing,
+        loras: saved.loras ?? source.input.loras,
+      });
+      const recorded = saved.profileBackend ?? source.input.profileBackend;
+      if (
+        (recorded && profileBackend && recorded !== profileBackend) ||
+        (source.profile.backendOptions?.length &&
+          !source.profile.backendOptions.some(
+            (option) => option.id === profileBackend && option.profile && option.ready !== false,
+          ))
+      )
+        continue;
+      const profile: DreamProfile = runProfile(source.profile, profileBackend);
       const savedModel = saved.modelName;
       const currentModel =
         resolveImageMode(profile, sizing).defaults?.model ?? profile.defaults?.model;
@@ -3240,10 +3263,36 @@ export function createDream(options: {
     return item;
   }
 
-  const continuationId = (ownerId: string, id: string) =>
+  const continuationId = (ownerId: string, id: string, attempt = 0) =>
     `dream-extend-${createHash("sha256")
-      .update(JSON.stringify([ownerId, id]))
+      .update(JSON.stringify(attempt ? [ownerId, id, attempt] : [ownerId, id]))
       .digest("hex")}`;
+
+  /**
+   * The attempt at a source's next segment to queue, "waiting" while the latest is queued, running
+   * or unjudged, or "done" once it is kept or has missed twice. A failed or passed segment is
+   * retried once; the segments before it stay as they were kept.
+   */
+  function segmentState(ownerId: string, id: string, extended?: string[]) {
+    for (const attempt of [1, 0]) {
+      let job = store.job(ownerId, continuationId(ownerId, id, attempt));
+      if (!job) continue;
+      // A Retry of a failed segment stands for it.
+      while (job.status === "failed" && job.replacementJobId)
+        job = store.job(ownerId, job.replacementJobId)!;
+      if (job.status === "cancelled") return "done";
+      if (job.status === "failed" && job.memoryRecovery) return "waiting";
+      const results =
+        job.status === "completed" ? options.gallery(ownerId, { jobIds: [job.id] }) : [];
+      if (job.status === "failed" || results.some((item) => item.dream?.state === "discarded"))
+        return attempt ? "done" : 1;
+      if (job.status !== "completed" || results.some((item) => item.dream?.state === "unseen"))
+        return "waiting";
+      return "done";
+    }
+    // Extended by Dream's Extend arm before a target length was set.
+    return extended?.includes(id) ? "done" : 0;
+  }
 
   function planContinuations(ownerId: string, items: DreamItem[]) {
     const videos = items.filter((item) => item.type === "video" && item.rating !== "disliked");
@@ -3252,13 +3301,7 @@ export function createDream(options: {
     if (!record.settings.videoTotalSeconds) return;
     const pending = new Set(record.continuations);
     for (const { id } of videos) {
-      if (
-        !id ||
-        pending.has(id) ||
-        record.extended?.includes(id) ||
-        store.job(ownerId, continuationId(ownerId, id))
-      )
-        continue;
+      if (!id || pending.has(id) || segmentState(ownerId, id, record.extended) === "done") continue;
       if (continuationSource(ownerId, id)) pending.add(id);
     }
     if (pending.size === (record.continuations?.length ?? 0)) return;
@@ -3282,11 +3325,13 @@ export function createDream(options: {
     };
     for (const id of record.continuations ?? []) {
       const item = continuationSource(ownerId, id);
-      const clientJobId = continuationId(ownerId, id);
-      if (!item || record.extended?.includes(id) || store.job(ownerId, clientJobId)) {
+      const attempt = segmentState(ownerId, id, record.extended);
+      if (attempt === "waiting") continue;
+      if (!item || attempt === "done") {
         forget(id);
         continue;
       }
+      const clientJobId = continuationId(ownerId, id, attempt);
       const duration = item.playbackDurationMs || (await options.videoDuration(item));
       const seconds = duration ? target - duration / 1000 : 0;
       // Ignore a remainder shorter than one LTX frame-grid step at 24 fps.
@@ -3310,7 +3355,6 @@ export function createDream(options: {
       });
       if (refused) continue;
       markUsed(ownerId, source);
-      forget(id);
       return true;
     }
   }
@@ -3529,7 +3573,6 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,
-        ...(extendBackend ? { profileBackend: extendBackend } : {}),
         ...(profile.model ? { model: profile.model } : {}),
         ...(profile.workflow ? { workflow: profile.workflow } : {}),
         count: 1,
@@ -3607,11 +3650,11 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           const [frame] = (input?.referenceAssets ?? []) as Record<string, unknown>[];
           if (!input || !prompt || !frame?.assetId || namedMotif(prompt, forbidden)) return [];
           const sourceId = String(item.settings?.profileId || input.profileId || "");
-          const sourceLabel =
-            profiles.find((profile) => profile.id === sourceId)?.label ||
-            String(item.settings?.profileName || "");
+          const source = profiles.find((profile) => profile.id === sourceId);
+          const sourceLabel = source?.label || String(item.settings?.profileName || "");
           const size = { width: Number(item.width), height: Number(item.height) };
-          const targets = remasterTargets(size, sourceLabel, ready);
+          // A removed profile's clip ranks by the steps it ran with.
+          const targets = remasterTargets(size, source ?? { defaults: input }, ready);
           return targets.length
             ? [[item, { input, prompt, frame, size, sourceLabel, targets }] as const]
             : [];

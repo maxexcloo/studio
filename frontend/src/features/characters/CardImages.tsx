@@ -452,7 +452,9 @@ function CardImages({
 }) {
   const phone = usePhone();
   const character = kind === "characters";
-  const noun = character ? "References" : "Cover";
+  const noun = character ? "References" : max > 1 ? "Images" : "Cover";
+  const imageName = (index: number) =>
+    character ? characterReferenceLabel(index) : max > 1 ? `Image ${index + 1}` : "Cover";
   const layout = { mediaInputs: [{ id: "image", label: noun, max }] };
   const images = value.map((asset) =>
     asset.slot === "image" ? asset : { ...asset, slot: "image" },
@@ -514,7 +516,7 @@ function CardImages({
           target={chosen}
           caption={false}
           primaryFirst={character}
-          emptyLabel={character ? "Add Reference" : `Add ${noun}`}
+          emptyLabel={character ? "Add Reference" : max > 1 ? "Add Image" : `Add ${noun}`}
           onChoose={(next) => {
             setChosen(next);
             // Choosing an empty slot, or one to replace, picks its image.
@@ -531,7 +533,7 @@ function CardImages({
                 pictureItem({
                   ...each,
                   url: each.url || each.thumbnailUrl,
-                  name: character ? characterReferenceLabel(index) : "Cover",
+                  name: imageName(index),
                 }),
               ),
               images.indexOf(asset),
@@ -548,7 +550,7 @@ function CardImages({
           setPicking(false);
           setChosen(null);
         })}
-        title={character ? "Choose Character References" : "Add Cover"}
+        title={character ? "Choose Character References" : `Add ${noun}`}
         size="xl"
         returnFocus={false}
         onExitTransitionEnd={() => {

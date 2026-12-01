@@ -1,6 +1,6 @@
-// Speed tiers for MCP: read from the tier segment of a profile label such as "Krea 2 Turbo · Super Fast · 2 Steps".
+// Speed tiers for MCP, from each profile's default step count (tierOf).
 
-import { isCloudProfile } from "../../shared/profiles.ts";
+import { isCloudProfile, pictureSlots, tierNames } from "../../shared/profiles.ts";
 
 export const mcpTiers = ["quality", "standard", "fast", "turbo"];
 
@@ -46,15 +46,15 @@ export const waitingNote = (profile, cloudOffered = false) => {
 };
 /** Without a tier, chat picks the quickest everyday tier: Fast, then Super Fast, Standard and Quality. */
 const preferredTiers = ["fast", "turbo", "standard", "quality"];
-const labels = { "super fast": "turbo", fast: "fast", quality: "quality", standard: "standard" };
 
-/** A profile's tier; a label without a tier segment counts as standard. */
+/**
+ * A profile's tier from its default step count: up to 4 is Super Fast (turbo), up to 16 Fast and
+ * more Quality. A profile without steps, such as a cloud model, is Standard.
+ */
 export function tierOf(profile) {
-  for (const segment of String(profile?.label || "").split("·")) {
-    const tier = labels[segment.trim().toLowerCase()];
-    if (tier) return tier;
-  }
-  return "standard";
+  const steps = Number(profile?.defaults?.steps);
+  if (!(steps > 0)) return "standard";
+  return steps <= 4 ? "turbo" : steps <= 16 ? "fast" : "quality";
 }
 
 // A tier with no profile falls back to its neighbour: Standard to Quality, Super Fast to Fast.
@@ -210,7 +210,7 @@ export function findProfile(profiles, value) {
 
 /** A profile whose first image slot starts the video, so an image can be animated from its first frame. */
 export function takesFirstFrame(profile) {
-  const slot = profile?.mediaInputs?.[0];
+  const slot = pictureSlots(profile?.mediaInputs)[0];
   return (
     Boolean(slot) &&
     (slot.role === "start" || /\b(?:first frame|start image)\b/i.test(String(slot.label || "")))
@@ -219,7 +219,7 @@ export function takesFirstFrame(profile) {
 
 /** Whether a profile's image slots take this many references. */
 const fits = (profile, references) => {
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
   return references <= slots.length && slots.filter((slot) => slot.required).length <= references;
 };
 
@@ -275,7 +275,6 @@ export const tierDistance = {
   standard: ["standard", "quality", "fast", "turbo"],
   quality: ["quality", "standard", "fast", "turbo"],
 };
-const tierNames = { turbo: "Super Fast", fast: "Fast", standard: "Standard", quality: "Quality" };
 /**
  * A named profile moved to the wanted tier within its own family: the family's profile in that tier,
  * otherwise its nearest tier with a note to pass on. Never another family; without a family the

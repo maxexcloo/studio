@@ -233,7 +233,6 @@ export function GenerationForm({
             if (
               current.input.kind !== base.input.kind ||
               current.input.profileId !== base.input.profileId ||
-              current.input.profileBackend !== base.input.profileBackend ||
               current.input.prompt !== base.input.prompt ||
               current.parentItemId !== base.parentItemId ||
               current.sessionId !== base.sessionId

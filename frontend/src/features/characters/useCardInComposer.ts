@@ -5,12 +5,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
-import {
-  isProfile,
-  profileForBackend,
-  referenceDetails,
-  referencePatch,
-} from "../generation/payload";
+import { isProfile, profileForRun, referenceDetails, referencePatch } from "../generation/payload";
 import { orderedReferences } from "../generation/references";
 import { promptCardApplied, rememberCard, withPromptCard } from "./cardParts";
 import { characterEditor } from "./CharacterChoices";
@@ -42,7 +37,7 @@ export function useCardInComposer() {
       const selected = draft.input.profileId
         ? profiles.find((profile) => isProfile(profile, draft.input.profileId))
         : defaultProfile(models.data, "image");
-      const profile = profileForBackend(selected, draft.input.profileBackend, true);
+      const profile = profileForRun(selected, true);
       const prompt = String(draft.input.prompt || "");
       const parts = draft.input.cardParts;
       const references = orderedReferences(

@@ -30,7 +30,7 @@ import { imageMimes, mimeExtension, referenceInputName } from "./reference-names
 import { uploadedGalleryItem } from "./uploads.js";
 import {
   extractFrame,
-  extractGuideAudio,
+  extractSoundtrack,
   getComfyVideoPoster,
   probeVideo,
 } from "./video-previews.js";
@@ -437,18 +437,44 @@ function findGalleryItemForAccount(id, account) {
   );
 }
 
-/** The owned Gallery video's local file, checked before a song guide is queued or read. */
-export function audioGuideSourceForAccount(account, id) {
+/** The account's finished Gallery video's local file, or null. */
+function ownedVideoFile(account, id) {
   const item = findGalleryItemForAccount(id, account);
   const media = item?.type === "video" && item.status === "done" && mediaParams(item.url);
-  const file = media && mediaFile(media.filename, media.subfolder);
+  return (media && mediaFile(media.filename, media.subfolder)) || null;
+}
+
+/** The owned Gallery video's local file, checked before a song guide is queued or read. */
+export function audioGuideSourceForAccount(account, id) {
+  const file = ownedVideoFile(account, id);
   if (!file)
     throw new Error("Choose a finished video from your Studio Gallery for the song guide.");
   return file;
 }
 
 export async function audioGuideBytesForAccount(account, id) {
-  return extractGuideAudio(audioGuideSourceForAccount(account, id));
+  return extractSoundtrack(audioGuideSourceForAccount(account, id));
+}
+
+// H3 reads a reference clip at most 256 pixels a side, so a larger file only slows the request.
+const maxClipBytes = 64 * 1024 * 1024;
+
+/**
+ * A video or audio slot's reference as Radiance takes it: an owned finished Gallery video, as the
+ * clip with its sound when it has any (`video`), or as its sound alone (`audio`).
+ */
+export async function clipReferenceForAccount(account, id, kind) {
+  const file = ownedVideoFile(account, id);
+  if (!file) throw new Error("That reference video is no longer in the gallery.");
+  if (kind === "audio") return { bytes: await extractSoundtrack(file) };
+  if ((await fs.promises.stat(file)).size > maxClipBytes)
+    throw new Error(`Reference videos can be up to ${megabytes(maxClipBytes)} MB.`);
+  const clip = await probeVideo(file);
+  if (!clip) throw new Error("That reference video can't be read.");
+  return {
+    bytes: await fs.promises.readFile(file),
+    sound: clip.audio ? await extractSoundtrack(file) : null,
+  };
 }
 
 export async function publicGalleryBuffer(item) {
@@ -540,21 +566,39 @@ export function frameSourceFile(id, ownerId = "") {
   return { file: (media && mediaFile(media.filename, media.subfolder)) || null, at: frame.at };
 }
 
-/** `frame` picks a video's frame: "last", or a time in milliseconds. */
-export function referenceAssetForAccount(account, galleryItemId, { frame = "" } = {}) {
+/**
+ * `frame` picks a video's frame: "last", or a time in milliseconds. `clip` takes a whole video, as
+ * a video or audio slot does.
+ */
+export function referenceAssetForAccount(
+  account,
+  galleryItemId,
+  { frame = "", clip = false } = {},
+) {
   if (frame !== "") return frameAssetForAccount(account, galleryItemId, frame);
   const publicItem = findGalleryItemForAccount(galleryItemId, account);
-  if (publicItem && publicItem.type === "image" && publicItem.status === "done" && publicItem.url)
+  if (
+    publicItem &&
+    publicItem.type === (clip ? "video" : "image") &&
+    publicItem.status === "done" &&
+    publicItem.url
+  )
     return galleryAsset(publicItem);
-  throw new Error("That image is no longer in the gallery.");
+  throw new Error(`That ${clip ? "video" : "image"} is no longer in the gallery.`);
 }
 
 /** Reopen one saved reference without enumerating the catalogue or reading worker media. */
 export function referenceAssetMetadataForAccount(account, id) {
   const frame = frameReference(id);
   const item = findGalleryItemForAccount(frame ? frame.videoId : id, account);
-  if (!item || item.status !== "done" || !item.url || item.type !== (frame ? "video" : "image"))
-    throw new Error("That reference image is gone.");
+  // A plain video is a video or audio slot's clip.
+  if (
+    !item ||
+    item.status !== "done" ||
+    !item.url ||
+    (frame ? item.type !== "video" : !["image", "video"].includes(item.type))
+  )
+    throw new Error("That reference is gone.");
   const asset = frame ? frameAssetForAccount(account, item.id, frame.at) : galleryAsset(item);
   return { ...asset, id };
 }
@@ -589,12 +633,18 @@ async function preferUpscale(original, readUpscale) {
   }
 }
 
-/** Ownership can be checked while a selected worker is offline, without fetching its media. */
-export function referenceExistsForAccount(account, id) {
-  const frame = frameReference(id);
+/**
+ * Ownership can be checked while a selected worker is offline, without fetching its media. A
+ * video or audio slot (`kind`) takes a whole video; a picture slot an image or a video's frame.
+ */
+export function referenceExistsForAccount(account, id, kind = "image") {
+  const frame = kind === "image" && frameReference(id);
   const item = findGalleryItemForAccount(frame ? frame.videoId : id, account);
   return Boolean(
-    item && item.status === "done" && item.url && item.type === (frame ? "video" : "image"),
+    item &&
+    item.status === "done" &&
+    item.url &&
+    item.type === (frame || kind !== "image" ? "video" : "image"),
   );
 }
 

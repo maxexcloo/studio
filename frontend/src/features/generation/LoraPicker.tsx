@@ -344,7 +344,6 @@ function useLoraDraft({ value, onChange }: Omit<LoraPickerProps, "picker">) {
     value
       ? context.profiles.find((profile) => isProfile(profile, value.profileId))
       : context.profile,
-    input.profileBackend,
     Boolean(input.referenceAssets?.length || input.referenceDetails?.length),
   );
   const update = (loras: Lora[]) =>

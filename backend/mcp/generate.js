@@ -20,6 +20,7 @@ import {
   maxContextNotes,
   maxNewCharacters,
   minCharacterAge,
+  sceneShot,
   startImageSlot,
   withCharacter,
 } from "../../shared/characters.ts";
@@ -29,7 +30,9 @@ import {
   isCloudProfile,
   loraStrengthSweep,
   maxLoras,
+  pictureSlots,
   profileBackendLabels,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
@@ -49,6 +52,7 @@ import {
   mcpControls,
   mcpGenerationCount,
   prepareLoras,
+  videoLength,
 } from "./controls.js";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
@@ -227,6 +231,7 @@ export function registerGenerateTools({
   previews,
   chatAssistant,
   chatChoices,
+  preferences = () => ({}),
 }) {
   const { owner, refs, conversation, turn } = actor;
   const turnKey = JSON.stringify([owner, conversation, turn]);
@@ -241,6 +246,8 @@ export function registerGenerateTools({
   /** A submission's reply: finished markdown when every job ends within the wait, otherwise result links for the queued jobs, which end the agent's turn. */
   // What a submission left out (media.queue), said before anything else so the chat can tell the user.
   const ignoredNote = (submission) => (submission.ignored ? `${submission.ignored} ` : "");
+  // `chosen`: what picked the model, "request" (this call), "chat" (kept from an earlier call),
+  // "project" (the chat's project allows only it) or "studio" (its automatic pick).
   const respond = async (
     submission,
     profile,
@@ -248,6 +255,7 @@ export function registerGenerateTools({
     guide = "",
     promptSource = "exact",
     note = "",
+    chosen = "",
   ) => {
     const label = profile.label || profile.id;
     // Iterations that rebuild a whole generate call drift from the result; reuse keeps its settings.
@@ -267,6 +275,7 @@ export function registerGenerateTools({
         label,
         tier: tierOf(profile),
         ...(isCloudProfile(profile) ? { remote: true } : {}),
+        ...(chosen ? { chosen } : {}),
       },
       prompt_source: promptSource,
       ...(left ? { eta_seconds: Math.round(left / 1000) } : {}),
@@ -564,7 +573,6 @@ export function registerGenerateTools({
         .max(compareVariants.max)
         .optional()
         .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
-      profile_backend: z.enum(["radiance", "comfyui"]).optional(),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -586,6 +594,9 @@ export function registerGenerateTools({
         .optional()
         .describe("Song Guide: owned video ID or #ref with audio."),
       guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
+      // Owned video IDs or #refs, as clips with their sound or as the sound alone (models notes).
+      video_reference_ids: z.array(z.string()).optional(),
+      audio_reference_ids: z.array(z.string()).optional(),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
@@ -598,7 +609,8 @@ export function registerGenerateTools({
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
-      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a card.
+      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a
+      // card, and camera a scene card's approved angle.
       shots: z
         .array(
           z.object({
@@ -613,6 +625,9 @@ export function registerGenerateTools({
         .optional(),
       aspect: z.string().optional(),
       resolution: z.enum([...resolutions, ...videoResolutions]).optional(),
+      length: z.number().positive().optional(),
+      sound: z.boolean().optional(),
+      transparent: z.boolean().optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
         .number()
@@ -816,7 +831,10 @@ export function registerGenerateTools({
       requested ? { ...choices, count: undefined } : choices,
       structuredClone({
         ...input,
-        ...(input.guide_audio_asset_id && !input.kind && { kind: "video" }),
+        ...((input.guide_audio_asset_id ||
+          input.video_reference_ids?.length ||
+          input.audio_reference_ids?.length) &&
+          !input.kind && { kind: "video" }),
       }),
     );
     const constrained = project
@@ -829,7 +847,6 @@ export function registerGenerateTools({
       request,
       preview,
       profile_ids,
-      profile_backend: profileBackend,
       each_profile,
       title: setName,
       context,
@@ -838,6 +855,7 @@ export function registerGenerateTools({
       strengths: strengthChoice,
       options: rawOptions,
       character_reference: characterReference,
+      length,
       ...args
     } = constrained.args;
     const variantChoices = rawOptions && freshComparisonOptions.parse(rawOptions);
@@ -930,12 +948,21 @@ export function registerGenerateTools({
               cardNamed("outfits", shot.outfit),
               cardNamed("scenes", shot.scene),
             ]);
+            // A scene's approved angle lends its camera and image; a new viewpoint keeps its layout.
+            const place =
+              scene &&
+              sceneShot(
+                { ...scene, referenceIds: scene.references.map((asset) => asset.id) },
+                shot.camera,
+              );
             return {
               ...shot,
               outfit: outfit ? outfit.description : shot.outfit,
-              scene: scene ? scene.description : shot.scene,
+              ...(place
+                ? { scene: place.scene, layout: place.layout, camera: place.camera }
+                : { scene: shot.scene }),
               // Each card's image, which joins the character's only behind STUDIO_CARD_IMAGES.
-              images: { outfit: outfit?.references?.[0]?.id, scene: scene?.references?.[0]?.id },
+              images: { outfit: outfit?.references?.[0]?.id, scene: place?.image },
             };
           }),
         )
@@ -1017,7 +1044,7 @@ export function registerGenerateTools({
     );
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
-    const eligible =
+    const masks =
       args.mask_selection || args.mask_asset_id
         ? (candidate) => {
             const active = media.runProfile(candidate, {
@@ -1028,6 +1055,18 @@ export function registerGenerateTools({
               mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
             );
           }
+        : undefined;
+    // Video and audio references need a model with that many video and audio slots.
+    const clips = { video: args.video_reference_ids || [], audio: args.audio_reference_ids || [] };
+    const holdsClips = (candidate) =>
+      Object.entries(clips).every(
+        ([kind, ids]) =>
+          (candidate.mediaInputs || []).filter((slot) => slotMedia(slot) === kind).length >=
+          ids.length,
+      );
+    const eligible =
+      masks || clips.video.length || clips.audio.length
+        ? (candidate) => masks?.(candidate) !== false && holdsClips(candidate)
         : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
@@ -1042,8 +1081,9 @@ export function registerGenerateTools({
       targets = (wanted ? profilesForTier(local, wanted) : local)
         .filter(
           (profile) =>
-            (profile.mediaInputs || []).length >= references &&
-            (profile.mediaInputs || []).filter((slot) => slot.required).length <= references &&
+            pictureSlots(profile.mediaInputs).length >= references &&
+            pictureSlots(profile.mediaInputs).filter((slot) => slot.required).length <=
+              references &&
             eligible?.(profile) !== false,
         )
         .map((profile) => ({ profile, note: "" }));
@@ -1061,7 +1101,8 @@ export function registerGenerateTools({
               input.tier,
             )
           : null;
-      const fits = fromRequest && (fromRequest.profile.mediaInputs || []).length >= references;
+      const fits =
+        fromRequest && pictureSlots(fromRequest.profile.mediaInputs).length >= references;
       if (fits) {
         modelNamed = true;
         if (!input.tier && wanted)
@@ -1096,19 +1137,26 @@ export function registerGenerateTools({
       targets = [
         args.profile_id === undefined
           ? fits
-            ? fromRequest
-            : keptModel ||
-              picked(
-                await media.choices(owner, {
-                  kind,
-                  tier: wanted,
-                  references,
-                  loras: args.loras || [],
-                  cloud,
-                  eligible,
-                }),
-              )
-          : namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+            ? { ...fromRequest, chosen: "request" }
+            : keptModel
+              ? { ...keptModel, chosen: "chat" }
+              : {
+                  ...picked(
+                    await media.choices(owner, {
+                      kind,
+                      tier: wanted,
+                      references,
+                      loras: args.loras || [],
+                      cloud,
+                      eligible,
+                    }),
+                  ),
+                  chosen: "studio",
+                }
+          : {
+              ...namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+              chosen: "request",
+            },
       ];
     }
     // A character keeps its identity only on a model that edits with references (an img2img start
@@ -1130,7 +1178,7 @@ export function registerGenerateTools({
             references: characterReference ? references : 1,
             defaultId,
           });
-          targets = [{ profile: editor, note: "" }];
+          targets = [{ profile: editor, note: "", chosen: "studio" }];
           break;
         } catch {
           // None in reach (or in the tier): the next pool, else the usual pick, whose reply says img2img.
@@ -1143,7 +1191,9 @@ export function registerGenerateTools({
         references,
         eligible,
       });
-      targets = kept.targets;
+      targets = kept.targets.map((target) =>
+        target.chosen ? target : { ...target, chosen: "project" },
+      );
       projectNote = `${waitingNote}${constrained.note}${kept.note}${briefLine(project)}`;
     }
     if (remembered.kept.length)
@@ -1158,15 +1208,9 @@ export function registerGenerateTools({
     // profile's reply names it for a run with LoRAs or one that leaves the default backend.
     targets = targets.map((target) => {
       const profile = media.runProfile(target.profile, {
-        backend: profileBackend,
         references: references > 0,
         loras: Boolean(args.loras?.length || compareLoras),
       });
-      if (profileBackend && (profile.backend !== profileBackend || profile.ready === false)) {
-        throw new Error(
-          `${profile.label || profile.id} is unavailable on ${profileBackendLabels[profileBackend]}.`,
-        );
-      }
       const moved = profile.backend !== target.profile.backend;
       const backend =
         target.profile.backend && (args.loras?.length || moved)
@@ -1174,6 +1218,26 @@ export function registerGenerateTools({
           : "";
       return { ...target, profile, note: `${target.note || ""}${backend}` };
     });
+    // The account's finished Gallery video, by ID or #result: a song guide or a video or audio reference.
+    const ownedVideo = async (value, required) => {
+      let id = value;
+      if (media.namesResult(id)) {
+        const { jobId, index = 0 } = await resolveOutput(id, signal);
+        const job = await media.job(owner, jobId, 0, { signal });
+        id = media.available(job, index).galleryItemId;
+      }
+      if (!id) throw new Error(required);
+      const { item } = await media
+        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
+          signal,
+        })
+        .catch((error) => {
+          if (error.status === 404) throw new Error(required);
+          throw error;
+        });
+      if (item?.type !== "video" || item.status !== "done") throw new Error(required);
+      return item.id;
+    };
     if (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined) {
       for (const { profile } of targets) {
         const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
@@ -1182,25 +1246,21 @@ export function registerGenerateTools({
           guide_frame: args.guide_frame,
         });
       }
-      let id = args.guide_audio_asset_id;
-      if (media.namesResult(id)) {
-        const { jobId, index = 0 } = await resolveOutput(id, signal);
-        const job = await media.job(owner, jobId, 0, { signal });
-        id = media.available(job, index).galleryItemId;
-      }
-      const videoRequired = "Choose a finished video from your Studio Gallery for the song guide.";
-      if (!id) throw new Error(videoRequired);
-      const { item } = await media
-        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
-          signal,
-        })
-        .catch((error) => {
-          if (error.status === 404) throw new Error(videoRequired);
-          throw error;
-        });
-      if (item?.type !== "video" || item.status !== "done") throw new Error(videoRequired);
-      args.guide_audio_asset_id = item.id;
+      args.guide_audio_asset_id = await ownedVideo(
+        args.guide_audio_asset_id,
+        "Choose a finished video from your Studio Gallery for the song guide.",
+      );
     }
+    for (const field of ["video_reference_ids", "audio_reference_ids"])
+      if (args[field]?.length)
+        args[field] = await Promise.all(
+          args[field].map((id) =>
+            ownedVideo(
+              id,
+              "Choose finished videos from your Studio Gallery for video and audio references.",
+            ),
+          ),
+        );
     // The model a warning names when the chosen one can't hold a character's (or reference's) face.
     const keeper =
       card?.referenceIds.length || named.length
@@ -1251,7 +1311,7 @@ export function registerGenerateTools({
       !preview && previewed
         ? previewed.plans
         : await Promise.all(
-            targets.map(async ({ profile, note }) => {
+            targets.map(async ({ profile, note, chosen }) => {
               const sized = runSize(profile, aspect);
               // A character sends its first image (characterImages; the run adds its others where
               // there is room) only to a model that keeps its face: into its Identity slot, the
@@ -1289,6 +1349,7 @@ export function registerGenerateTools({
                         ),
                       }
                     : {}),
+                ...(length !== undefined && videoLength(profile, length)),
                 profile_id: profile.id,
               };
               const start =
@@ -1341,6 +1402,7 @@ export function registerGenerateTools({
                 note: `${note || ""}${start}${img2img}${cards}`,
                 plan,
                 source: "exact",
+                chosen,
               };
             }),
           );
@@ -1404,7 +1466,6 @@ export function registerGenerateTools({
           label: strength === 0 ? "Without LoRA" : String(strength),
           loras,
           ...(takesNegative ? { negative_prompt: negative } : {}),
-          ...(profile.backend ? { profile_backend: profile.backend } : {}),
         };
       });
     }
@@ -1461,23 +1522,23 @@ export function registerGenerateTools({
           resolution,
           loras,
           negative_prompt: negative,
-          profile_backend: profile.backend,
         };
       });
     }
     if (preview) {
-      if (args.mask_selection || args.mask_asset_id)
-        for (const { profile, plan } of plans) {
+      // A preview refuses, and notes leaving out, the controls its run would (media.queue).
+      const leftOut = new Set(
+        plans.map(({ profile, plan }) => {
           const active = plan.reference_asset_ids?.length
             ? { ...profile, ...profile.imageModes?.reference }
             : profile;
-          assertAdjustable(active, {
-            mask_asset_id: plan.mask_asset_id,
-            mask_selection: plan.mask_selection,
-            reference_asset_ids: plan.reference_asset_ids,
-            reference_role: plan.reference_role,
-          });
-        }
+          return assertAdjustable(active, plan).ignored;
+        }),
+      );
+      const ignoredNote = [...leftOut]
+        .filter(Boolean)
+        .map((note) => `${note} `)
+        .join("");
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans, comparisonSeed });
@@ -1492,7 +1553,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
+            text: `${ignoredNote}${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
         ...(variantChoices ? { structuredContent: { options: comparisonOptions } } : {}),
@@ -1637,7 +1698,7 @@ export function registerGenerateTools({
         number,
       );
     }
-    const [{ profile, note: tierNote, plan, source }] = plans;
+    const [{ profile, note: tierNote, plan, source, chosen }] = plans;
     // A face is small in a full-body or wide shot of a person, so the final prompt turns face detail on unless the caller chose.
     // Face detail runs within smart upscale, so it joins only an upscale the caller asked for and never adds one.
     let faceNote = "";
@@ -1665,6 +1726,7 @@ export function registerGenerateTools({
         submission.guide,
         source,
         `${setNote(number, [{ plan, queued: submission.queued }])}${projectNote}${tierNote || ""}${faceNote}`,
+        chosen,
       ),
       number,
     );
@@ -1735,7 +1797,7 @@ export function registerGenerateTools({
         throw new Error(
           `${plan.args.profile_id}, which set ${number} ran on, isn't ready now. Call generate instead.`,
         );
-      const profile = media.profileForBackend(listed, plan.args.profile_backend);
+      const profile = listed;
       if (project) {
         const { args: required } = projectArgs(project, plan.args);
         const { targets } = projectTargets(project, [{ profile }], all, {
@@ -1994,16 +2056,19 @@ export function registerGenerateTools({
         }
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
-        const quality = upscale_quality || "balanced";
+        // The account's own Upscale menu choices fill what the call leaves out, as in the app.
+        const saved = preferences().actionSettings || {};
+        const quality = upscale_quality || saved["upscale-quality"] || "balanced";
         const { jobId, plan } = await media.request(
           "POST",
           "/api/upscale",
           {
             galleryItemId: item.id,
             quality,
-            engine: upscale_engine,
-            target: upscale_target,
-            faceDetail: face_detail,
+            engine: upscale_engine ?? saved[`upscale-engine-${item.type}`],
+            target: upscale_target ?? saved["upscale-size"],
+            faceDetail:
+              face_detail ?? (item.type === "image" ? saved["upscale-face-detail"] : undefined),
           },
           owner,
           { signal },
@@ -2098,11 +2163,19 @@ export function registerGenerateTools({
       if (prompt) plan.args.prompts = [prompt];
       else if (theme) {
         // The viewer's Animate themes: the queue item writes the motion prompt (prompt-animate.js).
+        // The modifiers the account ticked in Animate's menu, among those Studio offers it.
+        const ticked = preferences().animateModifiers || [];
+        const offered = ticked.length
+          ? ((await media.request("GET", "/api/assistant", undefined, owner, { signal }))
+              .modifiers ?? [])
+          : [];
+        const modifiers = ticked.filter((id) => offered.some((modifier) => modifier.id === id));
         const write = {
           animate: {
             theme,
             instruction: request || "",
             source: item.prompt,
+            ...(modifiers.length ? { modifiers } : {}),
             ...(item.type === "video" ? { extend: true } : {}),
           },
         };

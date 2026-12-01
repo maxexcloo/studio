@@ -1,4 +1,4 @@
-import { isCloudProfile } from "../shared/profiles.ts";
+import { isCloudProfile, pictureSlots } from "../shared/profiles.ts";
 import { profileImageSize } from "../shared/resolution.ts";
 import { referenceImageSize } from "./generation-defaults.js";
 import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tiers.js";
@@ -29,8 +29,8 @@ export function frameSize(profile, width, height, { preserve = false } = {}) {
 export function startFrameSize(profile, body, options) {
   if (body.kind !== "video" || profile?.aspectPolicy !== "reference") return null;
   if (body.referenceRole === "reference") return null;
-  const slot =
-    profile.mediaInputs?.find((item) => item.role === "start") || profile.mediaInputs?.[0];
+  const slots = pictureSlots(profile.mediaInputs);
+  const slot = slots.find((item) => item.role === "start") || slots[0];
   const frame = body.referenceAssets?.find((asset) => asset.slot === slot?.id);
   return frame?.width > 0 && frame?.height > 0
     ? frameSize(profile, frame.width, frame.height, options)

@@ -248,6 +248,7 @@ function fixture(t: TestContext, catalogue = profiles) {
           (!query.status || item.status === query.status) &&
           (!query.conversationIds || query.conversationIds.includes(item.chat?.conversationId)) &&
           (!query.ids || query.ids.includes(String(item.id))) &&
+          (!query.jobIds || query.jobIds.includes(String(item.jobId))) &&
           !query.notIds?.includes(String(item.id)) &&
           (query.dreamDraft === undefined || item.dream?.draft === query.dreamDraft) &&
           eligibleJob(ownerId, item, query) &&
@@ -4749,7 +4750,6 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   assert.deepEqual(extension?.input.referenceAssets, [
     { assetId: "last-frame-clip", source: "gallery", slot: "first" },
   ]);
-  assert.equal(extension?.input.profileBackend, "radiance");
   assert.equal(extension?.dream?.arm, "extend");
   assert.equal(extension?.exactReferences, true);
   const { extend, source, instruction } = extension!.input.writing as {
@@ -5285,7 +5285,7 @@ test("long Dream videos progress from the latest kept clip, one segment per verd
   assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
-test("long Dream videos stop on a Pass and never use old likes without a new verdict", async (t) => {
+test("a passed Dream segment is retried once from the kept clip, never old likes without a new verdict", async (t) => {
   const { dream, state, generated, dreamOnce } = await longerVideoFixture(t, 30);
   generated(dreamVideo("opening", 5_000), {
     ...dreamVideo("old-like", 5_000),
@@ -5295,15 +5295,21 @@ test("long Dream videos stop on a Pass and never use old likes without a new ver
   dream.keep("alice", "opening");
   const first = await dreamOnce();
   assert.equal(first?.dream?.videoTotalSeconds, 30);
+  assert.equal(await dreamOnce(), undefined, "Waits for the segment's verdict");
   const joined = state.items.find((item) => item.jobId === first!.id)!;
-  joined.playbackDurationMs = 11_000;
   dream.pass("alice", [joined.id!], "skip");
+  const retry = await dreamOnce();
+  assert.equal(retry?.parentItemId, "opening");
+  assert.notEqual(retry?.id, first?.id);
+  assert.deepEqual(retry?.input.referenceAssets, first?.input.referenceAssets);
+  dream.pass("alice", [state.items.find((item) => item.jobId === retry!.id)!.id!], "skip");
   assert.equal(await dreamOnce(), undefined);
   assert.equal(joined.dream?.state, "discarded");
+  assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
 test("retrying a failed Dream continuation uses the same source and cannot bypass the daily ceiling", async (t) => {
-  const { dream, state, store, generated, dreamOnce } = await longerVideoFixture(t);
+  const { dream, state, store, generated, dreamOnce, live } = await longerVideoFixture(t);
   state.limits.hardCeiling = true;
   state.limits.dailyVideos = 1;
   generated(dreamVideo("opening", 5_000));
@@ -5320,8 +5326,13 @@ test("retrying a failed Dream continuation uses the same source and cannot bypas
   state.limits.dailyVideos = 2;
   dream.undo("alice", ["opening"]);
   dream.keep("alice", "opening");
-  assert.equal(await dreamOnce(), undefined);
   const retried = queue.retry("alice", first.id);
+  await dream.tick();
+  assert.deepEqual(
+    live("alice").map((job) => job.id),
+    [retried?.id],
+    "A Retry stands for the failed segment",
+  );
   assert.equal(retried?.parentItemId, "opening");
   assert.deepEqual(retried?.input.referenceAssets, first.input.referenceAssets);
   assert.equal(retried?.dream?.videoTotalSeconds, 20);
@@ -5341,35 +5352,35 @@ test("long Dream videos probe a legacy clip's playback rather than using its gen
 });
 
 test("Dream remasters a kept or liked clip once, larger or on a stronger tier", async (t) => {
-  const video = (id: string, label: string, width: number) => ({
+  const video = (id: string, label: string, width: number, steps: number) => ({
     id,
     kind: "video",
     label,
-    defaults: { width, height: width, fps: 24, frames: 121 },
+    defaults: { width, height: width, fps: 24, frames: 121, steps },
     constraints: { frames: { min: 9, max: 241, step: 8, offset: 1 } },
     mediaInputs: [{ id: `${id}-start`, role: "start", required: true }],
   });
-  const fast = video("ltx-fast", "LTX · Fast", 1024);
+  const fast = video("ltx-fast", "LTX Distilled · 8 Steps", 1024, 8);
   const quality = {
-    ...video("ltx-quality", "LTX · Quality", 1024),
+    ...video("ltx-quality", "LTX · 30 Steps", 1024, 30),
     options: { loras: ["film.safetensors"] },
   };
-  const small = video("small", "Small · Quality", 512);
+  const small = video("small", "Small · 30 Steps", 512, 30);
   assert.deepEqual(
-    remasterTargets({ width: 512, height: 512 }, "LTX · Quality", [fast, quality, small]).map(
+    remasterTargets({ width: 512, height: 512 }, quality, [fast, quality, small]).map(
       (profile) => profile.id,
     ),
     ["ltx-quality"],
     "Never a weaker tier, and the same tier only at a larger frame",
   );
   assert.deepEqual(
-    remasterTargets({ width: 1024, height: 1024 }, "LTX · Fast", [fast, quality, small]).map(
+    remasterTargets({ width: 1024, height: 1024 }, fast, [fast, quality, small]).map(
       (profile) => profile.id,
     ),
     ["ltx-quality"],
     "A stronger tier remasters a fast clip at its size, never smaller",
   );
-  assert.deepEqual(remasterTargets({ width: 1024, height: 1024 }, "LTX · Quality", [quality]), []);
+  assert.deepEqual(remasterTargets({ width: 1024, height: 1024 }, quality, [quality]), []);
 
   const fx = fixture(t, [...profiles, fast, quality]);
   fx.state.idleMinutes.video = 0;
@@ -5415,7 +5426,7 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.equal(remaster?.dream?.arm, "remaster");
   assert.equal(remaster.parentItemId, "quick");
   assert.equal(remaster.dream.projectId, "beach");
-  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · Quality at \d+×\d+$/);
+  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+$/);
   assert.equal(remaster.input.profileId, "ltx-quality");
   assert.equal(remaster.input.prompt, "the camera follows quick");
   assert.equal((remaster.input.writing as { title?: string }).title, "Clip quick");

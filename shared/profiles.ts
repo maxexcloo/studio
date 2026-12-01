@@ -29,6 +29,13 @@ export function loraTriggerWords(
     : /slider/i.test(`${item.name} ${info?.title || ""}`);
   return slider && words.length === 2 ? [words[Number(item.strength) < 0 ? 1 : 0]] : words;
 }
+/** MCP's speed tiers (backend/mcp/tiers.js `tierOf`) as people read them. */
+export const tierNames: Readonly<Record<string, string>> = Object.freeze({
+  turbo: "Super Fast",
+  fast: "Fast",
+  standard: "Standard",
+  quality: "Quality",
+});
 /** The backends one profile can run on, by name; a combined profile keeps each one's graph and settings in `studio.backends`. */
 export const profileBackendLabels: Readonly<Record<string, string>> = Object.freeze({
   comfyui: "ComfyUI",
@@ -36,19 +43,17 @@ export const profileBackendLabels: Readonly<Record<string, string>> = Object.fre
 });
 
 /**
- * The backend a combined profile's run uses: the one asked for while the profile has it, else its
- * default, unless the run has references the default takes none of; then the first backend that does.
- * A run with LoRAs leaves Radiance for ComfyUI unless its Radiance backend has a model for LoRA runs
+ * The backend a combined profile's run uses, which Studio picks rather than the person: its default,
+ * unless the run has references the default takes none of; then the first backend that does. A run
+ * with LoRAs leaves Radiance for ComfyUI unless its Radiance backend has a model for LoRA runs
  * (`loras`): Radiance 2's IQ8R models take no adapters.
  */
 export function runBackend(
-  backends: readonly { id: string; references: number; loras?: boolean }[],
+  backends: readonly { id: string; references?: number; loras?: boolean }[],
   fallback: string,
-  wanted: unknown,
   references: boolean,
   loras = false,
 ): string {
-  if (backends.some((option) => option.id === wanted)) return wanted as string;
   if (
     loras &&
     fallback === "radiance" &&
@@ -78,6 +83,18 @@ export function slotGroups<S extends { id: string; role?: string; follows?: stri
   }
   return groups;
 }
+
+/**
+ * What a reference slot (`studio.mediaInputs[].kind`) takes: a picture, or on Radiance's H3 a
+ * finished Gallery video, sent as a clip with its soundtrack (`video`) or as its sound alone
+ * (`audio`).
+ */
+export type SlotMedia = "image" | "video" | "audio";
+export const slotMedia = (slot?: { kind?: string } | null): SlotMedia =>
+  slot?.kind === "video" || slot?.kind === "audio" ? slot.kind : "image";
+/** The slots every picture path (characters, Animate, frames, uploads) fills. */
+export const pictureSlots = <S extends { kind?: string }>(slots: S[] = []) =>
+  slots.filter((slot) => slotMedia(slot) === "image");
 
 export const slotCapacity = (group: { max?: number }[]) =>
   group.reduce((total, input) => total + (input.max || 1), 0);

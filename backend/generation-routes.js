@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { activeLora } from "../shared/profiles.ts";
+import { activeLora, slotMedia } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
@@ -216,6 +216,51 @@ export function createGenerationSubmission({
           status: 503,
           payload: { ok: false, error: "The selected worker is no longer configured." },
         };
+      // Video and audio slots take the account's own finished videos, which only Radiance reads.
+      const slots = runProfile(profile, input.profileBackend)?.mediaInputs || [];
+      const kindOf = (reference) => slotMedia(slots.find((slot) => slot.id === reference?.slot));
+      const placed = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
+      const clips = placed.filter((reference) => kindOf(reference) !== "image");
+      // H3 pins keyframes or reads references, never both (providers/radiance.ts videoRequest).
+      const keyframe = (reference) =>
+        ["start", "end"].includes(slots.find((slot) => slot.id === reference?.slot)?.role);
+      if (
+        isRadianceWorker(worker) &&
+        profile.kind === "video" &&
+        placed.some(keyframe) &&
+        placed.some((reference) => !keyframe(reference))
+      )
+        return {
+          status: 400,
+          payload: {
+            ok: false,
+            permanent: true,
+            error: "Use start and end frames or references, not both.",
+          },
+        };
+      if (clips.length && (!isRadianceWorker(worker) || profile.kind !== "video"))
+        return {
+          status: 400,
+          payload: {
+            ok: false,
+            permanent: true,
+            error: "Only Radiance video models take video and audio references.",
+          },
+        };
+      if (
+        clips.some(
+          (reference) => !referenceExistsForAccount(account, reference.assetId, kindOf(reference)),
+        )
+      )
+        return {
+          status: 400,
+          payload: {
+            ok: false,
+            permanent: true,
+            error:
+              "Choose finished videos from your Studio Gallery for video and audio references.",
+          },
+        };
       if (input.audioGuide != null) {
         const configuration = runProfile(profile, input.profileBackend);
         if (!isRadianceWorker(worker) || !configuration?.capabilities?.audioGuide)
@@ -403,30 +448,32 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // A character's sheet: the view the prompt names and the card's other images, or the whole
+    // A character's view closest to the shot and the card's other images, or the whole
     // sheet for a video model that animates subjects (character-sheets.js); never in the run that
     // makes the sheet.
     if (body.referenceAssets?.length && !job.exactReferences && input.writing?.kind !== "sheet") {
       const ownerId = body.ownerId || "";
       const cards = listCards("characters", ownerId);
+      const profile = runProfile(
+        (await mediaModels().catch(() => null))?.models?.profiles?.find(
+          (item) => item.id === body.profileId,
+        ),
+        body.profileBackend,
+      );
       body.referenceAssets = sheetReferences({
         references: body.referenceAssets,
         prompt: body.prompt,
         cards,
-        profile: runProfile(
-          (await mediaModels().catch(() => null))?.models?.profiles?.find(
-            (item) => item.id === body.profileId,
-          ),
-          body.profileBackend,
-        ),
+        profile,
         madeWith: (id) =>
           galleryItem(id, ownerId)?.settings?.referenceAssets?.map((asset) => asset.assetId) || [],
       });
-      // Reuse restores what was typed; the run says "reference images" when it sends several.
+      // Reuse restores what was typed; the run names which reference images show each character.
       const prompt = characterPrompt({
         prompt: body.prompt,
         references: body.referenceAssets,
         cards,
+        profile,
       });
       if (prompt !== body.prompt) {
         body.typedPrompt ??= body.prompt;
@@ -680,7 +727,13 @@ export function createGenerationSubmission({
         if (
           !Array.isArray(references) ||
           references.some(
-            (reference) => !reference || !referenceExistsForAccount(account, reference.assetId),
+            (reference) =>
+              !reference ||
+              !referenceExistsForAccount(
+                account,
+                reference.assetId,
+                slotMedia(profile.mediaInputs?.find((slot) => slot.id === reference.slot)),
+              ),
           )
         )
           return {

@@ -1,10 +1,11 @@
-import { guidingRoles, isCloudProfile } from "./profiles.ts";
+import { guidingRoles, isCloudProfile, pictureSlots } from "./profiles.ts";
 
 /**
  * Cards an account keeps to shoot a series (backend/cards.js stores them per account, one document
- * per kind): a character (1–4 reference images and its lasting looks), an outfit and a scene (a
- * description, with at most one image to recognise it by, which goes to a model only behind
- * `STUDIO_CARD_IMAGES`: cardImageSlots).
+ * per kind): a character (1–4 reference images and its lasting looks), an outfit (a description
+ * and at most one image) and a scene (a description, a fixed layout, up to four images and its
+ * approved camera angles). Outfit and scene images go to a model only behind `STUDIO_CARD_IMAGES`
+ * (cardImageSlots).
  */
 export const maxCharacterImages = 4;
 export const maxCardName = 60;
@@ -17,7 +18,7 @@ export const cardsOff = "Cards are off for this account.";
 export const cardKinds = {
   characters: { name: "character", prefix: "chr", images: { min: 1, max: maxCharacterImages } },
   outfits: { name: "outfit", prefix: "out", images: { min: 0, max: 1 } },
-  scenes: { name: "scene", prefix: "scn", images: { min: 0, max: 1 } },
+  scenes: { name: "scene", prefix: "scn", images: { min: 0, max: 4 } },
 } as const;
 export type CardKind = keyof typeof cardKinds;
 export type CardRating = "liked" | "disliked";
@@ -49,6 +50,38 @@ export interface Card {
    * card's images, and a character may wait on it without any.
    */
   candidates?: string;
+}
+
+/** A scene's approved camera angle: its name, the camera wording and the card image shot from it. */
+export interface SceneAngle {
+  name: string;
+  camera: string;
+  referenceId?: string;
+}
+export const maxSceneAngles = 6;
+export const maxSceneCamera = 300;
+export interface Scene extends Card {
+  /** Where things stand in the place, in words that hold from any viewpoint. */
+  layout?: string;
+  angles?: SceneAngle[];
+}
+
+/**
+ * A shot's place and camera from a scene card. An approved angle the `camera` names lends its
+ * wording and its image. On a card with approved angles any other camera is a new viewpoint: no
+ * image pins an approved one and the fixed layout alone keeps the place. A card without angles
+ * sends its first image.
+ */
+export function sceneShot(
+  card: Pick<Scene, "description" | "layout" | "angles" | "referenceIds">,
+  camera = "",
+) {
+  const wanted = camera.trim().toLowerCase();
+  const angle = wanted ? card.angles?.find(({ name }) => name.toLowerCase() === wanted) : undefined;
+  const shot = { scene: card.description, layout: card.layout || "" };
+  if (angle) return { ...shot, camera: angle.camera, image: angle.referenceId };
+  if (card.angles?.length && wanted) return { ...shot, camera, image: undefined };
+  return { ...shot, camera, image: card.referenceIds[0] };
 }
 
 export const compareCardLikes = (a: Pick<Card, "rating">, b: Pick<Card, "rating">) =>
@@ -164,14 +197,40 @@ export function sheetView(prompt: string): SheetRole | undefined {
   if (/\b(full-body|full body|front view|from head to toe)\b/.test(text)) return "front";
 }
 
+/** The approved view closest to each sheet view; a back view has none. */
+const closestViews: Partial<Record<SheetRole, CharacterView>> = {
+  face: "portrait",
+  side: "threeQuarter",
+  front: "fullBody",
+};
+
 /**
- * The image of a character a prompt is drawn from: the sheet's panel for the view the prompt
- * names (sheetView), else the card's first image.
+ * The approved view closest to the shot a prompt describes: its sheet view's (sheetView), else a
+ * three-quarter or waist-up shot's or a full-length one's.
+ */
+export function closestView(prompt: string): CharacterView | undefined {
+  const role = sheetView(prompt);
+  if (role) return closestViews[role];
+  const text = prompt.toLowerCase();
+  if (
+    /\b(three-quarter|3\/4 view|waist-up|waist up|over (the|her|his|their) shoulder)\b/.test(text)
+  )
+    return "threeQuarter";
+  if (/\b(full-length|full length|wide shot)\b/.test(text)) return "fullBody";
+}
+
+/**
+ * The image of a character a prompt is drawn from: its approved view closest to the shot
+ * (closestView), else the sheet's panel for the view the prompt names (sheetView), else the card's
+ * first image.
  */
 export function characterImage(
-  card: Pick<Character, "referenceIds" | "sheet">,
+  card: Pick<Character, "referenceIds" | "sheet" | "views">,
   prompt: string,
 ): string | undefined {
+  const closest = closestView(prompt);
+  const approved = closest && card.views?.[closest];
+  if (approved && card.referenceIds.includes(approved)) return approved;
   const view = sheetView(prompt);
   return (
     card.sheet?.panels?.find((panel) => panel.role === view)?.referenceId || card.referenceIds[0]
@@ -240,9 +299,9 @@ export function startImageSlot(profile: {
   family?: string;
   provider?: string;
   editReferences?: boolean;
-  mediaInputs?: { id: string; role?: string }[];
+  mediaInputs?: { id: string; role?: string; kind?: string }[];
 }) {
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
   const slot = slots.find((input) => input.role === "start") || slots[0];
   if (!slot || editsReferences(profile) || Object.hasOwn(guidingRoles, slot.role || "")) return;
   return slot.id;
@@ -274,13 +333,21 @@ export function characterProfiles<
 /**
  * What leads a prompt for a character, with the card's description verbatim: the reference image
  * names the person and the description adds lasting looks, so the prompt after it only sets the
- * outfit and scene, naming its `images` in the plural when the run sends several. Without the
- * image (`fromImage` false) the description alone leads.
+ * outfit and scene, naming its `images` in the plural when the run sends several, or by number
+ * (1-based, in the run's order) where several characters share it. Without the image (`fromImage`
+ * false) the description alone leads.
  */
-export function characterLead(description: string, fromImage = true, images = 1) {
+export function characterLead(
+  description: string,
+  fromImage = true,
+  images: number | number[] = 1,
+) {
   const looks = description.trim().replace(/[\s.,;:]+$/, "");
   if (!fromImage) return looks && `${looks}.`;
-  return `The person from the reference image${images > 1 ? "s" : ""}${looks ? `, ${looks},` : ""} with the same face, hair and build.`;
+  const source = Array.isArray(images)
+    ? `reference image${images.length > 1 ? "s" : ""} ${images.slice(0, -1).join(", ")}${images.length > 1 ? " and " : ""}${images.at(-1)}`
+    : `the reference image${images > 1 ? "s" : ""}`;
+  return `The person from ${source}${looks ? `, ${looks},` : ""} with the same face, hair and build.`;
 }
 
 /** The prompt led by a card's identity (characterLead), unless it already holds it. */
@@ -342,13 +409,14 @@ export const cardImageNote = (kind: "Outfit" | "Scene", references: number) =>
 /**
  * A shot composed from its parts, in the order and wording that held a character across ten outfits
  * and scenes on live (10 Nov): the character's lead (characterLead, with its image unless
- * `fromImage` is false), what the person wears (outfitPart), the scene (scenePart), then the action
- * and the camera.
+ * `fromImage` is false), what the person wears (outfitPart), the scene (scenePart) and its fixed
+ * layout, then the action and the camera.
  */
 export function composePrompt({
   character,
   outfit,
   scene,
+  layout,
   action,
   camera,
   fromImage = true,
@@ -356,6 +424,7 @@ export function composePrompt({
   character?: string;
   outfit?: string;
   scene?: string;
+  layout?: string;
   action?: string;
   camera?: string;
   fromImage?: boolean;
@@ -364,6 +433,7 @@ export function composePrompt({
     character === undefined ? "" : characterLead(character, fromImage),
     outfitPart(outfit),
     scenePart(scene, character !== undefined && fromImage),
+    sentence(layout),
     sentence(action),
     sentence(camera),
   ]

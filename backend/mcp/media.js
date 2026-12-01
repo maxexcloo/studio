@@ -9,8 +9,10 @@ import {
   isCloudVideoProfile,
   loraName,
   loraRejection,
+  pictureSlots,
   profileBackendLabels,
   runBackend,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import {
   isResolution,
@@ -134,6 +136,8 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before,
   after,
 }) => ({
@@ -152,6 +156,8 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before: before && `${before}T23:59:59.999Z`,
   since: after,
 });
@@ -464,11 +470,11 @@ export class McpMedia {
    * The profile a run uses: a combined profile's backend for a run with or without references and
    * LoRAs (runBackend), whose own sizes, slots and defaults then apply.
    */
-  runProfile(profile, { backend, references = false, loras = false } = {}) {
+  runProfile(profile, { references = false, loras = false } = {}) {
     if (!profile.backend) return profile;
     return this.profileForBackend(
       profile,
-      runBackend(profile.backendOptions, profile.backend, backend, references, loras),
+      runBackend(profile.backendOptions, profile.backend, references, loras),
     );
   }
 
@@ -665,8 +671,11 @@ export class McpMedia {
     );
     if (!profile) throw new Error("Choose a ready profile from models.");
     profile = this.runProfile(profile, {
-      backend: request.profile_backend,
-      references: Boolean(request.reference_asset_ids?.length),
+      references: Boolean(
+        request.reference_asset_ids?.length ||
+        request.video_reference_ids?.length ||
+        request.audio_reference_ids?.length,
+      ),
       loras: Boolean(request.loras?.length),
     });
     const cloud = isCloudVideoProfile(profile);
@@ -689,6 +698,8 @@ export class McpMedia {
       write,
       loras = [],
       reference_asset_ids = [],
+      video_reference_ids = [],
+      audio_reference_ids = [],
       reference_role,
       reference_strengths = [],
       mask_asset_id,
@@ -732,7 +743,8 @@ export class McpMedia {
       });
       if (filled) controls.negative = filled;
     }
-    const slots = profile.mediaInputs || [];
+    const allSlots = profile.mediaInputs || [];
+    const slots = pictureSlots(allSlots);
     // Each reference fills the slot at its place, unless generate placed it (a character's image
     // goes to an Identity slot).
     const placed = reference_asset_ids.map((id, index) => ({
@@ -746,7 +758,19 @@ export class McpMedia {
       throw new Error(
         `${profile.label || profile.id}${profile.backend ? ` on ${profileBackendLabels[profile.backend] || profile.backend}` : ""} takes ${slots.length ? `at most ${slots.length}` : "no"} reference${slots.length === 1 ? "" : "s"}; pass ${slots.length ? `${slots.length} or fewer` : "none"}.`,
       );
-    if (slots.some((slot) => slot.required && !placed.some((item) => item.slot === slot.id)))
+    // Video and audio slots take Gallery videos (generate checked them), in slot order.
+    for (const [kind, ids] of [
+      ["video", video_reference_ids],
+      ["audio", audio_reference_ids],
+    ]) {
+      const open = allSlots.filter((slot) => slotMedia(slot) === kind);
+      if (ids.length > open.length)
+        throw new Error(
+          `${profile.label || profile.id} takes ${open.length ? `at most ${open.length}` : "no"} ${kind} reference${open.length === 1 ? "" : "s"}.`,
+        );
+      placed.push(...ids.map((id, index) => ({ slot: open[index].id, assetId: id })));
+    }
+    if (allSlots.some((slot) => slot.required && !placed.some((item) => item.slot === slot.id)))
       throw new Error("Supply the references required by this profile.");
     for (const id of [
       ...reference_asset_ids,
@@ -816,8 +840,17 @@ export class McpMedia {
           }
         : {}),
     };
-    // A video's length comes only from Reuse's length (videoLength).
-    for (const key of ["width", "height", "steps", "duration", "frames", "fps"])
+    // A video's length comes only from a length argument (videoLength).
+    for (const key of [
+      "width",
+      "height",
+      "steps",
+      "duration",
+      "frames",
+      "fps",
+      "sound",
+      "transparent",
+    ])
       if (args[key] !== undefined) body[key] = args[key];
     // A profile framed by its reference draws at the primary reference's proportions, as the
     // composer does, unless that reference only guides (reference_role "reference").
@@ -1848,10 +1881,18 @@ export class McpMedia {
       throw new Error(
         "The profile behind this result is no longer available to this account. Call generate instead.",
       );
-    // A saved run keeps its backend's controls and limits as well as its backend id.
-    const backend = settings.profileBackend;
-    const selected = this.profileForBackend(base, backend);
-    const savedReferences = (settings.referenceAssets || []).filter((asset) => asset?.assetId);
+    const recordedReferences = (settings.referenceAssets || []).filter((asset) => asset?.assetId);
+    // The run again takes the controls and limits of the backend Studio routes it to now.
+    const selected = this.runProfile(base, {
+      references: recordedReferences.length > 0,
+      loras: Array.isArray(settings.loras) && settings.loras.some(activeLora),
+    });
+    // Video and audio slots' Gallery videos go back in their own arguments, in slot order.
+    const kindOf = (asset) =>
+      slotMedia(selected.mediaInputs?.find((slot) => slot.id === asset.slot));
+    const clipIds = (kind) =>
+      recordedReferences.filter((asset) => kindOf(asset) === kind).map(({ assetId }) => assetId);
+    const savedReferences = recordedReferences.filter((asset) => kindOf(asset) === "image");
     const references = savedReferences.map(({ assetId }) => assetId);
     const profile = references.length
       ? { ...selected, ...selected.imageModes?.reference }
@@ -1859,7 +1900,6 @@ export class McpMedia {
     const controls = mcpControls(profile);
     const args = {
       profile_id: base.id,
-      ...(backend && base.backend ? { profile_backend: backend } : {}),
       prompts: [prompt || item.prompt],
       count,
       ...(references.length
@@ -1868,6 +1908,8 @@ export class McpMedia {
             reference_slots: savedReferences.map(({ slot }) => slot),
           }
         : {}),
+      ...(clipIds("video").length ? { video_reference_ids: clipIds("video") } : {}),
+      ...(clipIds("audio").length ? { audio_reference_ids: clipIds("audio") } : {}),
     };
     if (settings.referenceRole && controls.reference_role)
       args.reference_role = settings.referenceRole;

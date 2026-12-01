@@ -6,7 +6,7 @@ import { inputForProfile, modelsQuery } from "../generation/GenerationProvider";
 import {
   generationInput,
   isProfile,
-  profileForBackend,
+  profileForRun,
   profileName,
   runReferenceSlots,
   splitReferenceSlots,
@@ -43,7 +43,7 @@ export function useRecreateOn() {
             undefined,
             profile.id,
           );
-          const run = profileForBackend(profile, undefined, Boolean(draft.references.length));
+          const run = profileForRun(profile, Boolean(draft.references.length));
           const original = profiles.find((candidate) =>
             isProfile(candidate, String(item.settings?.profileId || item.model || "")),
           );

@@ -164,7 +164,7 @@ export function usePromptAssistant({
   const hasReferences = Boolean(
     references.length || input.referenceAssets?.length || input.referenceDetails?.length,
   );
-  const loraProfile = profileForLoras(profile, input.profileBackend, hasReferences);
+  const loraProfile = profileForLoras(profile, hasReferences);
   const latest = useRef({
     input,
     profile,
@@ -194,7 +194,7 @@ export function usePromptAssistant({
       undoNotifications.current.forEach((id) => notifications.hide(id));
       undoNotifications.current.clear();
     };
-  }, [profile?.id, input.profileBackend, hasReferences, scopeKey]);
+  }, [profile?.id, hasReferences, scopeKey]);
   const info = status.data;
   const preset =
     info?.presets.find((item) => item.id === presetId) ||
@@ -279,7 +279,6 @@ export function usePromptAssistant({
       controller.current = abort;
       const body: Record<string, unknown> = {
         profileId: profile.id,
-        profileBackend: input.profileBackend,
         hasReferences,
         prompt: input.prompt,
         loras: input.loras.filter((item) => item.enabled !== false).map((item) => item.name),
@@ -356,7 +355,6 @@ export function usePromptAssistant({
     }: {
       scope: number;
       profileId: string;
-      profileBackend: GenerationInput["profileBackend"];
       hasReferences: boolean;
       prompt: string;
       negative: string;
@@ -376,7 +374,6 @@ export function usePromptAssistant({
       const current = latest.current;
       if (
         current.profile?.id !== source.profileId ||
-        current.input.profileBackend !== source.profileBackend ||
         current.hasReferences !== source.hasReferences
       )
         return;
@@ -439,7 +436,6 @@ export function usePromptAssistant({
               findLoras.mutate({
                 scope: scope.current,
                 profileId: profile.id,
-                profileBackend: input.profileBackend,
                 hasReferences,
                 prompt: input.prompt,
                 negative: input.negative,

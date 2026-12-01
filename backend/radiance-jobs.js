@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import sharp from "sharp";
 
+import { slotMedia } from "../shared/profiles.ts";
 import { accountAccessForId } from "./account-store.js";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { logEvent } from "./crash-log.js";
@@ -25,7 +26,11 @@ import {
   videoFailure,
   videoRequest,
 } from "./providers/radiance.ts";
-import { audioGuideBytesForAccount, preparedReference } from "./references.js";
+import {
+  audioGuideBytesForAccount,
+  clipReferenceForAccount,
+  preparedReference,
+} from "./references.js";
 import { generationEstimate, recordGeneration } from "./timings.js";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
@@ -60,17 +65,29 @@ export function orderedRadianceReferences(body) {
     ? slots.flatMap((slot) =>
         references
           .filter((reference) => reference.slot === slot.id)
-          .map((reference) => (slot.role ? { ...reference, role: slot.role } : reference)),
+          .map((reference) => ({
+            ...reference,
+            ...(slot.role ? { role: slot.role } : {}),
+            ...(slotMedia(slot) !== "image" ? { kind: slotMedia(slot) } : {}),
+          })),
       )
     : references;
 }
 
-/** The run's references as PNGs with their slots' roles, in order, sized as ComfyUI's staging would size them. */
+/**
+ * The run's references in order: pictures as PNGs with their slots' roles, sized as ComfyUI's
+ * staging would size them, and video and audio slots' clips and sounds.
+ */
 async function referenceImages(body) {
   const account = body.ownerId ? accountAccessForId(body.ownerId) : undefined;
   const images = [];
   for (const reference of orderedRadianceReferences(body)) {
     if (!reference?.assetId) continue;
+    if (reference.kind === "video" || reference.kind === "audio") {
+      const clip = await clipReferenceForAccount(account, reference.assetId, reference.kind);
+      images.push({ ...clip, kind: reference.kind });
+      continue;
+    }
     const prepared = await preparedReference(account, reference.assetId, body);
     const bytes = await sharp(prepared.buffer).rotate().png().toBuffer();
     images.push({ bytes, role: reference.role });

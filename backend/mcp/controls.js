@@ -9,6 +9,8 @@ import {
   loraStrengthIssue,
   loraStrengthRange,
   maxLoras,
+  pictureSlots,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import {
   availableResolutions,
@@ -117,7 +119,18 @@ export function mcpControls(profile) {
   }
   if (caps.lora !== false && Array.isArray(options.loras) && options.loras.length)
     controls.loras = { max: profile.maxLoras || maxLoras };
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
+  for (const kind of ["video", "audio"]) {
+    const clips = (profile.mediaInputs || []).filter((slot) => slotMedia(slot) === kind);
+    if (clips.length)
+      controls[`${kind}_reference_ids`] = {
+        max: clips.length,
+        note:
+          kind === "video"
+            ? "Owned finished Gallery video IDs or #results, sent as clips with their sound. Not with a start or end frame."
+            : "Owned finished Gallery video IDs or #results whose sound is sent alone. Not with a start or end frame.",
+      };
+  }
   if (slots.length)
     controls.reference_asset_ids = {
       max: slots.length,
@@ -150,6 +163,16 @@ export function mcpControls(profile) {
       options: ["edit", "reference"],
       note: "Requires reference_asset_ids. edit (the default) draws at the reference's proportions, whatever size is asked; reference only guides, and the asked size applies.",
     };
+  const length = profile.kind === "video" && lengthLimits(profile);
+  if (length)
+    controls.length = {
+      min: inSeconds(length.min, length.fps),
+      ...(Number.isFinite(length.max) && { max: inSeconds(length.max, length.fps) }),
+      note: "Seconds.",
+    };
+  if (profile.kind === "video" && caps.sound === true) controls.sound = { default: true };
+  if (profile.kind === "image" && caps.transparent === true)
+    controls.transparent = { default: false };
   if (profile.kind === "video" && caps.audioGuide === true) {
     controls.guide_audio_asset_id = { note: "An owned Gallery video ID or #result with audio." };
     controls.guide_frame = { default: 0, note: "Negative frames count from the end." };
@@ -173,22 +196,29 @@ export function mcpControls(profile) {
  * the composer's Length chip offers). A length outside the profile's limits is refused with them.
  */
 export function videoLength(profile, seconds) {
-  const key = profile.capabilities?.duration === true ? "duration" : "frames";
-  const fps = key === "duration" ? 1 : profile.defaults?.fps;
-  const range = profile.constraints?.[key] || {};
-  const { min = 1, max = Infinity, step = 1 } = range;
+  const limits = lengthLimits(profile);
   const name = profile.label || profile.id;
-  if (profile.capabilities?.[key] === false || min === max || !(fps > 0))
-    throw new Error(`${name} has a fixed length; leave length out.`);
-  const offset = range.offset ?? min;
+  if (profile.kind !== "video") throw new Error("length is for video models.");
+  if (!limits) throw new Error(`${name} has a fixed length; leave length out.`);
+  const { key, fps, min, max, step, offset } = limits;
   const value = offset + step * Math.round((seconds * fps - offset) / step);
-  const time = (count) => `${Math.round((count / fps) * 10) / 10} s`;
+  const time = (count) => `${inSeconds(count, fps)} s`;
   if (value < min || value > max)
     throw new Error(
       `${name} makes ${time(min)}${Number.isFinite(max) ? ` to ${time(max)}` : " or more"}; pick a length in that range.`,
     );
   return { [key]: value };
 }
+/** A video profile's adjustable length: the field it takes, its FPS and limits, or null when fixed. */
+function lengthLimits(profile) {
+  const key = profile.capabilities?.duration === true ? "duration" : "frames";
+  const fps = key === "duration" ? 1 : profile.defaults?.fps;
+  const range = profile.constraints?.[key] || {};
+  const { min = 1, max = Infinity, step = 1 } = range;
+  if (profile.capabilities?.[key] === false || min === max || !(fps > 0)) return null;
+  return { key, fps, min, max, step, offset: range.offset ?? min };
+}
+const inSeconds = (count, fps) => Math.round((count / fps) * 10) / 10;
 
 /** The value a fixed control always uses, when the profile states one. */
 function fixedValue(profile, field) {
@@ -264,11 +294,15 @@ export function assertAdjustable(profile, request) {
     "scheduler",
     "loras",
     "reference_asset_ids",
+    "video_reference_ids",
+    "audio_reference_ids",
     "reference_role",
     "reference_strengths",
     "mask_asset_id",
     "mask_selection",
     "upscale_quality",
+    "sound",
+    "transparent",
   ]) {
     const value = args[field];
     if (value === undefined || (Array.isArray(value) && !value.length) || controls[field]) continue;
