@@ -187,7 +187,7 @@ export function combineBackends({ hash, selections = [], by = "" } = {}) {
     if (!pair) throw invalid("Choose pairs from the preview.");
     const name = String(selection.name ?? pair.name).trim();
     if (!name) throw invalid(`Name the combined ${pair.name} profile.`);
-    const backend = selection.backend || "comfyui";
+    const backend = selection.backend || "radiance";
     if (!Object.hasOwn(profileBackendLabels, backend))
       throw invalid("Choose Radiance or ComfyUI as the default backend.");
     return { pair, name: name.slice(0, 200), backend };

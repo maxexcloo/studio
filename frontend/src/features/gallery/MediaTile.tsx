@@ -54,15 +54,19 @@ function TileStatus({
   const action = useQueueAction(job?.id);
   const [retrying, setRetrying] = useState(false);
   const active = !finished(item);
-  const failed = item.status === "failed";
-  const label = active
-    ? jobStatus(job ?? { status: "queued" })
-    : statusLabels[failed ? "failed" : "cancelled"];
-  const reason = failed
-    ? job?.reason || ("error" in item && typeof item.error === "string" ? item.error : "")
-    : active
-      ? jobReason(job ?? { status: "queued" })
-      : "";
+  // Studio runs it again once its worker recovers, so it reads as pending, without Retry.
+  const recovering = item.status === "failed" && Boolean(job?.retrying);
+  const failed = item.status === "failed" && !recovering;
+  const label =
+    active || recovering
+      ? jobStatus(job ?? { status: "queued" })
+      : statusLabels[failed ? "failed" : "cancelled"];
+  const reason =
+    item.status === "failed"
+      ? job?.reason || ("error" in item && typeof item.error === "string" ? item.error : "")
+      : active
+        ? jobReason(job ?? { status: "queued" })
+        : "";
   // A multi-output run shows one Cancel, on its first unfinished placeholder.
   const owner = job?.items.find((entry) => !finished(entry));
   const cancellable =
@@ -75,7 +79,7 @@ function TileStatus({
   return (
     <>
       <div className={classes.status} data-failed={failed || undefined}>
-        {active ? (
+        {active || recovering ? (
           <Loader size="sm" color="gray" />
         ) : (
           <CircleAlert size={20} color={failed ? "var(--mantine-color-red-6)" : undefined} />
