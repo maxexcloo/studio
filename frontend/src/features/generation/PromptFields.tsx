@@ -159,6 +159,7 @@ export function PromptFields({
   const proposal = ask?.proposal;
   // Suggestions change the prompt as it was before any proposal.
   const base = ask?.typed?.prompt ?? input.prompt;
+  const hasPrompt = Boolean(base.trim());
   const context = draftSuggestionContext(input, references);
   const [requested, setRequested] = useState<{
     context: typeof context;
@@ -176,7 +177,7 @@ export function PromptFields({
   // Suggestions load as the AI menu opens, so they are ready to open.
   const suggestions =
     ideas.suggestions ??
-    (ask?.available && base.trim()
+    (ask?.available && hasPrompt
       ? {
           ...draftSuggestions,
           load: () => {
@@ -205,22 +206,21 @@ export function PromptFields({
   const cover = pictures[0];
   const assistantTool =
     assistant.stop ??
-    (assistant.templates || suggestions
+    ((hasPrompt && assistant.templates) || suggestions
       ? {
           id: "assistant",
-          label: "Improve Prompt",
+          label: hasPrompt ? "Improve Prompt" : "Prompt Ideas",
           heading: false,
           icon: icons.assistant,
           disabled: ask?.pending,
           onOpen: suggestions?.load,
           menu: assistMenu({
             suggestions,
-            settings: ideas.suggestions || !assistant.review ? [] : [assistant.review],
-            // An empty prompt has nothing to rewrite: its ideas stand alone.
-            templates: ideas.suggestions ? [] : (assistant.templates ?? []),
+            settings: hasPrompt && assistant.review ? [assistant.review] : [],
+            templates: hasPrompt ? (assistant.templates ?? []) : [],
             keepTemplateOrder: true,
-            custom: assistant.custom,
-            others: [assistant.more ?? []],
+            custom: hasPrompt ? assistant.custom : undefined,
+            others: hasPrompt ? [assistant.more ?? []] : [],
             last: [],
           }),
         }
