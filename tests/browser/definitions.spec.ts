@@ -118,15 +118,26 @@ test("Guide editing and restoring an earlier version create distinct saved revis
     route.fulfill({
       json: {
         profiles: [
-          { id: "fox", name: "Fox Quality", family: "test", kind: "image", version: 1 },
-          { id: "owl", name: "Owl Fast", family: "test", kind: "image", version: 1 },
+          {
+            id: "fox",
+            profileId: "custom:fox",
+            name: "Fox Quality",
+            family: "test",
+            kind: "image",
+            version: 1,
+            guideId: "owned",
+          },
+          {
+            id: "owl-file",
+            profileId: "custom:owl",
+            name: "Owl Fast",
+            family: "other",
+            kind: "image",
+            version: 1,
+            guideId: "owned",
+          },
         ],
       },
-    }),
-  );
-  await page.route("**/api/profiles/guide-bindings", (route) =>
-    route.fulfill({
-      json: { bindings: { profiles: {}, families: { test: { image: "owned" } } } },
     }),
   );
   const saved: (typeof original)[] = [structuredClone(original)];
@@ -259,7 +270,7 @@ test("Model classification saves and reads back while definition administration 
   await openNav(page, "Library");
   await section(page, "Library", "Files");
   const edit = async () => {
-    await page.getByRole("button", { name: "Actions for base.safetensors", exact: true }).click();
+    await page.getByRole("button", { name: "Actions for Base Model", exact: true }).click();
     await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   };
   await edit();
@@ -361,12 +372,29 @@ test("A combined profile's Backend select is a saved edit that switches what the
 test("The Profiles toolbar gives Download All its own link beside Import", async ({ page }) => {
   await fixtures(page);
   // Two families, so the Family filter has something to narrow.
+  await serveProfiles(page, [{ ...profiles[0]!, id: "custom:one-runtime", ready: false }]);
   await page.route("**/api/profiles/editable", (route) =>
     route.fulfill({
       json: {
         profiles: [
-          { id: "one", name: "One", kind: "image", family: "sdxl", version: 1 },
-          { id: "two", name: "Two", kind: "image", family: "flux2", version: 1 },
+          {
+            id: "one",
+            profileId: "custom:one-runtime",
+            name: "One",
+            kind: "image",
+            family: "sdxl",
+            version: 1,
+            readable: true,
+          },
+          {
+            id: "two",
+            profileId: "custom:two",
+            name: "Two",
+            kind: "image",
+            family: "flux2",
+            version: 1,
+            readable: true,
+          },
         ],
       },
     }),
@@ -389,6 +417,9 @@ test("The Profiles toolbar gives Download All its own link beside Import", async
   await expect(controls.nth(3)).toHaveAccessibleName("Import");
   await expect(download).toHaveAttribute("href", "/api/profiles/export");
   await expect(download).toHaveAttribute("download", "");
+  const table = page.getByRole("table", { name: "Editable Models", exact: true });
+  await expect(table.getByRole("row", { name: "One", exact: true })).toContainText("Needs Setup");
+  await expect(table.getByRole("row", { name: "Two", exact: true })).toContainText("Not in Picker");
 });
 
 test("Import opens a model profile, and a row's Duplicate copies it under a new ID", async ({
@@ -506,6 +537,8 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
     style("candid", "improve", "Candid"),
     style("uncensored", "improve", "Bold", { uncensored: true }),
     style("cinematic", "animate", "Cinematic Camera"),
+    style("light", "change", "Softer Shadows", { actions: ["edit"] }),
+    style("room", "change", "Moving Rooms", { actions: ["recreate"] }),
   ];
   const original = styles;
   let restoredVersion: number | undefined;
@@ -558,6 +591,18 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
   expect(saves[0].styles[0]).toMatchObject({ id: "candid", enabled: false });
   await expect(table.getByRole("switch", { name: "Enable Candid", exact: true })).not.toBeChecked();
 
+  await usedIn("Recreate");
+  await expect(names).toHaveText(["Moving Rooms"]);
+  await page.getByRole("button", { name: "New Template", exact: true }).click();
+  const scoped = page.getByRole("dialog", { name: "New Template", exact: true });
+  await expect(
+    scoped.getByRole("radiogroup", { name: "Show In", exact: true }).getByRole("radio", {
+      name: "Recreate",
+      exact: true,
+    }),
+  ).toBeChecked();
+  await scoped.getByRole("button", { name: "Cancel", exact: true }).click();
+
   await usedIn("Animate");
   await page.getByRole("button", { name: "New Template", exact: true }).click();
   const creating = page.getByRole("dialog", { name: "New Template", exact: true });
@@ -586,6 +631,22 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
     uncensored: true,
   });
   await expect(table.getByText("A moving camera.")).toBeVisible();
+  await table.getByRole("button", { name: "Edit Cinematic Camera", exact: true }).click();
+  const draft = dialog.getByRole("textbox", { name: "Brief", exact: true });
+  await draft.fill("My unsaved template.");
+  const editedHash = hash;
+  hash = "other-admin";
+  styles = styles.map((entry) =>
+    entry.id === "cinematic" ? { ...entry, description: "Another administrator's edit." } : entry,
+  );
+  await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Another administrator's edit.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("Stale.", { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("My unsaved template.");
+  expect(saves.at(-1).baseHash).toBe(editedHash);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Versions…", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
   await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();

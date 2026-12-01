@@ -13,7 +13,6 @@ import {
   videoDuration,
 } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
-import { useRecordGalleryView } from "./queries";
 
 import classes from "./MediaViewer.module.css";
 
@@ -21,12 +20,20 @@ import classes from "./MediaViewer.module.css";
  * Its model and steps, then its size and length, under its title in the viewer header and
  * Details; `full` wraps rather than truncating.
  */
-export function ViewerMetadata({ item, full }: { item: MediaItem; full?: boolean }) {
+export function ViewerMetadata({
+  item,
+  full,
+  variant,
+}: {
+  item: MediaItem;
+  full?: boolean;
+  variant?: string;
+}) {
   const { profiles } = useGenerationActions();
   const summary = modelSummary(item, profiles);
   const { width, height } = mediaSource(item);
   const line = [
-    comparisonVariant(item),
+    variant ?? comparisonVariant(item),
     summary,
     width && height ? `${width} × ${height}` : "",
     videoDuration(item),
@@ -81,7 +88,6 @@ export function ViewerChrome({
   closeLabel,
   details,
   focusClose,
-  recordView = true,
 }: {
   item?: MediaItem;
   label?: ReactNode;
@@ -92,9 +98,7 @@ export function ViewerChrome({
   closeLabel: string;
   details?: { opened: boolean; phone: boolean; toggle: () => void };
   focusClose?: boolean;
-  recordView?: boolean;
 }) {
-  useRecordGalleryView(recordView ? item : undefined);
   if (hidden) return null;
   return (
     <Group

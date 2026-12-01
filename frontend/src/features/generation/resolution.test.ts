@@ -129,6 +129,27 @@ test("new image drafts select a supported preset for their profile", () => {
     width: 864,
     height: 1152,
   });
+  const landscape = {
+    ...portrait,
+    defaults: { width: 1152, height: 864 },
+    aspectDefault: "4:3",
+    aspectPresets: [
+      ...portrait.aspectPresets!,
+      { label: "4:3", w: 1152, h: 864 },
+      { label: "9:16", w: 768, h: 1376 },
+    ],
+  };
+  assert.deepEqual(profileStartingSize(landscape), configured);
+  assert.deepEqual(
+    profileStartingSize({ ...landscape, kind: "video", options: { resolutions: ["480p"] } }),
+    { width: 768, height: 1376 },
+  );
+  assert.deepEqual(profileStartingSize({ ...landscape, aspectPolicy: "fixed" }), {
+    width: 1152,
+    height: 864,
+  });
+  const flexible = profileStartingSize({ ...landscape, aspectPresets: [] });
+  assert.ok(flexible.width < flexible.height);
 });
 
 const draft: GenerationInput = {

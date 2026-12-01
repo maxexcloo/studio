@@ -1,9 +1,8 @@
 import { Text, UnstyledButton } from "@mantine/core";
 
 import { letter } from "../../../../shared/compare";
+import type { MediaItem } from "../../types";
 import { useSideways } from "../../ui/usePhone";
-import { videoDuration } from "../gallery/mediaLabels";
-import { VideoDurationBadge } from "../gallery/VideoPlayButton";
 import type { PairDeckCard } from "./deck";
 import { DeckMedia } from "./DeckMedia";
 import { besideFits, useBoxShape } from "./mediaFit";
@@ -21,6 +20,7 @@ export function PairContent({
   picked,
   shown,
   select,
+  onDisplayed,
   view,
 }: {
   card: PairDeckCard;
@@ -28,6 +28,7 @@ export function PairContent({
   playing: boolean;
   picked?: number;
   shown?: number;
+  onDisplayed?: (item: MediaItem) => void;
   select: (side: number) => void;
   view: (index: number) => void;
 }) {
@@ -72,10 +73,10 @@ export function PairContent({
                     view(side);
                   }}
                 >
-                  <DeckMedia item={item} videoSlot={playing ? "deck" : undefined} />
-                  <VideoDurationBadge
-                    className={classes.pairDuration}
-                    duration={videoDuration(item)}
+                  <DeckMedia
+                    item={item}
+                    videoSlot={playing ? "deck" : undefined}
+                    onDisplayed={onDisplayed}
                   />
                 </div>
                 <UnstyledButton

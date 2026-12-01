@@ -685,7 +685,9 @@ const assistantEngine = registerAssistantRoutes(app, {
   taste: (req) => taste.area(ownerIdForRequest(req), "writing"),
 });
 
+const readComparisons = () => readRuntimeDocument(dataDir, "comparisons") ?? [];
 registerGalleryReadRoutes(app, {
+  comparisons: readComparisons,
   store,
   near: (text) => imageSearch.near(text),
   similar: (item, strictness) => imageSearch.similar(item, strictness),
@@ -909,8 +911,14 @@ const comparisons = registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
   validate: validateGenerationInput,
+  profile: async (profileId, account) => {
+    const { models } = await mediaModels(false);
+    return modelsForAccount(models, { studioAccount: account ?? undefined }).profiles.find(
+      ({ id }) => id === profileId,
+    );
+  },
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
-  read: () => readRuntimeDocument(dataDir, "comparisons") ?? [],
+  read: readComparisons,
   write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),
   ratings: (ownerId) =>
     readRuntimeDocument(dataDir, ownerDocumentName("comparison-ratings", ownerId)) ?? {},
@@ -1093,10 +1101,10 @@ const dream = createDream({
     };
   },
   cloudHeld: cloudLocalOnly,
-  canResumeAutomatically: (resource) => {
+  keepsWaitingWork: (resource) => {
     if (!resource.startsWith("worker:")) return false;
     const worker = workerById(resource.slice("worker:".length));
-    return Boolean(worker && runtime?.controller.canResumeAutomatically(worker.url));
+    return Boolean(worker && runtime?.controller.keepsWaitingWork(worker.url));
   },
   online: async (kind, backend) => {
     if (backend === "cloud") {

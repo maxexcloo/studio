@@ -227,6 +227,87 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
 
   tool(
     server,
+    "prompting",
+    "manage prompting",
+    "Read Library Instructions and Templates, or edit them on explicit request. Edit and revert need base_hash from get. Templates edit replaces the full ordered list. draft marks templates AI-Drafted until approved. defaults adopts the current instructions as site defaults.",
+    {
+      target: z.enum(["instructions", "templates"]),
+      action: z.enum(["list", "get", "history", "edit", "revert", "approve", "defaults"]),
+      id: id.optional(),
+      text: z.string().optional(),
+      styles: z.array(z.record(z.string(), z.unknown())).optional(),
+      version: z.number().int().positive().optional(),
+      base_hash: z.string().optional(),
+      draft: z.boolean().optional(),
+    },
+    async ({ target, action, id: name, text, styles, version, base_hash, draft }, signal) => {
+      if (version && action !== "get" && action !== "revert")
+        throw new Error("version is for get or revert.");
+      if (name && (target === "templates" || action === "list" || action === "defaults"))
+        throw new Error("id selects an individual instruction.");
+      if ((styles || draft !== undefined) && (target !== "templates" || action !== "edit"))
+        throw new Error("styles and draft are for editing Templates.");
+      if (text !== undefined && (target !== "instructions" || action !== "edit"))
+        throw new Error("text is for editing an instruction.");
+      if ((action === "edit" || action === "revert") && !base_hash)
+        throw new Error("Pass base_hash from get.");
+      if (action === "revert" && !version) throw new Error("Pass a saved version.");
+      if (target === "templates") {
+        const base = "/api/profiles/prompt-styles";
+        if (action === "defaults") throw new Error("Only Instructions have site defaults.");
+        if (action === "history")
+          return mcpJson(await api("GET", `${base}/versions`, undefined, signal));
+        if (action === "approve") return mcpJson(await api("POST", `${base}/approve`, {}, signal));
+        if (action === "revert")
+          return mcpJson(
+            await api("POST", `${base}/revert`, { version, baseHash: base_hash }, signal),
+          );
+        if (action === "edit") {
+          if (!styles)
+            throw new Error("Pass the full ordered styles list from get with your edits.");
+          return mcpJson(await api("PUT", base, { styles, baseHash: base_hash, draft }, signal));
+        }
+        if (version)
+          return mcpJson(await api("GET", `${base}/versions/${version}`, undefined, signal));
+        const current = await api("GET", base, undefined, signal);
+        return mcpJson(
+          action === "list"
+            ? {
+                ...current,
+                styles: current.styles.map(({ instruction, ...info }) => info),
+              }
+            : current,
+        );
+      }
+
+      const base = "/api/profiles/prompt-instructions";
+      if (action === "approve") throw new Error("Only draft Templates need approval.");
+      if (action === "defaults") return mcpJson(await api("POST", `${base}/defaults`, {}, signal));
+      if (action === "list" || action === "get") {
+        const { instructions } = await api("GET", base, undefined, signal);
+        if (action === "list")
+          return mcpJson({ instructions: instructions.map(({ text, initial, ...info }) => info) });
+        const entry = instructions.find(({ id }) => id === name);
+        if (!entry) throw new Error("Pass an instruction ID from list.");
+        if (!version) return mcpJson(entry);
+      }
+      if (!name) throw new Error("Pass an instruction ID from list.");
+      const route = `${base}/${encodeURIComponent(name)}`;
+      if (action === "history" || action === "revert" || (action === "get" && version)) {
+        const history = await api("GET", `${route}/history`, undefined, signal);
+        if (action === "history") return mcpJson(history);
+        const saved = history.versions.find((entry) => entry.version === version);
+        if (!saved) throw new Error("Choose a saved version from history.");
+        if (action === "get") return mcpJson(saved);
+        text = saved.text;
+      }
+      if (!text) throw new Error("Pass the complete instruction including its placeholders.");
+      return mcpJson(await api("PUT", route, { text, baseHash: base_hash }, signal));
+    },
+  );
+
+  tool(
+    server,
     "library",
     "library",
     "Search or read Studio's LoRAs and models with provenance (source, origin, version, triggers, strength, links). view installed (default), catalogue (catalogued, installed or not) or updates (available updates). get with key returns one entry in full.",
@@ -790,9 +871,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     server,
     "profile_edit",
     "edit profile or guide",
-    'Change a profile, guide or the guide bindings when the user asks; every change is a new version recorded as from chat. edit saves text (the whole JSON) or patch (a JSON merge patch; null removes a key, so {"profiles": {"custom:<id>": null}} removes a profile\'s binding and {"families": {"<family>": {"image": "<pack>"}}} sets a family\'s guide); draft saves the same way but marks it AI-Drafted, visible to administrators only until approved; approve clears AI-Drafted; revert restores version as a new version; remove deletes a profile (its versions stay), or a guide no profile or family uses (its versions stay, so revert restores it), only when the user asks to remove it. edit, draft, revert and remove need base_hash from profiles get: a stale one is refused. Profiles are checked like Library › Profiles; warnings come back. bindings takes no id.',
+    'Change a profile, guide or the guide bindings when the user asks; every change is a new version recorded as from chat. create takes a new profile id and its whole JSON as text and saves it as AI-Drafted. edit saves text (the whole JSON) or patch (a JSON merge patch; null removes a key, so {"profiles": {"custom:<id>": null}} removes a profile\'s binding and {"families": {"<family>": {"image": "<pack>"}}} sets a family\'s guide); draft saves the same way but marks it AI-Drafted, visible to administrators only until approved; approve clears AI-Drafted; revert restores version as a new version; remove deletes a profile (its versions stay), or a guide no profile or family uses (its versions stay, so revert restores it), only when the user asks to remove it. edit, draft, revert and remove need base_hash from profiles get: a stale one is refused. Profiles are checked like Library › Profiles; warnings come back. bindings takes no id.',
     {
-      action: z.enum(["draft", "edit", "approve", "revert", "remove"]),
+      action: z.enum(["create", "draft", "edit", "approve", "revert", "remove"]),
       target: z.enum(["profile", "guide", "bindings"]).default("profile"),
       id: z.string().trim().min(1).max(120).optional(),
       text: z.string().min(2).max(2000000).optional(),
@@ -814,6 +895,13 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           ...(saved.version || saved.meta ? { version: saved.version || saved.meta } : {}),
           ...(saved.warnings?.length ? { warnings: saved.warnings } : {}),
         });
+      if (action === "create") {
+        if (target !== "profile" || !text || patch || base_hash || version)
+          throw new Error("Create takes a new profile id and its whole JSON as text.");
+        return reply(
+          await api("POST", "/api/profiles/editable", { id: name, text, draft: true }, signal),
+        );
+      }
       if (action === "approve") {
         const { meta } = await api("POST", `${base}/approve`, {}, signal);
         return mcpJson({ target, id: name, approved: true, meta });

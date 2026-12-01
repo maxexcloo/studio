@@ -5,9 +5,12 @@ import path from "node:path";
 import test from "node:test";
 
 import { anyConstraints } from "../../shared/projects.ts";
-import { createProjects, projectPatch } from "../domain/projects.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { closeRuntimeDatabase, writeRuntimeDocument } from "../persistence/runtime.ts";
-import {
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-project-runtime-");
+const { createProjects, projectPatch } = await import("../domain/projects.ts");
+const {
   assertAvoided,
   briefLine,
   createChatChoices,
@@ -17,7 +20,7 @@ import {
   projectTargets,
   registerProjectTool,
   withoutTasteExclusions,
-} from "./project.js";
+} = await import("./project.js");
 
 const dataDir = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-project-"));
@@ -263,7 +266,7 @@ function projectTool(t, chat = "chat-a") {
     pageUrl: (_account, id, index) => `https://studio.test/results/${id}/${index}`,
     async request(method, route, body, account) {
       assert.equal(account, owner);
-      if (method === "GET" && route === "/api/assistant")
+      if (method === "GET" && route === "/api/assistant?templates=1")
         return {
           themes: [
             { id: "walk", label: "Walk", instruction: "Track the subject." },

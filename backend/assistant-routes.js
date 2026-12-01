@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-import { cardKinds } from "../shared/characters.ts";
+import { cardKinds, cardsOff } from "../shared/characters.ts";
 import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
@@ -242,7 +242,47 @@ export function registerAssistantRoutes(
     next();
   });
 
-  directRoute(app, "GET", "/api/assistant", async (account) => {
+  const templateCatalogue = (uncensored) => {
+    const store = promptStyleStore();
+    return {
+      defaultPreset: store.defaultId(uncensored),
+      // Library › Templates' menus: Improve Prompt's styles, Animate's themes and fixed AI edits.
+      ...Object.fromEntries(
+        [
+          ["presets", "improve"],
+          ["themes", "animate"],
+          ["changes", "change"],
+        ].map(([key, kind]) => [
+          key,
+          store
+            .usable(kind)
+            .filter((style) => uncensored || !style.uncensored)
+            .map(({ id, label, description, actions, system, uncensored }) => ({
+              id,
+              label,
+              description,
+              ...(system ? { system } : {}),
+              ...(uncensored ? { uncensored } : {}),
+              ...(kind === "change" && actions ? { actions } : {}),
+              ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
+                ? { group: changeTemplateGroups[id] }
+                : {}),
+            })),
+        ]),
+      ),
+      modifiers: store
+        .modifiers()
+        .filter((style) => uncensored || !style.uncensored)
+        .map(({ id, label, description, uncensored }) => ({
+          id,
+          label,
+          description,
+          ...(uncensored ? { uncensored } : {}),
+        })),
+    };
+  };
+
+  directRoute(app, "GET", "/api/assistant", async (account, { query }) => {
     // Without the feature the app hides every assistant control, as without a gateway.
     if (!engine || !allowed(account, "promptAssistant"))
       return {
@@ -251,6 +291,11 @@ export function registerAssistantRoutes(
       };
     try {
       const uncensored = allowed(account, "uncensoredModels");
+      if (query.templates === "1")
+        return {
+          status: 200,
+          payload: { ok: true, available: true, ...templateCatalogue(uncensored) },
+        };
       // Profiles whose guide says a negative does nothing: the composer hides its negative writer there.
       const noNegative = (await profiles({ studioAccount: account }))
         .filter((profile) => {
@@ -274,40 +319,7 @@ export function registerAssistantRoutes(
         writingModel: await engine.model("rewrite", false, writer),
         defaultTextSide: defaultTextSide(environment),
         models,
-        defaultPreset: promptStyleStore().defaultId(uncensored),
-        // Library › Templates' menus: Improve Prompt's styles, Animate's themes and fixed AI edits.
-        ...Object.fromEntries(
-          [
-            ["presets", "improve"],
-            ["themes", "animate"],
-            ["changes", "change"],
-          ].map(([key, kind]) => [
-            key,
-            promptStyleStore()
-              .usable(kind)
-              .filter((style) => uncensored || !style.uncensored)
-              .map(({ id, label, description, actions, system, uncensored }) => ({
-                id,
-                label,
-                description,
-                ...(system ? { system } : {}),
-                ...(uncensored ? { uncensored } : {}),
-                ...(kind === "change" && actions ? { actions } : {}),
-                ...(kind === "change" && Object.hasOwn(changeTemplateGroups, id)
-                  ? { group: changeTemplateGroups[id] }
-                  : {}),
-              })),
-          ]),
-        ),
-        modifiers: promptStyleStore()
-          .modifiers()
-          .filter((style) => uncensored || !style.uncensored)
-          .map(({ id, label, description, uncensored }) => ({
-            id,
-            label,
-            description,
-            ...(uncensored ? { uncensored } : {}),
-          })),
+        ...templateCatalogue(uncensored),
         uncensored,
         loras: allowed(account, "loras"),
         noNegative,
@@ -533,8 +545,7 @@ export function registerAssistantRoutes(
   // card editors, and the MCP `cards` tool. Each needs a text model that reads images.
   async function cardImages(account, assetIds, stop, work) {
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
+    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
     try {
       if (!(await engine.supportsVision()))
@@ -587,8 +598,7 @@ export function registerAssistantRoutes(
     const description = String(body?.description || "").trim();
     if (!description) return refuse(400, "Write a description to improve.").refusal;
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
+    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
     try {
       const result = await engine.improveCard({

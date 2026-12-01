@@ -1,9 +1,8 @@
 import {
   ActionIcon,
-  Badge,
   Box,
-  Button,
   Group,
+  Menu,
   Modal,
   SegmentedControl,
   Text,
@@ -11,7 +10,6 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
-import { useQuery } from "@tanstack/react-query";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -26,26 +24,24 @@ import {
   useState,
 } from "react";
 
+import { letter } from "../../../../shared/compare";
 import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
-import { loraName } from "../../../../shared/profiles";
-import { promptDescription, promptWords } from "../../../../shared/titles";
-import { likeColour } from "../../theme";
+import { likeColour, menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
+import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
-import { enabledLoras } from "../gallery/editProfile";
-import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
-import { galleryItemQuery } from "../gallery/queries";
+import { useRecordGalleryView } from "../gallery/queries";
 import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
 import { ViewerDetails, dismissViewer } from "../gallery/ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "../gallery/ViewerMediaStrip";
 import { ZoomImage } from "../gallery/zoomImage";
-import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
 import type { Choice } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
@@ -60,142 +56,50 @@ import { type Fly, SwipeCard } from "./SwipeCard";
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
-function dreamCaption(item: DreamItem, title?: string) {
-  const video = item.type === "video";
-  const label = (text?: string) => (video ? promptDescription(text) : text);
-  const resultTitle = label(item.title) || (video ? promptWords(item.prompt) : "");
-  const savedWhy = video
-    ? item.dream?.why?.split(" · ").map(promptDescription).filter(Boolean).join(" · ")
-    : item.dream?.why;
-  // Clips written before Dream named them say how they were made, over their gallery title.
-  const why =
-    savedWhy ||
-    (video
-      ? [item.dream?.arm === "extend" ? "Extended" : "Animated", resultTitle]
-          .filter(Boolean)
-          .join(" · ")
-      : "");
-  const [direction, ...details] = why.split(" · ");
-  // How a clip was made heads nothing when the subject can: it belongs in the reason.
-  const made = /^(?:Extended|Animated) with /.test(direction);
-  const customTitle = label(title);
-  const heading =
-    customTitle || (made ? "" : direction) || label(item.resultSet?.variation) || resultTitle;
-  const reason = customTitle || made ? why : details.join(" · ");
-  return { heading, reason };
-}
-
-/** Why Dream made a result and the LoRAs it tried, each rated here. */
-function Caption({ item, full, title }: { item: DreamItem; full: boolean; title?: string }) {
-  const info = useQuery(loraInfoQuery);
-  const { heading, reason } = dreamCaption(item, title);
-  // The LoRAs Dream tried, each rated here so a new one joins (or leaves) the account's Liked LoRAs.
-  const loras = (enabledLoras(item.settings) ?? []).map((lora) => String(lora.name));
-  const project = item.dream?.inputs?.project;
-  return (
-    <div className={classes.caption}>
-      {project && (
-        <Badge
-          size="xs"
-          variant="default"
-          mb={4}
-          w="fit-content"
-          leftSection={<icons.project size={12} />}
-        >
-          {project}
-        </Badge>
-      )}
-      {heading && (
-        <Text fw={600} lineClamp={full ? undefined : 1}>
-          {heading}
-        </Text>
-      )}
-      {reason && (
-        <Text size="sm" c="dimmed" lineClamp={full ? undefined : 2}>
-          {reason}
-        </Text>
-      )}
-      {loras.map((file) => {
-        const title = loraName(file, info.data?.loras[file]);
-        return (
-          <Group key={file} gap="xs" wrap="nowrap" justify="space-between">
-            <Text size="xs" truncate>
-              LoRA: {title}
-            </Text>
-            <LoraRatings file={file} title={title} />
-          </Group>
-        );
-      })}
-    </div>
-  );
-}
-
-function LibraryCaption({ item, full }: { item: MediaItem; full: boolean }) {
-  const title = mediaTitle(item);
-  const prompt = item.type === "video" ? promptDescription(item.prompt) : item.prompt?.trim();
-  return (
-    <div className={classes.caption}>
-      <ViewerTitle item={item} title={title} lineClamp={full ? undefined : 2} />
-      <ViewerMetadata item={item} />
-      {prompt && prompt.toLowerCase() !== title.toLowerCase() && (
-        <Text size="sm" c="dimmed" lineClamp={full ? undefined : 2}>
-          {prompt}
-        </Text>
-      )}
-    </div>
-  );
-}
-
 /** The deck's short caption over the media, or alongside it when held sideways. */
 export function CardText({
   item,
-  dreamt,
-  title,
   full = false,
   hideText,
+  variant,
+  wrapMetadata,
   leading,
   controls,
-  progress,
   ref,
 }: {
   item: MediaItem;
-  dreamt: boolean;
-  title?: string;
   full?: boolean;
   hideText?: boolean;
+  variant?: string;
+  wrapMetadata?: boolean;
   leading?: ReactNode;
-  /** A video's play/pause and sound, at the text's right end. */
+  /** A video's play/pause and sound, after its metadata. */
   controls?: ReactNode;
-  progress?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const caption = hideText ? null : dreamt ? (
-    <Caption item={item as DreamItem} full={full} title={title} />
-  ) : (
-    <LibraryCaption item={item} full={full} />
+  const metadata = !hideText && (
+    <ViewerMetadata item={item} variant={variant} full={wrapMetadata} />
   );
   return (
     <div
       className={classes.overlay}
       data-video={Boolean(controls) || undefined}
-      role={ref && !hideText ? "group" : undefined}
-      aria-label={ref && !hideText ? "Result Caption" : undefined}
+      role={hideText ? undefined : "group"}
+      aria-label={hideText ? undefined : "Result Caption"}
     >
       {leading}
-      <div ref={ref}>
+      <div className={classes.caption} data-video={Boolean(controls) || undefined} ref={ref}>
+        {!hideText && <ViewerTitle item={item} lineClamp={full ? undefined : 2} />}
         {controls ? (
-          <Group wrap="nowrap" align="flex-end" gap={0}>
+          <Group wrap="nowrap" gap="xs">
             <Box flex={1} miw={0}>
-              {caption}
+              {metadata}
             </Box>
-            <Box pr="md" pb="sm">
-              {controls}
-            </Box>
+            {controls}
           </Group>
         ) : (
-          caption
+          metadata
         )}
-        {progress && <div className={classes.progressRow}>{progress}</div>}
       </div>
     </div>
   );
@@ -203,17 +107,19 @@ export function CardText({
 
 interface FaceProps {
   item: MediaItem;
+  onDisplayed: (item: MediaItem) => void;
   swipe: SwipeGesture;
   /** A tap or click on the media, which shows or hides all the chrome. */
   onTap: () => void;
   bare: boolean;
+  alignTop: boolean;
 }
 
-function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
+function PreviewImage({ item, onDisplayed, swipe, onTap, bare, alignTop }: FaceProps) {
   const source = mediaSource(item);
   return (
     <div className={classes.fit}>
-      <Suspense fallback={<DeckMedia item={item} />}>
+      <Suspense fallback={<DeckMedia item={item} alignTop={alignTop} onDisplayed={onDisplayed} />}>
         <ZoomImage
           mediaId={item.id}
           src={source.displayUrl}
@@ -225,13 +131,15 @@ function PreviewImage({ item, swipe, onTap, bare }: FaceProps) {
           swipe={swipe}
           onTap={onTap}
           hideControls={bare}
+          fitAtTop={alignTop}
+          onDisplayed={() => onDisplayed(item)}
         />
       </Suspense>
     </div>
   );
 }
 
-function PreviewFace({ item, swipe, onTap, bare }: FaceProps) {
+function PreviewFace({ item, onDisplayed, swipe, onTap, bare, alignTop }: FaceProps) {
   const videoSwipe = useTouchSwipe(swipe);
   const dragged = useRef(false);
   return (
@@ -254,9 +162,22 @@ function PreviewFace({ item, swipe, onTap, bare }: FaceProps) {
       })}
     >
       {item.type === "image" ? (
-        <PreviewImage item={item} swipe={swipe} onTap={onTap} bare={bare} />
+        <PreviewImage
+          item={item}
+          onDisplayed={onDisplayed}
+          swipe={swipe}
+          onTap={onTap}
+          bare={bare}
+          alignTop={alignTop}
+        />
       ) : (
-        <DeckMedia key={item.id} item={item} videoSlot="preview" />
+        <DeckMedia
+          key={item.id}
+          item={item}
+          videoSlot="preview"
+          alignTop={alignTop}
+          onDisplayed={onDisplayed}
+        />
       )}
     </div>
   );
@@ -272,15 +193,17 @@ function isPreviewBackdrop(target: HTMLElement, x: number, y: number) {
   );
   // ZoomImage's picture has its own footprint. An unzoomable video or still fills a contain box.
   if (!media) return true;
-  if (fit.dataset.cover) return false;
   const width = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
   const height = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
   if (!width || !height) return false;
   const rect = media.getBoundingClientRect();
   const scale = Math.min(rect.width / width, rect.height / height);
+  const fittedHeight = height * scale;
+  const top = fit.dataset.alignTop ? rect.top : rect.top + (rect.height - fittedHeight) / 2;
   return (
     Math.abs(x - (rect.x + rect.width / 2)) > (width * scale) / 2 ||
-    Math.abs(y - (rect.y + rect.height / 2)) > (height * scale) / 2
+    y < top ||
+    y > top + fittedHeight
   );
 }
 
@@ -294,6 +217,7 @@ const previewKeys: Partial<Record<string, SwipeDirection>> = {
 /** The deck's cards in the shared viewer chrome, with Dream's own verdicts and Undo. */
 export function DreamPreview({
   card,
+  original,
   side,
   setSide,
   marked,
@@ -310,6 +234,8 @@ export function DreamPreview({
   playback,
 }: {
   card: DeckCard;
+  /** Null reserves the selector while an available source is being resolved. */
+  original: MediaItem | null | undefined;
   side: number;
   setSide: (side: number) => void;
   marked?: DreamPairSide[];
@@ -328,7 +254,10 @@ export function DreamPreview({
   const id = useId();
   const closeIfTop = closeWhenTop(id, close);
   const phone = usePhone();
+  const recordView = useRecordGalleryView();
   const [details, setDetails] = useState(false);
+  const [comparisonMenu, setComparisonMenu] = useState(false);
+  const menuBounds = useActionMenuBounds(comparisonMenu);
   const [originalFor, setOriginalFor] = useState<string>();
   // A tap shows or hides all the chrome at once: the top bar, the card's text and the verdicts.
   const [bare, setBare] = useState(false);
@@ -359,26 +288,16 @@ export function DreamPreview({
   const current = (
     card.kind === "pair" || card.kind === "set" ? card.items[side] : card.item
   ) as DreamItem;
-  const sourceId = !items && current.type === "image" ? current.parentItemId : undefined;
-  const original = useQuery({
-    ...galleryItemQuery(sourceId ?? ""),
-    enabled: Boolean(sourceId),
-    select: ({ item }) =>
-      item.id !== current.id && item.type === "image" && item.status === "done" && item.url
-        ? item
-        : undefined,
-  }).data;
   const originalShown = originalFor === current.id ? original : undefined;
   const showingOriginal = Boolean(originalShown);
   const item = (originalShown ?? current) as DreamItem;
-  const captionTitle =
-    card.kind === "set" ? card.title : card.kind === "pair" ? card.question : undefined;
   const showCaption = card.kind !== "library";
-  const dreamt = showCaption && !showingOriginal;
-  const caption = dreamCaption(item, captionTitle);
+  const captionOverlay = showCaption && !bare;
   const { play, controls, progress } = playback;
-  const showOverlay = !bare && (showCaption || controls);
-  const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original);
+  const comparison = card.kind === "pair" ? card : undefined;
+  const hasSelector = Boolean(comparison) || original !== undefined;
+  const showOverlay = !bare && (showCaption || controls || hasSelector);
+  const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original ?? undefined);
   const next = showingOriginal ? current : items?.[side + 1];
   function swipe(direction: SwipeDirection) {
     if (layerAbove(stage.current) || (phone && details)) return false;
@@ -405,47 +324,105 @@ export function DreamPreview({
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
   }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
-  const comparisonChoices = card.kind === "pair" && (
+  const selector = hasSelector && (
     <Group
       gap="xs"
       wrap="nowrap"
       justify="center"
-      className={classes.previewComparison}
-      data-actions-hidden={(phone && details) || undefined}
-      inert={phone && details}
+      className={classes.previewSelector}
+      data-actions-hidden={original === null || (phone && details) || undefined}
+      inert={original === null || (phone && details)}
     >
       <Group ref={choices} wrap="nowrap" miw={0} className={classes.previewChoices}>
-        <SegmentedControl
-          aria-label="Comparison Results"
-          flex="none"
-          styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
-          value={String(side)}
-          onChange={(value) => setSide(Number(value))}
-          data={card.items.map((_, index) => ({
-            value: String(index),
-            label: (
-              <Group component="span" gap={4} wrap="nowrap" className={classes.previewChoiceLabel}>
-                <Text span size="sm" truncate title={sideLabel(card, index)}>
-                  {sideLabel(card, index)}
-                </Text>
-                <ChosenMark chosen={isMarked(index)} />
-                {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
-              </Group>
-            ),
-          }))}
-        />
+        {comparison ? (
+          <SegmentedControl
+            aria-label="Comparison Results"
+            flex="none"
+            styles={{ label: { paddingInline: "var(--mantine-spacing-xs)" } }}
+            value={String(side)}
+            onChange={(value) => setSide(Number(value))}
+            data={comparison.items.map((_, index) => {
+              const label = sideLabel(comparison, index);
+              return {
+                value: String(index),
+                label: (
+                  <Group
+                    component="span"
+                    gap={4}
+                    wrap="nowrap"
+                    className={classes.previewChoiceLabel}
+                  >
+                    {phone ? (
+                      <>
+                        <Text span size="sm" aria-hidden="true">
+                          {letter(index)}
+                        </Text>
+                        <VisuallyHidden>{label}</VisuallyHidden>
+                      </>
+                    ) : (
+                      <Text span size="sm" truncate title={label}>
+                        {label}
+                      </Text>
+                    )}
+                    <ChosenMark chosen={isMarked(index)} />
+                    {isMarked(index) && <VisuallyHidden> Marked</VisuallyHidden>}
+                  </Group>
+                ),
+              };
+            })}
+          />
+        ) : (
+          <SegmentedControl
+            aria-label="Image Versions"
+            value={showingOriginal ? "original" : "current"}
+            onChange={(value) => setOriginalFor(value === "original" ? current.id : undefined)}
+            data={[
+              { value: "original", label: "Original" },
+              { value: "current", label: "Current" },
+            ]}
+          />
+        )}
       </Group>
-      <Button
-        flex="none"
-        size="xs"
-        variant={isMarked(side) ? "light" : "default"}
-        aria-label="Mark This Variant"
-        aria-pressed={isMarked(side)}
-        leftSection={<icons.select size={16} />}
-        onClick={() => toggleMarked(comparisonVotes[side])}
-      >
-        Mark
-      </Button>
+      {comparison && (
+        <>
+          <Tooltip label="Mark This Variant">
+            <ActionIcon
+              flex="none"
+              size="sm"
+              data-touch-target
+              variant={isMarked(side) ? "light" : "default"}
+              aria-label="Mark This Variant"
+              aria-pressed={isMarked(side)}
+              onClick={() => toggleMarked(comparisonVotes[side])}
+            >
+              <icons.select size={16} />
+            </ActionIcon>
+          </Tooltip>
+          <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setComparisonMenu}>
+            <PopupTooltip label="Comparison Actions">
+              <Menu.Target>
+                <ActionIcon
+                  flex="none"
+                  size="sm"
+                  data-touch-target
+                  variant="default"
+                  aria-label="Comparison Actions"
+                >
+                  <icons.more size={16} />
+                </ActionIcon>
+              </Menu.Target>
+            </PopupTooltip>
+            <Menu.Dropdown>
+              <Menu.Item
+                leftSection={<icons.superLike size={16} />}
+                onClick={() => act("like-all")}
+              >
+                Like All
+              </Menu.Item>
+            </Menu.Dropdown>
+          </Menu>
+        </>
+      )}
     </Group>
   );
   function onKeyDown(event: KeyboardEvent) {
@@ -494,15 +471,18 @@ export function DreamPreview({
           <div
             ref={stageRef}
             tabIndex={-1}
-            data-comparison={card.kind === "pair" || undefined}
+            data-preview-selector={hasSelector || undefined}
+            data-caption-overlay={captionOverlay || undefined}
             className={`${classes.previewStage} ${viewerClasses.viewerStage}`}
             style={
               showOverlay
                 ? ({
                     "--overlay-space":
-                      showCaption && (items || sourceId)
-                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-comparison-inset, 0px))"
-                        : `${overlay.height}px`,
+                      showCaption && (items || hasSelector)
+                        ? "calc(1lh + var(--mantine-spacing-sm) + var(--preview-selector-inset, 0px))"
+                        : hasSelector
+                          ? "var(--preview-selector-inset)"
+                          : `${overlay.height}px`,
                   } as CSSProperties)
                 : undefined
             }
@@ -535,7 +515,14 @@ export function DreamPreview({
                           : undefined
                   }
                 >
-                  <PreviewFace item={item} swipe={strip.gesture} onTap={cycleChrome} bare={bare} />
+                  <PreviewFace
+                    item={item}
+                    onDisplayed={recordView}
+                    swipe={strip.gesture}
+                    onTap={cycleChrome}
+                    bare={bare}
+                    alignTop={captionOverlay}
+                  />
                 </section>
                 <Neighbour item={next} side="next" />
               </div>
@@ -544,20 +531,20 @@ export function DreamPreview({
               <CardText
                 ref={overlay.ref}
                 hideText={!showCaption}
-                leading={comparisonChoices}
+                leading={selector}
+                variant={comparison?.labels?.[side]}
+                wrapMetadata={Boolean(phone && comparison)}
                 controls={controls}
-                progress={progress}
                 item={item}
-                dreamt={dreamt}
-                title={captionTitle}
               />
             )}
+            {showOverlay && progress}
             {play && <VideoPlayButton play={play} />}
           </div>
           <ViewerChrome
             item={item}
             hidden={bare}
-            hideInfo={showCaption && (!dreamt || Boolean(caption.heading || caption.reason))}
+            hideInfo={showCaption}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
             closeLabel="Close Preview"
@@ -568,23 +555,8 @@ export function DreamPreview({
             hidden={bare}
             data-actions-hidden={(phone && details) || undefined}
             data-source-image={showingOriginal || undefined}
-            inert={phone && details}
+            inert={(phone && details) || showingOriginal}
           >
-            {original && (
-              <Group gap="xs" justify="center" mb="xs">
-                <SegmentedControl
-                  aria-label="Image Versions"
-                  value={showingOriginal ? "original" : "current"}
-                  onChange={(value) =>
-                    setOriginalFor(value === "original" ? current.id : undefined)
-                  }
-                  data={[
-                    { value: "original", label: "Original" },
-                    { value: "current", label: "Current" },
-                  ]}
-                />
-              </Group>
-            )}
             {card.kind === "set" && (
               <Group
                 ref={choices}
@@ -638,7 +610,7 @@ export function DreamPreview({
               card={card}
               quickRating={quickRating}
               act={act}
-              hidden={showingOriginal}
+              hidden={false}
               expanded
               singleImageComparison={card.kind === "pair" && item.type === "image"}
               marked={Boolean(marked?.length)}
@@ -652,7 +624,7 @@ export function DreamPreview({
                 />
               }
               leading={<DeckUndo disabled={!canUndo} onClick={undo} />}
-              item={item}
+              item={current}
             />
           </div>
         </div>

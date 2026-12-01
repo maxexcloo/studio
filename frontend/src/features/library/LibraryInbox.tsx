@@ -138,7 +138,6 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
       setSelection((current) => current.filter((id) => !removed.has(id)));
       if (failures.length) {
         client.setQueryData(cardInboxQuery.queryKey, (current) => ({
-          hasPendingSuggestions: current?.hasPendingSuggestions ?? true,
           suggestions: [
             ...failures.map(({ card }) => card),
             ...(current?.suggestions ?? []).filter(({ id }) => !failed.has(id)),

@@ -22,6 +22,18 @@ export const isComparisonSet = (set?: { title?: string; source?: string }) =>
     (set?.title && /^Compare(?: |:)/.test(set.title)),
   );
 
+export function comparisonMemberIds(records: { jobIds: string[]; itemIds?: string[] }[]) {
+  const items = new Set<string>();
+  const jobs = new Set<string>();
+  for (const { itemIds, jobIds } of records)
+    for (const [index, jobId] of jobIds.entries()) {
+      const itemId = itemIds?.[index];
+      if (itemId) items.add(itemId);
+      else if (jobId) jobs.add(jobId);
+    }
+  return { items, jobs };
+}
+
 /** A variant's letter by its index: A, B, C… */
 export const letter = (index: number) => String.fromCharCode(65 + index);
 

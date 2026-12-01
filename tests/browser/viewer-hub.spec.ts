@@ -390,7 +390,9 @@ test("Retrying a report records the issue without queuing another accepted repla
   expect(state.gallery.find((item) => item.id === "hub")?.rating).toBe("disliked");
 });
 
-test("Report can inspect the displayed image before sending a reviewed fix", async ({ page }) => {
+test("Report can inspect the displayed image before sending a reviewed fix", async ({
+  page,
+}, testInfo) => {
   const asked: any[] = [];
   const { state } = await seedFix(page, asked);
   const inspected: unknown[] = [];
@@ -408,6 +410,15 @@ test("Report can inspect the displayed image before sending a reviewed fix", asy
   // The finding fills the details in place, with Undo.
   const details = report.getByRole("textbox", { name: "Details", exact: true });
   await expect(details).toHaveValue("six toes");
+  if (testInfo.project.use.isMobile) {
+    await details.click();
+    const editor = page.getByRole("dialog", { name: "Details", exact: true });
+    await expect(editor.getByRole("textbox", { name: "Details", exact: true })).toBeFocused();
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(editor).toBeHidden();
+    await expect(details).toHaveValue("six toes");
+    await expect(report).toBeVisible();
+  }
   await promptMenu(report, "Details");
   await expect(page.getByRole("menuitem", { name: "Undo", exact: true })).toBeVisible();
   // Escape closes only the menu, not the dialog beneath it.
@@ -759,7 +770,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
   }
   await more.click();
   const tools = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
-  await expect(tools.getByRole("menuitem", { name: "Refresh", exact: true })).toBeVisible();
+  await expect(tools.getByRole("menuitem", { name: "Get Suggestions", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Clear", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");

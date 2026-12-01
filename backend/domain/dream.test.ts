@@ -284,7 +284,7 @@ function fixture(t: TestContext, catalogue = profiles) {
         media: reach(state.online[backend === "cloud" ? "cloud" : kind]),
       };
     },
-    canResumeAutomatically: (resource) => state.returning.has(resource),
+    keepsWaitingWork: (resource) => state.returning.has(resource),
     cloudHeld: async () => state.cloudHeld,
     slots: () => state.slots,
     text: () => ({ side: "cloud", uncensored: false }),
@@ -486,7 +486,10 @@ function fixture(t: TestContext, catalogue = profiles) {
 }
 
 test("Dream waits paused until resumed, queues one hidden job per account only while Studio is idle and waits below other work", async (t) => {
-  const { dream, store, admission, dreamJobs, live, state } = fixture(t);
+  const { dream, store, admission, dreamJobs, live, state } = fixture(t, [
+    { ...profiles[0], aspectPresets: [{ label: "3:4", w: 896, h: 1184 }] },
+    ...profiles.slice(1),
+  ]);
   assert.deepEqual(dream.read("alice").settings, dreamDefaults);
   await dream.tick();
   assert.equal(dreamJobs().length, 0);
@@ -520,6 +523,7 @@ test("Dream waits paused until resumed, queues one hidden job per account only w
   assert.equal(job.priority, queuePriority.dream);
   assert.equal(job.input.kind, "image");
   assert.equal(job.input.profileId, "flux");
+  assert.deepEqual([job.input.width, job.input.height], [896, 1184]);
   assert.equal(job.input.prompt, "dream 1");
   // The title written with the prompt goes to the result (gallery/store.js).
   assert.equal((job.input.writing as { title?: string }).title, "Fox Dream 1");
@@ -929,6 +933,13 @@ test("Dream draws from the models and tags a person favours over those it learnt
   assert.match(system, /Choose your own starting point/);
   // A fresh concept features no tag.
   assert.doesNotMatch(system, /Keep this taste they like/);
+  state.tasteOn = false;
+  const withoutTaste = await dreamOnce();
+  const unsteered = state.calls.at(-1)!.system;
+  assert.equal(withoutTaste?.dream?.inputs?.tasteOff, true);
+  assert.equal((withoutTaste?.input.writing as { feature?: string })?.feature, undefined);
+  assert.doesNotMatch(unsteered, /Keep this taste they like|Stay within their taste/);
+  assert.match(unsteered, /For one open visual choice/);
 });
 
 test("Each new idea sees a few drawn tastes and liked renders from outside Dream", async (t) => {
@@ -1413,8 +1424,18 @@ test("A small Dream quota can recreate a liked seedless cloud image on its own a
     provider: "cliproxyapi",
     options: { resolutions: ["1k", "2k"] },
     aspectPresets: [
-      { sizes: { "1k": { w: 1280, h: 720 }, "2k": { w: 2816, h: 1584 } } },
-      { sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } } },
+      {
+        label: "16:9",
+        w: 1280,
+        h: 720,
+        sizes: { "1k": { w: 1280, h: 720 }, "2k": { w: 2816, h: 1584 } },
+      },
+      {
+        label: "1:1",
+        w: 1024,
+        h: 1024,
+        sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } },
+      },
     ],
   };
   const { dream, state, store, dreamOnce } = fixture(t, [...profiles, cloud]);
@@ -3241,6 +3262,123 @@ test("A LoRA strength comparison runs three strengths on one seed, two when the 
   );
 });
 
+test("Repeated tied Dream strength trials lower only the changed adapter's weight", async (t) => {
+  const nextAxis = async ({
+    adapter = "fox.safetensors",
+    offset = "none",
+    draw = 600_000,
+  }: {
+    adapter?: string;
+    offset?: "none" | "pick" | "undo" | "more ties";
+    draw?: number;
+  } = {}) => {
+    const { dream, state, store, live } = fixture(t, [profiles[0]]);
+    const owner = "alice";
+    const session = store.createSession(owner, "Gallery").id;
+    const fixed = { name: "fox.safetensors", strength: 1, enabled: true };
+    const base = store.enqueue(
+      owner,
+      session,
+      { kind: "image", profileId: "flux", prompt: "A fox in snow", loras: [fixed] },
+      "image",
+    );
+    store.save({ ...base, status: "completed" });
+    state.items.push({
+      id: "strength-base",
+      jobId: base.id,
+      ownerId: owner,
+      type: "image",
+      status: "done",
+      rating: "liked",
+      prompt: "A fox in snow",
+      settings: { profileId: "flux" },
+    });
+    state.loras[owner] = {
+      ratings: { "film.safetensors": "disliked", "ink.safetensors": "disliked" },
+    };
+    const pair = (id: string) => {
+      const at = "2026-01-01T00:00:00.000Z";
+      const ids = ([0, 1] as const).map((side) => {
+        const strength = side ? 1.5 : 0.5;
+        const itemId = `${id}-${side}`;
+        state.items.push({
+          id: itemId,
+          ownerId: owner,
+          type: "image",
+          status: "done",
+          createdAt: at,
+          settings: {
+            profileId: "flux",
+            loras: [
+              ...(adapter === fixed.name ? [] : [fixed]),
+              { name: adapter, strength, enabled: true },
+            ],
+          },
+          dream: {
+            state: "unseen",
+            prompt: "An old neoclassical sculpture",
+            why: "",
+            at,
+            pair: {
+              id,
+              side,
+              axis: "strength",
+              question: "Which LoRA Strength?",
+              label: String(strength),
+              value: strength,
+            },
+          },
+        });
+        return itemId;
+      });
+      return ids;
+    };
+    const tied = pair("tie");
+    dream.answer(owner, "tie", "both", true);
+    dream.pass(owner, pair("similar"), "similar");
+    if (offset === "pick") {
+      pair("picked");
+      dream.answer(owner, "picked", "a");
+    }
+    if (offset === "undo") dream.undo(owner, tied);
+    if (offset === "more ties")
+      for (let index = 0; index < 6; index++) {
+        const id = `repeat-${index}`;
+        pair(id);
+        dream.answer(owner, id, "both");
+      }
+
+    await dream.save(owner, {
+      enabled: true,
+      dailyImages: 45,
+      mixComparisons: 100,
+      mixNew: 0,
+      mixExisting: 0,
+    });
+    state.draws[1_000_000] = [draw];
+    await dream.tick();
+    return live(owner).find((job) => job.dream?.pair)?.dream?.pair?.axis;
+  };
+
+  assert.equal(await nextAxis(), "lora", "whole-group Like and Too Similar downweight strength");
+  assert.equal(
+    await nextAxis({ adapter: "film.safetensors" }),
+    "strength",
+    "same stack partner is unaffected",
+  );
+  assert.equal(
+    await nextAxis({ offset: "pick" }),
+    "strength",
+    "a mixed result distinguishes the strength",
+  );
+  assert.equal(await nextAxis({ offset: "undo" }), "strength", "Undo cancels the tied evidence");
+  assert.equal(
+    await nextAxis({ offset: "more ties", draw: 800_000 }),
+    "strength",
+    "some exploration remains",
+  );
+});
+
 test("Dream compares two compatible LoRAs alone and mixed, even with one disliked adapter on the source", async (t) => {
   const { dream, state, store, live, dreamOnce } = fixture(t, [{ ...profiles[0], maxLoras: 2 }]);
   const session = store.createSession("alice", "Gallery").id;
@@ -3534,7 +3672,12 @@ test("Passing a shown side leaves its peers unjudged and Undo restores the compa
 });
 
 test("A comparison varies one thing on a kept image's prompt; answers keep, discard and teach", async (t) => {
-  const fx = fixture(t);
+  const fx = fixture(t, [
+    profiles[0],
+    { ...profiles[1], id: "square-only", constraints: { height: { max: 1024 } } },
+    { ...profiles[1], defaults: { width: 1024, height: 1024, steps: 8 } },
+    profiles[2],
+  ]);
   const { dataDir, dream, state, store, taste, finish, live, dreamOnce } = fx;
   // A kept image alice generated with FLUX: the comparison's starting point.
   const session = store.createSession("alice", "Gallery").id;
@@ -3553,6 +3696,8 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
     status: "done",
     rating: "liked",
     prompt: "a fox in snow",
+    width: 896,
+    height: 1184,
     settings: { profileId: "flux" },
   });
   await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
@@ -3560,6 +3705,13 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
   assert.ok(await dreamOnce());
   await dream.tick();
   const [a, b] = live("alice");
+  assert.deepEqual(
+    [a, b].map(({ input }) => [input.width, input.height, input.steps]),
+    [
+      [896, 1184, 20],
+      [896, 1184, 8],
+    ],
+  );
   assert.deepEqual(
     [a, b].map((job) => [job.input.profileId, job.input.prompt, job.input.seed, job.dream?.pair]),
     [

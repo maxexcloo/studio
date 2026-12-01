@@ -111,6 +111,12 @@ export interface ImportVision {
   available: boolean;
   reason: string;
 }
+export function importSubstitute(resource: NonNullable<ImportRecord["resources"]>[number]) {
+  return {
+    file: `${resource.want?.folder || ""}/${resource.want?.file || resource.name}`,
+    substitute: resource.substitute?.file,
+  };
+}
 const gradeColours: Record<string, string> = {
   exact: "green",
   close: "yellow",
@@ -499,7 +505,9 @@ export function LibraryImportReview({
                       <SubstituteChoice
                         accepted={resource.accepted}
                         disabled={action.isPending}
-                        onChoose={(accept) => run("substitute", { index, accept })}
+                        onChoose={(accept) =>
+                          run("substitute", { index, accept, expected: importSubstitute(resource) })
+                        }
                       />
                     )}
                     {resource.downloadable && (
@@ -518,10 +526,6 @@ export function LibraryImportReview({
             )}
             {!!record.offers?.length && (
               <SettingGroup title="Other Versions">
-                <Text size="xs" c="dimmed">
-                  Only versions that suit this model's family and worker are listed. Nothing
-                  downloads until you choose one.
-                </Text>
                 {record.offers.map((offer, index) => (
                   <SettingRow
                     key={offer.key}

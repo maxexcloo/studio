@@ -29,6 +29,7 @@ import {
   type QueuePause,
   type QueueResponse,
   activeStatuses,
+  jobsInDispatchOrder,
   pausedReason,
   pendingStatuses,
   queuePromptGroup,
@@ -56,7 +57,7 @@ import { JobProgressBar, jobReason, jobStatus } from "./JobProgress";
 import { loraInfoQuery } from "./LoraPicker";
 import { isProfile, shownProfileName } from "./payload";
 import { WritingStream } from "./PromptWriting";
-import { jobsInDispatchOrder, movableJob, moveGroup } from "./queueOrder";
+import { movableJob, moveGroup } from "./queueOrder";
 import { queuePollInterval } from "./queuePolling";
 import { referenceLabel } from "./references";
 import type { QueueRowDrag } from "./SortableQueue";

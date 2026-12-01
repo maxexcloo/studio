@@ -278,8 +278,10 @@ for (const path of ["/", "/library?card=outfits#cards"]) {
         page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
       ).toBeVisible();
     } else {
-      await expect(page).toHaveURL(/\/library\?card=outfits#cards$/);
-      await expect(page.getByRole("region", { name: "Library: Cards", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/library#outfits$/);
+      await expect(
+        page.getByRole("region", { name: "Library: Outfits", exact: true }),
+      ).toBeVisible();
     }
   });
 }
@@ -306,11 +308,10 @@ test("Administrators save and verify per-user cloud and uncensored access throug
   await expect(page.getByRole("textbox", { name: "Group ID", exact: true })).toHaveValue(
     "member-cloud",
   );
-  // Characters is on for a new group, like Dream, and each permission says what it covers.
-  const characters = page.getByRole("checkbox", { name: "Characters", exact: true });
-  await expect(characters).toBeChecked();
-  await expect(characters).toHaveAccessibleDescription(
-    "Character cards that add their images and description to a prompt",
+  const cards = page.getByRole("checkbox", { name: "Cards", exact: true });
+  await expect(cards).toBeChecked();
+  await expect(cards).toHaveAccessibleDescription(
+    "Save and use Characters, Outfits and Scenes in Library and Composer",
   );
   await page.getByRole("checkbox", { name: "Cloud Models", exact: true }).check();
   await page.getByRole("checkbox", { name: "Uncensored Models", exact: true }).check();

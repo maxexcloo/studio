@@ -285,7 +285,12 @@ export interface DreamProfile extends NonNullable<Parameters<typeof availableRes
   options?: { loras?: string[]; resolutions?: string[] };
   backend?: string;
   backendOptions?: { id: string; profile?: DreamProfile; ready?: boolean }[];
-  aspectPresets?: { sizes?: Record<string, { w: number; h: number }> }[];
+  aspectPresets?: {
+    label: string;
+    w: number;
+    h: number;
+    sizes?: Record<string, { w: number; h: number }>;
+  }[];
 }
 /** The account's LoRA library: liked or disliked per LoRA. */
 export interface DreamLoraLibrary {
@@ -686,6 +691,23 @@ const motionInstruction = (uncensored: boolean, turn: number, context: string) =
 
 const kindOf = (value: { kind?: unknown; type?: unknown }): Kind =>
   value.kind === "video" || value.type === "video" ? "video" : "image";
+function matchingImageCanvas(profile: DreamProfile, width: number, height: number) {
+  if (!(width > 0 && height > 0)) return;
+  if (isCloudProfile(profile)) {
+    const resolution = profile.options?.resolutions?.find((tier) =>
+      profile.aspectPresets?.some(
+        ({ sizes }) => sizes?.[tier]?.w === width && sizes[tier].h === height,
+      ),
+    );
+    return resolution ? { width, height, resolution } : undefined;
+  }
+  if (
+    snapDimension(width, profile.constraints?.width) === width &&
+    snapDimension(height, profile.constraints?.height) === height
+  )
+    return { width, height };
+}
+
 function largerImageSize(
   profile: DreamProfile,
   input: GenerationInput,
@@ -790,7 +812,7 @@ export function createDream(options: {
   notes?(ownerId: string): ChatNote[];
   /** Whether the text model and the worker for a kind are reachable, or parked (stopped on purpose). */
   online(kind: Kind, backend: "local" | "cloud"): Promise<{ text: Reach; media: Reach }>;
-  canResumeAutomatically?(resource: string): boolean;
+  keepsWaitingWork?(resource: string): boolean;
   /** Whether cloud work holds back near its usage limit, so Dream's Cloud runs locally. */
   cloudHeld?(): Promise<boolean>;
   /** How many Dream jobs an account may have at once: one per media worker, so every idle GPU dreams. */
@@ -1601,7 +1623,7 @@ export function createDream(options: {
       : undefined;
   /**
    * The sizes a profile can draw within the project's aspects and resolutions: each allowed
-   * aspect's size (the profile's own without any) with each allowed resolution it reaches.
+   * aspect's size (the profile's starting size without any) with each allowed resolution it reaches.
    */
   function projectSizes(profile: DreamProfile, { aspects, resolutions }: ProjectConstraints) {
     type Size = { size?: { width: number; height: number }; resolution?: Resolution };
@@ -1616,7 +1638,7 @@ export function createDream(options: {
                 profile.options?.resolutions?.includes(resolution) ||
                 availableResolutions(profile, {
                   kind: "image",
-                  ...(size ?? profile.defaults),
+                  ...(size ?? profileAspectSize(profile)),
                 }).includes(resolution),
             )
             .map((resolution) => ({ size, resolution }))
@@ -2272,6 +2294,7 @@ export function createDream(options: {
           modelLabel: profile.label || profile.id,
           guide,
           uncensored: Boolean(uncensored),
+          visualDraw: createHash("sha256").update(job.id).digest().readUInt32BE(),
           pinnedContext,
           projectName: project?.name,
           brief,
@@ -2756,7 +2779,7 @@ export function createDream(options: {
       const explore = Boolean(axis);
       // A fresh concept leaves the featured tag out, so familiar motifs don't lead it.
       const feature =
-        steer || seed || target || explore
+        steer || seed || target || explore || !options.taste.area(ownerId, "dream", taste).on
           ? undefined
           : featuredTag(taste, seedMotifs(ownerId, record));
       const room = remaining("image", record.settings, counts);
@@ -2790,6 +2813,7 @@ export function createDream(options: {
       };
       const input: GenerationInput = {
         ...profile.defaults,
+        ...(!seed && profileAspectSize(profile)),
         ...(seed && profile.id === seed.input.profileId
           ? settingsOf(seed.input)
           : exploitSettings(kind, profile, taste)),
@@ -2943,19 +2967,8 @@ export function createDream(options: {
       )
         continue;
       if (!fittingStack(profile, stack)) continue;
-      const cloud = isCloudProfile(listed);
-      const resolution = profile.options?.resolutions?.find((tier) =>
-        profile.aspectPresets?.some(
-          ({ sizes }) => sizes?.[tier]?.w === width && sizes[tier].h === height,
-        ),
-      );
-      if (
-        cloud
-          ? !resolution
-          : snapDimension(width, profile.constraints?.width) !== width ||
-            snapDimension(height, profile.constraints?.height) !== height
-      )
-        continue;
+      const canvas = matchingImageCanvas(profile, width, height);
+      if (!canvas) continue;
       const defaults = resolveImageMode(profile, input).defaults ?? profile.defaults;
       return {
         input: {
@@ -2964,13 +2977,11 @@ export function createDream(options: {
           model: profile.model,
           workflow: profile.workflow,
           profileBackend: pinned?.id,
-          ...(cloud && { resolution }),
+          ...canvas,
           referenceAssets: input.referenceAssets,
           referenceRole: input.referenceRole,
           loras: input.loras,
           ...(typeof input.negative === "string" && { negative: input.negative }),
-          width,
-          height,
         },
         why: `Recreated a liked image with ${profile.label || profile.id}`,
       };
@@ -3778,6 +3789,53 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     settings?: GenerationInput;
     reword?: boolean;
   };
+  /** Complete, settled trials show whether changing one adapter's strength affected the choice. */
+  function strengthVerdicts(ownerId: string, history: DreamItem[]) {
+    const pairs = new Map<string, DreamItem[]>();
+    for (const item of history) {
+      const pair = item.dream?.pair;
+      if (pair?.axis !== "strength" || item.status !== "done") continue;
+      const sides = pairs.get(pair.id) ?? [];
+      sides.push(item);
+      pairs.set(pair.id, sides);
+    }
+    const contributes = tasteVerdicts(ownerId);
+    const verdicts = new Map<string, number>();
+    for (const sides of pairs.values()) {
+      if (!completeComparison(orderedSides(sides)) || !sides.every(contributes)) continue;
+      const decidedAt = sides[0].dream?.decidedAt;
+      if (!decidedAt || sides.some(({ dream }) => dream?.decidedAt !== decidedAt)) continue;
+      const together = sides.every(({ dream }) => dream?.comparison);
+      const kept = sides.filter(({ dream }) => dream?.state === "kept").length;
+      const similar = sides.every(
+        ({ dream }) =>
+          dream?.state === "discarded" && dream.passReason === "similar" && !dream.singlePass,
+      );
+      const evidence =
+        similar || (together && kept === sides.length) ? 1 : together && kept ? -1 : 0;
+      if (!evidence) continue;
+
+      const [baseline, ...others] = sides.map(
+        ({ settings }) =>
+          new Map(requestedLoras(settings || {}).map(({ name, strength }) => [name, strength])),
+      );
+      const names = [...baseline.keys()];
+      if (
+        others.some(
+          (stack) => stack.size !== names.length || names.some((name) => !stack.has(name)),
+        )
+      )
+        continue;
+      const changed = names.filter((name) =>
+        others.some((stack) => stack.get(name) !== baseline.get(name)),
+      );
+      if (changed.length !== 1) continue;
+      const [adapter] = changed;
+      verdicts.set(adapter, (verdicts.get(adapter) || 0) + evidence);
+    }
+    return verdicts;
+  }
+
   /** The ways a base can vary in one thing, with a third option where it is distinct. */
   function pairOptions(
     ownerId: string,
@@ -3806,28 +3864,39 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       third?: Side;
       wide?: boolean;
       trials?: string[];
+      weight?: number;
     }[] = [];
-    const others = profiles.filter((entry) => kindOf(entry) === "image" && entry.id !== profile.id);
-    if (others.length) {
+    const width = Number(base.item.width || input.width || profile.defaults?.width);
+    const height = Number(base.item.height || input.height || profile.defaults?.height);
+    const canvas = matchingImageCanvas(profile, width, height);
+    const others = profiles.flatMap((candidate): Side[] => {
+      if (candidate.id === profile.id || kindOf(candidate) !== "image") return [];
+      const settings = matchingImageCanvas(candidate, width, height);
+      return settings
+        ? [
+            {
+              label: candidate.label || candidate.id,
+              value: candidate.id,
+              profile: candidate,
+              loras: fit(candidate, loras),
+              settings,
+            },
+          ]
+        : [];
+    });
+    if (canvas && others.length) {
       const other = others[random(others.length)];
-      const firstLabels = new Set([profile.label || profile.id, other.label || other.id]);
-      const third = others.find(
-        (entry) =>
-          firstLabels.size === 2 &&
-          entry.id !== other.id &&
-          !firstLabels.has(entry.label || entry.id),
-      );
-      const modelSide = (candidate: DreamProfile): Side => ({
-        label: candidate.label || candidate.id,
-        value: candidate.id,
-        profile: candidate,
-        loras: fit(candidate, loras),
+      const baseline = same(profile.label || profile.id, profile.id, {
+        settings: { ...settings, ...canvas },
       });
+      const third = others.find(
+        (entry) => entry !== other && entry.label !== baseline.label && entry.label !== other.label,
+      );
       choices.push({
         question: "Which Model?",
         axis: "profile",
-        sides: [same(profile.label || profile.id, profile.id), modelSide(other)],
-        third: third && modelSide(third),
+        sides: [baseline, other],
+        third: baseline.label !== other.label ? third : undefined,
       });
     }
     const active = new Set(loras.map(({ name }) => name));
@@ -3843,14 +3912,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         return alternatives.length ? [pick(alternatives)] : [];
       });
     if (loras.length || added.length) {
-      const tested = new Map<string, number>();
-      for (const item of options.gallery(ownerId, {
+      const history = options.gallery(ownerId, {
         dreamState: poolStates,
         dreamPair: true,
         type: "image",
         limit: diversity.results,
-      }))
-        for (const { name } of requestedLoras(item.settings || {}).filter(activeLora))
+      });
+      const verdicts = strengthVerdicts(ownerId, history);
+      const tested = new Map<string, number>();
+      for (const item of history)
+        for (const { name } of requestedLoras(item.settings || {}))
           tested.set(name, (tested.get(name) || 0) + 1);
       const trialOrder = (candidates: DreamLora[]) =>
         shuffled(candidates).sort((a, b) => (tested.get(a.name) || 0) - (tested.get(b.name) || 0));
@@ -3933,6 +4004,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           question: "Which LoRA Strength?",
           axis: "strength",
           trials: [lora.name],
+          // A single tie means little. Keep at least a quarter of the draw weight.
+          weight: pairWeights.strength / Math.max(1, Math.min(4, verdicts.get(lora.name) || 0)),
           sides: [
             same(`${options.loraName(lora.name)} ${lora.strength}`, lora.strength, {
               loras: stack,
@@ -3996,7 +4069,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     if (!base) return null;
     const choices = pairOptions(ownerId, base, profiles);
     const draw = (offered: typeof choices) =>
-      drawn(offered.map((choice) => [choice, pairWeights[choice.axis]]))!;
+      drawn(offered.map((choice) => [choice, choice.weight ?? pairWeights[choice.axis]]))!;
     let picked = draw(choices);
     const sliders = (picked.trials ?? []).filter(options.loraSlider);
     if (sliders.length) {
@@ -4139,8 +4212,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
                 key,
                 options.online(kind, backend).then((online) => online.media),
               );
-            return (await reach.get(key)) === "online" ||
-              options.canResumeAutomatically?.(job.resource)
+            return (await reach.get(key)) === "online" || options.keepsWaitingWork?.(job.resource)
               ? null
               : job;
           }),

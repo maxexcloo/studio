@@ -46,13 +46,22 @@ export const continueAxes: Record<string, string> = {
   scene: "the scene: where it is set and what surrounds the subject",
   outfit: "the outfit: what the people wear",
   pose: "the pose: how the subject stands, sits or moves",
-  lens: "the lens: the camera's focal length, angle, distance and framing",
+  lens: "the framing: the camera's angle, distance, and the space around the subject",
+  action: "the action: what the subject is doing and its immediate visible consequence",
 };
 const uncensoredTheme = () => promptInstruction("dream-extended");
 /** Image and video models overdo expressions; Dream asks for natural ones unless taste says otherwise. */
 export const naturalFaces = () => promptInstruction("dream-expressions");
 export const likedExampleCharacters = 600;
 const writerHistory = { subjects: 30, prompts: 10, characters: 320, openings: 12 };
+const visualDirections = [
+  "Lead with an action and its immediate visible consequence.",
+  "Compose around the setting, with distinct foreground and background planes.",
+  "Build the scene around a particular interaction between the subject and the world around them.",
+  "Choose a viewpoint and distance that give the subject a distinct silhouette and position in the frame.",
+  "Use a distinctive lighting situation that shapes what happens in the scene.",
+  "Use a visual treatment suited to the subject, preserving a medium already required.",
+];
 /** A single history keyed by the given wording. Keep observations and verdicts distinct. */
 function recentIdeas(
   recent: string[],
@@ -180,6 +189,7 @@ interface DreamPromptContext {
   modelLabel: string;
   guide: unknown;
   uncensored: boolean;
+  visualDraw: number;
   pinnedContext: ResultContext;
   projectName?: string;
   brief: readonly (readonly [label: string, value: string | undefined])[];
@@ -228,6 +238,7 @@ export async function writeDreamPrompt({
     guide: promptingGuide,
     uncensored,
     pinnedContext,
+    visualDraw,
     projectName,
     brief,
     projectIdeas,
@@ -398,7 +409,7 @@ export async function writeDreamPrompt({
         ? `${clean(prompt, likedExampleCharacters - rendered.length - caption.length)}${rendered}${caption}`
         : prompt,
     );
-    const variedConcept = like ? undefined : direction(request, Boolean(brief.length));
+    const variedConcept = like ? undefined : direction(request, Boolean(brief.length), taste.on);
     noveltyPrompts.push(...liked);
     if (newConcept && inspiration) noveltyPrompts.push(clean(inspiration, recentPromptCharacters));
     noveltyPrompts.push(...similar.map((item) => clean(item.prompt, 300)));
@@ -444,6 +455,7 @@ export async function writeDreamPrompt({
           novelty: (newConcept
             ? [
                 promptInstruction("use-taste-for-novelty"),
+                `For one open visual choice: ${visualDirections[visualDraw % visualDirections.length]}`,
                 promptInstruction("name-optional-motifs"),
               ]
             : []

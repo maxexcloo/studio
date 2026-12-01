@@ -47,13 +47,10 @@ function useSaveStyles() {
     void client.invalidateQueries({ queryKey: assistantQuery.queryKey });
   };
   // The saved list's answer becomes the cache at once, so the next edit is over its new hash.
-  const save = async (styles: PromptStyle[]) => {
+  const save = async (styles: PromptStyle[], baseHash: string) => {
     const saved = await api<PromptStyleList>(path, {
       method: "PUT",
-      body: JSON.stringify({
-        styles,
-        baseHash: client.getQueryData(promptStylesQuery.queryKey)?.hash,
-      }),
+      body: JSON.stringify({ styles, baseHash }),
     });
     client.setQueryData(promptStylesQuery.queryKey, saved);
     return saved;
@@ -90,25 +87,40 @@ function usedIn(style: PromptStyle): readonly string[] {
   return style.kind === "change" ? (style.actions ?? ["edit", "recreate"]) : [style.kind];
 }
 
+const usedInLabel = (style: PromptStyle) =>
+  menus
+    .filter(({ value }) => usedIn(style).includes(value))
+    .map(({ label }) => label)
+    .join(" & ");
+
 /** A style's ID is unique within its menu; a refetch replaces the objects an open dialog holds. */
 const same = (a: PromptStyle, b: PromptStyle) => a.id === b.id && a.kind === b.kind;
 
 function StyleEditor({
   style,
-  kind,
-  styles,
+  menu,
+  list: { styles, hash },
   close,
 }: {
   style: PromptStyle | null;
-  kind: Kind;
-  styles: PromptStyle[];
+  menu: string | null;
+  list: PromptStyleList;
   close: () => void;
 }) {
   const phone = usePhone();
   useReturnFocus();
   const { save, refresh } = useSaveStyles();
+  const action = menu === "edit" || menu === "recreate" ? menu : undefined;
   const [draft, setDraft] = useState<PromptStyle>(
-    style || { id: "", kind, label: "", description: "", instruction: "", enabled: true },
+    style || {
+      id: "",
+      kind: action ? "change" : menu === "animate" ? "animate" : "improve",
+      actions: action ? [action] : undefined,
+      label: "",
+      description: "",
+      instruction: "",
+      enabled: true,
+    },
   );
   const change = (patch: Partial<PromptStyle>) => setDraft((current) => ({ ...current, ...patch }));
   const mutation = useMutation({
@@ -127,11 +139,10 @@ function StyleEditor({
                 ),
               },
             ],
+        hash,
       ),
-    onSuccess: () => {
-      refresh();
-      close();
-    },
+    onSuccess: close,
+    onSettled: refresh,
   });
   const canSave =
     !mutation.isPending &&
@@ -161,7 +172,11 @@ function StyleEditor({
                 data={Object.entries(menuKinds).map(([value, label]) => ({ value, label }))}
                 value={draft.kind}
                 onChange={(kind) =>
-                  change({ kind: kind as Kind, actions: undefined, modifier: undefined })
+                  change({
+                    kind: kind as Kind,
+                    actions: kind === "change" && action ? [action] : undefined,
+                    modifier: undefined,
+                  })
                 }
               />
             </Input.Wrapper>
@@ -249,35 +264,45 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
   const [menu, setMenu] = useState<string | null>(null);
   const [versionsFrom, setVersionsFrom] = useState<string>();
   const [restoring, setRestoring] = useState<{ version: number; baseHash: string }>();
-  const [editing, setEditing] = useState<PromptStyle | null | undefined>();
-  const [deleting, setDeleting] = useState<PromptStyle | null>(null);
+  const [editing, setEditing] = useState<{ style: PromptStyle | null; list: PromptStyleList }>();
+  const [deleting, setDeleting] = useState<{ style: PromptStyle; list: PromptStyleList }>();
   const { save, refresh } = useSaveStyles();
   const styles = list.data?.styles || [];
   const phone = usePhone();
   const includedMenus = menus.filter(({ value }) =>
     styles.some((style) => usedIn(style).includes(value)),
   );
-  const menuFilter = includedMenus.some(({ value }) => value === menu) ? menu : null;
+  const menuFilter =
+    includedMenus.length > 1 && includedMenus.some(({ value }) => value === menu) ? menu : null;
   const visibleStyles = styles.filter((style) => !menuFilter || usedIn(style).includes(menuFilter));
   // Switches apply at once, showing the change before the save answers.
   const apply = useMutation({
-    mutationFn: (next: PromptStyle[]) => {
-      client.setQueryData(promptStylesQuery.queryKey, (current) =>
-        current ? { ...current, styles: next } : current,
-      );
-      return save(next);
+    mutationFn: ({ styles: next, hash }: PromptStyleList) => save(next, hash),
+    onMutate: async (next) => {
+      await client.cancelQueries({ queryKey: promptStylesQuery.queryKey });
+      const previous = client.getQueryData(promptStylesQuery.queryKey);
+      client.setQueryData(promptStylesQuery.queryKey, next);
+      return previous;
+    },
+    onError: (_error, _next, previous) => {
+      client.setQueryData(promptStylesQuery.queryKey, previous);
     },
     onSettled: refresh,
   });
   const remove = useMutation({
     meta: { inlineError: true },
-    mutationFn: (style: PromptStyle) => save(styles.filter((entry) => !same(entry, style))),
-    onSuccess: () => {
-      refresh();
-      setDeleting(null);
-    },
+    mutationFn: ({ style, list }: NonNullable<typeof deleting>) =>
+      save(
+        list.styles.filter((entry) => !same(entry, style)),
+        list.hash,
+      ),
+    onSuccess: () => setDeleting(undefined),
+    onSettled: refresh,
   });
-  const approve = useMutation({ mutationFn: () => post(`${path}/approve`), onSettled: refresh });
+  const approve = useMutation({
+    mutationFn: (baseHash: string) => post(`${path}/approve`, { baseHash }),
+    onSettled: refresh,
+  });
   const restore = useMutation({
     meta: { inlineError: true },
     mutationFn: (choice: NonNullable<typeof restoring>) =>
@@ -288,6 +313,9 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
       setRestoring(undefined);
     },
   });
+  const edit = (style: PromptStyle | null) => {
+    if (list.data && !apply.isPending) setEditing({ style, list: list.data });
+  };
   return (
     <Stack gap="md">
       <SectionHeader heading={heading}>
@@ -319,7 +347,8 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
               <ToolbarAction
                 label="New Template"
                 icon={icons.add}
-                onClick={() => setEditing(null)}
+                disabled={!list.data || apply.isPending}
+                onClick={() => edit(null)}
               />
             </>
           }
@@ -329,7 +358,11 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
         <Alert color="orange" title="AI Draft">
           <Stack gap="xs" align="start">
             <Text size="sm">These templates were drafted in chat. Review them, then approve.</Text>
-            <Button size="compact-sm" disabled={approve.isPending} onClick={() => approve.mutate()}>
+            <Button
+              size="compact-sm"
+              disabled={approve.isPending || apply.isPending}
+              onClick={() => list.data && approve.mutate(list.data.hash)}
+            >
               Approve
             </Button>
           </Stack>
@@ -349,7 +382,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
             style.label,
             style.description,
             style.instruction,
-            menuKinds[style.kind],
+            usedInLabel(style),
           ]}
           empty="No Templates"
           initialSort={{ key: "name", descending: false }}
@@ -365,15 +398,17 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
                   // Phones fold the switch under the name, away from its column's heading.
                   label={phone ? "Enabled" : undefined}
                   checked={style.enabled}
-                  onChange={(event) =>
-                    apply.mutate(
-                      styles.map((entry) =>
-                        entry === style
-                          ? { ...entry, enabled: event.currentTarget.checked }
-                          : entry,
+                  disabled={apply.isPending}
+                  onChange={(event) => {
+                    if (!list.data) return;
+                    const enabled = event.currentTarget.checked;
+                    apply.mutate({
+                      ...list.data,
+                      styles: styles.map((entry) =>
+                        entry === style ? { ...entry, enabled } : entry,
                       ),
-                    )
-                  }
+                    });
+                  }}
                 />
               ),
             },
@@ -401,33 +436,36 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
                   }
                   detail={style.description}
                   openLabel={`Edit ${style.label}`}
-                  onOpen={() => setEditing(style)}
+                  onOpen={() => edit(style)}
                 />
               ),
             },
             {
               key: "menu",
               header: "Used In",
-              sortValue: (style) => menuKinds[style.kind],
+              sortValue: usedInLabel,
               cell: (style) => (
                 <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
-                  {usedIn(style)
-                    .map((id) => menus.find(({ value }) => value === id)?.label)
-                    .join(" & ")}
+                  {usedInLabel(style)}
                 </Text>
               ),
             },
           ]}
           rowActions={(style) => (
             <>
-              <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => setEditing(style)}>
+              <Menu.Item leftSection={<icons.edit size={16} />} onClick={() => edit(style)}>
                 Edit
               </Menu.Item>
               <Menu.Divider />
               <Menu.Item
                 color="red"
                 leftSection={<icons.delete size={16} />}
-                onClick={() => setDeleting(style)}
+                disabled={apply.isPending}
+                onClick={() => {
+                  if (!list.data) return;
+                  remove.reset();
+                  setDeleting({ style, list: list.data });
+                }}
               >
                 Delete
               </Menu.Item>
@@ -435,17 +473,11 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           )}
         />
       )}
-      {editing !== undefined && (
+      {editing && (
         <StyleEditor
-          style={editing}
-          kind={
-            menuFilter === "animate" || menuFilter === "improve"
-              ? menuFilter
-              : menuFilter === null
-                ? "improve"
-                : "change"
-          }
-          styles={styles}
+          style={editing.style}
+          menu={menuFilter}
+          list={editing.list}
           close={() => setEditing(undefined)}
         />
       )}
@@ -480,9 +512,9 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
         pending={remove.isPending}
         error={remove.error?.message}
         onConfirm={() => deleting && remove.mutate(deleting)}
-        onClose={() => setDeleting(null)}
+        onClose={() => setDeleting(undefined)}
       >
-        {`Delete ${deleting?.label}?`}
+        {`Delete ${deleting?.style.label}?`}
       </ConfirmDialog>
     </Stack>
   );

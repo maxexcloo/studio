@@ -30,7 +30,7 @@ export function draftSuggestionContext(
 
 type DraftContext = ReturnType<typeof draftSuggestionContext>;
 
-// Saved-only reads can find no prepared ideas. Let a later request fetch then.
+// An empty saved read becomes stale so a later opening can find newly prepared ideas.
 const cached = {
   staleTime: (query: { state: { data?: Suggestions<unknown> } }) =>
     query.state.data?.suggestions.length ? 10 * 60_000 : 0,
@@ -75,21 +75,16 @@ export const askNextSteps = (
       fresh,
       prompt,
       action,
-      ...(savedOnly && { savedOnly }),
+      ...(savedOnly ? { savedOnly } : { includeMenus: true }),
     },
     signal,
   );
 
 /** A finished image's next steps, which the viewer's Suggestions offers. */
-export const nextStepsQuery = (
-  result: Result,
-  prompt?: string,
-  action?: ImageChangeAction,
-  savedOnly = false,
-) =>
+export const nextStepsQuery = (result: Result, prompt?: string, action?: ImageChangeAction) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "viewer", result.jobId, prompt, action],
-    queryFn: ({ signal }) => askNextSteps(result, false, prompt, action, signal, savedOnly),
+    queryFn: ({ signal }) => askNextSteps(result, false, prompt, action, signal, true),
     ...cached,
   });
 
@@ -102,15 +97,20 @@ export const askMotionIdeas = (
 ) =>
   post<Suggestions<NextStep>>(
     "/api/suggestions",
-    { surface: "animate", ...resultIds(result), fresh, ...(savedOnly && { savedOnly }) },
+    {
+      surface: "animate",
+      ...resultIds(result),
+      fresh,
+      ...(savedOnly ? { savedOnly } : { includeMenus: true }),
+    },
     signal,
   );
 
 /** A finished image's motion ideas, which Animate's Custom Animation offers. */
-export const motionIdeasQuery = (result: Result, savedOnly = false) =>
+export const motionIdeasQuery = (result: Result) =>
   queryOptions({
     queryKey: [...resultSuggestionsKey(result.id), "animate", result.jobId],
-    queryFn: ({ signal }) => askMotionIdeas(result, false, signal, savedOnly),
+    queryFn: ({ signal }) => askMotionIdeas(result, false, signal, true),
     ...cached,
   });
 

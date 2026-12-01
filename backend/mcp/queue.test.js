@@ -4,11 +4,14 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { createGenerationAdmission } from "../domain/admission.ts";
-import { GenerationQueue } from "../domain/queue.ts";
-import { Store } from "../domain/store.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import { openDatabase } from "../persistence/runtime.ts";
-import { McpMedia } from "./media.js";
+
+process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-queue-runtime-");
+const { createGenerationAdmission } = await import("../domain/admission.ts");
+const { GenerationQueue } = await import("../domain/queue.ts");
+const { Store } = await import("../domain/store.ts");
+const { McpMedia } = await import("./media.js");
 
 function deferred() {
   let resolve;

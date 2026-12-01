@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
+import { presetInput } from "../../shared/generation-presets.ts";
 import type {
   GenerationInput,
   GenerationOperation,
@@ -47,6 +48,8 @@ export type OwnedJob = Omit<QueueJob, "dream"> &
     ownerId: string;
     resource: string;
     cancelRequested?: boolean;
+    /** A stop requested after this many minutes without progress. */
+    stallTimeout?: number;
     cleared?: boolean;
     replacementJobId?: string;
     /** Its failure won't change on a retry (`JobObservation.permanent`). */
@@ -1022,7 +1025,7 @@ export class Store {
     const preset = {
       id: randomUUID(),
       title,
-      input,
+      input: presetInput(input, parts),
       savedAt: now(),
       ...(parts ? { parts } : {}),
       ...(family ? { family } : {}),
@@ -1050,7 +1053,12 @@ export class Store {
       .prepare("SELECT record FROM studio_user_presets WHERE id = ? AND owner_id = ?")
       .get(id, ownerId);
     if (!row) return;
-    const preset = { ...JSON.parse(row.record as string), ...patch };
+    const saved: UserPreset = JSON.parse(row.record as string);
+    const preset = {
+      ...saved,
+      ...patch,
+      ...(patch.input && { input: presetInput(patch.input, saved.parts) }),
+    };
     this.db
       .prepare("UPDATE studio_user_presets SET record = ? WHERE id = ? AND owner_id = ?")
       .run(JSON.stringify(preset), id, ownerId);
@@ -1062,6 +1070,7 @@ export function publicJob({
   ownerId: _ownerId,
   resource: _resource,
   cancelRequested,
+  stallTimeout,
   cleared: _cleared,
   replacementJobId: _replacementJobId,
   memoryRecovery: _memoryRecovery,
@@ -1080,7 +1089,9 @@ export function publicJob({
   return {
     ...job,
     input,
-    ...(cancelRequested && activeStatuses.has(job.status) && job.status !== "saving"
+    ...((cancelRequested || stallTimeout) &&
+    activeStatuses.has(job.status) &&
+    job.status !== "saving"
       ? { cancelling: true }
       : {}),
     ...(priority === queuePriority.dream ? { dream: true } : {}),

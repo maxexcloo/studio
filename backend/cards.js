@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import {
   activeCharacterViewCandidates,
   cardKinds,
+  cardsOff,
   characterTraits,
   characterViews,
   maxCardDescription,
@@ -191,7 +192,12 @@ export function cleanCard(kind, account, body, pending = false, previous) {
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
   const traits = kind === "characters" ? cleanTraits(body, previous) : {};
-  const ids = Array.isArray(body?.referenceIds) ? [...new Set(body.referenceIds.map(String))] : [];
+  const preserveReferences = kind === "characters" && previous && body?.referenceIds === undefined;
+  const ids = preserveReferences
+    ? previous.referenceIds
+    : Array.isArray(body?.referenceIds)
+      ? [...new Set(body.referenceIds.map(String))]
+      : [];
   if (!name) throw new CardError(`Name the ${noun}.`);
   if (name.length > maxCardName)
     throw new CardError(`Keep the name within ${maxCardName} characters.`);
@@ -204,7 +210,7 @@ export function cleanCard(kind, account, body, pending = false, previous) {
         ? `Choose ${images.min} to ${images.max} images.`
         : `Choose at most ${images.max} image.`,
     );
-  if (!ids.every((id) => referenceExistsForAccount(account, id)))
+  if (!preserveReferences && !ids.every((id) => referenceExistsForAccount(account, id)))
     throw new CardError("One of those images is gone.");
   const views =
     body?.views === undefined && previous?.views
@@ -322,7 +328,7 @@ export function deleteCard(ownerId, kind, id) {
 export const refusal = (account) => {
   if (!account) return localRefusal(account);
   if (!mayUseFeature(account, "characters"))
-    return { status: 403, payload: { ok: false, error: "Characters are off for this account." } };
+    return { status: 403, payload: { ok: false, error: cardsOff } };
   return null;
 };
 
@@ -452,7 +458,7 @@ function reviewSuggestion(account, ownerId, { params, body }, action) {
 /**
  * Characters, outfits and scenes: list, create, update and delete the account's cards of each kind
  * at `/api/<kind>` (shared with MCP through directRoute), and record a character's Generate
- * References jobs. All behind the Characters feature (account-policy.js).
+ * References jobs. All behind the Cards feature (account-policy.js).
  */
 export function registerCardRoutes(app) {
   /** `run(account, ownerId, input)` once the account may use cards; CardErrors answer 400. */

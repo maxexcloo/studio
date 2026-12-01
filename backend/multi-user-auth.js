@@ -38,6 +38,7 @@ import {
 import { logWarning } from "./crash-log.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { createGuessLimiter, waitWords } from "./guess-limit.js";
+import { queueGroupMutation } from "./multi-user-gate.js";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";
@@ -66,6 +67,10 @@ const mcpBearerRoutes = [
   // The account's own role and features (mcp/media.js access), as the status route reports them.
   ["GET", /^\/api\/accounts\/status$/],
   ["GET", /^\/api\/models$/],
+  ["GET", /^\/api\/user-presets$/],
+  ["POST", /^\/api\/user-presets$/],
+  ["PATCH", /^\/api\/user-presets\/[\w-]+$/],
+  ["DELETE", /^\/api\/user-presets\/[\w-]+$/],
   ["GET", /^\/api\/loras\/info$/],
   // generate's character, shots' outfit and scene cards and models' card lists; character_sheet
   // makes its sheet.
@@ -126,6 +131,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/queue$/],
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
+  ["POST", queueGroupMutation],
   ["GET", /^\/api\/dream(?:\/discarded|\/inbox|\/notes)?$/],
   ["PUT", /^\/api\/dream\/settings$/],
   ["POST", /^\/api\/dream\/notes$/],
@@ -190,6 +196,12 @@ const mcpAdminRoutes = [
   ["GET", /^\/api\/profiles\/guide-bindings(?:\/versions|\/versions\/\d+)?$/],
   ["PUT", /^\/api\/profiles\/guide-bindings$/],
   ["POST", /^\/api\/profiles\/guide-bindings\/(?:approve|revert)$/],
+  ["GET", /^\/api\/profiles\/prompt-instructions(?:\/[\w-]+\/history)?$/],
+  ["PUT", /^\/api\/profiles\/prompt-instructions\/[\w-]+$/],
+  ["POST", /^\/api\/profiles\/prompt-instructions\/defaults$/],
+  ["GET", /^\/api\/profiles\/prompt-styles(?:\/versions(?:\/\d+)?)?$/],
+  ["PUT", /^\/api\/profiles\/prompt-styles$/],
+  ["POST", /^\/api\/profiles\/prompt-styles\/(?:approve|revert)$/],
   ["GET", /^\/api\/profiles\/backends$/],
   ["POST", /^\/api\/profiles\/backends\/combine$/],
   ["GET", /^\/api\/profiles\/export$/],

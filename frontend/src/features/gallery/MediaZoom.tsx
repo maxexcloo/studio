@@ -17,6 +17,7 @@ export function useMediaZoom({
   disabled = false,
   resetKey,
   rest = "Fit",
+  fitAtTop = false,
 }: {
   width: number;
   height: number;
@@ -24,6 +25,8 @@ export function useMediaZoom({
   resetKey?: string;
   /** Where the picture opens and a double tap returns: whole, or filling the viewport. */
   rest?: "Fit" | "Fill";
+  /** Align the fitted picture's top edge where a caption overlays its viewport. */
+  fitAtTop?: boolean;
 }) {
   const viewport = useRef<HTMLDivElement>(null);
   const picture = useRef<HTMLButtonElement>(null);
@@ -42,18 +45,35 @@ export function useMediaZoom({
   }
   function layout(next: Mode, animationTime = duration) {
     const api = transform.current;
+    const image = picture.current;
+    const area = viewport.current;
     // A failed picture is hidden and has nothing to lay out.
-    if (!api || !picture.current?.offsetWidth) return;
+    if (!api || !image?.offsetWidth || !area) return;
+    if (next === "Fit" && fitAtTop && !disabled) {
+      const scale = Math.min(
+        area.clientWidth / image.offsetWidth,
+        area.clientHeight / image.offsetHeight,
+        1,
+      );
+      if (!animationTime) void api.zoomToElement(image, { scale }, 0);
+      void api.setTransform(
+        (area.clientWidth - image.offsetWidth * scale) / 2,
+        0,
+        scale,
+        animationTime,
+      );
+      return;
+    }
     // zoomToElement cancels queued native animations even for an immediate resize refit. Fit never
     // enlarges a picture smaller than the viewport beyond its actual size.
     if (next === "Fit" || next === "Actual Size")
       void api.zoomToElement(
-        picture.current,
+        image,
         next === "Actual Size" ? { scale: 1 } : { maxScale: 1 },
         animationTime,
       );
     else if (next === "Fill") {
-      if (!animationTime) void api.zoomToElement(picture.current, { scale: api.state.scale }, 0);
+      if (!animationTime) void api.zoomToElement(image, { scale: api.state.scale }, 0);
       void api.fitToView({ mode: "cover", animationTime });
     }
   }
@@ -107,7 +127,7 @@ export function useMediaZoom({
     observer.observe(viewport.current!);
     layout(modeRef.current, 0);
     return () => observer.disconnect();
-  }, [disabled, width, height]);
+  }, [disabled, width, height, fitAtTop]);
   // Before paint: a key pressed as soon as the loaded image shows must not reach the stale
   // listener that still sees it as loading.
   useLayoutEffect(() => {
@@ -135,7 +155,7 @@ export function useMediaZoom({
     }
     document.addEventListener("keydown", key);
     return () => document.removeEventListener("keydown", key);
-  }, [disabled, duration]);
+  }, [disabled, duration, fitAtTop]);
 
   function onTransform(_: unknown, state: { scale: number }) {
     if (percentage.current) percentage.current.textContent = `${Math.round(state.scale * 100)}%`;

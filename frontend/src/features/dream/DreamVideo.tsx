@@ -7,6 +7,8 @@ import { videoLifecycle } from "../gallery/videoPlayback";
 import { VideoControls } from "../gallery/VideoPlayButton";
 import { VideoProgress } from "../gallery/VideoProgress";
 
+import classes from "./DreamPage.module.css";
+
 export type VideoSlot = "deck" | "preview";
 type Player = Partial<Record<VideoSlot, HTMLElement>> & { video?: HTMLVideoElement };
 
@@ -54,10 +56,12 @@ export function DreamVideo({
   item,
   metadata = item,
   slots,
+  onDisplayed,
 }: {
   item: MediaItem;
   metadata?: MediaItem;
   slots: Slots;
+  onDisplayed: (item: MediaItem) => void;
 }) {
   const source = mediaSource(item);
   const fresh = mediaSource(metadata);
@@ -85,6 +89,16 @@ export function DreamVideo({
     if (poster) video.poster = poster;
     else video.removeAttribute("poster");
   }, [item.id, metadata.prompt, poster, slots, src]);
+  useEffect(() => {
+    const video = slots.video(item.id);
+    if (!video) return;
+    const loaded = () => {
+      if (video.isConnected) onDisplayed(item);
+    };
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) loaded();
+    video.addEventListener("loadeddata", loaded);
+    return () => video.removeEventListener("loadeddata", loaded);
+  }, [item, onDisplayed, slots, src]);
   return null;
 }
 
@@ -307,7 +321,11 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
   return {
     play: refused,
     progress: playing && (
-      <VideoProgress video={progressVideo} seek={(time) => control.current?.seek(time)} />
+      <VideoProgress
+        video={progressVideo}
+        seek={(time) => control.current?.seek(time)}
+        className={classes.videoProgress}
+      />
     ),
     controls: playing && (
       <VideoControls paused={stopped} onPlayPause={playPause} muted={silent} onSound={toggle} />

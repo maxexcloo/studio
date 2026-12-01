@@ -131,10 +131,6 @@ export function DreamPreferences() {
         )}
       </SettingGroup>
       <SettingGroup title="Mix">
-        <Text size="sm" c="dimmed">
-          Set how often Dream makes each kind of image. Lower another weight first if the total has
-          reached {dreamMixBudget}.
-        </Text>
         {dreamMixKeys.map((key) => (
           <SettingRow key={key} label={mixLabels[key]} description={note(key).trim()}>
             <NumberSetting

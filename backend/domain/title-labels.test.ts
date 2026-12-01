@@ -23,6 +23,9 @@ test("titles shorten by whole phrases, never mid-phrase", () => {
   assert.equal(shortTitle("hair blowing in the wind", 4), "Hair Blowing");
   assert.equal(replyTitle("lighthouse at dusk over the sea"), "Lighthouse at Dusk");
   assert.equal(replyTitle(""), "");
+  assert.equal(replyTitle("Image 1"), "");
+  assert.equal(replyTitle("Photorealistic Candid DSLR Photo"), "");
+  assert.equal(replyTitle("Mara in a Red Coat Batch 2"), "");
 });
 
 test("prompt titles remove request wording, weights and tags", () => {
@@ -35,6 +38,14 @@ test("prompt titles remove request wording, weights and tags", () => {
     "Sleeping Puppy on a Cushion",
   );
   assert.equal(promptWords("Generate images of a tiny tree frog on a dewy leaf"), "Tiny Tree Frog");
+  assert.equal(
+    promptWords("A wide, eye-level shot of a silver tram crossing a bridge, soft dusk light."),
+    "Silver Tram Crossing a Bridge",
+  );
+  assert.equal(
+    promptWords("Photorealistic candid DSLR photo, a silver bird on a lamp"),
+    "Silver Bird on a Lamp",
+  );
   assert.equal(promptWords(undefined), "");
 });
 

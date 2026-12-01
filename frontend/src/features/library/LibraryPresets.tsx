@@ -2,6 +2,7 @@ import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/cor
 import { notifications } from "@mantine/notifications";
 import { type ReactNode, useState } from "react";
 
+import { loadPresetInput } from "../../../../shared/generation-presets";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -21,13 +22,8 @@ import {
 import { modelFamilyLabel } from "../generation/modelFamily";
 import { useOpenComposer } from "../generation/openComposer";
 import { generationInput, profileName } from "../generation/payload";
-import { useDeletePresets, usePresets } from "../generation/PresetPicker";
-import {
-  type Preset,
-  loadPresetInput,
-  presetHolds,
-  presetReplacesUnsaved,
-} from "../generation/presets";
+import { useDeletePresets, usePresets, useRenamePreset } from "../generation/PresetPicker";
+import { type Preset, presetHolds, presetReplacesUnsaved } from "../generation/presets";
 import { LibraryDate } from "./LibraryDate";
 
 const kindLabels = { image: "Image", video: "Video" };
@@ -41,6 +37,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
   const phone = usePhone();
   const presets = usePresets();
   const bulkDelete = useDeletePresets();
+  const renamePreset = useRenamePreset();
   const { setDraft, draftForKind, profiles, models } = useGeneration();
   const openComposer = useOpenComposer();
   const [query, setQuery] = useState("");
@@ -57,8 +54,11 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
       preset.title.toLocaleLowerCase() === name.trim().toLocaleLowerCase(),
   );
   const rename = () => {
-    if (!renaming || !name.trim() || taken) return;
-    void presets.rename(renaming, name.trim()).then(() => setRenaming(null));
+    if (!renaming || !name.trim() || taken || renamePreset.isPending) return;
+    renamePreset.mutate(
+      { id: renaming.id, title: name.trim() },
+      { onSuccess: () => setRenaming(null) },
+    );
   };
   const loading = (preset: Preset) => {
     const kind = preset.input.kind || "image";
@@ -231,6 +231,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
                     <Menu.Item
                       leftSection={<icons.rename size={16} />}
                       onClick={() => {
+                        renamePreset.reset();
                         setName(preset.title);
                         setRenaming(preset);
                       }}
@@ -250,20 +251,30 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
           }
         />
       )}
-      <Modal opened={!!renaming} onClose={() => setRenaming(null)} title="Rename Preset">
+      <Modal
+        opened={!!renaming}
+        onClose={() => {
+          if (!renamePreset.isPending) setRenaming(null);
+        }}
+        title="Rename Preset"
+      >
         <Stack gap="md">
           <TextInput
             aria-label="Name"
             data-autofocus
             value={name}
-            error={taken && "A preset has this name"}
-            onChange={(event) => setName(event.currentTarget.value)}
+            disabled={renamePreset.isPending}
+            error={taken ? "A preset has this name" : renamePreset.error?.message}
+            onChange={(event) => {
+              if (renamePreset.error) renamePreset.reset();
+              setName(event.currentTarget.value);
+            }}
             onKeyDown={(event) => {
               if (event.key === "Enter" && !event.nativeEvent.isComposing) rename();
             }}
           />
-          <DialogFooter onCancel={() => setRenaming(null)}>
-            <Button disabled={!name.trim() || taken} onClick={rename}>
+          <DialogFooter pending={renamePreset.isPending} onCancel={() => setRenaming(null)}>
+            <Button disabled={renamePreset.isPending || !name.trim() || taken} onClick={rename}>
               Save
             </Button>
           </DialogFooter>

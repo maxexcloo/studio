@@ -159,8 +159,11 @@ export function registerProfileRoutes(
     await onSaved(params.id);
     return saved;
   });
-  route("POST", "/api/profiles/editable/:id/approve", async (account, { params }) => {
-    const meta = approveEditableProfile(params.id, { by: accountName(account) });
+  route("POST", "/api/profiles/editable/:id/approve", async (account, { params, body }) => {
+    const meta = approveEditableProfile(params.id, {
+      by: accountName(account),
+      baseHash: String(body?.baseHash || ""),
+    });
     await onSaved(params.id);
     return { meta };
   });
@@ -284,9 +287,14 @@ export function registerProfileRoutes(
       baseHash: String(body?.baseHash || ""),
     }),
   );
-  route("POST", "/api/profiles/guides/:packId/approve", (account, { params }) => {
+  route("POST", "/api/profiles/guides/:packId/approve", (account, { params, body }) => {
     guides().pack(params.packId);
-    return { meta: guides().approve(params.packId, { by: accountName(account) }) };
+    return {
+      meta: guides().approve(params.packId, {
+        by: accountName(account),
+        baseHash: String(body?.baseHash || ""),
+      }),
+    };
   });
 
   route("GET", "/api/profiles/guide-bindings", () => guides().bindings());
@@ -312,8 +320,11 @@ export function registerProfileRoutes(
       origin: origin(account),
     }),
   );
-  route("POST", "/api/profiles/guide-bindings/approve", (account) => ({
-    meta: guides().approve("_bindings", { by: accountName(account) }),
+  route("POST", "/api/profiles/guide-bindings/approve", (account, { body }) => ({
+    meta: guides().approve("_bindings", {
+      by: accountName(account),
+      baseHash: String(body?.baseHash || ""),
+    }),
   }));
 
   route("GET", "/api/profiles/prompt-styles", () => promptStyles().list());
@@ -338,8 +349,8 @@ export function registerProfileRoutes(
       origin: origin(account),
     }),
   );
-  route("POST", "/api/profiles/prompt-styles/approve", (account) =>
-    promptStyles().approve({ by: accountName(account) }),
+  route("POST", "/api/profiles/prompt-styles/approve", (account, { body }) =>
+    promptStyles().approve({ by: accountName(account), baseHash: String(body?.baseHash || "") }),
   );
   route("GET", "/api/profiles/prompt-instructions", () => ({
     instructions: promptInstructionStore().list(),

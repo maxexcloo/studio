@@ -29,6 +29,7 @@ import {
   useNavigate,
 } from "react-router";
 
+import { comparisonMemberIds } from "../../../../shared/compare";
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import { terminalStatuses } from "../../../../shared/queue";
 import { failure } from "../../api";
@@ -950,18 +951,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     ...comparisonMembersQuery,
     enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
   }).data?.comparisons;
-  const comparisonMembers = useMemo(() => {
-    const items = new Set<string>();
-    const jobs = new Set<string>();
-    for (const { itemIds, jobIds } of comparisons ?? []) {
-      for (const [index, jobId] of jobIds.entries()) {
-        const itemId = itemIds?.[index];
-        if (itemId) items.add(itemId);
-        else jobs.add(jobId);
-      }
-    }
-    return { items, jobs };
-  }, [comparisons]);
+  const comparisonMembers = useMemo(() => comparisonMemberIds(comparisons ?? []), [comparisons]);
   const view = (
     <ViewMenu<GalleryView>
       label="Gallery View"
@@ -1061,6 +1051,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     );
   }
   if (routeView === "comparisons") return <ComparisonList view={view} />;
+  const collectionBack = collection && (
+    <Button
+      variant="subtle"
+      color="gray"
+      size="compact-sm"
+      leftSection={<ArrowLeft size={14} />}
+      onClick={() => void routerNavigate(-1)}
+    >
+      Back to {chat ? "Chats" : "Sets"}
+    </Button>
+  );
   return (
     <Stack
       ref={page}
@@ -1102,19 +1103,14 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           selection.selecting || Boolean(query || setId || chat) || hasFilters || undefined
         }
       >
-        {collection && (
-          <Button
-            variant="subtle"
-            color="gray"
-            size="compact-sm"
-            leftSection={<ArrowLeft size={14} />}
-            onClick={() => void routerNavigate(-1)}
-          >
-            Back to {chat ? "Chats" : "Sets"}
-          </Button>
-        )}
+        {!phone && collectionBack}
         <GalleryMediaToolbar
-          view={view}
+          view={
+            <>
+              {phone && collectionBack}
+              {view}
+            </>
+          }
           query={query}
           onQueryChange={setQuery}
           kind={kind}

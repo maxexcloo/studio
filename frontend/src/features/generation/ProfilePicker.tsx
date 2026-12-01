@@ -25,7 +25,7 @@ import { backendLabel, isProfile, profileName } from "./payload";
  * Readiness from the profile's files and its assigned workers; unknown placement shows nothing.
  * Workers stopped on purpose read Stopped, with the workloads an administrator can start.
  */
-function profileReadiness(profile: Profile, workers: Models["workers"]) {
+export function profileReadiness(profile: Profile, workers: Models["workers"]) {
   if (profile.ready === false) return { label: "Needs Setup", color: "yellow" };
   const assigned = workers?.filter((worker) => profile.workerIds?.includes(worker.id));
   if (!assigned?.length) return undefined;
@@ -164,7 +164,7 @@ export function ProfileSelect({
                   </Badge>
                 )}
                 {profile?.failing && (
-                  <Badge size="xs" color="red" title="Most of its runs in the last week failed">
+                  <Badge size="xs" color="red" title="Recent model load or generation failures">
                     Failing
                   </Badge>
                 )}

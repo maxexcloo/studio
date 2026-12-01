@@ -15,7 +15,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { writeBytesFile } from "../json-store.js";
 import { isRadianceNode } from "../providers/radiance.ts";
 import { adminRefusal, fromChat } from "../route-access.js";
-import { hashOf, profileStore, validId } from "./store.js";
+import { guideStore, hashOf, profileStore, validId } from "./store.js";
 
 /**
  * Studio owns editable runtime profiles and their version history; ai is a read-only seed.
@@ -112,8 +112,13 @@ export function createEditableProfile(
 }
 
 /** Clears AI-Drafted on a profile: an administrator reviewed it, so it follows access profiles. */
-export function approveEditableProfile(id, { by = "" } = {}) {
-  readEditableProfile(id);
+export function approveEditableProfile(id, { by = "", baseHash = "" } = {}) {
+  const { hash } = readEditableProfile(id);
+  if (baseHash && baseHash !== hash)
+    throw Object.assign(
+      new Error("This model changed since you opened it. Reload it before approving."),
+      { status: 409 },
+    );
   return profileStore({ workflowsDir: userWorkflowsDir }).approve(id, { by });
 }
 
@@ -338,7 +343,20 @@ export function registerProfileEditorRoutes(
     next();
   });
   const route = (method, path, handler) => profileRoute(app, method, path, handler);
-  route("GET", "/api/profiles/editable", () => ({ profiles: listEditableProfiles() }));
+  route("GET", "/api/profiles/editable", () => {
+    const guides = guideStore();
+    const stored = guides.read();
+    return {
+      profiles: listEditableProfiles().map((profile) => {
+        if (!profile.readable) return profile;
+        const guide = guides.resolve(
+          { id: profile.profileId, family: profile.family || "custom", kind: profile.kind },
+          stored,
+        );
+        return guide ? { ...profile, guideId: guide.packId } : profile;
+      }),
+    };
+  });
   route("GET", "/api/profiles/editable/:id", (_account, { params }) =>
     readEditableProfile(params.id),
   );

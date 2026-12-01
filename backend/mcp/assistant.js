@@ -13,6 +13,8 @@ import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtim
 import { promptStyleStore } from "../prompt-styles.js";
 import { mcpJson } from "./media.js";
 
+export const templateCataloguePath = "/api/assistant?templates=1";
+
 const maxRemembered = 512;
 const rememberMs = 6 * 60 * 60 * 1000;
 const maxReferences = 4;
@@ -107,15 +109,8 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       .usable("improve")
       .filter((style) => !style.custom)
       .map((style) => style.id);
-  const uncensored = promptStyleStore()
-    .usable("improve")
-    .filter((style) => style.uncensored)
-    .map((style) => style.id);
   const prompt = z.string().trim().min(1).max(maxPromptCharacters);
-  const profileId = z
-    .string()
-    .min(1)
-    .describe("The profile the prompt is for: an id or name from models.");
+  const profileId = z.string().min(1).describe("Model ID or name.");
   const ask = (route, body, signal) =>
     media.request("POST", `/api/assistant/${route}`, body, owner, { signal });
   /** A reference the account uploaded, as the data URL the assistant reads (a vision model only). */
@@ -136,7 +131,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "rewrite_prompt",
     "rewrite prompt",
-    `Rewrite a prompt for a profile with a preset (${presetIds().join(", ")}${uncensored.length ? `; ${uncensored.join(", ")} need${uncensored.length === 1 ? "s" : ""} Uncensored Models, which models lists among the account's features` : ""}), the way Studio's magic button does. Only when the user asks to improve, rewrite or restyle a prompt; generate already writes prompts from requests. A vision model reads reference_asset_ids from upload. Show the result; pass it to generate in prompts.`,
+    "Rewrite on request. Get presets from models (templates: true). Show the draft before generation.",
     {
       prompt,
       profile_id: profileId,
@@ -151,7 +146,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
             context.addIssue({ code: "custom", message: `Use one of ${presetIds().join(", ")}` });
         }),
       reference_asset_ids: z.array(z.string().min(1)).max(maxReferences).optional(),
-      context: z.string().trim().max(maxContextNotes).optional().describe("Backstory to keep to."),
+      context: z.string().trim().max(maxContextNotes).optional(),
     },
     async ({ prompt: text, profile_id, preset, reference_asset_ids = [], context }, signal) => {
       const profile = await profileOf(profile_id);
@@ -190,7 +185,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_negative",
     "suggest negative",
-    "Write a negative prompt for a prompt and profile, only when asked. Returns unused: true when the profile takes none; then pass no negative_prompt.",
+    "Write negatives on request. If unused, omit negative_prompt.",
     {
       prompt,
       profile_id: profileId,
@@ -207,7 +202,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_loras",
     "suggest loras",
-    "Suggest LoRAs from the profile's library for a prompt, only when asked: name, title, strength, triggers and a reason. Pass chosen ones to generate as loras; Studio adds their triggers.",
+    "Suggest compatible LoRAs on request. Pass chosen loras to generate. Studio adds triggers.",
     {
       prompt,
       profile_id: profileId,

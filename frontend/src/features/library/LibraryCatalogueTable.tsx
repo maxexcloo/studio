@@ -30,6 +30,9 @@ export interface LibraryItem {
   install?: { state: string; note?: string };
   note?: string;
   description?: string;
+  guidance?: string;
+  hidden?: boolean;
+  tags?: string[];
   bytes?: number;
   updatedAt?: number;
   families?: string[];
@@ -120,14 +123,15 @@ function resourceType(item: LibraryItem) {
   );
 }
 /** A status that needs attention has a colour; Installed and Not Installed are plain text. */
-function statusOf(item: LibraryItem): { label: string; color?: string } {
+function statusOf(item: LibraryItem, inventoryError?: string): { label: string; color?: string } {
   if (item.applied?.state === "downloading") return { label: "Updating", color: "blue" };
   if (canUpdate(item)) return { label: "Update Available", color: "yellow" };
   if (item.installed) return { label: "Installed" };
   if (item.install?.state === "queued") return { label: "Queued", color: "blue" };
   if (item.install?.state === "downloading") return { label: "Installing", color: "blue" };
+  if (item.install?.state === "paused") return { label: "Install Paused", color: "yellow" };
   if (item.install?.state === "failed") return { label: "Install Failed", color: "red" };
-  return { label: "Not Installed" };
+  return { label: inventoryError ? "Unknown" : "Not Installed" };
 }
 const unique = (values: string[]) => [...new Set(values)].sort(compareNames);
 const views = [
@@ -182,7 +186,18 @@ export function LibraryCatalogueTable({
   const [selectedModelType, setModelType] = useState<string | null>(null);
   const models = label === "Files";
   const nameOf = (item: LibraryItem) =>
-    models ? (item.file || item.key).split("/").at(-1)! : resourceName(item);
+    models
+      ? item.title || item.name || (item.file || item.key).split("/").at(-1)!
+      : resourceName(item);
+  const nameCounts = new Map<string, number>();
+  for (const item of items) {
+    const name = nameOf(item).toLowerCase();
+    nameCounts.set(name, (nameCounts.get(name) ?? 0) + 1);
+  }
+  const rowName = (item: LibraryItem) => {
+    const name = nameOf(item);
+    return (nameCounts.get(name.toLowerCase()) ?? 0) > 1 ? `${name} (${item.key})` : name;
+  };
   // Whether a model is an original or a finetune is shown only where the catalogue says so.
   const withModelType = models && items.some((item) => item.modelType);
   // LoRA types are set only by editing an entry; until one is, every row would read Unclassified.
@@ -235,8 +250,8 @@ export function LibraryCatalogueTable({
         key="model-type"
         label="Model Type"
         data={[
-          { value: "original", label: "Original" },
           { value: "finetune", label: "Fine-Tune" },
+          { value: "original", label: "Original" },
           { value: "unclassified", label: "Unclassified" },
         ].filter(({ value }) => modelTypesFound.includes(value))}
         value={modelType}
@@ -306,29 +321,33 @@ export function LibraryCatalogueTable({
         label={`Library ${label}`}
         rows={rows}
         rowKey={(item) => item.key}
-        rowName={nameOf}
+        rowName={rowName}
         loading={loading && `Loading ${label}`}
         query={query}
         searchText={(item) => [
           resourceName(item),
-          item.file,
+          item.file || item.key,
           item.description,
           item.note,
+          ...(item.tags || []),
+          item.hidden && "Hidden",
           ...(item.families || []),
           ...familiesOf(item),
           ...(item.triggers || []),
           typeLabel(item),
-          statusOf(item).label,
+          statusOf(item, inventoryError).label,
         ]}
         initialSort={{ key: withType ? "type" : "family", descending: false }}
         empty={
           inView.length
             ? "No Matches"
-            : view === "outdated"
-              ? "Everything Is Up to Date"
-              : view === "installed"
-                ? `No ${label} Installed`
-                : `No Other ${label} Catalogued`
+            : inventoryError
+              ? "Installation Status Unknown"
+              : view === "outdated"
+                ? "Everything Is Up to Date"
+                : view === "installed"
+                  ? `No ${label} Installed`
+                  : `No Other ${label} Catalogued`
         }
         columns={[
           ...(withType
@@ -376,9 +395,20 @@ export function LibraryCatalogueTable({
               <>
                 <TableRecord
                   name={nameOf(item)}
-                  openLabel={`Edit ${nameOf(item)}`}
+                  openLabel={`Edit ${rowName(item)}`}
                   onOpen={onEdit && (() => onEdit(item))}
-                  tooltip={models && item.sha256 ? fileHashes(item.sha256) : undefined}
+                  flags={
+                    item.hidden && (
+                      <Badge color="gray" size="xs">
+                        Hidden
+                      </Badge>
+                    )
+                  }
+                  tooltip={
+                    models && item.file === nameOf(item) && item.sha256
+                      ? fileHashes(item.sha256)
+                      : undefined
+                  }
                   detail={
                     phone &&
                     [typeLabel(item), familySummary(item)]
@@ -386,7 +416,9 @@ export function LibraryCatalogueTable({
                       .join(" · ")
                   }
                 />
-                {!models && item.file && <FileName file={item.file} sha256={item.sha256} />}
+                {item.file && (!models || item.file !== nameOf(item)) && (
+                  <FileName file={item.file} sha256={item.sha256} />
+                )}
                 {!models && (item.description || item.note) && (
                   <Text size="xs" c="dimmed" lineClamp={1}>
                     {item.description || item.note}
@@ -434,9 +466,9 @@ export function LibraryCatalogueTable({
           {
             key: "status",
             header: "Status",
-            sortValue: (item) => statusOf(item).label,
+            sortValue: (item) => statusOf(item, inventoryError).label,
             cell: (item) => {
-              const { label, color } = statusOf(item);
+              const { label, color } = statusOf(item, inventoryError);
               return color ? (
                 <Badge color={color} miw="max-content">
                   {label}
@@ -496,7 +528,7 @@ export function LibraryCatalogueTable({
               {onTest && item.installed && item.folder === "loras" && (
                 <Menu.Item
                   leftSection={<icons.compare size={16} />}
-                  disabled={canTest && !canTest(item)}
+                  disabled={item.hidden || (canTest && !canTest(item))}
                   onClick={() => onTest(item)}
                 >
                   Test

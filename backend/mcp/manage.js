@@ -23,10 +23,11 @@ import {
   dreamSeriesLength,
   dreamSet,
 } from "../../shared/dream.ts";
+import { loadPresetInput, presetParts } from "../../shared/generation-presets.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
-import { terminalStatuses } from "../../shared/queue.ts";
+import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shared/queue.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
-import { reportPromptRequest } from "../../shared/suggestions.ts";
+import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
@@ -70,6 +71,53 @@ export function registerManageTools({
 }) {
   const api = (method, route, body, signal) =>
     media.request(method, route, body, owner, { signal });
+
+  tool(
+    server,
+    "presets",
+    "manage presets",
+    "Apply previews.",
+    {
+      action: z.enum(["list", "get", "apply", "create", "update", "delete"]),
+      id: z.string().optional(),
+      title: z.string().optional(),
+      input: z.record(z.string(), z.unknown()).optional(),
+      parts: z.array(z.string()).optional(),
+      family: z.string().optional(),
+    },
+    async ({ action, id, title, input, parts, family }, signal) => {
+      const base = "/api/user-presets";
+      if ((parts !== undefined || family !== undefined) && action !== "create")
+        throw new Error("Choose parts or family when creating a preset.");
+      if (action === "create") {
+        if (!title?.trim() || !input) throw new Error("Pass a title and generation input.");
+        if (
+          parts &&
+          (!parts.length || parts.some((part) => !presetParts.some(({ value }) => value === part)))
+        )
+          throw new Error(
+            `Choose preset parts: ${presetParts.map(({ value }) => value).join(", ")}.`,
+          );
+        return mcpJson(await api("POST", base, { title, input, parts, family }, signal));
+      }
+      if (action !== "list" && !id) throw new Error("Pass an ID from presets list.");
+      if (action === "update" || action === "delete") {
+        const route = `${base}/${encodeURIComponent(id)}`;
+        if (action === "delete") return mcpJson(await api("DELETE", route, {}, signal));
+        if (title === undefined && input === undefined) throw new Error("Pass title or input.");
+        return mcpJson(await api("PATCH", route, { title, input }, signal));
+      }
+      const { presets } = await api("GET", base, undefined, signal);
+      if (action === "list")
+        return mcpJson({ presets: presets.map(({ input: _input, ...info }) => info) });
+      const preset = presets.find((preset) => preset.id === id);
+      if (!preset) throw new Error("No personal preset has that ID.");
+      if (action === "get") return mcpJson({ preset });
+      return mcpJson({ id, input: loadPresetInput(preset, input ?? {}) });
+    },
+    { destructiveHint: true },
+  );
+
   /** A ref or job id this owner holds, as its job id. */
   const owned = async (value) => {
     const id = await resolve(value);
@@ -86,7 +134,7 @@ export function registerManageTools({
     server,
     "gallery",
     "manage gallery",
-    "Jobs select all outputs. Upload handles work. Delete removes files.",
+    "Jobs select all outputs. Delete removes files.",
     {
       action: z.enum([
         "like",
@@ -98,6 +146,7 @@ export function registerManageTools({
         "lineage",
         "export",
         "inspect",
+        "suggestions",
         "fix_prompt",
         "more_image",
         "more_set",
@@ -113,13 +162,22 @@ export function registerManageTools({
       output_index: z.number().int().min(0).max(999).optional(),
       frame_ms: z.number().int().nonnegative().optional(),
       issue: z.string().trim().min(1).max(300).optional(),
+      template_id: result.optional(),
+      mode: z.enum(imageChangeActions).optional(),
       title: z.string().max(resultMetadataLimits.title).optional(),
       notes: z.string().max(resultMetadataLimits.notes).optional(),
     },
-    async ({ action, results, output_index, frame_ms, issue, title, notes }, signal) => {
+    async (
+      { action, results, output_index, frame_ms, issue, template_id, mode, title, notes },
+      signal,
+    ) => {
       if (frame_ms !== undefined && action !== "save_frame")
         throw new Error("frame_ms is for save_frame.");
-      if (action === "fix_prompt" && !issue) throw new Error("Pass the issue to fix.");
+      if (template_id && (action !== "fix_prompt" || issue))
+        throw new Error("Pass template_id to fix_prompt instead of issue.");
+      if (mode && !template_id) throw new Error("Choose mode with template_id.");
+      if (action === "fix_prompt" && !issue && !template_id)
+        throw new Error("Pass the issue to fix or a template_id to preview.");
       if (issue && action !== "fix_prompt" && action !== "dislike")
         throw new Error("issue is for fix_prompt or dislike.");
       if (action === "clear_failed") {
@@ -177,11 +235,33 @@ export function registerManageTools({
           ? `${uploadResultPrefix}${item.id}`
           : media.refOf(item.jobId, outputIndex(item)) || item.jobId,
       );
+      if (action === "suggestions") {
+        const [item] = items;
+        if (items.length !== 1 || item.status !== "done")
+          throw new Error("Choose one finished result by its number.");
+        const { suggestions, resultMenus, reason } = await api(
+          "POST",
+          "/api/suggestions",
+          {
+            jobId: item.jobId || undefined,
+            itemId: item.id,
+            surface: "viewer",
+            savedOnly: true,
+            includeMenus: true,
+          },
+          signal,
+        );
+        return mcpJson({
+          result: changed[0],
+          menus: resultMenus ?? { viewer: suggestions },
+          ...(reason ? { reason } : {}),
+        });
+      }
       if (action === "inspect" || action === "fix_prompt") {
         const [item] = items;
         if (items.length !== 1 || item.type !== "image" || item.status !== "done")
           throw new Error("Choose one finished image by its number.");
-        const source = { jobId: item.jobId, itemId: item.id };
+        const source = { jobId: item.jobId || undefined, itemId: item.id };
         if (action === "inspect") {
           const found = await api("POST", "/api/suggestions/inspect", source, signal);
           return mcpJson({ ...found, result: changed[0] });
@@ -192,14 +272,30 @@ export function registerManageTools({
           {
             ...source,
             surface: "change",
-            request: reportPromptRequest(issue),
-            actions: ["recreate"],
+            ...(template_id
+              ? { templateId: template_id, actions: mode ? [mode] : imageChangeActions }
+              : { request: reportPromptRequest(issue), actions: ["recreate"] }),
           },
           signal,
         );
-        const prompt = suggestions?.[0]?.prompt;
-        if (!prompt) throw new Error(reason || "The assistant couldn't suggest a fix.");
-        return mcpJson({ prompt, result: changed[0] });
+        const proposal = suggestions?.[0];
+        if (!proposal?.prompt)
+          throw new Error(
+            reason ||
+              (template_id
+                ? "The template couldn't write a prompt."
+                : "The assistant couldn't suggest a fix."),
+          );
+        if (template_id)
+          return mcpJson({
+            result: changed[0],
+            template_id,
+            preview: true,
+            action: proposal.action,
+            prompt: proposal.prompt,
+            ...(proposal.profileBackend ? { profile_backend: proposal.profileBackend } : {}),
+          });
+        return mcpJson({ prompt: proposal.prompt, result: changed[0] });
       }
       if (action === "export") {
         const { href } = await api(
@@ -381,42 +477,104 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Pause holds new work. cancel_all defaults to this chat. Position 0 goes next.",
+    "Dispatch order. Move beside a job. cancel_all defaults to chat.",
     {
       action: z.enum([
         "list",
         "pause",
         "resume",
         "cancel_all",
+        "cancel",
+        "cancel_waiting",
         "clear_failed",
         "retry",
         "clear",
         "move",
       ]),
       job_id: result.optional(),
+      group_id: result.optional(),
+      cursor: result.optional(),
+      beside: result.optional(),
+      after: z.boolean().optional(),
       position: z.number().int().min(0).max(999).optional(),
       scope: z.enum(["chat", "account"]).optional(),
     },
-    async ({ action, job_id, position, scope }, signal) => {
-      const single = ["retry", "clear", "move"].includes(action);
+    async ({ action, job_id, group_id, position, beside, after, cursor, scope }, signal) => {
+      if (job_id && group_id) throw new Error("Pass job_id or group_id.");
+      const single = !group_id && ["retry", "clear", "move"].includes(action);
       if (single !== Boolean(job_id))
-        throw new Error(
-          single ? `Pass job_id: the job to ${action}.` : `${action} takes no job_id.`,
-        );
-      if ((action === "move") !== (position !== undefined))
-        throw new Error(action === "move" ? "Pass position: 0 is next." : "position is for move.");
+        throw new Error(single ? `Pass job_id to ${action}.` : `${action} takes no job_id.`);
+      if (
+        (after !== undefined && !beside) ||
+        (action !== "move" && (beside || position !== undefined))
+      )
+        throw new Error("beside, after and position are for move. after requires beside.");
+      if (action === "move" && Boolean(beside) === (position !== undefined))
+        throw new Error("Move beside a job, or pass position for a single job.");
+      if (cursor && action !== "list") throw new Error("cursor is for list.");
       if (scope && action !== "cancel_all") throw new Error("scope is for cancel_all.");
-      if (action === "list") {
-        const { jobs = [], paused = {} } = await api("GET", "/api/queue", undefined, signal);
-        const listed = jobs.filter(
-          (job) => !terminalStatuses.has(job.status) || job.status === "failed",
+      const cancels = (outcomes = []) => ({
+        cancelled: outcomes.filter(
+          (outcome) =>
+            !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
+        ).length,
+        ...(outcomes.some((outcome) => outcome.error)
+          ? { note: "Some jobs could not confirm their cancel; check queue list." }
+          : {}),
+      });
+      if (group_id) {
+        if (action === "move" || action === "clear_failed") {
+          if (!group_id.startsWith("set:") || group_id.length === 4)
+            throw new Error(`Only sets can use ${action}. Use the set group_id from queue list.`);
+          if (action === "move" && !beside)
+            throw new Error("Move a set beside a waiting job in its dispatch group.");
+          const set = encodeURIComponent(group_id.slice(4));
+          const path = action === "move" ? "move" : "clear-failed";
+          const move = beside ? { beside: await owned(beside), after: after ?? false } : {};
+          return mcpJson({
+            group_id,
+            ...(await api("POST", `/api/queue/sets/${set}/${path}`, move, signal)),
+          });
+        }
+        if (!["pause", "resume", "cancel", "cancel_waiting"].includes(action))
+          throw new Error(
+            "Choose pause, resume, cancel, cancel_waiting, move or clear_failed for a group.",
+          );
+        const path = action === "cancel_waiting" ? "cancel-waiting" : action;
+        const answer = await api(
+          "POST",
+          `/api/queue/groups/${encodeURIComponent(group_id)}/${path}`,
+          {},
+          signal,
         );
-        const named = handles(listed.map((job) => job.id));
+        return mcpJson({ group_id, ...(answer.outcomes ? cancels(answer.outcomes) : answer) });
+      }
+      if (action === "cancel" || action === "cancel_waiting")
+        throw new Error("Pass group_id, or use the cancel tool for a single job.");
+      if (action === "list") {
+        const {
+          jobs = [],
+          paused = {},
+          pausedGroups,
+          queueOrder,
+          queuePositions,
+          queueMoveGroups,
+          queueWorkers,
+        } = await api("GET", "/api/queue", undefined, signal);
+        const listed = jobsInDispatchOrder(jobs, queueOrder);
+        const start = cursor ? listed.findIndex(({ id }) => id === cursor) + 1 : 0;
+        if (cursor && start === 0)
+          throw new Error("The cursor left the queue. Call queue list without a cursor.");
+        const end = start + maxListed;
+        const page = listed.slice(start, end);
+        const named = handles(page.map((job) => job.id));
         return mcpJson({
           paused: Boolean(paused.mine),
           ...(paused.all ? { paused_by_administrator: true } : {}),
+          ...(pausedGroups?.length ? { paused_groups: pausedGroups } : {}),
           total: listed.length,
-          jobs: listed.slice(0, maxListed).map((job) => ({
+          ...(end < listed.length ? { cursor: page.at(-1).id } : {}),
+          jobs: page.map((job) => ({
             ...(named[job.id] ? { ref: named[job.id] } : {}),
             job_id: job.id,
             status: job.status,
@@ -424,6 +582,11 @@ export function registerManageTools({
             ...(job.reason ? { reason: short(job.reason, 200) } : {}),
             kind: job.input?.kind || "image",
             ...(job.input?.prompt ? { prompt: short(job.input.prompt) } : {}),
+            ...(job.queueSet || job.dream ? { group_id: queueSetGroup(job) } : {}),
+            ...(job.queueBatch ? { prompt_group_id: queuePromptGroup(job) } : {}),
+            ...(queuePositions?.[job.id] !== undefined ? { position: queuePositions[job.id] } : {}),
+            ...(queueMoveGroups?.[job.id] ? { move_group: queueMoveGroups[job.id] } : {}),
+            ...(queueWorkers?.[job.id] ? { worker: queueWorkers[job.id] } : {}),
             created_at: job.createdAt,
           })),
         });
@@ -442,13 +605,7 @@ export function registerManageTools({
         );
         return mcpJson({
           scope: account ? "account" : "chat",
-          cancelled: (answer.outcomes || []).filter(
-            (outcome) =>
-              !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
-          ).length,
-          ...(answer.outcomes?.some((outcome) => outcome.error)
-            ? { note: "Some jobs could not confirm their cancel; check queue list." }
-            : {}),
+          ...cancels(answer.outcomes),
         });
       }
       if (!single) {
@@ -458,7 +615,12 @@ export function registerManageTools({
       }
       const id = await owned(job_id);
       const route = `/api/queue/${encodeURIComponent(id)}/${action}`;
-      const answer = await api("POST", route, action === "move" ? { to: position } : {}, signal);
+      const move = beside
+        ? { beside: await owned(beside), after: after ?? false }
+        : action === "move"
+          ? { to: position }
+          : {};
+      const answer = await api("POST", route, move, signal);
       if (action !== "retry") return mcpJson({ job_id: id, [action]: true });
       const retried = answer.job?.id || id;
       const ref = handles([retried])[retried];
@@ -529,7 +691,7 @@ export function registerManageTools({
     server,
     "dream",
     "dream",
-    "Dream & Inbox. Answer by letter. Pass and undo comparisons as a group. Keep or discard singles.",
+    "Dream and Inbox. Answer comparisons by letter.",
     {
       action: z.enum([
         "status",
@@ -559,24 +721,17 @@ export function registerManageTools({
       verdict: z.enum(["keep", "discard", "like"]).optional(),
       liked_item_id: dreamItemId.optional(),
       overrides: z.record(dreamItemId, z.enum(["like", "discard"])).optional(),
-      previous_rating: z
-        .enum(["liked", "disliked"])
-        .nullable()
-        .optional()
-        .describe("Rating to restore on single-result undo."),
+      previous_rating: z.enum(["liked", "disliked"]).nullable().optional(),
       count: z.number().int().min(1).max(8).default(4),
       // Dream's settings route checks each name and range.
       settings: z.record(z.string(), z.union([z.boolean(), z.number()])).optional(),
       proposal_id: result.optional(),
-      change: z
-        .record(z.string(), z.unknown())
-        .optional()
-        .describe("Edited proposal fields on accept."),
+      change: z.record(z.string(), z.unknown()).optional(),
       reason: z
         .string()
         .max(maxDismissReason)
         .optional()
-        .describe("Pass: taste, similar, glitch, skip. Dismiss: explanation."),
+        .describe("Pass: taste, similar, glitch, skip."),
     },
     async (
       {
@@ -729,7 +884,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Library cards and Inbox. Review with id and source_id. image_ids uses assets or result numbers. views uses card asset IDs.",
+    "Cards and Inbox. image_ids: assets or #refs. views: card asset IDs.",
     {
       action: z.enum([
         "list",
@@ -750,7 +905,7 @@ export function registerManageTools({
       source_id: z.string().min(1).optional(),
       name: z.string().trim().min(1).max(maxCardName).optional(),
       description: z.string().trim().max(maxCardDescription).optional(),
-      image_ids: z.array(z.string().trim().min(1).max(200)).max(maxCharacterImages).optional(),
+      image_ids: z.array(z.string().trim().min(1)).max(maxCharacterImages).optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       view: z.enum(characterViews).optional(),
       views: z.record(z.string(), z.string()).optional(),
@@ -932,7 +1087,7 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "Read exclusions, relearn from ratings or rate LoRAs. Reset keeps preferences and exclusions. Dream notes can link results.",
+    "Taste, LoRA ratings and Dream notes. Reset keeps preferences.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])

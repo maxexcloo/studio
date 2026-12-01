@@ -483,7 +483,7 @@ export function useActionMenuBounds(opened: boolean) {
 }
 
 /** A control's options as a menu opening on the `position` side; the tooltip never lingers over it. */
-function OptionsMenu({
+export function OptionsMenu({
   action,
   position,
   target,

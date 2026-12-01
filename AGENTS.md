@@ -15,7 +15,7 @@
 ## Delivery
 
 - The container image on GHCR, built and verified by CI, is the only delivery. There is no `docs/` website, desktop launcher, packaged download, self-updater or release signing; do not add them.
-- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`); Studio controls configured GPU workloads: Radiance on both GPUs is the default placement and switches its own models; while an administrator's placement includes Radiance, waiting ComfyUI-only work swaps its ComfyUI workloads in once Radiance's accepted work and any waiting Radiance work of a higher tier finish, and Radiance returns after two minutes without ComfyUI work. A placement without Radiance in Settings › Workers pauses swapping until Radiance is placed again. After a Radiance load fails because host memory can't be pinned, Studio restarts Radiance once it is idle and runs the failed job once more.
+- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
 - Every green `main` commit publishes images and deploys through kubelab. CI owns versioning and releases: a `main` commit whose tree a pull request run already verified releases that run's image without rebuilding or retesting it, and Release opens kubelab's `studio-release` pull request to bump the Studio and worker tags. Deploy tracks it until Kubelab's Check passes and the pull request merges. If Deploy fails or `KUBELAB_TOKEN` is missing, tick the manual-run box on kubelab's Dependency Dashboard (issue 23) so the hosted Renovate app deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production, including any real-model verification it needs.
 - Single-user mode keeps working for local development.
@@ -297,8 +297,8 @@ recur across features.
   and comes first in the viewer's AI menu. Suggestions
   never act on their own, and nothing floats over the text. They preload for
   the viewer and for upcoming Library review cards, with the current card's
-  secondary menus warmed after upcoming cards' Suggestions. Other menus load
-  suggestions as they open. An
+  secondary menus warmed after upcoming cards' Suggestions. Result menus read
+  prepared suggestions on open and offer Get Suggestions on a cold result. An
   empty composer prompt's ideas load once the page is idle and again after one
   is picked, so its menu opens ready.
 - Report actual endpoint health: configuration alone does not prove readiness.
@@ -319,11 +319,11 @@ recur across features.
   thumbnails and media alone. Hiding the chrome gives its space back to
   the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
   hides all its chrome at once: the header, the card's text over its scrim
-  and the verdicts. With the chrome shown the media centres between the header
-  and the card's text, which may cover it where the text runs long; swipe up
-  opens Details. A video's play/pause and sound are one pair
-  (`VideoControls`): in a corner over the media, or in Dream fullscreen at the
-  right end of the card's text.
+  and the verdicts. Dream and Review align fitted media to the top when a
+  bottom caption overlays it and centre it when the media has no bottom
+  caption. Swipe up opens Details. A video's play/pause and sound share
+  `VideoControls`, shown over a media corner or at the trailing end of a
+  Dream or Review card's metadata row.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
   has one owner in `gallery/versions.ts`. Viewing and upscale

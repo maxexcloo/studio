@@ -23,6 +23,8 @@ interface RuntimeWorkload {
   acceptedOperations: number;
   /** It runs Radiance, which an administrator can restart without waiting for its work. */
   radiance?: true;
+  /** Starting this parked workload needs explicit placement approval. */
+  startApproval?: true;
   /** Accepted jobs followed by a preview of the waiting queue. */
   jobs?: RuntimeJob[];
   /** How many jobs routed to it wait to start. */
@@ -60,6 +62,8 @@ export interface RuntimePreview {
   stop: string[];
   start: string[];
   keep: string[];
+  /** This placement starts a parked workload that needs explicit approval. */
+  startApproval?: true;
   signature: string;
 }
 
@@ -97,7 +101,7 @@ export interface RuntimePodLog {
 export interface RuntimeStatus {
   /** The administrator’s placement, including while an automatic swap runs other workloads. */
   placement?: string[];
-  /** Whether waiting ComfyUI work swaps in for Radiance, or a placement by hand paused that. */
+  /** Whether eligible waiting work swaps in for Radiance, or a placement by hand paused that. */
   swaps?: "automatic" | "paused";
   pools: { id: string; capacity: number; used: number }[];
   operation?: RuntimeOperation;

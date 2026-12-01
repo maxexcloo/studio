@@ -77,7 +77,7 @@ export function StudioSettings() {
   const usersForPass = multiUser
     ? [
         { value: "all", label: "All Users" },
-        { value: "me", label: "My User" },
+        { value: "me", label: "My User", ownerId: account?.account?.id },
         ...(users.data?.accounts ?? [])
           .filter(({ id }) => id !== account?.account?.id)
           .map(({ id, username }) => ({ value: id, label: username }))

@@ -10,7 +10,7 @@ import { icons } from "../../ui/icons";
 import { useHold } from "../../ui/useHold";
 import { type Choice, dreamChoices } from "./choices";
 import type { DeckCard } from "./deck";
-import { DreamAnimate, DreamReport } from "./DreamReviewActions";
+import { DreamAnimate, DreamReport, sideControl, sideIconSize } from "./DreamReviewActions";
 
 import classes from "./DreamPage.module.css";
 
@@ -29,10 +29,6 @@ const looks: Record<string, { glyph: ReactNode; color: MantineColor }> = {
   neither: { glyph: <icons.passAll size={28} strokeWidth={2.5} />, color: "red" },
   both: { glyph: <icons.keepAll size={28} strokeWidth={2.5} />, color: "green" },
 };
-
-/** Undo and Suggestions, the smaller bordered controls either side of the verdicts. */
-export const sideControl = { variant: "default", size: "lg", radius: "xl" } as const;
-export const sideIconSize = 20;
 
 export function DeckUndo({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (

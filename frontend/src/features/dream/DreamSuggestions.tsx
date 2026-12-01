@@ -2,10 +2,11 @@ import { ActionIcon, Menu } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type {
-  ChangeAction,
-  ChangeRequest,
-  VariationDirection,
+import {
+  type ChangeAction,
+  type ChangeRequest,
+  type VariationDirection,
+  imageChangeActions,
 } from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
@@ -15,6 +16,9 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useStageComparison } from "../compare/variants";
 import { AnimateDialog } from "../gallery/AnimateDialog";
 import { animateThemeActions } from "../gallery/animateThemes";
+import { automaticEditProfile } from "../gallery/editProfile";
+import { itemAction } from "../gallery/itemActions";
+import { useActionProfile } from "../gallery/mediaProfiles";
 import { useItemChange } from "../gallery/useItemChange";
 import {
   type AnimateRequest,
@@ -25,6 +29,7 @@ import {
   useAnimateTemplates,
   useMediaAction,
   useMediaIteration,
+  useMediaReview,
 } from "../gallery/useMediaAction";
 import { VariationDialog, keepAndVaryAction } from "../gallery/VariationDialog";
 import {
@@ -38,7 +43,7 @@ import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import type { DeckCard } from "./deck";
-import { sideControl, sideIconSize } from "./DeckButtons";
+import { sideControl, sideIconSize } from "./DreamReviewActions";
 import { sideLabel } from "./PairCard";
 
 interface DreamSuggestionsProps {
@@ -71,6 +76,8 @@ function ItemSuggestions({
   );
   const compare = useMutation({ mutationFn: () => stage.again(pair!), onSuccess: onApplied });
   const [opened, setOpened] = useState(false);
+  const [reviewChanges, setReviewChanges] = useMediaReview();
+  const [reviewPrompt, setReviewPrompt] = useState<string>();
   const [custom, setCustom] = useState(false);
   const [request, setRequest] = useState("");
   const editTemplates = useEditableChangeTemplates(JSON.stringify([custom, request]));
@@ -86,13 +93,16 @@ function ItemSuggestions({
   const videoThemes = useAnimateTemplates(animateProfile.data?.sound);
 
   const assistant = useQuery(assistantQuery).data;
+  const image = item.type === "image";
+  const { menu: modelChoices, profileId: selectedEdit, profiles } = useActionProfile("image");
+  const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item);
   const [varying, setVarying] = useState<VariationDirection | "explore">();
   const iteration = useMediaIteration(item);
   const prepare = useMediaAction(item, onApplied);
   const change = useItemChange(item, {
-    iterate: (next) => iteration.mutate(next),
+    iterate: (next, onQueued) => iteration.mutate(next, { onSuccess: onQueued }),
     review: false,
-    show: () => {},
+    show: (proposal) => setReviewPrompt(proposal.prompt),
     restore: () => {},
   });
   const prompt = typedPrompt(item);
@@ -112,8 +122,9 @@ function ItemSuggestions({
   };
   const suggestions = useChangeSuggestions({
     surface: "dream",
-    query: nextStepsQuery(item, undefined, undefined, true),
-    fresh: () => askNextSteps(item, true),
+    query: nextStepsQuery(item),
+    onDemand: true,
+    fresh: (refresh) => askNextSteps(item, refresh),
     enabled: (opened || custom) && change.available,
     disabled: change.pending || iteration.isPending,
     onPick: setSuggested,
@@ -156,13 +167,28 @@ function ItemSuggestions({
         ]
       : []),
   ];
-  const templates = [
-    ...(item.type === "image"
-      ? changeTemplateChoices(assistant?.changes ?? [], send, change.pending)
-      : []),
-    ...(canExtend ? animateThemeActions(videoThemes, animate, !animateProfile.data) : []),
-  ];
   const loading = change.pending || iteration.isPending || compare.isPending || prepare.isPending;
+  const templates = image
+    ? imageChangeActions.flatMap((action) => {
+        const choices = changeTemplateChoices(
+          assistant?.changes ?? [],
+          (request) =>
+            change.send(request, prompt, action, selectedEdit, { preview: !!reviewChanges }),
+          loading,
+          action,
+        );
+        return choices.length
+          ? [
+              itemAction(action, {
+                menu: action === "edit" ? [modelChoices, choices] : [choices],
+                disabled: loading || (action === "edit" && !canEdit),
+              }),
+            ]
+          : [];
+      })
+    : canExtend
+      ? animateThemeActions(videoThemes, animate, !animateProfile.data)
+      : [];
   // Nothing to suggest for this result: the control greys out.
   const unavailable = !change.available && !more.length;
   const trigger = (
@@ -192,6 +218,19 @@ function ItemSuggestions({
             groups={[
               ...(change.available
                 ? assistMenu({
+                    settings:
+                      image && templates.length
+                        ? [
+                            {
+                              id: "review",
+                              label: "Review Prompt",
+                              icon: icons.review,
+                              checked: !!reviewChanges,
+                              keepOpen: true,
+                              onClick: () => setReviewChanges(!reviewChanges),
+                            },
+                          ]
+                        : [],
                     suggestions,
                     templates,
                     custom: [
@@ -226,6 +265,16 @@ function ItemSuggestions({
       {animating && (
         <AnimateDialog item={item} {...animating} onClose={() => setAnimating(undefined)} />
       )}
+      <CustomDialog
+        opened={reviewPrompt !== undefined}
+        title="Review Prompt"
+        label="Prompt"
+        placeholder="Prompt"
+        draft={{ value: reviewPrompt ?? "", onChange: setReviewPrompt }}
+        action="Generate"
+        onClose={() => setReviewPrompt(undefined)}
+        onSend={(text) => change.run(text)}
+      />
       <CustomDialog
         opened={custom}
         title={item.type === "video" ? "Rewrite Video Prompt" : "Custom Request"}

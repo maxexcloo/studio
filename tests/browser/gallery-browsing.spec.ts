@@ -1365,14 +1365,18 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await page.getByRole("button", { name: "Up to 1K", exact: true }).click();
   await page.getByRole("button", { name: "Square", exact: true }).click();
   await page.getByText("Week", { exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Comparison Status" })
+    .getByText("Comparisons", { exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await expect(filter).toHaveAttribute("aria-expanded", "false");
   // The active filters show in the toolbar row as removable chips.
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
   const removable = chips.getByRole("button", { name: /^Remove / });
-  await expect(removable).toHaveCount(8);
+  await expect(removable).toHaveCount(9);
   await chips.getByRole("button", { name: "Remove Square Filter", exact: true }).click();
-  await expect(removable).toHaveCount(7);
+  await expect(removable).toHaveCount(8);
   // The search narrows within them.
   const search = await toolbarSearch(page);
   await search.fill("bird");
@@ -1388,6 +1392,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
         aspect: query.getAll("aspect"),
         since: query.has("since"),
         q: query.get("q"),
+        comparison: query.get("comparison"),
       };
     })
     .toEqual({
@@ -1398,6 +1403,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
       aspect: [],
       since: true,
       q: "bird",
+      comparison: "compared",
     });
   // Closing the phone's search clears it; desktop keeps its box and query.
   const expected = test.info().project.use.isMobile ? "" : "bird";
@@ -1413,6 +1419,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
           query.get("q") === expected &&
           !query.has("model") &&
           !query.has("origin") &&
+          !query.has("comparison") &&
           !query.has("since")
         );
       }),
@@ -1525,6 +1532,43 @@ test("The grid heads each day, and the date scrubber names the day while it scro
   expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(1000);
   // Virtualisation still renders only the tiles near the screen.
   expect(await page.getByRole("button", { name: /^Open image:/ }).count()).toBeLessThan(90);
+});
+
+test("Tapping a right-edge Dislike leaves the gallery in place", async ({ page, isMobile }) => {
+  test.skip(!isMobile, "Phone rating touch target");
+  const state = await fixtures(page);
+  const days = ["2025-04-04", "2025-04-03"];
+  state.gallery.push(
+    ...results(16).map((item, index) => ({
+      ...item,
+      createdAt: `${days[index < 8 ? 0 : 1]}T12:00:00Z`,
+      ...(index === 2 ? { width: 256 } : {}),
+    })),
+  );
+  await page.route("**/api/gallery/timeline?**", (route) =>
+    route.fulfill({ json: { days: days.map((day) => ({ day, count: 8, cursor: "" })) } }),
+  );
+  await page.goto("/images");
+  const dislike = page.getByRole("button", { name: "Dislike Browse Result 1", exact: true });
+  await dislike.focus();
+  const scrubber = page.getByRole("scrollbar", { name: "Gallery Dates", exact: true });
+  await expect(scrubber).toHaveAttribute("data-indexed", "true");
+  await page.evaluate(() => window.scrollTo(0, 1));
+  await expect(scrubber).toHaveAttribute("data-active", "true");
+  const scroll = await page.evaluate(() => window.scrollY);
+  const box = (await dislike.boundingBox())!;
+  await page.touchscreen.tap(box.x + box.width - 2, box.y + box.height / 2);
+  await expect.poll(() => state.gallery[1].rating).toBe("disliked");
+  await expect(
+    page.getByRole("button", { name: "Open image: Browse Result 2", exact: true }),
+  ).toBeFocused();
+  expect(await page.evaluate(() => window.scrollY)).toBe(scroll);
+
+  await page.evaluate(() => window.scrollBy(0, 1));
+  await expect(scrubber).toHaveAttribute("data-active", "true");
+  const track = (await scrubber.boundingBox())!;
+  await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height * 0.75);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scroll + 1);
 });
 
 test("Gallery Dates jumps past unloaded pages and scrolls either way from the chosen date", async ({
@@ -2245,6 +2289,8 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
   const previous = viewer.getByRole("img", { name: "Browse Result 0", exact: true });
   await expect(previous).toBeVisible();
   await previous.evaluate((node: HTMLImageElement) => node.decode());
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
+  expect(state.gallery[1].viewed).toBeUndefined();
   try {
     if (isMobile) {
       const stayedVisible = await previous.evaluate(async (node) => {
@@ -2278,6 +2324,7 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
     await expect.poll(() => requested).toBe(true);
     await expect(previous).toBeVisible();
     await expect(previous).toHaveAttribute("src", image);
+    expect(state.gallery[1].viewed).toBeUndefined();
   } finally {
     release();
   }
@@ -2285,6 +2332,8 @@ test("Viewer navigation keeps decoded media visible while the next image loads a
     "src",
     nextUrl,
   );
+  await expect.poll(() => state.gallery[1].viewed).toBe(true);
+  expect(state.gallery[2].viewed).toBeUndefined();
   await page.keyboard.press("ArrowRight");
   await expect(page).toHaveURL(/\/images\/third$/);
   await page.keyboard.press("ArrowRight");

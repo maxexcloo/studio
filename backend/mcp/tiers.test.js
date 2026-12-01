@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { isCloudProfile } from "../../shared/profiles.ts";
+import { temporaryFolder } from "../fixtures/temporary.js";
 import {
   asksForCloud,
   chooseProfile,
@@ -480,6 +481,7 @@ test('a model named only in the request ("six baby ducks, fast moss") is used wh
 
 // Access tiers above media: the admin tools (mcp-admin.js) and who gets them (mcp.js adminScope).
 test("admin tools go to administrator accounts by their own token, and through the gateway only with the switch on", async () => {
+  process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-tiers-runtime-");
   const { adminScope } = await import("./mcp.js");
   const administrator = { userId: "a", role: "administrator", authenticated: true };
   const user = { userId: "u", role: "user", authenticated: true };

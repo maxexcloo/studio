@@ -170,7 +170,13 @@ test("the SeedVR2 weights and the face detector are checked at their Hugging Fac
 
 function harness(
   t,
-  { references = async () => [], repoint, sourceModel = model, verifyCopies } = {},
+  {
+    references = async () => [],
+    repoint,
+    sourceModel = model,
+    verifyCopies,
+    folder = "checkpoints",
+  } = {},
 ) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-updates-"));
   t.after(() => {
@@ -183,7 +189,7 @@ function harness(
     log: quiet,
   });
   catalogue.edit(
-    "checkpoints/nightfall-v1-fp8.safetensors",
+    `${folder}/nightfall-v1-fp8.safetensors`,
     {
       title: "Nightfall Diffusion",
       version: "v1",
@@ -194,7 +200,7 @@ function harness(
     },
     { by: "admin", origin: "import", provenance: true },
   );
-  const installed = new Set(["checkpoints/nightfall-v1-fp8.safetensors"]);
+  const installed = new Set([`${folder}/nightfall-v1-fp8.safetensors`]);
   const files = new Map([["nightfall-v1-fp8.safetensors", sha("1")]]);
   const state = { active: null, queued: [], recent: [] };
   const started = [];
@@ -278,6 +284,7 @@ test("Check Updates marks Update Available, and nothing downloads on its own", a
 
 test("an update that verifies moves the catalogue and removes the old file when nothing uses it", async (t) => {
   const h = harness(t);
+  h.catalogue.edit("checkpoints/nightfall-v1-fp8.safetensors", { modelType: "finetune" });
   await h.checker.check();
   const applied = await h.checker.apply("checkpoints/nightfall-v1-fp8.safetensors", {
     alternative: true,
@@ -314,6 +321,7 @@ test("an update that verifies moves the catalogue and removes the old file when 
     ["Nightfall Diffusion", "v3", sha("3"), { provider: "civitai", modelId: 70, versionId: 703 }],
   );
   assert.equal(entry.links.civitaiCom, "https://civitai.com/models/70?modelVersionId=703");
+  assert.equal(entry.modelType, "finetune");
   assert.equal(
     h.catalogue.entry("checkpoints/nightfall-v1-fp8.safetensors").note,
     "Replaced by nightfall-v3-fp8.safetensors.",
@@ -329,6 +337,29 @@ test("an update that verifies moves the catalogue and removes the old file when 
     ["kept", "Updated to v3. The earlier file is installed."],
   );
   assert.equal(readRuntimeDocument(h.dir, "library-updates").applied[oldKey].state, "removed");
+});
+
+test("a verified LoRA update keeps its catalogue classification and visibility", async (t) => {
+  const h = harness(t, { folder: "loras", sourceModel: { ...model, type: "LORA" } });
+  const original = "loras/nightfall-v1-fp8.safetensors";
+  const successor = "loras/nightfall-v3-fp8.safetensors";
+  const classification = {
+    type: "slider",
+    families: ["flux1", "flux2_dev"],
+    guidance: "Use a low strength.",
+    hidden: true,
+  };
+  h.catalogue.edit(original, classification);
+  await h.checker.check();
+  const applied = await h.checker.apply(original, { alternative: true });
+  h.state.queued = [];
+  h.state.recent = [{ id: applied.downloadId, status: "done" }];
+  h.files.set(applied.to.file, applied.to.sha256);
+  h.installed.add(successor);
+  const result = await h.checker.settle();
+  assert.equal(result.applied[original].newKey, successor);
+  const entry = h.catalogue.entry(successor);
+  for (const [key, value] of Object.entries(classification)) assert.deepEqual(entry[key], value);
 });
 
 test("only a verified replacement is excluded from offers and downloads", async (t) => {

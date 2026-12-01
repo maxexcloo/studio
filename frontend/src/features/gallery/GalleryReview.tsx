@@ -4,12 +4,12 @@ import {
   type InfiniteData,
   type UseInfiniteQueryResult,
   useInfiniteQuery,
+  useQuery,
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 
 import { type GalleryReviewSort, galleryReviewSortLabels } from "../../../../shared/gallery-sort";
 import { EmptyState } from "../../ui/EmptyState";
-import { plural } from "../../ui/plural";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";
 import { DreamDeck, type Judgement } from "../dream/DreamDeck";
@@ -23,7 +23,7 @@ import {
   useActiveFilters,
 } from "./GalleryFilters";
 import { GalleryToolbar } from "./GalleryToolbar";
-import { type GalleryListing, type GalleryResultsPage, galleryReviewQuery } from "./queries";
+import { type GalleryListing, type GalleryResultsPage, galleryReviewQueries } from "./queries";
 import { reviewSuggestionCount } from "./usePrefetchResultSuggestions";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -40,10 +40,26 @@ export function GalleryReview({
 }) {
   const id = useId();
   const [time, setTime] = useState("");
-  const [filters, setFilters] = useState<GalleryFilterValues>({
-    ...listing.filters,
-    rating: listing.filters.rating || "unrated",
+  const { viewed: galleryViewed, ...initialFilters } = listing.filters;
+  const [choices, setChoices] = useState<Omit<GalleryFilterValues, "viewed">>({
+    ...initialFilters,
+    rating: initialFilters.rating || "unrated",
   });
+  const [rememberedViewed, rememberViewed] = useRemembered<GalleryFilterValues["viewed"] | null>(
+    "gallery-review-viewed",
+    null,
+  );
+  const filters: GalleryFilterValues = {
+    ...choices,
+    viewed:
+      rememberedViewed ??
+      (galleryViewed ||
+        (choices.rating === "liked" || choices.rating === "disliked" ? "" : "unviewed")),
+  };
+  const setFilters = ({ viewed, ...next }: GalleryFilterValues) => {
+    setChoices(next);
+    if (viewed !== filters.viewed) rememberViewed(viewed);
+  };
   const [search, setSearch] = useState(listing.search);
   const [debouncedSearch] = useDebouncedValue(search.trim(), 250);
   const [sort, setSort] = useRemembered<GalleryReviewSort>("gallery-review-sort", "newest");
@@ -83,8 +99,17 @@ export function GalleryReview({
     ],
   );
   const reviewListing = { ...listing, filters, search: debouncedSearch };
-  const review = useInfiniteQuery(galleryReviewQuery(reviewListing, rating, since, sort, seed));
-  const count = review.data?.pages.at(-1)?.totalApprox;
+  const queries = galleryReviewQueries(reviewListing, rating, since, sort, seed);
+  const review = useInfiniteQuery(queries.pages);
+  const remaining = useQuery(queries.remaining);
+  const latestPage = review.data?.pages.at(-1);
+  const revisionDifference = (remaining.data?.revision ?? 0) - (latestPage?.revision ?? 0);
+  const count =
+    remaining.data &&
+    (revisionDifference > 0 ||
+      (revisionDifference === 0 && remaining.dataUpdatedAt >= review.dataUpdatedAt))
+      ? remaining.data.totalApprox
+      : latestPage?.totalApprox;
   return (
     <section className={classes.page} aria-labelledby={id}>
       <VisuallyHidden id={id} component="h1">
@@ -101,12 +126,15 @@ export function GalleryReview({
             value: sort,
             onChange: setSort,
           }}
-          results={count ? plural(count, listing.kind === "video" ? "Video" : "Image") : undefined}
+          results={count !== undefined ? `${count.toLocaleString()} Left` : undefined}
+          showResultsOnPhone
           filters={{
             label: "Review Filters",
             chips,
+            chipsInPhonePanel: true,
             clear: () => {
-              setFilters({ ...emptyGalleryFilters, rating: "unrated" });
+              setFilters({ ...emptyGalleryFilters, rating: "unrated", viewed: filters.viewed });
+              rememberViewed(null);
               setTime("");
             },
             panel: (
@@ -116,6 +144,7 @@ export function GalleryReview({
                 onChange={setFilters}
                 rating
                 viewed
+                comparison
                 datePicker={
                   <FilterChoices
                     label="Time"
@@ -140,6 +169,9 @@ export function GalleryReview({
         key={`${rating}:${since}:${filters.date}:${debouncedSearch}`}
         listing={reviewListing}
         review={review}
+        onJudged={() => {
+          void remaining.refetch();
+        }}
         sort={sort}
       />
     </section>
@@ -149,10 +181,12 @@ export function GalleryReview({
 function GalleryReviewDeck({
   listing,
   review,
+  onJudged,
   sort,
 }: {
   listing: GalleryListing;
   review: UseInfiniteQueryResult<InfiniteData<GalleryResultsPage>>;
+  onJudged: () => void;
   sort: GalleryReviewSort;
 }) {
   const [decided, setDecided] = useState<Set<string>>(() => new Set());
@@ -182,6 +216,7 @@ function GalleryReviewDeck({
       setHistory={setHistory}
       returnItems={() => {}}
       libraryItems={items}
+      onLibraryJudged={onJudged}
       libraryWaiting={
         review.isPending || isFetchingNextPage || (!!hasNextPage && !isFetchNextPageError)
       }

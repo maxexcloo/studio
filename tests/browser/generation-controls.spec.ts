@@ -114,7 +114,7 @@ test("A supported video model queues the selected Gallery soundtrack and its fra
   expect(state.jobs[0].input.audioGuide).toEqual({ assetId: "shore-video", frame: -12 });
 });
 
-test("A parked profile reads as parked, and an administrator choosing it starts its worker", async ({
+test("A parked ComfyUI profile asks an administrator before starting its worker", async ({
   page,
 }) => {
   await fixtures(page);
@@ -143,7 +143,8 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
       json: {
         pools: [],
         history: [],
-        workloads: [],
+        swaps: "automatic",
+        workloads: [{ id: "image-p", label: "P", startApproval: true }],
       },
     }),
   );
@@ -151,12 +152,21 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
   await page.route("**/api/runtime/preview", (route) => {
     previews.push(route.request().postDataJSON());
     return route.fulfill({
-      json: { target: ["image-p"], stop: [], start: ["image-p"], keep: [], signature: "fixture" },
+      json: {
+        target: ["image-p"],
+        stop: [],
+        start: ["image-p"],
+        keep: [],
+        startApproval: true,
+        signature: "fixture",
+      },
     });
   });
-  await page.route("**/api/runtime/apply", (route) =>
-    route.fulfill({ status: 202, json: { id: "next", status: "running" } }),
-  );
+  let applies = 0;
+  await page.route("**/api/runtime/apply", (route) => {
+    applies += 1;
+    return route.fulfill({ status: 202, json: { id: "next", status: "running" } });
+  });
   await page.route("**/api/runtime/operations/next", (route) =>
     route.fulfill({ json: { id: "next", status: "running", progress: "Starting P." } }),
   );
@@ -166,6 +176,10 @@ test("A parked profile reads as parked, and an administrator choosing it starts 
   const option = page.getByRole("option", { name: /Parked Image/ });
   await expect(option).toContainText("Stopped");
   await option.click();
+  const confirm = page.getByRole("dialog", { name: "Switch to Parked Image" });
+  await expect(confirm).toBeVisible();
+  expect(applies).toBe(0);
+  await confirm.getByRole("button", { name: "Switch", exact: true }).click();
   await expect(picker).toHaveAttribute("title", /Starting: Starting P\./);
   expect(previews).toEqual([{ start: ["image-p"] }]);
 });
@@ -1016,6 +1030,7 @@ test("Image presets draw at the chosen resolution within profile constraints", a
     ...profiles[0],
     aspectPresets: [
       { label: "Square", w: 1024, h: 1024 },
+      { label: "Portrait", w: 768, h: 1024 },
       { label: "Landscape", w: 1536, h: 1024 },
     ],
     constraints: {
@@ -1027,7 +1042,7 @@ test("Image presets draw at the chosen resolution within profile constraints", a
   await create(page);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A wide landscape");
   const aspect = page.getByRole("button", { name: "Aspect", exact: true });
-  await expect(aspect).toHaveText("Square · 1K");
+  await expect(aspect).toHaveText("Portrait · 1K");
   await aspect.click();
   // The profile's default size opens on its presets; Custom holds only Width and Height.
   const resolution = page.getByRole("radiogroup", { name: "Resolution", exact: true });
@@ -1036,16 +1051,16 @@ test("Image presets draw at the chosen resolution within profile constraints", a
   await expect(resolution.getByRole("radio", { name: "Presets", exact: true })).toBeChecked();
   await expect(width).toBeHidden();
   await resolution.locator("label").filter({ hasText: "Custom" }).click();
-  await expect(width).toHaveValue("1024");
+  await expect(width).toHaveValue("768");
   await expect(sizes).toBeHidden();
   await width.fill("1216");
   await aspect.click();
   const actions = page.getByRole("group", { name: "Generation Actions", exact: true });
   await actions.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(aspect).toHaveText("Square · 1K");
+  await expect(aspect).toHaveText("Portrait · 1K");
   await aspect.click();
   await expect(resolution.getByRole("radio", { name: "Presets", exact: true })).toBeChecked();
-  await expect(sizes.getByRole("button", { name: /Square/ })).toHaveAttribute(
+  await expect(sizes.getByRole("button", { name: /Portrait/ })).toHaveAttribute(
     "aria-pressed",
     "true",
   );
@@ -1463,6 +1478,12 @@ test("A model with its own resolutions offers them with its aspects in the size 
       h: 1024,
       sizes: { "1k": { w: 1024, h: 1024 }, "2k": { w: 2048, h: 2048 } },
     },
+    {
+      label: "3:4",
+      w: 864,
+      h: 1152,
+      sizes: { "1k": { w: 864, h: 1152 }, "2k": { w: 1728, h: 2304 } },
+    },
   ];
   await serveProfiles(page, [
     {
@@ -1473,7 +1494,9 @@ test("A model with its own resolutions offers them with its aspects in the size 
     ...profiles.slice(1),
   ]);
   await create(page);
-  await page.getByRole("button", { name: "Aspect", exact: true }).click();
+  const aspect = page.getByRole("button", { name: "Aspect", exact: true });
+  await expect(aspect).toHaveText("3:4 · 1K");
+  await aspect.click();
   await expect(page.getByRole("radiogroup", { name: "Resolution", exact: true })).toBeVisible();
   // Each aspect shows the size the model draws at the chosen resolution, in the standard order.
   const sizes = page.getByRole("group", { name: "Aspect Presets", exact: true });
@@ -1481,7 +1504,7 @@ test("A model with its own resolutions offers them with its aspects in the size 
   await expect(sizes.getByRole("button").last()).toHaveAccessibleName("16:9 1280 × 720");
   await page.getByText("2K", { exact: true }).click();
   await page.getByRole("button", { name: "16:9 2816 × 1584", exact: true }).click();
-  await expect(page.getByRole("button", { name: "Aspect", exact: true })).toHaveText("16:9 · 2K");
+  await expect(aspect).toHaveText("16:9 · 2K");
 });
 
 test("A default that gave way to the other side says so on queuing", async ({ page }) => {

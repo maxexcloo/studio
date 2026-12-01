@@ -9,10 +9,12 @@ import {
   projectRangeInputs,
 } from "../../shared/projects.ts";
 import { resolutionSize, snapDimension } from "../../shared/resolution.ts";
+import { placeholderTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { templateCataloguePath } from "./assistant.js";
 import { maxJobsPerCall } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.js";
@@ -26,9 +28,6 @@ const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
-const numberedRun =
-  /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
-
 function requestedName(title, request, subject = "set|series") {
   if (!title || !request) return false;
   const name = escape(title);
@@ -40,14 +39,14 @@ function requestedName(title, request, subject = "set|series") {
   return new RegExp(String.raw`\b${affirmative}(?:${direct}|${assignment})`, "iu").test(request);
 }
 
-/** A numbered run label only names the set when the person asked for that name. */
+/** A placeholder only names the set when the person asked for that name. */
 export function descriptiveSetTitle(title, request) {
-  return title && (!numberedRun.test(title) || requestedName(title, request)) ? title : undefined;
+  return title && (!placeholderTitle(title) || requestedName(title, request)) ? title : undefined;
 }
 
 export function descriptiveResultTitle(title, request) {
   const subject = String.raw`(?:\w+\s+)?(?:clip|image|photo|result|variant|video)`;
-  return numberedRun.test(title) && !requestedName(title, request, subject) ? "" : title;
+  return placeholderTitle(title) && !requestedName(title, request, subject) ? "" : title;
 }
 
 /**
@@ -484,7 +483,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
   };
   const projectPath = (id) => `${projectsPath}/${encodeURIComponent(id)}`;
   const themes = async (signal) => {
-    const { themes = [] } = await api("GET", "/api/assistant", undefined, signal);
+    const { themes = [] } = await api("GET", templateCataloguePath, undefined, signal);
     return themes.filter(({ id }) => id !== "custom").map(({ id, label }) => ({ id, label }));
   };
   const need = () => {
@@ -532,7 +531,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     server,
     "project",
     "project",
-    "Manage Dream projects by name or id, or use the attached project. Delete needs an explicit project.",
+    "Manage a Dream project. Specify its name or ID to delete.",
     {
       action: z
         .enum([
@@ -553,11 +552,11 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       enabled: z.boolean().optional(),
       favoured: z.boolean().optional().describe("More Dream turns."),
       local_taste: z.boolean().optional().describe("Project-only ratings."),
-      animation_theme: z.string().optional().describe('Theme id from themes; "" for Automatic.'),
+      animation_theme: z.string().optional().describe('Theme ID, or "" for Automatic.'),
       cards: z
         .partialRecord(z.enum(Object.keys(cardKinds)), z.string().min(1))
         .optional()
-        .describe("Replace pinned cards with Library ids. {} clears."),
+        .describe("Library IDs. {} clears."),
       description: z.string().optional(),
       styles: z.string().optional(),
       avoid: z.string().optional(),
@@ -567,9 +566,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       allowed: z
         .record(z.string(), z.unknown())
         .optional()
-        .describe(
-          'aspects, resolutions, loras ([] any, "none"), sound, transparent (null either), ranges ({ steps: { min, max } })',
-        ),
+        .describe('aspects, resolutions, loras ([] any, "none"), sound, transparent, ranges'),
     },
     async (
       {

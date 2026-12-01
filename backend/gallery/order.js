@@ -4,6 +4,33 @@
  * SQLite does, so a page's cursor and JS sorting agree with the query.
  */
 
+import { galleryOrigin } from "../../shared/gallery-origin.ts";
+
+const varietyAgeMs = 90 * 24 * 60 * 60 * 1000;
+
+/** Take one member per set or batch at a time, then alternate origin, model and age. */
+export function galleryVariety(seedKey) {
+  const depths = new Map();
+  const lanes = new Map();
+  return (item, row) => {
+    const batch = item.dream?.pair?.id || item.resultSet?.id || row.job_id || row.key;
+    const depth = depths.get(batch) ?? 0;
+    depths.set(batch, depth + 1);
+
+    const model = item.settings?.profileId || item.model || "";
+    const age = Math.floor(row.created_ms / varietyAgeMs);
+    const lane = JSON.stringify([galleryOrigin(item), model, age]);
+    let queue = lanes.get(lane);
+    if (!queue) {
+      queue = { order: seedKey(lane), positions: new Map() };
+      lanes.set(lane, queue);
+    }
+    const position = queue.positions.get(depth) ?? 0;
+    queue.positions.set(depth, position + 1);
+    return [depth, position, queue.order];
+  };
+}
+
 /** Date.parse's time of the gallery position, null when unreadable. */
 function galleryTime(item) {
   const time = Date.parse(item?.galleryAt || item?.createdAt || "");
@@ -31,6 +58,11 @@ export function compareGalleryKeys(a, b, sort = "newest") {
       : descending(a.time, b.time);
   return (
     (sort === "random" ? descending(b.random, a.random) : 0) ||
+    (sort === "variety" && a.variety && b.variety
+      ? a.variety[0] - b.variety[0] ||
+        a.variety[1] - b.variety[1] ||
+        descending(b.variety[2], a.variety[2])
+      : 0) ||
     (sort === "liked" || sort === "disliked" ? Number(b[sort]) - Number(a[sort]) : 0) ||
     time ||
     descending(a.jobId, b.jobId) ||

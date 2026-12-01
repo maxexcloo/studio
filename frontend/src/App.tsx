@@ -8,7 +8,7 @@ import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
 import { loadZoomImage } from "./features/gallery/zoomImage";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
-import { LibraryTitle } from "./features/library/LibraryNavigation";
+import { LibraryTitle, libraryCardsRedirect } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
@@ -62,6 +62,12 @@ function Workspace() {
   const remembered = overlay && sections[overlay];
   const resumeSection =
     !location.hash && (overlay !== "library" || remembered !== "#inbox") && remembered;
+  const sectionRedirect =
+    overlay === "library" && (location.hash || resumeSection) === "#cards"
+      ? libraryCardsRedirect(location.search)
+      : resumeSection
+        ? { hash: resumeSection, search: location.search }
+        : null;
   // Warm the other modes, panels and media tools once the signed-in workspace is idle.
   useEffect(() => {
     const preload = () => {
@@ -168,9 +174,9 @@ function Workspace() {
       >
         {/* Initial focus lands here, so the close button doesn't show a focus ring on open. */}
         <FocusTrap.InitialFocus />
-        {resumeSection ? (
+        {sectionRedirect ? (
           <Navigate
-            to={{ pathname: location.pathname, search: location.search, hash: resumeSection }}
+            to={{ pathname: location.pathname, ...sectionRedirect }}
             replace
             state={location.state}
           />

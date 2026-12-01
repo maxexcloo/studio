@@ -53,6 +53,41 @@ interface SizedInput {
 const adjustable = (range?: Range) =>
   Boolean(range && Number(range.max) > 0 && Number(range.min ?? 0) !== Number(range.max));
 
+/** Prefer a supported portrait canvas for a fresh run. */
+export function profileStartingCanvas(profile: DefaultSizedProfile) {
+  const canvas = profileImageSize(profile);
+  if (profile.aspectPolicy === "fixed") return canvas;
+  const native = profile.options?.resolutions?.length;
+  const portrait = canvas.width < canvas.height;
+  if (portrait && !native) return canvas;
+  const presets = profile.aspectPresets?.filter(({ w, h }) => w > 0 && h > 0);
+  const tall = presets?.filter(({ w, h }) => w < h);
+  const choices = tall?.length ? tall : native ? presets : undefined;
+  const ratio =
+    portrait || (native && !tall?.length)
+      ? canvas.width / canvas.height
+      : profile.kind === "video"
+        ? 9 / 16
+        : 3 / 4;
+  const distance = ({ w, h }: { w: number; h: number }) => Math.abs(Math.log(w / h / ratio));
+  const preset = choices?.sort((a, b) => distance(a) - distance(b))[0];
+  if (preset) return { width: preset.w, height: preset.h };
+  const { width, height } = profile.constraints || {};
+  if (native || !width?.max || !height?.max || (!adjustable(width) && !adjustable(height)))
+    return canvas;
+  const edge = Math.min(
+    Math.max(
+      Math.sqrt((canvas.width * canvas.height) / ratio),
+      (width.min ?? 0) / ratio,
+      height.min ?? 0,
+    ),
+    width.max / ratio,
+    height.max,
+  );
+  const size = { width: snapDimension(edge * ratio, width), height: snapDimension(edge, height) };
+  return size.width < size.height ? size : canvas;
+}
+
 /**
  * Whether the tier sizes this run. Videos, a painted mask or a reference that frames the output
  * decide the size themselves, and a profile without adjustable width and height keeps its own.
@@ -170,21 +205,14 @@ export function profileStartingSize(profile: DefaultSizedProfile): {
   resolution?: string;
   resolutionTier?: Resolution;
 } {
-  const canvas = profileImageSize(profile);
-  const presets = profile.aspectPresets;
-  if (profile.kind !== "image" || !presets?.length || profile.aspectPolicy === "fixed")
-    return canvas;
+  const size = profileStartingCanvas(profile);
+  if (
+    profile.kind !== "image" ||
+    !profile.aspectPresets?.length ||
+    profile.aspectPolicy === "fixed"
+  )
+    return size;
   const native = profile.options?.resolutions;
-  const pixelSize =
-    adjustable(profile.constraints?.width) && adjustable(profile.constraints?.height);
-  if (!native?.length && !pixelSize) return canvas;
-  const exact = presets.find(({ w, h }) => w === canvas.width && h === canvas.height);
-  const distance = ({ w, h }: (typeof presets)[number]) =>
-    Math.abs(Math.log(w / h) - Math.log(canvas.width / canvas.height));
-  const preset =
-    exact ||
-    presets.reduce((closest, option) => (distance(option) < distance(closest) ? option : closest));
-  const size = { width: preset.w, height: preset.h };
   if (native?.length) {
     const resolution = native.find((value) => value === profile.defaults?.resolution) ?? native[0];
     return { ...size, resolution };
@@ -192,7 +220,8 @@ export function profileStartingSize(profile: DefaultSizedProfile): {
   const tiers = availableResolutions(profile, size);
   if (!tiers.length) return size;
   const configuredTier = profile.defaults?.resolutionTier;
-  const longEdge = Math.max(canvas.width, canvas.height);
+  const { width, height } = profileImageSize(profile);
+  const longEdge = Math.max(width, height);
   const distanceFromTier = (tier: Resolution) => Math.abs(Math.log(longEdges[tier] / longEdge));
   const resolutionTier =
     tiers.find((tier) => tier === configuredTier) ||

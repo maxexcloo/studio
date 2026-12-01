@@ -2,15 +2,15 @@ import {
   type QueryClient,
   infiniteQueryOptions,
   queryOptions,
-  useMutation,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
+import { useCallback } from "react";
 
-import type {
-  GalleryCollectionSort,
-  GalleryReviewSort,
-  GallerySort,
+import {
+  type GalleryCollectionSort,
+  type GalleryReviewSort,
+  type GallerySort,
+  seededReviewSort,
 } from "../../../../shared/gallery-sort";
 import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
@@ -24,29 +24,30 @@ import { type GalleryState, isResultNumber } from "./viewerLink";
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */
 export const galleryKey = ["gallery"] as const;
 
-export function useRecordGalleryView(item: MediaItem | undefined) {
-  const viewed = useRef(new Set<string>());
+/** One claim per shown result across the deck and fullscreen; do not refetch their active lists. */
+export function useRecordGalleryView() {
   const client = useQueryClient();
-  const { mutate } = useMutation({
-    mutationFn: (id: string) => post(`/api/gallery/items/${encodeURIComponent(id)}/viewed`),
-    onError: (_error, id) => {
-      viewed.current.delete(id);
+  return useCallback(
+    (item: MediaItem) => {
+      if (item.status !== "done" || !item.url || item.viewed) return;
+      const cache = client.getMutationCache();
+      const mutationKey = ["gallery-viewed", item.id];
+      if (cache.find({ mutationKey, predicate: ({ state }) => state.status !== "error" })) return;
+      const mutation = cache.build(client, {
+        mutationKey,
+        mutationFn: () => post(`/api/gallery/items/${encodeURIComponent(item.id)}/viewed`),
+        onSuccess: () =>
+          client.invalidateQueries({
+            queryKey: galleryKey,
+            predicate: ({ queryKey }) =>
+              Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
+            refetchType: "none",
+          }),
+      });
+      void mutation.execute(undefined).catch(() => {});
     },
-    onSuccess: () =>
-      client.invalidateQueries({
-        queryKey: galleryKey,
-        predicate: ({ queryKey }) =>
-          Boolean((queryKey[3] as GalleryFilterValues | undefined)?.viewed),
-        refetchType: "none",
-      }),
-  });
-
-  const id = item?.status === "done" && item.url && !item.viewed ? item.id : undefined;
-  useEffect(() => {
-    if (!id || viewed.current.has(id)) return;
-    viewed.current.add(id);
-    mutate(id);
-  }, [id, mutate]);
+    [client],
+  );
 }
 interface GalleryChatSet {
   id: string;
@@ -115,6 +116,7 @@ export interface GalleryResultsPage {
   nextCursor: string;
   previousCursor?: string;
   hasMore: boolean;
+  revision?: number;
   /** How many items match, across every page. */
   totalApprox: number;
 }
@@ -172,15 +174,18 @@ export function galleryPage(
     windowed,
     previous,
     review,
+    count,
   }: {
     selection?: GalleryQuickSelect;
+    count?: boolean;
     windowed?: boolean;
     previous?: boolean;
-    review?: { rating: GalleryReviewRating; since: number; seed: string };
+    review?: { rating: GalleryReviewRating; since: number; sort: GalleryReviewSort; seed: string };
   } = {},
 ) {
   const params = galleryParams(listing);
-  params.set("limit", "60");
+  params.set("limit", count ? "1" : "60");
+  if (count) params.set("count", "1");
   params.set(previous ? "beforeCursor" : "cursor", cursor);
   if (selection) params.set("select", selection);
   if (windowed) params.set("window", "1");
@@ -189,7 +194,7 @@ export function galleryPage(
     if (review.rating === "unrated") params.set("unrated", "1");
     if (review.since) params.set("since", new Date(review.since).toISOString());
     if (review.seed) {
-      params.set("sort", "random");
+      params.set("sort", review.sort);
       params.set("reviewSeed", review.seed);
     }
   }
@@ -279,7 +284,7 @@ export const galleryListingCountQuery = (listing: GalleryListing) =>
 
 export const galleryReviewKey = ["gallery-review"] as const;
 
-export const galleryReviewQuery = (
+export const galleryReviewQueries = (
   listing: GalleryListing,
   rating: GalleryReviewRating,
   since: number,
@@ -288,22 +293,44 @@ export const galleryReviewQuery = (
 ) => {
   const reviewed: GalleryListing = {
     ...listing,
-    sort: sort === "random" ? "newest" : sort,
+    sort: seededReviewSort(sort) ? "newest" : sort,
     filters: {
       ...listing.filters,
       rating: rating === "liked" || rating === "disliked" ? rating : "",
     },
   };
-  const randomSeed = sort === "random" ? seed : "";
-  return infiniteQueryOptions({
-    queryKey: [...galleryReviewKey, galleryListingKey(reviewed), rating, since, randomSeed],
-    queryFn: ({ pageParam, signal }) =>
-      galleryPage(reviewed, pageParam, signal, { review: { rating, since, seed: randomSeed } }),
-    initialPageParam: "",
-    getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
-    staleTime: Infinity,
-    gcTime: 0,
-  });
+  const reviewSeed = seededReviewSort(sort) ? seed : "";
+  const key = [...galleryReviewKey, galleryListingKey(reviewed), rating, since, sort, reviewSeed];
+  return {
+    pages: infiniteQueryOptions({
+      queryKey: key,
+      queryFn: ({ pageParam, signal }) =>
+        galleryPage(reviewed, pageParam, signal, {
+          review: { rating, since, sort, seed: reviewSeed },
+        }),
+      initialPageParam: "",
+      getNextPageParam: (last) => (last.hasMore ? last.nextCursor : undefined),
+      staleTime: Infinity,
+      gcTime: 0,
+    }),
+    remaining: queryOptions({
+      queryKey: [...key, "remaining"],
+      queryFn: async ({ signal }) => {
+        const { revision, totalApprox } = await galleryPage(
+          { ...reviewed, sort: "newest" },
+          "",
+          signal,
+          {
+            count: true,
+            review: { rating, since, sort: "newest", seed: "" },
+          },
+        );
+        return { revision, totalApprox };
+      },
+      enabled: false,
+      gcTime: 0,
+    }),
+  };
 };
 
 export const galleryQuery = (listing: GalleryListing, windowCursor?: string) =>

@@ -69,6 +69,11 @@ const viewedChoices = [
   { value: "viewed", label: "Viewed" },
 ] as const;
 type GalleryViewed = (typeof viewedChoices)[number]["value"];
+const comparisonChoices = [
+  { value: "compared", label: "Comparisons" },
+  { value: "standalone", label: "Standalone" },
+];
+type GalleryComparison = "" | "compared" | "standalone";
 
 /** The date filter's choices, and Review's times; each reaches back from the start of today. */
 export const galleryDates: {
@@ -91,6 +96,7 @@ export interface GalleryFilterValues extends Record<Facet, string[]> {
   /** Limit the results to liked, unrated or disliked items; empty is All. */
   rating: Exclude<GalleryReviewRating, "all"> | "";
   viewed: GalleryViewed;
+  comparison: GalleryComparison;
   /** Uploaded images instead of generations: the gallery leaves uploads out until this is on. */
   uploads: boolean;
 }
@@ -104,6 +110,7 @@ export const emptyGalleryFilters: GalleryFilterValues = {
   date: "",
   rating: "",
   viewed: "",
+  comparison: "",
   uploads: false,
 };
 
@@ -112,6 +119,7 @@ export function appendGalleryFilters(params: URLSearchParams, filters: GalleryFi
   for (const key of facets) for (const value of filters[key]) params.append(key, value);
   if (filters.rating === "unrated") params.set("unrated", "1");
   else if (filters.rating) params.set("rating", filters.rating);
+  if (filters.comparison) params.set("comparison", filters.comparison);
   if (filters.viewed) params.set("viewed", filters.viewed);
   params.set("uploads", filters.uploads ? "1" : "0");
   if (filters.date) params.set("since", dateCutoff(filters.date).toISOString());
@@ -238,6 +246,7 @@ export function useActiveFilters(
 ): FilterChip[] {
   const { options } = useFacetOptions(kind, value);
   const date = galleryDates.find((option) => option.value === value.date)?.chip;
+  const comparison = comparisonChoices.find((choice) => choice.value === value.comparison);
   return [
     ...(date ? [{ key: "date", label: date, remove: () => onChange({ ...value, date: "" }) }] : []),
     ...(value.rating
@@ -255,6 +264,15 @@ export function useActiveFilters(
             key: "viewed",
             label: viewedChoices.find((choice) => choice.value === value.viewed)!.label,
             remove: () => onChange({ ...value, viewed: "" }),
+          },
+        ]
+      : []),
+    ...(comparison
+      ? [
+          {
+            key: "comparison",
+            label: comparison.label,
+            remove: () => onChange({ ...value, comparison: "" }),
           },
         ]
       : []),
@@ -290,7 +308,7 @@ export function FilterChips({
   children,
 }: {
   chips: FilterChip[];
-  onClear: () => void;
+  onClear?: () => void;
   children?: ReactNode;
 }) {
   return (
@@ -313,7 +331,7 @@ export function FilterChips({
           ),
         )}
         {children}
-        {chips.length > 1 && (
+        {onClear && chips.length > 1 && (
           <Button
             {...chipProps}
 
@@ -466,6 +484,7 @@ export function GalleryFilterPanel({
   mediaFacets = true,
   rating = false,
   viewed = false,
+  comparison = false,
 }: FilterProps & {
   toggles?: ReactNode;
   datePicker?: ReactNode;
@@ -473,6 +492,7 @@ export function GalleryFilterPanel({
   /** Offers the rating choices, where no view menu does. */
   rating?: boolean;
   viewed?: boolean;
+  comparison?: boolean;
 }) {
   const { facets, options } = useFacetOptions(kind, value);
   // Tags list by name, each with its count, and keep a chosen tag no longer among them.
@@ -553,6 +573,20 @@ export function GalleryFilterPanel({
   const sections: { key: string; node: ReactNode }[] = [];
   if (mediaFacets && options.aspect.length > 0)
     sections.push({ key: "Aspect Ratio", node: choices("aspect", "Aspect Ratio") });
+  if (comparison)
+    sections.push({
+      key: "Comparison Status",
+      node: (
+        <FilterChoices
+          label="Comparison Status"
+          data={comparisonChoices}
+          value={value.comparison || null}
+          onChange={(choice) =>
+            onChange({ ...value, comparison: (choice ?? "") as GalleryComparison })
+          }
+        />
+      ),
+    });
   sections.push({
     key: "Date",
     node: datePicker ?? (

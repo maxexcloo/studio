@@ -3,7 +3,6 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   backToActionMenu,
   closeTextEditor,
-  create,
   expandComposer,
   finishTyping,
   fixtures,
@@ -116,7 +115,7 @@ async function openViewer(page: Page) {
   return state;
 }
 
-test("The composer groups ideas and draft suggestions in its compact and expanded AI menus", async ({
+test("The composer offers ideas and draft suggestions in its compact and expanded AI menus", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -133,6 +132,10 @@ test("The composer groups ideas and draft suggestions in its compact and expande
   await expect.poll(() => asked).toEqual([first]);
   const dock = page.locator("[data-composer-dock]");
   const compactMenu = await promptMenu(dock, "Prompt");
+  // An empty prompt has nothing to rewrite.
+  await expect(
+    compactMenu.getByRole("menuitem", { name: "Improve Prompt", exact: true }),
+  ).toHaveCount(0);
   await expect(
     compactMenu.getByRole("menuitem", { name: ideas[0].label, exact: true }),
   ).toBeVisible();
@@ -197,7 +200,7 @@ test("The composer groups ideas and draft suggestions in its compact and expande
   await expect(page.getByText(ideas[1].label, { exact: true })).toBeHidden();
 });
 
-test("The viewer shows suggestions and template categories together", async ({
+test("The viewer lists suggestions alongside template categories and keeps their briefs", async ({
   page,
 }, testInfo) => {
   await openViewer(page);
@@ -233,6 +236,9 @@ test("The viewer shows suggestions and template categories together", async ({
   const menu = await viewerChangeMenu(page);
   await expect(menu.getByRole("menuitem", { name: "Save to Library…", exact: true })).toBeVisible();
   await expect(page.getByRole("dialog", { name: "Prompt", exact: true })).toHaveCount(0);
+  await expect(
+    menu.getByRole("menuitem", { name: "Lighting & Weather", exact: true }),
+  ).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Review Prompt", exact: true })).toHaveAttribute(
     "aria-checked",
     "false",
@@ -240,10 +246,14 @@ test("The viewer shows suggestions and template categories together", async ({
   await page.keyboard.press("Escape");
   await expect(viewerChangeButton(page)).toBeFocused();
   await viewerChangeMenu(page);
-  const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
-  await expect(refresh).toBeDisabled();
+  const get = menu.getByRole("menuitem", { name: "Get Suggestions", exact: true });
+  await expect(get).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
+  expect(asked).toEqual([]);
+  await get.click();
+  await expect(get).toBeDisabled();
   await expect(menu.getByRole("menuitem", { name: "Loading…", exact: true })).toBeDisabled();
+  const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
   release[0]();
   await expect(
     menu.getByRole("menuitem", { name: steps[0].label, exact: true }),
@@ -259,6 +269,7 @@ test("The viewer shows suggestions and template categories together", async ({
       jobId: "job-hub",
       fresh: false,
       itemId: "hub",
+      includeMenus: true,
     },
   ]);
   await refresh.click();
@@ -271,6 +282,7 @@ test("The viewer shows suggestions and template categories together", async ({
     jobId: "job-hub",
     fresh: true,
     itemId: "hub",
+    includeMenus: true,
   });
   await refresh.click();
   await expect(refresh).toHaveAccessibleDescription("No new suggestions. Previous choices kept.");
@@ -526,9 +538,24 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
   const menu = await viewerChangeMenu(page, "Recreate");
-  await expect(menu.getByRole("menuitem").first()).toHaveText("Review Prompt");
-  await expect(menu.getByRole("menuitem", { name: steps[0].label, exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem").last()).toHaveText("Recreate in Composer");
+  await expect(menu.getByText("Gentler contrast.", { exact: true })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem")).toHaveText([
+    "Review Prompt",
+    "Amber Sky",
+    "Closer Crop",
+    "Fog",
+    "Night Version",
+    "Rain",
+    /^Warmer Light/,
+    "Lighting & Weather",
+    /^Custom…/,
+    "Refresh",
+    "Run Again",
+    "Run Again, Same Seed",
+    "Save as Preset…",
+    "Compare in Composer",
+    "Recreate in Composer",
+  ]);
   await menu.getByRole("menuitem", { name: "Lighting & Weather", exact: true }).click();
   const template = menu.getByRole("menuitem", { name: "Softer Shadows", exact: true });
   await expect(template).toHaveAccessibleDescription("Gentler contrast.");
@@ -578,16 +605,20 @@ test("Animate offers motions written for the image, then its templates and Custo
   await expect.poll(() => asked).toEqual([warmed]);
   await viewerAction(page, "Animate");
   const menu = page.getByRole("menu").first();
-  await expect(menu.getByText("Suggestions", { exact: true })).toBeVisible();
-  await expect(menu.getByText("Templates", { exact: true })).toBeVisible();
+  await expect(
+    menu.getByRole("menuitem").filter({
+      hasText:
+        /^(Bird Sings|Clouds Drift|Feathers Rustle|Head Turn|Slow Push In|Wings Unfold|Cinematic Camera|Subject Movement)$/,
+    }),
+  ).toHaveText([
+    ...motion.map((idea) => idea.label).sort(),
+    "Cinematic Camera",
+    "Subject Movement",
+  ]);
   await expect(menu.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
   const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
   await refresh.scrollIntoViewIfNeeded();
   await expect(refresh).toBeInViewport();
-  await expect(menu.getByRole("menuitem", { name: "Living Photo", exact: true })).toBeHidden();
-  await expect(menu.getByRole("menuitem", { name: "Cinematic Camera", exact: true })).toBeVisible();
-  for (const idea of motion)
-    await expect(menu.getByRole("menuitem", { name: idea.label, exact: true })).toBeVisible();
   await menu.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   const movementRows = menu.getByRole("group", { name: "Subject Movement", exact: true });
   await expect(movementRows.getByRole("menuitem")).toHaveText(["Action", "Living Photo"]);
@@ -604,19 +635,22 @@ test("Animate offers motions written for the image, then its templates and Custo
 
 test("Suggestions show why Studio has none, and no ideas show", async ({ page }) => {
   await openViewer(page);
+  await serveTemplates(page);
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   const reason = "Like a few results so Studio learns your taste.";
   const menu = await viewerChangeMenu(page);
-  await expect(menu.getByRole("menuitem", { name: reason, exact: true })).toBeDisabled();
+  const status = menu.getByRole("menuitem", { name: reason, exact: true });
+  await expect(status).toBeVisible();
+  await expect(status).toBeDisabled();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(menu).toBeHidden();
   await closeTextEditor(page, "Prompt");
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
-  await create(page);
+  await expandComposer(page);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   const ideas = await promptMenu(page, "Prompt");
   await expect(ideas.getByRole("menuitem", { name: reason, exact: true })).toBeDisabled();
@@ -728,8 +762,10 @@ test("Usage statistics count visible Suggestions and selections without sending 
   });
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Amber Bird", exact: true }).click();
+  expect(events).toEqual([]);
   const menu = await viewerChangeMenu(page);
   await expect.poll(() => asked.some((body) => body.action === "edit")).toBe(true);
+
   await expect
     .poll(() => events)
     .toEqual([

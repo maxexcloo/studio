@@ -84,7 +84,7 @@ export function registerVariantsTool({
     server,
     "variants",
     "offer variants",
-    "Compare at source seed. Preview, rerun, pick, rate.",
+    "Compare, preview, rerun, pick, rate.",
     {
       result: z.string().min(1).optional(),
       results: z
@@ -98,10 +98,12 @@ export function registerVariantsTool({
           z.object({
             label: z.string().trim().min(1),
             prompt: z.string().trim().min(1).optional(),
+            seed: z.number().optional(),
+            resolution: z.string().optional(),
             loras: z
               .record(z.string().min(1), z.number().finite())
               .optional()
-              .describe("Name to strength. Omit to inherit. {} clears."),
+              .describe("Name to strength. Omit inherits. {} clears."),
           }),
         )
         .min(compareVariants.min)
@@ -112,7 +114,7 @@ export function registerVariantsTool({
       cursor: z.number().int().nonnegative().optional(),
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       again: z.boolean().optional(),
-      choices: z.string().optional().describe("Rerun letters, e.g. AC."),
+      choices: z.string().optional().describe("Rerun letters (AC)."),
       preview: z.boolean().optional(),
     },
     async (
@@ -334,7 +336,7 @@ export function registerVariantsTool({
         content: [
           {
             type: "text",
-            text: `Queued options ${letter(0)}–${letter(jobs.length - 1)} of ${source}, varying ${axis}, with its seed. Share the comparison link and options, ask the user to pick a letter, and end your turn.\n\n[Compare Side by Side](${compare})\n${lines.join("\n")}\n${scopeMarkdown(links, "image")}`,
+            text: `Queued options ${letter(0)}–${letter(jobs.length - 1)} of ${source}, varying ${axis}. Share the comparison link and options, ask the user to pick a letter, and end your turn.\n\n[Compare Side by Side](${compare})\n${lines.join("\n")}\n${scopeMarkdown(links, "image")}`,
           },
         ],
         structuredContent: { compare, title: made.title, links },

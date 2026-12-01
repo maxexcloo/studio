@@ -82,8 +82,7 @@
   justify-content: center;
   background: rgb(0 0 0 / 0.18);
 }
-/* Media fills its box where little is cropped (mediaFit.ts), and otherwise shows whole over a
-   blurred, dimmed copy of itself. */
+/* Keep the full image over a blurred backdrop. */
 .fit {
   position: relative;
   isolation: isolate;
@@ -98,15 +97,15 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: center;
   pointer-events: none;
   -webkit-user-drag: none;
 }
 .fit > video {
   z-index: 1;
 }
-.fit[data-cover] > img,
-.fit[data-cover] > video {
-  object-fit: cover;
+.fit[data-align-top] > :is(img:not(.backdrop), video) {
+  object-position: center top;
 }
 .fit > .backdrop {
   object-fit: cover;
@@ -162,11 +161,8 @@
   left: var(--mantine-spacing-sm);
   pointer-events: none;
 }
-.pairDuration {
-  position: absolute;
-  right: var(--mantine-spacing-xs);
-  bottom: var(--mantine-spacing-xs);
-  pointer-events: none;
+.caption[data-video] {
+  padding-bottom: var(--mantine-spacing-lg);
 }
 .hint {
   position: absolute;
@@ -254,14 +250,6 @@
 .answer[data-size="large"] {
   --answer-size: 66px;
 }
-:where(:root[data-phone]:not([data-phone="sideways"])) .buttons[data-comparison-size] .answer {
-  --answer-size: 44px;
-}
-:where(:root[data-phone]:not([data-phone="sideways"]))
-  .buttons[data-comparison-size]
-  .answer[data-size="large"] {
-  --answer-size: clamp(44px, 14vw, 66px);
-}
 :where(:root[data-phone]:not([data-phone="sideways"])) .answer {
   --answer-size: 52px;
 }
@@ -273,10 +261,6 @@
 }
 .buttons[data-comparison-size="3"] .answer {
   --answer-size: 44px;
-}
-/* The smallest phones fit five answers beside Undo and Suggestions, their touch targets kept. */
-:where(:root[data-phone]) .buttons[data-comparison-size="3"] .answer {
-  --answer-size: clamp(38px, 11vw, 44px);
 }
 .thumb {
   display: block;
@@ -404,16 +388,16 @@
   min-height: 0;
   overflow: hidden;
 }
-.previewStage[data-comparison] {
-  --preview-comparison-controls: 2.5rem;
-  --preview-comparison-inset: calc(var(--preview-comparison-controls) + var(--mantine-spacing-xs));
+.previewStage[data-preview-selector] {
+  --preview-selector-height: 2.5rem;
+  --preview-selector-inset: calc(var(--preview-selector-height) + var(--mantine-spacing-xs));
 }
-.previewComparison {
-  min-block-size: var(--preview-comparison-controls);
+.previewSelector {
+  min-block-size: var(--preview-selector-height);
   padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
 }
-.previewComparison .previewChoices {
+.previewSelector .previewChoices {
   flex: 1;
   container-type: inline-size;
 }
@@ -441,6 +425,9 @@
 .previewStrip > * {
   padding-bottom: min(var(--overlay-space, 0px), 25dvh);
 }
+.previewStage[data-caption-overlay] .previewStrip > [data-side] {
+  align-items: flex-start;
+}
 .previewContent .previewMain {
   grid-template-rows: auto minmax(0, 1fr) auto;
 }
@@ -451,6 +438,32 @@
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
   background: var(--studio-glass-chrome);
   border-top: 1px solid var(--mantine-color-default-border);
+}
+:where(:root[data-phone]) :is(.page, .previewButtons) {
+  container-type: inline-size;
+}
+/* Five comparison verdicts and four supporting controls share the phone footer. */
+:where(:root[data-phone]) .buttons[data-comparison-size] {
+  --choice-gap: min(1cqw, var(--mantine-spacing-xs));
+  --choice-size: min(44px, calc((100cqw - 8 * var(--choice-gap)) / 9));
+  flex-wrap: nowrap;
+  gap: var(--choice-gap);
+}
+:where(:root[data-phone]) .buttons[data-comparison-size] .answer {
+  --answer-size: var(--choice-size);
+}
+:where(:root[data-phone]) .buttons[data-comparison-size] > button:not(.answer) {
+  width: var(--choice-size);
+  height: var(--choice-size);
+  min-width: var(--choice-size);
+  min-height: var(--choice-size);
+}
+/* Adjacent compact controls keep distinct horizontal tap areas. */
+:where(:root[data-phone])
+  .previewButtons
+  > .buttons[data-comparison-size]
+  [data-touch-target]::after {
+  inset-inline: 0;
 }
 .previewButtons[data-source-image] > .buttons {
   visibility: hidden;
@@ -475,8 +488,6 @@
 .videoAudio {
   position: absolute;
   inset: auto var(--mantine-spacing-sm) var(--mantine-spacing-sm);
-  display: grid;
-  gap: var(--mantine-spacing-xs);
   padding: var(--mantine-spacing-xs);
   border-radius: var(--mantine-radius-default);
   background: linear-gradient(transparent, rgb(0 0 0 / 0.6));
@@ -497,6 +508,15 @@
   visibility: hidden;
 }
 
-.progressRow {
-  padding-inline: var(--mantine-spacing-md);
+/* The track meets the card or fullscreen divider without adding a caption row. */
+.card > .videoProgress,
+.previewStage > .videoProgress {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 2;
+  background-position: center bottom;
+}
+
+:is(.card, .previewStage) > .videoProgress:focus-visible {
+  outline-offset: -2px;
 }

@@ -142,11 +142,6 @@ export function ProjectPins({
   if (!enabled || (!onChange && !cards)) return null;
   return (
     <SettingGroup title="Pinned Cards">
-      {onChange && (
-        <Text size="sm" c="dimmed">
-          Dream keeps pinned cards fixed and varies the open parts of the brief.
-        </Text>
-      )}
       {(Object.keys(cardKinds) as CardKind[]).map((kind) => {
         const label = titleCase(cardKinds[kind].name);
         const id = cards?.[kind];
@@ -354,9 +349,6 @@ export function ProjectForm({
   );
   const allowed = (
     <SettingGroup title="Generation Limits">
-      <Text size="sm" c="dimmed">
-        Chats and Dream keep to these limits; Any leaves an option open.
-      </Text>
       {pick(
         "Aspects",
         constraints.aspects,

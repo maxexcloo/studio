@@ -358,6 +358,7 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
     {
       ...profiles[0],
       native: { "2k": "yes" },
+      aspectPresets: [{ label: "3:4", w: 768, h: 1024 }],
       constraints: {
         width: { min: 512, max: 2048, step: 16 },
         height: { min: 512, max: 2048, step: 16 },
@@ -386,8 +387,8 @@ test("Compare stages compatible LoRAs from an empty stack and only the model's n
   await expect.poll(() => state.comparisons.length).toBe(1);
   const requests = state.comparisons[0].requests;
   expect(requests.map((variant: any) => [variant.input.width, variant.input.height])).toEqual([
-    [1024, 1024],
-    [2048, 2048],
+    [768, 1024],
+    [1536, 2048],
   ]);
   expect(requests.every((variant: any) => variant.input.loras.length === 0)).toBe(true);
   expect(requests[0].input.seed).toBe(requests[1].input.seed);
@@ -968,4 +969,127 @@ test("Variants of a result show their numbers, the axis they vary and propose a 
     await viewer.getByRole("button", { name: "Generation Details", exact: true }).click();
   await expect(page.getByText("File Size", { exact: true }).first()).toBeVisible();
   await expect(page.getByRole("cell", { name: "#13", exact: true })).toHaveCount(0);
+});
+
+test("A large portrait comparison keeps its controls and detailed images available @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const name = "Compare Model: Copper Birds in a Rain-Slicked Courtyard";
+  const variants = Array.from({ length: 10 }, (_, index) => {
+    const file = `compare-portrait-${index}.png`;
+    const profileName = `Portrait Model ${index + 1}`;
+    return {
+      jobId: `portrait-job-${index}`,
+      label: `${String.fromCodePoint(65 + index)} · ${profileName}`,
+      item: {
+        id: `portrait-item-${index}`,
+        type: "image",
+        status: "done",
+        url: `/comfy/view?filename=${file}`,
+        thumbnailUrl: `/comfy/thumb?filename=${file}`,
+        prompt: "A copper bird",
+        width: 1920,
+        height: 2880,
+        settings: { profileName, modelName: file },
+      },
+    };
+  });
+  const originals = new Set<string | null>();
+  const svg = (width: number, height: number) => ({
+    contentType: "image/svg+xml",
+    body: `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="#997b54"/></svg>`,
+  });
+  await page.route("**/comfy/thumb?filename=compare-portrait-*", (route) =>
+    route.fulfill(
+      new URL(route.request().url()).searchParams.has("size") ? svg(1600, 2400) : svg(256, 384),
+    ),
+  );
+  await page.route("**/comfy/view?filename=compare-portrait-*", (route) => {
+    if (!route.request().headers().range)
+      originals.add(new URL(route.request().url()).searchParams.get("filename"));
+    return route.fulfill(svg(1920, 2880));
+  });
+  await page.route("**/api/comparisons/portrait-comparison", (route) =>
+    route.fulfill({
+      json: {
+        id: "portrait-comparison",
+        title: name,
+        seed: "42",
+        prompt: "A copper bird",
+        negative: "",
+        variants,
+      },
+    }),
+  );
+
+  await page.setViewportSize({ width: 320, height: 750 });
+  await page.goto("/compare/portrait-comparison");
+  const heading = page.getByRole("heading", { name, exact: true });
+  const again = page.getByRole("button", { name: "Compare Again", exact: true });
+  const open = (index: number) =>
+    page.getByRole("button", { name: `Open ${variants[index].label}`, exact: true });
+  const source = (target: ReturnType<typeof open>) =>
+    target.evaluate((tile) => {
+      const img = tile.querySelector("img")!;
+      return { path: new URL(img.currentSrc || img.src).pathname, width: img.naturalWidth };
+    });
+  const first = open(0);
+  const second = open(1);
+  for (const { label } of variants.slice(0, 2)) {
+    await expect(page.getByRole("button", { name: `Like ${label}`, exact: true })).toHaveCount(1);
+  }
+  const root = page.locator(":root");
+  for (const width of [320, 390, 1280]) {
+    await page.setViewportSize({ width, height: 750 });
+    if (width < 400) await expect(root).toHaveAttribute("data-phone", "");
+    else await expect(root).not.toHaveAttribute("data-phone", "");
+    await expect(heading).toBeInViewport();
+    await expect(again).toBeInViewport();
+    await expect(page.getByRole("button", { name: "Dislike Comparison" })).toBeInViewport();
+    await expect(
+      page.getByRole("button", { name: `Use This Image: ${variants[0].label}` }),
+    ).toBeVisible();
+    const firstBounds = (await first.boundingBox())!;
+    const secondBounds = (await second.boundingBox())!;
+    expect(Math.abs(firstBounds.y - secondBounds.y)).toBeLessThan(2);
+    if (width < 400) {
+      expect(firstBounds.x).toBeLessThan(width * 0.08);
+      expect(secondBounds.x + secondBounds.width).toBeGreaterThan(width * 0.92);
+    }
+    expect((await heading.boundingBox())!.height).toBeLessThan((await again.boundingBox())!.height);
+    await expect.poll(() => source(first)).toEqual({ path: "/comfy/thumb", width: 1600 });
+  }
+  await expect(page.getByText(/^Checkpoint:/)).toHaveCount(0);
+  expect(originals.size).toBe(0);
+
+  await page.setViewportSize({ width: 390, height: 750 });
+  await expect(root).toHaveAttribute("data-phone", "");
+  await page.getByText("Scroll", { exact: true }).click();
+  await page.getByRole("button", { name: "Next Variant", exact: true }).click();
+  await expect(page.getByText("Image 2 of 10", { exact: true })).toBeVisible();
+  await expect.poll(() => source(second)).toEqual({ path: "/comfy/thumb", width: 1600 });
+  expect(originals.size).toBe(0);
+
+  await page.getByText("Split", { exact: true }).click();
+  const splitZoom = page.getByRole("button", { name: "Change Comparison Zoom", exact: true });
+  await expect.poll(() => source(splitZoom)).toEqual({ path: "/comfy/view", width: 1920 });
+  await page.getByRole("combobox", { name: "Second Variant", exact: true }).click();
+  await page.getByRole("option", { name: variants[9].label, exact: true }).click();
+  const last = splitZoom.getByRole("img", { name: variants[9].label, exact: true });
+  await expect
+    .poll(() => last.evaluate((img) => (img as HTMLImageElement).naturalWidth))
+    .toBe(1920);
+  expect([...originals].sort()).toEqual([0, 1, 9].map((index) => `compare-portrait-${index}.png`));
+
+  await open(9).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const viewerImage = viewer.getByRole("img", { name: "A copper bird", exact: true });
+  const zoom = viewer.getByRole("button", { name: "Change Image Zoom", exact: true });
+  await expect(viewerImage).toHaveAttribute("src", `${variants[9].item.thumbnailUrl}&size=display`);
+  await zoom.press("Enter");
+  await zoom.press("Enter");
+  await expect(viewerImage).toHaveAttribute("src", variants[9].item.url);
+  await viewer.getByRole("button", { name: "Close Generation", exact: true }).click();
+  await expect(open(9)).toBeFocused();
 });

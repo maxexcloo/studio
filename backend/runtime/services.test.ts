@@ -107,7 +107,7 @@ test("service health observes direct runtimes, shares a bounded cache and scopes
     "unknown",
   );
   assert.equal(admin.runtime.configured, true);
-  assert.match(admin.runtime.reason, /swaps ComfyUI in for waiting work while Radiance is placed/);
+  assert.match(admin.runtime.reason, /switches to ComfyUI only after an administrator approves/);
   assert.doesNotMatch(JSON.stringify(admin), /never-return|foreign-job|private details/);
   assert.equal(
     calls.some((url) => /gateway|models|containers/.test(url)),
@@ -194,10 +194,7 @@ test("workloads stopped on purpose are parked; one Studio's placement should run
     "video-tp2": "parked",
     text: "down",
   });
-  await assert.rejects(
-    controller.acquire("image"),
-    /image is stopped: an administrator can start it/,
-  );
+  await assert.rejects(controller.acquire("image"), /Waiting for image — approve its placement/);
   await assert.rejects(controller.acquire("text"), /text stopped outside Studio/);
   assert.deepEqual(
     [...(await parkedWorkers(controller, workers))],

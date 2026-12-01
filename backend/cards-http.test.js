@@ -143,10 +143,33 @@ test(
       [pending.body.character.age, pending.body.character.likes, pending.body.character.portrait],
       [16, "rain", { jobId: "job-ivo", status: "making" }],
     );
-    await call(`/api/characters/${pending.body.character.id}`, {
-      method: "DELETE",
+    const pendingRoute = `/api/characters/${pending.body.character.id}`;
+    const completed = await call(pendingRoute, {
+      method: "PUT",
       cookie: cookies.artist,
+      body: { name: "Ivo", description: card.description, referenceIds: [front.id] },
     });
+    assert.equal(completed.status, 200, completed.body.error);
+    assert.equal(completed.body.character.portrait, undefined);
+
+    // A text-only edit opened before the portrait arrived leaves the newly saved image in place.
+    const renamed = await call(pendingRoute, {
+      method: "PUT",
+      cookie: cookies.artist,
+      body: { name: "Ivo Vale", description: card.description },
+    });
+    assert.equal(renamed.status, 200, renamed.body.error);
+    assert.deepEqual(
+      [renamed.body.character.name, renamed.body.character.referenceIds],
+      ["Ivo Vale", [front.id]],
+    );
+    const emptied = await call(pendingRoute, {
+      method: "PUT",
+      cookie: cookies.artist,
+      body: { name: "Ivo Vale", description: card.description, referenceIds: [] },
+    });
+    assert.equal(emptied.status, 400);
+    await call(pendingRoute, { method: "DELETE", cookie: cookies.artist });
     // A story naming a child's age is kept as given; one over its limit is refused.
     const childhood = await call("/api/characters", {
       method: "POST",
@@ -265,7 +288,7 @@ test(
       const limited = await call(route, { cookie: cookies.limited });
       assert.deepEqual(
         [limited.status, limited.body.error],
-        [403, "Characters are off for this account."],
+        [403, "Cards are off for this account."],
       );
     }
 

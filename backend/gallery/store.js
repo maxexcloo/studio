@@ -5,7 +5,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import sharp from "sharp";
 
-import { replyTitle } from "../../shared/titles.ts";
+import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { localOutputFile } from "../comfy/comfy.js";
 import { logWarning } from "../crash-log.js";
@@ -32,7 +32,7 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { galleryFiltersTest, galleryLoraNames } from "./filters.js";
-import { compareGalleryKeys } from "./order.js";
+import { compareGalleryKeys, galleryVariety } from "./order.js";
 import {
   generationSettings,
   outputsFrom,
@@ -51,7 +51,12 @@ import {
 let statements = { db: null, prepared: new Map() };
 function statement(sql) {
   const db = runtimeDatabase(dataDir);
-  if (statements.db !== db) statements = { db, prepared: new Map() };
+  if (statements.db !== db) {
+    db.function("placeholder_title", { deterministic: true }, (title) =>
+      Number(placeholderTitle(title)),
+    );
+    statements = { db, prepared: new Map() };
+  }
   let prepared = statements.prepared.get(sql);
   if (!prepared) {
     prepared = db.prepare(sql);
@@ -164,6 +169,14 @@ function where(query = {}) {
   if (query.type) add("type = ?", query.type);
   if (query.jobId !== undefined) add("job_id = ?", String(query.jobId));
   if (query.jobIds) add("job_id IN (SELECT value FROM json_each(?))", list(query.jobIds));
+  if (query.comparison) {
+    const { compared, items, jobs } = query.comparison;
+    add(
+      `${compared ? "" : "NOT "}(item_id IN (SELECT value FROM json_each(?)) IS TRUE OR job_id IN (SELECT value FROM json_each(?)) IS TRUE OR ${dreamPair} IS NOT NULL)`,
+      list(items),
+      list(jobs),
+    );
+  }
   if (query.ownGeneration) {
     const profiles = query.promptedProfiles;
     add(
@@ -262,7 +275,8 @@ function where(query = {}) {
       list(query.named),
       list(query.named),
     );
-  return { sql: terms.length ? `WHERE ${terms.join(" AND ")}` : "", params };
+  const condition = terms.join(" AND ");
+  return { sql: condition ? `WHERE ${condition}` : "", params, condition };
 }
 
 /**
@@ -334,8 +348,16 @@ const listedCollections = `owner_id = ? AND type = ?
   AND unlisted = 0 AND (uploaded = 0 OR set_id IS NOT NULL) AND status = 'done' AND json_extract(value, '$.url') <> ''`;
 
 const setTitle = "nullif(json_extract(value, '$.resultSet.title'), '')";
-const chatTitle = `coalesce(${setTitle}, nullif(json_extract(value, '$.resultMetadata.title'), ''),
-  nullif(json_extract(value, '$.title'), ''))`;
+const chatNames = [
+  "nullif(json_extract(value, '$.resultSet.context.series'), '')",
+  setTitle,
+  "nullif(json_extract(value, '$.resultMetadata.title'), '')",
+  "nullif(json_extract(value, '$.title'), '')",
+];
+const chatTitle = `coalesce(${[
+  ...chatNames.map((name) => `CASE WHEN NOT placeholder_title(${name}) THEN ${name} END`),
+  ...chatNames,
+].join(", ")})`;
 
 const collectionOrder = {
   newest: "at DESC",
@@ -358,10 +380,10 @@ export function galleryCollectionCounts(ownerId, type) {
 export function galleryCollections(ownerId, type, group, search, sort, offset, limit, filters) {
   const chats = group === "chats";
   const grouping = chats ? chatConversation : "set_id";
-  // The first named result gives a chat its title. Later results can still update its cover.
+  // Keep the earliest useful name even as later results change the cover.
   const title = chats
     ? `first_value(name) OVER (PARTITION BY id
-        ORDER BY name IS NULL, created_ms, job_id, item_index, item_id)`
+        ORDER BY name IS NULL, placeholder_title(name), created_ms, job_id, item_index, item_id)`
     : "name";
   const scoped = where({
     ownerId,
@@ -1025,17 +1047,25 @@ export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
 }
 
 /** Accept records a review without changing the rating. Undo returns the item to Review. */
-export function setLibraryReviewed(ownerId, id, reviewed) {
+export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
   const result = findGalleryItem({ ownerId, ids: [id], status: "done", includeDisliked: true });
   if (!result || !["image", "video"].includes(result.type) || !hasGalleryMedia(result))
     return false;
-  const { libraryReviewedAt, ...item } = result;
-  if (reviewed === libraryReviewedAt > libraryReviewCutoff()) return true;
+  const { libraryReviewedAt, rating, ...item } = result;
+  const was = rating ?? null;
+  const selected = nextRating === undefined ? was : nextRating;
+  const ratingChanged = selected !== was;
+  if (!ratingChanged && reviewed === libraryReviewedAt > libraryReviewCutoff()) return {};
+  const updated = {
+    ...item,
+    ...(selected && { rating: selected }),
+    ...(reviewed && { libraryReviewedAt: Date.now() }),
+  };
   runtimeTransaction(dataDir, () => {
     markViewed(ownerId, id);
-    putGalleryItems([reviewed ? { ...item, libraryReviewedAt: Date.now() } : item]);
+    putGalleryItems([updated]);
   });
-  return true;
+  return { ratingChange: ratingChanged ? { ...updated, viewed: true, was } : undefined };
 }
 
 /* ---------------------------------------------------------------- Paging */
@@ -1102,6 +1132,36 @@ function* sortableRows(query) {
   }
 }
 
+function reviewTotal(query, filter, rank) {
+  let count = 0;
+  if (filter || rank) {
+    for (const { item } of visibleRows(query, filter))
+      if (!rank || rank(item) !== undefined) count++;
+  } else {
+    const { sql, params } = where(query);
+    const rows = statement(
+      `SELECT key AS url, json_extract(value, '$.createdAt') AS createdAt FROM studio_gallery ${indexFor(query)} ${sql}`,
+    ).iterate(...params);
+    for (const item of rows) if (hasGalleryMedia(item)) count++;
+  }
+  return count;
+}
+
+/** Number eligible results alongside those a verdict can remove, keeping their cursor positions. */
+function* varietyRows(query, filter) {
+  const { includeDisliked, rating, unlisted, unrated, unreviewed, viewed, ...scope } = query;
+  const eligible = where({ includeDisliked, rating, unlisted, unrated, unreviewed, viewed });
+  const { sql, params } = where(scope);
+  const rows = statement(
+    `SELECT ${keyColumns}, created_ms, (${eligible.condition || "1"}) AS eligible
+      FROM studio_gallery ${sql} ORDER BY created_ms, job_id, item_index, item_id, key`,
+  ).iterate(...eligible.params, ...params);
+  for (const row of rows) {
+    const item = parse(row);
+    if (hasGalleryMedia(item) && (!filter || filter(item))) yield { row, item };
+  }
+}
+
 // Filtered and ranked lists (searches, comparisons, Find Similar) as their items' keys, so paging
 // through one walks the gallery once. Each is kept until an item moves into, out of or across it,
 // or a minute passes (picking up enrichment, such as a new caption a search would find).
@@ -1116,12 +1176,21 @@ function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
   const version = listVersionFor(query);
   if (kept && kept.version === version && Date.now() - kept.at <= listLifeMs) return kept;
   const entries = [];
-  const candidates = filter || rank ? visibleRows(query, filter) : sortableRows(query);
+  const variety =
+    sort === "variety" ? galleryVariety((key) => libraryReviewRank(reviewSeed, key)) : null;
+  const candidates = variety
+    ? varietyRows(query, filter)
+    : filter || rank
+      ? visibleRows(query, filter)
+      : sortableRows(query);
   for (const { row, item } of candidates) {
     const score = rank?.(item);
     if (rank && score === undefined) continue;
     const position = rowKey(row);
-    if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
+    if (variety) {
+      position.variety = variety(item, row);
+      if (!row.eligible) continue;
+    } else if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
     if (sort === "liked" || sort === "disliked") position[sort] = item.rating === sort;
     entries.push({
       key: row.key,
@@ -1236,6 +1305,7 @@ export function pageGallery({
   rank = null,
   sort = "newest",
   reviewSeed = "",
+  reviewCount = false,
   selection,
   dates = null,
   window = false,
@@ -1251,6 +1321,8 @@ export function pageGallery({
     ...(type && { type }),
     notStatus: [query.notStatus ?? [], "cancelled", ...(includeFailed ? [] : ["failed"])].flat(),
   };
+  if (reviewCount)
+    return { totalApprox: reviewTotal(sql, filter, rank), revision: galleryRevision };
   const list =
     filter || rank || sort !== "newest" || dates || window
       ? keptList(sql, filter, filterKey, rank, sort, reviewSeed)
@@ -1303,7 +1375,7 @@ export function pageGallery({
     nextCursor,
     hasMore: Boolean(nextCursor),
     revision: galleryRevision,
-    totalApprox: countGalleryItems(sql),
+    totalApprox: query.unreviewed ? reviewTotal(sql) : countGalleryItems(sql),
   };
 }
 

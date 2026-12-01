@@ -33,7 +33,7 @@ import {
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
-import { promptWords } from "../../shared/titles.ts";
+import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { logWarning } from "../crash-log.js";
 import { maxResultCaption } from "../gallery/records.js";
@@ -70,7 +70,6 @@ import {
   exactPromptInstructions,
   fullBodyPerson,
   promptListProblem,
-  repeatedSetProblem,
   requestedCount,
 } from "./prompt-checks.js";
 import { compactGuide } from "./prompting.js";
@@ -115,15 +114,29 @@ const theme = z
     if (!themeIds().includes(value))
       context.addIssue({ code: "custom", message: `Use one of ${themeIds().join(", ")}` });
   })
-  .describe(`One of ${themeIds().join(", ")}.`);
-/** A run's size: the shape the chat named as the profile's preset, else the profile's own canvas. */
+  .describe("Animate template ID from models.");
+/** A run's size: the shape the chat named, else the profile's starting canvas. */
 const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
+/** Name a varied set from two of its subjects when the chat did not give it an overall name. */
+function setTitleForPrompts(prompts, titles) {
+  const subjects = [
+    ...new Set(
+      prompts
+        .map((prompt, index) => descriptiveSetTitle(titles?.[index]) || promptWords(prompt))
+        .filter(Boolean),
+    ),
+  ];
+  if (subjects.length < 2) return subjects[0];
+  const combined = subjects
+    .slice(0, 2)
+    .map((subject) => shortTitle(subject, 4))
+    .join(" & ");
+  return combined.length <= 80 ? combined : subjects[0];
+}
+
 const jobCount = z.number().int().min(1).max(maxJobsPerCall);
-/**
- * What each chat turn has queued, `{ images, sets }`, so the turn stops at the number its request
- * asked for and its later calls bring new prompts.
- */
-const turnRuns = new Map();
+/** How many images each chat turn has queued towards the user's requested count. */
+const turnImages = new Map();
 const turnGenerates = new Map();
 const outputCount = (jobs) => jobs.reduce((total, job) => total + (job.images || 1), 0);
 const setTitle = z.string().trim().min(1).max(80);
@@ -135,15 +148,22 @@ const chatContext = z
     character: cardContext.optional(),
     outfit: cardContext.optional(),
     scene: cardContext.optional(),
-    series: z.string().optional().describe("The user's theme, shared across sets."),
-    notes: z
-      .string()
-      .max(maxContextNotes)
-      .optional()
-      .describe("Facts worth keeping for the series."),
+    series: z.string().optional().describe("Shared theme."),
+    notes: z.string().max(maxContextNotes).optional().describe("Series context."),
   })
-  .describe("Subject and context for Dream.");
+  .describe("Dream context.");
 const promptList = z.array(z.string().trim().min(1)).min(1).max(maxGenerationImages);
+const freshComparisonOptions = z
+  .array(
+    z.strictObject({
+      label: z.string().trim().min(1),
+      seed: z.number().int().nonnegative().optional(),
+      resolution: z.enum(resolutions).optional(),
+      loras: z.record(z.string(), z.number().finite()).optional(),
+    }),
+  )
+  .min(compareVariants.min)
+  .max(compareVariants.max);
 /** A JSON array sent as one string, or a single prompt. */
 const promptListText = z.string().transform((text) => {
   try {
@@ -309,7 +329,7 @@ export function registerGenerateTools({
    * doesn't fit one (videos, several images per model, a refused set) or the comparison can't be saved.
    * A one-thing comparison (`axis`) letters its options, which the chat's "B" then picks (variants).
    */
-  const comparisonOf = async (sets, { axis, project } = {}) => {
+  const comparisonOf = async (sets, { axis, project, title, offer = true } = {}) => {
     const jobs = sets.map(({ queued }) => queued.jobs || []);
     if (
       sets.length < compareVariants.min ||
@@ -329,11 +349,12 @@ export function registerGenerateTools({
           jobIds: jobs.map(([job]) => job.job_id),
           labels,
           ...(axis ? { axis } : {}),
+          ...(title ? { title } : {}),
           ...(axis && project ? { projectId: project.id } : {}),
         },
         owner,
       );
-      if (id && axis)
+      if (id && axis && offer)
         media.offer(
           owner,
           refs,
@@ -346,7 +367,7 @@ export function registerGenerateTools({
     }
   };
   /** Several models' sets as one reply: a line of result links per model with its expected wait, without waiting for any. */
-  const respondSets = async (sets, note = "", signal, compare = "", axis = "") => {
+  const respondSets = async (sets, note = "", signal, compare = "", axis = "", comparisons) => {
     const link = ({ ref, link: url }) => `[${ref[0].toUpperCase()}${ref.slice(1)}](${url})`;
     const now = Date.now();
     const left = (
@@ -371,16 +392,26 @@ export function registerGenerateTools({
     const waits = [...new Set(await Promise.all(sets.map(({ profile }) => waiting(profile))))].join(
       "",
     );
+    const saved = comparisons?.filter(({ link }) => link);
+    const comparisonLinks = saved?.map(({ title, link }) => `[${title}](${link})`).join("\n");
+    const intro = comparisons
+      ? `Saved ${saved.length} of ${comparisons.length} requested side-by-side comparisons. ${saved.length < comparisons.length ? "Some queued images do not have a comparison. Share that separately and do not resubmit them. " : ""}Share the comparison links below.`
+      : axis && compare
+        ? `Queued options A–${letter(sets.length - 1)} varying ${axis} at one seed; the user picks a letter (variants pick).`
+        : axis
+          ? "Images were queued, but the side-by-side comparison could not be saved. Do not claim a comparison exists or resubmit the jobs."
+          : `Queued ${sets.length} sets, one per model.`;
     return {
       content: [
         {
           type: "text",
-          text: `${axis ? `Queued options A–${letter(sets.length - 1)} varying ${axis} at one seed; the user picks a letter (variants pick).` : `Queued ${sets.length} sets, one per model.`} ${note}${waits}Queue any further requested batches, then share the links below. Call result only if asked. Never poll or resubmit. To change or animate one later, call reuse with its ref (such as "${first}") and its full prompt revised (status shows it).${compare ? " Share the comparison link first: it shows them side by side with the same seed." : ""}\n\n${compare ? `[Compare Side by Side](${compare})\n` : ""}${lines.join("\n")}\n${scopeMarkdown(links, kind)}`,
+          text: `${intro} ${note}${waits}Queue any further requested batches, then share the links below. Call result only if asked. Never poll or resubmit. To change or animate one later, call reuse with its ref (such as "${first}") and its full prompt revised (status shows it).${compare ? " Share the side-by-side comparison link first." : ""}\n\n${comparisonLinks ? `${comparisonLinks}\n\n` : ""}${compare ? `[Compare Side by Side](${compare})\n` : ""}${comparisons && saved.length === comparisons.length ? "" : `${lines.join("\n")}\n`}${scopeMarkdown(links, kind)}`,
         },
       ],
       structuredContent: {
         status: "queued",
         ...(compare ? { compare } : {}),
+        ...(comparisons ? { comparisons } : {}),
         links,
         sets: sets.map(({ profile, label, queued }, index) => ({
           profile: { id: profile.id, label: profile.label || profile.id },
@@ -473,7 +504,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxGenerationImages} images per call. Preview suggestions and wait. Controls: models. Omit model, count, tier and size unless asked. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
     z.strictObject({
       request: z
         .string()
@@ -481,42 +512,38 @@ export function registerGenerateTools({
         .min(1)
         .max(4000)
         .optional()
-        .describe("Latest user message in their words, including the total."),
+        .describe("Latest user wording and total."),
       // Models sometimes send the list as one string; clients reject what the published schema doesn't allow.
       prompts: z
         .union([promptList, promptListText.pipe(promptList)])
         .optional()
-        .describe(
-          'Finished, distinct creative prompts. "N sets of K" uses N prompts and count K. Repeat only for seed variation or exact wording the user requested.',
-        ),
+        .describe('"N sets of K" uses N prompts and count K.'),
       base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
-      axis: z
-        .string()
-        .trim()
-        .min(1)
-        .max(40)
-        .optional()
-        .describe("Compare one axis: prompts, models or strengths at one seed."),
+      axis: z.string().trim().min(1).max(40).optional().describe("Compare models at shared seeds."),
       strengths: z
         .union([
           z.literal("sweep"),
           z.array(z.number().finite()).min(compareVariants.min).max(compareVariants.max),
         ])
         .optional()
-        .describe("First LoRA. sweep uses Library defaults. 0 omits."),
+        .describe("First LoRA strengths. sweep uses Library defaults."),
+      options: z
+        .array(z.record(z.string(), z.unknown()))
+        .optional()
+        .describe("label, seed?, resolution?, loras? (name: strength)."),
       title: setTitle
         .optional()
-        .describe("Keep the user's name, otherwise subject + detail, Title Case."),
+        .describe("Shared subject + detail, Title Case. Keep the user's name."),
       titles: z
         .array(setTitle)
         .max(maxGenerationImages)
         .optional()
-        .describe("Keep the user's names, otherwise distinct titles in Title Case."),
+        .describe("Subject + detail. Keep requested names."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxGenerationImages)
         .optional()
-        .describe("Per prompt or strength."),
+        .describe("Per prompt or variant."),
       context: chatContext.optional(),
       preview: z.boolean().optional(),
       count: z
@@ -528,15 +555,16 @@ export function registerGenerateTools({
         .describe(
           `Seeds per prompt, default ${mcpGenerationCount}, or the account's default for one prompt.`,
         ),
-      kind: z.enum(["image", "video"]).optional().describe("Image or video, as requested."),
+      kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
-      profile_id: z.string().min(1).optional().describe("ID, label or words."),
+      profile_id: z.string().min(1).optional(),
       profile_ids: z
         .array(z.string().min(1))
         .min(1)
         .max(compareVariants.max)
         .optional()
-        .describe(`Up to ${maxJobsPerCall} for generation or ${compareVariants.max} with axis.`),
+        .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
+      profile_backend: z.enum(["radiance", "comfyui"]).optional(),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -556,20 +584,16 @@ export function registerGenerateTools({
         .min(1)
         .max(2048)
         .optional()
-        .describe(
-          "Owned Gallery video ID or #result with a soundtrack, where the model supports Song Guide.",
-        ),
-      guide_frame: z
-        .number()
-        .int()
-        .optional()
-        .describe("Song Guide start frame. Default 0; negative frames count from the end."),
+        .describe("Song Guide: owned video ID or #ref with audio."),
+      guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
+      mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
       // A character's name or id (models with include_cards lists them).
       character: z.string().min(1).optional(),
+      character_reference: z.string().trim().min(1).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
@@ -636,15 +660,10 @@ export function registerGenerateTools({
           entry.at = Date.now();
           const images = outputCount(accepted.entries.flatMap(({ queued }) => queued.jobs));
           if (turn && images) {
-            const run = turnRuns.get(turnKey) || { images: 0, sets: [] };
-            run.images += images;
-            run.sets.push({
-              number: accepted.set,
-              prompts: accepted.entries.flatMap(({ plan }) => plan.prompts || []),
-            });
-            turnRuns.delete(turnKey);
-            if (turnRuns.size >= 1000) turnRuns.delete(turnRuns.keys().next().value);
-            turnRuns.set(turnKey, run);
+            const total = (turnImages.get(turnKey) || 0) + images;
+            turnImages.delete(turnKey);
+            if (turnImages.size >= 1000) turnImages.delete(turnImages.keys().next().value);
+            turnImages.set(turnKey, total);
           }
           // The chat's context, kept for Dream (Settings › Taste › Chat Notes) with the results it came with.
           const text = [input.context?.series, input.context?.notes]
@@ -689,7 +708,7 @@ export function registerGenerateTools({
     },
   );
   /** The account's character by id or name, with the images it still has, owned for this call. */
-  const characterFor = async (value, signal) => {
+  const characterFor = async (value, selected, signal) => {
     const { characters = [] } = await media.request("GET", "/api/characters", undefined, owner, {
       signal,
     });
@@ -698,7 +717,10 @@ export function registerGenerateTools({
       throw new Error(
         `No character "${value}". Call models with include_cards: true to list them.`,
       );
-    const referenceIds = card.references.map((asset) => asset.id);
+    const available = card.references.map((asset) => asset.id);
+    if (selected && !available.includes(selected))
+      throw new Error("Choose an image ID listed for this character.");
+    const referenceIds = selected ? [selected] : available;
     if (!referenceIds.length)
       throw new Error(
         card.portrait?.status === "making"
@@ -807,18 +829,26 @@ export function registerGenerateTools({
       request,
       preview,
       profile_ids,
+      profile_backend: profileBackend,
       each_profile,
       title: setName,
       context,
       base,
       axis: namedAxis,
       strengths: strengthChoice,
+      options: rawOptions,
+      character_reference: characterReference,
       ...args
     } = constrained.args;
+    const variantChoices = rawOptions && freshComparisonOptions.parse(rawOptions);
     const title = input.title === undefined ? setName : descriptiveSetTitle(setName, request);
     if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
+    if (characterReference && (!args.character || sheet))
+      throw new Error(
+        "Pass character with character_reference. Omit character_reference for character_sheet.",
+      );
     if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))
       throw new Error("Song Guide is only available for videos.");
     if (sheet && preview)
@@ -836,13 +866,16 @@ export function registerGenerateTools({
       args.reference_asset_ids = await Promise.all(
         args.reference_asset_ids.map((id) => referenceAsset(id, signal)),
       );
+    if (args.mask_asset_id) media.own(owner, args.mask_asset_id, "assets");
     const rememberReferences = () => {
       if (Array.isArray(input.reference_asset_ids))
         chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
     };
     if (sheet && !args.character)
       throw new Error("character_sheet needs character: the name or id of the card.");
-    const card = args.character ? await characterFor(args.character, signal) : null;
+    const card = args.character
+      ? await characterFor(args.character, characterReference, signal)
+      : null;
     if (sheet) {
       if (args.prompts || args.shots)
         throw new Error("character_sheet queues the sheet alone: leave out prompts and shots.");
@@ -935,31 +968,36 @@ export function registerGenerateTools({
         "Pass one of profile_id (one model), profile_ids (several) or each_profile (every model of kind and tier), then call generate again.",
       );
     const several = Boolean(profile_ids || each_profile);
-    const axis = namedAxis || (strengthChoice ? "LoRA Strength" : "");
+    const axis = namedAxis || (strengthChoice ? "LoRA Strength" : variantChoices ? "Variants" : "");
+    const matrix = Boolean(axis && profile_ids && args.prompts.length > 1);
     if (!axis && profile_ids?.length > maxJobsPerCall)
       throw new Error(`Pass up to ${maxJobsPerCall} profile_ids for a generation without an axis.`);
     if (!strengthChoice && args.loras) args.loras = args.loras.filter(activeLora);
     if (axis) {
-      const values = [strengthChoice, profile_ids, args.prompts.length > 1].filter(Boolean).length;
+      const values = [
+        strengthChoice,
+        variantChoices,
+        profile_ids,
+        !profile_ids && args.prompts.length > 1,
+      ].filter(Boolean).length;
       if (values !== 1 || each_profile || shots)
         throw new Error(
-          `axis varies one thing: pass ${compareVariants.min}–${compareVariants.max} prompts (or deltas with base), or one prompt with profile_ids or strengths.`,
+          `Pass ${compareVariants.min}–${compareVariants.max} prompts, profile_ids, or one prompt with options or strengths.`,
         );
       if ((kind || "image") !== "image") throw new Error("axis compares images; leave kind out.");
       if (strengthChoice && !args.loras?.length)
         throw new Error("strengths vary the first LoRA: pass it in loras.");
-      if (args.prompts.length > compareVariants.max)
+      if (!profile_ids && args.prompts.length > compareVariants.max)
         throw new Error(`axis compares at most ${compareVariants.max} values.`);
       args.count = 1;
     }
     if (
       args.captions &&
       strengthChoice !== "sweep" &&
-      args.captions.length !== (strengthChoice?.length ?? args.prompts.length)
+      args.captions.length !==
+        (variantChoices?.length ?? strengthChoice?.length ?? args.prompts.length)
     )
-      throw new Error(
-        "Pass one caption per prompt or LoRA strength, with an empty string to skip one.",
-      );
+      throw new Error("Pass one caption per prompt or variant, with an empty string to skip one.");
     if (several && args.loras?.length)
       throw new Error(
         "LoRAs belong to one model: pass them with profile_id, or leave loras out for several models.",
@@ -969,27 +1007,28 @@ export function registerGenerateTools({
       const instructed = exactPromptInstructions(prompt);
       if (instructed) throw new Error(instructed);
     }
-    // Each call of a turn ("200 more") brings new ideas rather than repeating the turn's earlier sets.
-    const listProblem =
-      promptListProblem(args.prompts) ||
-      repeatedSetProblem(args.prompts, turnRuns.get(turnKey)?.sets || []);
+    const listProblem = promptListProblem(args.prompts);
     if (listProblem) throw new Error(listProblem);
     // Checked before any prompt is written, so an oversized call costs nothing and says how to split.
     assertJobCount(args.prompts?.length || 1, args.count ?? 1, maxGenerationImages);
     const named = args.reference_asset_ids || [];
+    const compareLoras = variantChoices?.some(
+      ({ loras }) => loras && Object.values(loras).some(Boolean),
+    );
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
-    const eligible = args.mask_selection
-      ? (candidate) => {
-          const active = media.runProfile(candidate, {
-            references: true,
-            loras: Boolean(args.loras?.length),
-          });
-          return Boolean(
-            mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
-          );
-        }
-      : undefined;
+    const eligible =
+      args.mask_selection || args.mask_asset_id
+        ? (candidate) => {
+            const active = media.runProfile(candidate, {
+              references: true,
+              loras: Boolean(args.loras?.length || compareLoras),
+            });
+            return Boolean(
+              mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
+            );
+          }
+        : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
     // A model named by profile_id or in the request is used even for a character.
@@ -1088,7 +1127,7 @@ export function registerGenerateTools({
           const editor = chooseProfile(pool, {
             kind: "image",
             tier: wanted,
-            references: 1,
+            references: characterReference ? references : 1,
             defaultId,
           });
           targets = [{ profile: editor, note: "" }];
@@ -1119,13 +1158,19 @@ export function registerGenerateTools({
     // profile's reply names it for a run with LoRAs or one that leaves the default backend.
     targets = targets.map((target) => {
       const profile = media.runProfile(target.profile, {
+        backend: profileBackend,
         references: references > 0,
-        loras: Boolean(args.loras?.length),
+        loras: Boolean(args.loras?.length || compareLoras),
       });
+      if (profileBackend && (profile.backend !== profileBackend || profile.ready === false)) {
+        throw new Error(
+          `${profile.label || profile.id} is unavailable on ${profileBackendLabels[profileBackend]}.`,
+        );
+      }
       const moved = profile.backend !== target.profile.backend;
       const backend =
         target.profile.backend && (args.loras?.length || moved)
-          ? `${profile.label || profile.id} runs on ${profileBackendLabels[profile.backend] || profile.backend}${args.loras?.length ? " with LoRAs" : " with references"}${profile.ready === false ? `, which isn't ready${profile.readyReason ? ` (${profile.readyReason})` : ""}` : ""}. `
+          ? `${profile.label || profile.id} runs on ${profileBackendLabels[profile.backend] || profile.backend}${args.loras?.length ? " with LoRAs" : references ? " with references" : ""}${profile.ready === false ? `, which isn't ready${profile.readyReason ? ` (${profile.readyReason})` : ""}` : ""}. `
           : "";
       return { ...target, profile, note: `${target.note || ""}${backend}` };
     });
@@ -1175,9 +1220,9 @@ export function registerGenerateTools({
       throw new Error(
         `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${card.name}'s face: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
       );
-    const queued = turnRuns.get(turnKey)?.images || 0;
+    const queued = turnImages.get(turnKey) || 0;
     const remaining = requested - queued;
-    const outputsPerCount = targets.length * args.prompts.length;
+    const outputsPerCount = variantChoices?.length ?? targets.length * args.prompts.length;
     const singleImage = outputsPerCount === 1 && targets[0].profile.kind === "image";
     if (singleImage && args.count === undefined && remaining > maxJobsPerCall)
       throw new Error(
@@ -1186,7 +1231,7 @@ export function registerGenerateTools({
     const inferredCount = singleImage && remaining > 0 ? remaining : undefined;
     const count = (args.count ??= inferredCount ?? mcpGenerationCount);
     const jobs = outputsPerCount * count;
-    const limited = axis || targets.some(({ profile }) => profile.kind === "video");
+    const limited = (axis && !matrix) || targets.some(({ profile }) => profile.kind === "video");
     if (limited) assertJobCount(1, count);
     const max = limited ? maxSplitJobs : maxGenerationImages;
     if (jobs > max)
@@ -1198,10 +1243,12 @@ export function registerGenerateTools({
     // A preview's prompts run as shown when the same call follows without preview.
     // Keyed by what the call runs, so references a preview named carry into the call that confirms it.
     const previewKey = `${refs || owner}\n${stableJson({ ...remembered.args, preview: undefined })}`;
-    const previewed = previews.get(previewKey);
+    const savedPreview = previews.get(previewKey);
+    const previewed =
+      savedPreview && Date.now() - savedPreview.at < previewMs ? savedPreview : undefined;
     if (!preview) previews.delete(previewKey);
     const plans =
-      !preview && previewed && Date.now() - previewed.at < previewMs
+      !preview && previewed
         ? previewed.plans
         : await Promise.all(
             targets.map(async ({ profile, note }) => {
@@ -1214,6 +1261,8 @@ export function registerGenerateTools({
               const room = keepsIdentity(profile)
                 ? Math.min(Math.max(0, referenceCount(profile).max - named.length), characterImages)
                 : 0;
+              if (characterReference && !room)
+                throw new Error(`Choose a model with room for ${card.name}'s selected reference.`);
               const others = (profile.mediaInputs || [])
                 .map((slot) => slot.id)
                 .filter((id) => id !== identity);
@@ -1319,7 +1368,8 @@ export function registerGenerateTools({
     }
     const excluded = Object.assign({}, ...plans.map((entry) => entry.excluded));
     projectNote = `${[...new Set(plans.map((entry) => entry.exclusionNote))].join("")}${projectNote}`;
-    let strengthOptions;
+    let comparisonOptions;
+    let comparisonSeed;
     if (strengthChoice) {
       const [{ profile, plan }] = plans;
       const active = plan.reference_asset_ids?.length
@@ -1347,7 +1397,7 @@ export function registerGenerateTools({
           stack: remaining,
           infos,
         });
-      strengthOptions = values.map((strength) => {
+      comparisonOptions = values.map((strength) => {
         const loras = strength === 0 ? others : [{ ...primary, strength }, ...others];
         if (strength !== 0) prepareLoras(active, infos, loras);
         return {
@@ -1358,13 +1408,71 @@ export function registerGenerateTools({
         };
       });
     }
+    if (variantChoices) {
+      const [{ profile, plan }] = plans;
+      const active = plan.reference_asset_ids?.length
+        ? { ...profile, ...profile.imageModes?.reference }
+        : profile;
+      const controls = mcpControls(active);
+      if (!controls.seed) throw new Error("This backend cannot set a comparison seed.");
+      const infos = compareLoras || plan.loras?.length ? await media.loraInfos(owner) : {};
+      const baseLoras = plan.loras ?? [];
+      const negative =
+        controls.negative_prompt && variantChoices.some(({ loras }) => loras !== undefined)
+          ? (plan.negative_prompt ??
+            recommendedNegative(active.prompting, {
+              cfg: plan.cfg ?? active.defaults?.cfg,
+              takesNegative: true,
+              stack: baseLoras.length ? prepareLoras(active, infos, baseLoras) : [],
+              infos,
+            }) ??
+            "")
+          : plan.negative_prompt;
+      comparisonSeed = args.seed ?? previewed?.comparisonSeed ?? crypto.randomInt(2 ** 31);
+      const names = new Set();
+      const inputs = new Set();
+      comparisonOptions = variantChoices.map((option) => {
+        const { label } = option;
+        if (names.has(label)) throw new Error("Give each comparison option a distinct label.");
+        names.add(label);
+        const resolution = option.resolution ?? plan.resolution;
+        if (option.resolution && !controls.resolution?.options.includes(option.resolution))
+          throw new Error(`Choose a resolution offered by ${profile.label || profile.id}.`);
+        const loras =
+          option.loras === undefined
+            ? baseLoras
+            : Object.entries(option.loras)
+                .filter(([, strength]) => strength !== 0)
+                .map(([name, strength]) => ({ name, strength }));
+        const checked = loras.length ? prepareLoras(active, infos, loras) : [];
+        if (checked.length !== loras.length)
+          throw new Error(`Some LoRAs in ${label} cannot run on this model.`);
+        const chosenSeed = option.seed ?? comparisonSeed;
+        const key = stableJson([
+          chosenSeed,
+          resolution ?? controls.resolution?.default,
+          [...checked].sort((a, b) => a.name.localeCompare(b.name)),
+        ]);
+        if (inputs.has(key)) throw new Error("Choose distinct comparison settings.");
+        inputs.add(key);
+        return {
+          label,
+          seed: chosenSeed,
+          resolution,
+          loras,
+          negative_prompt: negative,
+          profile_backend: profile.backend,
+        };
+      });
+    }
     if (preview) {
-      if (args.mask_selection)
+      if (args.mask_selection || args.mask_asset_id)
         for (const { profile, plan } of plans) {
           const active = plan.reference_asset_ids?.length
             ? { ...profile, ...profile.imageModes?.reference }
             : profile;
           assertAdjustable(active, {
+            mask_asset_id: plan.mask_asset_id,
             mask_selection: plan.mask_selection,
             reference_asset_ids: plan.reference_asset_ids,
             reference_role: plan.reference_role,
@@ -1372,18 +1480,22 @@ export function registerGenerateTools({
         }
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
-      previews.set(previewKey, { at: Date.now(), plans });
+      previews.set(previewKey, { at: Date.now(), plans, comparisonSeed });
+      const mask = args.mask_asset_id
+        ? `asset ${args.mask_asset_id}`
+        : args.mask_selection && `${args.mask_selection} of the first reference`;
       const lines = plans.map(
         ({ profile, plan }) =>
-          `${profile.label || profile.id}: ${[...new Set(plan.prompts)].map((prompt) => shortPrompt(prompt)).join(" | ")}${strengthOptions ? ` (LoRA: ${strengthOptions.map(({ label }) => label).join(", ")})` : ""}`,
+          `${profile.label || profile.id}: ${[...new Set(plan.prompts)].map((prompt) => shortPrompt(prompt)).join(" | ")}${comparisonOptions ? ` (${strengthChoice ? "LoRA: " : ""}${comparisonOptions.map(({ label }) => label).join(", ")})` : ""}`,
       );
       return {
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${args.mask_selection ? `Mask: ${args.mask_selection} of the first reference.\n\n` : ""}${lines.join("\n")}`,
+            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
+        ...(variantChoices ? { structuredContent: { options: comparisonOptions } } : {}),
       };
     }
     const recordAccepted = (entry) => {
@@ -1406,9 +1518,9 @@ export function registerGenerateTools({
       id: crypto.randomUUID(),
       title:
         title ||
-        descriptiveSetTitle(args.titles?.[0], request) ||
+        (args.prompts.length === 1 && descriptiveSetTitle(args.titles?.[0], request)) ||
+        ((!card || args.titles?.some(Boolean)) && setTitleForPrompts(args.prompts, args.titles)) ||
         card?.name ||
-        promptWords(args.prompts[0]) ||
         "Untitled Generation",
       source: actor.client || "MCP",
       ...(card ? { character: { id: card.id, name: card.name } } : {}),
@@ -1438,8 +1550,8 @@ export function registerGenerateTools({
       const [{ profile, note, plan }] = plans;
       const runs = several
         ? plans
-        : strengthOptions
-          ? strengthOptions.map(({ label, ...settings }, index) => ({
+        : comparisonOptions
+          ? comparisonOptions.map(({ label, ...settings }, index) => ({
               profile,
               note,
               label,
@@ -1464,18 +1576,21 @@ export function registerGenerateTools({
             }));
       const sets = [];
       for (const item of runs) {
+        const run = {
+          ...item.plan,
+          seed: item.plan.seed ?? seed,
+          ...(axis ? { comparison: true } : {}),
+        };
         const set = {
           profile: item.profile,
           note: item.note,
           label: item.label,
-          plan: { ...item.plan, seed, ...(axis ? { comparison: true } : {}) },
+          plan: run,
           queued: (
-            await submit(
-              item.profile,
-              { ...item.plan, seed, ...(axis ? { comparison: true } : {}) },
-              recordOf(item),
-              { guide: false, validate: project && projectFit(project) },
-            )
+            await submit(item.profile, run, recordOf(item), {
+              guide: false,
+              validate: project && projectFit(project),
+            })
           ).queued,
         };
         sets.push(set);
@@ -1483,13 +1598,41 @@ export function registerGenerateTools({
       }
       const number = recordSet(sets);
       accepted.set = number;
+      const comparisons = matrix
+        ? await Promise.all(
+            args.prompts.map(async (prompt, index) => {
+              const sides = sets.map((set) => ({
+                ...set,
+                queued: {
+                  jobs: set.queued.jobs.filter(({ prompt_index }) => prompt_index === index),
+                },
+              }));
+              return {
+                title: args.titles?.[index] || promptWords(prompt) || `Comparison ${index + 1}`,
+                link: await comparisonOf(sides, {
+                  axis,
+                  project,
+                  title: args.titles?.[index],
+                  offer: false,
+                }),
+              };
+            }),
+          )
+        : undefined;
       return withSet(
         await respondSets(
           sets,
           `${setNote(number, sets)}${projectNote}`,
           signal,
-          await comparisonOf(sets, { axis, project }),
+          matrix
+            ? ""
+            : await comparisonOf(sets, {
+                axis,
+                project,
+                title: (args.prompts.length === 1 ? args.titles?.[0] : undefined) || title,
+              }),
           axis,
+          comparisons,
         ),
         number,
       );
@@ -1679,7 +1822,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result by ref. Pass a revised prompt for changes. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. reference returns asset. Sets: only, add, swap. runs_on only if asked.",
+    "Follow up on one finished result by ref. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. Sets: only, add, swap. runs_on only if asked.",
     {
       ...output,
       job_id: z
@@ -1690,12 +1833,7 @@ export function registerGenerateTools({
       mode: z
         .enum(["again", "animate", "compare", "extend", "reference", "upscale"])
         .default("again"),
-      frame_ms: z
-        .number()
-        .int()
-        .nonnegative()
-        .optional()
-        .describe("Video frame in ms. Default last."),
+      frame_ms: z.number().int().nonnegative().optional().describe("Frame in ms. Default last."),
       request: z.string().trim().min(1).max(2000).optional(),
       prompt: z.string().trim().min(1).optional(),
       tier: tier.optional(),
@@ -2041,7 +2179,7 @@ export function registerGenerateTools({
     server,
     "create_characters",
     "create characters",
-    `Create up to ${maxNewCharacters} character cards with name, lasting looks, optional age and story, and a portrait prompt. sheets makes their sheets.`,
+    `Create up to ${maxNewCharacters} cards. sheets queues sheets.`,
     {
       characters: z
         .array(

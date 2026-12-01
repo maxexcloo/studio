@@ -20,6 +20,7 @@ import { loraRoles, loraTypes } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { compareNames } from "../../ui/DataTable";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
@@ -31,10 +32,7 @@ import { catalogueQuery } from "./queries";
 interface CatalogueItem extends LibraryItem {
   baseModel?: string;
   role?: string;
-  tags?: string[];
   uncensored?: boolean;
-  hidden?: boolean;
-  guidance?: string;
   strength?: { default?: number; min?: number; max?: number; step?: number };
 }
 function CatalogueForm({
@@ -145,10 +143,12 @@ function CatalogueForm({
         <MultiSelect
           label="Families"
           description="The family identifiers your models declare."
-          data={[...new Set([...families, ...form.values.families])].map((family) => ({
-            value: family,
-            label: `${modelFamilyLabel(family)} (${family})`,
-          }))}
+          data={[...new Set([...families, ...form.values.families])]
+            .map((family) => ({
+              value: family,
+              label: `${modelFamilyLabel(family)} (${family})`,
+            }))
+            .sort((a, b) => compareNames(a.label, b.label))}
           searchable
           {...form.getInputProps("families")}
         />
@@ -158,13 +158,13 @@ function CatalogueForm({
           placeholder={lora ? "Unclassified" : "Inherit Source Classification"}
           data={
             lora
-              ? loraTypes.map((value) => ({
+              ? [...loraTypes].sort(compareNames).map((value) => ({
                   value,
                   label: titleCase(value),
                 }))
               : [
-                  { value: "original", label: "Original" },
                   { value: "finetune", label: "Fine-Tune" },
+                  { value: "original", label: "Original" },
                 ]
           }
           value={form.values[lora ? "type" : "modelType"] || null}
@@ -175,7 +175,7 @@ function CatalogueForm({
             <Select
               label="Runtime Role"
               clearable
-              data={loraRoles.map((value) => ({
+              data={[...loraRoles].sort(compareNames).map((value) => ({
                 value,
                 label: titleCase(value),
               }))}

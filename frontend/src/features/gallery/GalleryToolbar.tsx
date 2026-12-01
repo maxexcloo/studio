@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Slider, Text, Tooltip } from "@mantine/core";
+import { ActionIcon, Button, Group, Slider, Stack, Text, Tooltip } from "@mantine/core";
 import { useHotkeys } from "@mantine/hooks";
 import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -85,6 +85,7 @@ export function GalleryMediaToolbar({
             onChange={onChange}
             toggles={toggles}
             viewed
+            comparison
           />
         ),
       }}
@@ -101,6 +102,7 @@ export function GalleryToolbar<Sort extends string>({
   tileSize,
   view,
   results,
+  showResultsOnPhone,
   actions,
 }: {
   query: string;
@@ -115,6 +117,7 @@ export function GalleryToolbar<Sort extends string>({
   filters?: {
     label: string;
     chips: FilterChip[];
+    chipsInPhonePanel?: boolean;
     clear: () => void;
     panel: ReactNode;
     tools?: ReactNode;
@@ -122,6 +125,7 @@ export function GalleryToolbar<Sort extends string>({
   tileSize?: boolean;
   view: ReactNode;
   results?: string;
+  showResultsOnPhone?: boolean;
   actions?: ReactNode;
 }) {
   const phone = usePhone();
@@ -178,8 +182,9 @@ export function GalleryToolbar<Sort extends string>({
       className={phone ? classes.searchOpen : classes.search}
     />
   );
-  const filterChips = filters && (
-    <FilterChips chips={filters.chips} onClear={filters.clear}>
+  const chipsInPanel = phone && filters?.chipsInPhonePanel;
+  const filterChips = filters && filters.chips.length > 0 && (
+    <FilterChips chips={filters.chips} onClear={chipsInPanel ? undefined : filters.clear}>
       {filters.tools}
     </FilterChips>
   );
@@ -210,7 +215,8 @@ export function GalleryToolbar<Sort extends string>({
           onOpenedChange={setFiltering}
           position="bottom-start"
           detail={
-            results && (
+            results &&
+            !showResultsOnPhone && (
               <Text size="sm" c="dimmed">
                 {results}
               </Text>
@@ -227,16 +233,29 @@ export function GalleryToolbar<Sort extends string>({
             />
           }
         >
-          {filters.panel}
+          {chipsInPanel ? (
+            <Stack gap="xs">
+              {filterChips}
+              {filters.panel}
+            </Stack>
+          ) : (
+            filters.panel
+          )}
         </ChipPopup>
       )}
-      {results && (!phone || !filters) && (
-        <Text size="sm" c="dimmed" className={classes.count}>
+      {results && (showResultsOnPhone || !phone || !filters) && (
+        <Text
+          size="sm"
+          c="dimmed"
+          className={classes.count}
+          data-keep-count={showResultsOnPhone || undefined}
+          role={showResultsOnPhone ? "status" : undefined}
+        >
           {results}
         </Text>
       )}
       {/* Desktop chips fill the row's free width; either way the actions end the row. */}
-      {phone || !filters?.chips.length ? <div className={classes.chips} /> : filterChips}
+      {(!phone && filterChips) || <div className={classes.chips} />}
       <SortMenu
         {...sort}
         withinPortal
@@ -256,7 +275,7 @@ export function GalleryToolbar<Sort extends string>({
     <>
       {row}
       {phoneSearch && search}
-      {phone && Boolean(filters?.chips.length) && filterChips}
+      {phone && !chipsInPanel && filterChips}
     </>
   );
 }
