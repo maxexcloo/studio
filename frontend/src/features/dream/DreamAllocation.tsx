@@ -1,15 +1,15 @@
-import { ActionIcon, Button, Group, Popover, Progress, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Progress, Stack, Text } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useState } from "react";
 
 import { dreamLimitReached } from "../../../../shared/dream";
 import { post } from "../../api";
+import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { PopupTooltip } from "../../ui/PopupTooltip";
 import { type Dream, type DreamMedia, dreamQuery } from "./queries";
 
 export function DreamAllocation({ dream }: { dream: Dream }) {
-  const title = useId();
+  const [opened, setOpened] = useState(false);
   const client = useQueryClient();
   const reset = useMutation({
     mutationFn: (kind: DreamMedia) => post<Dream>("/api/dream/reset-limit", { kind }),
@@ -57,19 +57,25 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
     return null;
 
   return (
-    <Popover position="bottom-end" width="var(--studio-popup-width)" trapFocus returnFocus>
-      <PopupTooltip label="Daily Dream Limit Reached">
-        <Popover.Target>
-          <ActionIcon variant="subtle" color="yellow" aria-label="Dream Allocation">
-            <icons.details size={18} />
-          </ActionIcon>
-        </Popover.Target>
-      </PopupTooltip>
-      <Popover.Dropdown aria-labelledby={title}>
+    <ChipPopup
+      title="Daily Dream Allocation"
+      floating
+      tooltip="Daily Dream Limit Reached"
+      position="bottom-end"
+      opened={opened}
+      onOpenedChange={setOpened}
+      target={
+        <ActionIcon
+          variant="subtle"
+          color="yellow"
+          aria-label="Dream Allocation"
+          onClick={() => setOpened(!opened)}
+        >
+          <icons.details size={18} />
+        </ActionIcon>
+      }
+    >
         <Stack gap="sm">
-          <Text id={title} fw={500}>
-            Daily Dream Allocation
-          </Text>
           {allocations.map(
             ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
               <Stack key={kind} gap={4}>
@@ -109,7 +115,6 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
             ),
           )}
         </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    </ChipPopup>
   );
 }

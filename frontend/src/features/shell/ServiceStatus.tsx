@@ -4,7 +4,6 @@ import {
   Drawer,
   FocusTrap,
   Group,
-  Popover,
   Progress,
   Stack,
   Text,
@@ -17,11 +16,10 @@ import { Link, useLocation } from "react-router";
 
 import { activeStatuses, terminalStatuses } from "../../../../shared/queue";
 import type { QueueJob } from "../../types";
-import { PopupHeading } from "../../ui/ChipPopup";
+import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useSwipeClose } from "../../ui/useSwipeClose";
 import { useIsAdmin } from "../auth/AccountGate";
@@ -175,31 +173,25 @@ export function StatusAction() {
   );
   if (!phone)
     return (
-      <>
-        <Popover
-          opened={opened}
-          onChange={setOpened}
-          position="bottom-start"
-          width="var(--studio-popup-width)"
-          returnFocus
-          shadow="md"
-        >
-          <PopupTooltip label={tooltip}>
-            <Popover.Target>{trigger}</Popover.Target>
-          </PopupTooltip>
-          <Popover.Dropdown aria-label={title} aria-labelledby="" className={classes.dropdown}>
-            <Stack gap={2}>
-              <PopupHeading title={heading} actions={<QueueActions />} />
-              {overall}
-            </Stack>
-            <div className={classes.list}>
-              <Queue downloads={downloads} />
-            </div>
-            <Divider />
-            {status}
-          </Popover.Dropdown>
-        </Popover>
-      </>
+      <ChipPopup
+        title={heading}
+        actions={<QueueActions />}
+        spacious={false}
+        tooltip={tooltip}
+        position="bottom-start"
+        opened={opened}
+        onOpenedChange={setOpened}
+        target={trigger}
+      >
+        <div className={classes.panel}>
+          {overall}
+          <div className={classes.list}>
+            <Queue downloads={downloads} />
+          </div>
+          <Divider />
+          {status}
+        </div>
+      </ChipPopup>
     );
   return (
     <>

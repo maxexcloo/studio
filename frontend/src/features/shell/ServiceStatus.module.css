@@ -36,17 +36,14 @@
   overflow-y: auto;
   touch-action: pan-y;
 }
-/* The desktop dropdown sizes the list to its rows, bounded above the service summary, with even
+/* The desktop popup sizes the list to its rows, bounded above the service summary, with even
    gaps around the divider; an empty or short queue keeps a steady minimum height, with Empty Queue centred. */
-.dropdown {
+.panel {
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-xs);
-  /* Glass would blur the toolbar's tinted controls into a blob behind the heading. */
-  background: var(--studio-glass-solid) !important;
-  backdrop-filter: none !important;
 }
-.dropdown .list {
+.panel .list {
   flex: none;
   display: flex;
   flex-direction: column;
