@@ -195,10 +195,10 @@ async function removeInstalled(want) {
     names.some((folder) => item.path === `${folder}/${want.file}`),
   );
   if (!file) return { removed: false };
-  const { removed } = await workerModelFile(
-    { folder: file.path.split("/")[0], file: want.file, sha256: want.sha256 || "" },
-    "remove",
-  );
+  const spec = { folder: file.path.split("/")[0], file: want.file };
+  // The worker removes only a file matching a checksum; an entry without one uses the copy's own.
+  const sha256 = want.sha256 || (await workerModelFile(spec, "hash")).sha256;
+  const { removed } = await workerModelFile({ ...spec, sha256 }, "remove");
   const latest = await refreshWorkerModels({ force: true });
   if (latest.files.some((item) => item.path === file.path))
     throw new Error("The file is still installed.");
