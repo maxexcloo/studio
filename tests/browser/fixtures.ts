@@ -1802,9 +1802,12 @@ export async function serveDream(
     if (request.method() === "POST") {
       const body = request.postDataJSON();
       const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
+      const item = state.library.find((entry) => entry.id === id);
+      if (!item) return route.fulfill({ status: 404, json: { error: "Result not found" } });
       state.requests.push({ method: "POST", path: url.pathname, body });
       if (body.reviewed) state.reviewed.add(id);
       else state.reviewed.delete(id);
+      if (body.rating !== undefined) item.rating = body.rating ?? undefined;
       return route.fulfill({ json: { ok: true } });
     }
     const offset = Number(url.searchParams.get("cursor") || 0);
