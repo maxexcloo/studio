@@ -610,7 +610,10 @@ export class Store {
     }[];
   }
 
-  /** Recent generation attempts, including failures that saved no Gallery output. */
+  /**
+   * Recent generation attempts, including failures that saved no Gallery output. A retried
+   * failure is left to its replacement, so one request counts once.
+   */
   profileOutcomes(since: string, weekStart: string) {
     return this.db
       .prepare(
@@ -620,6 +623,7 @@ export class Store {
         max(created_at) AS lastAt
         FROM studio_queue INDEXED BY studio_queue_profile_outcomes
         WHERE ${profileOutcome} AND created_at >= ?
+          AND (status = 'completed' OR json_extract(record, '$.replacementJobId') IS NULL)
       GROUP BY profile_id`,
       )
       .all(weekStart, weekStart, since) as {
