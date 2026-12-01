@@ -38,6 +38,7 @@ import {
   deckOrder,
   dreamRequest,
   motionBeat,
+  motionRepeats,
   remasterTargets,
   turnShares,
 } from "./dream.ts";
@@ -722,6 +723,20 @@ test("Consecutive Dream clips change their action, camera technique and tone", (
   for (let turn = 1; turn < beats.length; turn++)
     for (let part = 0; part < 3; part++)
       assert.notEqual(beats[turn].at(-3 + part), beats[turn - 1].at(-3 + part));
+});
+
+test("A Dream clip leaves out the stock beats and spoken lines recent clips repeated", () => {
+  const clips = [
+    'She breaks into a laugh and says "come look at this".',
+    "He sets the cup down and wipes the counter.",
+    "She turns to the camera and laughs.",
+    ...Array.from({ length: 7 }, (_, index) => `The kettle boils over, take ${index}.`),
+  ];
+  assert.deepEqual(motionRepeats(clips), [
+    "Recent clips kept repeating these beats; leave them out this time: laughing, giggling or chuckling.",
+    'Lines recent clips already spoke; write a different line or none: "come look at this"',
+  ]);
+  assert.deepEqual(motionRepeats(clips.slice(2)), []);
 });
 
 test("A finished Dream job starts the next at once, without waiting for the next tick", async (t) => {
