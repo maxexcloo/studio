@@ -58,8 +58,8 @@ test("Reference browsing keeps its scroll, query and filters in the gallery edit
   await (await referenceSearch(page)).fill("Copper");
   await references.getByRole("button", { name: "Filter Gallery", exact: true }).click();
   const filters = page.getByRole("dialog", { name: "Filter Gallery", exact: true });
-  const square = filters.getByRole("button", { name: "Square", exact: true });
-  await square.click();
+  const square = filters.getByRole("checkbox", { name: "Square", exact: true });
+  await filters.getByText("Square", { exact: true }).click();
   await square.press("Escape");
   await expect(filters).toBeHidden();
   await expect(references).toBeVisible();
@@ -69,7 +69,7 @@ test("Reference browsing keeps its scroll, query and filters in the gallery edit
     references.getByRole("textbox", { name: "Search Gallery", exact: true }),
   ).toHaveValue("Copper");
   await references.getByRole("button", { name: "Filter Gallery", exact: true }).click();
-  await expect(square).toHaveAttribute("aria-pressed", "true");
+  await expect(square).toBeChecked();
   await square.press("Escape");
   await expect(filters).toBeHidden();
   await expect(references).toBeVisible();

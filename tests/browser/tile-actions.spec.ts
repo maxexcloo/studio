@@ -3,6 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   combinedImageProfile,
   expandComposer,
+  filterGalleryRating,
   fixtures,
   image,
   loadSaved,
@@ -98,9 +99,8 @@ test("Dislike hides a tile, and can be cleared from the Disliked filter", async 
   await expect.poll(() => state.gallery[0].rating).toBe("disliked");
   // Undo is offered while the dislike's notification shows.
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  // Disliked is a rating in the view menu, shown as a removable chip while on.
-  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Disliked", exact: true }).click();
+  // Disliked is a rating filter, shown as a removable chip while on.
+  await filterGalleryRating(page, "Disliked");
   await expect(tile).toBeVisible();
   await select();
   await selectionAction(page, "Dislike").click();

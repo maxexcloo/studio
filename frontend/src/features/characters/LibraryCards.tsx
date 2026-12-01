@@ -66,7 +66,7 @@ function CardList<T extends CharacterCard | PromptCard>({
   const label = `${noun}s`;
   return (
     <>
-      <SectionHeader heading={heading} singleLine>
+      <SectionHeader heading={heading}>
         <SectionToolbar
           label="Cards"
           query={query}

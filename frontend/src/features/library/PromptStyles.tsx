@@ -331,13 +331,13 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           onClearFilters={() => setMenu(null)}
           actions={
             <>
-              <Button
+              <ToolbarAction
+                label="Versions"
+                icon={icons.versions}
                 variant="default"
                 disabled={!list.data?.meta?.version}
                 onClick={() => setVersionsFrom(list.data?.hash)}
-              >
-                Versions…
-              </Button>
+              />
               <ToolbarAction
                 label="New Template"
                 icon={icons.add}

@@ -77,6 +77,11 @@
 
 .fitted > * {
   min-height: 0;
+}
+
+/* The content scrolls; the footer stays below it. */
+.scroll {
+  min-height: 0;
   margin: -4px;
   padding: 4px;
   overflow-y: auto;

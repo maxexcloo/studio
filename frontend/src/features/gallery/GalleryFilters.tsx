@@ -1,14 +1,4 @@
-import {
-  Button,
-  Divider,
-  Group,
-  Input,
-  MultiSelect,
-  Scroller,
-  SegmentedControl,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Button, Divider, Group, Scroller, SegmentedControl, Stack } from "@mantine/core";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
@@ -397,38 +387,14 @@ function ChoiceChip({
   );
 }
 
-/** A filter chip that turns on and off with one tap, pressed while on. */
-function FilterToggle({
-  label,
-  on,
-  onToggle,
-  title,
-}: {
-  label: string;
-  on: boolean;
-  onToggle: () => void;
-  title?: string;
-}) {
-  return (
-    <Button
-      {...chipProps}
-      aria-pressed={on}
-      title={title}
-      variant={on ? "light" : "default"}
-      onClick={onToggle}
-    >
-      {label}
-    </Button>
-  );
-}
-
 /**
- * The Show filters the gallery and reference picker share.
+ * The Origin filter the gallery and reference picker share, with the picker's choice of Originals
+ * Only.
  */
 export function ShowToggles({
   value,
   onChange,
-  label = "Show",
+  label = "Origin",
   originalsOnly = false,
   onOriginalsOnly,
 }: Omit<FilterProps, "kind"> & {
@@ -437,37 +403,23 @@ export function ShowToggles({
   onOriginalsOnly?: (on: boolean) => void;
 }) {
   return (
-    <Input.Wrapper label={label} labelElement="div">
-      <Group gap={6} mt={4} role="group" aria-label={label}>
-        <FilterToggle
-          label="All Origins"
-          on={!value.origin.length}
-          onToggle={() => onChange({ ...value, origin: [] })}
+    <Stack gap="md">
+      <FilterChoices
+        multiple
+        label={label}
+        data={galleryOrigins}
+        value={value.origin}
+        onChange={(origin) => onChange({ ...value, origin })}
+      />
+      {onOriginalsOnly && (
+        <FilterChoices
+          label="Versions"
+          data={[{ value: "originals", label: "Originals Only" }]}
+          value={originalsOnly ? "originals" : null}
+          onChange={(choice) => onOriginalsOnly(Boolean(choice))}
         />
-        {galleryOrigins.map(({ value: origin, label }) => (
-          <FilterToggle
-            key={origin}
-            label={label}
-            on={value.origin.includes(origin)}
-            onToggle={() =>
-              onChange({
-                ...value,
-                origin: value.origin.includes(origin)
-                  ? value.origin.filter((item) => item !== origin)
-                  : [...value.origin, origin],
-              })
-            }
-          />
-        ))}
-        {onOriginalsOnly && (
-          <FilterToggle
-            label="Originals Only"
-            on={originalsOnly}
-            onToggle={() => onOriginalsOnly(!originalsOnly)}
-          />
-        )}
-      </Group>
-    </Input.Wrapper>
+      )}
+    </Stack>
   );
 }
 
@@ -489,7 +441,7 @@ export function GalleryFilterPanel({
   toggles?: ReactNode;
   datePicker?: ReactNode;
   mediaFacets?: boolean;
-  /** Offers the rating choices, where no view menu does. */
+  /** Offers the rating choices. */
   rating?: boolean;
   viewed?: boolean;
   comparison?: boolean;
@@ -504,75 +456,32 @@ export function GalleryFilterPanel({
       ...value.tag.filter((tag) => !counts.has(tag)).map((tag) => ({ value: tag, label: tag })),
     ],
   };
-  // A clean name stands for all its recorded values; typing any part of it finds it.
-  const many = (key: Facet, label: string) => (
-    <MultiSelect
-      size="sm"
-      aria-label={label}
+  // A clean name stands for all its recorded values; searching any part of it finds it.
+  const many = (key: Facet, label: string, searchable = false) => (
+    <FilterChoices
+      multiple
+      searchable={searchable}
       label={label}
-      placeholder={value[key].length ? undefined : "Any"}
-      data={lists[key]}
-      renderOption={
-        key === "tag"
-          ? ({ option }) => (
-              <Group gap={6} wrap="nowrap">
-                {option.label}
-                <Text span size="xs" c="dimmed">
-                  {counts.get(option.value)}
-                </Text>
-              </Group>
-            )
-          : undefined
-      }
+      data={lists[key].map((option) => ({
+        ...option,
+        count: key === "tag" ? counts.get(option.value) : undefined,
+      }))}
       value={lists[key]
         .filter((option) => keysOf(option).some((item) => value[key].includes(item)))
         .map((option) => option.value)}
       onChange={(next) =>
         onChange({
           ...value,
-          // In the order they were picked.
           [key]: next.flatMap((picked) =>
             keysOf(lists[key].find((option) => option.value === picked)!),
           ),
         })
       }
-      searchable
-      clearable
-      nothingFoundMessage="No Matches"
-      rightSection={value[key].length ? undefined : <ChevronDown size={14} />}
-      rightSectionPointerEvents="none"
-      comboboxProps={{ withinPortal: false }}
     />
   );
-  const choices = (key: "aspect" | "size", label: string) => (
-    <Input.Wrapper label={label}>
-      <Group gap={6} mt={4} role="group" aria-label={label}>
-        {options[key].map((option) => {
-          const on = value[key].includes(option.value);
-          return (
-            <FilterToggle
-              key={option.value}
-              label={option.label}
-              title={option.description}
-              on={on}
-              onToggle={() =>
-                onChange({
-                  ...value,
-                  [key]: on
-                    ? value[key].filter((item) => item !== option.value)
-                    : [...value[key], option.value],
-                })
-              }
-            />
-          );
-        })}
-      </Group>
-    </Input.Wrapper>
-  );
-  // Sections sort by name; Date keeps its order from Today back.
   const sections: { key: string; node: ReactNode }[] = [];
   if (mediaFacets && options.aspect.length > 0)
-    sections.push({ key: "Aspect Ratio", node: choices("aspect", "Aspect Ratio") });
+    sections.push({ key: "Aspect Ratio", node: many("aspect", "Aspect Ratio") });
   if (comparison)
     sections.push({
       key: "Comparison Status",
@@ -599,8 +508,8 @@ export function GalleryFilterPanel({
     ),
   });
   if (mediaFacets) {
-    sections.push({ key: "LoRAs", node: many("lora", "LoRAs") });
-    sections.push({ key: "Models", node: many("model", "Models") });
+    sections.push({ key: "LoRAs", node: many("lora", "LoRAs", true) });
+    sections.push({ key: "Models", node: many("model", "Models", true) });
   }
   if (rating)
     sections.push({
@@ -614,17 +523,16 @@ export function GalleryFilterPanel({
             onChange({
               ...value,
               rating: (choice ?? "") as GalleryFilterValues["rating"],
-              uploads: false,
             })
           }
         />
       ),
     });
-  if (toggles) sections.push({ key: "Show", node: toggles });
+  if (toggles) sections.push({ key: "Origin", node: toggles });
   if (mediaFacets && options.size.length > 0)
-    sections.push({ key: "Size", node: choices("size", "Size") });
+    sections.push({ key: "Size", node: many("size", "Size") });
   if (mediaFacets && lists.tag.length > 0)
-    sections.push({ key: "Tags", node: many("tag", "Tags") });
+    sections.push({ key: "Tags", node: many("tag", "Tags", true) });
   if (viewed)
     sections.push({
       key: "Viewed Status",
@@ -637,6 +545,7 @@ export function GalleryFilterPanel({
         />
       ),
     });
+  sections.sort((a, b) => compareNames(a.key, b.key));
   return (
     <Stack gap="md">
       {facets.error && (

@@ -14,9 +14,7 @@ export function ViewMenu<T extends string>({
   value,
   groups,
   actions = [],
-  rating,
   onChange,
-  onOpen,
   describedBy,
   ref,
 }: {
@@ -29,24 +27,16 @@ export function ViewMenu<T extends string>({
     /** How many items the view holds, once known. */
     count?: number;
   }[])[];
-  /** A setting for the views, checked like them, in its own section after the first group. */
-  rating?: {
-    value: string;
-    choices: readonly { value: string; label: string; count?: number }[];
-    onChange: (value: string) => void;
-  };
   /** Actions on the views, after a divider: saving the one shown, say. */
   actions?: { label: string; disabled?: boolean; onClick: () => void }[];
   onChange: (value: T) => void;
   describedBy?: string;
-  /** Runs as the menu opens, so counts load only once wanted. */
-  onOpen?: () => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
   const phone = usePhone();
   const current = groups.flat().find((choice) => choice.value === value);
   return (
-    <Menu position="bottom-start" width={menuWidth} onOpen={onOpen}>
+    <Menu position="bottom-start" width={menuWidth}>
       <PopupTooltip label={label}>
         <Menu.Target>
           <Button
@@ -70,23 +60,6 @@ export function ViewMenu<T extends string>({
       <Menu.Dropdown>
         {groups.map((choices, index) => (
           <Fragment key={index}>
-            {index === 1 && rating && (
-              <>
-                <Menu.Divider />
-                {rating.choices.map((choice) => (
-                  <Menu.Item
-                    key={choice.value}
-                    aria-label={choice.label}
-                    rightSection={
-                      <Marks count={choice.count} checked={choice.value === rating.value} />
-                    }
-                    onClick={() => rating.onChange(choice.value)}
-                  >
-                    {choice.label}
-                  </Menu.Item>
-                ))}
-              </>
-            )}
             {index > 0 && <Menu.Divider />}
             {choices.map((choice) => (
               <Menu.Item

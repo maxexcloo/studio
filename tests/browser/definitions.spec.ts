@@ -647,7 +647,7 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
   await expect(draft).toHaveValue("My unsaved template.");
   expect(saves.at(-1).baseHash).toBe(editedHash);
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
-  await page.getByRole("button", { name: "Versions…", exact: true }).click();
+  await page.getByRole("button", { name: "Versions", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
   await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();
   await page.getByRole("menuitem", { name: "Restore…", exact: true }).click();

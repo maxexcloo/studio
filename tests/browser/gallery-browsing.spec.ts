@@ -1322,19 +1322,18 @@ test("Model filters list each clean name once and find it by any part @shared", 
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
-  const models = page.getByRole("combobox", { name: "Models", exact: true });
-  await models.click();
+  const models = page.getByRole("group", { name: "Models", exact: true });
   // Files and ids read as the composer's names, without folder, backend or quantisation.
-  await expect(page.getByRole("option")).toHaveText([
+  await expect(models.getByRole("checkbox")).toHaveText([
+    "All",
     "Ideogram 3",
     "Ideogram Turbo",
     "Image Quality",
     "Studio Image",
   ]);
-  await models.fill("ideo");
-  await expect(page.getByRole("option")).toHaveText(["Ideogram 3", "Ideogram Turbo"]);
-  await page.getByRole("option", { name: "Ideogram 3", exact: true }).click();
-  await models.press("Escape");
+  await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
+  await expect(models.getByRole("checkbox")).toHaveText(["All", "Ideogram 3", "Ideogram Turbo"]);
+  await models.getByText("Ideogram 3", { exact: true }).click();
   await page.keyboard.press("Escape");
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
   await expect(chips.getByRole("button", { name: /^Remove / })).toHaveText(["Ideogram 3"]);
@@ -1351,19 +1350,19 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await page.goto("/");
   const filter = page.getByRole("button", { name: "Gallery Filters", exact: true });
   await filter.click();
-  const pick = async (facet: string, option: string) => {
-    await page.getByRole("combobox", { name: facet, exact: true }).click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-    await page.getByRole("combobox", { name: facet, exact: true }).press("Escape");
-  };
+  const pick = (facet: string, option: string) =>
+    page
+      .getByRole("group", { name: facet, exact: true })
+      .getByText(option, { exact: true })
+      .click();
   await pick("Models", "Studio Image");
   await pick("Models", "Motion Quality");
   await pick("LoRAs", "Detail Slider");
   const show = page.getByRole("group", { name: "Origin", exact: true });
-  await show.getByRole("button", { name: "Dream", exact: true }).click();
-  await show.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Up to 1K", exact: true }).click();
-  await page.getByRole("button", { name: "Square", exact: true }).click();
+  await show.getByText("Dream", { exact: true }).click();
+  await show.getByText("Chat", { exact: true }).click();
+  await page.getByText("Up to 1K", { exact: true }).click();
+  await page.getByText("Square", { exact: true }).click();
   await page.getByText("Week", { exact: true }).click();
   await page
     .getByRole("radiogroup", { name: "Comparison Status" })
@@ -1693,13 +1692,10 @@ test("The Tags facet lists caption tags by name with counts and filters by them 
   ).toBeVisible();
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
   // A list by name, each with its count.
-  await page.getByRole("combobox", { name: "Tags", exact: true }).click();
-  const options = page.getByRole("listbox").getByRole("option");
-  await expect(options).toHaveText(["beach2", "snow1", "sunset2"]);
-  await options.filter({ hasText: "snow" }).click();
+  const tags = page.getByRole("group", { name: "Tags", exact: true });
+  await expect(tags.getByRole("checkbox")).toHaveText(["All", "beach2", "snow1", "sunset2"]);
+  await tags.getByText("snow", { exact: false }).click();
   await expect.poll(() => state.galleryRequests.at(-1)).toContain("tag=snow");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Open image: Browse Result 1", exact: true }),
@@ -1823,7 +1819,7 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await page.goto("/images");
   const filter = page.getByRole("button", { name: "Gallery Filters", exact: true });
   await expect(filter).toHaveAttribute("aria-expanded", "false");
-  // Liked and Disliked are ratings in the view menu, not toolbar buttons.
+  // Liked and Disliked are ratings in the Filter popover, not toolbar buttons.
   await expect(page.getByRole("button", { name: "Liked", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Disliked", exact: true })).toHaveCount(0);
   await expect(
@@ -1840,7 +1836,7 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await page.keyboard.press("Escape");
   await expect(filter).toBeInViewport({ ratio: 1 });
   await filter.click();
-  await expect(page.getByRole("combobox", { name: "Models", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Models", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const search = await toolbarSearch(page);
   await search.fill("Browse");
