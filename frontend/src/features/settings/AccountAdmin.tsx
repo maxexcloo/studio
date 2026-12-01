@@ -466,7 +466,7 @@ interface GalleryOwner {
   bytes: number;
 }
 /** Each account's gallery and usage, by account ID (administrators only). */
-export const galleryOwnersQuery = queryOptions({
+const galleryOwnersQuery = queryOptions({
   queryKey: ["gallery-owners"],
   queryFn: () => api<{ owners: Record<string, GalleryOwner> }>("/api/gallery/owners"),
 });
