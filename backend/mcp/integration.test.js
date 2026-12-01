@@ -1111,7 +1111,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 27100,
+    JSON.stringify(tools).length + media.getInstructions().length < 27075,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -2278,7 +2278,7 @@ test("models lists the account's characters, and generate applies one by name: i
   // Identity lock: the named fixture profile starts from a reference (img2img), so it can't hold
   // Mara's face and the call is refused, saying how to go on.
   const forest = { profile_id: imageProfile.id, prompts: ["Walking through a misty forest"] };
-  const refused = await call(client, "generate", { ...forest, character: "mara" });
+  const refused = await call(client, "generate", { ...forest, character: ["mara"] });
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /can't hold Mara's face.*any_model: true/);
   assert.equal(f.submitted.length, 0);
@@ -2286,7 +2286,7 @@ test("models lists the account's characters, and generate applies one by name: i
   // chat's prompt runs as written so its own edits to looks hold, and the reply warns.
   const reply = await call(client, "generate", {
     ...forest,
-    character: "mara",
+    character: ["mara"],
     any_model: true,
   });
   assert.notEqual(reply.isError, true);
@@ -2296,12 +2296,12 @@ test("models lists the account's characters, and generate applies one by name: i
     reply.content[0].text,
     /can't take Mara's image as a reference, so only your prompts carry the character/,
   );
-  await failure(client, "generate", { prompts: ["A tree"], character: "Nobody" });
+  await failure(client, "generate", { prompts: ["A tree"], character: ["Nobody"] });
   // A set made with a character carries it, and is named for it unless the chat named the set.
   await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["At a campfire", "On a cliff"],
-    character: "Mara",
+    character: ["Mara"],
     any_model: true,
   });
   assert.deepEqual(
@@ -2314,7 +2314,7 @@ test("models lists the account's characters, and generate applies one by name: i
   await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["At a campfire", "On a cliff"],
-    character: "Mara",
+    character: ["Mara"],
     title: "Ranger Days",
     any_model: true,
   });
@@ -2322,7 +2322,7 @@ test("models lists the account's characters, and generate applies one by name: i
   await generate(client, {
     profile_id: imageProfile.id,
     prompts: ["At a campfire", "On a cliff"],
-    character: "Mara",
+    character: ["Mara"],
     titles: ["Mara by Firelight", "Cliffside Watch"],
     any_model: true,
   });
@@ -2336,21 +2336,21 @@ test("models lists the account's characters, and generate applies one by name: i
   // Make Sheet queues in Studio, which writes its prompt; the reply links its one result.
   const before = f.submitted.length;
   const preview = await call(client, "generate", {
-    character: "Mara",
+    character: ["Mara"],
     character_sheet: true,
     preview: true,
   });
   assert.equal(preview.isError, true);
   assert.match(texts(preview), /Character sheets can't be previewed/);
   assert.equal(f.characters[0].sheet, undefined);
-  const sheet = await call(client, "generate", { character: "Mara", character_sheet: true });
+  const sheet = await call(client, "generate", { character: ["Mara"], character_sheet: true });
   assert.notEqual(sheet.isError, true, sheet.content?.[0]?.text);
   assert.equal(f.submitted.length, before);
   assert.equal(f.characters[0].sheet.status, "making");
   assert.equal(data(sheet).jobs[0].job_id, "sheet-job");
   assert.match(sheet.content[0].text, /^Queued Mara's character sheet on Qwen-Image 2\.1/);
   await failure(client, "generate", {
-    character: "Mara",
+    character: ["Mara"],
     character_sheet: true,
     prompts: ["A tree"],
   });
@@ -2371,7 +2371,7 @@ test("models lists the account's characters, and generate applies one by name: i
   // Without a named model a scene goes to it with only the card's first image: a second view of
   // one person is drawn as a second person.
   const scene = f.submitted.length;
-  await call(client, "generate", { prompts: ["At the harbour"], character: "Mara" });
+  await call(client, "generate", { prompts: ["At the harbour"], character: ["Mara"] });
   assert.equal(f.submitted[scene].profileId, "keeper");
   assert.deepEqual(f.submitted[scene].referenceAssets, [{ slot: "reference", assetId }]);
   assert.equal(
@@ -2427,7 +2427,7 @@ test("models lists the account's characters, and generate applies one by name: i
   ]);
   const shot = { scene: "a rainy street at night", action: "walking", camera: "full-length shot" };
   const shots = await call(client, "generate", {
-    character: "Mara",
+    character: ["Mara"],
     shots: [
       { ...shot, outfit: "raincoat" },
       { ...shot, outfit: "a green gown" },
@@ -2486,7 +2486,7 @@ test("a character's image goes into an Identity slot, on a profile Studio picks 
   ]);
   const reply = await call(client, "generate", {
     prompts: ["At the harbour"],
-    character: "Mara",
+    character: ["Mara"],
     reference_asset_ids: [pose],
   });
   assert.notEqual(reply.isError, true, reply.content?.[0]?.text);
@@ -2497,7 +2497,7 @@ test("a character's image goes into an Identity slot, on a profile Studio picks 
   ]);
   const useAlternate = {
     prompts: ["Reading beside a window"],
-    character: "Mara",
+    character: ["Mara"],
     character_reference: alternate,
     reference_asset_ids: [pose],
   };
@@ -2579,7 +2579,7 @@ test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the char
   const shoot = async (action) => {
     const before = f.submitted.length;
     const reply = await call(client, "generate", {
-      character: "Mara",
+      character: ["Mara"],
       shots: [{ outfit: "Raincoat", scene: "Harbour", action }],
     });
     assert.notEqual(reply.isError, true, reply.content?.[0]?.text);
@@ -2600,7 +2600,7 @@ test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the char
   const beforeChunks = f.submitted.length;
   data(
     await call(client, "generate", {
-      character: "Mara",
+      character: ["Mara"],
       count: 2,
       shots: Array.from({ length: 6 }, (_, index) => ({
         outfit: index === 5 ? "a green gown" : "Raincoat",
@@ -2629,7 +2629,7 @@ test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the char
     const before = f.submitted.length;
     data(
       await call(client, "generate", {
-        character: "Mara",
+        character: ["Mara"],
         shots: [{ scene: "Harbour", action: "waiting", camera }],
       }),
     );
