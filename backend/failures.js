@@ -66,6 +66,12 @@ const hints = [
     fix: "retry",
   },
   {
+    test: /Radiance: image connection failed/i,
+    title: "Lost the connection to Radiance",
+    hint: "Studio did not receive the image. Check that Radiance is running, then try again.",
+    fix: "retry",
+  },
+  {
     test: /ECONNREFUSED|fetch failed|socket hang up|ETIMEDOUT|TimeoutError|aborted due to timeout|stopped answering/i,
     title: "Lost the connection to ComfyUI",
     hint: "ComfyUI stopped responding mid-run. Make sure it's running, then try again.",

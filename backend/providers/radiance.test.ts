@@ -325,6 +325,29 @@ test("the client reads model states and keeps Radiance's own words on failure", 
   });
 });
 
+test("image transport failures preserve the provider, phase and system code", async () => {
+  const networkError = new TypeError("fetch failed", {
+    cause: Object.assign(new Error("connection detail"), { code: "ECONNRESET" }),
+  });
+  const reply = new Response(
+    new ReadableStream({
+      start(controller) {
+        controller.error(networkError);
+      },
+    }),
+  );
+  const cases = [
+    [async () => Promise.reject(networkError), "waiting for a response"],
+    [async () => reply, "reading the response"],
+  ] as const;
+  for (const [fetchImpl, phase] of cases) {
+    const client = new RadianceClient("http://radiance:8000", fetchImpl as typeof fetch);
+    await assert.rejects(client.images("/v1/images/generations", {}, AbortSignal.timeout(1000)), {
+      message: `Radiance: image connection failed while ${phase} (ECONNRESET).`,
+    });
+  }
+});
+
 test("Radiance counts as idle only while its live view shows every card free and no work", async () => {
   const live = (cards: number[], models: object[] = []) =>
     new RadianceClient("http://radiance:8000", (async (url: string) => {

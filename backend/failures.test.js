@@ -143,6 +143,14 @@ test("Radiance startup memory failures explain the model load and stay eligible 
   assert.equal(failure.permanent, false);
 });
 
+test("an image transport failure names Radiance", () => {
+  const failure = describeFailure({
+    message: "Radiance: image connection failed while waiting for a response (ECONNRESET).",
+  });
+  assert.equal(failure.title, "Lost the connection to Radiance");
+  assert.equal(failure.fix, "retry");
+});
+
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {
   const permanent = (message) => describeFailure({ message }).permanent;
   assert.equal(
