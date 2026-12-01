@@ -745,6 +745,28 @@ test("A member sees only their cards and Presets in the Library, and a group wit
   await expect(page.getByText("No Presets", { exact: true })).toBeVisible();
 });
 
+test("A character can be edited while its portrait is being made", async ({ page }) => {
+  const state = await fixtures(page);
+  const portrait = { jobId: "portrait-job", status: "making" };
+  state.characters.push({
+    ...mara,
+    referenceIds: [],
+    references: [],
+    portrait,
+  });
+  await page.goto("/library#characters");
+  await page.getByRole("button", { name: "Actions for Mara", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Character", exact: true });
+  await editor.getByRole("textbox", { name: "Name", exact: true }).fill("Mara Vale");
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(page.getByRole("listitem", { name: "Mara Vale", exact: true })).toContainText(
+    "Making Portrait",
+  );
+  expect(state.characters[0]).toMatchObject({ name: "Mara Vale", referenceIds: [], portrait });
+});
+
 test("Make Sheet follows the card's sheet until its views show on the card", async ({ page }) => {
   const state = await fixtures(page);
   state.characters.push(structuredClone(mara));

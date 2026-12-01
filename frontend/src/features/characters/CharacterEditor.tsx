@@ -75,9 +75,15 @@ function CharacterForm({
   const [description, setDescription] = useState(
     character?.description || start?.description || "",
   );
-  const [images, setImages] = useState<ReferenceAsset[]>(
-    character?.references || start?.references || [],
-  );
+  const [referenceChanges, setImages] = useState<ReferenceAsset[]>();
+  const characters = useQuery({ ...charactersQuery, enabled: Boolean(character) });
+  const current = characters.data?.find((card) => card.id === character?.id) || character;
+  // An in-flight portrait can supply the card's first reference while this form is open.
+  const images =
+    referenceChanges ??
+    (character?.portrait ? current : character)?.references ??
+    start?.references ??
+    [];
   const [views, setViews] = useState<NonNullable<Character["views"]>>(() =>
     Object.fromEntries(
       Object.entries(character?.views || {}).filter(([, id]) =>
@@ -86,9 +92,6 @@ function CharacterForm({
     ),
   );
   const save = useSaveCharacter(character?.id);
-  // The card as it stands now, for its sheet as it is made.
-  const characters = useQuery({ ...charactersQuery, enabled: Boolean(character) });
-  const current = characters.data?.find((card) => card.id === character?.id) || character;
   const making = useMakeSheet();
   const sheet = current?.sheet;
   const fields = () => ({
@@ -101,8 +104,16 @@ function CharacterForm({
   const error = save.error || generate.error;
   const pending = activeCharacterViewCandidates(current, views);
   const full = images.length + reservedCharacterViews(views, pending) >= maxCharacterImages;
+  const canSave =
+    !save.isPending &&
+    name.trim() &&
+    (images.length || current?.portrait || current?.candidates || Object.keys(pending).length);
   return (
-    <CardForm onSubmit={() => save.mutate(fields(), { onSuccess: onClose })}>
+    <CardForm
+      onSubmit={() => {
+        if (canSave) save.mutate(fields(), { onSuccess: onClose });
+      }}
+    >
       <CardFields
         kind="characters"
         name={name}
@@ -233,13 +244,7 @@ function CharacterForm({
         onCancel={onClose}
         leading={generate.button(undefined, full)}
       >
-        <Button
-          type="submit"
-          loading={save.isPending}
-          disabled={
-            !name.trim() || !(images.length || current?.candidates || current?.viewCandidates)
-          }
-        >
+        <Button type="submit" loading={save.isPending} disabled={!canSave}>
           {character ? "Save" : "Create"}
         </Button>
       </DialogFooter>
