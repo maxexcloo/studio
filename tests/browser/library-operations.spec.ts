@@ -704,7 +704,17 @@ test("Imports switch views by what they need: Download All Missing, substitutes 
   await expect(substitutes).toBeHidden();
   expect(requests).toEqual([
     { path: "/api/library/imports/download-missing", body: {} },
-    { path: "/api/library/imports/imp-close/substitute", body: { index: 0, accept: true } },
+    {
+      path: "/api/library/imports/imp-close/substitute",
+      body: {
+        index: 0,
+        accept: true,
+        expected: {
+          file: "checkpoints/dreamshaper_8.safetensors",
+          substitute: "dreamshaper_9.safetensors",
+        },
+      },
+    },
   ]);
   await page.getByRole("button", { name: "Clear Stale", exact: true }).click();
   await page
