@@ -36,7 +36,7 @@ import {
 import { type DraftChange, PromptFields, useGenerationPromptAssistant } from "./PromptFields";
 import type { usePromptIdeas } from "./PromptIdeas";
 import { ReferencePicker } from "./ReferencePicker";
-import { composerGalleryPlacement, galleryPlacementPendingReason } from "./references";
+import { composerGalleryPlacement, galleryPlacementPendingReason, targetMedia } from "./references";
 import { useReferenceBrowser } from "./useReferenceBrowser";
 
 import textClasses from "../../ui/TextBox.module.css";
@@ -335,7 +335,8 @@ export function GenerationEditor({
       profile={profile}
       onChange={onChange}
       references={supportsReferences || details.length ? referencePicker : undefined}
-      hasReferences={!!details.length}
+      // Clips never frame the run, so only a placed picture offers Edit or Reference.
+      hasReferences={details.some((asset) => targetMedia(profile, asset.slot) === "image")}
       mask={mask}
       presets={presets}
       compare={input.kind === "image" ? compare : undefined}
