@@ -459,7 +459,11 @@ export function inferModels(
       Object.assign(frameRange, {
         default: Number(defaults.frames || 124),
         min: Math.max(124, Number(frameRange.min) || 0),
-        max: Math.min(362, Number(frameRange.max) || 362),
+        max: Math.min(
+          362,
+          Number(frameRange.max) || 362,
+          radianceVideo ? radianceVideoLimits(String(defaults.model || "")).frames.max : 362,
+        ),
         step: 17,
         offset: 5,
       });
