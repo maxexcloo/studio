@@ -429,7 +429,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "List in dispatch order. Move beside a job. cancel_all defaults to this chat.",
+    "Dispatch order. Move beside a job. cancel_all defaults to this chat.",
     {
       action: z.enum([
         "list",
@@ -836,7 +836,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Cards and Inbox. image_ids takes assets or result numbers. views takes card asset IDs.",
+    "Cards and Inbox. image_ids: assets or #refs. views: card asset IDs.",
     {
       action: z.enum([
         "list",
@@ -1039,7 +1039,7 @@ export function registerManageTools({
     server,
     "taste",
     "taste & lora ratings",
-    "Taste and LoRA ratings. Reset keeps preferences. Link results to Dream notes.",
+    "Taste, LoRA ratings and Dream notes. Reset keeps preferences.",
     {
       action: z
         .enum(["read", "reset", "rate_lora", "note", "list_notes", "delete_note"])

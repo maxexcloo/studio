@@ -45,7 +45,7 @@ export const tier = z
   .refine((value) => mcpTiers.includes(value), {
     message: `Use one of ${mcpTiers.join(", ")}`,
   })
-  .describe(`One of ${mcpTiers.join(", ")}; turbo is Super Fast.`);
+  .describe("turbo is Super Fast.");
 
 /** A ready profile by id or name, the fastest of one family's matches; otherwise the closest few, fastest first, so one call corrects a guess. */
 const profileNamed = (profiles, value) => {
@@ -183,18 +183,14 @@ export function registerModelTool({ tool, server, media, owner, review }) {
       profile_backend: z.enum(Object.keys(profileBackendLabels)).optional(),
       profile_id: z.string().optional(),
       profile_ids: z.array(z.string().min(1)).min(1).max(maxJobsPerCall).optional(),
-      lora_query: z
-        .string()
-        .max(200)
-        .optional()
-        .describe('LoRA name, title or trigger words; "all" lists all.'),
+      lora_query: z.string().max(200).optional().describe('LoRA name, title, trigger or "all".'),
       // Clients validate against the published schema, so extra names are dropped here, not rejected.
       lora_names: z
         .array(z.string().min(1))
         .transform((names) => names.slice(0, 5))
         .optional(),
       lora_page: z.number().int().min(1).max(1000).default(1),
-      full_guide: z.boolean().optional().describe("Full guide instead of the gist."),
+      full_guide: z.boolean().optional().describe("Include full guide."),
     },
     async (
       {

@@ -518,9 +518,7 @@ export function registerGenerateTools({
         .min(1)
         .max(40)
         .optional()
-        .describe(
-          "Save in Gallery. With profile_ids, compare each prompt across models at one seed.",
-        ),
+        .describe("Save a comparison. profile_ids shares each prompt and seed."),
       strengths: z
         .union([
           z.literal("sweep"),
@@ -560,7 +558,7 @@ export function registerGenerateTools({
         .min(1)
         .max(compareVariants.max)
         .optional()
-        .describe(`Up to ${maxJobsPerCall} for generation or ${compareVariants.max} with axis.`),
+        .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
       profile_backend: z.enum(["radiance", "comfyui"]).optional().describe("Require this backend."),
       each_profile: z.boolean().optional(),
       loras: z
@@ -581,12 +579,8 @@ export function registerGenerateTools({
         .min(1)
         .max(2048)
         .optional()
-        .describe("Song Guide: owned video ID or #result with audio."),
-      guide_frame: z
-        .number()
-        .int()
-        .optional()
-        .describe("Song Guide frame. Negative counts from end."),
+        .describe("Song Guide: owned video ID or #ref with audio."),
+      guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
@@ -1763,12 +1757,7 @@ export function registerGenerateTools({
       mode: z
         .enum(["again", "animate", "compare", "extend", "reference", "upscale"])
         .default("again"),
-      frame_ms: z
-        .number()
-        .int()
-        .nonnegative()
-        .optional()
-        .describe("Video frame in ms. Default last."),
+      frame_ms: z.number().int().nonnegative().optional().describe("Frame in ms. Default last."),
       request: z.string().trim().min(1).max(2000).optional(),
       prompt: z.string().trim().min(1).optional(),
       tier: tier.optional(),

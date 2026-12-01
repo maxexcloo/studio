@@ -1,8 +1,15 @@
 // MCP's tools for finished and running work: status, results, search, handover, review, cancel and uploads.
+import { randomUUID } from "node:crypto";
+
 import { z } from "zod";
 
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
-import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
+import {
+  galleryCollectionSortLabels,
+  galleryReviewSortLabels,
+  gallerySortLabels,
+  seededReviewSort,
+} from "../../shared/gallery-sort.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
@@ -23,7 +30,7 @@ const date = z
     return Number.isFinite(day.getTime()) && day.toISOString().startsWith(`${value}T`);
   }, "Use a valid calendar date");
 const job = {
-  job_id: z.string().min(1).max(200).describe("Result ref (e.g. #3) or job ID."),
+  job_id: z.string().min(1).max(200).describe("Ref (#3) or job ID."),
 };
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
@@ -55,7 +62,7 @@ export function registerResultTools({
     server,
     "status",
     "check status",
-    "Status, full prompt, outputs and comparison winner, for reuse.",
+    "Status, prompt, outputs and winner.",
     { ...job, wait_seconds: wait },
     async ({ job_id, wait_seconds }, signal) => {
       const { jobId: id, index } = await resolveOutput(job_id, signal);
@@ -116,42 +123,75 @@ export function registerResultTools({
     server,
     "search",
     "search gallery",
-    "Find results, chats, sets or uploaded reference IDs.",
+    "Search results, Gallery Review, chats, sets or uploads.",
     {
       query: z.string().trim().max(200).default(""),
       group: z.enum(["chats", "sets"]).optional(),
       sort: z
-        .enum(Object.keys({ ...galleryCollectionSortLabels, ...gallerySortLabels }))
+        .enum(
+          Object.keys({
+            ...galleryCollectionSortLabels,
+            ...gallerySortLabels,
+            ...galleryReviewSortLabels,
+          }),
+        )
         .optional(),
       kind: z.enum(["image", "video"]).optional(),
       liked: z.boolean().default(false),
       disliked: z.boolean().default(false),
-      viewed: z.enum(["viewed", "unviewed"]).optional(),
+      viewed: z.enum(["viewed", "unviewed", "all"]).optional(),
+      review: z.enum(["all", "unrated"]).optional(),
+      review_seed: z.string().max(64).optional(),
+      comparison: z.enum(["compared", "standalone"]).optional(),
       origin: z.enum(galleryOrigins.map(({ value }) => value)).optional(),
       model: z.string().trim().max(200).optional(),
       lora: z.string().trim().max(200).optional(),
       aspect: z.enum(["landscape", "portrait", "square"]).optional(),
+      size: z.string().trim().max(200).optional(),
+      tag: z.string().trim().max(200).optional(),
       uploads: z.boolean().default(false),
       summary: z.boolean().default(false),
-      limit: z
-        .number()
-        .int()
-        .min(1)
-        .max(24, "limit is at most 24; pass the reply's cursor for the next page.")
-        .default(8),
+      limit: z.number().int().min(1).max(24).default(8),
       before: date.optional(),
       after: date.optional(),
       cursor: z.string().trim().optional(),
     },
-    async ({ liked, disliked, summary, group, sort, ...args }, signal) => {
+    async (
+      { liked, disliked, summary, group, sort, review, review_seed, viewed, ...args },
+      signal,
+    ) => {
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
+      const seeded = sort && seededReviewSort(sort);
+      if (review && (group || summary || args.uploads))
+        throw new Error(
+          "Gallery Review lists individual results. Omit group, summary and uploads.",
+        );
+      if (review === "unrated" && rating)
+        throw new Error("Choose review: all to filter by rating.");
+      if (seeded && !review) throw new Error("Random and Variety are Gallery Review sorts.");
+      if ((review_seed && !seeded) || (seeded && args.cursor && !review_seed))
+        throw new Error(
+          "Use review_seed with Random or Variety and pass it again with the cursor.",
+        );
+      const reviewSeed = seeded ? review_seed || randomUUID() : undefined;
+      const view =
+        viewed === "all" ? undefined : viewed || (review && !rating ? "unviewed" : undefined);
       if (group) {
         if (args.origin) throw new Error("Origin filters individual results. Omit group.");
         if (sort && !Object.hasOwn(galleryCollectionSortLabels, sort))
           throw new Error("Choose a sort for Chats or Sets.");
-        const { query, kind = "image", cursor, limit, viewed, before, after } = args;
-        if (summary || args.uploads || args.model || args.lora || args.aspect)
+        const { query, kind = "image", cursor, limit, before, after } = args;
+        if (
+          summary ||
+          args.uploads ||
+          args.model ||
+          args.lora ||
+          args.aspect ||
+          args.size ||
+          args.tag ||
+          args.comparison
+        )
           throw new Error("Grouped search uses query, kind, rating, viewed, dates and sort.");
         if (
           cursor !== undefined &&
@@ -161,7 +201,7 @@ export function registerResultTools({
         const params = new URLSearchParams({ type: kind, group, q: query, limit });
         if (sort) params.set("sort", sort);
         if (cursor) params.set("offset", cursor);
-        if (viewed) params.set("viewed", viewed);
+        if (view) params.set("viewed", view);
         if (rating) params.set("rating", rating);
         if (after) params.set("since", after);
         if (before) params.set("before", `${before}T23:59:59.999Z`);
@@ -187,10 +227,17 @@ export function registerResultTools({
         });
       }
       if (sort && (args.uploads || summary)) throw new Error("Omit sort for uploads or summaries.");
-      if (sort && !Object.hasOwn(gallerySortLabels, sort))
-        throw new Error("Choose newest, oldest, liked or disliked for individual results.");
+      const sortLabels = review ? galleryReviewSortLabels : gallerySortLabels;
+      if (sort && !Object.hasOwn(sortLabels, sort))
+        throw new Error(
+          review ? "Choose a Gallery Review sort." : "Choose a sort for individual results.",
+        );
       if (summary) {
-        const found = await media.searchSummary(owner, { ...args, rating }, { signal });
+        const found = await media.searchSummary(
+          owner,
+          { ...args, rating, viewed: view },
+          { signal },
+        );
         const list = (entries) =>
           entries.map(({ name, count }) => `${name} (${count})`).join(", ") || "none";
         return {
@@ -206,9 +253,23 @@ export function registerResultTools({
       const { hits, total, cursor } = await media.search(
         owner,
         refs,
-        { ...args, rating, sort },
+        {
+          ...args,
+          ...(review && !args.kind && { kind: "image" }),
+          rating,
+          sort,
+          viewed: view,
+          review,
+          reviewSeed,
+        },
         { signal },
       );
+      const pageInfo = {
+        ...(total === undefined ? {} : { total }),
+        ...(cursor ? { cursor } : {}),
+        ...(review && total !== undefined ? { remaining: total } : {}),
+        ...(reviewSeed ? { review_seed: reviewSeed } : {}),
+      };
       if (!hits.length)
         return {
           content: [
@@ -221,7 +282,7 @@ export function registerResultTools({
                 : "Nothing in the gallery matches.",
             },
           ],
-          structuredContent: { results: [] },
+          structuredContent: review ? { ...pageInfo, results: [] } : { results: [] },
         };
       if (args.uploads) {
         const results = hits.map((item) => ({
@@ -305,12 +366,15 @@ export function registerResultTools({
         total === undefined
           ? `${hits.length === 1 ? "One match" : `${hits.length} matches`}`
           : `${hits.length} of ${total} matches`;
+      const nextPage =
+        cursor &&
+        `; pass cursor "${cursor}"${reviewSeed ? ` and review_seed "${reviewSeed}"` : ""} for more`;
       return {
         content: [
           {
             type: "text",
             text: [
-              `${counted}, ${gallerySortLabels[sort ?? "newest"].toLowerCase()}${cursor ? `; pass cursor "${cursor}" for more` : ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
+              `${counted}, ${sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
               comparisonContext(comparisons),
             ]
               .filter(Boolean)
@@ -318,8 +382,7 @@ export function registerResultTools({
           },
         ],
         structuredContent: {
-          ...(total === undefined ? {} : { total }),
-          ...(cursor ? { cursor } : {}),
+          ...pageInfo,
           results,
           ...(comparisons.length ? { comparisons } : {}),
         },
@@ -331,7 +394,7 @@ export function registerResultTools({
     server,
     "handover",
     "copy chat summary",
-    "Handover on request or near 90% context. Include decisions and unfinished work.",
+    "Handover on request or near 90% context. Include decisions and open work.",
     {
       summary: z.string().trim().min(1).max(12000),
     },
@@ -379,7 +442,7 @@ export function registerResultTools({
     server,
     "review",
     "review image",
-    "Judge, compare or improve images only when asked. compare_to adds one; also or set refs add several.",
+    "Judge, compare or improve images only when asked. compare_to adds one. also or set refs add several.",
     {
       ...output,
       compare_to: z.string().min(1).max(200).optional(),
@@ -556,7 +619,7 @@ export function registerResultTools({
     server,
     "upload_link",
     "upload link",
-    "One-time upload link with reference_asset_id. Wait.",
+    "One-time upload link. Wait for the asset.",
     {},
     async () => {
       const { url, expires, reference } = media.uploads.link(owner);
