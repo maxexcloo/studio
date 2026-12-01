@@ -142,7 +142,8 @@ recur across features.
   or leaves it. Menus group related actions with the usual action first and
   Delete last, and share their sizing and item style. An action's settings sit
   in its menu, not a separate dialog. An option whose label alone is ambiguous
-  carries a one-line `description`, except in item action and assistant menus.
+  carries a one-line `description`, except in item action menus; assistant
+  menus show each suggestion's brief and template's description.
   A chosen option shows a check after its name, in every list (`ChosenMark`;
   the theme's Select, MultiSelect and ComboboxPopover defaults).
 - Media categories use Images, Videos, Text, with Cloud after Videos where it
