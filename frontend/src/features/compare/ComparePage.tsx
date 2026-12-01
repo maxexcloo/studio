@@ -506,6 +506,7 @@ export function ComparePage() {
                       {/* Right-click or a hold opens the menu; Pick keeps More's corner. */}
                       <MediaTileActions
                         item={item}
+                        name={label}
                         opened={menuItem === item.id}
                         onOpenedChange={(opened) => setMenuItem(opened ? item.id : null)}
                         rate={rate}

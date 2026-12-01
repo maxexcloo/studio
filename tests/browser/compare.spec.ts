@@ -1036,6 +1036,9 @@ test("A large portrait comparison keeps its controls and detailed images availab
     });
   const first = open(0);
   const second = open(1);
+  for (const { label } of variants.slice(0, 2)) {
+    await expect(page.getByRole("button", { name: `Like ${label}`, exact: true })).toHaveCount(1);
+  }
   const root = page.locator(":root");
   for (const width of [320, 390, 1280]) {
     await page.setViewportSize({ width, height: 750 });
