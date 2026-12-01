@@ -74,7 +74,7 @@ function Empty({ dream }: { dream: Dream }) {
         Dream Is Off
       </EmptyState>
     );
-  if (dream.status === "paused") return <EmptyState fill>Dream Is Paused</EmptyState>;
+  if (dream.status === "paused") return <EmptyState fill>Dream is paused.</EmptyState>;
   const quota = dreamQuota(dream);
   return (
     <EmptyState
@@ -328,7 +328,7 @@ export function DreamPage() {
                   </Button>
                 </Alert>
               ) : (
-                <EmptyState fill>Library Review Complete</EmptyState>
+                <EmptyState fill>Library review is complete.</EmptyState>
               )
             ) : (
               <Empty dream={data!} />
