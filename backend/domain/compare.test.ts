@@ -284,8 +284,10 @@ test("compare runs queue one seeded set, read back per owner and record the star
     labels: ["Flux", "Qwen"],
     axis: "profile",
     projectId: "foxes",
+    title: "Fox Beside Pines",
   });
   assert.equal(created.status, 201);
+  assert.equal(created.body.title, "Compare Profile: Fox Beside Pines");
   assert.equal(records.find(({ id }) => id === created.body.id)?.axis, "profile");
   assert.equal(records.find(({ id }) => id === created.body.id)?.projectId, "foxes");
   assert.deepEqual(
@@ -320,6 +322,9 @@ test("compare runs queue one seeded set, read back per owner and record the star
   );
 
   assert.equal(selected.body.title, "Compare: Fox Beside Pines");
+  records.find(({ id }) => id === selected.body.id)!.title =
+    "Compare: Photorealistic Candid DSLR Photo";
+  assert.equal((await request(`/${selected.body.id}`)).body.title, "Compare: Fox Beside Pines");
   const picked = await request(`/${selected.body.id}/vote`, { itemId: "o-0" }, "PUT");
   assert.equal(picked.body.winnerItemId, "o-0");
   assert.equal((await request(`/${selected.body.id}`)).body.title, selected.body.title);

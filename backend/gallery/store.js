@@ -5,7 +5,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 
 import sharp from "sharp";
 
-import { replyTitle } from "../../shared/titles.ts";
+import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.js";
 import { localOutputFile } from "../comfy/comfy.js";
 import { logWarning } from "../crash-log.js";
@@ -51,7 +51,12 @@ import {
 let statements = { db: null, prepared: new Map() };
 function statement(sql) {
   const db = runtimeDatabase(dataDir);
-  if (statements.db !== db) statements = { db, prepared: new Map() };
+  if (statements.db !== db) {
+    db.function("placeholder_title", { deterministic: true }, (title) =>
+      Number(placeholderTitle(title)),
+    );
+    statements = { db, prepared: new Map() };
+  }
   let prepared = statements.prepared.get(sql);
   if (!prepared) {
     prepared = db.prepare(sql);
@@ -334,8 +339,16 @@ const listedCollections = `owner_id = ? AND type = ?
   AND unlisted = 0 AND (uploaded = 0 OR set_id IS NOT NULL) AND status = 'done' AND json_extract(value, '$.url') <> ''`;
 
 const setTitle = "nullif(json_extract(value, '$.resultSet.title'), '')";
-const chatTitle = `coalesce(${setTitle}, nullif(json_extract(value, '$.resultMetadata.title'), ''),
-  nullif(json_extract(value, '$.title'), ''))`;
+const chatNames = [
+  "nullif(json_extract(value, '$.resultSet.context.series'), '')",
+  setTitle,
+  "nullif(json_extract(value, '$.resultMetadata.title'), '')",
+  "nullif(json_extract(value, '$.title'), '')",
+];
+const chatTitle = `coalesce(${[
+  ...chatNames.map((name) => `CASE WHEN NOT placeholder_title(${name}) THEN ${name} END`),
+  ...chatNames,
+].join(", ")})`;
 
 const collectionOrder = {
   newest: "at DESC",
@@ -358,10 +371,10 @@ export function galleryCollectionCounts(ownerId, type) {
 export function galleryCollections(ownerId, type, group, search, sort, offset, limit, filters) {
   const chats = group === "chats";
   const grouping = chats ? chatConversation : "set_id";
-  // The first named result gives a chat its title. Later results can still update its cover.
+  // Keep the earliest useful name even as later results change the cover.
   const title = chats
     ? `first_value(name) OVER (PARTITION BY id
-        ORDER BY name IS NULL, created_ms, job_id, item_index, item_id)`
+        ORDER BY name IS NULL, placeholder_title(name), created_ms, job_id, item_index, item_id)`
     : "name";
   const scoped = where({
     ownerId,

@@ -2,7 +2,7 @@
 
 /** How every title writer asks for one. */
 export const titleRule =
-  "a Title Case title of two to five words naming the subject and a distinguishing action, setting or detail, phrased as a name";
+  "a Title Case title of two to five words naming the concrete subject and a distinguishing action, setting or detail, without generation settings or batch labels";
 
 // Lower case inside a title.
 const minor =
@@ -55,6 +55,28 @@ function shorten(words: string[], max: number) {
   return words.slice(-max);
 }
 
+const numberedRun =
+  /(?:\bbatch|^(?:run|set)|\b(?:variety|test|sample|generation) (?:run|set))\s+#?\d+$/i;
+
+export function placeholderTitle(title: unknown) {
+  const text = String(title || "").trim();
+  return (
+    numberedRun.test(text) ||
+    /^(?:(?:candid|cinematic|close-up|documentary|dslr|full-color|high-resolution|photorealistic|realistic|studio|wide-angle)\s+)+(?:image|photo(?:graph)?|portrait|shot|snapshot)$/i.test(
+      text,
+    ) ||
+    /^(?:untitled(?: (?:chat|set|generation|result))?|(?:ai )?(?:images?|videos?|pictures?|photos?|portraits?|results?|outputs?)|generation|batch|set|run|test|comparison|variant|variation|draft|more like this)(?:\s+#?\d+)?$/i.test(
+      text,
+    )
+  );
+}
+
+const promptLead =
+  /^(?:please\s+)?(?:generate|create|make|draw|render)\s+(?:(?:an?|some|\d+)\s+)?(?:images?|pictures?|photos?|illustrations?|videos?)\s+(?:of\s+)?/i;
+// Framing and medium introduce the subject in many prompts, but do not name it.
+const compositionLead =
+  /^(?:an?\s+)?(?:(?:aerial|candid|cinematic|documentary|dslr|establishing|eye-level|full-body|full-length|medium|photorealistic|tight|wide|[a-z]+-angle)[, ]+)*(?:close-up|image|photo(?:graph)?|portrait|shot|snapshot|view)(?:\s+(?:of|showing|featuring)\s+|,\s*)/i;
+
 /** A prompt's first clause, without weights, tags or request wording, as a title; empty for an empty prompt. */
 export function promptWords(prompt: unknown) {
   const text = promptDescription(prompt)
@@ -62,15 +84,9 @@ export function promptWords(prompt: unknown) {
     .replace(/[()[\]{}]/g, "")
     .replace(/:\s*-?\d+(\.\d+)?/g, "")
     .trim();
-  const clause = (text.split(/[,.;|!?\n]/)[0].trim() || text).replace(/\s+/g, " ");
-  return replyTitle(
-    clause
-      .replace(
-        /^(?:please\s+)?(?:generate|create|make|draw|render)\s+(?:(?:an?|some|\d+)\s+)?(?:images?|pictures?|photos?|illustrations?|videos?)\s+(?:of\s+)?/i,
-        "",
-      )
-      .replace(/^(?:an?|the)\s+/i, ""),
-  );
+  const subject = text.replace(promptLead, "").replace(compositionLead, "");
+  const clause = (subject.split(/[,.;|!?\n]/)[0].trim() || subject).replace(/\s+/g, " ");
+  return replyTitle(clause.replace(/^(?:an?|the)\s+/i, ""));
 }
 
 /** Text as a Title Case title of at most `max` words, shortened by whole phrases. */
@@ -80,14 +96,13 @@ export function shortTitle(text: string, max = 5) {
 
 /** A model's reply as a title: its first line, at most five words, without quotes or a label. */
 export function replyTitle(reply: unknown) {
-  return shortTitle(
-    promptDescription(
-      String(reply || "")
-        .trim()
-        .replace(/^title:\s*/i, ""),
-    )
-      .split("\n")[0]
-      .replace(/["'“”‘’*_`#]/g, "")
-      .replace(/[\s.,;:!?-]+$/, ""),
-  );
+  const title = promptDescription(
+    String(reply || "")
+      .trim()
+      .replace(/^title:\s*/i, ""),
+  )
+    .split("\n")[0]
+    .replace(/["'“”‘’*_`#]/g, "")
+    .replace(/[\s.,;:!?-]+$/, "");
+  return placeholderTitle(title) ? "" : shortTitle(title);
 }
