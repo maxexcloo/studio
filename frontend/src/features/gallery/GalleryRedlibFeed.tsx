@@ -1,11 +1,13 @@
 import { Alert, Badge, Button, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { queryOptions, useQueries, useQueryClient } from "@tanstack/react-query";
+import { ChevronDown } from "lucide-react";
 import { useId, useState } from "react";
 
 import {
   type RedlibFeed,
   type RedlibStatus,
   isRedlibFeedPath,
+  redlibFeedPath,
   redlibFeedSubreddits,
   redlibSubreddits,
 } from "../../../../shared/redlib";
@@ -36,8 +38,6 @@ const statusFlags: Partial<Record<RedlibStatus, [label: string, colour: string]>
   restricted: ["Restricted", "yellow"],
   unknown: ["Unknown", "gray"],
 };
-
-export const feedPath = (names: string[]) => `/r/${names.join("+")}`;
 
 /**
  * Edit Redlib Feed: the feed's name and subreddits as a draft, with availability checks and
@@ -83,7 +83,7 @@ export function GalleryRedlibFeed({
   const changed = JSON.stringify(draft) !== JSON.stringify(base);
 
   const update = (id: string, names: string[]) => {
-    const path = feedPath([...new Set(names)].sort());
+    const path = redlibFeedPath([...new Set(names)].sort());
     if (names.length && !isRedlibFeedPath(path)) {
       setProblem("That's too many subreddits for one feed. Split them into another feed.");
       return false;
@@ -130,8 +130,13 @@ export function GalleryRedlibFeed({
   const moveMenu = (label: string, move: boolean) => (
     <Menu position="bottom-end" width={menuWidth}>
       <Menu.Target>
-        <Button variant="default" size="compact-sm" disabled={!others.length}>
-          {label} ▾
+        <Button
+          variant="default"
+          size="compact-sm"
+          disabled={!others.length}
+          rightSection={<ChevronDown size={12} />}
+        >
+          {label}
         </Button>
       </Menu.Target>
       <Menu.Dropdown>

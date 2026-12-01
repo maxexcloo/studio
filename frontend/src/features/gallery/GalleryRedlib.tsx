@@ -20,6 +20,7 @@ import {
   type RedlibFeed,
   isRedlibFeedPath,
   maxRedlibFeeds,
+  redlibFeedPath,
   redlibPagePath,
   redlibPostId,
   redlibSubreddits,
@@ -34,7 +35,7 @@ import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import type { useGalleryUpload } from "./GalleryImport";
-import { GalleryRedlibFeed, feedPath as subredditsPath } from "./GalleryRedlibFeed";
+import { GalleryRedlibFeed } from "./GalleryRedlibFeed";
 import { type GalleryState, galleryPath } from "./viewerLink";
 
 type PostInspection = {
@@ -91,7 +92,7 @@ export function GalleryRedlib({
   let linkError: string | undefined;
   try {
     const names = link.trim() ? redlibSubreddits(link) : [];
-    if (names.length) path = subredditsPath(names);
+    if (names.length) path = redlibFeedPath(names);
     if (path && !isRedlibFeedPath(path))
       linkError = "That's too many subreddits for one feed. Split them into another feed.";
   } catch (failure) {
