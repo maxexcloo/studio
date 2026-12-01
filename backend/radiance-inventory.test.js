@@ -127,6 +127,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   assert.equal(response.status, 200);
   const radiance = [{ id: defaults.model, state: "cold" }];
   const models = inferModels(radianceInfo(radiance), { radiance });
+  assert.equal(models.profiles.find(({ id }) => id === profileId)?.backend, "radiance");
   const media = new McpMedia({
     dataDir: scratch,
     publicUrl: url,
@@ -141,6 +142,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   });
   const mcp = await media.queue("mcp", {
     profile_id: profileId,
+    profile_backend: "radiance",
     prompts: ["A lighthouse"],
     seed: 7,
     count: 8,
@@ -155,6 +157,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
     const jobs = store.jobs(owner);
     assert.equal(jobs.length, 2);
     assert.ok(jobs[0].queueBatch && jobs[1].queueBatch === jobs[0].queueBatch);
+    if (owner === "mcp") assert.ok(jobs.every(({ input }) => input.profileBackend === "radiance"));
     const requests = await Promise.all(
       jobs.map(
         async ({ input }) => imageRequest((await customWorkflowGraph(input))[1].inputs).body,
@@ -313,6 +316,7 @@ test("parked Radiance keeps the last observed inventory when projecting its prof
   const before = requests.length;
   const { profiles } = await createModelCatalogue({ store, runtime }).catalogueModels();
   const installed = profiles.find(({ id }) => id === "custom:radiance-inventory");
+  assert.equal(installed?.backend, "radiance");
   assert.equal(installed?.availability, "parked");
   assert.equal(installed?.readiness, "unknown");
   assert.equal(
