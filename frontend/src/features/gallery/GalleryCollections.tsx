@@ -1,13 +1,12 @@
 import {
   Alert,
+  Anchor,
   AspectRatio,
   Button,
-  Card,
   Center,
   Image,
   SimpleGrid,
   Stack,
-  Text,
   VisuallyHidden,
 } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
@@ -26,6 +25,7 @@ import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
 import { useRemembered } from "../auth/useRemembered";
+import { CollectionCard } from "./CollectionCard";
 import {
   GalleryFilterPanel,
   type GalleryFilterValues,
@@ -105,7 +105,7 @@ export function GalleryCollections({
             value: sort,
             onChange: setSort,
           }}
-          results={count ? plural(count, kind === "video" ? "Video" : "Image") : undefined}
+          results={count ? plural(count, group === "chats" ? "Chat" : "Set") : undefined}
           filters={{
             label: "Gallery Filters",
             chips,
@@ -147,54 +147,51 @@ export function GalleryCollections({
             const cover = thumbnailUrl || (kind === "image" ? url : videoPosterUrl(url));
             const scope = { [group === "chats" ? "chat" : "set"]: id };
             return (
-              <Card
+              <CollectionCard
                 key={id}
-                component="a"
-                ref={returning?.id === id ? selected : undefined}
-                href={`${galleryPath(kind)}?${new URLSearchParams(scope)}`}
-                onClick={(event) => {
-                  if (
-                    event.button ||
-                    event.metaKey ||
-                    event.ctrlKey ||
-                    event.shiftKey ||
-                    event.altKey
-                  )
-                    return;
-                  event.preventDefault();
-                  onOpen(collection, scope, filters);
-                }}
-                withBorder
-                p="sm"
-              >
-                <Card.Section>
-                  <AspectRatio ratio={16 / 10} bg="var(--mantine-color-default-hover)">
-                    {cover ? (
-                      <Image src={cover} alt="" loading="lazy" />
-                    ) : (
-                      <Center c="dimmed">
-                        {kind === "image" ? <icons.image size={24} /> : <icons.video size={24} />}
-                      </Center>
-                    )}
-                  </AspectRatio>
-                </Card.Section>
-                <Text fw={600} lineClamp={2} mt="xs">
-                  {title}
-                </Text>
-                {subject && (
-                  <Text size="sm" c="dimmed" lineClamp={1}>
-                    {subject}
-                  </Text>
-                )}
-                <Text size="xs" c="dimmed">
-                  {plural(count, kind === "image" ? "Image" : "Video")}
-                </Text>
-                {at !== null && (
-                  <Text component="time" dateTime={new Date(at).toISOString()} size="xs" c="dimmed">
-                    {formatDateTime(at)}
-                  </Text>
-                )}
-              </Card>
+                title={title}
+                details={[
+                  subject,
+                  plural(count, kind === "image" ? "Image" : "Video"),
+                  at !== null && (
+                    <time dateTime={new Date(at).toISOString()}>{formatDateTime(at)}</time>
+                  ),
+                ].filter(Boolean)}
+                cover={
+                  <Anchor
+                    ref={returning?.id === id ? selected : undefined}
+                    href={`${galleryPath(kind)}?${new URLSearchParams(scope)}`}
+                    aria-label={title}
+                    display="block"
+                    onClick={(event) => {
+                      if (
+                        event.button ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      )
+                        return;
+                      event.preventDefault();
+                      onOpen(collection, scope, filters);
+                    }}
+                  >
+                    <AspectRatio
+                      ratio={16 / 10}
+                      bg="var(--mantine-color-default-hover)"
+                      style={{ borderRadius: "var(--mantine-radius-lg)", overflow: "hidden" }}
+                    >
+                      {cover ? (
+                        <Image src={cover} alt="" loading="lazy" />
+                      ) : (
+                        <Center c="dimmed">
+                          {kind === "image" ? <icons.image size={24} /> : <icons.video size={24} />}
+                        </Center>
+                      )}
+                    </AspectRatio>
+                  </Anchor>
+                }
+              />
             );
           })}
         </SimpleGrid>
