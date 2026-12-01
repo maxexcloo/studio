@@ -4,6 +4,7 @@ import { cardKinds, suggestedCards } from "../../shared/characters.ts";
 import { isCloudProfile, profileBackendLabels, runBackend } from "../../shared/profiles.ts";
 import { accessFeatures } from "../account-policy.js";
 import { profileAspectSize } from "../generation-defaults.js";
+import { templateCataloguePath } from "./assistant.js";
 import {
   clip,
   closest,
@@ -173,9 +174,10 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "Find models by backend. Use lora_query for adapters.",
+    "Find models by backend, templates or LoRAs.",
     {
       include_cards: z.boolean().default(false),
+      templates: z.boolean().optional(),
       kind: z.enum(["all", "image", "video"]).default("all"),
       tier: tier.optional(),
       profile_backend: z.enum(Object.keys(profileBackendLabels)).optional(),
@@ -194,18 +196,26 @@ export function registerModelTool({ tool, server, media, owner, review }) {
       lora_page: z.number().int().min(1).max(1000).default(1),
       full_guide: z.boolean().optional().describe("Full guide instead of the gist."),
     },
-    async ({
-      kind,
-      tier: wanted,
-      profile_backend,
-      profile_id: named_id,
-      profile_ids,
-      lora_query,
-      lora_names = [],
-      lora_page,
-      full_guide,
-      include_cards,
-    }) => {
+    async (
+      {
+        kind,
+        tier: wanted,
+        profile_backend,
+        profile_id: named_id,
+        profile_ids,
+        lora_query,
+        lora_names = [],
+        lora_page,
+        full_guide,
+        include_cards,
+        templates,
+      },
+      signal,
+    ) => {
+      if (templates)
+        return mcpJson(
+          await media.request("GET", templateCataloguePath, undefined, owner, { signal }),
+        );
       const backendName = lora_query?.trim().toLowerCase();
       const backendHint = Object.hasOwn(profileBackendLabels, backendName)
         ? `To find ${profileBackendLabels[backendName]} models, call models with profile_backend "${backendName}" and omit lora_query.`

@@ -8,11 +8,13 @@ import {
   comparisonTitle,
   letter,
 } from "../../shared/compare.ts";
-import { activeLora } from "../../shared/profiles.ts";
+import { activeLora, runBackend } from "../../shared/profiles.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
+import { availableResolutions, isResolution, withResolution } from "../../shared/resolution.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
+import { hasReferenceImage, resolveImageMode, runProfile } from "../workflow-modes.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";
@@ -96,6 +98,41 @@ const sized = (list: unknown[]) =>
 /** The jobs and chosen items a comparison reads from the gallery. */
 type ComparisonIds = { jobIds?: string[]; itemIds?: string[]; unseenSourceId?: string };
 
+type VariantProfile = NonNullable<Parameters<typeof availableResolutions>[0]> & {
+  backend?: string;
+  backendOptions?: {
+    id: string;
+    references: number;
+    loras?: boolean;
+    profile?: VariantProfile;
+  }[];
+  capabilities?: { seed?: boolean };
+  aspectPresets?: { w: number; h: number; sizes?: Record<string, { w: number; h: number }> }[];
+};
+
+function variantResolution(input: GenerationInput, profile: VariantProfile, value: string) {
+  const requested = value.trim().toUpperCase();
+  const native = profile.options?.resolutions;
+  if (native?.length) {
+    const resolution = native.find((option) => option.toUpperCase() === requested);
+    if (!resolution) throw new Error(`Choose a resolution from ${native.join(", ")}.`);
+    const width = Number(input.width);
+    const height = Number(input.height);
+    const aspect = profile.aspectPresets?.find(({ w, h }) => w * height === h * width);
+    const size = aspect?.sizes?.[resolution];
+    if (!size) throw new Error("This model does not list that resolution for the source aspect.");
+    return { ...input, resolution, width: size.w, height: size.h };
+  }
+  const choices = availableResolutions(profile, input);
+  if (!isResolution(requested) || !choices.includes(requested))
+    throw new Error(
+      choices.length
+        ? `Choose a resolution from ${choices.join(", ")}.`
+        : "This model cannot change resolution for this source.",
+    );
+  return withResolution({ ...input, resolutionTier: requested }, profile);
+}
+
 /** Compare runs queue as one set and read back against the caller's current gallery. */
 export function registerCompareRoutes(
   app: Router,
@@ -108,6 +145,7 @@ export function registerCompareRoutes(
       origin?: QueueOrigin,
     ): Promise<DomainResponse>;
     validate(input: GenerationInput, account?: GenerationAccount): Promise<DomainResponse>;
+    profile(profileId: string, account: RouteAccount): Promise<VariantProfile | undefined>;
     cancel(ownerId: string, jobId: string): Promise<unknown>;
     read(): ComparisonRecord[];
     write(records: ComparisonRecord[]): void;
@@ -581,11 +619,12 @@ export function registerCompareRoutes(
     )
       return { status: 404, payload: { ok: false, error: "Source image not found." } };
     const own = variants.map((variant) => {
+      if (variant.seedless) return undefined;
       const requested = String(variant.input.seed ?? "");
       return /^\d+$/.test(requested) ? requested : undefined;
     });
     const shared = own.find(Boolean) ?? (preview === true ? "" : String(randomInt(2 ** 32)));
-    const seeds = own.map((seed) => seed ?? shared);
+    const seeds = own.map((seed, index) => (variants[index].seedless ? "" : (seed ?? shared)));
     if (preview === true) {
       const planned = [];
       for (const [index, variant] of variants.entries()) {
@@ -609,6 +648,12 @@ export function registerCompareRoutes(
             : {}),
           ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
           ...(input.seed ? { seed: input.seed } : {}),
+          ...(Number(input.width) > 0 && Number(input.height) > 0
+            ? { width: Number(input.width), height: Number(input.height) }
+            : {}),
+          ...(input.resolution || input.resolutionTier
+            ? { resolution: input.resolution || input.resolutionTier }
+            : {}),
           loras: Array.isArray(loras)
             ? loras.filter(activeLora).map(({ name, strength }) => ({ name, strength }))
             : [],
@@ -663,7 +708,7 @@ export function registerCompareRoutes(
       ownerId,
       createdAt: new Date().toISOString(),
       title: setTitle,
-      seed: new Set(seeds).size === 1 ? shared : "",
+      seed: new Set(seeds).size === 1 ? seeds[0] : "",
       jobIds,
       labels: variants.map((variant) => String(variant.label).trim()),
       vote: null,
@@ -761,8 +806,7 @@ export function registerCompareRoutes(
     if (repeated.status < 400) repeated.payload.skipped = variants.length - ready.length;
     return repeated;
   });
-  // Variants of one result: its recorded run and seed, with prompt or LoRA changes, lettered
-  // A, B, C… in the run's session as versions of it.
+  // Variants start from the finished image's recipe and run as its versions.
   directRoute(app, "POST", "/api/comparisons/variants", async (account, { body }) => {
     const items = galleryFor(account, {
       itemIds: typeof body?.itemId === "string" ? [body.itemId] : [],
@@ -771,15 +815,24 @@ export function registerCompareRoutes(
     const { itemId, axis, projectId, variants, preview } = body || {};
     const chat = storedChatRecord(body?.chat);
     const ownerId = account?.userId || "";
-    const source = items.find((item) => item.id === itemId && item.status === "done");
+    const source = items.find(
+      (item) => item.id === itemId && item.type === "image" && item.status === "done",
+    );
     const job = source?.jobId ? store.job(ownerId, source.jobId) : undefined;
     if (!source || !job || job.input.kind === "video")
       return { status: 404, payload: { ok: false, error: "That image is unavailable." } };
     if (
       !Array.isArray(variants) ||
+      !sized(variants) ||
       variants.some(
         (variant) =>
           !object(variant) ||
+          (variant.seed !== undefined &&
+            (typeof variant.seed !== "number" ||
+              !Number.isSafeInteger(variant.seed) ||
+              variant.seed < 0)) ||
+          (variant.resolution !== undefined &&
+            (typeof variant.resolution !== "string" || !variant.resolution.trim())) ||
           (variant.prompt === undefined && !String(variant.label || "").trim()) ||
           (variant.prompt !== undefined &&
             (typeof variant.prompt !== "string" || !variant.prompt.trim())) ||
@@ -795,7 +848,10 @@ export function registerCompareRoutes(
     )
       return {
         status: 400,
-        payload: { ok: false, error: "Check each variant's label, prompt and LoRA stack." },
+        payload: {
+          ok: false,
+          error: "Check each variant's label, prompt, seed, resolution and LoRA stack.",
+        },
       };
     const {
       clientJobId: _id,
@@ -803,37 +859,83 @@ export function registerCompareRoutes(
       assistant: _assistant,
       chat: _chat,
       resultSet: _set,
+      resolutionTier,
       ...input
     } = job.input;
     const settings = source.settings ?? {};
-    const seed = settings.seed ?? input.seed;
-    const prompt = settings.typedPrompt || input.prompt || source.prompt;
+    const width = Number(source.width) || Number(settings.width);
+    const height = Number(source.height) || Number(settings.height);
+    const profileId = settings.profileId || input.profileId;
+    const references = settings.referenceAssets ?? input.referenceAssets;
     const savedLoras = settings.loras ?? input.loras;
-    const derived = {
-      variants: variants.map((variant, index) => ({
-        label: [letter(index), String(variant.label || "").trim()].filter(Boolean).join(" · "),
-        input: {
-          ...input,
-          ...(chat ? { chat } : {}),
-          prompt: variant.prompt?.trim() ?? prompt,
-          negative: source.negative ?? input.negative,
-          profileId: settings.profileId || input.profileId,
-          profileBackend: settings.profileBackend ?? input.profileBackend,
-          referenceAssets: settings.referenceAssets ?? input.referenceAssets,
-          loras: (variant.loras ?? (Array.isArray(savedLoras) ? savedLoras : [])).filter(
-            activeLora,
-          ),
-          seed,
-        },
-      })),
-      sessionId: job.sessionId,
-      parentJobId: job.id,
-      parentItemId: source.id,
-      axis,
-      projectId,
-      preview,
+    const base = {
+      ...input,
+      ...(width && height ? { width, height } : { resolutionTier }),
+      ...(chat ? { chat } : {}),
+      prompt: settings.typedPrompt || input.prompt || source.prompt,
+      negative: source.negative ?? input.negative,
+      profileId,
+      profileBackend: settings.profileBackend ?? input.profileBackend,
+      resolution: settings.resolution ?? input.resolution,
+      referenceAssets: references,
     };
-    return run(account, items, derived, true);
+    const controlled = variants.some(({ seed, resolution }) => seed !== undefined || resolution);
+    const listed = controlled && (await options.profile(String(profileId || ""), account));
+    if (controlled && !listed)
+      return {
+        status: 400,
+        payload: { ok: false, error: "The source image's model is unavailable." },
+      };
+    const derived = [];
+    for (const [index, variant] of variants.entries()) {
+      const label = [letter(index), String(variant.label || "").trim()].filter(Boolean).join(" · ");
+      let next: GenerationInput = {
+        ...base,
+        prompt: variant.prompt?.trim() ?? base.prompt,
+        loras: (variant.loras ?? (Array.isArray(savedLoras) ? savedLoras : [])).filter(activeLora),
+        seed: variant.seed ?? settings.seed ?? input.seed,
+      };
+      let seedless = false;
+      if (listed) {
+        const backend = listed.backend
+          ? runBackend(
+              listed.backendOptions ?? [],
+              listed.backend,
+              next.profileBackend,
+              hasReferenceImage(next),
+              Array.isArray(next.loras) && next.loras.length > 0,
+            )
+          : undefined;
+        const profile: VariantProfile = runProfile(listed, backend);
+        const mode: VariantProfile = { ...profile, ...resolveImageMode(profile, next) };
+        seedless = !mode.capabilities?.seed;
+        try {
+          if (variant.seed !== undefined && seedless)
+            throw new Error("The source image's model does not support choosing a seed.");
+          if (variant.resolution) next = variantResolution(next, mode, variant.resolution);
+        } catch (error) {
+          return {
+            status: 400,
+            payload: { ok: false, error: `${label}: ${(error as Error).message}` },
+          };
+        }
+      }
+      derived.push({ label, input: next, seedless });
+    }
+    return run(
+      account,
+      items,
+      {
+        variants: derived,
+        sessionId: job.sessionId,
+        parentJobId: job.id,
+        parentItemId: source.id,
+        axis,
+        projectId,
+        preview,
+      },
+      true,
+    );
   });
   directRoute(app, "PUT", "/api/comparisons/:id/rating", (account, { params, body }) => {
     if (!galleryFor(account, {})) return galleryOff;

@@ -1195,6 +1195,30 @@ test("Mode maps its presets onto pooled workloads by what they run", () => {
   );
 });
 
+test("MCP Models reads only the caller's template catalogue", async (t) => {
+  const f = await fixture(t);
+  const catalogue = {
+    ok: true,
+    available: true,
+    defaultPreset: "enhance",
+    presets: [{ id: "enhance", label: "Enhance" }],
+    themes: [{ id: "candid", label: "Candid Continuation" }],
+    modifiers: [{ id: "lighting", label: "Lighting" }],
+    changes: [{ id: "relight", label: "Relight", group: "Lighting & Weather", actions: ["edit"] }],
+  };
+  f.app.get("/api/assistant", (req, res) => {
+    assert.deepEqual({ ...req.query }, { templates: "1" });
+    return res.json(catalogue);
+  });
+  const client = await f.client();
+  const before = f.requests.length;
+  assert.deepEqual(data(await call(client, "models", { templates: true })), catalogue);
+  assert.deepEqual(
+    f.requests.slice(before).map(({ path }) => path),
+    ["/assistant"],
+  );
+});
+
 test("Models uses only this studio, filters readiness and kind, and returns detailed capabilities on request", async (t) => {
   const f = await fixture(t);
   const client = await f.client("previously-unknown-user");
@@ -6462,10 +6486,11 @@ test("variants offers lettered options of a result, records the pick and takes l
       return res.json({
         preview: true,
         axis: req.body.axis,
-        variants: req.body.variants.map(({ label, prompt, loras }, index) => ({
+        variants: req.body.variants.map(({ label, prompt, loras, seed, resolution }, index) => ({
           label: `${letter(index)} · ${label}`,
           prompt: prompt ?? "A fox at noon",
-          seed: "7",
+          seed: String(seed ?? 7),
+          ...(resolution && { resolution }),
           loras: loras ?? [],
         })),
       });
@@ -6512,6 +6537,39 @@ test("variants offers lettered options of a result, records the pick and takes l
     ],
   );
   assert.equal(f.jobs.size, 1);
+  const seeds = data(
+    await call(client, "variants", {
+      result: "#1",
+      axis: "Seed",
+      preview: true,
+      options: [
+        { label: "Zero", seed: 0 },
+        { label: "Other Seed", seed: 17 },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    seeds.variants.map(({ seed }) => seed),
+    ["0", "17"],
+  );
+  const sizes = data(
+    await call(client, "variants", {
+      result: "#1",
+      axis: "Resolution",
+      preview: true,
+      options: [
+        { label: "Small", resolution: "1K" },
+        { label: "Large", resolution: "2K" },
+      ],
+    }),
+  );
+  assert.deepEqual(
+    sizes.variants.map(({ seed, resolution }) => [seed, resolution]),
+    [
+      ["7", "1K"],
+      ["7", "2K"],
+    ],
+  );
   const mix = {
     result: "#1",
     axis: "LoRA Mix",
@@ -8603,6 +8661,67 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   assert.equal(f.requests.at(-1).account, upload.owner);
 });
 
+test("MCP previews an owned image's saved Edit or Recreate template without queuing work", async (t) => {
+  const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
+  const f = await fixture(t, {
+    accountMode: true,
+    enabled: false,
+    authenticateAccountToken: (value) =>
+      value === userToken
+        ? plainAccount
+        : value === otherToken
+          ? { ...plainAccount, userId: "stable-other" }
+          : null,
+  });
+  const id = crypto.randomUUID();
+  f.jobs.set(id, {
+    id,
+    owner: `Bearer ${userToken}`,
+    kind: "image",
+    status: "done",
+    outputs: [{ url: "/comfy/view?filename=window.png" }],
+  });
+  f.app.post("/api/suggestions", (req, res) =>
+    res.json({
+      suggestions: [
+        {
+          action: req.body.actions[0],
+          prompt: "Side light on a leaded window.",
+          ...(req.body.actions[0] === "edit" && { profileBackend: "radiance" }),
+        },
+      ],
+    }),
+  );
+  const mine = await f.client("", userToken);
+  const other = await f.client("", otherToken);
+  const request = { action: "fix_prompt", results: [id], template_id: "relight" };
+  const suggestions = () => f.requests.filter(({ path }) => path === "/suggestions");
+  await failure(other, "gallery", request);
+  await failure(mine, "gallery", { ...request, issue: "Too dim" });
+  assert.deepEqual(suggestions(), []);
+
+  for (const mode of ["edit", "recreate"]) {
+    const proposed = data(await call(mine, "gallery", { ...request, mode }));
+    assert.deepEqual(proposed, {
+      result: "#1",
+      template_id: "relight",
+      preview: true,
+      action: mode,
+      prompt: "Side light on a leaded window.",
+      ...(mode === "edit" && { profile_backend: "radiance" }),
+    });
+    assert.deepEqual(suggestions().at(-1).body, {
+      jobId: id,
+      itemId: `${id}-0`,
+      surface: "change",
+      templateId: "relight",
+      actions: [mode],
+    });
+    assert.equal(suggestions().at(-1).authorization, `Bearer ${userToken}`);
+  }
+  assert.equal(f.submitted.length, 0);
+});
+
 test("MCP resolves a finished browser job by UUID through the caller's Gallery", async (t) => {
   const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
   const otherAccount = { ...plainAccount, userId: "stable-other" };
@@ -8633,6 +8752,72 @@ test("MCP resolves a finished browser job by UUID through the caller's Gallery",
   f.jobs.set(unseenId, { ...f.jobs.get(jobId), id: unseenId, gallery: [] });
   await failure(mine, "status", { job_id: unseenId });
   assert.equal(ownership(f.dataDir).jobOwner(unseenId), undefined);
+});
+
+test("MCP Queue pages in dispatch order and passes groups to the account-scoped Queue actions", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client();
+  const jobs = Array.from({ length: 53 }, (_, index) => ({
+    id: `job-${index}`,
+    status: "queued",
+    input: { kind: "image" },
+    createdAt: "2026-11-04T00:00:00.000Z",
+    ...(index >= 50 && { queueSet: "owned-set", queueBatch: "owned-prompt" }),
+  }));
+  const order = jobs.map(({ id }) => id).toReversed();
+  f.queue({
+    jobs,
+    queueOrder: order,
+    queuePositions: { "job-52": 1 },
+    queueWorkers: { "job-52": "Radiance" },
+    queueMoveGroups: { "job-52": "radiance:image" },
+    pausedGroups: ["prompt:owned-prompt"],
+    paused: { mine: false, all: false },
+  });
+  const request = async (args) => data(await call(client, "queue", args));
+  const first = await request({ action: "list" });
+  const second = await request({ action: "list", cursor: first.cursor });
+  const final = await request({ action: "list", cursor: second.cursor });
+  assert.deepEqual(
+    [...first.jobs, ...second.jobs, ...final.jobs].map(({ job_id }) => job_id),
+    order,
+  );
+  assert.equal(first.total, 53);
+  assert.equal(final.cursor, undefined);
+  assert.deepEqual(first.paused_groups, ["prompt:owned-prompt"]);
+  const lead = first.jobs[0];
+  assert.equal(lead.group_id, "set:owned-set");
+  assert.equal(lead.prompt_group_id, "prompt:owned-prompt");
+  assert.equal(lead.worker, "Radiance");
+  assert.equal(lead.position, 1);
+  assert.equal(lead.move_group, "radiance:image");
+  await failure(client, "queue", { action: "list", cursor: "departed" });
+  const changes = [];
+  f.app.post("/api/queue/sets/:set/move", (req, res) => {
+    changes.push([req.params.set, req.body]);
+    return res.json({ ok: true });
+  });
+  f.app.post("/api/queue/groups/:group/cancel-waiting", (req, res) => {
+    changes.push([req.params.group, req.body]);
+    return res.json({
+      outcomes: [
+        { job: { status: "cancelled" } },
+        { job: { status: "queued" }, error: "Unconfirmed" },
+      ],
+    });
+  });
+  await failure(client, "queue", { action: "move", group_id: lead.group_id, position: 0 });
+  await request({
+    action: "move",
+    group_id: lead.group_id,
+    beside: second.jobs[0].job_id,
+    after: true,
+  });
+  assert.deepEqual(changes[0], ["owned-set", { beside: second.jobs[0].job_id, after: true }]);
+  const cancelled = await request({ action: "cancel_waiting", group_id: lead.prompt_group_id });
+  assert.deepEqual(changes[1], ["prompt:owned-prompt", {}]);
+  assert.equal(cancelled.cancelled, 1);
+  assert.match(cancelled.note, /could not confirm/);
 });
 
 test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own work through the UI's routes, never another account's", async (t) => {
@@ -8678,11 +8863,25 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/suggestions/inspect",
     record("inspect", { status: "issue", issue: "The lantern handle is broken." }),
   );
+  const resultMenus = {
+    viewer: [{ label: "Warmer Light", request: "Warm the light." }],
+    edit: [{ label: "Brass Handle", request: "Change the handle to brass." }],
+    recreate: [{ label: "Wider View", request: "Show more of the pier." }],
+    animate: [{ label: "Flicker", request: "The flame flickers." }],
+  };
   f.app.post(
     "/api/suggestions",
-    record("fix_prompt", {
-      suggestions: [{ action: "recreate", prompt: "A lantern with a continuous brass handle." }],
-    }),
+    record("suggestions", (req) =>
+      req.body.savedOnly
+        ? req.body.itemId.endsWith("-1")
+          ? { suggestions: resultMenus.viewer, resultMenus }
+          : { suggestions: [] }
+        : {
+            suggestions: [
+              { action: "recreate", prompt: "A lantern with a continuous brass handle." },
+            ],
+          },
+    ),
   );
   const setContext = { scene: { name: "Harbour Steps" }, notes: "Keep the tide in view." };
   const contextualFields = {
@@ -8762,8 +8961,26 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await failure(mine, "gallery", { action: "inspect", results: [id] });
   await failure(other, "gallery", { action: "inspect", results: [id], output_index: 1 });
   await failure(other, "gallery", { action: "fix_prompt", results: [id], issue: "Broken handle" });
+  await failure(other, "gallery", { action: "suggestions", results: [id], output_index: 1 });
+  await failure(mine, "gallery", { action: "suggestions", results: [id] });
   assert.equal(seen.length, beforeDeniedInspection);
   const results = ["#1b"];
+  assert.deepEqual(data(await call(mine, "gallery", { action: "suggestions", results })), {
+    result: "#2",
+    menus: resultMenus,
+  });
+  assert.deepEqual(seen.at(-1).body, {
+    jobId: id,
+    itemId: `${id}-1`,
+    surface: "viewer",
+    savedOnly: true,
+    includeMenus: true,
+  });
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  assert.deepEqual(data(await call(mine, "gallery", { action: "suggestions", results: ["#1a"] })), {
+    result: "#1",
+    menus: { viewer: [] },
+  });
   const found = data(await call(mine, "gallery", { action: "inspect", results }));
   assert.deepEqual(found, {
     status: "issue",
@@ -9042,14 +9259,14 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.deepEqual(
     listed.jobs.map((job) => [job.ref, job.job_id, job.status]),
     [
-      ["#1", id, "failed"],
       // Studio numbers a job from the composer once it shows; until then its id names it.
       [undefined, "composer-job", "queued"],
       [undefined, "pending-upscale", "queued"],
+      ["#1", id, "failed"],
     ],
   );
-  assert.equal(listed.jobs[1].operation, "image");
-  assert.equal(listed.jobs[2].operation, "upscale");
+  assert.equal(listed.jobs[0].operation, "image");
+  assert.equal(listed.jobs[1].operation, "upscale");
   await call(mine, "queue", { action: "move", job_id: "composer-job", position: 0 });
   assert.deepEqual(
     [seen.at(-1).path, seen.at(-1).body],

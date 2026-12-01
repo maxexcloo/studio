@@ -89,7 +89,7 @@ export function registerResultTools({
     server,
     "result",
     "show result",
-    "Show results as Markdown only when the user asks. Share links for running jobs. Never poll or repeat in the background.",
+    "Show only when the user asks. Link running jobs. Never poll.",
     {
       job_id: z.string().min(1).max(200),
       wait_seconds: wait,
@@ -556,7 +556,7 @@ export function registerResultTools({
     server,
     "upload_link",
     "upload link",
-    "One-time image upload link and reference_asset_id for photos missing from recent uploads. Wait for the upload.",
+    "One-time upload link with reference_asset_id. Wait.",
     {},
     async () => {
       const { url, expires, reference } = media.uploads.link(owner);
