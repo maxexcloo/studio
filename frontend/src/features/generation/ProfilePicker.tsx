@@ -25,7 +25,7 @@ import { backendLabel, isProfile, profileName } from "./payload";
  * Readiness from the profile's files and its assigned workers; unknown placement shows nothing.
  * Workers stopped on purpose read Stopped, with the workloads an administrator can start.
  */
-function profileReadiness(profile: Profile, workers: Models["workers"]) {
+export function profileReadiness(profile: Profile, workers: Models["workers"]) {
   if (profile.ready === false) return { label: "Needs Setup", color: "yellow" };
   const assigned = workers?.filter((worker) => profile.workerIds?.includes(worker.id));
   if (!assigned?.length) return undefined;

@@ -504,11 +504,10 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
    * Which pack guides a profile (`{id, family, kind}`), as loadMcpPrompting picks it: the
    * profile's own binding, else its family's pack for its kind. Null without one.
    */
-  function resolve(profile = {}) {
-    const store = read() || {};
-    const binding = isObject(store.profiles?.[profile.id]) ? store.profiles[profile.id] : null;
-    const packId = binding?.pack ?? store.families?.[profile.family]?.[profile.kind];
-    if (!packId || !store.packs?.[packId]) return null;
+  function resolve(profile = {}, store = read()) {
+    const binding = isObject(store?.profiles?.[profile.id]) ? store.profiles[profile.id] : null;
+    const packId = binding?.pack ?? store?.families?.[profile.family]?.[profile.kind];
+    if (!packId || !store?.packs?.[packId]) return null;
     return {
       packId,
       source: binding?.pack ? "profile" : "family",

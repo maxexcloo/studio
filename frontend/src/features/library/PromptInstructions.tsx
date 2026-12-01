@@ -347,7 +347,13 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
           rowName={({ label }) => label}
           loading={list.isPending && `Loading ${label}`}
           query={query}
-          searchText={({ area, label, text, usedBy }) => [label, area, usedBy, text]}
+          searchText={(instruction) => [
+            instruction.label,
+            instruction.area,
+            instruction.usedBy,
+            instruction.text,
+            writes(instruction),
+          ]}
           empty={`No ${label}`}
           initialSort={{ key: mixed ? "writes" : "name", descending: false }}
           columns={[
@@ -365,6 +371,20 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
                 />
               ),
             },
+            ...(areas.length > 1
+              ? [
+                  {
+                    key: "workflow",
+                    header: "Workflow",
+                    sortValue: ({ area }: PromptInstruction) => area,
+                    cell: ({ area }: PromptInstruction) => (
+                      <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
+                        {area}
+                      </Text>
+                    ),
+                  },
+                ]
+              : []),
             ...(mixed
               ? [
                   {

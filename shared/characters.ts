@@ -13,6 +13,7 @@ export const maxCardDescription = 1000;
 export const maxCards = 200;
 /** How much backstory or scene notes an MCP chat's context keeps for Studio's prompt writers. */
 export const maxContextNotes = 2000;
+export const cardsOff = "Cards are off for this account.";
 export const cardKinds = {
   characters: { name: "character", prefix: "chr", images: { min: 1, max: maxCharacterImages } },
   outfits: { name: "outfit", prefix: "out", images: { min: 0, max: 1 } },

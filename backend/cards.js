@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 import {
   activeCharacterViewCandidates,
   cardKinds,
+  cardsOff,
   characterTraits,
   characterViews,
   maxCardDescription,
@@ -327,7 +328,7 @@ export function deleteCard(ownerId, kind, id) {
 export const refusal = (account) => {
   if (!account) return localRefusal(account);
   if (!mayUseFeature(account, "characters"))
-    return { status: 403, payload: { ok: false, error: "Characters are off for this account." } };
+    return { status: 403, payload: { ok: false, error: cardsOff } };
   return null;
 };
 
@@ -457,7 +458,7 @@ function reviewSuggestion(account, ownerId, { params, body }, action) {
 /**
  * Characters, outfits and scenes: list, create, update and delete the account's cards of each kind
  * at `/api/<kind>` (shared with MCP through directRoute), and record a character's Generate
- * References jobs. All behind the Characters feature (account-policy.js).
+ * References jobs. All behind the Cards feature (account-policy.js).
  */
 export function registerCardRoutes(app) {
   /** `run(account, ownerId, input)` once the account may use cards; CardErrors answer 400. */

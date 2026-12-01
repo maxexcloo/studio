@@ -58,6 +58,44 @@ test("lists Studio's profile files and reads one with its hash", () => {
   assert.throws(() => editor.readEditableProfile("../accounts"), /not found/);
 });
 
+test("Lists the same guide as the model editor using the stored runtime ID", async (t) => {
+  const { registerProfileRoutes } = await import("./routes.js");
+  const { guideStore } = await import("./store.js");
+  const guidesFile = path.join(temporary, "guides", "prompting.json");
+  const profileFile = path.join(userWorkflowsDir, "file-id.json");
+  fs.mkdirSync(path.dirname(guidesFile), { recursive: true });
+  fs.writeFileSync(profileFile, JSON.stringify(profile({ id: "runtime-id" })));
+  fs.writeFileSync(
+    guidesFile,
+    JSON.stringify({
+      packs: { family: {}, explicit: {} },
+      families: { flux: { image: "family" } },
+      profiles: { "custom:runtime-id": { pack: "explicit" } },
+    }),
+  );
+  t.after(() => {
+    fs.unlinkSync(profileFile);
+    fs.unlinkSync(guidesFile);
+  });
+  const app = { get() {}, use() {} };
+  editor.registerProfileEditorRoutes(app);
+  registerProfileRoutes(app, { guides: guideStore });
+  const admin = { userId: "admin", role: "administrator" };
+  const list = await findDirectRoute(app, "GET", "/api/profiles/editable").run(admin, {
+    params: {},
+    query: {},
+  });
+  const model = list.payload.profiles.find(({ id }) => id === "file-id");
+  const guide = await findDirectRoute(app, "GET", "/api/profiles/editable/:id/guide").run(admin, {
+    params: { id: "file-id" },
+    query: {},
+  });
+  assert.equal(model.profileId, "custom:runtime-id");
+  assert.equal(model.guideId, "explicit");
+  assert.equal(model.guideId, guide.payload.packId);
+  assert.equal(list.payload.profiles.find(({ id }) => id === "image-test").guideId, "family");
+});
+
 test("checks parse errors, required fields, the id, and controls pointing at real nodes", () => {
   assert.match(editor.validateProfileText("image-test", "{ nope").errors[0], /Not valid JSON/);
   assert.match(
