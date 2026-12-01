@@ -7,6 +7,7 @@ import {
   closeTextEditor,
   create,
   editorMenu,
+  expandAssistantMenu,
   fixtures,
   image,
   openReferenceChoices,
@@ -333,6 +334,20 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
   await page.goto("/library?card=scenes#cards");
   await page.getByRole("button", { name: "Use Harbour in Composer", exact: true }).click();
   await expect(prompt).toHaveValue(withCharacter(scenePart(harbour, true), mara.description));
+
+  const ideas = page.waitForRequest(
+    (request) =>
+      request.url().endsWith("/api/suggestions") &&
+      request.postDataJSON()?.cardIds?.includes("scene-1"),
+  );
+  const menu = await promptMenu(page, "Prompt");
+  await ideas;
+  await expect(menu.getByRole("menuitem", { name: "Suggestions", exact: true })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: "Review Prompt", exact: true })).toBeVisible();
+  await expandAssistantMenu(menu, "Templates");
+  await expect(menu.getByRole("menuitem", { name: "Improve Prompt", exact: true })).toBeEnabled();
+  await expect(prompt).toHaveValue(withCharacter(scenePart(harbour, true), mara.description));
+  expect(state.jobs).toHaveLength(0);
 });
 
 test("New Character saves a visual description and primary reference from the References sheet", async ({
