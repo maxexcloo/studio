@@ -75,25 +75,24 @@ function CharacterForm({
   const [description, setDescription] = useState(
     character?.description || start?.description || "",
   );
-  const [images, setImages] = useState<ReferenceAsset[]>(
-    character?.references || start?.references || [],
-  );
-  const [views, setViews] = useState<NonNullable<Character["views"]>>(() =>
-    Object.fromEntries(
-      Object.entries(character?.views || {}).filter(([, id]) =>
-        images.some((image) => image.id === id),
-      ),
-    ),
-  );
-  const save = useSaveCharacter(character?.id);
-  // The card as it stands now, for its sheet as it is made.
+  const [referenceChanges, setImages] = useState<ReferenceAsset[]>();
   const characters = useQuery({ ...charactersQuery, enabled: Boolean(character) });
   const current = characters.data?.find((card) => card.id === character?.id) || character;
+  const [viewChanges, setViews] = useState<NonNullable<Character["views"]>>();
+  const images = referenceChanges ?? current?.references ?? start?.references ?? [];
+  const views =
+    viewChanges ??
+    Object.fromEntries(
+      Object.entries(current?.views || {}).filter(([, id]) =>
+        images.some((image) => image.id === id),
+      ),
+    );
+  const save = useSaveCharacter(character?.id);
   const making = useMakeSheet();
   const sheet = current?.sheet;
+  const descriptionFields = () => ({ name: name.trim(), description: description.trim() });
   const fields = () => ({
-    name: name.trim(),
-    description: description.trim(),
+    ...descriptionFields(),
     referenceIds: images.map((asset) => asset.id),
     views,
   });
@@ -101,8 +100,20 @@ function CharacterForm({
   const error = save.error || generate.error;
   const pending = activeCharacterViewCandidates(current, views);
   const full = images.length + reservedCharacterViews(views, pending) >= maxCharacterImages;
+  const canSave =
+    !save.isPending &&
+    name.trim() &&
+    (images.length || current?.portrait || current?.candidates || Object.keys(pending).length);
   return (
-    <CardForm onSubmit={() => save.mutate(fields(), { onSuccess: onClose })}>
+    <CardForm
+      onSubmit={() => {
+        if (!canSave) return;
+        // Keep a portrait or reference that arrived since the last read unless the form edited it.
+        const payload =
+          character && !referenceChanges && !viewChanges ? descriptionFields() : fields();
+        save.mutate(payload, { onSuccess: onClose });
+      }}
+    >
       <CardFields
         kind="characters"
         name={name}
@@ -116,9 +127,9 @@ function CharacterForm({
         images={images}
         onImages={(images) => {
           setImages(images);
-          setViews((previous) =>
+          setViews(
             Object.fromEntries(
-              Object.entries(previous).filter(([, id]) => images.some((image) => image.id === id)),
+              Object.entries(views).filter(([, id]) => images.some((image) => image.id === id)),
             ),
           );
         }}
@@ -233,13 +244,7 @@ function CharacterForm({
         onCancel={onClose}
         leading={generate.button(undefined, full)}
       >
-        <Button
-          type="submit"
-          loading={save.isPending}
-          disabled={
-            !name.trim() || !(images.length || current?.candidates || current?.viewCandidates)
-          }
-        >
+        <Button type="submit" loading={save.isPending} disabled={!canSave}>
           {character ? "Save" : "Create"}
         </Button>
       </DialogFooter>

@@ -191,7 +191,12 @@ export function cleanCard(kind, account, body, pending = false, previous) {
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
   const traits = kind === "characters" ? cleanTraits(body, previous) : {};
-  const ids = Array.isArray(body?.referenceIds) ? [...new Set(body.referenceIds.map(String))] : [];
+  const preserveReferences = kind === "characters" && previous && body?.referenceIds === undefined;
+  const ids = preserveReferences
+    ? previous.referenceIds
+    : Array.isArray(body?.referenceIds)
+      ? [...new Set(body.referenceIds.map(String))]
+      : [];
   if (!name) throw new CardError(`Name the ${noun}.`);
   if (name.length > maxCardName)
     throw new CardError(`Keep the name within ${maxCardName} characters.`);
@@ -204,7 +209,7 @@ export function cleanCard(kind, account, body, pending = false, previous) {
         ? `Choose ${images.min} to ${images.max} images.`
         : `Choose at most ${images.max} image.`,
     );
-  if (!ids.every((id) => referenceExistsForAccount(account, id)))
+  if (!preserveReferences && !ids.every((id) => referenceExistsForAccount(account, id)))
     throw new CardError("One of those images is gone.");
   const views =
     body?.views === undefined && previous?.views
