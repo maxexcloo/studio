@@ -149,6 +149,7 @@ jobs:
         include:
           - name: Static
             task: check:static
+            # Renovate requires Node 24.
             tools: actionlint node node@24 npm:renovate oxfmt
           - name: Tests 1/3
             shard: 1/3
