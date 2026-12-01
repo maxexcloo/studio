@@ -17,6 +17,7 @@ export type CardSuggestion = {
 export const cardInboxQuery = queryOptions({
   queryKey: ["card-inbox"],
   queryFn: () => api<{ suggestions: CardSuggestion[] }>("/api/card-inbox"),
+  staleTime: 0,
 });
 
 /** The Library's model and LoRA catalogue, with the update check. */
