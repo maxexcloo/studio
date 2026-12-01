@@ -638,6 +638,11 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
     ["POST", "/api/maintenance/unfinished/delete"],
     ["POST", "/api/queue/pause-all"],
     ["POST", "/api/profiles/duplicates/merge"],
+    ["GET", "/api/profiles/prompt-instructions"],
+    ["GET", "/api/profiles/prompt-instructions/chat-media/history"],
+    ["PUT", "/api/profiles/prompt-instructions/chat-media"],
+    ["GET", "/api/profiles/prompt-styles/versions/1"],
+    ["POST", "/api/profiles/prompt-styles/approve"],
     ["DELETE", "/api/library/imports/imp-1"],
     ["POST", "/api/gallery/import/link"],
   ]) {
