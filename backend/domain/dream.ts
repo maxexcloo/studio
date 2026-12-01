@@ -668,6 +668,7 @@ const motionActions = [
   "handling a prop that is in the frame",
   "an exchange with someone in the frame, or someone stepping in from out of frame",
   "a playful or surprising moment that ends in a laugh or a reaction",
+  "a quiet moment: a glance, a breath or a small gesture that shifts the mood",
   "a reveal: they show, open or uncover something in the scene",
   "the weather, light or something in the place changes and they respond",
 ];
