@@ -4222,12 +4222,21 @@ test("a chat uses the model newly named in the request and remembers only accept
   const client = await chat(t, f, "alice", "model-choice");
   const ask = (args = {}) =>
     call(client, "generate", { prompts: ["A portrait by the window"], ...args });
-  assert.equal(data(await ask({ tier: "quality" })).profile.id, "qwen-quality");
+  assert.deepEqual(
+    [data(await ask({ tier: "quality" })).profile].map(({ id, chosen }) => [id, chosen]),
+    [["qwen-quality", "studio"]],
+  );
   const switched = await ask({ request: "Use fast Qwen" });
-  assert.equal(data(switched).profile.id, "qwen-fast");
+  assert.deepEqual(
+    [data(switched).profile.id, data(switched).profile.chosen],
+    ["qwen-fast", "request"],
+  );
   assert.doesNotMatch(texts(switched), /Kept from earlier: quality/);
   const followUp = await ask();
-  assert.equal(data(followUp).profile.id, "qwen-fast");
+  assert.deepEqual(
+    [data(followUp).profile.id, data(followUp).profile.chosen],
+    ["qwen-fast", "chat"],
+  );
   assert.match(texts(followUp), /Kept from earlier: Qwen-Image Turbo/);
   f.failAfter(f.submitted.length);
   assert.equal((await ask({ profile_id: "krea-turbo" })).isError, true);
@@ -4809,6 +4818,7 @@ test("Generate with kind and tier needs no Models call, picks the default profil
     id: "qwen-fast",
     label: "Qwen-Image Turbo · Fast · 8 Steps",
     tier: "fast",
+    chosen: "studio",
   });
   assert.deepEqual(Object.keys(result.jobs[0]), ["job_id", "ref", "link"]);
   assert.equal(guideOf(fast), "Guide summary A long rule the compact outputs must not repeat");
@@ -5096,7 +5106,9 @@ test("Reuse runs a result again with its profile and settings, a new seed and an
   const before = models();
   const again = data(await call(client, "reuse", { job_id: "#1" }));
   assert.equal(again.status, "queued");
-  assert.deepEqual(again.profile, first.profile);
+  // Reuse runs the result's own model, so nothing new chose it.
+  const { chosen, ...profile } = first.profile;
+  assert.deepEqual([again.profile, chosen], [profile, "studio"]);
   assert.deepEqual(
     again.jobs.map((job) => job.ref),
     ["#2"],
@@ -5793,6 +5805,7 @@ test("with no local or cloud video profile, video is refused, and named cloud pr
     label: "Cloud Video 1.5 · Cloud",
     tier: "standard",
     remote: true,
+    chosen: "request",
   });
   assert.equal(f.submitted.at(-1).referenceAssets.length, 0, "plain video is text only");
   // Words that ask for Grok or the cloud allow it, and the tier then chooses within it.
@@ -5983,6 +5996,7 @@ test("video stays local while the worker is up, and a plain request never reache
     id: videoProfile.id,
     label: "Video · Quality · 20 Steps",
     tier: "quality",
+    chosen: "studio",
   });
   assert.doesNotMatch(texts(localResult), /cloud/);
   // Without a Super Fast video profile, turbo takes a local Fast one: an up worker never falls back to the cloud.
