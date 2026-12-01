@@ -135,6 +135,9 @@ const noSwapWork = "No work is waiting for the GPU switch.";
 const wantedMs = 30_000;
 /** How long Radiance has had no work before Studio restarts it to free host memory. */
 const quietMs = 60_000;
+// Settings › Workers' note while restartWhenIdle waits to free a Radiance pod's host memory.
+const memoryRecoveryReason =
+  "Restarts once idle to free host memory, then retries the work that failed.";
 const isRadiance = (workload: Workload) => workload.backend === "radiance";
 const isSwappable = (workload: Workload) => !isRadiance(workload);
 const needsStartApproval = (workload: Workload) =>
@@ -427,9 +430,11 @@ export class RuntimeController {
           // Flux upgrades reset the GPU releases to zero replicas: drift from Studio's placement.
           ...(phase === "down"
             ? { reason: "Stopped outside Studio; its last placement had it running." }
-            : state.reason
-              ? { reason: state.reason }
-              : {}),
+            : isRadiance(workload) && this.queue?.memoryFailure?.(workload.id)
+              ? { reason: memoryRecoveryReason }
+              : state.reason
+                ? { reason: state.reason }
+                : {}),
         };
       }),
     };

@@ -1,6 +1,6 @@
 // Speed tiers for MCP, from each profile's default step count (tierOf).
 
-import { isCloudProfile } from "../../shared/profiles.ts";
+import { isCloudProfile, tierNames } from "../../shared/profiles.ts";
 
 export const mcpTiers = ["quality", "standard", "fast", "turbo"];
 
@@ -275,7 +275,6 @@ export const tierDistance = {
   standard: ["standard", "quality", "fast", "turbo"],
   quality: ["quality", "standard", "fast", "turbo"],
 };
-const tierNames = { turbo: "Super Fast", fast: "Fast", standard: "Standard", quality: "Quality" };
 /**
  * A named profile moved to the wanted tier within its own family: the family's profile in that tier,
  * otherwise its nearest tier with a note to pass on. Never another family; without a family the

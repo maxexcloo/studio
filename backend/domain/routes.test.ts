@@ -228,6 +228,11 @@ test("Clearing takes only the owner's failed jobs out of the queue and keeps the
     assert.equal((await fetch(`${base}/${active.id}/clear`, { method: "POST" })).status, 409);
     assert.equal((await fetch(`${base}/${first.id}/clear`, { method: "POST" })).status, 200);
     assert.deepEqual(await listed(), [second.id, active.id]);
+    // Still awaiting its automatic retry, so the queue says so.
+    const [shown] = (
+      (await (await fetch(base)).json()) as { jobs: { id: string; retrying?: true }[] }
+    ).jobs;
+    assert.deepEqual([shown.id, shown.retrying], [second.id, true]);
     assert.deepEqual(pendingRecovery(), new Set([second.id, foreign.id]));
     const response = await fetch(`${base}/clear-failed`, { method: "POST" });
     assert.deepEqual(await response.json(), { cleared: 1 });

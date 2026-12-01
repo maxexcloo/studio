@@ -53,7 +53,7 @@ import { useTryAgain } from "../gallery/useTryAgain";
 import type { ModelDownload } from "../library/queries";
 import { downloadActions, useDownloadAction } from "../library/useModelDownloads";
 import { useGenerationActions } from "./GenerationProvider";
-import { JobProgressBar, jobReason, jobStatus } from "./JobProgress";
+import { JobProgressBar, failedForGood, jobReason, jobStatus } from "./JobProgress";
 import { loraInfoQuery } from "./LoraPicker";
 import { isProfile, shownProfileName } from "./payload";
 import { WritingStream } from "./PromptWriting";
@@ -249,7 +249,7 @@ export function QueueJobAction({
   const action = useQueueAction(job.id);
   const retryJobs = useTryAgain(items);
   const [retrying, setRetrying] = useState(false);
-  if (terminalStatuses.has(job.status) && job.status !== "failed") return null;
+  if (terminalStatuses.has(job.status) && !failedForGood(job)) return null;
   const retry = job.status === "failed";
   const label = retry ? "Retry" : job.cancelling ? "Stopping" : "Stop";
   const pending = action.isPending || retrying;
@@ -497,7 +497,7 @@ function QueueRow({
 }) {
   const [opened, setOpened] = useState(false);
   const detailsId = useId();
-  const failed = job.status === "failed";
+  const failed = failedForGood(job);
   const Kind = kindIcon(job, failed);
   const { profile, model } = queueProfile(job, useGenerationActions().profiles);
   const paused = job.reason === pausedReason;
@@ -540,7 +540,7 @@ function QueueRow({
             <JobProgressBar job={job} />
           </Stack>
         </UnstyledButton>
-        {failed && <ClearJob job={job} />}
+        {job.status === "failed" && <ClearJob job={job} />}
         <QueueJobAction job={job} compact />
       </Group>
       {job.status === "writing" && (
@@ -686,13 +686,14 @@ function QueueSetRow({
   const act = (key: QueueAction["action"]) => action.mutateAsync({ id: "", group, action: key });
   const done = members.filter((job) => job.status === "completed").length;
   const total = members.filter((job) => job.status !== "cancelled").length;
-  const failed = members.filter((job) => job.status === "failed").map((job) => job.id);
-  const unfinished = members.some((job) => !terminalStatuses.has(job.status));
+  const failed = members.filter(failedForGood).map((job) => job.id);
+  const unfinished = members.some((job) => !terminalStatuses.has(job.status) || job.retrying);
   const Kind = kindIcon(members[0], !unfinished && failed.length > 0);
   // The set's state as its leading unfinished job's: one running, else the first waiting.
   const lead =
     entry.jobs.find((job) => activeStatuses.has(job.status)) ??
-    entry.jobs.find((job) => !terminalStatuses.has(job.status));
+    entry.jobs.find((job) => !terminalStatuses.has(job.status)) ??
+    entry.jobs.find((job) => job.retrying);
   const { profiles } = useGenerationActions();
   const model = lead && queueProfile(lead, profiles).model;
   const reason = lead && jobReason(lead);
@@ -990,7 +991,7 @@ export function QueueActions() {
     }) > 0;
   const everyone = usePausesEveryone();
   const [confirming, setConfirming] = useState<keyof typeof bulk>();
-  const failed = (queue.data?.jobs ?? []).filter((job) => job.status === "failed");
+  const failed = (queue.data?.jobs ?? []).filter(failedForGood);
   const retryJobs = useTryAgain(failed.flatMap((job) => job.items));
   const [retrying, setRetrying] = useState(false);
   if (!queue.data) return null;

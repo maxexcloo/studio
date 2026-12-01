@@ -983,6 +983,10 @@ test("Radiance short of host memory restarts once idle and quiet, then queues th
   reason =
     "Radiance: tables placed in host memory cannot be pinned: 39.20 GiB available, the fleet keeps 8.00 GiB free";
   await assert.rejects(controller.acquire("radiance"), /waiting for Radiance to free host memory/i);
+  assert.match(
+    (await controller.observe()).workloads.find((item) => item.id === "radiance")!.reason!,
+    /^Restarts once idle to free host memory/,
+  );
   await controller.restartWhenIdle();
   assert.deepEqual([kube.log, retried], [[], []]);
   failed.release();
