@@ -23,7 +23,7 @@ interface WorkValues {
   dreamVideoBackend: "local" | "cloud";
   videoSeconds: number | null;
 }
-export interface Deployment {
+interface Deployment {
   defaults: {
     image: Setting;
     video: Setting;

@@ -134,7 +134,7 @@ function dateCutoff(date: Exclude<GalleryDate, "">) {
   return since;
 }
 
-export const galleryFacetsQuery = (kind?: MediaKind) =>
+const galleryFacetsQuery = (kind?: MediaKind) =>
   queryOptions({
     queryKey: ["gallery-filters", kind || ""],
     queryFn: () =>

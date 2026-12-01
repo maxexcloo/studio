@@ -15,7 +15,7 @@ interface Reflection {
   sameness: { made: Sameness; liked: Sameness };
 }
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
-export const reflectionQuery = queryOptions({
+const reflectionQuery = queryOptions({
   queryKey: ["taste", "reflection"],
   queryFn: () => api<Reflection>(`/api/taste/reflection?zone=${encodeURIComponent(zone)}`),
   staleTime: 5 * 60_000,
