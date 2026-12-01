@@ -368,6 +368,10 @@ test("gateway identities map to accounts only through administrator links, and S
     ["POST", "/api/assistant/rewrite"],
     ["POST", "/api/assistant/cards/describe"],
     ["PUT", "/api/outfits/out-1"],
+    // The taste tool's edit and the preferences tool.
+    ["PUT", "/api/taste"],
+    ["GET", "/api/preferences"],
+    ["PATCH", "/api/preferences"],
   ])
     assert.equal(internal(method, routePath)?.userId, artist.id, `${method} ${routePath}`);
   assert.equal(internal("DELETE", "/api/characters"), null);
