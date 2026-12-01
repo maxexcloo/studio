@@ -403,30 +403,32 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // A character's sheet: the view the prompt names and the card's other images, or the whole
+    // A character's view closest to the shot and the card's other images, or the whole
     // sheet for a video model that animates subjects (character-sheets.js); never in the run that
     // makes the sheet.
     if (body.referenceAssets?.length && !job.exactReferences && input.writing?.kind !== "sheet") {
       const ownerId = body.ownerId || "";
       const cards = listCards("characters", ownerId);
+      const profile = runProfile(
+        (await mediaModels().catch(() => null))?.models?.profiles?.find(
+          (item) => item.id === body.profileId,
+        ),
+        body.profileBackend,
+      );
       body.referenceAssets = sheetReferences({
         references: body.referenceAssets,
         prompt: body.prompt,
         cards,
-        profile: runProfile(
-          (await mediaModels().catch(() => null))?.models?.profiles?.find(
-            (item) => item.id === body.profileId,
-          ),
-          body.profileBackend,
-        ),
+        profile,
         madeWith: (id) =>
           galleryItem(id, ownerId)?.settings?.referenceAssets?.map((asset) => asset.assetId) || [],
       });
-      // Reuse restores what was typed; the run says "reference images" when it sends several.
+      // Reuse restores what was typed; the run names which reference images show each character.
       const prompt = characterPrompt({
         prompt: body.prompt,
         references: body.referenceAssets,
         cards,
+        profile,
       });
       if (prompt !== body.prompt) {
         body.typedPrompt ??= body.prompt;

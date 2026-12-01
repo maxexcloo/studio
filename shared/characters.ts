@@ -197,14 +197,40 @@ export function sheetView(prompt: string): SheetRole | undefined {
   if (/\b(full-body|full body|front view|from head to toe)\b/.test(text)) return "front";
 }
 
+/** The approved view closest to each sheet view; a back view has none. */
+const closestViews: Partial<Record<SheetRole, CharacterView>> = {
+  face: "portrait",
+  side: "threeQuarter",
+  front: "fullBody",
+};
+
 /**
- * The image of a character a prompt is drawn from: the sheet's panel for the view the prompt
- * names (sheetView), else the card's first image.
+ * The approved view closest to the shot a prompt describes: its sheet view's (sheetView), else a
+ * three-quarter or waist-up shot's or a full-length one's.
+ */
+export function closestView(prompt: string): CharacterView | undefined {
+  const role = sheetView(prompt);
+  if (role) return closestViews[role];
+  const text = prompt.toLowerCase();
+  if (
+    /\b(three-quarter|3\/4 view|waist-up|waist up|over (the|her|his|their) shoulder)\b/.test(text)
+  )
+    return "threeQuarter";
+  if (/\b(full-length|full length|wide shot)\b/.test(text)) return "fullBody";
+}
+
+/**
+ * The image of a character a prompt is drawn from: its approved view closest to the shot
+ * (closestView), else the sheet's panel for the view the prompt names (sheetView), else the card's
+ * first image.
  */
 export function characterImage(
-  card: Pick<Character, "referenceIds" | "sheet">,
+  card: Pick<Character, "referenceIds" | "sheet" | "views">,
   prompt: string,
 ): string | undefined {
+  const closest = closestView(prompt);
+  const approved = closest && card.views?.[closest];
+  if (approved && card.referenceIds.includes(approved)) return approved;
   const view = sheetView(prompt);
   return (
     card.sheet?.panels?.find((panel) => panel.role === view)?.referenceId || card.referenceIds[0]
@@ -307,13 +333,21 @@ export function characterProfiles<
 /**
  * What leads a prompt for a character, with the card's description verbatim: the reference image
  * names the person and the description adds lasting looks, so the prompt after it only sets the
- * outfit and scene, naming its `images` in the plural when the run sends several. Without the
- * image (`fromImage` false) the description alone leads.
+ * outfit and scene, naming its `images` in the plural when the run sends several, or by number
+ * (1-based, in the run's order) where several characters share it. Without the image (`fromImage`
+ * false) the description alone leads.
  */
-export function characterLead(description: string, fromImage = true, images = 1) {
+export function characterLead(
+  description: string,
+  fromImage = true,
+  images: number | number[] = 1,
+) {
   const looks = description.trim().replace(/[\s.,;:]+$/, "");
   if (!fromImage) return looks && `${looks}.`;
-  return `The person from the reference image${images > 1 ? "s" : ""}${looks ? `, ${looks},` : ""} with the same face, hair and build.`;
+  const source = Array.isArray(images)
+    ? `reference image${images.length > 1 ? "s" : ""} ${images.slice(0, -1).join(", ")}${images.length > 1 ? " and " : ""}${images.at(-1)}`
+    : `the reference image${images > 1 ? "s" : ""}`;
+  return `The person from ${source}${looks ? `, ${looks},` : ""} with the same face, hair and build.`;
 }
 
 /** The prompt led by a card's identity (characterLead), unless it already holds it. */

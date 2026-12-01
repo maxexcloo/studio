@@ -3,7 +3,6 @@ import sharp from "sharp";
 import {
   characterImage,
   characterImageIds,
-  characterImages,
   characterLead,
   keepsIdentity,
   maxCardName,
@@ -181,57 +180,86 @@ export async function sheetPanels(buffer) {
 }
 
 /**
- * A run's references (`{ assetId, slot }`) with the account's characters' sheets in play: the
- * card's first image becomes the sheet's panel for the view the `prompt` names (characterImage),
- * followed by its other images where the `profile` has room (withCharacterImages), and on a video `profile` that animates subjects (MiniMax H3's Reference profiles) any image of
- * the character becomes its whole sheet, or the sheet joins a frame made with the character in
- * the next free slot. `madeWith(assetId)` lists the asset IDs a gallery image was made with.
+ * A run's references (`{ assetId, slot }`) with the account's characters' images in play: each
+ * card's first image becomes its approved view or sheet panel closest to the shot the `prompt`
+ * describes (characterImage), followed, when it is the run's only character, by its other images
+ * where the `profile` has room (withCharacterImages). On a video `profile` that animates subjects
+ * (MiniMax H3's Reference profiles) any image of a character becomes its whole sheet, or the sheet
+ * joins a frame made with the character in the next free slot. `madeWith(assetId)` lists the asset
+ * IDs a gallery image was made with.
  */
 export function sheetReferences({ references, prompt, cards, profile, madeWith = () => [] }) {
-  const swap = (at, assetId) =>
-    references.with(at, {
-      slot: references[at].slot,
+  const swap = (list, at, assetId) =>
+    list.with(at, {
+      slot: list[at].slot,
       assetId,
-      ...(references[at].strength !== undefined ? { strength: references[at].strength } : {}),
+      ...(list[at].strength !== undefined ? { strength: list[at].strength } : {}),
     });
   const subjects = Boolean(profile && takesSubjects(profile));
+  const sheetOf = (card) =>
+    card.sheet?.panels?.find((panel) => panel.role === "sheet")?.referenceId;
+  const present = cards.filter((card) => {
+    const own = new Set(characterImageIds(card));
+    return references.some((asset) => own.has(asset.assetId));
+  });
+  let result = references;
+  for (const card of present) {
+    const own = new Set(characterImageIds(card));
+    const at = result.findIndex((asset) => own.has(asset.assetId));
+    if (subjects) {
+      const sheet = sheetOf(card);
+      if (sheet && !result.some((asset) => asset.assetId === sheet))
+        result = swap(result, at, sheet);
+      continue;
+    }
+    if (result[at].assetId !== card.referenceIds[0]) continue;
+    const { slot } = result[at];
+    const view = characterImage(card, prompt);
+    if (view !== card.referenceIds[0]) result = swap(result, at, view);
+    if (profile && present.length === 1) result = withCharacterImages(result, slot, card, profile);
+  }
+  if (!subjects || present.length) return result;
   for (const card of cards) {
     const own = new Set(characterImageIds(card));
-    const at = references.findIndex((asset) => own.has(asset.assetId));
-    if (subjects) {
-      const sheet = card.sheet?.panels?.find((panel) => panel.role === "sheet")?.referenceId;
-      if (!sheet || references.some((asset) => asset.assetId === sheet)) continue;
-      if (at >= 0) return swap(at, sheet);
-      if (!references.some((asset) => madeWith(asset.assetId).some((id) => own.has(id)))) continue;
-      const taken = new Set(references.map((asset) => asset.slot));
-      const slot = profile.mediaInputs.find((input) => !taken.has(input.id))?.id;
-      return slot ? [...references, { assetId: sheet, slot }] : references;
-    }
-    if (at < 0 || references[at].assetId !== card.referenceIds[0]) continue;
-    const view = characterImage(card, prompt);
-    const viewed = view === card.referenceIds[0] ? references : swap(at, view);
-    return profile ? withCharacterImages(viewed, references[at].slot, card, profile) : viewed;
+    const sheet = sheetOf(card);
+    if (!sheet || !result.some((asset) => madeWith(asset.assetId).some((id) => own.has(id))))
+      continue;
+    const taken = new Set(result.map((asset) => asset.slot));
+    const slot = profile.mediaInputs.find((input) => !taken.has(input.id))?.id;
+    return slot ? [...result, { assetId: sheet, slot }] : result;
   }
-  return references;
+  return result;
 }
 
 /**
- * The run's prompt with a character's lead naming its images in the plural where the run sends
- * several of them (sheetReferences).
+ * The run's prompt with each character's lead naming the images the run sends of it: in the
+ * plural where it sends several, and by number, in the `profile`'s slot order, where several
+ * characters share the run, so each person is drawn from their own images.
  */
-export function characterPrompt({ prompt, references, cards }) {
-  for (const card of cards) {
+export function characterPrompt({ prompt, references, cards, profile }) {
+  const ordered = profile?.mediaInputs?.length
+    ? profile.mediaInputs.flatMap((slot) => references.filter((asset) => asset.slot === slot.id))
+    : references;
+  const sent = cards.flatMap((card) => {
     const own = new Set([...card.referenceIds, ...characterImageIds(card)]);
+    const numbers = ordered.flatMap((asset, index) => (own.has(asset.assetId) ? [index + 1] : []));
     const lead = characterLead(card.description);
-    if (prompt.includes(lead) && references.filter((asset) => own.has(asset.assetId)).length > 1)
-      return prompt.replace(lead, characterLead(card.description, true, 2));
-  }
-  return prompt;
+    return numbers.length && prompt.includes(lead) ? [{ card, lead, numbers }] : [];
+  });
+  return sent.reduce(
+    (text, { card, lead, numbers }) =>
+      text.replace(
+        lead,
+        characterLead(card.description, true, sent.length > 1 ? numbers : numbers.length),
+      ),
+    prompt,
+  );
 }
 
 /**
- * A character's other images (2–4) after its own, in the free places of its slot's linked stack
- * (slotGroups) on a `profile` that keeps faces from its references; never a start or end frame.
+ * A character's other images, its first included, after the one the run sends, in the free places
+ * of its slot's linked stack (slotGroups) on a `profile` that keeps faces from its references;
+ * never a start or end frame.
  */
 function withCharacterImages(references, slot, card, profile) {
   if (!keepsIdentity(profile)) return references;
@@ -247,7 +275,6 @@ function withCharacterImages(references, slot, card, profile) {
     ),
   );
   const others = card.referenceIds
-    .slice(characterImages)
     .filter((id) => !references.some((asset) => asset.assetId === id))
     .slice(0, free.length);
   return [...references, ...others.map((assetId, index) => ({ assetId, slot: free[index] }))];
