@@ -419,7 +419,7 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
        WHERE position = 1 AND count > 0
      )
      SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject,
-       sum(count) OVER () AS total
+       count(*) OVER () AS total
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,

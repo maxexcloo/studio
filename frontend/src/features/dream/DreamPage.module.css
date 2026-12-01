@@ -436,6 +436,8 @@
   padding: var(--mantine-spacing-xs) var(--mantine-spacing-sm) 0;
   padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
+}
+:where(:root[data-phone]) .previewButtons {
   background: var(--studio-glass-chrome);
   border-top: 1px solid var(--mantine-color-default-border);
 }
