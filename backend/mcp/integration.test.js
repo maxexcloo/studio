@@ -3903,6 +3903,7 @@ test("Generate previews and saves fresh comparison options with exact seeds, siz
     profile_id: profile.id,
     prompts: ["A lantern at a tram stop"],
     axis: "Settings",
+    title: "Lantern Outside the Tram Stop",
     options: [
       { label: "Clean", resolution: "1K", loras: {} },
       {
@@ -3942,6 +3943,7 @@ test("Generate previews and saves fresh comparison options with exact seeds, siz
     ({ method, path }) => method === "POST" && path === "/comparisons",
   );
   assert.deepEqual(comparison.body.labels, ["A · Clean", "B · Mixed"]);
+  assert.equal(comparison.body.title, args.title);
 });
 
 test("MCP advertises native sizing and submits tiled 2K with an explicit reference role", async (t) => {
