@@ -62,7 +62,7 @@ export function registerResultTools({
     server,
     "status",
     "check status",
-    "Status, prompt, outputs and winner.",
+    "Check job and outputs.",
     { ...job, wait_seconds: wait },
     async ({ job_id, wait_seconds }, signal) => {
       const { jobId: id, index } = await resolveOutput(job_id, signal);
@@ -394,7 +394,7 @@ export function registerResultTools({
     server,
     "handover",
     "copy chat summary",
-    "Handover on request or near 90% context. Include decisions and open work.",
+    "Handover at 90% context or on request. Include open work and decisions.",
     {
       summary: z.string().trim().min(1).max(12000),
     },
@@ -453,8 +453,7 @@ export function registerResultTools({
           maxJobsPerCall - 1,
           `also takes at most ${maxJobsPerCall - 1} images; review the rest in another call only if asked.`,
         )
-        .optional()
-        .describe("One image each."),
+        .optional(),
     },
     async ({ job_id, output_index, compare_to, compare_to_output_index, also = [] }, signal) => {
       // A whole set's ref stands for each of its images.
@@ -606,7 +605,7 @@ export function registerResultTools({
     server,
     "upload",
     "upload reference",
-    `Upload a PNG, JPEG or WebP reference image (base64, at most ${maxUploadMegabytes} MB).`,
+    `Upload PNG, JPEG or WebP as base64 (max ${maxUploadMegabytes} MB).`,
     {
       // Left unbounded below so an empty file gets upload's own advice, not a schema refusal.
       content_base64: z.string().max(maxUploadBase64),

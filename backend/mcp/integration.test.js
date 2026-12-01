@@ -3890,6 +3890,60 @@ test("MCP advertises and submits the provider's own native resolution options", 
   assert.equal(f.submitted.length, 1);
 });
 
+test("Generate previews and saves fresh comparison options with exact seeds, sizes and LoRA stacks", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client("fresh-compare");
+  const profile = {
+    ...structuredClone(imageProfile),
+    options: { ...imageProfile.options, resolutions: ["1k", "2k"] },
+    defaults: { ...imageProfile.defaults, resolution: "1k" },
+  };
+  await f.profiles([profile]);
+  const args = {
+    profile_id: profile.id,
+    prompts: ["A lantern at a tram stop"],
+    axis: "Settings",
+    options: [
+      { label: "Clean", resolution: "1K", loras: {} },
+      {
+        label: "Mixed",
+        seed: 0,
+        resolution: "2K",
+        loras: { "fixture-effect": 0.5, "fixture-unknown": 0.4 },
+      },
+    ],
+  };
+  await failure(client, "generate", {
+    ...args,
+    options: [args.options[0], { ...args.options[1], resolution: "4K" }],
+  });
+  assert.equal(f.submitted.length, 0);
+  const preview = data(await call(client, "generate", { ...args, preview: true }));
+  assert.equal(f.submitted.length, 0);
+  assert.equal(preview.options[1].seed, 0);
+  const reply = data(await call(client, "generate", args));
+  assert.ok(reply.compare?.includes("/compare/"));
+  assert.deepEqual(
+    f.submitted.map(({ seed, resolution }) => [String(seed), resolution]),
+    [
+      [String(preview.options[0].seed), "1k"],
+      ["0", "2k"],
+    ],
+  );
+  assert.deepEqual(f.submitted[0].loras, []);
+  assert.deepEqual(
+    f.submitted[1].loras.map(({ name, strength }) => [name, strength]),
+    [
+      ["fixture-effect.safetensors", 0.5],
+      ["fixture-unknown.safetensors", 0.4],
+    ],
+  );
+  const comparison = f.requests.findLast(
+    ({ method, path }) => method === "POST" && path === "/comparisons",
+  );
+  assert.deepEqual(comparison.body.labels, ["A · Clean", "B · Mixed"]);
+});
+
 test("MCP advertises native sizing and submits tiled 2K with an explicit reference role", async (t) => {
   const f = await fixture(t);
   const client = await f.client("native-sizing");
