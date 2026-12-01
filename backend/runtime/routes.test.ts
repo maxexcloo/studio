@@ -106,6 +106,7 @@ test("administrator runtime routes preview, apply and report operations, with pl
   controller.useQueue({
     load: () => ({ media: { jobs: [], queued: 0 } }),
     waitingTier: () => Infinity,
+    waitingSince: () => Infinity,
     cancel: async () => ({ cancelled: 1, cancelling: 0 }),
     releaseStale: () => {},
     end: async () => {},

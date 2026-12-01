@@ -556,7 +556,8 @@ test("a Studio restart mid-swap keeps the swap, restores it and still returns to
 
 /**
  * A queue whose Radiance work holds `leases` until it ends; `stale` ones go when released. `tiers`
- * holds the highest tier waiting on each workload.
+ * holds the highest tier waiting on each workload, `foreground` that of its Studio and MCP work and
+ * `since` when its oldest job of that tier was queued.
  */
 function fakeQueue(stale: { release(): void }[] = []) {
   const leases: { release(): void }[] = [];
@@ -564,17 +565,23 @@ function fakeQueue(stale: { release(): void }[] = []) {
   const tiers = new Map<string, number>();
   const modelWait = new Set<string>();
   const foreground = new Map<string, number>();
+  const since = new Map<string, number>();
   return {
     leases,
     calls,
     tiers,
     modelWait,
     foreground,
+    since,
     queue: {
       waitingTier: (id: string, { includeModelWait = false, foregroundOnly = false } = {}) =>
         modelWait.has(id) && !includeModelWait
           ? Infinity
           : ((foregroundOnly ? foreground : tiers).get(id) ?? Infinity),
+      waitingSince: (id: string, rank: number, { includeModelWait = false } = {}) =>
+        (modelWait.has(id) && !includeModelWait) || tiers.get(id) !== rank
+          ? Infinity
+          : (since.get(id) ?? Infinity),
       load: () => ({
         radiance: {
           jobs: [
@@ -637,6 +644,57 @@ test("waiting foreground work returns Radiance as soon as the upscale lease ends
     "scale radiance/radiance 1",
   ]);
   (await controller.acquire("radiance", 4)).release();
+});
+
+test("the oldest Dream job takes the GPUs in turn while Dream work keeps both workers busy", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller, advance } = fixture(["image"], {
+    withRadiance: true,
+    onDemand: true,
+    store,
+  });
+  const { queue, tiers, since } = fakeQueue();
+  controller.useQueue(queue);
+  // Image runs one Dream photo and has newer ones waiting; an older one waits for Radiance.
+  tiers.set("image", 3).set("radiance", 3);
+  since.set("radiance", 1).set("image", 2);
+  const accepted = await controller.acquire("image", 3);
+  advance(10 * 60_000);
+  await assert.rejects(controller.acquire("radiance", 3), /Waiting for Radiance/);
+  await settle();
+  // Image's accepted work finishes first, and it takes no more.
+  assert.deepEqual(kube.log, []);
+  await assert.rejects(controller.acquire("image", 3), /Waiting for the runtime change/);
+  accepted.release();
+  await controller.settled;
+  assert.deepEqual(kube.log, [
+    "scale comfyui/image 0",
+    "gone comfyui/image",
+    "scale radiance/radiance 1",
+  ]);
+  assert.match(
+    (await controller.observe()).history[0].requestedBy,
+    /^automatic: back to Radiance for Dream work waiting its turn/,
+  );
+
+  // Image's newer work waits until Radiance has taken the job it returned for.
+  advance(2 * 60_000);
+  await assert.rejects(controller.acquire("image", 3), /Studio is switching the GPUs/);
+  await settle();
+  await controller.settled;
+  assert.equal(kube.log.length, 3);
+  const returnedFor = await controller.acquire("radiance", 3);
+  since.set("radiance", 3);
+  await assert.rejects(controller.acquire("image", 3), /Studio is switching the GPUs/);
+  await settle();
+  returnedFor.release();
+  await controller.settled;
+  assert.deepEqual(kube.log.slice(3), [
+    "scale radiance/radiance 0",
+    "gone radiance/radiance",
+    "scale comfyui/image 1",
+  ]);
 });
 
 test("an upgrade cannot start parked Radiance over a temporary ComfyUI placement", async () => {
@@ -803,11 +861,12 @@ test("a cold swap returns as soon as its last waiting job goes away", async () =
 test("a swap for on-demand work holds while Radiance has work of a higher tier waiting", async () => {
   const { kube, controller } = fixture(["radiance"], { withRadiance: true, onDemand: true });
   await placeByHand(controller, ["radiance"]);
-  const { tiers, queue } = fakeQueue();
+  const { tiers, foreground, queue } = fakeQueue();
   controller.useQueue(queue);
   const accepted = await controller.acquire("radiance");
   // MCP work waits for Image while manual work waits for Radiance.
   tiers.set("image", 1).set("radiance", 0);
+  foreground.set("image", 1).set("radiance", 0);
   await assert.rejects(controller.acquire("image"), /Studio is switching the GPUs/);
   accepted.release();
   await settle();
@@ -825,6 +884,7 @@ test("a swap for on-demand work holds while Radiance has work of a higher tier w
   );
   const manual = await controller.acquire("radiance", 0);
   tiers.set("radiance", 1);
+  foreground.set("radiance", 1);
   await settle();
   assert.match((await controller.observe()).operation!.progress, /accepted operation on Radiance/);
   // Work of the swap's own tier waits for it.
@@ -850,6 +910,7 @@ test("Radiance short of host memory restarts once idle and quiet, then queues th
   const retried: string[] = [];
   controller.useQueue({
     waitingTier: () => Infinity,
+    waitingSince: () => Infinity,
     load: () => ({ radiance: { jobs: [], queued: 1 } }),
     memoryFailure: () => reason,
     retryMemoryFailures: () => {
