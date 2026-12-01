@@ -312,11 +312,11 @@ export const assistMenu = ({
   last: Action[];
 }): ActionGroups => {
   if (loading) return [[{ id: "loading", label: "Loading…", disabled: true }]];
-  const choices = keepTemplateOrder
-    ? templates
-    : [...templates].sort((a, b) => compareNames(a.label, b.label));
+  const choices = groupsFirst(
+    keepTemplateOrder ? templates : [...templates].sort((a, b) => compareNames(a.label, b.label)),
+  );
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  const ideas = suggestions?.options ?? [];
+  const ideas = groupsFirst(suggestions?.options ?? []);
   if (!ideas.length || !choices.length) return [settings, ideas, choices, tail, ...others, last];
   return [
     settings,
@@ -329,6 +329,12 @@ export const assistMenu = ({
     last,
   ];
 };
+
+/** Groups lead single entries, each keeping its order. */
+const groupsFirst = (actions: Action[]) => [
+  ...actions.filter((action) => action.menu),
+  ...actions.filter((action) => !action.menu),
+];
 
 function templateChoices<T extends AssistantChangeOption>(
   options: T[],

@@ -168,7 +168,8 @@ recur across features.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
   Suggestions and Templates are separate submenus with their own icons,
   listed inline when only one is offered (an empty prompt offers only its
-  ideas), with Custom… and Refresh at the top level. They open, apply, Undo
+  ideas), with Custom… and Refresh at the top level. Within each, groups come
+  before single entries. They open, apply, Undo
   and close the same on every surface, the phone editor included.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
