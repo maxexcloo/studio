@@ -563,14 +563,18 @@ function fakeQueue(stale: { release(): void }[] = []) {
   const calls: string[] = [];
   const tiers = new Map<string, number>();
   const modelWait = new Set<string>();
+  const foreground = new Map<string, number>();
   return {
     leases,
     calls,
     tiers,
     modelWait,
+    foreground,
     queue: {
-      waitingTier: (id: string, { includeModelWait = false } = {}) =>
-        modelWait.has(id) && !includeModelWait ? Infinity : (tiers.get(id) ?? Infinity),
+      waitingTier: (id: string, { includeModelWait = false, foregroundOnly = false } = {}) =>
+        modelWait.has(id) && !includeModelWait
+          ? Infinity
+          : ((foregroundOnly ? foreground : tiers).get(id) ?? Infinity),
       load: () => ({
         radiance: {
           jobs: [
@@ -598,6 +602,42 @@ function fakeQueue(stale: { release(): void }[] = []) {
     },
   };
 }
+
+test("waiting foreground work returns Radiance as soon as the upscale lease ends", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller } = fixture(["image"], { withRadiance: true, onDemand: true, store });
+  const { queue, tiers, foreground } = fakeQueue();
+  controller.useQueue(queue);
+  const accepted = await controller.acquire("image");
+
+  try {
+    tiers.set("radiance", 4);
+    foreground.set("radiance", 4);
+    await assert.rejects(controller.acquire("radiance", 4), /Waiting for Radiance/);
+    await settle();
+    assert.deepEqual(kube.log, []);
+  } finally {
+    accepted.release();
+  }
+
+  // A Dream image still has precedence over a Studio video.
+  tiers.set("image", 3);
+  await assert.rejects(controller.acquire("radiance", 4), /Waiting for Radiance/);
+  await settle();
+  assert.deepEqual(kube.log, []);
+
+  tiers.delete("image");
+  await assert.rejects(controller.acquire("radiance", 4), /Waiting for Radiance/);
+  await settle();
+  await controller.settled;
+  assert.deepEqual(kube.log, [
+    "scale comfyui/image 0",
+    "gone comfyui/image",
+    "scale radiance/radiance 1",
+  ]);
+  (await controller.acquire("radiance", 4)).release();
+});
 
 test("an upgrade cannot start parked Radiance over a temporary ComfyUI placement", async () => {
   const store = sharedStore()();
