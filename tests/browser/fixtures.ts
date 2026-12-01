@@ -1316,12 +1316,12 @@ export async function promptTool(scope: Page | Locator, box: string, label: stri
 /** Opens a text box's tools menu. */
 export async function promptMenu(scope: Page | Locator, box: string) {
   const page = "page" in scope ? scope.page() : scope;
-  const buttons = scope.getByRole("button", { name: new RegExp(`^(AI|Actions for ${box})$`) });
+  const buttons = scope.getByRole("button", { name: new RegExp(`^(AI|Actions) for ${box}$`) });
   const tools = scope.getByRole("group", { name: `${box} Tools`, exact: true });
   // A box being typed in carries its tools in a named group; at rest the composer's Negative
   // Prompt follows its Prompt.
   const button = (await tools.count())
-    ? tools.getByRole("button", { name: "AI", exact: true })
+    ? tools.getByRole("button", { name: `AI for ${box}`, exact: true })
     : box === "Negative Prompt"
       ? buttons.last()
       : buttons.first();
@@ -1376,7 +1376,7 @@ export async function editorMenu(scope: Page | Locator, box: string, tool: strin
   const page = "page" in scope ? scope.page() : scope;
   await page
     .getByRole("dialog", { name: box, exact: true })
-    .getByRole("button", { name: "AI", exact: true })
+    .getByRole("button", { name: `AI for ${box}`, exact: true })
     .click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText(tool, { exact: true })).toBeVisible();

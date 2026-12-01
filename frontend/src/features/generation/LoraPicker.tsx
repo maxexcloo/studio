@@ -391,6 +391,10 @@ function LoraChoices({
   const families = [...new Set(available.flatMap(familiesOf).map(loraFamilyId))].sort((a, b) =>
     compareNames(modelFamilyLabel(a), modelFamilyLabel(b)),
   );
+  // Without a family to leave out, the filter would not narrow the list.
+  const narrowing = families.some((value) =>
+    available.some((file) => !fitsFamily(familiesOf(file), value)),
+  );
   // The profile's family until another is chosen; All Families when no LoRA lists it.
   const ownFamily = loraFamilyId(profile?.family || "");
   const family =
@@ -504,12 +508,14 @@ function LoraChoices({
       query={picker.query}
       onQueryChange={picker.setQuery}
       filters={
-        <FilterChoices
-          label="Family"
-          data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
-          value={family === "all" ? null : family}
-          onChange={(value) => picker.setFamily(value ?? "all")}
-        />
+        narrowing ? (
+          <FilterChoices
+            label="Family"
+            data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
+            value={family === "all" ? null : family}
+            onChange={(value) => picker.setFamily(value ?? "all")}
+          />
+        ) : undefined
       }
       filterCount={Number(family !== "all")}
       onClearFilters={() => picker.setFamily("all")}

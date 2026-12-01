@@ -35,6 +35,7 @@ import { titleCase } from "../../../../shared/titles";
 import { api } from "../../api";
 import { ClearButton } from "../../ui/ClearButton";
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { keepFocus } from "../../ui/keepFocus";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextToolsBar } from "../../ui/TextBox";
 import type { SheetTyping } from "../../ui/TextEntrySheet";
@@ -456,7 +457,7 @@ export function ProjectForm({
             {field ? (
               <DialogFooter key="typing">
                 <div className={classes.tools} ref={setToolsBar} />
-                <Button onMouseDown={(event) => event.preventDefault()} onClick={typing.done}>
+                <Button onMouseDown={keepFocus} onClick={typing.done}>
                   Done
                 </Button>
               </DialogFooter>

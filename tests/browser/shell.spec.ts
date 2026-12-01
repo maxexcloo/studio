@@ -15,6 +15,16 @@ test("Nested pickers consume outside presses one layer at a time", async ({ page
   // Keep native popovers on touch projects too, rather than their full-screen phone sheets.
   await page.setViewportSize({ width: 1200, height: 900 });
   await fixtures(page);
+  await page.route("**/api/loras/info", (route) =>
+    route.fulfill({
+      json: {
+        loras: {
+          "detail.safetensors": { title: "Detail Slider", families: ["test"], type: "slider" },
+          "soft-style.safetensors": { title: "Soft Style", families: ["other"], type: "style" },
+        },
+      },
+    }),
+  );
   await create(page);
   const composerUrl = page.url();
   await openLoraChoices(page);

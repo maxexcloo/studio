@@ -150,9 +150,9 @@ export const icons = {
   backAndForth: ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
-  /** Character cards: their tab, section and Use as Character. */
   /** Browsing a site for media to import, such as Redlib. */
   browse: Globe,
+  /** Character cards: their tab, section and Use as Character. */
   character: ContactRound,
   /** The chat site (LibreChat) the navigation links to. */
   chat: MessageCircle,

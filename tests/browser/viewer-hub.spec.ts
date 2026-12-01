@@ -277,7 +277,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
       profileId: "image:fast",
     },
   ]);
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveCount(0);
@@ -285,7 +285,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveText("Recreate");
   expect(asked.at(-1)).toMatchObject({ actions: ["recreate"], request: "make it night" });
   expect(asked.at(-1)).not.toHaveProperty("profileId");
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await askForChange("Edit");
   await expect(field).toHaveValue("An amber bird at night");
@@ -514,7 +514,7 @@ test("Edit offers the image's next steps as changes, and picking one asks at onc
     },
   ]);
   // Undo restores the prompt before the suggestion.
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
 });
@@ -690,7 +690,9 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
   if (testInfo.project.use.isMobile) {
     await field.focus();
     await expect.poll(height).toBeLessThan(line * 1.5);
-    const ai = (await viewer.getByRole("button", { name: "AI", exact: true }).boundingBox())!;
+    const ai = (await viewer
+      .getByRole("button", { name: "AI for Prompt", exact: true })
+      .boundingBox())!;
     const send = (await viewer
       .getByRole("button", { name: "Generate", exact: true })
       .boundingBox())!;
@@ -755,7 +757,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     ).toBeVisible();
   }
   await field.fill("The bird unfolds its wings.");
-  const more = dialog.getByRole("button", { name: "AI", exact: true });
+  const more = dialog.getByRole("button", { name: "AI for Instruction", exact: true });
   // Phones copy and clear above the keyboard; desktop leaves both to the browser.
   if (phone) {
     const edit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
@@ -770,7 +772,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     await expect(field).toHaveValue("The bird unfolds its wings.");
   }
   await more.click();
-  const tools = page.getByRole("menu", { name: "AI", exact: true });
+  const tools = page.getByRole("menu", { name: "AI for Instruction", exact: true });
   await expect(tools.getByRole("menuitem", { name: "Get Suggestions", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Clear", exact: true })).toHaveCount(0);
@@ -869,7 +871,7 @@ test("The viewer prompt offers suggestions for review beside the field and in th
     }),
   );
   const suggest = async (surface: typeof viewer) => {
-    await surface.getByRole("button", { name: "AI", exact: true }).click();
+    await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
     await page.getByRole("menuitem", { name: "At Dusk", exact: true }).click();
     await expect(surface.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
       "An amber bird at dusk",
@@ -878,7 +880,7 @@ test("The viewer prompt offers suggestions for review beside the field and in th
   const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   await suggest(viewer);
   expect(state.jobs).toHaveLength(1);
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(prompt).toHaveValue("An amber bird");
   let editor = viewer;

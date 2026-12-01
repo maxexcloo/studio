@@ -1256,9 +1256,9 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
   await expect(negative).toBeVisible();
   await expect(tools).toHaveCount(0);
   await expect(negativeTools).toHaveCount(0);
-  await expect(sheet.getByRole("button", { name: "AI", exact: true })).toHaveCount(2);
+  await expect(sheet.getByRole("button", { name: /^AI for (Negative )?Prompt$/ })).toHaveCount(2);
   // The menu opens from the text's corner and leaves the keyboard down.
-  await sheet.getByRole("button", { name: "AI", exact: true }).first().click();
+  await sheet.getByRole("button", { name: "AI for Prompt", exact: true }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(prompt).not.toBeFocused();
@@ -1277,7 +1277,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI", "Copy", "Clear"]);
+    .toEqual(["AI for Prompt", "Copy", "Clear"]);
   await expect(output).toBeHidden();
   await expect(bar.getByRole("button", { name: "Generate Image", exact: true })).toBeHidden();
   const done = bar.getByRole("button", { name: "Done", exact: true });
@@ -1324,7 +1324,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI", "Copy", "Clear"]);
+    .toEqual(["AI for Negative Prompt", "Copy", "Clear"]);
   await done.click();
   await expect(negative).not.toBeFocused();
   await expect(negative).toHaveValue("Blurry feathers");

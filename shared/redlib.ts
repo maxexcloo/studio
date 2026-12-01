@@ -36,7 +36,10 @@ export function redlibSubreddits(input: string) {
   return [...new Set(names)].sort();
 }
 
-export const redlibFeedSubreddits = (path: string) => path.slice(3).toLowerCase().split("+");
+export const redlibFeedSubreddits = (path: string) =>
+  path.slice(3).toLowerCase().split("+").filter(Boolean);
+
+export const redlibFeedPath = (names: string[]) => `/r/${names.join("+")}`;
 
 export function redlibPagePath(value: unknown) {
   if (

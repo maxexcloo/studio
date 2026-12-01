@@ -16,6 +16,7 @@ import { activeLora, maxLoras, slotCapacity } from "../../../../shared/profiles"
 import type { GenerationInput, MediaKind, Profile, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { icons } from "../../ui/icons";
+import { keepFocus } from "../../ui/keepFocus";
 import { LoadingState } from "../../ui/LoadingState";
 import { TextToolsBar } from "../../ui/TextBox";
 import { useFailureBanner } from "../../ui/useFailureBanner";
@@ -447,7 +448,7 @@ export function GenerationEditor({
                   className={classes.typing}
                   radius="xl"
                   // The text keeps focus until the press ends, so the bar keeps Done under it.
-                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseDown={keepFocus}
                   onClick={onDone}
                 >
                   Done

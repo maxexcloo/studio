@@ -393,7 +393,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   const banned = editFeed.getByRole("row", { name: "r/landscape" });
   await expect(banned.getByText("Banned", { exact: true })).toBeVisible();
   await banned.getByRole("checkbox", { name: "Select r/landscape" }).check();
-  await editFeed.getByRole("button", { name: "Move To ▾" }).click();
+  await editFeed.getByRole("button", { name: "Move To", exact: true }).click();
   await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
   await editFeed.getByRole("button", { name: "Save", exact: true }).click();
   await expect(editFeed).toBeHidden();

@@ -177,7 +177,7 @@ export function DataTable<T>({
   /** The text the query matches; every word of the query must appear. */
   searchText?: SearchText<T>;
   initialSort?: Sort;
-  /** Shown when there are no rows; a query that hides every row shows No Matches. */
+  /** Shown when there are no rows; a query that hides every row shows "No matches." */
   empty: ReactNode;
   /** Keeps the empty line to its own height, for a section that holds several lists. */
   compact?: boolean;

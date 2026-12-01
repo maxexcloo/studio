@@ -211,6 +211,7 @@ export function GalleryToolbar<Sort extends string>({
       {filters && (
         <ChipPopup
           title="Filter Gallery"
+          tooltip={phone}
           spacious={false}
           opened={filtering}
           onOpenedChange={setFiltering}
