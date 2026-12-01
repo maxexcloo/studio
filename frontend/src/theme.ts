@@ -608,6 +608,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-panel-min-height": "min(6rem, 18dvh)",
       "--studio-popup-width": "25rem",
       "--studio-popup-wide-width": "56rem",
+      "--studio-picker-height": "clamp(18rem, calc(100dvh - 440px), 620px)",
       "--studio-motion-duration": `${theme.other.motionDuration}ms`,
       "--studio-motion-exit": `${exitDuration(theme.other.motionDuration)}ms`,
       "--studio-ease-enter": easing.enter,

@@ -1477,20 +1477,24 @@ export async function showGalleryView(
 /** Shows Liked, Uploads or the unfiltered Gallery. */
 export async function showOnly(page: Page, choice: "All" | "Liked" | "Uploads") {
   await showGalleryView(page, choice === "Uploads" ? "Uploads" : "Gallery");
-  // Liked is a view menu rating, shown as a removable chip while on.
+  // Liked is a rating filter, shown as a removable chip while on.
   const chip = page.getByRole("button", { name: "Remove Liked Filter", exact: true });
   if ((await chip.count()) > 0 !== (choice === "Liked"))
     await filterGalleryRating(page, choice === "Liked" ? "Liked" : "All");
   await expect(chip).toHaveCount(choice === "Liked" ? 1 : 0);
 }
 
-/** Chooses the gallery's rating in its view menu. */
+/** Chooses the gallery's rating in its Filter popover. */
 export async function filterGalleryRating(
   page: Page,
   name: "All" | "Disliked" | "Liked" | "Unrated",
 ) {
-  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Rating", exact: true })
+    .getByText(name, { exact: true })
+    .click();
+  await page.keyboard.press("Escape");
 }
 
 /** Shows the reference picker's Uploads tab, which lists uploaded images. */

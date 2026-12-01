@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { type Page, expect, test } from "@playwright/test";
 
 import {
   closeLoras,
@@ -218,18 +218,24 @@ test("The LoRA list starts on the profile's family and filters by family", async
   await expect(
     choices.getByRole("button", { name: "Supporting Adapter", exact: true }),
   ).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Filter LoRAs", exact: true })).toHaveCount(0);
   await expect(choices.getByRole("button", { name: "Soft Style", exact: true })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Other Detail", exact: true })).toHaveCount(0);
-  const family = page.getByRole("combobox", { name: "Family", exact: true });
-  await family.click();
-  await page.getByRole("option", { name: "All Families", exact: true }).click();
+  await chooseFamily(page, "All");
   await expect(choices.getByRole("button", { name: "Other Detail", exact: true })).toBeVisible();
-  await family.click();
-  await page.getByRole("option", { name: "Other", exact: true }).click();
+  await chooseFamily(page, "Other");
   await expect(choices.getByRole("button", { name: "Soft Style", exact: true })).toHaveCount(0);
   await expect(choices.getByRole("button", { name: "Other Detail", exact: true })).toBeDisabled();
 });
+
+/** Shows the LoRAs of a family, or All, from the Filter popup. */
+async function chooseFamily(page: Page, family: string) {
+  await page.getByRole("button", { name: "Filter LoRAs", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Family", exact: true })
+    .getByText(family, { exact: true })
+    .click();
+  await page.keyboard.press("Escape");
+}
 
 test("LoRA stack ordering is preserved in submitted inputs", async ({ page }, testInfo) => {
   const state = await fixtures(page);
@@ -338,8 +344,7 @@ test("LoRAs without a family show under All Families", async ({ page }) => {
   const choices = page.getByRole("list", { name: "LoRA Choices", exact: true });
   await expect(choices.getByRole("button", { name: "Detail Slider", exact: true })).toBeVisible();
   await expect(choices.getByRole("button", { name: "Soft Style", exact: true })).toHaveCount(0);
-  await page.getByRole("combobox", { name: "Family", exact: true }).click();
-  await page.getByRole("option", { name: "All Families", exact: true }).click();
+  await chooseFamily(page, "All");
   await expect(choices.getByRole("button", { name: "Soft Style", exact: true })).toBeVisible();
   // Clicking a row adds its LoRA and shows it chosen; the thumbs beside it rate without toggling.
   const row = choices.getByRole("button", { name: "Detail Slider", exact: true });
@@ -379,8 +384,7 @@ test("Phones open empty LoRA choices directly and reopen a populated stack", asy
   await expect(search).toBeVisible();
   await expect(search).not.toBeFocused();
   // The extra LoRAs list no family, so they show under All Families.
-  await adding.getByRole("combobox", { name: "Family", exact: true }).click();
-  await page.getByRole("option", { name: "All Families", exact: true }).click();
+  await chooseFamily(page, "All");
   // The list scrolls inside itself, keeping the search and the footer in sight.
   await adding.getByRole("button", { name: "Extra 9", exact: true }).scrollIntoViewIfNeeded();
   await expect(search).toBeInViewport();

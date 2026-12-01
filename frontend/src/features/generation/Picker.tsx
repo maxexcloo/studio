@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Badge,
   Box,
   Button,
   Combobox,
@@ -20,7 +19,7 @@ import {
   getDefaultZIndex,
   useCombobox,
 } from "@mantine/core";
-import { Check, ChevronDown, type LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import {
   type CSSProperties,
   type DragEvent,
@@ -38,6 +37,7 @@ import { menuWidth } from "../../theme";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
+import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";
 import { ChosenMark } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
@@ -45,7 +45,6 @@ import { ScrollingSegments } from "../../ui/ScrollingSegments";
 import { SearchInput } from "../../ui/SearchInput";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone, useTouch } from "../../ui/usePhone";
-import { chipProps, iconChipProps } from "./chip";
 import { uploadTypes } from "./references";
 
 import classes from "./Picker.module.css";
@@ -66,42 +65,26 @@ export function usePickerChoices(opened: boolean, empty: boolean) {
   return [adding, setAdding] as const;
 }
 
-export function FilterButton({
-  label,
-  count,
-  opened,
-  onClick,
-  ref,
+/** The Stack heading's count of what is in use out of what the model takes. */
+export function StackCount({
+  active,
+  capacity,
+  noun,
 }: {
-  label: string;
-  count: number;
-  opened: boolean;
-  onClick: () => void;
-  ref?: React.Ref<HTMLButtonElement>;
+  active: number;
+  capacity?: number;
+  noun: string;
 }) {
-  const phone = usePhone();
   return (
-    <Tooltip label={label} disabled={!phone || opened}>
-      <Button
-        {...(phone ? iconChipProps : chipProps)}
-        ref={ref}
-        aria-label={label}
-        aria-expanded={opened}
-        variant={count || opened ? "light" : "default"}
-        leftSection={phone ? undefined : <icons.filter size={15} />}
-        rightSection={phone ? undefined : <ChevronDown size={14} />}
-        pos="relative"
-        style={{ overflow: "visible" }}
-        onClick={onClick}
-      >
-        {phone ? <icons.filter size={16} /> : "Filter"}
-        {count > 0 && (
-          <Badge size="xs" circle variant="filled" pos="absolute" top={-4} right={-4} aria-hidden>
-            {count}
-          </Badge>
-        )}
-      </Button>
-    </Tooltip>
+    <Text
+      span
+      size="xs"
+      c="dimmed"
+      style={{ whiteSpace: "nowrap" }}
+      aria-label={capacity ? `${active} of ${capacity} ${noun}` : `${active} ${noun}`}
+    >
+      {capacity ? `${active}/${capacity}` : active}
+    </Text>
   );
 }
 

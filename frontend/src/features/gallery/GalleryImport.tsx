@@ -1,8 +1,9 @@
 import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
 import { redlibPagePath } from "../../../../shared/redlib";
@@ -164,14 +165,12 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
   const closeImport = () => {
     if (!upload.link.isPending) setImporting(false);
   };
-  const filesInput = useRef<HTMLInputElement>(null);
-  const folderInput = useRef<HTMLInputElement>(null);
-  const take = (input: HTMLInputElement) => {
-    const files = [...(input.files || [])];
-    // Choosing the same files again still fires a change.
-    input.value = "";
+  const take = (list: FileList | null) => {
+    const files = [...(list || [])];
     if (files.length) void upload.upload(files);
   };
+  const filesDialog = useFileDialog({ accept: uploadTypes.join(","), onChange: take });
+  const folderDialog = useFileDialog({ directory: true, onChange: take });
   const paste = () =>
     void readClipboard().then(({ files, text }) => {
       if (files.length) void upload.upload(files);
@@ -236,13 +235,13 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                   id: "upload-files",
                   label: "Upload Files…",
                   icon: icons.upload,
-                  onClick: () => filesInput.current?.click(),
+                  onClick: filesDialog.open,
                 },
                 {
                   id: "upload-folder",
                   label: "Upload Folder…",
                   icon: icons.uploadFolder,
-                  onClick: () => folderInput.current?.click(),
+                  onClick: folderDialog.open,
                 },
               ],
             ]}
@@ -302,23 +301,6 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           </Stack>
         </form>
       </PhoneModal>
-      <input
-        ref={filesInput}
-        type="file"
-        multiple
-        hidden
-        accept={uploadTypes.join(",")}
-        aria-label="Upload Files"
-        onChange={(event) => take(event.currentTarget)}
-      />
-      <input
-        ref={folderInput}
-        type="file"
-        hidden
-        aria-label="Upload Folder"
-        {...{ webkitdirectory: "" }}
-        onChange={(event) => take(event.currentTarget)}
-      />
     </>
   );
 }

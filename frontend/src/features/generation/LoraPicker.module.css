@@ -9,7 +9,7 @@
 }
 
 :where(:root:not([data-phone])) .choices {
-  height: min(30rem, 60dvh);
+  height: var(--studio-picker-height);
 }
 
 :where(:root[data-phone]) .choices {

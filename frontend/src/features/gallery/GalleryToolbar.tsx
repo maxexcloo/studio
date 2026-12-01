@@ -6,6 +6,7 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
 import type { MediaKind } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
+import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
 import { layerAbove } from "../../ui/popupClicks";
@@ -13,7 +14,6 @@ import { SearchInput } from "../../ui/SearchInput";
 import { SortMenu } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { iconChipProps } from "../generation/chip";
-import { FilterButton } from "../generation/Picker";
 import {
   type FilterChip,
   FilterChips,
@@ -86,6 +86,7 @@ export function GalleryMediaToolbar({
             toggles={toggles}
             viewed
             comparison
+            rating
           />
         ),
       }}
@@ -209,7 +210,7 @@ export function GalleryToolbar<Sort extends string>({
       )}
       {filters && (
         <ChipPopup
-          title="Filters"
+          title="Filter Gallery"
           spacious={false}
           opened={filtering}
           onOpenedChange={setFiltering}

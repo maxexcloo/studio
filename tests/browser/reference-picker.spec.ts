@@ -132,13 +132,8 @@ test("Escape closes only the innermost reference layer; selection applies at onc
   await expect(menu).toBeHidden();
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Filter Gallery", exact: true }).click();
-  const models = picker.getByRole("combobox", { name: "Models", exact: true });
+  const models = picker.getByRole("textbox", { name: "Search Models", exact: true });
   await models.click();
-  const options = picker.getByRole("listbox");
-  await expect(options).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(options).toBeHidden();
-  await expect(picker).toBeVisible();
   // Each Escape closes the topmost layer: the filters, then the picker.
   await models.press("Escape");
   await expect(page.getByRole("dialog", { name: "Filter Gallery", exact: true })).toBeHidden();
@@ -709,5 +704,5 @@ test("Liked narrows the reference choices, and Uploads leaves the Show filters o
   await picker.getByRole("button", { name: "Filter Uploads", exact: true }).click();
   const uploadFilters = page.getByRole("dialog", { name: "Filter Uploads", exact: true });
   await expect(uploadFilters).toBeVisible();
-  await expect(uploadFilters.getByRole("group", { name: "Show", exact: true })).toHaveCount(0);
+  await expect(uploadFilters.getByRole("group", { name: "Origin", exact: true })).toHaveCount(0);
 });

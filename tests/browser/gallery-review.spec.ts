@@ -183,7 +183,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await galleryFilters.click();
   await page
     .getByRole("group", { name: "Origin", exact: true })
-    .getByRole("button", { name: "Neither" })
+    .getByText("Neither", { exact: true })
     .click();
   await page.keyboard.press("Escape");
   await expect(galleryFilters).toHaveAttribute("aria-expanded", "false");
@@ -204,8 +204,8 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   const removeChat = page.getByRole("button", { name: "Remove Chat Filter", exact: true });
   await reviewFilterTrigger.click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
-  await origin.getByRole("button", { name: "Neither", exact: true }).click();
-  await origin.getByRole("button", { name: "Chat", exact: true }).click();
+  await origin.getByText("Neither", { exact: true }).click();
+  await origin.getByText("Chat", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
   if (isMobile) {
@@ -215,7 +215,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await removeChat.click();
   await expect(removeChat).toBeHidden();
   if (!isMobile) await reviewFilterTrigger.click();
-  await origin.getByRole("button", { name: "Dream", exact: true }).click();
+  await origin.getByText("Dream", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Dream Bird", { exact: true })).toBeVisible();
 });

@@ -33,6 +33,7 @@ import { NameWithFlags } from "../../ui/NameWithFlags";
 import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { useFailureBanner } from "../../ui/useFailureBanner";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
@@ -621,6 +622,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
     onSuccess: () => setActing(null),
   });
   const galleries = useQuery(galleryOwnersQuery);
+  useFailureBanner(galleries.error);
   const ownerOf = (account: Account) => galleries.data?.owners[account.id];
   const galleryOf = (account: Account) => ownerOf(account)?.items || 0;
   const removeGallery = useMutation({
@@ -640,26 +642,23 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
   const defaultGroup = data.accessProfiles.find(
     (group) => group.id === data.defaultAccessProfileId,
   );
-  const groupCell = (account: Account) =>
-    account.role === "user" ? (
-      <Select
-        aria-label={`Access Group for ${account.username}`}
-        size="xs"
-        value={account.accessProfileId || null}
-        placeholder="Choose Group"
-        data={groups}
-        allowDeselect={false}
-        w={{ base: 140, sm: 200 }}
-        flex="none"
-        onChange={(accessProfileId) =>
-          accessProfileId && change.mutate({ id: account.id, patch: { accessProfileId } })
-        }
-      />
-    ) : (
-      <Text size="sm" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-        All Groups
-      </Text>
-    );
+  // Administrators reach every group, so theirs reads All Groups in the same field, locked.
+  const groupCell = (account: Account) => (
+    <Select
+      aria-label={`Access Group for ${account.username}`}
+      size="xs"
+      value={account.role === "user" ? account.accessProfileId || null : null}
+      placeholder={account.role === "user" ? "Choose Group" : "All Groups"}
+      data={groups}
+      disabled={account.role !== "user"}
+      allowDeselect={false}
+      w={{ base: 140, sm: 200 }}
+      flex="none"
+      onChange={(accessProfileId) =>
+        accessProfileId && change.mutate({ id: account.id, patch: { accessProfileId } })
+      }
+    />
+  );
   const target = acting?.account;
   const promote = target?.role === "user";
   return (

@@ -66,6 +66,13 @@ export async function definitionVersionText(kind: DefinitionKind, id: string, nu
   );
   return version.text || pretty(version.pack);
 }
+/** A lowercase, hyphenated ID from a name, as the backend takes one. */
+const idFromName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -91,6 +98,7 @@ function DefinitionForm({
     initialValues: { id, text: loaded.text || pretty(loaded.pack || { name: "", summary: "" }) },
   });
   const [tab, setTab] = useState<string | null>("details");
+  const [idEdited, setIdEdited] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
   // A restored version opens as an unsaved change over the current one.
   useEffect(() => {
@@ -118,6 +126,10 @@ function DefinitionForm({
   const backendBlock = backends && object(backends[backend]) ? backends[backend] : undefined;
   const metadata = block && backendBlock ? { ...block, ...backendBlock } : block;
   const metadataRaw = backendBlock ? { graph: backendBlock.graph, studio: metadata } : raw;
+  function setId(id: string) {
+    form.setFieldValue("id", id);
+    if (kind === "profile") field("id", id);
+  }
   function field(name: string, value: unknown) {
     if (!raw || !block) return;
     const next =
@@ -192,17 +204,6 @@ function DefinitionForm({
       }}
     >
       <Stack gap="md" flex={1} mih={0} style={{ overflowY: "auto" }}>
-        <TextInput
-          label="Definition ID"
-          value={form.values.id}
-          readOnly={!creating}
-          required
-          error={collision ? "This ID already exists." : undefined}
-          onChange={(event) => {
-            form.setFieldValue("id", event.currentTarget.value);
-            if (kind === "profile") field("id", event.currentTarget.value);
-          }}
-        />
         {loaded.warnings?.length ? (
           <Alert color="yellow" title="Workflow Import Review">
             {loaded.warnings.map((message, index) => (
@@ -233,7 +234,25 @@ function DefinitionForm({
                     label="Name"
                     required
                     value={String(metadata.name || "")}
-                    onChange={(event) => field("name", event.currentTarget.value)}
+                    onChange={(event) => {
+                      field("name", event.currentTarget.value);
+                      if (creating && !idEdited && kind !== "profile")
+                        setId(idFromName(event.currentTarget.value));
+                    }}
+                  />
+                  <TextInput
+                    label="Definition ID"
+                    description={
+                      creating ? "Follows the name until edited; fixed once created." : undefined
+                    }
+                    value={form.values.id}
+                    readOnly={!creating}
+                    required
+                    error={collision ? "This ID already exists." : undefined}
+                    onChange={(event) => {
+                      setIdEdited(true);
+                      setId(event.currentTarget.value);
+                    }}
                   />
                   {kind === "profile" ? (
                     <>
@@ -335,7 +354,7 @@ function DefinitionForm({
                       </SettingGroup>
                     </>
                   ) : (
-                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <>
                       <TextBox
                         label="Summary"
                         autosize
@@ -377,7 +396,7 @@ function DefinitionForm({
                           onChange={(value) => field("rules", value.split("\n"))}
                         />
                       )}
-                    </SimpleGrid>
+                    </>
                   )}
                 </>
               )}

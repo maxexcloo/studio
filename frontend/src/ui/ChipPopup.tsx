@@ -242,12 +242,14 @@ export function ChipPopup({
         {/* Touch screens focus the popup itself, so its first field doesn't raise the keyboard. */}
         {touch && <FocusTrap.InitialFocus />}
         <Stack gap="sm">
-          <div className={aside ? classes.columns : undefined}>
-            <Stack gap="sm">
-              <PopupHeading title={title} detail={detail} name={name} actions={actions} />
-              {spacious ? <div className={classes.popupBody}>{children}</div> : children}
-            </Stack>
-            {aside && <div className={classes.aside}>{aside}</div>}
+          <div className={classes.scroll}>
+            <div className={aside ? classes.columns : undefined}>
+              <Stack gap="sm">
+                <PopupHeading title={title} detail={detail} name={name} actions={actions} />
+                {spacious ? <div className={classes.popupBody}>{children}</div> : children}
+              </Stack>
+              {aside && <div className={classes.aside}>{aside}</div>}
+            </div>
           </div>
           {(leading || onClear || primary) && footer}
         </Stack>
