@@ -1,7 +1,6 @@
 import { Alert, Button, Group, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
-import { useLocation, useNavigate } from "react-router";
+import type { ReactNode } from "react";
 
 import { type CardKind, cardKinds, characterViews } from "../../../../shared/characters";
 import { titleCase } from "../../../../shared/titles";
@@ -25,34 +24,12 @@ import {
   charactersQuery,
   promptCardsQuery,
 } from "./queries";
-import { libraryCardsPath, useCardFrom } from "./useCardFrom";
+import { useCardFrom } from "./useCardFrom";
 import { useCardInComposer } from "./useCardInComposer";
 import { useCardSelection } from "./useCardSelection";
 
-const views = Object.entries(cardKinds).map(([value, { name }]) => ({
-  value,
-  label: titleCase(name),
-}));
-
-export function LibraryCards({ heading, active }: { heading: ReactNode; active: boolean }) {
-  const location = useLocation();
-  const navigate = useNavigate();
-  const requested = new URLSearchParams(location.search).get("card") || "";
-  const kind = Object.hasOwn(cardKinds, requested) ? (requested as CardKind) : "characters";
-  const [query, setQuery] = useState("");
-  const shared = {
-    active,
-    heading,
-    query,
-    onQueryChange: setQuery,
-    onKindChange: (value: string) =>
-      navigate(libraryCardsPath(value as CardKind), { replace: true, state: location.state }),
-  };
-  return kind === "characters" ? (
-    <Characters {...shared} />
-  ) : (
-    <PromptCards key={kind} kind={kind} {...shared} />
-  );
+export function LibraryCards({ kind, ...props }: ListProps & { kind: CardKind }) {
+  return kind === "characters" ? <Characters {...props} /> : <PromptCards kind={kind} {...props} />;
 }
 
 type ListProps = {
@@ -60,14 +37,12 @@ type ListProps = {
   heading: ReactNode;
   query: string;
   onQueryChange: (query: string) => void;
-  onKindChange: (kind: string) => void;
 };
 
 function CardList<T extends CharacterCard | PromptCard>({
   heading,
   query,
   onQueryChange,
-  onKindChange,
   kind,
   records,
   busy,
@@ -94,9 +69,6 @@ function CardList<T extends CharacterCard | PromptCard>({
       <SectionHeader heading={heading} singleLine>
         <SectionToolbar
           label="Cards"
-          views={views}
-          view={kind}
-          onViewChange={onKindChange}
           query={query}
           onQueryChange={onQueryChange}
           actions={

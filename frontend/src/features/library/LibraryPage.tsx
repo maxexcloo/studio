@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import type { CardKind } from "../../../../shared/characters";
 import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
@@ -42,10 +43,20 @@ type UpdateResult = { failed?: { key: string; error: string }[] };
 export function LibraryPage() {
   const { admin, options } = useLibraryNavigation();
   const { profiles } = useGenerationActions();
+  const [cardSearch, setCardSearch] = useState("");
   const [editing, setEditing] = useState<LibraryItem | null>(null);
   const [deleting, setDeleting] = useState<LibraryItem | null>(null);
   const client = useQueryClient();
   const { active: activeSection } = useWorkspaceSection(options);
+  const cardSection = (kind: CardKind) => (heading: ReactNode) => (
+    <LibraryCards
+      kind={kind}
+      heading={heading}
+      active={activeSection === kind}
+      query={cardSearch}
+      onQueryChange={setCardSearch}
+    />
+  );
   const catalogueActive = ["files", "loras"].includes(activeSection);
   const catalogue = useQuery({
     ...catalogueQuery,
@@ -167,17 +178,21 @@ export function LibraryPage() {
         label="Library"
         sections={options}
         queries={{
-          cards: [charactersQuery, promptCardsQuery("outfits"), promptCardsQuery("scenes")],
+          characters: [charactersQuery],
           guides: [guidesQuery],
           imports: [importsQuery],
+          outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
+          scenes: [promptCardsQuery("scenes")],
           templates: [promptStylesQuery],
           instructions: [promptInstructionsQuery],
         }}
         content={{
-          cards: (heading) => <LibraryCards heading={heading} active={activeSection === "cards"} />,
+          characters: cardSection("characters"),
           inbox: (heading) => <LibraryInbox heading={heading} active={activeSection === "inbox"} />,
+          outfits: cardSection("outfits"),
+          scenes: cardSection("scenes"),
           imports: (heading) => (
             <LibraryImports heading={heading} active={activeSection === "imports"} admin={admin} />
           ),

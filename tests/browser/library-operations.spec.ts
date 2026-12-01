@@ -20,15 +20,15 @@ async function updates(page: Page, action: "Check" | "Update All") {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-test("The Library opens on Presets and groups Personal, Model Setup and Prompting", async ({
+test("The Library opens on Presets and groups Cards, Model Setup and Prompting", async ({
   page,
 }) => {
   await fixtures(page);
   await page.goto("/library");
   const groups = {
-    Personal: ["Presets", "Cards"],
+    Cards: ["Inbox", "Characters", "Outfits", "Scenes"],
     "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
-    Prompting: ["Guides", "Instructions", "Templates"],
+    Prompting: ["Guides", "Instructions", "Presets", "Templates"],
   };
   const order = Object.values(groups).flat();
   if ((page.viewportSize()?.width || 1440) < 768) {
@@ -51,6 +51,12 @@ test("The Library opens on Presets and groups Personal, Model Setup and Promptin
         nav.getByRole("group", { name: group, exact: true }).getByRole("link"),
       ).toHaveText(links);
     await expect(nav.getByRole("link")).toHaveText(order);
+  }
+  for (const label of groups.Cards) {
+    await section(page, "Library", label);
+    await expect(
+      page.getByRole("region", { name: `Library: ${label}`, exact: true }),
+    ).toBeVisible();
   }
 });
 

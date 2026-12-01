@@ -73,7 +73,7 @@ export function useStartCard() {
     });
 }
 
-export const libraryCardsPath = (kind: CardKind) => `/library?card=${kind}#cards`;
+const libraryCardsPath = (kind: CardKind) => `/library#${kind}`;
 
 export const itemCardContext = (item: MediaItem): ResultContext => ({
   ...(item.resultSet?.character && { character: { name: item.resultSet.character.name } }),

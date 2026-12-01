@@ -278,8 +278,10 @@ for (const path of ["/", "/library?card=outfits#cards"]) {
         page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
       ).toBeVisible();
     } else {
-      await expect(page).toHaveURL(/\/library\?card=outfits#cards$/);
-      await expect(page.getByRole("region", { name: "Library: Cards", exact: true })).toBeVisible();
+      await expect(page).toHaveURL(/\/library#outfits$/);
+      await expect(
+        page.getByRole("region", { name: "Library: Outfits", exact: true }),
+      ).toBeVisible();
     }
   });
 }
