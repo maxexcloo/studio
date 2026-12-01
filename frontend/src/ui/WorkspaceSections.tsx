@@ -37,7 +37,6 @@ import classes from "./WorkspaceSections.module.css";
  */
 interface SectionDefinition {
   label: string;
-  description: string;
   icon: LucideIcon;
   admin?: boolean;
   apart?: boolean;
@@ -242,18 +241,11 @@ const SectionPane = memo(
     shown: boolean;
     visited: boolean;
   }) {
-    const heading = (
-      <div>
-        {/* Phones name the section in the header's Section Select already. */}
-        {!phone && (
-          <Title order={3} size="h4">
-            {section.label}
-          </Title>
-        )}
-        <Text size="sm" c="dimmed">
-          {section.description}
-        </Text>
-      </div>
+    // Phones name the section in the header's Section Select already.
+    const heading = !phone && (
+      <Title order={3} size="h4">
+        {section.label}
+      </Title>
     );
     return (
       <Box

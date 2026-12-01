@@ -20,6 +20,7 @@ interface PassStatus {
   scope: PassScope;
   /** Items each scope's pass would take now. */
   scopes: Record<PassScope, number>;
+  ownerScopes?: Record<string, Record<PassScope, number>>;
   perMinute: number;
   etaSeconds: number | null;
 }
@@ -76,12 +77,14 @@ export function GalleryPass({
   progressLabel: string;
   /** The scope selector's accessible name; without it every pass is Out of Date. */
   scopeLabel?: string;
-  users?: { value: string; label: string }[];
+  users?: { value: string; label: string; ownerId?: string }[];
 }) {
   const client = useQueryClient();
   const [owner, setOwner] = useState("all");
   const query = passQuery(route, owner);
   const status = useQuery(query);
+  const allOwnersQuery = passQuery(route, "all");
+  const { data: allOwners } = useQuery({ ...allOwnersQuery, enabled: false });
   const [chosen, setChosen] = useState<PassScope>("outdated");
   const change = useMutation({
     mutationFn: (action: "start" | "stop") =>
@@ -127,11 +130,24 @@ export function GalleryPass({
           aria-label={`${label} Users`}
           size="xs"
           w={scopeLabel ? 160 : undefined}
-          data={users}
+          data={users.map(({ value, label, ownerId }) => {
+            const total =
+              value === owner && data
+                ? data.scopes[scope]
+                : value === "all"
+                  ? allOwners?.scopes[scope]
+                  : allOwners?.ownerScopes &&
+                    (allOwners.ownerScopes[ownerId ?? value]?.[scope] ?? 0);
+            return { value, label: total === undefined ? label : `${label} (${count(total)})` };
+          })}
           value={owner}
           allowDeselect={false}
           searchable={users.length > 8}
           disabled={data?.active || change.isPending}
+          onDropdownOpen={() => {
+            if (owner !== "all")
+              void client.prefetchQuery({ ...allOwnersQuery, staleTime: 60_000 });
+          }}
           onChange={(value) => value && setOwner(value)}
         />
       )}
