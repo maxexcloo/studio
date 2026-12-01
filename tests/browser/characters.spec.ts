@@ -132,6 +132,26 @@ test("Library bulk actions undo a dislike and keep the card that failed deletion
   await expect(selection.getByText("1 selected", { exact: true })).toBeVisible();
 });
 
+test("Selecting cards takes a click or Space anywhere on the card instead of opening it", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  state.characters.push(mara);
+  await page.goto("/library#characters");
+  const card = page
+    .getByRole("list", { name: "Characters", exact: true })
+    .getByRole("listitem", { name: "Mara", exact: true });
+  const check = card.getByRole("checkbox", { name: "Select Mara", exact: true });
+  await page.getByRole("dialog").getByRole("button", { name: "Select Items", exact: true }).click();
+  await card.getByRole("img", { name: "Mara", exact: true }).click();
+  await expect(check).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(1);
+  await card.getByText(mara.description, { exact: true }).click();
+  await expect(check).not.toBeChecked();
+  await card.press(" ");
+  await expect(check).toBeChecked();
+});
+
 test("Picking a character places its first image and leads the prompt with it, and picking it again takes both out", async ({
   page,
 }) => {
