@@ -148,3 +148,28 @@ test("a node that declares fewer H3 frames than the model can render sets the li
   assert.equal(profile.constraints.frames.max, 345);
   assert.equal(profile.constraints.frames.min, 124);
 });
+
+test("an H3 Quality profile on Radiance stops at a 192-frame clip", () => {
+  saveImportedWorkflow({
+    studio: {
+      id: "radiance-h3-quality",
+      kind: "video",
+      family: "minimax-h3",
+      defaults: { fps: 24, model: "minimax-h3-i8" },
+      controls: { prompt: { node: "1", input: "prompt" }, frames: { node: "1", input: "frames" } },
+    },
+    1: { class_type: "RadianceVideoGenerate", inputs: { prompt: "waves", frames: 192 } },
+    2: { class_type: "SaveVideo", inputs: { video: ["1", 0], filename_prefix: "test" } },
+  });
+  const radiance = {
+    ...info,
+    RadianceVideoGenerate: node({
+      prompt: ["STRING"],
+      frames: ["INT", { default: 192, min: 124, max: 345, step: 17 }],
+    }),
+  };
+  const profile = inferModels(radiance).profiles.find(
+    (item) => item.id === "custom:radiance-h3-quality",
+  );
+  assert.equal(profile.constraints.frames.max, 192);
+});
