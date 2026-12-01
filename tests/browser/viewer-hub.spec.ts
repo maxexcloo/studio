@@ -9,6 +9,7 @@ import {
   closeLoras,
   closeTextEditor,
   combinedImageProfile,
+  expandAssistantMenu,
   fixtures,
   image,
   pressGenerate,
@@ -109,7 +110,7 @@ test("The viewer resolves an older result’s checkpoint to its profile name @sh
   await expect(header.getByText(/^Krea 2 Turbo( · |$)/)).toBeVisible();
   const timestamp = header.locator("time");
   await expect(timestamp).toHaveAttribute("datetime", stamp);
-  await expect(timestamp).toHaveText(/^(?:[01]\d|2[0-3]):[0-5]\d, Today$/);
+  await expect(timestamp).toHaveText(/^\d{1,2}:[0-5]\d\s[ap]m, Today$/);
 });
 
 /** Recreate › Run Again: queues the same settings with a new seed, without the composer. */
@@ -1381,6 +1382,7 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
+  await expandAssistantMenu(page, "Templates");
   const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
   await expect(themes).toBeDisabled();
   release();
@@ -1482,6 +1484,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
     await expect(shown).toBeVisible();
   }
   await animate.click();
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect(animate).toHaveAttribute("data-loading");
@@ -1538,6 +1541,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await expect(review).toHaveAttribute("aria-checked", "false");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
@@ -1583,6 +1587,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await page.reload();
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(review).toHaveAttribute("aria-checked", "true");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect(prompt).toHaveValue("The bird lifts off.");
   await dialog
@@ -1696,6 +1701,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await localProfile.click();
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1709,6 +1715,7 @@ test("With local video stopped, an Animate theme queues on Grok @shared", async 
   const { state, viewer } = await seed(page, {}, offline);
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -2124,7 +2131,7 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
   await expect(details.getByText("my favourite bird", { exact: true })).toBeVisible();
   // The title carries its time beside it, as the viewer header does; Output carries no result
   // number.
-  await expect(details.getByText(/^\d{2}:\d{2}, 23 Oct(?: 2026)?$/)).toBeVisible();
+  await expect(details.getByText(/^\d{1,2}:\d{2}\s[ap]m, 23 Oct(?: 2026)?$/)).toBeVisible();
   await expect(details.getByRole("cell", { name: "#866", exact: true })).toHaveCount(0);
   // A long caption folds with Expand on its last line and folds again on Collapse; its tags stay
   // in sight.

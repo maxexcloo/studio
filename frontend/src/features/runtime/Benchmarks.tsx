@@ -24,7 +24,7 @@ import { api, post } from "../../api";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
-import { dateFormat } from "../../ui/dates";
+import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -62,7 +62,6 @@ const suiteDescriptions: Record<BenchmarkSuite, string> = {
     "Runs a quick image or video smoke and speed test on Radiance without saving to any gallery.",
 };
 
-const shortDateTime = dateFormat({ dateStyle: "short", timeStyle: "short" });
 const statusColour = (status: BenchmarkRun["status"]) =>
   ({
     queued: "gray",
@@ -266,11 +265,7 @@ export function BenchmarkResults() {
         rows={showHistory ? status.runs : latest}
         rowKey={(run) => run.id}
         rowName={(run) =>
-          [
-            run.label,
-            run.modelLabel || run.model,
-            run.startedAt && shortDateTime.format(new Date(run.startedAt)),
-          ]
+          [run.label, run.modelLabel || run.model, run.startedAt && formatDateTime(run.startedAt)]
             .filter(Boolean)
             .join(" · ")
         }
@@ -297,15 +292,6 @@ export function BenchmarkResults() {
         }
         columns={[
           {
-            key: "time",
-            header: "Time",
-            cell: (run) => (
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {run.startedAt ? shortDateTime.format(new Date(run.startedAt)) : "—"}
-              </Text>
-            ),
-          },
-          {
             key: "model",
             header: "Model",
             main: true,
@@ -319,6 +305,7 @@ export function BenchmarkResults() {
                   </Text>
                   <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
                     {[
+                      run.startedAt && formatDateTime(run.startedAt),
                       run.label,
                       multipleSuites ? suiteLabels[suite] : "",
                       `Requested by ${who(run.requestedBy)}`,

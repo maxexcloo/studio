@@ -218,6 +218,8 @@ export function LibraryCatalogueTable({
     modelTypesFound.length > 1 && selectedModelType && modelTypesFound.includes(selectedModelType)
       ? selectedModelType
       : null;
+  // Where every row reads Installed, the column says nothing.
+  const withStatus = inView.some((item) => statusOf(item, inventoryError).label !== "Installed");
   const withUpdated = inView.some((item) => item.updatedAt !== undefined);
   // Sorted by type, family and name first, so the stable sort on the first column keeps that order.
   const rows = inView
@@ -457,23 +459,27 @@ export function LibraryCatalogueTable({
                 },
               ]
             : []),
-          {
-            key: "status",
-            header: "Status",
-            sortValue: (item) => statusOf(item, inventoryError).label,
-            cell: (item) => {
-              const { label, color } = statusOf(item, inventoryError);
-              return color ? (
-                <Badge color={color} miw="max-content">
-                  {label}
-                </Badge>
-              ) : (
-                <Text size={phone ? "xs" : "sm"} c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                  {label}
-                </Text>
-              );
-            },
-          },
+          ...(withStatus
+            ? [
+                {
+                  key: "status",
+                  header: "Status",
+                  sortValue: (item: LibraryItem) => statusOf(item, inventoryError).label,
+                  cell: (item: LibraryItem) => {
+                    const { label, color } = statusOf(item, inventoryError);
+                    return color ? (
+                      <Badge color={color} miw="max-content">
+                        {label}
+                      </Badge>
+                    ) : (
+                      <Text size={phone ? "xs" : "sm"} c="dimmed" style={{ whiteSpace: "nowrap" }}>
+                        {label}
+                      </Text>
+                    );
+                  },
+                },
+              ]
+            : []),
           ...(withUpdated
             ? [
                 {

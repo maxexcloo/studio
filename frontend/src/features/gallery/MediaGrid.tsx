@@ -18,6 +18,7 @@ import { dayHeading, mediaDay } from "./mediaLabels";
 import { mediaIdentity } from "./mediaSource";
 import { MediaTile } from "./MediaTile";
 import type { GalleryDate } from "./queries";
+import { useWarmUpscale } from "./UpscaleControls";
 import { useGalleryLayout, useHoldToSelect, useScrollAnchor } from "./useGalleryLayout";
 import type { GallerySelection, SelectionActions } from "./useGallerySelection";
 
@@ -193,6 +194,7 @@ export function MediaGrid({
   leadingPage,
 }: GalleryViewProps) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
+  useWarmUpscale();
   const gridId = useId();
   const pendingFocus = useRef<{ id: string; reveal: boolean } | null>(null);
   const [menuItem, setMenuItem] = useState<string | null>(null);

@@ -65,6 +65,20 @@ export function useStopUpscale(item: MediaItem) {
  * until chosen, and only a size the worker offers) and Face Detail (off until chosen, and only where
  * the worker can run it). `status` says whether the worker can run it at that quality.
  */
+/** Loads what Upscale's menu needs, so a tile's menu opens with it already in place. */
+export function useWarmUpscale() {
+  const [image] = useActionSetting("upscale-engine-image");
+  const [video] = useActionSetting("upscale-engine-video");
+  const [quality] = useActionSetting("upscale-quality");
+  const available = useQuery({
+    ...modelsQuery,
+    select: (models) => models.backends?.upscale.available,
+  }).data;
+  const enabled = available !== false;
+  useQuery({ ...upscaleStatusQuery(quality, "image", image), enabled });
+  useQuery({ ...upscaleStatusQuery(quality, "video", video), enabled });
+}
+
 function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const kind = item.type === "video" ? "video" : "image";
   const [engineChoice, setEngine] = useActionSetting(`upscale-engine-${kind}`);

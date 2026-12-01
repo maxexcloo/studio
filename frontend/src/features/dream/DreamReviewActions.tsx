@@ -1,4 +1,5 @@
 import { ActionIcon, Menu } from "@mantine/core";
+import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import type { MediaItem } from "../../types";
@@ -23,12 +24,15 @@ function DeckActionMenu({ action }: { action: Action }) {
           <Menu.Target>
             <ActionIcon
               {...sideControl}
+              w="auto"
+              px="sm"
               data-touch-target
               aria-label={label}
               disabled={disabled}
               loading={loading}
             >
               {Icon && <Icon size={sideIconSize} />}
+              <ChevronDown size={12} aria-hidden />
             </ActionIcon>
           </Menu.Target>
         </PopupTooltip>
