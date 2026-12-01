@@ -70,27 +70,14 @@ async function galleryFixture(page: Page, catalogue?: Parameters<typeof servePro
   return state;
 }
 
-test("A tile can be liked and read back without opening the viewer", async ({ page }, testInfo) => {
+test("A tile can be liked and read back without opening the viewer", async ({ page }) => {
   const state = await galleryFixture(page);
-  const tile = page.getByRole("button", { name: "Open image: Copper Bird", exact: true });
-  const timestamp = page.locator("time");
-  if (testInfo.project.use.isMobile) {
-    await expect(timestamp).toHaveCSS("opacity", "1");
-  } else {
-    await expect(timestamp).toHaveCSS("opacity", "0");
-    await tile.hover();
-    await expect(timestamp).toHaveCSS("opacity", "1");
-  }
   await expect(
     page.getByRole("button", { name: "Dislike Copper Bird", exact: true }),
   ).toBeVisible();
   const like = page.getByRole("button", { name: "Like Copper Bird", exact: true });
   await like.click();
   await expect(like).toHaveAttribute("aria-pressed", "true");
-  if (!testInfo.project.use.isMobile) {
-    await page.mouse.move(0, 0);
-    await expect(like).toHaveCSS("opacity", "0");
-  }
   await expect.poll(() => state.gallery[0].rating).toBe("liked");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();

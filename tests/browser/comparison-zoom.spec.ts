@@ -1,14 +1,9 @@
 import { expect, test } from "@playwright/test";
-import sharp from "sharp";
 
-import { compareUpscale, fixtures, image, stamp } from "./fixtures";
+import { compareUpscale, fixtures, image, solidPng, stamp } from "./fixtures";
 
-const png = (width: number, height: number) =>
-  sharp({ create: { width, height, channels: 3, background: "#46a3ff" } })
-    .png()
-    .toBuffer();
-const original = await png(800, 1200);
-const upscale = await png(1600, 2400);
+const original = await solidPng(800, 1200);
+const upscale = await solidPng(1600, 2400);
 
 test("Comparison zoom keeps both layers aligned while panning and using its keyboard slider", async ({
   page,

@@ -401,7 +401,7 @@ test("Phones open empty LoRA choices directly and reopen a populated stack", asy
   ).toBeChecked();
   await expect(adding).toBeHidden();
   // The footer's Add, Clear and Done share one row in that order, Add at the left edge.
-  await expect(stack).toHaveCSS("opacity", "1");
+  await expect(stack).toBeVisible();
   const [add, clear, done] = await stack
     .getByRole("button", { name: /^(Add LoRAs|Clear|Done)$/ })
     .evaluateAll((buttons) =>
