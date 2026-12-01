@@ -735,20 +735,17 @@ function ownedGalleries() {
 const usageDays = 30;
 // Saved files never change, so each media URL's file is measured once.
 const fileSizes = new Map();
-async function fileSize(url) {
+async function measure(url) {
   const [file] = outputFileCandidates({ url });
-  if (!file) return 0;
-  return fs.promises.stat(file).then(
-    (stat) => (fileSizes.set(url, stat.size), stat.size),
-    () => 0,
-  );
+  const stat = file && (await fs.promises.stat(file).catch(() => null));
+  if (stat) fileSizes.set(url, stat.size);
 }
 
 /** The bytes galleryOwnedMedia items' files take on disk: each saved file and its upscale. */
 async function storedBytes(items) {
   const urls = items.flatMap((item) => (item.upscaleUrl ? [item.url, item.upscaleUrl] : item.url));
-  const sizes = await Promise.all(urls.map((url) => fileSizes.get(url) ?? fileSize(url)));
-  return sizes.reduce((sum, size) => sum + size, 0);
+  await Promise.all(urls.filter((url) => !fileSizes.has(url)).map(measure));
+  return urls.reduce((sum, url) => sum + (fileSizes.get(url) ?? 0), 0);
 }
 
 /** `deleted(req, items)` hears which items a person deleted from their own gallery. */
