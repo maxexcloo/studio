@@ -48,7 +48,7 @@ export function SortMenu<Sort extends string>({
               {choices.map(([sort, title]) => (
                 <Menu.Item
                   key={sort}
-                  role="menuitemradio"
+                  renderRoot={(props) => <button {...props} role="menuitemradio" />}
                   aria-checked={sort === value}
                   rightSection={<ChosenMark chosen={sort === value} />}
                   onClick={() => onChange(sort)}
