@@ -672,12 +672,15 @@ for (const source of ["Chat", "Dream"] as const)
         : { dream: { state: "kept", cardContext: context } }),
     });
     const attempts: { galleryItemId: string }[] = [];
+    let releaseRetry!: () => void;
+    const holdingRetry = new Promise<void>((resolve) => (releaseRetry = resolve));
     if (source === "Chat")
-      await page.route("**/api/reference-assets/from-gallery", (route) => {
+      await page.route("**/api/reference-assets/from-gallery", async (route) => {
         attempts.push(route.request().postDataJSON());
-        return attempts.length === 1
-          ? route.fulfill({ status: 503, json: { error: "Temporary link failure" } })
-          : route.fallback();
+        if (attempts.length === 1)
+          return route.fulfill({ status: 503, json: { error: "Temporary link failure" } });
+        await holdingRetry;
+        return route.fallback();
       });
     await page.goto("/images");
     await page
@@ -687,12 +690,29 @@ for (const source of ["Chat", "Dream"] as const)
     const resultUrl = page.url();
     await saveToLibrary(page, "Character");
     await expect(page).toHaveURL(/\/library#characters$/);
+    const editor = page.getByRole("dialog", { name: "New Character", exact: true });
     if (source === "Chat") {
       const error = page.getByRole("alert").filter({ hasText: "Temporary link failure" });
       await error.getByRole("button", { name: "Retry", exact: true }).click();
       await expect(error).toBeHidden();
+      const loaded = page.waitForResponse(
+        (response) =>
+          response.url().endsWith("/api/reference-assets/from-gallery") && response.ok(),
+      );
+      try {
+        await section(page, "Library", "Outfits");
+      } finally {
+        releaseRetry();
+      }
+      await (await loaded).finished();
+      await page.getByRole("button", { name: "New Outfit", exact: true }).click();
+      const outfit = page.getByRole("dialog", { name: "New Outfit", exact: true });
+      await expect(outfit).toBeVisible();
+      await expect(editor).toBeHidden();
+      await outfit.getByRole("button", { name: "Cancel", exact: true }).click();
+      await expect(outfit).toBeHidden();
+      await section(page, "Library", "Characters");
     }
-    const editor = page.getByRole("dialog", { name: "New Character", exact: true });
     await expect(editor.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Ivo");
     await expect(
       editor.getByRole("textbox", { name: "Visual Description", exact: true }),

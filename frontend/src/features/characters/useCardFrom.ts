@@ -30,9 +30,9 @@ export function useCardFrom(
     meta: { inlineError: true },
     mutationFn: ({ galleryItemId }: { galleryItemId: string; named?: CardNamed }) =>
       post<{ asset: ReferenceAsset }>("/api/reference-assets/from-gallery", { galleryItemId }),
-    onSuccess: ({ asset }, { named }) => start(asset, named),
   });
   const started = useRef("");
+  const opened = useRef<typeof take.data>(undefined);
   useEffect(() => {
     if (!active || !from || started.current === location.key) return;
     started.current = location.key;
@@ -43,6 +43,11 @@ export function useCardFrom(
       state: { ...location.state, cardFrom: undefined, cardNamed: undefined },
     });
   }, [active, from, location.key]);
+  useEffect(() => {
+    if (!active || from || !take.data || opened.current === take.data) return;
+    opened.current = take.data;
+    start(take.data.asset, take.variables?.named);
+  }, [active, from, start, take.data, take.variables]);
   return {
     error: take.error,
     retry: () => {
