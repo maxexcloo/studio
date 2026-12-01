@@ -280,7 +280,10 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
     onSuccess: () => setDeleting(undefined),
     onSettled: refresh,
   });
-  const approve = useMutation({ mutationFn: () => post(`${path}/approve`), onSettled: refresh });
+  const approve = useMutation({
+    mutationFn: (baseHash: string) => post(`${path}/approve`, { baseHash }),
+    onSettled: refresh,
+  });
   const restore = useMutation({
     meta: { inlineError: true },
     mutationFn: (choice: NonNullable<typeof restoring>) =>
@@ -336,7 +339,11 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
         <Alert color="orange" title="AI Draft">
           <Stack gap="xs" align="start">
             <Text size="sm">These templates were drafted in chat. Review them, then approve.</Text>
-            <Button size="compact-sm" disabled={approve.isPending} onClick={() => approve.mutate()}>
+            <Button
+              size="compact-sm"
+              disabled={approve.isPending || apply.isPending}
+              onClick={() => list.data && approve.mutate(list.data.hash)}
+            >
               Approve
             </Button>
           </Stack>

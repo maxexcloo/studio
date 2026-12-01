@@ -481,9 +481,14 @@ export function createGuideStore({ dataDir = currentDataDir() } = {}) {
     return writeBindings(store, next, { by, origin: "studio", note });
   }
 
-  function approve(packId, { by = "" } = {}) {
+  function approve(packId, { by = "", baseHash = "" } = {}) {
     const store = read();
     if (!store?.meta?.[packId]) throw notFound("That guide was not found.");
+    const value = packId === bindingsId ? bindingsOf(store) : store.packs[packId];
+    if (baseHash && baseHash !== hashOf(value))
+      throw conflict(
+        "These guide settings changed since you opened them. Reload before approving.",
+      );
     if (!store.meta[packId].aiDrafted) return store.meta[packId];
     store.meta[packId] = {
       ...store.meta[packId],
