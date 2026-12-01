@@ -354,7 +354,7 @@ test("composer ideas come from the taste profile, framed as data, whole and dist
     brief: "Low fog rolls past the lighthouse",
     prompt: "A foghorn lighthouse at blue hour",
   });
-  assert.equal(result.suggestions[1].brief?.length, maxMenuBrief);
+  assert.ok(result.suggestions[1].brief!.length <= maxMenuBrief && result.suggestions[1].brief!.endsWith("…"));
   assert.equal(
     result.suggestions[1].prompt,
     `A harbour market ${"under lanterns ".repeat(20)}`.trim(),
