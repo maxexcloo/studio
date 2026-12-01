@@ -29,7 +29,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
-import { generationInput, profileForBackend } from "../generation/payload";
+import { generationInput, profileForRun } from "../generation/payload";
 import { presetsQuery } from "../generation/PresetPicker";
 import { presetReplacesUnsaved } from "../generation/presets";
 import { mediaDraft } from "./useMediaAction";
@@ -115,9 +115,8 @@ export function VariationDialog({
         directions: exploring ? exploreDirections : [direction],
       });
       if (answer.reason) throw new Error(answer.reason);
-      const runProfile = profileForBackend(
+      const runProfile = profileForRun(
         profile,
-        draft.input.profileBackend,
         draft.references.length > 0,
         draft.input.loras.some(activeLora),
       );

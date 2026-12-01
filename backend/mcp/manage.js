@@ -293,7 +293,6 @@ export function registerManageTools({
             preview: true,
             action: proposal.action,
             prompt: proposal.prompt,
-            ...(proposal.profileBackend ? { profile_backend: proposal.profileBackend } : {}),
           });
         return mcpJson({ prompt: proposal.prompt, result: changed[0] });
       }

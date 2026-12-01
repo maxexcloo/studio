@@ -646,7 +646,6 @@ export function registerCompareRoutes(
           ...(exactReferences && Array.isArray(input.referenceAssets)
             ? { referenceAssets: input.referenceAssets }
             : {}),
-          ...(input.profileBackend ? { profileBackend: input.profileBackend } : {}),
           ...(input.seed ? { seed: input.seed } : {}),
           ...(Number(input.width) > 0 && Number(input.height) > 0
             ? { width: Number(input.width), height: Number(input.height) }
@@ -789,7 +788,6 @@ export function registerCompareRoutes(
           prompt: settings.typedPrompt ?? (input.prompt || item.prompt),
           negative: item.negative ?? input.negative,
           profileId: settings.profileId || input.profileId,
-          profileBackend: settings.profileBackend ?? input.profileBackend,
           seed: settings.seed ?? input.seed,
           loras: settings.loras ?? input.loras,
           referenceAssets: settings.referenceAssets ?? input.referenceAssets,
@@ -875,7 +873,6 @@ export function registerCompareRoutes(
       prompt: settings.typedPrompt || input.prompt || source.prompt,
       negative: source.negative ?? input.negative,
       profileId,
-      profileBackend: settings.profileBackend ?? input.profileBackend,
       resolution: settings.resolution ?? input.resolution,
       referenceAssets: references,
     };
@@ -901,7 +898,6 @@ export function registerCompareRoutes(
           ? runBackend(
               listed.backendOptions ?? [],
               listed.backend,
-              next.profileBackend,
               hasReferenceImage(next),
               Array.isArray(next.loras) && next.loras.length > 0,
             )

@@ -1431,7 +1431,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
           label: "Edit Model",
           guide: { summary: "Describe the change." },
           edits: "instruction",
-          profileBackend: "comfyui",
         };
       return profileId
         ? null
@@ -1468,7 +1467,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
   action = "edit";
   const automatic = await suggestions.suggest("alice", { ...mixed, profileId: "image:edit" });
   assert.equal((automatic.suggestions[0] as Change).action, "edit");
-  assert.equal((automatic.suggestions[0] as Change).profileBackend, "comfyui");
   const choices = calls[2][0].content;
   assert.match(choices, /"action": "<edit\|recreate>"/);
   assert.match(choices, /For Edit: .*Edit Model.*Describe the change/);
@@ -1480,7 +1478,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
   action = undefined;
   const fallback = await suggestions.suggest("alice", { ...mixed, profileId: "image:unavailable" });
   assert.equal((fallback.suggestions[0] as Change).action, "recreate");
-  assert.equal((fallback.suggestions[0] as Change).profileBackend, undefined);
   assert.match(calls[3][0].content, /Source Model.*Describe a full scene/);
   assert.match(calls[3][0].content, /Reply with JSON only: \{"label":/);
   assert.doesNotMatch(calls[3][0].content, /Edit Model|Choose the one action|"action":/);

@@ -564,7 +564,6 @@ export function registerGenerateTools({
         .max(compareVariants.max)
         .optional()
         .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
-      profile_backend: z.enum(["radiance", "comfyui"]).optional(),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -829,7 +828,6 @@ export function registerGenerateTools({
       request,
       preview,
       profile_ids,
-      profile_backend: profileBackend,
       each_profile,
       title: setName,
       context,
@@ -1158,15 +1156,9 @@ export function registerGenerateTools({
     // profile's reply names it for a run with LoRAs or one that leaves the default backend.
     targets = targets.map((target) => {
       const profile = media.runProfile(target.profile, {
-        backend: profileBackend,
         references: references > 0,
         loras: Boolean(args.loras?.length || compareLoras),
       });
-      if (profileBackend && (profile.backend !== profileBackend || profile.ready === false)) {
-        throw new Error(
-          `${profile.label || profile.id} is unavailable on ${profileBackendLabels[profileBackend]}.`,
-        );
-      }
       const moved = profile.backend !== target.profile.backend;
       const backend =
         target.profile.backend && (args.loras?.length || moved)
@@ -1404,7 +1396,6 @@ export function registerGenerateTools({
           label: strength === 0 ? "Without LoRA" : String(strength),
           loras,
           ...(takesNegative ? { negative_prompt: negative } : {}),
-          ...(profile.backend ? { profile_backend: profile.backend } : {}),
         };
       });
     }
@@ -1461,7 +1452,6 @@ export function registerGenerateTools({
           resolution,
           loras,
           negative_prompt: negative,
-          profile_backend: profile.backend,
         };
       });
     }
@@ -1735,7 +1725,7 @@ export function registerGenerateTools({
         throw new Error(
           `${plan.args.profile_id}, which set ${number} ran on, isn't ready now. Call generate instead.`,
         );
-      const profile = media.profileForBackend(listed, plan.args.profile_backend);
+      const profile = listed;
       if (project) {
         const { args: required } = projectArgs(project, plan.args);
         const { targets } = projectTargets(project, [{ profile }], all, {

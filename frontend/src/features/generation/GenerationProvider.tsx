@@ -17,7 +17,7 @@ import type { GenerationInput, MediaKind, Models, Profile, ReferenceAsset } from
 import { useRememberedKey } from "../auth/useRemembered";
 import { withLength } from "./length";
 import { setFamilyLabels } from "./modelFamily";
-import { isProfile, profileForBackend, referencePatch } from "./payload";
+import { isProfile, profileForRun, referencePatch } from "./payload";
 
 export async function fetchModels(cached: boolean) {
   const models = await api<Models>(cached ? "/api/models?cached=1" : "/api/models");
@@ -309,12 +309,11 @@ function useGenerationState() {
     : defaultProfile(models.data, draft.input.kind);
   const profile = useMemo(
     () =>
-      profileForBackend(
+      profileForRun(
         selectedProfile,
-        draft.input.profileBackend,
         Boolean(draft.references.length || draft.input.referenceAssets?.length),
       ),
-    [selectedProfile, draft.input.profileBackend, draft.references, draft.input.referenceAssets],
+    [selectedProfile, draft.references, draft.input.referenceAssets],
   );
   const update = useCallback(
     (patch: Partial<GenerationInput>) =>

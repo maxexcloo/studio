@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import type { GenerationInput, Profile } from "../../types.ts";
-import { generationInput, profileForBackend } from "./payload.ts";
+import { generationInput, profileOnBackend } from "./payload.ts";
 
 test("A generation omits incompatible LoRAs without changing the staged stack", () => {
   const compatible: Profile = {
@@ -74,7 +74,7 @@ test("A backend projection uses only its own recipe and image modes", () => {
     keepsCharacters: true,
     imageModes: { reference: { defaults: { cfg: 4 } } },
   };
-  const selected = profileForBackend(combined, "comfyui");
+  const selected = profileOnBackend(combined, "comfyui");
   assert.equal(selected?.backend, "comfyui");
   assert.equal(selected.recipe, undefined);
   assert.equal(selected.editReferences, undefined);

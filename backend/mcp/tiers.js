@@ -1,4 +1,4 @@
-// Speed tiers for MCP: read from the tier segment of a profile label such as "Krea 2 Turbo · Super Fast · 2 Steps".
+// Speed tiers for MCP, from each profile's default step count (tierOf).
 
 import { isCloudProfile } from "../../shared/profiles.ts";
 
@@ -46,15 +46,15 @@ export const waitingNote = (profile, cloudOffered = false) => {
 };
 /** Without a tier, chat picks the quickest everyday tier: Fast, then Super Fast, Standard and Quality. */
 const preferredTiers = ["fast", "turbo", "standard", "quality"];
-const labels = { "super fast": "turbo", fast: "fast", quality: "quality", standard: "standard" };
 
-/** A profile's tier; a label without a tier segment counts as standard. */
+/**
+ * A profile's tier from its default step count: up to 4 is Super Fast (turbo), up to 16 Fast and
+ * more Quality. A profile without steps, such as a cloud model, is Standard.
+ */
 export function tierOf(profile) {
-  for (const segment of String(profile?.label || "").split("·")) {
-    const tier = labels[segment.trim().toLowerCase()];
-    if (tier) return tier;
-  }
-  return "standard";
+  const steps = Number(profile?.defaults?.steps);
+  if (!(steps > 0)) return "standard";
+  return steps <= 4 ? "turbo" : steps <= 16 ? "fast" : "quality";
 }
 
 // A tier with no profile falls back to its neighbour: Standard to Quality, Super Fast to Fast.

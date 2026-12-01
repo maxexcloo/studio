@@ -38,8 +38,6 @@ export type ChangeRequest = string | { templateId: string };
 export interface Change extends NextStep {
   action: ChangeAction;
   prompt: string;
-  /** The reference backend that supplied an Edit prompt's guide on a combined profile. */
-  profileBackend?: string;
 }
 export const variationDirections = ["light", "outfit", "pose", "scene", "style"] as const;
 export type VariationDirection = (typeof variationDirections)[number];

@@ -111,7 +111,6 @@ export function registerCardReferenceRoutes(app, { profiles, queue }) {
           ...profile.defaults,
           kind: "image",
           profileId: profile.id,
-          ...(profile.backend ? { profileBackend: profile.backend } : {}),
           model: profile.model,
           workflow: profile.workflow,
           loras: [],

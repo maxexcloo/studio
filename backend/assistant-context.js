@@ -94,7 +94,7 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
     );
     if (!listed) return null;
     const backend = edit
-      ? runBackend(listed.backendOptions || [], listed.backend, undefined, true)
+      ? runBackend(listed.backendOptions || [], listed.backend, true)
       : undefined;
     const selected = backend ? runProfile(listed, backend) : listed;
     const option = backend && listed.backendOptions?.find(({ id }) => id === backend);
@@ -123,7 +123,6 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
       label: profile.label || profile.id,
       guide: guide(profile),
       ...(edits ? { edits } : {}),
-      ...(option?.profile ? { profileBackend: option.id } : {}),
     };
   }
   return { caption, guide, image, liked, loras, profiles, target };
