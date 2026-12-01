@@ -265,11 +265,7 @@ export function BenchmarkResults() {
         rows={showHistory ? status.runs : latest}
         rowKey={(run) => run.id}
         rowName={(run) =>
-          [
-            run.label,
-            run.modelLabel || run.model,
-            run.startedAt && formatDateTime(run.startedAt),
-          ]
+          [run.label, run.modelLabel || run.model, run.startedAt && formatDateTime(run.startedAt)]
             .filter(Boolean)
             .join(" · ")
         }
@@ -296,15 +292,6 @@ export function BenchmarkResults() {
         }
         columns={[
           {
-            key: "time",
-            header: "Time",
-            cell: (run) => (
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {run.startedAt ? formatDateTime(run.startedAt) : "—"}
-              </Text>
-            ),
-          },
-          {
             key: "model",
             header: "Model",
             main: true,
@@ -318,6 +305,7 @@ export function BenchmarkResults() {
                   </Text>
                   <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
                     {[
+                      run.startedAt && formatDateTime(run.startedAt),
                       run.label,
                       multipleSuites ? suiteLabels[suite] : "",
                       `Requested by ${who(run.requestedBy)}`,
