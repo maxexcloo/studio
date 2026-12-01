@@ -71,15 +71,19 @@ export interface RuntimeStore {
   write(record: RuntimeRecord): void;
 }
 
+export interface WaitingOptions {
+  includeModelWait?: boolean;
+  foregroundOnly?: boolean;
+}
+
 /** The generation queue's work on each workload (generation-queue.js). */
 export interface WorkloadQueue {
   /** Each workload's accepted jobs and a preview of the queue waiting to start. */
   load(workloads: string[]): RuntimeQueueStatus["workloads"];
   /** The lowest scheduling rank of unpaused work waiting to start on a workload; Infinity if none. */
-  waitingTier(
-    workload: string,
-    options?: { includeModelWait?: boolean; foregroundOnly?: boolean },
-  ): number;
+  waitingTier(workload: string, options?: WaitingOptions): number;
+  /** When the oldest such job of that rank was queued, in epoch milliseconds; Infinity if none. */
+  waitingSince(workload: string, rank: number, options?: WaitingOptions): number;
   /** The reason a failed job needs Radiance to free its host memory. */
   memoryFailure?(workload: string): string | undefined;
   /** Queues the failed jobs again after the old pod is gone. */
@@ -163,6 +167,8 @@ export class RuntimeController {
   private swapUsedAt: number;
   /** Until when waiting ComfyUI work doesn't swap the GPUs, and why it waits. */
   private swapHold?: { until: number; reason: string };
+  /** When the last automatic switch began, and whether it went to the administrator's placement. */
+  private turn?: { home: boolean; at: number };
   /** When work last started or finished on each workload. */
   private usedAt = new Map<string, number>();
   private stopping = new Set<string>();
@@ -876,7 +882,8 @@ export class RuntimeController {
    * placed ones that have work or are still asked for; what no longer fits, Radiance included,
    * stops once its accepted work finishes, as in any change. Once no on-demand work has waited or
    * run for swapIdleMs, the administrator's placement returns. Higher-priority foreground work
-   * or a cancelled startup can return a free placement immediately.
+   * or a cancelled startup can return a free placement immediately, and Dream work waiting its
+   * turn returns it once the accepted work finishes.
    */
   async swapOnDemand(returnUnused = false) {
     if (this.swaps !== "automatic" || this.current || this.claimed) return;
@@ -890,10 +897,12 @@ export class RuntimeController {
       const queue = this.queue;
       const canReturn = this.record.home && !comfy.some((id) => this.active.get(id));
       let foregroundReturn = false;
-      if (this.record.home && queue) {
+      let dreamReturn = false;
+      if (queue) {
         const homeTier = Math.min(...home.map((id) => queue.waitingTier(id)));
         // Restarting Studio resets Dream's model timer even for work that asked for this swap.
         if (
+          this.record.home &&
           desired.some((id) => {
             if (!comfy.includes(id)) return false;
             const tier = queue.waitingTier(id, { includeModelWait: true });
@@ -901,19 +910,37 @@ export class RuntimeController {
           })
         )
           this.swapUsedAt = now;
+        const away = [...new Set([...desired, ...this.wanted.keys()])].filter(
+          (id) => comfy.includes(id) && !home.includes(id),
+        );
+        const awayTier = Math.min(
+          ...away.map((id) => queue.waitingTier(id, { includeModelWait: true })),
+        );
         if (canReturn) {
           const foregroundTier = Math.min(
             ...home.map((id) => queue.waitingTier(id, { foregroundOnly: true })),
           );
-          foregroundReturn =
-            Number.isFinite(foregroundTier) &&
-            [...new Set([...desired, ...this.wanted.keys()])]
-              .filter((id) => comfy.includes(id))
-              .every((id) => foregroundTier < queue.waitingTier(id, { includeModelWait: true }));
+          foregroundReturn = Number.isFinite(foregroundTier) && foregroundTier < awayTier;
         }
+        // While only Dream work waits on both sides, the side with the best rank, then the oldest
+        // job, holds the GPUs. At the same rank, a switch's side keeps them until the work that
+        // waited there when it began has started, so a turn runs a batch rather than one job.
+        const since = (ids: string[], includeModelWait = false) =>
+          Math.min(...ids.map((id) => queue.waitingSince(id, homeTier, { includeModelWait })));
+        const homeSince = since(home);
+        const awaySince = since(away, true);
+        const turn = this.turn;
+        const turnHolds =
+          turn && (turn.home ? homeSince : awaySince) < turn.at ? turn.home : undefined;
+        dreamReturn =
+          Number.isFinite(awayTier) &&
+          [...home, ...away].every(
+            (id) => !Number.isFinite(queue.waitingTier(id, { foregroundOnly: true })),
+          ) &&
+          (homeTier < awayTier || (homeTier === awayTier && (turnHolds ?? homeSince < awaySince)));
       }
       let target: string[];
-      if (foregroundReturn) target = home;
+      if (foregroundReturn || dreamReturn) target = home;
       else if (this.wanted.size) {
         if (this.swapHold && this.swapHold.until > now) return;
         const fits = (ids: string[]) =>
@@ -938,9 +965,12 @@ export class RuntimeController {
       const back = target === home;
       const returnReason = foregroundReturn
         ? "for higher-priority waiting work"
-        : returnUnused
-          ? "after the waiting work went away"
-          : `after ${minutes(swapIdleMs)} without waiting work`;
+        : dreamReturn
+          ? "for Dream work waiting its turn"
+          : returnUnused
+            ? "after the waiting work went away"
+            : `after ${minutes(swapIdleMs)} without waiting work`;
+      this.turn = { home: back, at: now };
       const { id } = this.begin(
         "apply",
         this.plan(target, states),

@@ -341,7 +341,7 @@ export function ComparePage() {
         (phone ? (
           <Tooltip label="Compare Again">
             <ActionIcon
-              variant="filled"
+              variant="default"
               aria-label="Compare Again"
               disabled={compareAgain.isPending}
               onClick={() => compareAgain.mutate()}
@@ -350,7 +350,12 @@ export function ComparePage() {
             </ActionIcon>
           </Tooltip>
         ) : (
-          <Button size="xs" disabled={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
+          <Button
+            variant="default"
+            size="xs"
+            disabled={compareAgain.isPending}
+            onClick={() => compareAgain.mutate()}
+          >
             Compare Again
           </Button>
         ))}

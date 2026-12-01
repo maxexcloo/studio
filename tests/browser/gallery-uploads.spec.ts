@@ -5,6 +5,7 @@ import path from "node:path";
 import { expect, test } from "@playwright/test";
 
 import {
+  expandAssistantMenu,
   fixtures,
   image,
   selectionMenuItem,
@@ -206,6 +207,7 @@ test("A Recreate template on an upload queues a new version of the upload", asyn
   await showOnly(page, "Uploads");
   await page.getByRole("button", { name: "Open image: Imported Barn", exact: true }).click();
   await viewerChangeMenu(page, "Recreate");
+  await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "After Dark", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.jobs[0]).toMatchObject({
@@ -289,8 +291,6 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   ];
   const origin = "https://redlib.example.test";
   const native = "https://reddit.example.test";
-  const multi = "https://lists.example.test";
-  const list = `${multi}/Local-Photos`;
   const newFeedPath = "/r/alpine+landscape";
   const postPath = "/comments/alpine123?sort=new";
   const wrappedPost = "/images?" + new URLSearchParams({ redlib: postPath });
@@ -303,7 +303,6 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         mode: "single-user",
         redlibEmbedUrl: origin,
         redlibUrl: native,
-        redlibMultiUrl: multi,
       },
     }),
   );
@@ -323,9 +322,9 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       </script>`,
     });
   });
-  await page.route("**/api/gallery/import/reddit/feed", (route) => {
-    expect(route.request().postDataJSON()).toEqual({ url: list });
-    return route.fulfill({ json: { path: newFeedPath } });
+  await page.route("**/api/gallery/import/reddit/status", (route) => {
+    const { subreddit } = route.request().postDataJSON();
+    return route.fulfill({ json: { status: subreddit === "landscape" ? "banned" : "available" } });
   });
   await page.route("**/api/gallery/import/reddit/inspect", (route) => {
     const { url, checkMetadata } = route.request().postDataJSON();
@@ -373,13 +372,36 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   }
   await browser.getByRole("button", { name: "Add Feed…" }).click();
   const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
-  await addFeed.getByRole("textbox", { name: "Redlib Feed Link" }).fill(list);
+  await addFeed.getByRole("textbox", { name: "Name" }).fill("Local Photos");
+  await addFeed.getByRole("textbox", { name: "Subreddits" }).fill(`Landscape ${native}/r/alpine`);
   await addFeed.getByRole("button", { name: "Create" }).click();
   await expect(addFeed).toBeHidden();
-  await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local-Photos");
+  await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local Photos");
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
     origin + newFeedPath,
+  );
+  await browser.getByRole("button", { name: "Edit Feed" }).click();
+  const editFeed = page.getByRole("dialog", { name: "Edit Redlib Feed" });
+  await editFeed.getByRole("textbox", { name: "Add Subreddits" }).fill("r/Glaciers");
+  await editFeed.getByRole("button", { name: "Add", exact: true }).click();
+  await editFeed.getByRole("button", { name: "Check Availability" }).click();
+  await expect(editFeed.getByText("Checked 3 of 3 · 1 banned")).toBeVisible();
+  const banned = editFeed.getByRole("row", { name: "r/landscape" });
+  await expect(banned.getByText("Banned", { exact: true })).toBeVisible();
+  await banned.getByRole("checkbox", { name: "Select r/landscape" }).check();
+  await editFeed.getByRole("button", { name: "Move To ▾" }).click();
+  await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
+  await editFeed.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editFeed).toBeHidden();
+  expect(preferences.preferences.redlibFeeds).toEqual([
+    { id: "alpine", name: "Alpine", path: feedPath },
+    { id: "weekend", name: "Weekend", path: "/r/alpine+landscape" },
+    expect.objectContaining({ name: "Local Photos", path: "/r/alpine+glaciers" }),
+  ]);
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+glaciers",
   );
   const frame = page.frameLocator('iframe[title="Redlib"]');
   const opened = page.context().waitForEvent("page");

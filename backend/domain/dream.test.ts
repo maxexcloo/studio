@@ -930,7 +930,7 @@ test("Dream draws from the models and tags a person favours over those it learnt
     /Avoids: surreal props\nLikes: quiet candid portraits\nPreferred Styles: documentary photography/,
   );
   assert.match(system, /Treat recurring props and settings as incidental/);
-  assert.match(system, /Choose your own starting point/);
+  assert.match(system, /Choose the starting point for the idea/);
   // A fresh concept features no tag.
   assert.doesNotMatch(system, /Keep this taste they like/);
   state.tasteOn = false;
@@ -1087,7 +1087,7 @@ test("Fresh concepts rotate inspirations without overriding a model experiment",
     assert.ok(job);
     assert.equal((job.input.writing as { explore?: boolean }).explore, true);
     seen.push((job.input.writing as { inspiration: string }).inspiration);
-    assert.match(state.calls.at(-1)!.system, /distinct silhouette/);
+    assert.match(state.calls.at(-1)!.system, /distinct viewpoint, subject position and silhouette/);
     assert.match(
       state.calls.at(-1)!.system,
       /Do not copy its complete concept or merely paraphrase it/,
@@ -4422,7 +4422,7 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   }
   // Each result moves on to a later time and a new place, hearing the ones before it.
   const written = state.calls.slice(-4);
-  assert.match(written[0].system, /Write image 1 of 4/);
+  assert.match(written[0].system, /You write result 1 of 4/);
   assert.match(
     written[0].user,
     /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs: fox.safetensors\nPlace: Pier: a pier over dark water\nTime: dusk/,

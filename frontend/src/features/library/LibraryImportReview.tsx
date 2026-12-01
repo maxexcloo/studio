@@ -6,7 +6,6 @@ import {
   Button,
   Group,
   Image,
-  Modal,
   Progress,
   Select,
   Stack,
@@ -23,10 +22,10 @@ import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { type LibraryPreset, inspirationQuery } from "../generation/inspiration";
@@ -200,7 +199,6 @@ export function LibraryImportReview({
   onOpen: (id: string) => void;
 }) {
   const client = useQueryClient();
-  const phone = usePhone();
   useReturnFocus();
   const dialog = useId();
   const key = ["imports", id];
@@ -265,7 +263,7 @@ export function LibraryImportReview({
       }
     : undefined;
   return (
-    <Modal
+    <PhoneModal
       opened
       id={dialog}
       onClose={closeWhenTop(dialog, onClose)}
@@ -273,7 +271,6 @@ export function LibraryImportReview({
         record?.title || record?.name || record?.input?.fileName || record?.input?.url || "Import"
       }
       size="xl"
-      fullScreen={phone}
     >
       <Stack>
         {query.isPending ? (
@@ -599,6 +596,6 @@ export function LibraryImportReview({
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

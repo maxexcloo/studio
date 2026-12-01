@@ -32,6 +32,7 @@ import {
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
@@ -76,20 +77,19 @@ export function CardDialog({
   const shown = useLastWhileClosing(opened ? { title, children } : null);
   return (
     <Modal.Stack>
-      <Modal
+      <PhoneModal
         id={id}
         stackId={id}
         opened={opened}
         onClose={closeWhenTop(id, onClose)}
         title={shown?.title}
-        fullScreen={phone}
         returnFocus={false}
         onExitTransitionEnd={returnFocus}
         zIndex={phone ? undefined : getDefaultZIndex("overlay")}
       >
         <FocusTrap.InitialFocus data-card-initial-focus />
         {shown?.children}
-      </Modal>
+      </PhoneModal>
     </Modal.Stack>
   );
 }
@@ -540,7 +540,7 @@ function CardImages({
         />
       </Stack>
       {preview.element}
-      <Modal
+      <PhoneModal
         id={pickerId}
         stackId={pickerId}
         opened={picking}
@@ -550,7 +550,6 @@ function CardImages({
         })}
         title={character ? "Choose Character References" : "Add Cover"}
         size="xl"
-        fullScreen={phone}
         returnFocus={false}
         onExitTransitionEnd={() => {
           // The editor's reactivated trap lands on its initial focus. Leave later focus alone.
@@ -600,7 +599,7 @@ function CardImages({
             Done
           </Button>
         </DialogFooter>
-      </Modal>
+      </PhoneModal>
     </Input.Wrapper>
   );
 }

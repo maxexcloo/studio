@@ -72,7 +72,7 @@ test("each profile shape gets its guide's format, with sound where supported", (
   assert.match(silent, /At 16 fps fast motion judders/);
   assert.match(silent, /never add subjects or objects/);
   assert.match(silent, /Don't make it any more sexual/);
-  assert.match(silent, /Keep identity, face, body, outfit, setting, style and light/);
+  assert.match(silent, /Keep identity, face, body, outfit, setting, style, light and mood/);
   assert.match(silent, /The frame defines the opening pose, arrangement and visible details/);
   assert.match(silent, /Name any requested details where they matter to the movement/);
   assert.match(silent, /Name any requested camera behavior/);
@@ -98,7 +98,7 @@ test("each theme asks for its own motion and camera", () => {
   assert.match(theme("dialogue"), /established speaker a brief line.*listener's reaction/);
   assert.match(theme("reaction"), /eyes, ears or head.*respond visibly/);
   assert.match(theme("uncensored"), /already in the frame[\s\S]*Explicit content is allowed/);
-  assert.match(theme("custom"), /instruction decides what happens.*without changing the request/);
+  assert.match(theme("custom"), /instruction decides what happens.*without changing it\./);
 });
 
 test("a ticked modifier's text reaches the prompt, folded in alongside the theme", () => {
@@ -107,7 +107,7 @@ test("a ticked modifier's text reaches the prompt, folded in alongside the theme
     writing: { theme: "cinematic", modifiers: ["uncensored-modifier"] },
   });
   assert.match(system, /Uncensored Modifier\. Add a little more flesh in motion\./);
-  assert.match(system, /Fold these modifiers into the chosen motion/);
+  assert.match(system, /Fold these modifiers into the same through-line/);
   // Without any modifier, the line and its heading both disappear, with no stray blank line.
   const plain = animateInstructions({ ...shapes.grok, writing: { theme: "cinematic" } });
   assert.doesNotMatch(plain, /Fold these modifiers/);
@@ -190,8 +190,14 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
     });
   }
   for (const [system] of requests) {
-    assert.match(system.content, /a visible change and its result or reaction/);
-    assert.match(system.content, /A brief hold or quiet reaction can be a beat/);
+    assert.match(
+      system.content,
+      /a visible change under way from the first second, then the result or reaction/,
+    );
+    assert.match(
+      system.content,
+      /a brief hold can let the result read without adding another event/,
+    );
     assert.match(system.content, /choose one viewpoint that keeps the motion readable/);
     assert.match(system.content, /without making every person speak/);
     assert.match(system.content, /Assign each line to one established speaker/);
@@ -214,7 +220,7 @@ test("the beats and their pacing scale with the clip's length", () => {
   assert.match(pace(10), /three connected beats of about 3\.3 seconds each/);
   assert.match(pace(10), /land by about 6 seconds/);
   assert.match(pace(10), /needs more than 10 seconds/);
-  assert.match(pace(10), /its visible development, and the result or reaction/);
+  assert.match(pace(10), /its visible development, then the result or reaction/);
 });
 
 test("the clip's length and frame rate come from the control the profile runs on", () => {

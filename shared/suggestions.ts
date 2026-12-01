@@ -15,6 +15,13 @@ export interface NextStep {
 export const maxSuggestions = 6;
 /** Maximum length of the line under a suggestion or template name. */
 export const maxMenuBrief = 60;
+/** A brief within the limit, cut at a word with an ellipsis rather than mid-word. */
+export const menuBrief = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= maxMenuBrief) return line;
+  const cut = line.slice(0, maxMenuBrief - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).replace(/[\s,;:.-]+$/, "")}…`;
+};
 /** Maximum reference images supplied to a composer suggestion. */
 export const maxSuggestionReferences = 4;
 /** Improve Prompt's general-purpose choices, in menu order. */

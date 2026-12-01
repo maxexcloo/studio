@@ -1,4 +1,4 @@
-import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
@@ -12,6 +12,7 @@ import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
@@ -157,7 +158,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     else next.delete("redlib");
     void setParams(next, { replace: true, state: location.state });
   };
-  const { redlibEmbedUrl: redlibOrigin, redlibMultiUrl, redlibUrl } = useAccount().data ?? {};
+  const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
@@ -253,18 +254,16 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           key={redlibPage}
           initialPath={redlibPage}
           origin={redlibOrigin}
-          multiOrigin={redlibMultiUrl}
           site={redlibUrl ?? redlibOrigin}
           upload={upload}
           onClose={() => setRedlibPage()}
         />
       )}
-      <Modal
+      <PhoneModal
         opened={importing}
         onClose={closeImport}
         title="Import From URL"
         size="md"
-        fullScreen={phone}
         closeOnClickOutside={!upload.link.isPending}
         closeOnEscape={!upload.link.isPending}
         closeButtonProps={{ "aria-label": "Close", disabled: upload.link.isPending }}
@@ -302,7 +301,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
             </DialogFooter>
           </Stack>
         </form>
-      </Modal>
+      </PhoneModal>
       <input
         ref={filesInput}
         type="file"

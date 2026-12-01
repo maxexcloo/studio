@@ -4,7 +4,6 @@ import {
   Button,
   Group,
   Image,
-  Modal,
   Paper,
   Stack,
   Text,
@@ -30,11 +29,12 @@ import { maxTasteRule } from "../../../../shared/taste";
 import { post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
 import { useHold } from "../../ui/useHold";
-import { usePhone, useTouch } from "../../ui/usePhone";
+import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { CardDescription, CardDialog, CardForm, CardThumbnails } from "../characters/CardImages";
 import { useMediaPreview } from "../gallery/MediaPreview";
@@ -134,16 +134,14 @@ function DismissDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const phone = usePhone();
   const [reason, setReason] = useState("");
   return (
-    <Modal
+    <PhoneModal
       id={id}
       opened={opened}
       onClose={closeWhenTop(id, () => !pending && onClose())}
       onExitTransitionEnd={() => setReason("")}
       title={title}
-      fullScreen={phone}
     >
       <form
         onSubmit={(event) => {
@@ -169,7 +167,7 @@ function DismissDialog({
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
 

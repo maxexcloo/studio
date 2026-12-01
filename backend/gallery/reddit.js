@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 import { maxPromptCharacters } from "../../shared/queue.ts";
-import { isRedlibFeedPath, redlibMultiListName, redlibPostId } from "../../shared/redlib.ts";
+import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.js";
 import { imageMimes } from "../reference-names.js";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.js";
@@ -145,40 +145,49 @@ async function cappedBody(response, limit, tooLarge) {
   return Buffer.concat(chunks);
 }
 
-/** Copies a named Minilab list to a Redlib browsing path without sending account credentials. */
-export async function resolveRedlibMultiFeed(link, { fetch: fetcher = fetch, stop } = {}) {
-  const configured = process.env.STUDIO_REDLIB_MULTI_URL;
-  const origin = configured && new URL(configured).origin;
-  const name = redlibMultiListName(String(link || "").trim(), origin);
-  if (!name) throw new Error("Paste a link to a configured Redlib Multi list.");
+const tagAttributes = String.raw`(?:[^<>"']|"[^"]*"|'[^']*')*`;
+function statusMarker(tag, id, heading = false) {
+  const opening = String.raw`<${tag}(?=[\s>])${tagAttributes}\sid\s*=\s*(?:"${id}"|'${id}'|${id})(?=[\s>])${tagAttributes}>`;
+  const content = heading ? String.raw`\s*<h1(?=[\s>])${tagAttributes}>` : "";
+  return new RegExp(String.raw`${opening}${content}([^<]*)</${heading ? "h1" : tag}\s*>`, "i");
+}
+const errorHeading = statusMarker("div", "error", true);
+const wallHeading = statusMarker("div", "wall", true);
+const subredditLabel = statusMarker("p", "sub_name");
 
-  const timeout = AbortSignal.timeout(5000);
-  const response = await fetcher(new URL(`/api/lists/${name}`, origin), {
-    redirect: "manual",
-    signal: stop ? AbortSignal.any([stop, timeout]) : timeout,
-  }).catch(() => {
-    throw new Error("Redlib Multi couldn't be reached.");
-  });
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new Error("Redlib Multi couldn't open that list.");
+/** A subreddit's state from its Redlib page, which names it as Reddit spells it (r/AskReddit). */
+export function subredditStatus(html, name) {
+  const read = (marker) => marker.exec(html)?.[1].trim().replace(/\s+/g, " ").toLowerCase();
+  const error = read(errorHeading);
+  if (error === `r/${name} has been banned from reddit`) return "banned";
+  if (error === `r/${name} is a private community`) return "private";
+  if (error !== undefined) return "unknown";
+  const wall = read(wallHeading);
+  if (wall === `r/${name} is quarantined` || wall === `r/${name} is gated`) return "restricted";
+  if (read(subredditLabel) === `r/${name}`) return "available";
+  return "unknown";
+}
+
+/** Checks a subreddit through Redlib; anything that cannot establish its state reads unknown. */
+export async function checkSubreddit(name, { fetch: fetcher = fetch, stop } = {}) {
+  if (typeof name !== "string" || !subredditName.test(name))
+    throw new Error("Provide a valid subreddit name.");
+  const timeout = AbortSignal.timeout(10_000);
+  try {
+    const response = await fetcher(new URL(`/r/${name}?limit=1`, redlib()), {
+      redirect: "manual",
+      headers: { Cookie: "show_nsfw=on" },
+      signal: stop ? AbortSignal.any([stop, timeout]) : timeout,
+    });
+    const { status } = response;
+    if (status < 200 || (status >= 300 && status < 400) || status === 429 || status >= 500) {
+      await response.body?.cancel();
+      return "unknown";
+    }
+    return subredditStatus((await cappedBody(response, maxPageBytes, "")).toString(), name);
+  } catch {
+    return "unknown";
   }
-  const data = JSON.parse(
-    await cappedBody(response, 64 * 1024, "That Redlib Multi list is too large for one feed."),
-  );
-  const list = data?.subreddits;
-  if (
-    !Array.isArray(list) ||
-    list.some((value) => typeof value !== "string" || !/^[a-z0-9_]{2,21}$/i.test(value))
-  )
-    throw new Error("Redlib Multi returned an invalid list.");
-  if (!list.length) throw new Error("That Redlib Multi list is empty or doesn't exist.");
-  const path = `/r/${list.join("+").toLowerCase()}`;
-  if (!isRedlibFeedPath(path))
-    throw new Error(
-      "That Redlib Multi list is too large for one feed. Split it in Redlib Multi first.",
-    );
-  return path;
 }
 
 /** GETs a Redlib path, following only redirects that stay on Redlib. */

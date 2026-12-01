@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Menu, Popover, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, HoverCard, Menu, Stack, Text } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
@@ -521,13 +521,8 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   );
 }
 
-/**
- * A guide's profile count, which reveals their names in a popover: on hover where there is a
- * pointer that hovers, and on tap or click everywhere.
- */
+/** A guide's profile count, which reveals their names on hover, focus or tap. */
 function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: ProfileRow[] }) {
-  const [opened, setOpened] = useState(false);
-  const touch = useTouch();
   if (!profiles.length)
     return (
       <Text size="sm" c="dimmed">
@@ -535,28 +530,24 @@ function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: ProfileRow
       </Text>
     );
   return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md">
-      <Popover.Target>
+    <HoverCard position="bottom-start" events={{ hover: true, focus: true, touch: true }}>
+      <HoverCard.Target>
         <Button
           size="compact-sm"
           variant="subtle"
           color="gray"
           rightSection={<ChevronDown size={12} />}
-          aria-expanded={opened}
-          // A hover has opened it already, so a click there keeps it open; a tap toggles it.
-          onClick={() => setOpened(touch ? !opened : true)}
-          // Focus stays on the count, so Escape closes the popover from here; the Library beneath
-          // stays open, as a layer was above it when the key went down.
-          onKeyDown={(event) => event.key === "Escape" && setOpened(false)}
-          {...(!touch && {
-            onMouseEnter: () => setOpened(true),
-            onMouseLeave: () => setOpened(false),
-          })}
         >
           {plural(profiles.length, "Model")}
         </Button>
-      </Popover.Target>
-      <Popover.Dropdown aria-label={`Models Using ${guide}`} aria-labelledby="" p="sm" maw={320}>
+      </HoverCard.Target>
+      <HoverCard.Dropdown
+        aria-label={`Models Using ${guide}`}
+        aria-labelledby=""
+        data-hover-card
+        p="sm"
+        maw={320}
+      >
         <Stack gap={4}>
           {[...profiles]
             .sort((a, b) => compareNames(a.name || a.id, b.name || b.id))
@@ -566,8 +557,8 @@ function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: ProfileRow
               </Text>
             ))}
         </Stack>
-      </Popover.Dropdown>
-    </Popover>
+      </HoverCard.Dropdown>
+    </HoverCard>
   );
 }
 

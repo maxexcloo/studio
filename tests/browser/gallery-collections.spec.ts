@@ -89,7 +89,7 @@ test("Gallery Chats and Sets show counts and restore the sorted set after viewin
   const filters = page.getByRole("button", { name: "Gallery Filters", exact: true });
   if (!isMobile) {
     await expect(page.getByRole("slider", { name: "Tile Size", exact: true })).toBeVisible();
-    await expect(page.getByText("1 Image", { exact: true }).first()).toBeVisible();
+    await expect(page.getByText("1 Set", { exact: true }).first()).toBeVisible();
   }
   await filters.click();
   await page
