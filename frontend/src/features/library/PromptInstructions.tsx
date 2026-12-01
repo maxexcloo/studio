@@ -1,16 +1,4 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Code,
-  Flex,
-  Group,
-  Menu,
-  Modal,
-  Stack,
-  Tabs,
-  Text,
-} from "@mantine/core";
+import { Alert, Box, Button, Code, Flex, Group, Menu, Stack, Tabs, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
@@ -19,6 +7,7 @@ import { api } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { FilterChoices, SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
@@ -51,7 +40,6 @@ function InstructionEditor({
   close: () => void;
 }) {
   const client = useQueryClient();
-  const phone = usePhone();
   useReturnFocus();
   const [text, changeText] = useState(restored ?? instruction.text);
   const path = instructionPath(instruction.id);
@@ -117,12 +105,11 @@ function InstructionEditor({
     </Stack>
   );
   return (
-    <Modal
+    <PhoneModal
       opened
       onClose={close}
       title={<VersionTitle title={instruction.label} version={instruction.version} />}
       size="xl"
-      fullScreen={phone}
     >
       <form
         onSubmit={(event) => {
@@ -208,7 +195,7 @@ function InstructionEditor({
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
 

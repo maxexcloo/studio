@@ -68,6 +68,7 @@ export function MediaJobStatus({
         {queueError ? (
           <Group justify="flex-end">
             <Button
+              variant="default"
               size="sm"
               leftSection={<icons.refresh size={16} />}
               disabled={queue.isFetching}

@@ -6,6 +6,7 @@ import {
   closeTextEditor,
   create,
   editorMenu,
+  expandAssistantMenu,
   fixtures,
   image,
   openReferenceChoices,
@@ -339,19 +340,11 @@ test("Use in Composer stages Library cards in the composer, moving to a model th
       request.url().endsWith("/api/suggestions") &&
       request.postDataJSON()?.cardIds?.includes("scene-1"),
   );
-  await page.route("**/api/suggestions", (route) =>
-    route.request().postDataJSON()?.cardIds?.includes("scene-1")
-      ? route.fulfill({
-          json: {
-            suggestions: [{ label: "Walk the Wharf", prompt: "A walk along the wharf at dawn" }],
-          },
-        })
-      : route.fallback(),
-  );
   const menu = await promptMenu(page, "Prompt");
   await ideas;
-  await expect(menu.getByRole("menuitem", { name: "Walk the Wharf", exact: true })).toBeEnabled();
+  await expect(menu.getByRole("menuitem", { name: "Suggestions", exact: true })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: "Review Prompt", exact: true })).toBeVisible();
+  await expandAssistantMenu(menu, "Templates");
   await expect(menu.getByRole("menuitem", { name: "Improve Prompt", exact: true })).toBeEnabled();
   await expect(prompt).toHaveValue(withCharacter(scenePart(harbour, true), mara.description));
   expect(state.jobs).toHaveLength(0);
