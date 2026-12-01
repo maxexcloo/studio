@@ -1008,9 +1008,25 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
   };
   await choose("Harbour", "Edit");
   const scene = page.getByRole("dialog", { name: "Edit Scene", exact: true });
-  await scene.getByRole("textbox", { name: "Name", exact: true }).fill("Morning Harbour");
+  await scene.getByRole("textbox", { name: "Name", exact: true }).first().fill("Morning Harbour");
+  await scene
+    .getByRole("textbox", { name: "Layout", exact: true })
+    .last()
+    .fill("Boats on the left");
+  await scene.getByRole("button", { name: "Add Angle", exact: true }).click();
+  const angles = scene.getByRole("region", { name: "Camera Angles", exact: true });
+  await angles.getByRole("textbox", { name: "Name", exact: true }).fill("Pier");
+  // An angle needs its camera before the scene saves.
+  await expect(scene.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
+  await angles
+    .getByRole("textbox", { name: "Camera", exact: true })
+    .fill("From the end of the pier");
   await scene.getByRole("button", { name: "Save", exact: true }).click();
   await expect(scene).toBeHidden();
+  expect(state.scenes[0]).toMatchObject({
+    layout: "Boats on the left",
+    angles: [{ name: "Pier", camera: "From the end of the pier" }],
+  });
   await choose("Morning Harbour", "Like");
   await expect.poll(() => state.scenes[0]?.rating).toBe("liked");
   await choose("Morning Harbour", "Delete");

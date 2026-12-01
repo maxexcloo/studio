@@ -11,6 +11,8 @@ import {
   maxCards,
   maxCharacterAge,
   maxCharacterTrait,
+  maxSceneAngles,
+  maxSceneCamera,
   minCharacterAge,
   reservedCharacterViews,
 } from "../shared/characters.ts";
@@ -184,6 +186,34 @@ function cleanTraits(body, previous) {
 }
 
 /**
+ * A scene's fixed layout and approved camera angles, checked; left out of `body`, they stay as
+ * they were, less any angle image no longer among the card's images (`ids`).
+ */
+function cleanScene(body, previous, ids) {
+  const layout = String(body?.layout ?? previous?.layout ?? "").trim();
+  if (layout.length > maxCardDescription)
+    throw new CardError(`Keep the layout within ${maxCardDescription} characters.`);
+  const given = body?.angles ?? previous?.angles ?? [];
+  if (!Array.isArray(given) || given.length > maxSceneAngles)
+    throw new CardError(`Keep up to ${maxSceneAngles} camera angles.`);
+  const angles = given.map((angle) => {
+    const name = String(angle?.name || "").trim();
+    const camera = String(angle?.camera || "").trim();
+    const referenceId = angle?.referenceId ? String(angle.referenceId) : "";
+    if (!name || name.length > maxCardName)
+      throw new CardError(`Name each camera angle in at most ${maxCardName} characters.`);
+    if (!camera || camera.length > maxSceneCamera)
+      throw new CardError(`Describe each camera angle in at most ${maxSceneCamera} characters.`);
+    if (referenceId && body?.angles && !ids.includes(referenceId))
+      throw new CardError("Choose one of the scene's images for each camera angle.");
+    return { name, camera, ...(ids.includes(referenceId) ? { referenceId } : {}) };
+  });
+  if (new Set(angles.map(({ name }) => name.toLowerCase())).size !== angles.length)
+    throw new CardError("Give each camera angle a different name.");
+  return { ...(layout ? { layout } : {}), ...(angles.length ? { angles } : {}) };
+}
+
+/**
  * The fields a request may set on a `kind` card, checked; images must be references the account
  * owns. A character waiting on its portrait or candidates (`pending`) may have none yet.
  */
@@ -234,6 +264,7 @@ export function cleanCard(kind, account, body, pending = false, previous) {
     ...traits,
     referenceIds: ids,
     ...(kind === "characters" && views && Object.keys(views).length ? { views } : {}),
+    ...(kind === "scenes" ? cleanScene(body, previous, ids) : {}),
   };
 }
 
@@ -278,7 +309,14 @@ export function editCard(account, kind, id, fields, candidates = "", view) {
   if (index < 0) return undefined;
   // Images end a portrait's wait. Explicitly cleared story fields fall away.
   const previous = cards[index];
-  const { age: _age, views: _views, viewCandidates, ...kept } = previous;
+  const {
+    age: _age,
+    views: _views,
+    layout: _layout,
+    angles: _angles,
+    viewCandidates,
+    ...kept
+  } = previous;
   for (const key of characterTraits) delete kept[key];
   if (fields?.referenceIds?.length) delete kept.portrait;
   if (candidates && !view) kept.candidates = candidates;

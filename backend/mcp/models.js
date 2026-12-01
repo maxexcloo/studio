@@ -276,11 +276,12 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           : [[], [], []];
         // Each card's gist: generate reads the whole description by name.
         const cardList = (items) =>
-          items.map(({ id, name, description, rating }) => ({
+          items.map(({ id, name, description, rating, angles }) => ({
             id,
             name,
             description: clip(description, 120),
             ...(rating && { rating }),
+            ...(angles?.length && { angles: angles.map((angle) => angle.name) }),
           }));
         const services = catalogue.backends
           ? Object.fromEntries(
