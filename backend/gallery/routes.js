@@ -42,7 +42,6 @@ import {
   galleryOwnedMedia,
   galleryRevisionValue,
   gallerySummaryRows,
-  galleryUsageSince,
   hasGalleryMedia,
   hideGalleryItems,
   outputFileCandidates,
@@ -734,20 +733,21 @@ function ownedGalleries() {
 }
 
 const usageDays = 30;
-/** The bytes galleryOwnedMedia rows' files take on disk: each saved file and its upscale. */
-async function storedBytes(rows) {
-  const files = rows.flatMap((row) => [
-    ...outputFileCandidates({ url: row.key }),
-    ...(row.upscaleUrl ? outputFileCandidates({ url: row.upscaleUrl }) : []),
-  ]);
-  const sizes = await Promise.all(
-    files.map((file) =>
-      fs.promises.stat(file).then(
-        (stat) => stat.size,
-        () => 0,
-      ),
-    ),
+// Saved files never change, so each media URL's file is measured once.
+const fileSizes = new Map();
+async function fileSize(url) {
+  const [file] = outputFileCandidates({ url });
+  if (!file) return 0;
+  return fs.promises.stat(file).then(
+    (stat) => (fileSizes.set(url, stat.size), stat.size),
+    () => 0,
   );
+}
+
+/** The bytes galleryOwnedMedia items' files take on disk: each saved file and its upscale. */
+async function storedBytes(items) {
+  const urls = items.flatMap((item) => (item.upscaleUrl ? [item.url, item.upscaleUrl] : item.url));
+  const sizes = await Promise.all(urls.map((url) => fileSizes.get(url) ?? fileSize(url)));
   return sizes.reduce((sum, size) => sum + size, 0);
 }
 
@@ -758,15 +758,14 @@ export function registerGalleryDeleteRoute(app, { deleted = () => {} } = {}) {
   directRoute(app, "GET", "/api/gallery/owners", async (account) => {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
-    // Indexes and recent records only: parsing every record takes seconds on a large gallery.
-    const recent = galleryUsageSince(Date.now() - usageDays * 86_400_000);
-    const owned = Map.groupBy(galleryOwnedMedia(), (row) => row.ownerId);
+    const since = Date.now() - usageDays * 86_400_000;
+    const owned = Map.groupBy(galleryOwnedMedia(), (item) => item.ownerId);
     const owners = await Promise.all(
-      [...owned].map(async ([owner, rows]) => {
-        const usage = rows.flatMap((row) => recent.get(row.key) || []);
-        const { images, videos, cloudJobs, gpuMs } = galleryStats(usage);
-        const bytes = await storedBytes(rows);
-        return [owner, { items: rows.length, images, videos, cloudJobs, gpuMs, bytes }];
+      [...owned].map(async ([owner, items]) => {
+        const recent = items.filter((item) => Date.parse(item.createdAt || "") >= since);
+        const { images, videos, cloudJobs, gpuMs } = galleryStats(recent);
+        const bytes = await storedBytes(items);
+        return [owner, { items: items.length, images, videos, cloudJobs, gpuMs, bytes }];
       }),
     );
     return { status: 200, payload: { ok: true, owners: Object.fromEntries(owners) } };
