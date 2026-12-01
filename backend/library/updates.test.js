@@ -469,6 +469,38 @@ test("the profiles naming the old file move to the new one, so it can be removed
   );
 });
 
+test("the catalogue can list files while an update is finalising", async (t) => {
+  const repointing = Promise.withResolvers();
+  const finishRepointing = Promise.withResolvers();
+  const h = harness(t, {
+    repoint: async () => {
+      repointing.resolve();
+      await finishRepointing.promise;
+      return [];
+    },
+  });
+  const key = "checkpoints/nightfall-v1-fp8.safetensors";
+  await h.checker.check();
+  const applied = await h.checker.apply(key, { alternative: true });
+  h.state.queued = [];
+  h.state.recent = [{ id: applied.downloadId, status: "done" }];
+  h.files.set(applied.to.file, applied.to.sha256);
+  h.installed.add(`checkpoints/${applied.to.file}`);
+
+  const listing = h.checker.settle(h.installed, { waitForDownloads: false });
+  try {
+    await repointing.promise;
+    const response = await Promise.race([listing, new Promise((resolve) => setImmediate(resolve))]);
+    assert.equal(response?.applied[key]?.state, "downloading");
+    assert.equal(h.removed.length, 0);
+  } finally {
+    finishRepointing.resolve();
+    await listing;
+  }
+  assert.equal((await h.checker.settle(h.installed)).applied[key].state, "removed");
+  assert.equal(h.removed.length, 1);
+});
+
 test("a failed download or a checksum mismatch never touches the old file", async (t) => {
   const h = harness(t);
   await h.checker.check();
