@@ -27,6 +27,7 @@ import {
 import { post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useFlash } from "../../ui/useFlash";
@@ -323,10 +324,9 @@ export function GalleryRedlib({
           </Modal.Body>
         </Modal.Content>
       </Modal.Root>
-      <Modal
+      <PhoneModal
         id={addDialog}
         opened={editing}
-        fullScreen={phone}
         title="New Redlib Feed"
         onClose={closeWhenTop(addDialog, () => !adding && setEditing(false))}
         closeButtonProps={{ "aria-label": "Close", disabled: adding }}
@@ -391,7 +391,7 @@ export function GalleryRedlib({
             </DialogFooter>
           </Stack>
         </form>
-      </Modal>
+      </PhoneModal>
       <ConfirmDialog
         opened={removing}
         title="Remove Feed"

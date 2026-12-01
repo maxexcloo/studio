@@ -5,7 +5,6 @@ import {
   Checkbox,
   Input,
   Menu,
-  Modal,
   SegmentedControl,
   Stack,
   Switch,
@@ -20,6 +19,7 @@ import { api, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import {
   FilterChoices,
   SectionHeader,
@@ -107,7 +107,6 @@ function StyleEditor({
   list: PromptStyleList;
   close: () => void;
 }) {
-  const phone = usePhone();
   useReturnFocus();
   const { save, refresh } = useSaveStyles();
   const action = menu === "edit" || menu === "recreate" ? menu : undefined;
@@ -150,12 +149,7 @@ function StyleEditor({
     draft.description.trim() &&
     draft.instruction.trim();
   return (
-    <Modal
-      opened
-      onClose={close}
-      title={style ? "Edit Template" : "New Template"}
-      fullScreen={phone}
-    >
+    <PhoneModal opened onClose={close} title={style ? "Edit Template" : "New Template"}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -253,7 +247,7 @@ function StyleEditor({
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
 

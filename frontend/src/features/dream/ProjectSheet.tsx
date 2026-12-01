@@ -5,7 +5,6 @@ import {
   Button,
   Center,
   Group,
-  Modal,
   SimpleGrid,
   Stack,
   Text,
@@ -22,10 +21,10 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
-import { usePhone } from "../../ui/usePhone";
 import { type ComparisonViewerChoice, type Verdict, comparisonViewerChoices } from "./choices";
 import { type PairDeckCard, deckCards } from "./deck";
 import { Thumbnail } from "./DiscardedDreams";
@@ -436,12 +435,11 @@ export function ProjectSheet({
   onClose: () => void;
 }) {
   const id = useId();
-  const phone = usePhone();
   const found = projects?.find((entry) => entry.id === projectId);
   const missing = Boolean(projectId && projects && !found);
   const shown = useLastWhileClosing<Project | "missing">(missing ? "missing" : found);
   return (
-    <Modal
+    <PhoneModal
       id={id}
       opened={Boolean(found) || missing}
       onClose={closeWhenTop(id, onClose)}
@@ -463,7 +461,6 @@ export function ProjectSheet({
         )
       }
       size="lg"
-      fullScreen={phone}
     >
       <Stack gap="lg">
         {shown === "missing" ? (
@@ -481,6 +478,6 @@ export function ProjectSheet({
           <Button onClick={onClose}>Close</Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }
