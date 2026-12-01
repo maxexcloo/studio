@@ -248,6 +248,7 @@ function fixture(t: TestContext, catalogue = profiles) {
           (!query.status || item.status === query.status) &&
           (!query.conversationIds || query.conversationIds.includes(item.chat?.conversationId)) &&
           (!query.ids || query.ids.includes(String(item.id))) &&
+          (!query.jobIds || query.jobIds.includes(String(item.jobId))) &&
           !query.notIds?.includes(String(item.id)) &&
           (query.dreamDraft === undefined || item.dream?.draft === query.dreamDraft) &&
           eligibleJob(ownerId, item, query) &&
@@ -5284,7 +5285,7 @@ test("long Dream videos progress from the latest kept clip, one segment per verd
   assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
-test("long Dream videos stop on a Pass and never use old likes without a new verdict", async (t) => {
+test("a passed Dream segment is retried once from the kept clip, never old likes without a new verdict", async (t) => {
   const { dream, state, generated, dreamOnce } = await longerVideoFixture(t, 30);
   generated(dreamVideo("opening", 5_000), {
     ...dreamVideo("old-like", 5_000),
@@ -5294,15 +5295,21 @@ test("long Dream videos stop on a Pass and never use old likes without a new ver
   dream.keep("alice", "opening");
   const first = await dreamOnce();
   assert.equal(first?.dream?.videoTotalSeconds, 30);
+  assert.equal(await dreamOnce(), undefined, "Waits for the segment's verdict");
   const joined = state.items.find((item) => item.jobId === first!.id)!;
-  joined.playbackDurationMs = 11_000;
   dream.pass("alice", [joined.id!], "skip");
+  const retry = await dreamOnce();
+  assert.equal(retry?.parentItemId, "opening");
+  assert.notEqual(retry?.id, first?.id);
+  assert.deepEqual(retry?.input.referenceAssets, first?.input.referenceAssets);
+  dream.pass("alice", [state.items.find((item) => item.jobId === retry!.id)!.id!], "skip");
   assert.equal(await dreamOnce(), undefined);
   assert.equal(joined.dream?.state, "discarded");
+  assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
 test("retrying a failed Dream continuation uses the same source and cannot bypass the daily ceiling", async (t) => {
-  const { dream, state, store, generated, dreamOnce } = await longerVideoFixture(t);
+  const { dream, state, store, generated, dreamOnce, live } = await longerVideoFixture(t);
   state.limits.hardCeiling = true;
   state.limits.dailyVideos = 1;
   generated(dreamVideo("opening", 5_000));
@@ -5319,8 +5326,13 @@ test("retrying a failed Dream continuation uses the same source and cannot bypas
   state.limits.dailyVideos = 2;
   dream.undo("alice", ["opening"]);
   dream.keep("alice", "opening");
-  assert.equal(await dreamOnce(), undefined);
   const retried = queue.retry("alice", first.id);
+  await dream.tick();
+  assert.deepEqual(
+    live("alice").map((job) => job.id),
+    [retried?.id],
+    "A Retry stands for the failed segment",
+  );
   assert.equal(retried?.parentItemId, "opening");
   assert.deepEqual(retried?.input.referenceAssets, first.input.referenceAssets);
   assert.equal(retried?.dream?.videoTotalSeconds, 20);

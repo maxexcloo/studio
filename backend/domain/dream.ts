@@ -3263,10 +3263,36 @@ export function createDream(options: {
     return item;
   }
 
-  const continuationId = (ownerId: string, id: string) =>
+  const continuationId = (ownerId: string, id: string, attempt = 0) =>
     `dream-extend-${createHash("sha256")
-      .update(JSON.stringify([ownerId, id]))
+      .update(JSON.stringify(attempt ? [ownerId, id, attempt] : [ownerId, id]))
       .digest("hex")}`;
+
+  /**
+   * The attempt at a source's next segment to queue, "waiting" while the latest is queued, running
+   * or unjudged, or "done" once it is kept or has missed twice. A failed or passed segment is
+   * retried once; the segments before it stay as they were kept.
+   */
+  function segmentState(ownerId: string, id: string, extended?: string[]) {
+    for (const attempt of [1, 0]) {
+      let job = store.job(ownerId, continuationId(ownerId, id, attempt));
+      if (!job) continue;
+      // A Retry of a failed segment stands for it.
+      while (job.status === "failed" && job.replacementJobId)
+        job = store.job(ownerId, job.replacementJobId)!;
+      if (job.status === "cancelled") return "done";
+      if (job.status === "failed" && job.memoryRecovery) return "waiting";
+      const results =
+        job.status === "completed" ? options.gallery(ownerId, { jobIds: [job.id] }) : [];
+      if (job.status === "failed" || results.some((item) => item.dream?.state === "discarded"))
+        return attempt ? "done" : 1;
+      if (job.status !== "completed" || results.some((item) => item.dream?.state === "unseen"))
+        return "waiting";
+      return "done";
+    }
+    // Extended by Dream's Extend arm before a target length was set.
+    return extended?.includes(id) ? "done" : 0;
+  }
 
   function planContinuations(ownerId: string, items: DreamItem[]) {
     const videos = items.filter((item) => item.type === "video" && item.rating !== "disliked");
@@ -3275,13 +3301,7 @@ export function createDream(options: {
     if (!record.settings.videoTotalSeconds) return;
     const pending = new Set(record.continuations);
     for (const { id } of videos) {
-      if (
-        !id ||
-        pending.has(id) ||
-        record.extended?.includes(id) ||
-        store.job(ownerId, continuationId(ownerId, id))
-      )
-        continue;
+      if (!id || pending.has(id) || segmentState(ownerId, id, record.extended) === "done") continue;
       if (continuationSource(ownerId, id)) pending.add(id);
     }
     if (pending.size === (record.continuations?.length ?? 0)) return;
@@ -3305,11 +3325,13 @@ export function createDream(options: {
     };
     for (const id of record.continuations ?? []) {
       const item = continuationSource(ownerId, id);
-      const clientJobId = continuationId(ownerId, id);
-      if (!item || record.extended?.includes(id) || store.job(ownerId, clientJobId)) {
+      const attempt = segmentState(ownerId, id, record.extended);
+      if (attempt === "waiting") continue;
+      if (!item || attempt === "done") {
         forget(id);
         continue;
       }
+      const clientJobId = continuationId(ownerId, id, attempt);
       const duration = item.playbackDurationMs || (await options.videoDuration(item));
       const seconds = duration ? target - duration / 1000 : 0;
       // Ignore a remainder shorter than one LTX frame-grid step at 24 fps.
@@ -3333,7 +3355,6 @@ export function createDream(options: {
       });
       if (refused) continue;
       markUsed(ownerId, source);
-      forget(id);
       return true;
     }
   }
