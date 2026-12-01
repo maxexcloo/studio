@@ -165,8 +165,9 @@ recur across features.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
-  suggestions and templates share one list, with category submenus and
-  Custom… and Refresh at the top level. An empty prompt offers only its ideas.
+  Suggestions and Templates are separate submenus with their own icons,
+  listed inline when only one is offered (an empty prompt offers only its
+  ideas), with Custom… and Refresh at the top level.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
   outgrow their row the last names drop, then phones narrow the controls, and
