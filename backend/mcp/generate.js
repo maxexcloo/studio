@@ -1488,18 +1488,19 @@ export function registerGenerateTools({
       });
     }
     if (preview) {
-      if (args.mask_selection || args.mask_asset_id)
-        for (const { profile, plan } of plans) {
+      // A preview refuses, and notes leaving out, the controls its run would (media.queue).
+      const leftOut = new Set(
+        plans.map(({ profile, plan }) => {
           const active = plan.reference_asset_ids?.length
             ? { ...profile, ...profile.imageModes?.reference }
             : profile;
-          assertAdjustable(active, {
-            mask_asset_id: plan.mask_asset_id,
-            mask_selection: plan.mask_selection,
-            reference_asset_ids: plan.reference_asset_ids,
-            reference_role: plan.reference_role,
-          });
-        }
+          return assertAdjustable(active, plan).ignored;
+        }),
+      );
+      const ignoredNote = [...leftOut]
+        .filter(Boolean)
+        .map((note) => `${note} `)
+        .join("");
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans, comparisonSeed });
@@ -1514,7 +1515,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
+            text: `${ignoredNote}${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
         ...(variantChoices ? { structuredContent: { options: comparisonOptions } } : {}),
