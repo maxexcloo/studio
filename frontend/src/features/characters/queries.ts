@@ -7,6 +7,7 @@ import {
   type Character,
   type CharacterTrait,
   type CharacterView,
+  type Scene,
   type SheetRole,
   cardKinds,
   characterLead,
@@ -206,8 +207,8 @@ export function planCharacterPlacement(
   };
 }
 
-/** An outfit or scene card as `/api/<kind>` lists it (backend/cards.js). */
-export interface PromptCard extends Omit<Card, "referenceIds"> {
+/** An outfit or scene card as `/api/<kind>` lists it (backend/cards.js); only a scene has a layout and angles. */
+export interface PromptCard extends Omit<Scene, "referenceIds"> {
   references: ReferenceAsset[];
 }
 export type PromptCardKind = "outfits" | "scenes";
