@@ -4,7 +4,7 @@ import type { RuntimeJob, RuntimeQueueCancel } from "../../shared/runtime.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import type { WorkloadQueue } from "../runtime/controller.ts";
 import { type GenerationQueue, mediaRank } from "./queue.ts";
-import type { OwnedJob } from "./store.ts";
+import { type OwnedJob, queuePriority } from "./store.ts";
 
 /** Accepted work holds its workload until it finishes, as Studio retains it when it starts. */
 export const acceptedWork = (job: OwnedJob) =>
@@ -77,13 +77,16 @@ export function workloadQueue({
         ]),
       );
     },
-    waitingTier(workload, { includeModelWait = false } = {}) {
+    waitingTier(workload, { includeModelWait = false, foregroundOnly = false } = {}) {
       const held = store.queueHold();
       return Math.min(
         ...on(workload)
           .filter(
             (job) =>
-              !acceptedWork(job) && !held(job) && (includeModelWait || !queue.dreamModelWait(job)),
+              !acceptedWork(job) &&
+              !held(job) &&
+              (!foregroundOnly || job.priority !== queuePriority.dream) &&
+              (includeModelWait || !queue.dreamModelWait(job)),
           )
           .map(mediaRank),
       );
