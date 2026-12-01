@@ -5277,6 +5277,11 @@ test("Reuse animates an image from its first frame with the default first-frame 
   for (const [args, error] of [
     [{ profile_id: "fl-fast", prompts: ["A heron"], length: 30 }, /makes 1.1 s to 10.1 s/],
     [{ kind: "image", prompts: ["A heron"], length: 5 }, /length is for video models/],
+    // A preview refuses what its run would.
+    [
+      { profile_id: "fl-quality", prompts: ["A heron"], sound: false, preview: true },
+      /sound cannot be adjusted for H3 FL · Quality/,
+    ],
   ])
     assert.match(texts(await call(client, "generate", args)), error);
   // Another tier needs a profile in it.
