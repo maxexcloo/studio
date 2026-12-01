@@ -129,6 +129,8 @@ export function registerMcpRoutes(
     gatewayAdminTools = () => false,
     // What Chats receives of an account's taste (Settings › Taste), as lines.
     chatTaste = () => [],
+    // An account's saved preferences (account-preferences.js), whose action menu choices Reuse follows.
+    accountPreferences = () => ({}),
   } = {},
 ) {
   const mediaKey = environment.STUDIO_MCP_API_KEY;
@@ -421,6 +423,7 @@ export function registerMcpRoutes(
         previews,
         chatAssistant,
         chatChoices,
+        preferences: () => accountPreferences(owner || ""),
       });
       registerResultTools({ tool, server, media, actor, resolveOutput, reviewWaitSeconds });
       registerManageTools({

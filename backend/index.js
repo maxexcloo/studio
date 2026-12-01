@@ -364,6 +364,7 @@ const mcp = registerMcpRoutes(app, {
       .map((job) => ({ reason: job.reason, at: Date.parse(job.updatedAt) })),
   cloudHeld: cloudLocalOnly,
   chatTaste: (ownerId) => tasteLines(taste.area(ownerId, "chats")),
+  accountPreferences,
 });
 app.use(express.json({ limit: "25mb" }));
 const cloudProvider = configuredCliProxy();
