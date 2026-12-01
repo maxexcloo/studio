@@ -174,7 +174,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
     server,
     "models",
     "find models",
-    "Find models by backend, templates or LoRAs.",
+    "List models, templates or LoRAs.",
     {
       include_cards: z.boolean().default(false),
       templates: z.boolean().optional(),
@@ -190,7 +190,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
         .transform((names) => names.slice(0, 5))
         .optional(),
       lora_page: z.number().int().min(1).max(1000).default(1),
-      full_guide: z.boolean().optional().describe("Include full guide."),
+      full_guide: z.boolean().optional(),
     },
     async (
       {

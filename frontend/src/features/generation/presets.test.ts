@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { loadPresetInput } from "../../../../shared/generation-presets.ts";
 import type { GenerationInput } from "../../types";
-import { type Preset, loadPresetInput, presetReplacesUnsaved } from "./presets.ts";
+import { type Preset, presetReplacesUnsaved } from "./presets.ts";
 
 const defaults: GenerationInput = {
   kind: "image",

@@ -114,7 +114,7 @@ const theme = z
     if (!themeIds().includes(value))
       context.addIssue({ code: "custom", message: `Use one of ${themeIds().join(", ")}` });
   })
-  .describe(`One of ${themeIds().join(", ")}.`);
+  .describe("Animate template ID from models.");
 /** A run's size: the shape the chat named, else the profile's starting canvas. */
 const runSize = (profile, aspect) => profileAspectSize(profile, aspect ? { aspect } : {});
 /** Name a varied set from two of its subjects when the chat did not give it an overall name. */
@@ -148,14 +148,10 @@ const chatContext = z
     character: cardContext.optional(),
     outfit: cardContext.optional(),
     scene: cardContext.optional(),
-    series: z.string().optional().describe("The user's theme, shared across sets."),
-    notes: z
-      .string()
-      .max(maxContextNotes)
-      .optional()
-      .describe("Facts worth keeping for the series."),
+    series: z.string().optional().describe("Shared theme."),
+    notes: z.string().max(maxContextNotes).optional().describe("Series context."),
   })
-  .describe("Subject and context for Dream.");
+  .describe("Dream context.");
 const promptList = z.array(z.string().trim().min(1)).min(1).max(maxGenerationImages);
 /** A JSON array sent as one string, or a single prompt. */
 const promptListText = z.string().transform((text) => {
@@ -512,20 +508,14 @@ export function registerGenerateTools({
         .optional()
         .describe('"N sets of K" uses N prompts and count K.'),
       base: z.string().trim().min(1).optional().describe("Fill {} or append prompts."),
-      axis: z
-        .string()
-        .trim()
-        .min(1)
-        .max(40)
-        .optional()
-        .describe("Save a comparison. profile_ids shares each prompt and seed."),
+      axis: z.string().trim().min(1).max(40).optional().describe("Compare models at shared seeds."),
       strengths: z
         .union([
           z.literal("sweep"),
           z.array(z.number().finite()).min(compareVariants.min).max(compareVariants.max),
         ])
         .optional()
-        .describe("First LoRA. sweep uses Library defaults. 0 omits."),
+        .describe("First LoRA strengths. sweep uses Library defaults."),
       title: setTitle
         .optional()
         .describe("Shared subject + detail, Title Case. Keep the user's name."),
@@ -533,7 +523,7 @@ export function registerGenerateTools({
         .array(setTitle)
         .max(maxGenerationImages)
         .optional()
-        .describe("Subject + distinct detail. Keep requested names."),
+        .describe("Subject + detail. Keep requested names."),
       captions: z
         .array(z.string().trim().max(maxResultCaption))
         .max(maxGenerationImages)
@@ -552,14 +542,14 @@ export function registerGenerateTools({
         ),
       kind: z.enum(["image", "video"]).optional(),
       tier: tier.optional(),
-      profile_id: z.string().min(1).optional().describe("ID, label or words."),
+      profile_id: z.string().min(1).optional().describe("ID or name."),
       profile_ids: z
         .array(z.string().min(1))
         .min(1)
         .max(compareVariants.max)
         .optional()
         .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
-      profile_backend: z.enum(["radiance", "comfyui"]).optional().describe("Require this backend."),
+      profile_backend: z.enum(["radiance", "comfyui"]).optional(),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -1746,7 +1736,7 @@ export function registerGenerateTools({
     server,
     "reuse",
     "reuse result",
-    "Follow up on one finished result by ref. Pass a revised prompt for changes. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. reference returns asset. Sets: only, add, swap. runs_on only if asked.",
+    "Follow up on one finished result by ref. again changes seed unless preserve_seed. compare keeps it. animate/extend: prompt or theme. Sets: only, add, swap. runs_on only if asked.",
     {
       ...output,
       job_id: z
@@ -2103,7 +2093,7 @@ export function registerGenerateTools({
     server,
     "create_characters",
     "create characters",
-    `Create up to ${maxNewCharacters} character cards with name, lasting looks, optional age and story, and a portrait prompt. sheets makes their sheets.`,
+    `Create up to ${maxNewCharacters} character cards. sheets queues character sheets.`,
     {
       characters: z
         .array(

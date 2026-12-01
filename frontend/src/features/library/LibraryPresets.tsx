@@ -2,6 +2,7 @@ import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/cor
 import { notifications } from "@mantine/notifications";
 import { type ReactNode, useState } from "react";
 
+import { loadPresetInput } from "../../../../shared/generation-presets";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -22,12 +23,7 @@ import { modelFamilyLabel } from "../generation/modelFamily";
 import { useOpenComposer } from "../generation/openComposer";
 import { generationInput, profileName } from "../generation/payload";
 import { useDeletePresets, usePresets } from "../generation/PresetPicker";
-import {
-  type Preset,
-  loadPresetInput,
-  presetHolds,
-  presetReplacesUnsaved,
-} from "../generation/presets";
+import { type Preset, presetHolds, presetReplacesUnsaved } from "../generation/presets";
 import { LibraryDate } from "./LibraryDate";
 
 const kindLabels = { image: "Image", video: "Video" };

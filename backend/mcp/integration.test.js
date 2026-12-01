@@ -15,6 +15,8 @@ import sharp from "sharp";
 import { composePrompt, withCharacter } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
 import { pausedReason } from "../../shared/queue.ts";
+import { registerQueueRoutes } from "../domain/routes.ts";
+import { Store } from "../domain/store.ts";
 import { startDemoWorker } from "../fixtures/demo-worker.js";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { fakeStudio } from "../fixtures/fake-studio.js";
@@ -983,6 +985,7 @@ test("media and administrator credentials discover only their own friendly tools
     "generate",
     "handover",
     "models",
+    "presets",
     "project",
     "queue",
     "result",
@@ -1005,6 +1008,7 @@ test("media and administrator credentials discover only their own friendly tools
     generate: "generate",
     handover: "copy chat summary",
     models: "find models",
+    presets: "manage presets",
     project: "project",
     queue: "manage queue",
     result: "show result",
@@ -3565,7 +3569,7 @@ test(
         },
       }),
     );
-    assert.equal((await client.listTools()).tools.length, 19);
+    assert.ok((await client.listTools()).tools.some(({ name }) => name === "presets"));
     const profileId = "custom:test-image";
     assert.ok(
       data(await call(client, "models", { kind: "image" })).image.some((line) =>
@@ -7692,6 +7696,61 @@ const plainAccount = {
 const adminToken = "administrator-mcp-token-long-enough-for-the-fixture";
 const userToken = "ordinary-user-mcp-token-long-enough-for-the-fixture";
 const toolNames = async (client) => (await client.listTools()).tools.map((tool) => tool.name);
+
+test("MCP works with the Composer's owner-scoped partial presets", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (userId) => ({ ...plainAccount, userId }),
+  });
+  const store = new Store(runtimeDatabase(f.dataDir));
+  f.app.use("/api/user-presets", (req, _res, next) => {
+    req.studioAccount = { userId: f.owner(req) };
+    next();
+  });
+  registerQueueRoutes(f.app, { store, queue: {}, media: () => [], ownsItem: () => false });
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const callPreset = async (args) => data(await call(alice, "presets", args));
+  const { preset } = await callPreset({
+    action: "create",
+    title: "Red Lantern",
+    parts: ["prompt"],
+    family: "fixture",
+    input: { prompt: "Red lantern", width: 1024 },
+  });
+  assert.deepEqual(preset.input, { prompt: "Red lantern" });
+  assert.equal((await callPreset({ action: "list" })).presets[0].title, "Red Lantern");
+  assert.deepEqual(data(await call(bob, "presets", { action: "list" })).presets, []);
+  await failure(bob, "presets", { action: "update", id: preset.id, title: "Foreign rename" });
+  const { preset: changed } = await callPreset({
+    action: "update",
+    id: preset.id,
+    title: "Amber Lantern",
+    input: { prompt: "Amber lantern", width: 768 },
+  });
+  assert.deepEqual(changed.input, { prompt: "Amber lantern" });
+  assert.deepEqual(changed.parts, ["prompt"]);
+  assert.equal(changed.family, "fixture");
+  assert.deepEqual((await callPreset({ action: "get", id: preset.id })).preset, changed);
+  const applied = await callPreset({
+    action: "apply",
+    id: preset.id,
+    input: {
+      prompt: "Draft",
+      width: 500,
+      cardParts: { character: "old" },
+      referenceAssets: [{ assetId: "same" }],
+    },
+  });
+  assert.deepEqual(applied.input, {
+    prompt: "Amber lantern",
+    width: 500,
+    referenceAssets: [{ assetId: "same" }],
+  });
+  assert.equal(f.submitted.length, 0);
+  assert.equal((await callPreset({ action: "delete", id: preset.id })).ok, true);
+  assert.deepEqual((await callPreset({ action: "list" })).presets, []);
+});
 
 test("admin tools register only for an administrator's own token, and for a gateway-linked administrator only with Chat Gateway Admin Tools on", async (t) => {
   let gatewayAdmin = false;

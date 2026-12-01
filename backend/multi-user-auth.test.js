@@ -599,6 +599,10 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
   // The account's own gallery, queue, Dream and taste take any account's token, never as an administrator.
   for (const [method, routePath] of [
     ["GET", "/api/gallery/collections"],
+    ["GET", "/api/user-presets"],
+    ["POST", "/api/user-presets"],
+    ["PATCH", "/api/user-presets/preset-1"],
+    ["DELETE", "/api/user-presets/preset-1"],
     ["POST", "/api/gallery/delete"],
     ["POST", "/api/gallery/favorite"],
     ["GET", "/api/queue"],

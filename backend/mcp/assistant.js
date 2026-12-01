@@ -110,7 +110,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       .filter((style) => !style.custom)
       .map((style) => style.id);
   const prompt = z.string().trim().min(1).max(maxPromptCharacters);
-  const profileId = z.string().min(1).describe("ID or name from models.");
+  const profileId = z.string().min(1).describe("Model ID or name.");
   const ask = (route, body, signal) =>
     media.request("POST", `/api/assistant/${route}`, body, owner, { signal });
   /** A reference the account uploaded, as the data URL the assistant reads (a vision model only). */
@@ -131,7 +131,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "rewrite_prompt",
     "rewrite prompt",
-    "Rewrite on request. Find preset IDs in models (templates: true). Inspect references. Show the draft before generation.",
+    "Rewrite on request. Get presets from models (templates: true). Show the draft before generation.",
     {
       prompt,
       profile_id: profileId,
@@ -185,7 +185,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_negative",
     "suggest negative",
-    "Write a negative prompt on request. If unused is true, omit negative_prompt.",
+    "Write negatives on request. If unused, omit negative_prompt.",
     {
       prompt,
       profile_id: profileId,
@@ -202,7 +202,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_loras",
     "suggest loras",
-    "Suggest LoRAs from the model's library on request. Pass chosen loras and strengths to generate. Studio adds triggers.",
+    "Suggest compatible LoRAs on request. Pass chosen loras to generate. Studio adds triggers.",
     {
       prompt,
       profile_id: profileId,

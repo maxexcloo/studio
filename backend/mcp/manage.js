@@ -23,6 +23,7 @@ import {
   dreamSeriesLength,
   dreamSet,
 } from "../../shared/dream.ts";
+import { loadPresetInput, presetParts } from "../../shared/generation-presets.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
 import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shared/queue.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
@@ -70,6 +71,53 @@ export function registerManageTools({
 }) {
   const api = (method, route, body, signal) =>
     media.request(method, route, body, owner, { signal });
+
+  tool(
+    server,
+    "presets",
+    "manage presets",
+    "Personal presets. Apply previews.",
+    {
+      action: z.enum(["list", "get", "apply", "create", "update", "delete"]),
+      id: z.string().optional(),
+      title: z.string().optional(),
+      input: z.record(z.string(), z.unknown()).optional(),
+      parts: z.array(z.string()).optional(),
+      family: z.string().optional(),
+    },
+    async ({ action, id, title, input, parts, family }, signal) => {
+      const base = "/api/user-presets";
+      if ((parts !== undefined || family !== undefined) && action !== "create")
+        throw new Error("Choose parts or family when creating a preset.");
+      if (action === "create") {
+        if (!title?.trim() || !input) throw new Error("Pass a title and generation input.");
+        if (
+          parts &&
+          (!parts.length || parts.some((part) => !presetParts.some(({ value }) => value === part)))
+        )
+          throw new Error(
+            `Choose preset parts: ${presetParts.map(({ value }) => value).join(", ")}.`,
+          );
+        return mcpJson(await api("POST", base, { title, input, parts, family }, signal));
+      }
+      if (action !== "list" && !id) throw new Error("Pass an ID from presets list.");
+      if (action === "update" || action === "delete") {
+        const route = `${base}/${encodeURIComponent(id)}`;
+        if (action === "delete") return mcpJson(await api("DELETE", route, {}, signal));
+        if (title === undefined && input === undefined) throw new Error("Pass title or input.");
+        return mcpJson(await api("PATCH", route, { title, input }, signal));
+      }
+      const { presets } = await api("GET", base, undefined, signal);
+      if (action === "list")
+        return mcpJson({ presets: presets.map(({ input: _input, ...info }) => info) });
+      const preset = presets.find((preset) => preset.id === id);
+      if (!preset) throw new Error("No personal preset has that ID.");
+      if (action === "get") return mcpJson({ preset });
+      return mcpJson({ id, input: loadPresetInput(preset, input ?? {}) });
+    },
+    { destructiveHint: true },
+  );
+
   /** A ref or job id this owner holds, as its job id. */
   const owned = async (value) => {
     const id = await resolve(value);
@@ -429,7 +477,7 @@ export function registerManageTools({
     server,
     "queue",
     "manage queue",
-    "Dispatch order. Move beside a job. cancel_all defaults to this chat.",
+    "Dispatch order. Move beside a job. cancel_all defaults to chat.",
     {
       action: z.enum([
         "list",
@@ -683,7 +731,7 @@ export function registerManageTools({
         .string()
         .max(maxDismissReason)
         .optional()
-        .describe("Pass: taste, similar, glitch, skip. Dismiss: text."),
+        .describe("Pass: taste, similar, glitch, skip."),
     },
     async (
       {
