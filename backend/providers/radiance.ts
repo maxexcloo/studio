@@ -581,6 +581,25 @@ export class RadianceClient {
     }
   }
 
+  /**
+   * Whether Radiance's live view runs or waits on no model but `models` (an adapter counts as its
+   * base). Returns false when that can't be checked within two seconds.
+   */
+  async onlyBusyWith(models: string[]) {
+    try {
+      const route = `/history?since=${Date.now() / 1000}`;
+      const { live } = await (
+        await this.call("GET", route, undefined, AbortSignal.timeout(2000))
+      ).json();
+      return (live?.models || []).every(
+        (model: Values) =>
+          !(model.in_flight || model.waiting) || models.includes(String(model.parent || model.id)),
+      );
+    } catch {
+      return false;
+    }
+  }
+
   /** Every picture an image request made, as bytes. */
   async images(route: string, body: object | FormData, signal: AbortSignal) {
     const response = await this.call("POST", route, body, signal).catch((error) =>

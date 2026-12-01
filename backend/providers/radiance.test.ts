@@ -435,6 +435,24 @@ test("Radiance counts as idle only while its live view shows every card free and
   assert.equal(await failing.idle(), false);
 });
 
+test("Radiance counts as busy only with given models while nothing else runs or waits", async () => {
+  const live = (models: object[]) =>
+    new RadianceClient("http://radiance:8000", (async () =>
+      Response.json({
+        live: { cards: [{ busy: 1 }], models },
+      })) as unknown as typeof fetch).onlyBusyWith(["kromafine", "kromafine-fast"]);
+  assert.equal(await live([{ id: "kromafine-fast", in_flight: 1, waiting: 2 }]), true);
+  assert.equal(
+    await live([
+      { id: "qwen", in_flight: 0, waiting: 0 },
+      { id: "kromafine", in_flight: 1 },
+    ]),
+    true,
+  );
+  assert.equal(await live([{ id: "qwen", in_flight: 0, waiting: 1 }]), false);
+  assert.equal(await live([{ id: "kromafine:lora", parent: "kromafine", in_flight: 1 }]), true);
+});
+
 test("one-GPU Qwen and Noct fit their actual conditioning limits without constraining FLUX3", () => {
   for (const model of ["qwen-image-2.1-iq8r", "noctq-v4-iq8r"]) {
     // 1792 × 1024 shrinks to 1344 × 768.
