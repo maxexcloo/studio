@@ -112,8 +112,13 @@ export function createEditableProfile(
 }
 
 /** Clears AI-Drafted on a profile: an administrator reviewed it, so it follows access profiles. */
-export function approveEditableProfile(id, { by = "" } = {}) {
-  readEditableProfile(id);
+export function approveEditableProfile(id, { by = "", baseHash = "" } = {}) {
+  const { hash } = readEditableProfile(id);
+  if (baseHash && baseHash !== hash)
+    throw Object.assign(
+      new Error("This model changed since you opened it. Reload it before approving."),
+      { status: 409 },
+    );
   return profileStore({ workflowsDir: userWorkflowsDir }).approve(id, { by });
 }
 

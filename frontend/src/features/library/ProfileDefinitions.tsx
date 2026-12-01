@@ -269,7 +269,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   const phone = usePhone();
   const touch = useTouch();
   const [profileQuery, setProfileQuery] = useState("");
-  const [family, setFamily] = useState<string | null>(null);
+  const [selectedFamily, setFamily] = useState<string | null>(null);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [versions, setVersions] = useState<Versioned | null>(null);
   const [converting, setConverting] = useState<ProfileRow | null>(null);
@@ -279,6 +279,10 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   const families = [
     ...new Set(profiles.flatMap((entry) => (entry.family ? [entry.family] : []))),
   ].sort((a, b) => compareNames(modelFamilyLabel(a), modelFamilyLabel(b)));
+  const family =
+    families.length > 1 && selectedFamily && families.includes(selectedFamily)
+      ? selectedFamily
+      : null;
   const profileRows = family ? profiles.filter((entry) => entry.family === family) : profiles;
   // Runs record the runtime id, `custom:` plus the definition's id.
   const statsOf = (id: string) => stats?.[`custom:${id}`] || stats?.[id];

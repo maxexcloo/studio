@@ -112,6 +112,18 @@ export function useDeletePresets() {
   });
 }
 
+export function useRenamePreset() {
+  const client = useQueryClient();
+  return useMutation({
+    meta: { inlineError: true },
+    mutationFn: ({ id, title }: Pick<Preset, "id" | "title">) =>
+      writePreset("PATCH", id, { title }),
+    onSuccess: () => {
+      void client.invalidateQueries({ queryKey: presetsQuery.queryKey });
+    },
+  });
+}
+
 /** The account's presets, named for the shared pickers, and their edits. Deleting offers Undo. */
 export function usePresets(enabled = true, inlineError = false) {
   const client = useQueryClient();

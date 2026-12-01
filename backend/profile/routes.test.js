@@ -209,7 +209,10 @@ test("versions list, show, revert as a new version and approve an AI draft", asy
   assert.equal((await call("GET", "/api/profiles/editable/krea-test/versions/9")).status, 404);
   assert.equal((await call("GET", "/api/profiles/editable/missing/versions")).status, 404);
 
-  const approved = await call("POST", "/api/profiles/editable/krea-test/approve");
+  const approve = "/api/profiles/editable/krea-test/approve";
+  assert.equal((await call("POST", approve, { baseHash: first.hash })).status, 409);
+  assert.equal(editor.listEditableProfiles()[0].aiDrafted, true);
+  const approved = await call("POST", approve, { baseHash: drafted.hash });
   assert.deepEqual(
     [approved.body.meta.aiDrafted, approved.body.meta.approvedBy],
     [false, "admin-1"],
@@ -314,8 +317,11 @@ test("a profile's guide view, guide edits, guide versions, revert and approve", 
     (await call("GET", "/api/profiles/guides/krea2/versions/1")).body.version.pack.summary,
     "Seed guide.",
   );
+  const approve = "/api/profiles/guides/krea2/approve";
+  assert.equal((await call("POST", approve, { baseHash: saved.body.hash })).status, 409);
+  assert.equal((await call("GET", "/api/profiles/guides/krea2")).body.meta.aiDrafted, true);
   assert.equal(
-    (await call("POST", "/api/profiles/guides/krea2/approve")).body.meta.aiDrafted,
+    (await call("POST", approve, { baseHash: versions.body.hash })).body.meta.aiDrafted,
     false,
   );
   const reverted = await call("POST", "/api/profiles/guides/krea2/revert", {
@@ -514,10 +520,13 @@ test("chat edits through the same routes record chat as the origin, and a chat d
   const history = await call("GET", "/api/profiles/guide-bindings/versions");
   assert.equal(history.body.versions[0].version, removed.body.meta.version);
   assert.ok((await call("GET", "/api/profiles/guide-bindings/versions/1")).body.version.bindings);
+  const approveBindings = "/api/profiles/guide-bindings/approve";
   assert.equal(
-    (await call("POST", "/api/profiles/guide-bindings/approve", {}, false)).body.meta.aiDrafted,
-    false,
+    (await call("POST", approveBindings, { baseHash: bindings.body.hash }, false)).status,
+    409,
   );
+  assert.equal((await call("GET", "/api/profiles/guide-bindings")).body.meta.aiDrafted, true);
+  assert.equal((await call("POST", approveBindings, {}, false)).body.meta.aiDrafted, false);
   for (const [method, route] of [
     ["GET", "/api/profiles/guide-bindings"],
     ["GET", "/api/profiles/guide-bindings/versions/2"],

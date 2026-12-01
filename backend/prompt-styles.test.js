@@ -170,10 +170,11 @@ test("change templates send a complete request for the actions they target", () 
 
 test("a chat draft stays AI-Drafted until approved", () => {
   const styles = store();
-  const { styles: seed } = styles.list();
-  styles.save(seed.slice(0, 2), { origin: "chat", aiDrafted: true });
+  const { styles: seed, hash: seedHash } = styles.list();
+  const draft = styles.save(seed.slice(0, 2), { origin: "chat", aiDrafted: true });
+  assert.throws(() => styles.approve({ by: "admin", baseHash: seedHash }), { status: 409 });
   assert.equal(styles.list().meta.aiDrafted, true);
-  assert.equal(styles.approve({ by: "admin" }).meta.aiDrafted, false);
+  assert.equal(styles.approve({ by: "admin", baseHash: draft.hash }).meta.aiDrafted, false);
 });
 
 test("styles need a kind, their own IDs, a name, a brief, an instruction and one audience", () => {

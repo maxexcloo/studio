@@ -142,7 +142,9 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   const revert = (n, options) => save(editableStyles(version(n).styles), options);
 
   /** Clears AI-Drafted (an administrator reviewed the list). */
-  function approve({ by = "" } = {}) {
+  function approve({ by = "", baseHash = "" } = {}) {
+    if (baseHash && baseHash !== list().hash)
+      throw fail("The templates changed since you opened them. Reload before approving.", 409);
     const stored = read();
     if (!stored?.meta?.aiDrafted) return list();
     stored.meta = {
