@@ -1,5 +1,4 @@
 import { type Page, expect, test } from "@playwright/test";
-import sharp from "sharp";
 
 import {
   expandComposer,
@@ -8,13 +7,12 @@ import {
   image,
   pressGenerate,
   serveRetries,
+  solidPng,
   stamp,
   viewerAction,
 } from "./fixtures";
 
-const png = await sharp({ create: { width: 24, height: 16, channels: 3, background: "#46a3ff" } })
-  .png()
-  .toBuffer();
+const png = await solidPng(24, 16);
 
 test("Prompt paste attaches an owned reference before submission", async ({ page }) => {
   const state = await fixtures(page);

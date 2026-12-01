@@ -81,7 +81,6 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
         opened={opened}
         onClose={closeWhenTop("unfinished", onClose)}
         size="xl"
-        centered
         fullScreen={phone}
         styles={{ content: { overflow: "hidden" }, header: { flexShrink: 0 } }}
       >

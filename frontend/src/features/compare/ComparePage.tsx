@@ -341,7 +341,7 @@ export function ComparePage() {
         (phone ? (
           <Tooltip label="Compare Again">
             <ActionIcon
-              variant="filled"
+              variant="default"
               aria-label="Compare Again"
               disabled={compareAgain.isPending}
               onClick={() => compareAgain.mutate()}
@@ -350,13 +350,18 @@ export function ComparePage() {
             </ActionIcon>
           </Tooltip>
         ) : (
-          <Button size="xs" disabled={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
+          <Button
+            variant="default"
+            size="xs"
+            disabled={compareAgain.isPending}
+            onClick={() => compareAgain.mutate()}
+          >
             Compare Again
           </Button>
         ))}
     </Group>
   );
-  const useVariant = (index: number, compact = false) => {
+  const variantButton = (index: number, compact = false) => {
     const { item, label } = variants[index];
     if (item?.status !== "done") return null;
     const action = item.type === "image" ? "Use This Image" : "Use This Video";
@@ -379,7 +384,7 @@ export function ComparePage() {
         {phone && layout === "side" ? (
           <Group justify="space-between" wrap="nowrap" gap="xs">
             <VariantHeading label={label} />
-            {useVariant(index, true)}
+            {variantButton(index, true)}
           </Group>
         ) : (
           <VariantHeading label={label} />
@@ -404,7 +409,7 @@ export function ComparePage() {
       <Stack gap="xs" className={classes.scrollFooter} style={variantAspect(item)}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
           {navigation}
-          {useVariant(index)}
+          {variantButton(index)}
         </Group>
         {details(index)}
       </Stack>
@@ -543,7 +548,7 @@ export function ComparePage() {
               )}
               {layout === "side" && (
                 <>
-                  {!phone && useVariant(index)}
+                  {!phone && variantButton(index)}
                   {details(index)}
                 </>
               )}

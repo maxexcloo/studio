@@ -1,4 +1,4 @@
-import { AppShell, FocusTrap, Modal } from "@mantine/core";
+import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
@@ -14,6 +14,7 @@ import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
+import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
@@ -139,7 +140,7 @@ function Workspace() {
           </Routes>
         </div>
       </AppShell.Main>
-      <Modal
+      <PhoneModal
         id="workspace"
         opened={!!overlay}
         onClose={closeWhenTop("workspace", () =>
@@ -170,7 +171,6 @@ function Workspace() {
           // The size container WorkspaceSections' navigation fills.
           body: { flex: 1, minHeight: 0, overflowY: "auto", containerType: "size" },
         }}
-        fullScreen={phone}
       >
         {/* Initial focus lands here, so the close button doesn't show a focus ring on open. */}
         <FocusTrap.InitialFocus />
@@ -193,7 +193,7 @@ function Workspace() {
             ),
           )
         )}
-      </Modal>
+      </PhoneModal>
     </AppShell>
   );
 }

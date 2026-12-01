@@ -68,6 +68,7 @@ window.addEventListener(
       !event.isComposing &&
       top &&
       context?.closeOnEscape &&
+      !top.hasAttribute("data-hover-card") && // a HoverCard dismisses itself on Escape
       (submenu || !top.contains(event.target as Node))
     ) {
       dismiss(context);

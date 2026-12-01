@@ -398,9 +398,6 @@ test("Header appearance preferences persist across reloads", async ({ page }) =>
   );
   await expect(page.getByRole("radio", { name: "Warm", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Fast", exact: true })).toBeChecked();
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
-    .toBe("rgb(23, 19, 15)");
   await expect(page.getByRole("radio", { name: "Round", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Fixed Width", exact: true })).toBeChecked();

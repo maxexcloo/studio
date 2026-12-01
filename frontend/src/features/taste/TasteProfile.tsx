@@ -3,7 +3,6 @@ import {
   Button,
   Group,
   Menu,
-  Modal,
   Pill,
   SimpleGrid,
   Stack,
@@ -44,6 +43,7 @@ import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
 import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
@@ -153,19 +153,16 @@ function TasteEditDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const phone = usePhone();
   return (
-    <Modal
+    <PhoneModal
       id={id}
       opened={opened}
       onClose={closeWhenTop(id, onClose)}
       title={title}
-      size="lg"
-      fullScreen={phone}
       classNames={{ content: classes.editDialog }}
     >
       {opened && children}
-    </Modal>
+    </PhoneModal>
   );
 }
 

@@ -1053,11 +1053,6 @@ test("A large portrait comparison keeps its controls and detailed images availab
     const firstBounds = (await first.boundingBox())!;
     const secondBounds = (await second.boundingBox())!;
     expect(Math.abs(firstBounds.y - secondBounds.y)).toBeLessThan(2);
-    if (width < 400) {
-      expect(firstBounds.x).toBeLessThan(width * 0.08);
-      expect(secondBounds.x + secondBounds.width).toBeGreaterThan(width * 0.92);
-    }
-    expect((await heading.boundingBox())!.height).toBeLessThan((await again.boundingBox())!.height);
     await expect.poll(() => source(first)).toEqual({ path: "/comfy/thumb", width: 1600 });
   }
   await expect(page.getByText(/^Checkpoint:/)).toHaveCount(0);

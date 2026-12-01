@@ -1,9 +1,7 @@
 import {
   Alert,
-  Badge,
   Button,
   FocusTrap,
-  Modal,
   NumberInput,
   Select,
   SimpleGrid,
@@ -22,7 +20,8 @@ import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadingState } from "../../ui/LoadingState";
-import { NameWithFlags } from "../../ui/NameWithFlags";
+import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -510,7 +509,7 @@ export function DefinitionEditor({
   // A guide's many text fields take the Library's room on desktop, its footer pinned below them.
   const roomy = kind === "guide" && !phone;
   return (
-    <Modal
+    <PhoneModal
       id={dialog}
       opened
       onClose={closeWhenTop(dialog, close)}
@@ -520,17 +519,10 @@ export function DefinitionEditor({
         ) : (
           <NameWithFlags
             name={<VersionTitle title={title} version={meta?.version} />}
-            flags={
-              meta?.aiDrafted && (
-                <Badge component="span" size="sm" color="orange">
-                  AI
-                </Badge>
-              )
-            }
+            flags={meta?.aiDrafted && <AiFlag />}
           />
         )
       }
-      fullScreen={phone}
       size={roomy ? workspaceModal.size : undefined}
       styles={
         roomy
@@ -569,6 +561,6 @@ export function DefinitionEditor({
           close={close}
         />
       )}
-    </Modal>
+    </PhoneModal>
   );
 }

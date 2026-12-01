@@ -523,7 +523,7 @@ function QueueRow({
               }
               flags={
                 job.dream && (
-                  <Badge size="xs" color="gray" miw="max-content">
+                  <Badge color="gray" miw="max-content">
                     Dream
                   </Badge>
                 )
