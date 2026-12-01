@@ -227,13 +227,7 @@ export function DreamPage() {
     <div className={classes.page}>
       <VisuallyHidden component="h1">{viewLabel}</VisuallyHidden>
       <div className={toolbarClasses.band}>
-        <Group
-          role="group"
-          aria-label="Dream Toolbar"
-          gap="xs"
-          mih={44}
-          wrap={phone ? "wrap" : "nowrap"}
-        >
+        <Group role="group" aria-label="Dream Toolbar" gap="xs" mih={44} wrap="nowrap">
           <ViewMenu
             label="Dream View"
             value={view}
