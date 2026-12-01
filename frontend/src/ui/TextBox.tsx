@@ -33,15 +33,12 @@ import { type Action, type ActionGroups, ActionMenuItems, useActionMenuBounds } 
 import { useCopy } from "./clipboard";
 import { icons } from "./icons";
 import { layerAbove, popupLayer } from "./popupClicks";
+import { keepFocus } from "./keepFocus";
 import { PopupTooltip } from "./PopupTooltip";
 import { useKeyboardDrop, useVisibleRect } from "./useKeyboard";
 import { usePhone } from "./usePhone";
 
 import classes from "./TextBox.module.css";
-
-// Pressing the tools control or a phone editor tool keeps focus (and the keyboard) in the text, so nothing that
-// follows the focus (a sheet's header) moves the control from under the press.
-const keepFocus = (event: MouseEvent) => event.preventDefault();
 
 /**
  * Where an in-place box shows its tools while it has focus: its form's action bar, above the

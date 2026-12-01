@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type Change,
@@ -25,6 +25,7 @@ import { api } from "../../api";
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { keepFocus } from "../../ui/keepFocus";
 import { keepResultMenus } from "../taste/suggestions";
 import { recordUsage } from "../usage/recordUsage";
 import { SuggestionImpression } from "../usage/SuggestionImpression";
@@ -36,9 +37,6 @@ import {
 } from "./PromptAssistant";
 
 import classes from "./AskChange.module.css";
-
-// Pressing a field action keeps focus (and the phone keyboard) in the text.
-const keepFocus = (event: PointerEvent) => event.preventDefault();
 
 const actionLabels: Record<ChangeAction, string> = {
   edit: "Edit",
