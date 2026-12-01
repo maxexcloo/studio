@@ -33,11 +33,14 @@ export function ViewerMetadata({
   const { profiles } = useGenerationActions();
   const summary = modelSummary(item, profiles);
   const { width, height } = mediaSource(item);
+  // A comparison's variant may name the model or steps the summary also gives; each shows once.
   const line = [
-    variant ?? comparisonVariant(item),
-    summary,
-    width && height ? `${width} × ${height}` : "",
-    videoDuration(item),
+    ...new Set([
+      variant ?? comparisonVariant(item),
+      ...summary.split(" · "),
+      width && height ? `${width} × ${height}` : "",
+      videoDuration(item),
+    ]),
   ]
     .filter(Boolean)
     .join(" · ");
