@@ -9,16 +9,22 @@ import sharp from "sharp";
 import { workerReachable } from "../comfy/backends.js";
 import { isTransientComfyError } from "../comfy/queue.js";
 import { writeBytesFileAsync } from "../json-store.js";
-import { mediaFile, mediaParams, mediaPath, mediaSubfolder, mediaUrls } from "../media-paths.js";
+import {
+  mediaFile,
+  mediaParams,
+  mediaPath,
+  mediaSubfolder,
+  mediaUrls,
+  videoPattern,
+} from "../media-paths.js";
 import { nodePacks } from "../node-packs.js";
 import { referenceImageBytes } from "../references.js";
 import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.js";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.js";
+import { vaeFile } from "./weights.js";
 
 const route = "/studio/worker/upscale";
-const vaeFile = "ema_vae_fp16.safetensors";
-const videoExtensions = [".mp4", ".webm", ".mov", ".mkv", ".m4v"];
 
 export function standaloneUpscaleWorker(engine = "seedvr2") {
   return pickWorker("upscale", {
@@ -77,7 +83,7 @@ export async function standaloneSource(item) {
     const media = mediaParams(item.url);
     const file = media && mediaFile(media.filename, media.subfolder);
     const extension = file && path.extname(file).toLowerCase();
-    if (!videoExtensions.includes(extension))
+    if (!videoPattern.test(extension))
       throw new Error("The original video must be stored in Studio as MP4, WebM, MOV, MKV or M4V.");
     const info = await probeVideo(file);
     if (!info?.width || !info?.height) throw new Error("The video dimensions could not be read.");

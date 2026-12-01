@@ -102,7 +102,7 @@ export function replyTitle(reply: unknown) {
       .replace(/^title:\s*/i, ""),
   )
     .split("\n")[0]
-    .replace(/["'“”‘’*_`#]/g, "")
+    .replace(/["'\u201c\u201d\u2018\u2019*_`#]/g, "")
     .replace(/[\s.,;:!?-]+$/, "");
   return placeholderTitle(title) ? "" : shortTitle(title);
 }
