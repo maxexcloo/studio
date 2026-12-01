@@ -589,7 +589,7 @@ export function inferModels(
       maxLoras: workflow.loraStack?.max,
       loraAdapter: workflow.loraStack?.adapter,
       loraBase: workflowLoraBase(workflow),
-      backend: workflow.backend,
+      backend: workflow.backend || (radianceModel ? "radiance" : undefined),
     });
     if (
       !configuredOnly &&
