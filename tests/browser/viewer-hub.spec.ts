@@ -755,7 +755,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     ).toBeVisible();
   }
   await field.fill("The bird unfolds its wings.");
-  const more = dialog.getByRole("button", { name: "AI Instruction Actions", exact: true });
+  const more = dialog.getByRole("button", { name: "AI", exact: true });
   // Phones copy and clear above the keyboard; desktop leaves both to the browser.
   if (phone) {
     const edit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
@@ -770,7 +770,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     await expect(field).toHaveValue("The bird unfolds its wings.");
   }
   await more.click();
-  const tools = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
+  const tools = page.getByRole("menu", { name: "AI", exact: true });
   await expect(tools.getByRole("menuitem", { name: "Get Suggestions", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Clear", exact: true })).toHaveCount(0);

@@ -508,9 +508,9 @@ test("Custom Animation suggests what could happen from the image, filling the in
   const dialog = page.getByRole("dialog", { name: "Custom Animation", exact: true });
   await dialog
     .locator('[data-position="right"]')
-    .getByRole("button", { name: "AI Instruction Actions", exact: true })
+    .getByRole("button", { name: "AI", exact: true })
     .click();
-  const menu = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
+  const menu = page.getByRole("menu", { name: "AI", exact: true });
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: "Wings Unfold", exact: true }).click();
   expect(asked.length).toBeGreaterThan(0);

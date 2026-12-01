@@ -345,7 +345,6 @@ export function ViewerPrompt({
       <TextBox
         ref={field}
         aria-label="Prompt"
-        menuLabel="AI"
         placeholder="Prompt…"
         variant="unstyled"
         autosize
