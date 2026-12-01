@@ -485,6 +485,8 @@ export function TextBox({
       onClick={(event) => {
         onClick?.(event);
         if (phone && !event.defaultPrevented && !props.readOnly && !props.disabled) {
+          // Reopening while the editor still fades out makes it closable again.
+          closing.current = false;
           setOriginal(value);
           setEditing(true);
         }
