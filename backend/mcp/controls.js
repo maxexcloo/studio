@@ -209,6 +209,18 @@ export function videoLength(profile, seconds) {
     );
   return { [key]: value };
 }
+/** A remembered length in seconds, brought within the profile's limits; none where it can't apply. */
+export function savedVideoLength(profile, seconds) {
+  const limits = profile.kind === "video" && seconds > 0 && lengthLimits(profile);
+  if (!limits) return {};
+  const { key, fps, min, max, step, offset } = limits;
+  // The nearest value on the profile's grid, kept between its lowest and highest grid values.
+  const grid = (value, round) => offset + step * round((value - offset) / step);
+  const low = grid(min, Math.ceil);
+  const high = grid(max, Math.floor);
+  if (high < low) return {};
+  return { [key]: Math.min(high, Math.max(low, grid(seconds * fps, Math.round))) };
+}
 /** A video profile's adjustable length: the field it takes, its FPS and limits, or null when fixed. */
 function lengthLimits(profile) {
   const key = profile.capabilities?.duration === true ? "duration" : "frames";

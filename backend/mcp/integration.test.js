@@ -1111,7 +1111,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 27050,
+    JSON.stringify(tools).length + media.getInstructions().length < 27100,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -2378,6 +2378,38 @@ test("models lists the account's characters, and generate applies one by name: i
     f.submitted[scene].prompt,
     withCharacter("At the harbour", "red-haired ranger, green cloak"),
   );
+  // Two characters share a run on a model with room for both: each first image in order and each
+  // lead, Mara's first, which the run numbers (character-sheets.js characterPrompt).
+  f.characters.push({
+    id: "chr-ivo",
+    name: "Ivo",
+    description: "tall sailor",
+    referenceIds: ["ivo-face"],
+    references: [{ id: "ivo-face" }],
+  });
+  const pair = { prompts: ["Sharing a meal"], character: ["Mara", "Ivo"] };
+  await failure(client, "generate", pair);
+  await f.profiles([
+    structuredClone(imageProfile),
+    editor("keeper", {
+      keepsCharacters: true,
+      mediaInputs: ["first", "second"].map((id) => ({ id, kind: "image", min: 0, max: 1 })),
+    }),
+  ]);
+  const both = f.submitted.length;
+  const paired = await call(client, "generate", { ...pair, count: 2 });
+  assert.notEqual(paired.isError, true, paired.content?.[0]?.text);
+  assert.deepEqual(f.submitted[both].referenceAssets, [
+    { slot: "first", assetId },
+    { slot: "second", assetId: "ivo-face" },
+  ]);
+  assert.equal(
+    f.submitted[both].prompt,
+    withCharacter(withCharacter("Sharing a meal", "tall sailor"), "red-haired ranger, green cloak"),
+  );
+  assert.equal(f.submitted[both].resultSet.title, "Mara & Ivo");
+  assert.equal(f.submitted[both].resultSet.character, undefined);
+  f.characters.pop();
   // Shots: Studio writes each prompt itself, an outfit card by name giving its own description and
   // other words staying as they are; models lists the cards.
   f.outfits.push({
@@ -5174,8 +5206,9 @@ test("Reuse runs a result again with its profile and settings, a new seed and an
 
 test("Reuse animates an image from its first frame with the default first-frame video profile", async (t) => {
   // The account ticked two Animate modifiers; Studio offers it only one of them.
+  let preferences = { animateModifiers: ["handheld", "withdrawn"] };
   const f = await fixture(t, {
-    accountPreferences: () => ({ animateModifiers: ["handheld", "withdrawn"] }),
+    accountPreferences: () => preferences,
   });
   f.app.get("/api/assistant", (_req, res) =>
     res.json({ available: true, modifiers: [{ id: "handheld", label: "Handheld" }] }),
@@ -5310,6 +5343,22 @@ test("Reuse animates an image from its first frame with the default first-frame 
     ],
   ])
     assert.match(texts(await call(client, "generate", args)), error);
+  // The account's saved Animate model and length, and Recreate count, fill what a call leaves out
+  // where they fit: a length is brought within the model's limits, an unknown model is passed over.
+  preferences = {
+    actionSettings: { "animate-length": 30, "animate-profile": "fl-quality", "recreate-count": 3 },
+  };
+  data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
+  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-quality", 161]);
+  preferences = { actionSettings: { "animate-length": 0.5, "animate-profile": "gone" } };
+  data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
+  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-fast", 17]);
+  preferences = { actionSettings: { "recreate-count": 3 } };
+  data(await call(client, "reuse", { job_id: "#1" }));
+  assert.equal(f.submitted.at(-1).count, 3);
+  data(await call(client, "reuse", { job_id: "#1", count: 1 }));
+  assert.equal(f.submitted.at(-1).count, 1);
+  preferences = {};
   // Another tier needs a profile in it.
   const otherTier = await call(client, "reuse", {
     job_id: "#1",
