@@ -605,7 +605,7 @@ test("switching the backend is an ordinary versioned edit, and records and timin
   );
 });
 
-test("MCP reruns a result on the backend it ran on and sends the backend with each job", async (t) => {
+test("MCP reruns a result on the backend Studio routes it to now, whichever one it ran on", async (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-backends-mcp-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const sent = [];
@@ -646,7 +646,7 @@ test("MCP reruns a result on the backend it ran on and sends the backend with ea
                   },
                 ],
                 defaults: { width: 1024, height: 1024 },
-                capabilities: { steps: false },
+                capabilities: { steps: true },
                 mediaInputs: [],
               },
             ],
@@ -678,18 +678,12 @@ test("MCP reruns a result on the backend it ran on and sends the backend with ea
     assert.equal(Object.hasOwn(alternate, field), false, field);
   const plan = await media.rerun("owner", old);
   assert.equal(plan.args.profile_id, `custom:${combinedId}`);
-  assert.equal(plan.args.profile_backend, "radiance");
+  assert.equal(Object.hasOwn(plan.args, "profile_backend"), false);
   await media.queue("owner", plan.args);
-  assert.equal(sent.at(-1).profileBackend, "radiance");
-  assert.equal(sent.at(-1).width, 1536);
-  const tuned = await media.rerun("owner", { ...old, settings: { ...old.settings, steps: 28 } });
-  assert.equal(tuned.args.steps, 28);
-  // Without one named, the profile's current backend; one it no longer has, the current one too.
-  await media.queue("owner", { ...plan.args, profile_backend: undefined });
   assert.equal(sent.at(-1).profileBackend, "comfyui");
   assert.equal(sent.at(-1).width, 1024);
-  await media.queue("owner", { ...plan.args, profile_backend: "cloud" });
-  assert.equal(sent.at(-1).profileBackend, "comfyui");
+  const tuned = await media.rerun("owner", { ...old, settings: { ...old.settings, steps: 28 } });
+  assert.equal(tuned.args.steps, 28);
 });
 
 test("a run with references or LoRAs leaves a default backend that takes none", () => {
@@ -697,14 +691,11 @@ test("a run with references or LoRAs leaves a default backend that takes none", 
     { id: "comfyui", references: 1 },
     { id: "radiance", references: 0 },
   ];
-  assert.equal(runBackend(backends, "radiance", undefined, false), "radiance");
-  assert.equal(runBackend(backends, "radiance", undefined, true), "comfyui");
-  // One asked for still runs; one the profile lacks falls back to the rule.
-  assert.equal(runBackend(backends, "radiance", "radiance", true), "radiance");
-  assert.equal(runBackend(backends, "radiance", "cloud", true), "comfyui");
+  assert.equal(runBackend(backends, "radiance", false), "radiance");
+  assert.equal(runBackend(backends, "radiance", true), "comfyui");
   // So does a run with LoRAs, which Radiance's IQ8R models refuse.
-  assert.equal(runBackend(backends, "radiance", undefined, false, true), "comfyui");
+  assert.equal(runBackend(backends, "radiance", false, true), "comfyui");
   // Unless its Radiance backend has a model for LoRA runs.
   const bf16 = [backends[0], { ...backends[1], loras: true }];
-  assert.equal(runBackend(bf16, "radiance", undefined, false, true), "radiance");
+  assert.equal(runBackend(bf16, "radiance", false, true), "radiance");
 });

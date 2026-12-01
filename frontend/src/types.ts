@@ -147,8 +147,6 @@ export interface GenerationInput extends Record<string, unknown> {
   audioGuide?: { assetId: string; frame?: number };
   /** True draws a transparent background where the profile can (`capabilities.transparent`). */
   transparent?: boolean;
-  /** The backend a combined profile runs on; the profile's current one when absent. */
-  profileBackend?: string;
 }
 export interface MediaItem {
   id: string;

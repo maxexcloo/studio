@@ -9,12 +9,12 @@ import {
 } from "./animate-profile.js";
 
 const slot = (label) => [{ id: "reference", kind: "image", label }];
-const video = (id, label, extra = {}) => ({
+const video = (id, label, extra = {}, steps = 8) => ({
   id,
   label,
   kind: "video",
   mediaInputs: slot("Optional First Frame"),
-  defaults: { width: 1344, height: 768 },
+  defaults: { width: 1344, height: 768, steps },
   constraints: {
     width: { min: 256, max: 2048, step: 32 },
     height: { min: 256, max: 2048, step: 32 },
@@ -30,7 +30,7 @@ const grok = video("grok-video", "Grok Video · Cloud", {
 });
 const profiles = [
   video("text-video", "Text Video · Fast", { mediaInputs: [] }),
-  video("fl-quality", "H3 FL · Quality"),
+  video("fl-quality", "H3 FL · Quality", {}, 30),
   video("fl-fast", "H3 FL · Fast"),
   grok,
 ];

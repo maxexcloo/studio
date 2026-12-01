@@ -35,7 +35,7 @@ import {
 } from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
-import { backendLabel, isProfile, profileForBackend } from "../generation/payload";
+import { backendLabel, isProfile, profileForRun, profileOnBackend } from "../generation/payload";
 import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";
@@ -189,11 +189,12 @@ function generationDetails(
     ): reference is { slot?: string; assetId: string; name?: string; strength?: number } =>
       Boolean(reference?.assetId),
   );
-  const recorded = profileForBackend(
-    profiles.find((profile) => isProfile(profile, settings.profileId)),
-    typeof settings.profileBackend === "string" ? settings.profileBackend : undefined,
-    Boolean(staged.length),
-  );
+  const listed = profiles.find((profile) => isProfile(profile, settings.profileId));
+  // The backend the run recorded, else the one Studio routes it to.
+  const recorded =
+    typeof settings.profileBackend === "string"
+      ? profileOnBackend(listed, settings.profileBackend)
+      : profileForRun(listed, Boolean(staged.length));
   const guides = !inpaint && settings.referenceRole === "reference";
   const slots = recorded?.mediaInputs || [];
   // The reference a run frames and edits: the start slot's, else the first.

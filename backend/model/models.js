@@ -274,7 +274,7 @@ export function sizedRange(range, familyStep) {
 
 /** A combined profile's listing exposes the LoRAs of the backend its LoRA runs use. */
 export function profileWithBackendOptions(profile, backendOptions) {
-  const id = runBackend(backendOptions, profile.backend, undefined, false, true);
+  const id = runBackend(backendOptions, profile.backend, false, true);
   const loraRun = backendOptions.find((option) => option.id === id)?.profile;
   const loraFields =
     id !== profile.backend && loraRun

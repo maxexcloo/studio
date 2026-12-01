@@ -1,6 +1,6 @@
 import { activeLora, isCloudProfile } from "../../../../shared/profiles.ts";
 import type { GenerationInput, MediaItem, Profile } from "../../types";
-import { isProfile, profileForBackend, takesReferences } from "../generation/payload.ts";
+import { isProfile, profileForRun, takesReferences } from "../generation/payload.ts";
 
 /** The LoRAs a result was made with, as its settings recorded them. */
 export const enabledLoras = (settings: MediaItem["settings"]) =>
@@ -9,7 +9,7 @@ export const enabledLoras = (settings: MediaItem["settings"]) =>
     : undefined;
 
 export function referenceProfilePriority(profile: Profile) {
-  const run = profileForBackend(profile, undefined, true)!;
+  const run = profileForRun(profile, true)!;
   if (profile.availability || run.ready === false) return 3;
   if (isCloudProfile(profile)) return 2;
   return run.backend === "radiance" ? 0 : 1;

@@ -15,7 +15,6 @@ import {
 const input: GenerationInput = {
   kind: "image",
   profileId: "custom:exact",
-  profileBackend: "radiance",
   prompt: "A fox",
   negative: "blur",
   width: 1024,

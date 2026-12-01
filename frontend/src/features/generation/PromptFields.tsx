@@ -54,7 +54,7 @@ export function useDraftChange({
   const proposedOperation = (action: ChangeAction) =>
     action === "edit" ? "refine" : action === "recreate" ? "image" : operation;
   const ask = useAskChange<{ prompt: string; operation: Operation; originalPrompt?: string }>({
-    scope: JSON.stringify([scope, input.prompt, input.profileBackend, context]),
+    scope: JSON.stringify([scope, input.prompt, context]),
     ask: (request, typed) => {
       const actions: ChangeAction[] =
         input.kind === "video"
