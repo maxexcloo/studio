@@ -15,12 +15,12 @@ import { type SetStateAction, useEffect, useId, useMemo, useRef, useState } from
 import { useNavigate, useParams } from "react-router";
 
 import { dreamCardCounts } from "../../../../shared/dream";
+import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";

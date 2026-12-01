@@ -4,11 +4,11 @@ import { Search } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
+import { plural } from "../../../../shared/plural";
 import type { MediaKind } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { FilterButton } from "../../ui/FilterButton";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { layerAbove } from "../../ui/popupClicks";
 import { SearchInput } from "../../ui/SearchInput";
 import { SortMenu } from "../../ui/SortMenu";

@@ -2,6 +2,10 @@ import type { ServerResponse } from "node:http";
 
 import type { DomainResponse, GenerationAccount } from "./admission.ts";
 
+/** An error a route answers with `status` (routeErrors in route-access.js) and its message. */
+export const failure = (message: string, status = 400) =>
+  Object.assign(new Error(message), { status });
+
 export function disconnectSignal(response: Pick<ServerResponse, "once" | "writableFinished">) {
   const controller = new AbortController();
   response.once("close", () => {

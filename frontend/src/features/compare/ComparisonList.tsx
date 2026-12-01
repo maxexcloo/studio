@@ -16,12 +16,12 @@ import {
   type GalleryCollectionSort,
   galleryCollectionSortLabels,
 } from "../../../../shared/gallery-sort";
+import { plural } from "../../../../shared/plural";
 import { menuWidth } from "../../theme";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";

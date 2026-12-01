@@ -5,8 +5,8 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
 import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
+import { loadZoomImage } from "./features/gallery/lazyZoomImage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
-import { loadZoomImage } from "./features/gallery/zoomImage";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle, libraryCardsRedirect } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";

@@ -2,12 +2,12 @@ import path from "node:path";
 
 import { promptVariable, promptVariables } from "../shared/prompt-variables.ts";
 import { currentDataDir } from "./data-dir.js";
+import { failure } from "./domain/direct-route.ts";
 import { readJsonFile, writeJsonFile } from "./json-store.js";
 import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.js";
 import { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
 import { promptInstructionUsedBy } from "./prompt-instruction-used-by.js";
 
-const failure = (message, status = 400) => Object.assign(new Error(message), { status });
 const maxInstructionLength = 24_000;
 
 function createPromptInstructionStore({ dataDir = currentDataDir() } = {}) {

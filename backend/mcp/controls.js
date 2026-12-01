@@ -4,6 +4,7 @@ import {
   isCloudVideoProfile,
   loraCompatibility,
   loraDefaultStrength,
+  loraRatingOrder,
   loraRejection,
   loraStrengthIssue,
   loraStrengthRange,
@@ -364,9 +365,6 @@ const stem = (name) =>
     .replace(/\.(?:safetensors|ckpt|pt|pth|bin)$/i, "");
 const maxDetails = 5;
 
-/** Liked first, then unrated, then disliked. */
-const ratingOrder = (rating) => (rating === "liked" ? 0 : rating === "disliked" ? 2 : 1);
-
 /**
  * Profile-compatible optional LoRAs, liked first, then verified fits, then by name; the studio
  * picker ranks the same way.
@@ -384,7 +382,7 @@ function loraCandidates(profile, infos, ratings = {}) {
   }
   return entries.sort(
     (left, right) =>
-      ratingOrder(ratings[left.name]) - ratingOrder(ratings[right.name]) ||
+      loraRatingOrder(ratings[left.name]) - loraRatingOrder(ratings[right.name]) ||
       Number(left.fit === "unknown") - Number(right.fit === "unknown") ||
       left.name.localeCompare(right.name),
   );

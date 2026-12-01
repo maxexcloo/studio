@@ -103,6 +103,10 @@ export const profileNameParts = (name: string) =>
  * A profile family as LoRAs list it: an imported profile may say "minimax-h3" for "minimax_h3",
  * and FLUX.3 Klein's "flux3_klein" is the "flux3" its adapters name.
  */
+/** Liked LoRAs first, then unrated, then disliked: the picker and MCP rank the same way. */
+export const loraRatingOrder = (rating?: string | null) =>
+  rating === "liked" ? 0 : rating === "disliked" ? 2 : 1;
+
 export const loraFamilyId = (family: unknown) => {
   const id = String(family || "").replaceAll("-", "_");
   return id === "flux3_klein" ? "flux3" : id;

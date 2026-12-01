@@ -3,11 +3,11 @@ import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { isCloudProfile, slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
 import { AiFlag } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import { useIsAdmin } from "../auth/AccountGate";
 import { servicesStatusQuery } from "../runtime/ServiceHealth";
 import { useWorkloadStart } from "../runtime/WorkloadStart";

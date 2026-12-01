@@ -1,9 +1,9 @@
 import { Alert, Button, Modal, Stack, Text } from "@mantine/core";
 import { useId, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import type { Profile } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
-import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { ProfileSelect } from "../generation/ProfilePicker";

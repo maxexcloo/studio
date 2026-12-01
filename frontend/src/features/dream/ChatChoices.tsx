@@ -2,13 +2,13 @@ import { Alert, Button, Group } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { PreviewList } from "../../ui/PreviewList";
 import { SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";

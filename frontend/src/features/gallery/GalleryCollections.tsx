@@ -18,12 +18,12 @@ import {
   galleryCollectionSortLabels,
 } from "../../../../shared/gallery-sort";
 import { videoPosterUrl } from "../../../../shared/media";
+import { plural } from "../../../../shared/plural";
 import type { MediaKind } from "../../types";
 import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { useRemembered } from "../auth/useRemembered";
 import { CollectionCard } from "./CollectionCard";
 import {

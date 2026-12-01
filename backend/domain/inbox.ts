@@ -37,6 +37,7 @@ import {
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { GenerationAccount } from "./admission.ts";
 import type { ChatNotes } from "./chat-notes.ts";
+import { failure } from "./direct-route.ts";
 import type { DreamItem } from "./dream.ts";
 import type { Issue } from "./issues.ts";
 import { type Projects, mergedConstraints, projectPatch, stylesWithChoice } from "./projects.ts";
@@ -134,7 +135,6 @@ const clean = (value: unknown, limit: number) =>
     .trim()
     .slice(0, limit);
 const lower = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const revisionOf = (record: object) =>
   createHash("sha256").update(JSON.stringify(record)).digest("hex");
 const parsed = (text: string): Record<string, unknown> | null => {

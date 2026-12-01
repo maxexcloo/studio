@@ -15,13 +15,13 @@ import path from "node:path";
 import { imageChangeActions, maxMenuBrief } from "../shared/suggestions.ts";
 import { customStyles, defaultPreset, seedStyles, systemStyles } from "./assistant-presets.js";
 import { currentDataDir } from "./data-dir.js";
+import { failure } from "./domain/direct-route.ts";
 import { readJsonFile, writeJsonFile } from "./json-store.js";
 import { hashOf, versionsIn, writeVersion } from "./profile/store.js";
 import { isObject } from "./values.js";
 
 const origins = ["seed", "studio", "ai", "chat"];
 const styleKinds = ["improve", "animate", "change"];
-const fail = (message, status = 400) => Object.assign(new Error(message), { status });
 const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
 
 /** The IDs built in per kind, which a stored style must not take. */
@@ -33,15 +33,15 @@ const editableStyles = (styles) =>
   styles.filter((entry) => !systemStyles[entry.kind]?.some((style) => style.id === entry.id));
 
 function cleanStyles(value) {
-  if (!Array.isArray(value)) throw fail("Prompt styles are a list.");
+  if (!Array.isArray(value)) throw failure("Prompt styles are a list.");
   const seen = new Set();
   return value.map((entry, index) => {
-    if (!isObject(entry)) throw fail(`Style ${index + 1} is not an object.`);
+    if (!isObject(entry)) throw failure(`Style ${index + 1} is not an object.`);
     const id = text(entry.id, 40);
     const kind = entry.kind;
-    if (!styleKinds.includes(kind)) throw fail(`Style ${index + 1} needs a kind.`);
+    if (!styleKinds.includes(kind)) throw failure(`Style ${index + 1} needs a kind.`);
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || systemIds.has(id) || seen.has(`${kind}:${id}`))
-      throw fail(`Style ${index + 1} needs its own lowercase ID.`);
+      throw failure(`Style ${index + 1} needs its own lowercase ID.`);
     seen.add(`${kind}:${id}`);
     const actions = entry.actions;
     if (
@@ -51,7 +51,7 @@ function cleanStyles(value) {
         !actions.length ||
         actions.some((action) => !imageChangeActions.includes(action)))
     )
-      throw fail(`Style ${index + 1} needs Edit or Recreate as its action.`);
+      throw failure(`Style ${index + 1} needs Edit or Recreate as its action.`);
     const style = {
       id,
       kind,
@@ -64,7 +64,7 @@ function cleanStyles(value) {
       ...(entry.uncensored === true ? { uncensored: true } : {}),
     };
     if (!style.label || !style.description || !style.instruction)
-      throw fail(`Style ${index + 1} needs a name, a brief and an instruction.`);
+      throw failure(`Style ${index + 1} needs a name, a brief and an instruction.`);
     return style;
   });
 }
@@ -106,10 +106,10 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
 
   /** Saves the whole list as a new version; unchanged is a no-op. */
   function save(value, { by = "", origin = "studio", aiDrafted = false, baseHash = "" } = {}) {
-    if (!origins.includes(origin)) throw fail("Choose who made the change.");
+    if (!origins.includes(origin)) throw failure("Choose who made the change.");
     const current = list();
     if (baseHash && baseHash !== current.hash)
-      throw fail(
+      throw failure(
         "The prompt styles changed since you opened them. Reload them, then make your edit again.",
         409,
       );
@@ -134,7 +134,7 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
 
   function version(n) {
     if (!versionsIn(historyDir).includes(Number(n)))
-      throw fail("That prompt styles version was not found.", 404);
+      throw failure("That prompt styles version was not found.", 404);
     return readJsonFile(path.join(historyDir, `${Number(n)}.json`));
   }
 
@@ -144,7 +144,7 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   /** Clears AI-Drafted (an administrator reviewed the list). */
   function approve({ by = "", baseHash = "" } = {}) {
     if (baseHash && baseHash !== list().hash)
-      throw fail("The templates changed since you opened them. Reload before approving.", 409);
+      throw failure("The templates changed since you opened them. Reload before approving.", 409);
     const stored = read();
     if (!stored?.meta?.aiDrafted) return list();
     stored.meta = {

@@ -7,10 +7,10 @@ import {
   characterViews,
   keepsIdentity,
 } from "../../../../shared/characters";
+import { plural } from "../../../../shared/plural";
 import type { Models, Profile, ReferenceAsset } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { profileName } from "../generation/payload";
 import { PickerGrid, PickerTile } from "../generation/Picker";

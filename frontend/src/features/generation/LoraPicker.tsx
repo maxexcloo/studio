@@ -17,6 +17,7 @@ import { type ReactNode, useMemo, useState } from "react";
 
 import { keptLabel } from "../../../../shared/dream";
 import { ratingSortLabels } from "../../../../shared/gallery-sort";
+import { plural } from "../../../../shared/plural";
 import {
   type LoraConstraints,
   activeLora,
@@ -24,6 +25,7 @@ import {
   loraDefaultStrength,
   loraFamilyId,
   loraName,
+  loraRatingOrder,
   loraRejection,
   loraStrengthIssue,
   loraStrengthRange,
@@ -38,7 +40,6 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { OrderedItems } from "../../ui/OrderedItems";
-import { plural } from "../../ui/plural";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
@@ -105,7 +106,6 @@ const fitsFamily = (families: string[], family: string) =>
   families.some((value) => loraFamilyId(value) === loraFamilyId(family));
 export const compatibleLoras = (profile: Profile | undefined, metadata: Record<string, LoraInfo>) =>
   (profile?.options?.loras ?? []).filter((file) => loraFitsProfile(file, profile, metadata[file]));
-const ratingOrder = (rating?: Rating) => (rating === "liked" ? 0 : rating === "disliked" ? 2 : 1);
 const usageSortLabels = {
   used: "Most Used",
   "least-used": "Least Used",
@@ -417,7 +417,7 @@ function LoraChoices({
     .sort((a, b) => {
       const byName = compareNames(title(a), title(b));
       const usage = (uses[b] ?? 0) - (uses[a] ?? 0);
-      const rating = ratingOrder(ratings[a]) - ratingOrder(ratings[b]);
+      const rating = loraRatingOrder(ratings[a]) - loraRatingOrder(ratings[b]);
       switch (picker.loraSort) {
         case "used":
           return usage || byName;

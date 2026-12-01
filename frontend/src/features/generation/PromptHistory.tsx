@@ -20,13 +20,13 @@ import {
 } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { api, post } from "../../api";
 import type { Action } from "../../ui/ActionBar";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { SearchInput } from "../../ui/SearchInput";
 
 type PromptKind = "positive" | "negative";

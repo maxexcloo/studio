@@ -16,6 +16,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import {
   type RedlibFeed,
   isRedlibFeedPath,
@@ -29,7 +30,6 @@ import { post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
-import { plural } from "../../ui/plural";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
