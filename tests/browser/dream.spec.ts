@@ -1266,7 +1266,7 @@ test("Dream navigation orders its views and History shows retained activity and 
       },
       {
         at: "2026-10-22T12:00:00.000Z",
-        action: "Kept",
+        action: "Accepted",
         item: { title: "Older Fox", media: "image" },
       },
     ],
@@ -3266,8 +3266,8 @@ test("Dream keeps Images and Videos separate through deck, preview, history and 
     ],
     discarded: [dreamItem("discard-image"), video("discard-video")],
     history: [
-      { at: stamp, action: "Kept", item: { title: "Image History", media: "image" } },
-      { at: stamp, action: "Kept", item: { title: "Video History", media: "video" } },
+      { at: stamp, action: "Accepted", item: { title: "Image History", media: "image" } },
+      { at: stamp, action: "Accepted", item: { title: "Video History", media: "video" } },
     ],
   });
   await page.goto("/dream");

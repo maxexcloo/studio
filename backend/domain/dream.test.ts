@@ -1859,7 +1859,7 @@ test("Dream history exposes only the owner's retained Dream activity and availab
   assert.equal(alice.status, 200);
   assert.deepEqual(
     alice.body.items.map((item: { action: string }) => item.action),
-    ["Passed Gallery Image", "Kept"],
+    ["Passed in Library", "Accepted"],
   );
   assert.equal(alice.body.items[1].item.title, "Old Result");
   assert.equal(alice.body.items[1].item.id, undefined);
@@ -1951,11 +1951,11 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
   assert.equal((await request(`/${two}/discard`, {})).body.item.dream.state, "discarded");
   const history = (await request("/history")).body.items;
   assert.equal(
-    history.find((entry: { action: string }) => entry.action === "Kept").item.id,
+    history.find((entry: { action: string }) => entry.action === "Accepted").item.id,
     decodeURIComponent(one),
   );
   assert.equal(
-    history.find((entry: { action: string }) => entry.action === "Discarded").item.id,
+    history.find((entry: { action: string }) => entry.action === "Passed").item.id,
     undefined,
   );
   assert.deepEqual(
