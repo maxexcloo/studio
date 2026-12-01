@@ -76,7 +76,7 @@ export function registerManageTools({
     server,
     "presets",
     "manage presets",
-    "Personal presets. Apply previews.",
+    "Apply previews.",
     {
       action: z.enum(["list", "get", "apply", "create", "update", "delete"]),
       id: z.string().optional(),

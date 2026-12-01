@@ -566,9 +566,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       allowed: z
         .record(z.string(), z.unknown())
         .optional()
-        .describe(
-          'aspects, resolutions, loras ([] any, "none"), sound, transparent (null either), ranges ({ steps: { min, max } })',
-        ),
+        .describe('aspects, resolutions, loras ([] any, "none"), sound, transparent, ranges'),
     },
     async (
       {
