@@ -167,6 +167,8 @@ export class RuntimeController {
   private swapUsedAt: number;
   /** Until when waiting ComfyUI work doesn't swap the GPUs, and why it waits. */
   private swapHold?: { until: number; reason: string };
+  /** When the last automatic switch began, and whether it went to the administrator's placement. */
+  private turn?: { home: boolean; at: number };
   /** When work last started or finished on each workload. */
   private usedAt = new Map<string, number>();
   private stopping = new Set<string>();
@@ -921,15 +923,21 @@ export class RuntimeController {
           foregroundReturn = Number.isFinite(foregroundTier) && foregroundTier < awayTier;
         }
         // While only Dream work waits on both sides, the side with the best rank, then the oldest
-        // job, holds the GPUs, so the job a switch was for keeps them until it starts.
+        // job, holds the GPUs. At the same rank, a switch's side keeps them until the work that
+        // waited there when it began has started, so a turn runs a batch rather than one job.
         const since = (ids: string[], includeModelWait = false) =>
           Math.min(...ids.map((id) => queue.waitingSince(id, homeTier, { includeModelWait })));
+        const homeSince = since(home);
+        const awaySince = since(away, true);
+        const turn = this.turn;
+        const turnHolds =
+          turn && (turn.home ? homeSince : awaySince) < turn.at ? turn.home : undefined;
         dreamReturn =
           Number.isFinite(awayTier) &&
           [...home, ...away].every(
             (id) => !Number.isFinite(queue.waitingTier(id, { foregroundOnly: true })),
           ) &&
-          (homeTier < awayTier || (homeTier === awayTier && since(home) < since(away, true)));
+          (homeTier < awayTier || (homeTier === awayTier && (turnHolds ?? homeSince < awaySince)));
       }
       let target: string[];
       if (foregroundReturn || dreamReturn) target = home;
@@ -962,6 +970,7 @@ export class RuntimeController {
           : returnUnused
             ? "after the waiting work went away"
             : `after ${minutes(swapIdleMs)} without waiting work`;
+      this.turn = { home: back, at: now };
       const { id } = this.begin(
         "apply",
         this.plan(target, states),

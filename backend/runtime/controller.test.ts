@@ -685,7 +685,8 @@ test("the oldest Dream job takes the GPUs in turn while Dream work keeps both wo
   await controller.settled;
   assert.equal(kube.log.length, 3);
   const returnedFor = await controller.acquire("radiance", 3);
-  since.set("radiance", 3);
+  // Radiance's next job came after the return began, so Image's older one has its turn.
+  since.set("radiance", advance(0));
   await assert.rejects(controller.acquire("image", 3), /Studio is switching the GPUs/);
   await settle();
   returnedFor.release();
@@ -695,6 +696,62 @@ test("the oldest Dream job takes the GPUs in turn while Dream work keeps both wo
     "gone radiance/radiance",
     "scale comfyui/image 1",
   ]);
+});
+
+test("a Dream turn on the shared GPUs runs the batch that waited when it began", async () => {
+  const store = sharedStore()();
+  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
+  const { kube, controller, advance } = fixture(["image"], {
+    withRadiance: true,
+    onDemand: true,
+    store,
+  });
+  const { queue, tiers, since } = fakeQueue();
+  controller.useQueue(queue);
+  // Interleaved streams of Dream photos for both sides, one job at a time on the placed one.
+  const waiting: Record<string, number[]> = { radiance: [], image: [] };
+  const sync = () => {
+    for (const [side, jobs] of Object.entries(waiting)) {
+      if (jobs.length) tiers.set(side, 3);
+      else tiers.delete(side);
+      since.set(side, Math.min(...jobs));
+    }
+  };
+  const queueBoth = () => {
+    waiting.radiance.push(advance(1000));
+    waiting.image.push(advance(1000));
+    sync();
+  };
+  for (let i = 0; i < 3; i++) queueBoth();
+  const ran: string[] = [];
+  for (let step = 0; step < 24; step++) {
+    for (const side of ["radiance", "image"]) {
+      const lease = await controller.acquire(side, 3).catch(() => undefined);
+      if (!lease) continue;
+      if (waiting[side].length) {
+        waiting[side].shift();
+        sync();
+        ran.push(side);
+      }
+      lease.release();
+    }
+    if (step % 2) queueBoth();
+    advance(60_000);
+    await settle();
+    await controller.settled;
+  }
+  // Each finished turn runs the whole batch that waited on its side when it began, not only the
+  // job it switched for, and the GPUs switch once per turn.
+  const turns = ran
+    .join(" ")
+    .match(/(\w+)( \1)*/g)!
+    .map((turn) => turn.split(" ").length);
+  assert.ok(turns.length >= 4, ran.join(" "));
+  assert.ok(
+    turns.slice(0, -1).every((jobs) => jobs >= 3),
+    ran.join(" "),
+  );
+  assert.ok(kube.log.filter((line) => line.endsWith(" 1")).length <= turns.length + 1);
 });
 
 test("an upgrade cannot start parked Radiance over a temporary ComfyUI placement", async () => {
