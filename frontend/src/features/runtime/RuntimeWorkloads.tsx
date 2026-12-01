@@ -397,20 +397,39 @@ export function RuntimeWorkloads({
     <Stack gap="md">
       {placement(
         workloads.length > 0 && (
-          <Select
-            aria-label="GPU Placement"
-            w={phone ? "100%" : 280}
-            flex="none"
-            allowDeselect={false}
-            value={individual ? "custom" : preset?.value}
-            data={[...options, { value: "custom", label: "Custom" }]}
-            disabled={Boolean(operation)}
-            onChange={(value) => {
-              setCustom(value === "custom");
-              if (value !== "custom")
-                setSelection(options.find((option) => option.value === value)?.target ?? null);
-            }}
-          />
+          <Group gap="xs" wrap="nowrap" flex="none">
+            <Select
+              aria-label="GPU Placement"
+              w={phone ? undefined : 240}
+              flex={phone ? 1 : "none"}
+              allowDeselect={false}
+              value={individual ? "custom" : preset?.value}
+              data={[...options, { value: "custom", label: "Custom" }]}
+              disabled={Boolean(operation)}
+              onChange={(value) => {
+                setCustom(value === "custom");
+                if (value !== "custom")
+                  setSelection(options.find((option) => option.value === value)?.target ?? null);
+              }}
+            />
+            <Button
+              variant="default"
+              disabled={Boolean(operation) || (!selection && !custom)}
+              onClick={() => {
+                setSelection(null);
+                setCustom(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
+              loading={previewing.isPending}
+              onClick={() => previewing.mutate(chosen)}
+            >
+              Preview Changes
+            </Button>
+          </Group>
         ),
       )}
       <DataTable
@@ -605,25 +624,6 @@ export function RuntimeWorkloads({
         ) : (
           <span />
         )}
-        <Group gap="xs" ml="auto">
-          <Button
-            variant="default"
-            disabled={Boolean(operation) || (!selection && !custom)}
-            onClick={() => {
-              setSelection(null);
-              setCustom(false);
-            }}
-          >
-            Reset
-          </Button>
-          <Button
-            disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
-            loading={previewing.isPending}
-            onClick={() => previewing.mutate(chosen)}
-          >
-            Preview Changes
-          </Button>
-        </Group>
       </Group>
       <OperationLog
         entry={history.find((entry) => entry.id === logId)}

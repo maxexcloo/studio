@@ -670,6 +670,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
             data?.writer && (
               <Button
                 size="compact-sm"
+                variant="default"
                 leftSection={<icons.refresh size={16} />}
                 aria-label="Refresh Taste Summary"
                 disabled={refresh.isPending || !data.signals}
