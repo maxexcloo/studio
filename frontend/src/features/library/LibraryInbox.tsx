@@ -294,6 +294,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
                     </Button>
                     <Button
                       size="compact-sm"
+                      variant="default"
                       onClick={() => review.mutate({ cards: [suggestion], action: "accept" })}
                     >
                       Accept

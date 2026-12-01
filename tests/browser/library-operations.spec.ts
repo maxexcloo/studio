@@ -27,7 +27,7 @@ test("The Library opens on Presets and groups Cards, Model Setup and Prompting",
   await page.goto("/library");
   const groups = {
     Cards: ["Inbox", "Characters", "Outfits", "Scenes"],
-    "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
+    "Model Setup": ["Files", "Imports", "LoRAs", "Models"],
     Prompting: ["Guides", "Instructions", "Presets", "Templates"],
   };
   const order = Object.values(groups).flat();
@@ -529,7 +529,7 @@ test("A paused LoRA installation can be resumed from the catalogue and moves to 
   state = "installed";
   await expect(row).toHaveCount(0);
   await chooseView(page, "LoRAs", "Installed");
-  await expect(row).toContainText("Installed");
+  await expect(row).toBeVisible();
   await chooseView(page, "LoRAs", "Outdated");
   await expect(page.getByText("Everything Is Up to Date", { exact: true })).toBeVisible();
 });

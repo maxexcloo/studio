@@ -13,6 +13,9 @@
   line-height: 1;
   white-space: nowrap;
 }
+.count[data-failing] {
+  color: var(--mantine-color-yellow-text);
+}
 .content {
   display: flex;
   flex-direction: column;

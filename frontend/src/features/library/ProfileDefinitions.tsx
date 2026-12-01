@@ -342,7 +342,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
               />
               <ToolbarAction
                 label="Import"
-                icon={icons.upload}
+                icon={icons.import}
                 loading={importing.isPending}
                 onClick={workflowFile.open}
               />

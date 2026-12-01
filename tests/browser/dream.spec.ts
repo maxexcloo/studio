@@ -350,7 +350,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
   await expect(undo).toBeDisabled();
   await page.getByRole("button", { name: "Super Like", exact: true }).click();
-  await expect(page.getByText("Library Review Complete")).toBeVisible();
+  await expect(page.getByText("Library review is complete.")).toBeVisible();
   await expect.poll(() => dream.library[1].rating).toBe("liked");
 
   await showMedia(page, "Images");
@@ -366,7 +366,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect.poll(() => dream.library[2].rating).toBe("liked");
   await page.getByRole("button", { name: "Pass", exact: true }).press("Shift+F10");
   await confirmPass(page);
-  await expect(page.getByText("Library Review Complete")).toBeVisible();
+  await expect(page.getByText("Library review is complete.")).toBeVisible();
   await expect.poll(() => dream.library[3].rating).toBe("disliked");
 
   await undo.click();
@@ -909,7 +909,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   ).toBeVisible();
   await expect(page.getByText("12/200 images · 1/100 videos today", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Pause Dream", exact: true }).click();
-  await expect(page.getByText("Dream Is Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is paused.", { exact: true })).toBeVisible();
   expect(dream.settings.paused).toBe(true);
 
   await page.goto("/settings#dream");
@@ -1268,7 +1268,7 @@ test("Dream navigation orders its views and History shows retained activity and 
       },
       {
         at: "2026-10-22T12:00:00.000Z",
-        action: "Kept",
+        action: "Accepted",
         item: { title: "Older Fox", media: "image" },
       },
     ],
@@ -3269,8 +3269,8 @@ test("Dream keeps Images and Videos separate through deck, preview, history and 
     ],
     discarded: [dreamItem("discard-image"), video("discard-video")],
     history: [
-      { at: stamp, action: "Kept", item: { title: "Image History", media: "image" } },
-      { at: stamp, action: "Kept", item: { title: "Video History", media: "video" } },
+      { at: stamp, action: "Accepted", item: { title: "Image History", media: "image" } },
+      { at: stamp, action: "Accepted", item: { title: "Video History", media: "video" } },
     ],
   });
   await page.goto("/dream");
@@ -3395,5 +3395,5 @@ test("new Dream generations follow the active comparison and survive Undo @share
     current(page).getByRole("img", { name: "Dream prompt old", exact: true }),
   ).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(page.getByText("Dream Is Paused", { exact: true })).toBeVisible();
+  await expect(page.getByText("Dream is paused.", { exact: true })).toBeVisible();
 });

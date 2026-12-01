@@ -41,10 +41,10 @@
   flex: none;
 }
 
-/* Sized so Profile shares its row on phones and the desktop rail fits one row. */
+/* A chip's label shows in full until the rail's width cuts it short. */
 .label {
   display: block;
-  max-width: 11rem;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -65,10 +65,6 @@
 
 :where(:root:not([data-phone])) .chipSection[data-position="right"] {
   margin-inline-start: 4px;
-}
-
-:where(:root:not([data-phone])) .label {
-  max-width: 8rem;
 }
 
 /* A chip select's list, capped to the screen, shrinks its options to scroll under the search. */

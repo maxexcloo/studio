@@ -203,7 +203,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                       {
                         id: "browse-redlib",
                         label: "Browse Redlib…",
-                        icon: icons.link,
+                        icon: icons.browse,
                         onClick: () => {
                           upload.link.reset();
                           setRedlibPage("/");

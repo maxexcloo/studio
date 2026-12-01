@@ -24,16 +24,15 @@ export const librarySections = {
     icon: icons.scene,
     group: "Cards",
   },
-  // Imports come first: they bring in what Files, LoRAs and Models then manage.
-  imports: {
-    label: "Imports",
-    icon: icons.import,
-    admin: true,
-    group: "Model Setup",
-  },
   files: {
     label: "Files",
     icon: icons.files,
+    admin: true,
+    group: "Model Setup",
+  },
+  imports: {
+    label: "Imports",
+    icon: icons.import,
     admin: true,
     group: "Model Setup",
   },
