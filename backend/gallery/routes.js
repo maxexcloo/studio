@@ -732,8 +732,6 @@ function ownedGalleries() {
 }
 
 const usageDays = 30;
-// Saved files never change, so each is measured once: a large gallery takes seconds to stat.
-const fileSizes = new Map();
 /** The bytes an account's items take on disk: each saved file and its upscale. */
 async function storedBytes(items) {
   const files = items.flatMap((item) => [
@@ -741,13 +739,11 @@ async function storedBytes(items) {
     ...(item.upscale?.url ? outputFileCandidates({ url: item.upscale.url }) : []),
   ]);
   const sizes = await Promise.all(
-    files.map(
-      (file) =>
-        fileSizes.get(file) ??
-        fs.promises.stat(file).then(
-          (stat) => (fileSizes.set(file, stat.size), stat.size),
-          () => 0,
-        ),
+    files.map((file) =>
+      fs.promises.stat(file).then(
+        (stat) => stat.size,
+        () => 0,
+      ),
     ),
   );
   return sizes.reduce((sum, size) => sum + size, 0);
