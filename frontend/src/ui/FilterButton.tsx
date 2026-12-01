@@ -41,6 +41,13 @@ export function FilterButton({
         pos="relative"
         style={{ overflow: "visible" }}
         onClick={onClick}
+        onKeyDown={(event) => {
+          // Escape on its trigger closes its own popup, not the layer it sits in.
+          if (event.key !== "Escape" || !opened) return;
+          event.preventDefault();
+          event.stopPropagation();
+          onClick();
+        }}
       >
         {phone ? <icons.filter size={16} /> : "Filter"}
         {count > 0 && (
