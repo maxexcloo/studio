@@ -10,8 +10,9 @@ import {
   gallerySortLabels,
   seededReviewSort,
 } from "../../shared/gallery-sort.ts";
+import { similarThresholds } from "../domain/image-search.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
-import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
+import { comparisonContext, mcpJson, mcpOutputPath, outputIndex, readyIn } from "./media.js";
 import {
   maxUploadBase64,
   maxUploadMegabytes,
@@ -155,12 +156,51 @@ export function registerResultTools({
       before: date.optional(),
       after: date.optional(),
       cursor: z.string().trim().optional(),
+      similar: z.string().trim().min(1).max(200).optional().describe("Image ref to rank by."),
+      strictness: z.enum(Object.keys(similarThresholds)).optional(),
     },
     async (
-      { liked, disliked, summary, group, sort, review, review_seed, viewed, ...args },
+      {
+        liked,
+        disliked,
+        summary,
+        group,
+        sort,
+        review,
+        review_seed,
+        viewed,
+        similar,
+        strictness,
+        ...args
+      },
       signal,
     ) => {
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
+      if (strictness && !similar) throw new Error("strictness is for similar.");
+      if (similar && (group || summary || review || sort || args.uploads))
+        throw new Error(
+          "similar ranks results itself. Omit group, summary, review, sort and uploads.",
+        );
+      // Find Similar: the gallery ranked by likeness to one finished image of the account's.
+      if (similar) {
+        const found = similar.startsWith(uploadResultPrefix)
+          ? await media.galleryUpload(owner, similar, signal)
+          : await (async () => {
+              const { jobId, index } = await target(similar, 0, signal);
+              media.own(owner, jobId);
+              const { items = [] } = await media.request(
+                "GET",
+                `/api/gallery/jobs/${encodeURIComponent(jobId)}`,
+                undefined,
+                owner,
+                { signal },
+              );
+              return items.find((item) => outputIndex(item) === index && item.status === "done");
+            })();
+        if (found?.type !== "image") throw new Error("Choose a finished image for similar.");
+        args.similar = found.id;
+        args.strictness = strictness;
+      }
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
       const seeded = sort && seededReviewSort(sort);
       if (review && (group || summary || args.uploads))
@@ -374,7 +414,7 @@ export function registerResultTools({
           {
             type: "text",
             text: [
-              `${counted}, ${sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
+              `${counted}, ${args.similar ? "most alike first" : sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
               comparisonContext(comparisons),
             ]
               .filter(Boolean)

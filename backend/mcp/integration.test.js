@@ -149,6 +149,7 @@ async function fixture(
     resolveSignedResult,
     gatewayAdminTools,
     allowedHost,
+    accountPreferences,
     control = fixtureRuntime(),
   } = {},
 ) {
@@ -451,6 +452,7 @@ async function fixture(
     ...(noteGatewayIdentity ? { noteGatewayIdentity } : {}),
     ...(gatewayAdminTools ? { gatewayAdminTools } : {}),
     ...(allowedHost ? { allowedHost } : {}),
+    ...(accountPreferences ? { accountPreferences } : {}),
     // Like Studio's queue: failed direct cloud video jobs since a time.
     cloudVideoFailures: (since) =>
       [...jobs.values()]
@@ -1107,7 +1109,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 26100,
+    JSON.stringify(tools).length + media.getInstructions().length < 26550,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -2582,6 +2584,32 @@ test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the char
       ...(index === 5 ? [] : [{ slot: "look", assetId: coat }]),
       { slot: "pose", assetId: harbour },
     ]);
+  // A named angle sends its camera and image; another camera is a new viewpoint, kept by the layout.
+  const pier = await upload("pier.png");
+  Object.assign(f.scenes[0], {
+    references: [{ id: harbour }, { id: pier }],
+    layout: "boats moored on the left, lighthouse at the end of the pier",
+    angles: [{ name: "Pier", camera: "From the end of the pier", referenceId: pier }],
+  });
+  const angled = async (camera) => {
+    const before = f.submitted.length;
+    data(
+      await call(client, "generate", {
+        character: "Mara",
+        shots: [{ scene: "Harbour", action: "waiting", camera }],
+      }),
+    );
+    return f.submitted[before];
+  };
+  const named = await angled("pier");
+  assert.deepEqual(named.referenceAssets.at(-1), { slot: "pose", assetId: pier });
+  assert.match(
+    named.prompt,
+    /Boats moored on the left, lighthouse at the end of the pier\. Waiting\. From the end of the pier\.$/,
+  );
+  const fresh = await angled("Low angle from the water");
+  assert.deepEqual(fresh.referenceAssets, [{ slot: "face", assetId: face }]);
+  assert.match(fresh.prompt, /Waiting\. Low angle from the water\.$/);
   // An editing model with one spare slot takes the outfit's image; the scene stays words.
   await f.profiles([
     {
@@ -5143,7 +5171,13 @@ test("Reuse runs a result again with its profile and settings, a new seed and an
 });
 
 test("Reuse animates an image from its first frame with the default first-frame video profile", async (t) => {
-  const f = await fixture(t);
+  // The account ticked two Animate modifiers; Studio offers it only one of them.
+  const f = await fixture(t, {
+    accountPreferences: () => ({ animateModifiers: ["handheld", "withdrawn"] }),
+  });
+  f.app.get("/api/assistant", (_req, res) =>
+    res.json({ available: true, modifiers: [{ id: "handheld", label: "Handheld" }] }),
+  );
   const frame = [
     {
       id: "reference",
@@ -5183,7 +5217,9 @@ test("Reuse animates an image from its first frame with the default first-frame 
       video("fl-quality", "H3 FL · Quality · 20 Steps", {
         defaults: { width: 1344, height: 768, count: 1, steps: 20, fps: 16 },
       }),
-      video("fl-fast", "H3 FL · Fast · 8 Steps"),
+      video("fl-fast", "H3 FL · Fast · 8 Steps", {
+        capabilities: { ...videoProfile.capabilities, sound: true },
+      }),
     ],
     { defaults: { image: imageProfile.id, video: "text-video" } },
   );
@@ -5229,6 +5265,7 @@ test("Reuse animates an image from its first frame with the default first-frame 
     instruction: "",
     source: "The heron takes flight",
     extend: true,
+    modifiers: ["handheld"],
   });
   // mode extend continues a video on its own model; length is seconds on the profile's frame grid.
   data(
@@ -5251,6 +5288,21 @@ test("Reuse animates an image from its first frame with the default first-frame 
     [{ job_id: "#1", length: 5 }, /length is for mode animate or extend/],
   ])
     assert.match(texts(await call(client, "reuse", args)), error);
+  // Generate takes a video's length in seconds and its Sound switch, as the composer does.
+  data(
+    await call(client, "generate", {
+      profile_id: "fl-fast",
+      prompts: ["A heron lands"],
+      length: 5,
+      sound: false,
+    }),
+  );
+  assert.deepEqual([f.submitted.at(-1).frames, f.submitted.at(-1).sound], [81, false]);
+  for (const [args, error] of [
+    [{ profile_id: "fl-fast", prompts: ["A heron"], length: 30 }, /makes 1.1 s to 10.1 s/],
+    [{ kind: "image", prompts: ["A heron"], length: 5 }, /length is for video models/],
+  ])
+    assert.match(texts(await call(client, "generate", args)), error);
   // Another tier needs a profile in it.
   const otherTier = await call(client, "reuse", {
     job_id: "#1",
@@ -5419,6 +5471,13 @@ test("Search finds the account's own finished work through the gallery search, a
   const oldest = await search(alice, { sort: "oldest" });
   assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "oldest");
   assert.match(texts(oldest.result), /matches, oldest first/);
+  // Find Similar ranks by likeness to one of the caller's images, by its gallery item.
+  const alike = await search(alice, { similar: "#1", strictness: "close" });
+  const { similar, strictness } = f.requests.findLast(({ path }) => path === "/gallery").query;
+  assert.deepEqual([typeof similar, strictness], ["string", "close"]);
+  assert.match(texts(alike.result), /matches, most alike first/);
+  await failure(alice, "search", { similar: "#1", sort: "oldest" });
+  await failure(alice, "search", { strictness: "close" });
   await search(alice, { sort: "liked" });
   assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.sort, "liked");
   await failure(alice, "search", { sort: "most" });
@@ -9070,9 +9129,11 @@ test("MCP Queue pages in dispatch order and passes groups to the account-scoped 
 test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own work through the UI's routes, never another account's", async (t) => {
   const otherToken = "other-user-mcp-token-long-enough-for-the-fixture";
   const otherAccount = { ...plainAccount, userId: "stable-other" };
+  let preferences = {};
   const f = await fixture(t, {
     accountMode: true,
     enabled: false,
+    accountPreferences: (owner) => (owner === plainAccount.userId ? preferences : {}),
     authenticateAccountToken: (value) =>
       value === userToken ? plainAccount : value === otherToken ? otherAccount : null,
   });
@@ -9415,6 +9476,24 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     target: 0,
     faceDetail: false,
   });
+  // The account's own Upscale menu choices fill what a call leaves out.
+  preferences = {
+    actionSettings: {
+      "upscale-engine-image": "seedvr2",
+      "upscale-face-detail": true,
+      "upscale-quality": "high",
+      "upscale-size": 2048,
+    },
+  };
+  await call(mine, "reuse", { job_id: id, mode: "upscale", upscale_quality: "fast" });
+  assert.deepEqual(seen.at(-1).body, {
+    galleryItemId: `${id}-0`,
+    quality: "fast",
+    engine: "seedvr2",
+    target: 2048,
+    faceDetail: true,
+  });
+  preferences = {};
   const upscaleJob = { id: queuedUpscale.job_id, status: "queued" };
   f.jobs.set(upscaleJob.id, upscaleJob);
   await failure(other, "cancel", { job_id: upscaleJob.id });
@@ -9681,6 +9760,21 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     exclusions: ["clowns"],
   });
   assert.equal(seen.at(-1).name, "taste-reset");
+  f.app.put(
+    "/api/taste",
+    record("taste-edit", (req) => ({ preferences: req.body.preferences })),
+  );
+  assert.deepEqual(
+    data(
+      await call(mine, "taste", {
+        action: "edit",
+        preferences: { exclusions: ["clowns", "mimes"], prefer: null },
+      }),
+    ),
+    { preferences: { exclusions: ["clowns", "mimes"], prefer: null } },
+  );
+  assert.equal(seen.at(-1).authorization, `Bearer ${userToken}`);
+  await failure(mine, "taste", { action: "read", preferences: { prefer: "Fog" } });
   assert.deepEqual(
     data(
       await call(mine, "taste", {

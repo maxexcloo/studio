@@ -20,6 +20,7 @@ import {
   maxContextNotes,
   maxNewCharacters,
   minCharacterAge,
+  sceneShot,
   startImageSlot,
   withCharacter,
 } from "../../shared/characters.ts";
@@ -49,6 +50,7 @@ import {
   mcpControls,
   mcpGenerationCount,
   prepareLoras,
+  videoLength,
 } from "./controls.js";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
@@ -227,6 +229,7 @@ export function registerGenerateTools({
   previews,
   chatAssistant,
   chatChoices,
+  preferences = () => ({}),
 }) {
   const { owner, refs, conversation, turn } = actor;
   const turnKey = JSON.stringify([owner, conversation, turn]);
@@ -601,7 +604,8 @@ export function registerGenerateTools({
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
-      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a card.
+      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a
+      // card, and camera a scene card's approved angle.
       shots: z
         .array(
           z.object({
@@ -616,6 +620,9 @@ export function registerGenerateTools({
         .optional(),
       aspect: z.string().optional(),
       resolution: z.enum([...resolutions, ...videoResolutions]).optional(),
+      length: z.number().positive().optional(),
+      sound: z.boolean().optional(),
+      transparent: z.boolean().optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
         .number()
@@ -840,6 +847,7 @@ export function registerGenerateTools({
       strengths: strengthChoice,
       options: rawOptions,
       character_reference: characterReference,
+      length,
       ...args
     } = constrained.args;
     const variantChoices = rawOptions && freshComparisonOptions.parse(rawOptions);
@@ -932,12 +940,21 @@ export function registerGenerateTools({
               cardNamed("outfits", shot.outfit),
               cardNamed("scenes", shot.scene),
             ]);
+            // A scene's approved angle lends its camera and image; a new viewpoint keeps its layout.
+            const place =
+              scene &&
+              sceneShot(
+                { ...scene, referenceIds: scene.references.map((asset) => asset.id) },
+                shot.camera,
+              );
             return {
               ...shot,
               outfit: outfit ? outfit.description : shot.outfit,
-              scene: scene ? scene.description : shot.scene,
+              ...(place
+                ? { scene: place.scene, layout: place.layout, camera: place.camera }
+                : { scene: shot.scene }),
               // Each card's image, which joins the character's only behind STUDIO_CARD_IMAGES.
-              images: { outfit: outfit?.references?.[0]?.id, scene: scene?.references?.[0]?.id },
+              images: { outfit: outfit?.references?.[0]?.id, scene: place?.image },
             };
           }),
         )
@@ -1294,6 +1311,7 @@ export function registerGenerateTools({
                         ),
                       }
                     : {}),
+                ...(length !== undefined && videoLength(profile, length)),
                 profile_id: profile.id,
               };
               const start =
@@ -1999,16 +2017,19 @@ export function registerGenerateTools({
         }
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
-        const quality = upscale_quality || "balanced";
+        // The account's own Upscale menu choices fill what the call leaves out, as in the app.
+        const saved = preferences().actionSettings || {};
+        const quality = upscale_quality || saved["upscale-quality"] || "balanced";
         const { jobId, plan } = await media.request(
           "POST",
           "/api/upscale",
           {
             galleryItemId: item.id,
             quality,
-            engine: upscale_engine,
-            target: upscale_target,
-            faceDetail: face_detail,
+            engine: upscale_engine ?? saved[`upscale-engine-${item.type}`],
+            target: upscale_target ?? saved["upscale-size"],
+            faceDetail:
+              face_detail ?? (item.type === "image" ? saved["upscale-face-detail"] : undefined),
           },
           owner,
           { signal },
@@ -2103,11 +2124,19 @@ export function registerGenerateTools({
       if (prompt) plan.args.prompts = [prompt];
       else if (theme) {
         // The viewer's Animate themes: the queue item writes the motion prompt (prompt-animate.js).
+        // The modifiers the account ticked in Animate's menu, among those Studio offers it.
+        const ticked = preferences().animateModifiers || [];
+        const offered = ticked.length
+          ? ((await media.request("GET", "/api/assistant", undefined, owner, { signal }))
+              .modifiers ?? [])
+          : [];
+        const modifiers = ticked.filter((id) => offered.some((modifier) => modifier.id === id));
         const write = {
           animate: {
             theme,
             instruction: request || "",
             source: item.prompt,
+            ...(modifiers.length ? { modifiers } : {}),
             ...(item.type === "video" ? { extend: true } : {}),
           },
         };
