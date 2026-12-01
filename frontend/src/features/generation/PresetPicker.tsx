@@ -3,6 +3,12 @@ import { notifications } from "@mantine/notifications";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import {
+  type PresetPart,
+  loadPresetInput,
+  presetInput,
+  presetParts,
+} from "../../../../shared/generation-presets";
 import { api } from "../../api";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -18,13 +24,9 @@ import { generationInput } from "./payload";
 import { SavedName, useNaming } from "./Picker";
 import {
   type Preset,
-  type PresetPart,
   type PresetSelection,
-  loadPresetInput,
   presetEdited,
   presetHolds,
-  presetInput,
-  presetParts,
   presetReplacesUnsaved,
   replaceMessage,
 } from "./presets";

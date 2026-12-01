@@ -67,6 +67,10 @@ const mcpBearerRoutes = [
   // The account's own role and features (mcp/media.js access), as the status route reports them.
   ["GET", /^\/api\/accounts\/status$/],
   ["GET", /^\/api\/models$/],
+  ["GET", /^\/api\/user-presets$/],
+  ["POST", /^\/api\/user-presets$/],
+  ["PATCH", /^\/api\/user-presets\/[\w-]+$/],
+  ["DELETE", /^\/api\/user-presets\/[\w-]+$/],
   ["GET", /^\/api\/loras\/info$/],
   // generate's character, shots' outfit and scene cards and models' card lists; character_sheet
   // makes its sheet.
@@ -192,6 +196,12 @@ const mcpAdminRoutes = [
   ["GET", /^\/api\/profiles\/guide-bindings(?:\/versions|\/versions\/\d+)?$/],
   ["PUT", /^\/api\/profiles\/guide-bindings$/],
   ["POST", /^\/api\/profiles\/guide-bindings\/(?:approve|revert)$/],
+  ["GET", /^\/api\/profiles\/prompt-instructions(?:\/[\w-]+\/history)?$/],
+  ["PUT", /^\/api\/profiles\/prompt-instructions\/[\w-]+$/],
+  ["POST", /^\/api\/profiles\/prompt-instructions\/defaults$/],
+  ["GET", /^\/api\/profiles\/prompt-styles(?:\/versions(?:\/\d+)?)?$/],
+  ["PUT", /^\/api\/profiles\/prompt-styles$/],
+  ["POST", /^\/api\/profiles\/prompt-styles\/(?:approve|revert)$/],
   ["GET", /^\/api\/profiles\/backends$/],
   ["POST", /^\/api\/profiles\/backends\/combine$/],
   ["GET", /^\/api\/profiles\/export$/],

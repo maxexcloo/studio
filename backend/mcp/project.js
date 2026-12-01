@@ -531,7 +531,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     server,
     "project",
     "project",
-    "Dream project name, ID or attached project. Delete requires a name or ID.",
+    "Manage a Dream project. Specify its name or ID to delete.",
     {
       action: z
         .enum([
@@ -552,11 +552,11 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       enabled: z.boolean().optional(),
       favoured: z.boolean().optional().describe("More Dream turns."),
       local_taste: z.boolean().optional().describe("Project-only ratings."),
-      animation_theme: z.string().optional().describe('Theme id from themes; "" for Automatic.'),
+      animation_theme: z.string().optional().describe('Theme ID, or "" for Automatic.'),
       cards: z
         .partialRecord(z.enum(Object.keys(cardKinds)), z.string().min(1))
         .optional()
-        .describe("Replace pinned cards with Library ids. {} clears."),
+        .describe("Library IDs. {} clears."),
       description: z.string().optional(),
       styles: z.string().optional(),
       avoid: z.string().optional(),

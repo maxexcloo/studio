@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
+import { presetInput } from "../../shared/generation-presets.ts";
 import type {
   GenerationInput,
   GenerationOperation,
@@ -1022,7 +1023,7 @@ export class Store {
     const preset = {
       id: randomUUID(),
       title,
-      input,
+      input: presetInput(input, parts),
       savedAt: now(),
       ...(parts ? { parts } : {}),
       ...(family ? { family } : {}),
@@ -1050,7 +1051,12 @@ export class Store {
       .prepare("SELECT record FROM studio_user_presets WHERE id = ? AND owner_id = ?")
       .get(id, ownerId);
     if (!row) return;
-    const preset = { ...JSON.parse(row.record as string), ...patch };
+    const saved: UserPreset = JSON.parse(row.record as string);
+    const preset = {
+      ...saved,
+      ...patch,
+      ...(patch.input && { input: presetInput(patch.input, saved.parts) }),
+    };
     this.db
       .prepare("UPDATE studio_user_presets SET record = ? WHERE id = ? AND owner_id = ?")
       .run(JSON.stringify(preset), id, ownerId);

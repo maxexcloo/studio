@@ -30,7 +30,7 @@ const date = z
     return Number.isFinite(day.getTime()) && day.toISOString().startsWith(`${value}T`);
   }, "Use a valid calendar date");
 const job = {
-  job_id: z.string().min(1).max(200).describe("Ref (#3) or job ID."),
+  job_id: z.string().min(1).max(200).describe("#ref or ID."),
 };
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
@@ -442,7 +442,7 @@ export function registerResultTools({
     server,
     "review",
     "review image",
-    "Judge, compare or improve images only when asked. compare_to adds one. also or set refs add several.",
+    "Judge, compare or improve images only when asked. compare_to, also and sets add images.",
     {
       ...output,
       compare_to: z.string().min(1).max(200).optional(),
@@ -615,27 +615,20 @@ export function registerResultTools({
     async ({ content_base64, filename }) =>
       mcpJson(await media.uploads.fromBase64(owner, content_base64, filename)),
   );
-  tool(
-    server,
-    "upload_link",
-    "upload link",
-    "One-time upload link. Wait for the asset.",
-    {},
-    async () => {
-      const { url, expires, reference } = media.uploads.link(owner);
-      return {
-        content: [
-          {
-            type: "text",
-            text: `Ask the user to open this link and upload the photo they attached. Once they have, pass ${reference} to generate in reference_asset_ids. It works once, for ${uploadLinkMinutes} minutes.\n\n[Upload Photo](${url})`,
-          },
-        ],
-        structuredContent: {
-          link: url,
-          reference_asset_id: reference,
-          expires_at: new Date(expires).toISOString(),
+  tool(server, "upload_link", "upload link", "One-time upload link. Wait.", {}, async () => {
+    const { url, expires, reference } = media.uploads.link(owner);
+    return {
+      content: [
+        {
+          type: "text",
+          text: `Ask the user to open this link and upload the photo they attached. Once they have, pass ${reference} to generate in reference_asset_ids. It works once, for ${uploadLinkMinutes} minutes.\n\n[Upload Photo](${url})`,
         },
-      };
-    },
-  );
+      ],
+      structuredContent: {
+        link: url,
+        reference_asset_id: reference,
+        expires_at: new Date(expires).toISOString(),
+      },
+    };
+  });
 }

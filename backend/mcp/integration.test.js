@@ -15,6 +15,8 @@ import sharp from "sharp";
 import { composePrompt, withCharacter } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
 import { pausedReason } from "../../shared/queue.ts";
+import { registerQueueRoutes } from "../domain/routes.ts";
+import { Store } from "../domain/store.ts";
 import { startDemoWorker } from "../fixtures/demo-worker.js";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { fakeStudio } from "../fixtures/fake-studio.js";
@@ -983,6 +985,7 @@ test("media and administrator credentials discover only their own friendly tools
     "generate",
     "handover",
     "models",
+    "presets",
     "project",
     "queue",
     "result",
@@ -1005,6 +1008,7 @@ test("media and administrator credentials discover only their own friendly tools
     generate: "generate",
     handover: "copy chat summary",
     models: "find models",
+    presets: "manage presets",
     project: "project",
     queue: "manage queue",
     result: "show result",
@@ -3565,7 +3569,7 @@ test(
         },
       }),
     );
-    assert.equal((await client.listTools()).tools.length, 19);
+    assert.ok((await client.listTools()).tools.some(({ name }) => name === "presets"));
     const profileId = "custom:test-image";
     assert.ok(
       data(await call(client, "models", { kind: "image" })).image.some((line) =>
@@ -7693,6 +7697,113 @@ const adminToken = "administrator-mcp-token-long-enough-for-the-fixture";
 const userToken = "ordinary-user-mcp-token-long-enough-for-the-fixture";
 const toolNames = async (client) => (await client.listTools()).tools.map((tool) => tool.name);
 
+test("MCP works with the Composer's owner-scoped partial presets", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (userId) => ({ ...plainAccount, userId }),
+  });
+  const store = new Store(runtimeDatabase(f.dataDir));
+  f.app.use("/api/user-presets", (req, _res, next) => {
+    req.studioAccount = { userId: f.owner(req) };
+    next();
+  });
+  registerQueueRoutes(f.app, { store, queue: {}, media: () => [], ownsItem: () => false });
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const callPreset = async (args) => data(await call(alice, "presets", args));
+  const { preset } = await callPreset({
+    action: "create",
+    title: "Red Lantern",
+    parts: ["prompt"],
+    family: "fixture",
+    input: { prompt: "Red lantern", width: 1024 },
+  });
+  assert.deepEqual(preset.input, { prompt: "Red lantern" });
+  assert.equal((await callPreset({ action: "list" })).presets[0].title, "Red Lantern");
+  assert.deepEqual(data(await call(bob, "presets", { action: "list" })).presets, []);
+  await failure(bob, "presets", { action: "update", id: preset.id, title: "Foreign rename" });
+  const { preset: changed } = await callPreset({
+    action: "update",
+    id: preset.id,
+    title: "Amber Lantern",
+    input: { prompt: "Amber lantern", width: 768 },
+  });
+  assert.deepEqual(changed.input, { prompt: "Amber lantern" });
+  assert.deepEqual(changed.parts, ["prompt"]);
+  assert.equal(changed.family, "fixture");
+  assert.deepEqual((await callPreset({ action: "get", id: preset.id })).preset, changed);
+  const applied = await callPreset({
+    action: "apply",
+    id: preset.id,
+    input: {
+      prompt: "Draft",
+      width: 500,
+      cardParts: { character: "old" },
+      referenceAssets: [{ assetId: "same" }],
+    },
+  });
+  assert.deepEqual(applied.input, {
+    prompt: "Amber lantern",
+    width: 500,
+    referenceAssets: [{ assetId: "same" }],
+  });
+  assert.equal(f.submitted.length, 0);
+  assert.equal((await callPreset({ action: "delete", id: preset.id })).ok, true);
+  assert.deepEqual((await callPreset({ action: "list" })).presets, []);
+});
+
+test("Prompting uses the existing instruction history and template draft and approval routes", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    environment: adminEnvironment,
+    authenticateAccountToken: (value) => (value === adminToken ? adminAccount : null),
+  });
+  const instructions = "/api/profiles/prompt-instructions";
+  const templates = "/api/profiles/prompt-styles";
+  const entry = {
+    id: "chat-media",
+    text: "current {{value}}",
+    initial: "{{value}}",
+    hash: "current-hash",
+  };
+  let mutation;
+  f.app.get(instructions, (_req, res) => res.json({ instructions: [entry] }));
+  f.app.get(`${instructions}/chat-media/history`, (_req, res) =>
+    res.json({ versions: [{ version: 1, text: "previous {{value}}" }] }),
+  );
+  f.app.put(`${instructions}/chat-media`, (req, res) => {
+    mutation = req.body;
+    res.json(entry);
+  });
+  f.app.put(templates, (req, res) => {
+    mutation = req.body;
+    res.json({ meta: { aiDrafted: true } });
+  });
+  f.app.post(`${templates}/approve`, (_req, res) => res.json({ meta: { aiDrafted: false } }));
+  const admin = await f.client("", adminToken);
+  const prompting = async (args) => data(await call(admin, "prompting", args));
+  const get = { target: "instructions", action: "get", id: "chat-media" };
+  assert.deepEqual(await prompting(get), entry);
+  assert.equal((await prompting({ ...get, version: 1 })).text, "previous {{value}}");
+  await failure(admin, "prompting", { ...get, action: "revert", version: 1 });
+  assert.equal(mutation, undefined);
+  await prompting({ ...get, action: "revert", version: 1, base_hash: entry.hash });
+  assert.deepEqual(mutation, { text: "previous {{value}}", baseHash: "current-hash" });
+  const styles = [
+    { id: "subtle", kind: "animate", label: "Subtle", instruction: "A brief motion." },
+  ];
+  const draft = await prompting({
+    target: "templates",
+    action: "edit",
+    styles,
+    draft: true,
+    base_hash: "styles-hash",
+  });
+  assert.deepEqual(mutation, { styles, draft: true, baseHash: "styles-hash" });
+  assert.equal(draft.meta.aiDrafted, true);
+  assert.equal((await prompting({ target: "templates", action: "approve" })).meta.aiDrafted, false);
+});
+
 test("admin tools register only for an administrator's own token, and for a gateway-linked administrator only with Chat Gateway Admin Tools on", async (t) => {
   let gatewayAdmin = false;
   const f = await fixture(t, {
@@ -7714,6 +7825,7 @@ test("admin tools register only for an administrator's own token, and for a gate
     "catalogue_edit",
     "profiles",
     "profile_edit",
+    "prompting",
     "combine_backends",
     "export",
     "placement",
