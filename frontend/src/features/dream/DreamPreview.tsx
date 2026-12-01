@@ -177,7 +177,6 @@ function isPreviewBackdrop(target: HTMLElement, x: number, y: number) {
   );
   // ZoomImage's picture has its own footprint. An unzoomable video or still fills a contain box.
   if (!media) return true;
-  if (fit.dataset.cover) return false;
   const width = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
   const height = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
   if (!width || !height) return false;

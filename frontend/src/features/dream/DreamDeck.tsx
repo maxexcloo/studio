@@ -648,11 +648,7 @@ export function DreamDeck({
         ) : (
           <>
             <div className={classes.media}>
-              <DeckMedia
-                item={card.item}
-                videoSlot={isTop ? "deck" : undefined}
-                alignTop={!sideways}
-              />
+              <DeckMedia item={card.item} videoSlot={isTop ? "deck" : undefined} />
               {ratingLabel && (
                 <Badge className={classes.label} variant="default">
                   Rate Your Library

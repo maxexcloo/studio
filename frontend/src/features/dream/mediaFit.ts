@@ -1,15 +1,5 @@
 import { useLayoutEffect, useRef, useState } from "react";
 
-/** The share of a picture's width or height a fill may crop before it shows whole instead. */
-const cropLimit = 0.15;
-
-/**
- * Whether media of shape `ratio` (width ÷ height) fills a box of shape `box`, cropping a little;
- * media that doesn't shows whole over a blurred copy of itself.
- */
-export const covers = (ratio: number, box: number) =>
-  Math.min(ratio / box, box / ratio) >= 1 - cropLimit;
-
 /**
  * Whether a comparison's two sides of shape `ratio` waste less of a box of shape `box` next to each
  * other (each side `box / 2`) than one above the other (each `box * 2`).

@@ -82,8 +82,7 @@
   justify-content: center;
   background: rgb(0 0 0 / 0.18);
 }
-/* Media fills its box where little is cropped (mediaFit.ts), and otherwise shows whole over a
-   blurred, dimmed copy of itself. */
+/* Keep the full image over a blurred backdrop. */
 .fit {
   position: relative;
   isolation: isolate;
@@ -98,17 +97,14 @@
   width: 100%;
   height: 100%;
   object-fit: contain;
+  object-position: center;
   pointer-events: none;
   -webkit-user-drag: none;
 }
 .fit > video {
   z-index: 1;
 }
-.fit[data-cover] > img,
-.fit[data-cover] > video {
-  object-fit: cover;
-}
-.fit[data-align-top]:not([data-cover]) > :is(img:not(.backdrop), video) {
+.fit[data-align-top] > :is(img:not(.backdrop), video) {
   object-position: center top;
 }
 .fit > .backdrop {

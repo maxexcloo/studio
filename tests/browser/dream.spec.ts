@@ -153,6 +153,36 @@ test("A Dream project's viewer keeps its source if Edit cannot prepare its draft
   expect(verdicts(dream)).toContain("POST /api/dream/one/keep");
 });
 
+test("Dream centres whole portrait, landscape and square card images @shared", async ({ page }) => {
+  await fixtures(page);
+  const shapes = [
+    ["portrait", 832, 1216],
+    ["landscape", 1216, 832],
+    ["square", 1024, 1024],
+  ] as const;
+  await serveDream(page, {
+    unseen: shapes.map(([id, width, height]) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="teal"/></svg>`;
+      const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      return dreamItem(id, { width, height, url, thumbnailUrl: url });
+    }),
+  });
+  await page.goto("/dream");
+  const checked = [];
+  for (const _shape of shapes) {
+    const image = current(page).getByRole("img");
+    await expect(image).toBeInViewport();
+    await expect
+      .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect(image).toHaveCSS("object-fit", "contain");
+    await expect(image).toHaveCSS("object-position", "50% 50%");
+    checked.push(await image.getAttribute("alt"));
+    await dreamAction(page, "Accept");
+  }
+  expect(checked.sort()).toEqual(shapes.map(([id]) => `Dream prompt ${id}`).sort());
+});
+
 test("The Dream deck judges results with keys, a drag and its buttons", async ({
   page,
   isMobile,
