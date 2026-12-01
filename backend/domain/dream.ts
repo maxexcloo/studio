@@ -673,7 +673,7 @@ const motionActions = [
   "a full-body move: they stand, walk, turn or change position",
   "handling a prop that is in the frame",
   "an exchange with someone in the frame, or someone stepping in from out of frame",
-  "a playful or surprising moment that ends in a laugh or a reaction",
+  "a small surprise or mishap in the scene and how they deal with it",
   "a quiet moment: a glance, a breath or a small gesture that shifts the mood",
   "a reveal: they show, open or uncover something in the scene",
   "the weather, light or something in the place changes and they respond",
@@ -686,6 +686,43 @@ export function motionBeat(turn: number) {
 }
 /** Dream's recent clip prompts shown to the writer, so a new clip doesn't repeat them. */
 const recentMotionPrompts = 5;
+/** Stock beats Dream's clips drift into; one in at least a fifth of recent clips is left out. */
+const stockBeats: [string, RegExp][] = [
+  ["laughing, giggling or chuckling", /\b(laugh|giggl|chuckl)/i],
+  ["grinning or smiling", /\b(grin|smil)/i],
+  [
+    "looking or turning to the camera",
+    /\b(look|glanc|gaz|turn)\w*\b[^.]{0,40}\b(camera|lens|viewer)\b/i,
+  ],
+  [
+    "touching, tucking or flipping hair",
+    /\b(tuck|flip|brush|push|toss|sweep)\w*\b[^.]{0,30}\bhair\b/i,
+  ],
+  ["rocking back on the heels", /\bback on(to)? (her|his|their) heels\b/i],
+  ["a sigh, exhale or long breath", /\b(sigh|exhal|breath)/i],
+];
+/** The clips a new clip is compared with for stock beats and spoken lines. */
+const motionHistory = 10;
+/** What the recent clip `prompts` (oldest first) repeated, for the writer to leave out of the next. */
+export function motionRepeats(prompts: string[]) {
+  const recent = prompts.slice(-motionHistory);
+  const beats = stockBeats
+    .filter(
+      ([, pattern]) => recent.filter((prompt) => pattern.test(prompt)).length * 5 >= recent.length,
+    )
+    .map(([label]) => label);
+  const lines = new Set(
+    recent.flatMap((prompt) =>
+      [...prompt.matchAll(/["“]([^"”]{3,80})["”]/g)].map((match) => match[1]),
+    ),
+  );
+  return [
+    beats.length &&
+      `Recent clips kept repeating these beats; leave them out this time: ${beats.join("; ")}.`,
+    lines.size &&
+      `Lines recent clips already spoke; write a different line or none: ${[...lines].map((line) => `"${line}"`).join(" ")}`,
+  ].filter(Boolean);
+}
 /**
  * Animate's Custom instruction for Dream's clips (prompt-animate.js): one shot that tells a small
  * story in its `turn`'s beat, knowing what the still was made for and the clips Dream made lately.
@@ -3530,6 +3567,7 @@ export function createDream(options: {
       why && `Dream made it for: ${why}`,
       brief && `Keep the action consistent with this project brief: ${brief}`,
       avoid && `The project asks to avoid: ${avoid}`,
+      ...motionRepeats(recentClips.map((job) => String(job.input.prompt || "")).filter(Boolean)),
       !extend &&
         recent.length &&
         `Recent clips. Choose a different action, camera path or spoken line when the frame allows:
