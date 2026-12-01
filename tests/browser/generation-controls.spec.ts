@@ -1277,7 +1277,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI", "Copy", "Clear"]);
+    .toEqual(["AI for Prompt", "Copy", "Clear"]);
   await expect(output).toBeHidden();
   await expect(bar.getByRole("button", { name: "Generate Image", exact: true })).toBeHidden();
   const done = bar.getByRole("button", { name: "Done", exact: true });
@@ -1324,7 +1324,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI", "Copy", "Clear"]);
+    .toEqual(["AI for Negative Prompt", "Copy", "Clear"]);
   await done.click();
   await expect(negative).not.toBeFocused();
   await expect(negative).toHaveValue("Blurry feathers");
