@@ -32,10 +32,7 @@ import { catalogueQuery } from "./queries";
 interface CatalogueItem extends LibraryItem {
   baseModel?: string;
   role?: string;
-  tags?: string[];
   uncensored?: boolean;
-  hidden?: boolean;
-  guidance?: string;
   strength?: { default?: number; min?: number; max?: number; step?: number };
 }
 function CatalogueForm({

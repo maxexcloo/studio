@@ -30,6 +30,9 @@ export interface LibraryItem {
   install?: { state: string; note?: string };
   note?: string;
   description?: string;
+  guidance?: string;
+  hidden?: boolean;
+  tags?: string[];
   bytes?: number;
   updatedAt?: number;
   families?: string[];
@@ -126,6 +129,7 @@ function statusOf(item: LibraryItem): { label: string; color?: string } {
   if (item.installed) return { label: "Installed" };
   if (item.install?.state === "queued") return { label: "Queued", color: "blue" };
   if (item.install?.state === "downloading") return { label: "Installing", color: "blue" };
+  if (item.install?.state === "paused") return { label: "Install Paused", color: "yellow" };
   if (item.install?.state === "failed") return { label: "Install Failed", color: "red" };
   return { label: "Not Installed" };
 }
@@ -182,7 +186,9 @@ export function LibraryCatalogueTable({
   const [selectedModelType, setModelType] = useState<string | null>(null);
   const models = label === "Files";
   const nameOf = (item: LibraryItem) =>
-    models ? (item.file || item.key).split("/").at(-1)! : resourceName(item);
+    models
+      ? item.title || item.name || (item.file || item.key).split("/").at(-1)!
+      : resourceName(item);
   // Whether a model is an original or a finetune is shown only where the catalogue says so.
   const withModelType = models && items.some((item) => item.modelType);
   // LoRA types are set only by editing an entry; until one is, every row would read Unclassified.
@@ -311,9 +317,11 @@ export function LibraryCatalogueTable({
         query={query}
         searchText={(item) => [
           resourceName(item),
-          item.file,
+          item.file || item.key,
           item.description,
           item.note,
+          ...(item.tags || []),
+          item.hidden && "Hidden",
           ...(item.families || []),
           ...familiesOf(item),
           ...(item.triggers || []),
@@ -378,7 +386,18 @@ export function LibraryCatalogueTable({
                   name={nameOf(item)}
                   openLabel={`Edit ${nameOf(item)}`}
                   onOpen={onEdit && (() => onEdit(item))}
-                  tooltip={models && item.sha256 ? fileHashes(item.sha256) : undefined}
+                  flags={
+                    item.hidden && (
+                      <Badge color="gray" size="xs">
+                        Hidden
+                      </Badge>
+                    )
+                  }
+                  tooltip={
+                    models && item.file === nameOf(item) && item.sha256
+                      ? fileHashes(item.sha256)
+                      : undefined
+                  }
                   detail={
                     phone &&
                     [typeLabel(item), familySummary(item)]
@@ -386,7 +405,9 @@ export function LibraryCatalogueTable({
                       .join(" · ")
                   }
                 />
-                {!models && item.file && <FileName file={item.file} sha256={item.sha256} />}
+                {item.file && (!models || item.file !== nameOf(item)) && (
+                  <FileName file={item.file} sha256={item.sha256} />
+                )}
                 {!models && (item.description || item.note) && (
                   <Text size="xs" c="dimmed" lineClamp={1}>
                     {item.description || item.note}
@@ -496,7 +517,7 @@ export function LibraryCatalogueTable({
               {onTest && item.installed && item.folder === "loras" && (
                 <Menu.Item
                   leftSection={<icons.compare size={16} />}
-                  disabled={canTest && !canTest(item)}
+                  disabled={item.hidden || (canTest && !canTest(item))}
                   onClick={() => onTest(item)}
                 >
                   Test

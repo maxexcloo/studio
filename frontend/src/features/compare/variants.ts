@@ -86,10 +86,10 @@ export function loraTestProfile(
   loras: Parameters<typeof compatibleLoras>[1] | undefined,
   name: string,
 ) {
+  if (!loras || loras[name]?.hidden) return;
   const suits = (profile?: Profile) =>
     Boolean(
       profile &&
-      loras &&
       profile.kind === "image" &&
       profile.ready !== false &&
       !isCloudProfile(profile) &&
