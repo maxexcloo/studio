@@ -21,13 +21,11 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
     const queries =
       available && current && canSuggestChangeForItem(current)
         ? [
-            ...(reviewItems || current.type === "video"
-              ? [nextStepsQuery(current, undefined, undefined, true)]
-              : []),
+            ...(reviewItems || current.type === "video" ? [nextStepsQuery(current)] : []),
             ...(reviewItems
               ?.filter((item) => item.id !== current.id && canSuggestChangeForItem(item))
               .slice(0, reviewSuggestionCount)
-              .map((item) => nextStepsQuery(item, undefined, undefined, true)) ?? []),
+              .map((item) => nextStepsQuery(item)) ?? []),
             ...(prepared ? [prepared] : []),
           ]
         : [];

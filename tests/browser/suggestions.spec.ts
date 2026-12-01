@@ -3,7 +3,6 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   backToActionMenu,
   closeTextEditor,
-  create,
   expandComposer,
   finishTyping,
   fixtures,
@@ -247,10 +246,14 @@ test("The viewer lists suggestions alongside template categories and keeps their
   await page.keyboard.press("Escape");
   await expect(viewerChangeButton(page)).toBeFocused();
   await viewerChangeMenu(page);
-  const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
-  await expect(refresh).toBeDisabled();
+  const get = menu.getByRole("menuitem", { name: "Get Suggestions", exact: true });
+  await expect(get).toBeEnabled();
   await expect(menu.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
+  expect(asked).toEqual([]);
+  await get.click();
+  await expect(get).toBeDisabled();
   await expect(menu.getByRole("menuitem", { name: "Loading…", exact: true })).toBeDisabled();
+  const refresh = menu.getByRole("menuitem", { name: "Refresh", exact: true });
   release[0]();
   await expect(
     menu.getByRole("menuitem", { name: steps[0].label, exact: true }),
@@ -266,6 +269,7 @@ test("The viewer lists suggestions alongside template categories and keeps their
       jobId: "job-hub",
       fresh: false,
       itemId: "hub",
+      includeMenus: true,
     },
   ]);
   await refresh.click();
@@ -278,6 +282,7 @@ test("The viewer lists suggestions alongside template categories and keeps their
     jobId: "job-hub",
     fresh: true,
     itemId: "hub",
+    includeMenus: true,
   });
   await refresh.click();
   await expect(refresh).toHaveAccessibleDescription("No new suggestions. Previous choices kept.");
@@ -645,7 +650,7 @@ test("Suggestions show why Studio has none, and no ideas show", async ({ page })
   await page.keyboard.press("Escape");
   await expect(viewer).toBeHidden();
   await expect(page).toHaveURL(/\/images$/);
-  await create(page);
+  await expandComposer(page);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).click();
   const ideas = await promptMenu(page, "Prompt");
   await expect(ideas.getByRole("menuitem", { name: reason, exact: true })).toBeDisabled();

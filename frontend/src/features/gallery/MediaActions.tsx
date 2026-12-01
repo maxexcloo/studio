@@ -485,7 +485,8 @@ export function useMediaActions(
     return {
       surface: "viewer" as const,
       query: nextStepsQuery(item, prompt, mode),
-      fresh: () => askNextSteps(item, true, prompt, mode),
+      onDemand: true,
+      fresh: (refresh: boolean) => askNextSteps(item, refresh, prompt, mode),
       enabled: assistedChanges && requested,
       disabled: draft?.pending || iteration.isPending,
       onPick: (request: string) => {
@@ -793,7 +794,8 @@ export function useMediaDialogs(
   const customSuggestions = useChangeSuggestions({
     surface: "viewer",
     query: nextStepsQuery(item, undefined, imageAction),
-    fresh: () => askNextSteps(item, true, undefined, imageAction),
+    onDemand: true,
+    fresh: (refresh) => askNextSteps(item, refresh, undefined, imageAction),
     enabled: change.available && Boolean(customChange),
     onPick: setCustomRequest,
   });

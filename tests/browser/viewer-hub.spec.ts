@@ -770,7 +770,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
   }
   await more.click();
   const tools = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
-  await expect(tools.getByRole("menuitem", { name: "Refresh", exact: true })).toBeVisible();
+  await expect(tools.getByRole("menuitem", { name: "Get Suggestions", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Clear", exact: true })).toHaveCount(0);
   await page.keyboard.press("Escape");
