@@ -2,6 +2,7 @@ import {
   ActionIcon,
   Box,
   Group,
+  type MantineColor,
   Menu,
   Modal,
   SegmentedControl,
@@ -10,6 +11,7 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
+import type { LucideIcon } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -42,7 +44,7 @@ import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
 import { ViewerDetails, dismissViewer } from "../gallery/ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "../gallery/ViewerMediaStrip";
-import type { Choice } from "./choices";
+import { type Choice, dreamChoices } from "./choices";
 import type { DeckCard } from "./deck";
 import { DeckButtons, DeckUndo } from "./DeckButtons";
 import { DeckMedia } from "./DeckMedia";
@@ -207,6 +209,13 @@ function isPreviewBackdrop(target: HTMLElement, x: number, y: number) {
   );
 }
 
+const likeAll: Choice = {
+  choice: "like-all",
+  id: "like-all",
+  label: "Like All",
+  icon: icons.superLike,
+};
+
 const previewKeys: Partial<Record<string, SwipeDirection>> = {
   ArrowLeft: "right",
   ArrowRight: "left",
@@ -295,7 +304,7 @@ export function DreamPreview({
   const captionOverlay = showCaption && !bare;
   const { play, controls, progress } = playback;
   const comparison = card.kind === "pair" ? card : undefined;
-  const hasSelector = Boolean(comparison) || original !== undefined;
+  const hasSelector = Boolean(comparison) || card.kind === "set" || original !== undefined;
   const showOverlay = !bare && (showCaption || controls || hasSelector);
   const previous = showingOriginal ? undefined : (items?.[side - 1] ?? original ?? undefined);
   const next = showingOriginal ? current : items?.[side + 1];
@@ -324,17 +333,67 @@ export function DreamPreview({
     else if (inner.right > outer.right) row.scrollLeft += inner.right - outer.right;
   }, [bare, side, selectorCount]);
   useStageRecenter(playbackRoot, strip.ref, fittedArea);
+  // A fullscreen image comparison judges the image shown; answers for every side sit in its menu.
+  const every = (id: string) =>
+    dreamChoices(comparison!, true)[0].find((choice) => choice.id === id)!;
+  const comparisonActions =
+    comparison && item.type === "image" && !marked?.length
+      ? [every("both"), likeAll, every("neither")]
+      : [likeAll];
+  // A set's member verdicts and a comparison's mark apply to the media shown.
+  const toggles: {
+    label: string;
+    pressed: boolean;
+    colour?: MantineColor;
+    icon: LucideIcon;
+    toggle: () => void;
+  }[] =
+    card.kind === "set"
+      ? [
+          {
+            label: "Like This Image",
+            pressed: overrides?.[item.id] === "like",
+            colour: likeColour,
+            icon: icons.like,
+            toggle: () => toggleOverride(item.id, "like"),
+          },
+          {
+            label: "Deny This Image",
+            pressed: overrides?.[item.id] === "discard",
+            colour: "red",
+            icon: icons.dislike,
+            toggle: () => toggleOverride(item.id, "discard"),
+          },
+        ]
+      : comparison
+        ? [
+            {
+              label: "Mark This Variant",
+              pressed: isMarked(side),
+              icon: icons.select,
+              toggle: () => toggleMarked(comparisonVotes[side]),
+            },
+          ]
+        : [];
   const selector = hasSelector && (
-    <Group
-      gap="xs"
-      wrap="nowrap"
-      justify="center"
+    <div
       className={classes.previewSelector}
       data-actions-hidden={original === null || (phone && details) || undefined}
       inert={original === null || (phone && details)}
     >
       <Group ref={choices} wrap="nowrap" miw={0} className={classes.previewChoices}>
-        {comparison ? (
+        {card.kind === "set" ? (
+          <SegmentedControl
+            aria-label="Set Results"
+            flex="none"
+            value={String(side)}
+            onChange={(value) => setSide(Number(value))}
+            data={card.items.map((_, index) => ({
+              value: String(index),
+              label: String(index + 1),
+            }))}
+          />
+        ) : comparison ? (
           <SegmentedControl
             aria-label="Comparison Results"
             flex="none"
@@ -383,47 +442,43 @@ export function DreamPreview({
           />
         )}
       </Group>
-      {comparison && (
-        <>
-          <Tooltip label="Mark This Variant">
-            <ActionIcon
-              flex="none"
-              size="sm"
-              data-touch-target
-              variant={isMarked(side) ? "light" : "default"}
-              aria-label="Mark This Variant"
-              aria-pressed={isMarked(side)}
-              onClick={() => toggleMarked(comparisonVotes[side])}
-            >
-              <icons.select size={16} />
-            </ActionIcon>
-          </Tooltip>
-          <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setComparisonMenu}>
-            <PopupTooltip label="Comparison Actions">
-              <Menu.Target>
-                <ActionIcon
-                  flex="none"
-                  size="sm"
-                  data-touch-target
-                  variant="default"
-                  aria-label="Comparison Actions"
-                >
-                  <icons.more size={16} />
-                </ActionIcon>
-              </Menu.Target>
-            </PopupTooltip>
-            <Menu.Dropdown>
-              <Menu.Item
-                leftSection={<icons.superLike size={16} />}
-                onClick={() => act("like-all")}
+      {toggles.length > 0 && (
+        <Group gap="xs" wrap="nowrap" className={classes.previewSelectorActions}>
+          {toggles.map(({ label, pressed, colour, icon: Icon, toggle }) => (
+            <Tooltip key={label} label={label}>
+              <ActionIcon
+                data-touch-target
+                color={colour}
+                variant={pressed ? "light" : "default"}
+                aria-label={label}
+                aria-pressed={pressed}
+                onClick={toggle}
               >
-                Like All
-              </Menu.Item>
-            </Menu.Dropdown>
-          </Menu>
-        </>
+                <Icon size={16} />
+              </ActionIcon>
+            </Tooltip>
+          ))}
+          {comparison && (
+            <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setComparisonMenu}>
+              <PopupTooltip label="Comparison Actions">
+                <Menu.Target>
+                  <ActionIcon data-touch-target variant="default" aria-label="Comparison Actions">
+                    <icons.more size={16} />
+                  </ActionIcon>
+                </Menu.Target>
+              </PopupTooltip>
+              <Menu.Dropdown>
+                {comparisonActions.map(({ id, label, icon: Icon, choice }) => (
+                  <Menu.Item key={id} leftSection={<Icon size={16} />} onClick={() => act(choice)}>
+                    {label}
+                  </Menu.Item>
+                ))}
+              </Menu.Dropdown>
+            </Menu>
+          )}
+        </Group>
       )}
-    </Group>
+    </div>
   );
   function onKeyDown(event: KeyboardEvent) {
     const target = event.target as HTMLElement;
@@ -558,55 +613,6 @@ export function DreamPreview({
             data-source-image={showingOriginal || undefined}
             inert={(phone && details) || showingOriginal}
           >
-            {card.kind === "set" && (
-              <Group
-                ref={choices}
-                gap="xs"
-                wrap="nowrap"
-                mb="xs"
-                className={classes.previewChoices}
-              >
-                <SegmentedControl
-                  aria-label="Set Results"
-                  flex="none"
-                  value={String(side)}
-                  onChange={(value) => setSide(Number(value))}
-                  data={card.items.map((_, index) => ({
-                    value: String(index),
-                    label: String(index + 1),
-                  }))}
-                />
-                {(
-                  [
-                    {
-                      value: "like",
-                      label: "Like This Image",
-                      icon: icons.like,
-                      colour: likeColour,
-                    },
-                    {
-                      value: "discard",
-                      label: "Deny This Image",
-                      icon: icons.dislike,
-                      colour: "red",
-                    },
-                  ] as const
-                ).map(({ value, label, icon: Icon, colour }) => (
-                  <Tooltip key={value} label={label}>
-                    <ActionIcon
-                      size="md"
-                      color={colour}
-                      variant={overrides?.[item.id] === value ? "light" : "default"}
-                      aria-label={label}
-                      aria-pressed={overrides?.[item.id] === value}
-                      onClick={() => toggleOverride(item.id, value)}
-                    >
-                      <Icon size={16} />
-                    </ActionIcon>
-                  </Tooltip>
-                ))}
-              </Group>
-            )}
             <DeckButtons
               card={card}
               quickRating={quickRating}

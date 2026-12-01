@@ -10,7 +10,7 @@ import { ReportIssueDialog, useReportAction } from "../gallery/ReportIssueDialog
 import { useAnimateAction } from "../gallery/useAnimateAction";
 import { type AnimateRequest, useMediaIteration } from "../gallery/useMediaAction";
 
-export const sideControl = { variant: "default", size: "lg", radius: "xl" } as const;
+export const sideControl = { variant: "subtle", color: "gray", size: "lg", radius: "xl" } as const;
 export const sideIconSize = 20;
 
 function DeckActionMenu({ action }: { action: Action }) {
@@ -25,7 +25,7 @@ function DeckActionMenu({ action }: { action: Action }) {
             <ActionIcon
               {...sideControl}
               w="auto"
-              px="sm"
+              px="xs"
               data-touch-target
               aria-label={label}
               disabled={disabled}
