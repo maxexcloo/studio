@@ -99,7 +99,6 @@ function changePhase(
   return {};
 }
 
-
 /** A change's steps as timestamped lines, then how it ended once it has. */
 function logText(entry: RuntimeOperation) {
   const time = (at: string) => logTime.format(new Date(at));
@@ -478,9 +477,10 @@ export function RuntimeWorkloads({
           {
             key: "gpus",
             header: "GPUs",
-            hideOnPhone: true,
             sortValue: (item) => item.gpus,
-            cell: (item) => <Text size="sm">{item.gpus}</Text>,
+            cell: (item) => (
+              <Text size={phone ? "xs" : "sm"}>{phone ? plural(item.gpus, "GPU") : item.gpus}</Text>
+            ),
           },
           {
             key: "state",
