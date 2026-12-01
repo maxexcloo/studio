@@ -5174,8 +5174,9 @@ test("Reuse runs a result again with its profile and settings, a new seed and an
 
 test("Reuse animates an image from its first frame with the default first-frame video profile", async (t) => {
   // The account ticked two Animate modifiers; Studio offers it only one of them.
+  let preferences = { animateModifiers: ["handheld", "withdrawn"] };
   const f = await fixture(t, {
-    accountPreferences: () => ({ animateModifiers: ["handheld", "withdrawn"] }),
+    accountPreferences: () => preferences,
   });
   f.app.get("/api/assistant", (_req, res) =>
     res.json({ available: true, modifiers: [{ id: "handheld", label: "Handheld" }] }),
@@ -5310,6 +5311,22 @@ test("Reuse animates an image from its first frame with the default first-frame 
     ],
   ])
     assert.match(texts(await call(client, "generate", args)), error);
+  // The account's saved Animate model and length, and Recreate count, fill what a call leaves out
+  // where they fit: a length is brought within the model's limits, an unknown model is passed over.
+  preferences = {
+    actionSettings: { "animate-length": 30, "animate-profile": "fl-quality", "recreate-count": 3 },
+  };
+  data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
+  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-quality", 161]);
+  preferences = { actionSettings: { "animate-length": 0.5, "animate-profile": "gone" } };
+  data(await call(client, "reuse", { job_id: "#1", mode: "animate", prompt: "It takes off" }));
+  assert.deepEqual([f.submitted.at(-1).profileId, f.submitted.at(-1).frames], ["fl-fast", 17]);
+  preferences = { actionSettings: { "recreate-count": 3 } };
+  data(await call(client, "reuse", { job_id: "#1" }));
+  assert.equal(f.submitted.at(-1).count, 3);
+  data(await call(client, "reuse", { job_id: "#1", count: 1 }));
+  assert.equal(f.submitted.at(-1).count, 1);
+  preferences = {};
   // Another tier needs a profile in it.
   const otherTier = await call(client, "reuse", {
     job_id: "#1",
