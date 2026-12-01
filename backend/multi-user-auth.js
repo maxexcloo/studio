@@ -38,6 +38,7 @@ import {
 import { logWarning } from "./crash-log.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { createGuessLimiter, waitWords } from "./guess-limit.js";
+import { queueGroupMutation } from "./multi-user-gate.js";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";
@@ -126,6 +127,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/queue$/],
   ["POST", /^\/api\/queue\/(?:pause|resume|cancel-all|clear-failed|[\w-]+\/(?:clear|move|retry))$/],
+  ["POST", queueGroupMutation],
   ["GET", /^\/api\/dream(?:\/discarded|\/inbox|\/notes)?$/],
   ["PUT", /^\/api\/dream\/settings$/],
   ["POST", /^\/api\/dream\/notes$/],

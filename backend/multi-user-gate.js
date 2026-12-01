@@ -12,6 +12,9 @@ export const publicAccountPaths = new Set([
   "/api/accounts/oidc/callback",
 ]);
 
+export const queueGroupMutation =
+  /^\/api\/queue\/(?:groups\/(?:dream|prompt|set)(?::|%3[aA])[^/]+\/(?:pause|resume|cancel|cancel-waiting)|sets\/[\w-]+\/(?:move|clear-failed))$/;
+
 /**
  * What an ordinary account may reach. Every route here is owner-scoped or
  * reveals nothing private; anything else stays administrator-only, so a new
@@ -29,9 +32,9 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/(sessions\/[\w-]+|queue(\/[\w-]+)?|user-presets)$/],
   [
     "POST",
-    /^\/api\/(sessions(\/[\w-]+\/generations)?|queue\/([\w-]+\/(cancel|clear|move|retry)|sets\/[\w-]+\/move|cancel-all|clear-failed|pause|resume|retry)|user-presets)$/,
+    /^\/api\/(sessions(\/[\w-]+\/generations)?|queue\/([\w-]+\/(cancel|clear|move|retry)|cancel-all|clear-failed|pause|resume|retry)|user-presets)$/,
   ],
-  ["POST", /^\/api\/queue\/sets\/[\w-]+\/clear-failed$/],
+  ["POST", queueGroupMutation],
   ["PATCH", /^\/api\/user-presets\/[\w-]+$/],
   ["DELETE", /^\/api\/user-presets\/[\w-]+$/],
   ["GET", /^\/api\/jobs\/[\w-]+$/],
