@@ -36,6 +36,7 @@ import { MediaJobStatus } from "./MediaJobStatus";
 import { mediaSource, playbackUrl } from "./mediaSource";
 import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./MediaViewerActions";
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
+import { useRecordGalleryView } from "./queries";
 import { setMembers, setPosition } from "./resultSets";
 import type { SwipeDirection } from "./swipe";
 import type { ItemChange } from "./useItemChange";
@@ -107,6 +108,7 @@ function ViewerVideo({
   swipe,
   onTap,
   hideControls,
+  onDisplayed,
 }: {
   /** The item's id, so Use Frame as Reference finds the frame showing. */
   id: string;
@@ -118,6 +120,7 @@ function ViewerVideo({
   swipe: ReturnType<typeof useTouchSwipe>;
   onTap?: () => void;
   hideControls?: boolean;
+  onDisplayed?: () => void;
 }) {
   const { muted, setMuted, onVolumeChange } = useVideoSound();
   const player = useRef<HTMLVideoElement>(null);
@@ -186,6 +189,7 @@ function ViewerVideo({
           }
           onVolumeChange(event);
         }}
+        onLoadedData={onDisplayed}
         onPlaying={() => setRefused(false)}
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
@@ -321,6 +325,7 @@ export function MediaViewer({
   const [version, setVersion] = useState<{ id: string; active: boolean } | null>(null);
   // An accepted retry follows its replacement only while the failed item is still shown.
   const [replacement, setReplacement] = useState<{ from: string; job: string } | null>(null);
+  const recordView = useRecordGalleryView();
   const displayed = version?.id === item.id ? { ...item, upscaleActive: version.active } : item;
   const source = mediaSource(displayed);
   const rating = useMediaRating(displayed);
@@ -710,7 +715,6 @@ export function MediaViewer({
               hidden={immersive}
               details={{ opened: detailsOpen, phone, toggle: toggleDetails }}
               focusClose={bare}
-              recordView={!bare}
               closeLabel={bare ? "Close Preview" : "Close Generation"}
               close={close}
             />
@@ -742,6 +746,7 @@ export function MediaViewer({
                             : mediaSource(candidate).displayUrl
                         }
                         alt={candidate.prompt || "Generated Image"}
+                        onLoad={() => !bare && recordView(candidate)}
                         draggable={false}
                       />
                       {itemLabel && (
@@ -788,6 +793,7 @@ export function MediaViewer({
                         swipe={touchSwipe}
                         onTap={cycling ? cycleChrome : undefined}
                         hideControls={immersive}
+                        onDisplayed={bare ? undefined : () => recordView(item)}
                       />
                     ) : compare && item.upscale?.url ? (
                       <div className={classes.comparison}>
@@ -835,6 +841,7 @@ export function MediaViewer({
                           onTap={cycling ? cycleChrome : undefined}
                           doubleClickZoom={!phone}
                           hideControls={immersive}
+                          onDisplayed={bare ? undefined : () => recordView(item)}
                         />
                       </Suspense>
                     )}

@@ -56,10 +56,12 @@ export function DreamVideo({
   item,
   metadata = item,
   slots,
+  onDisplayed,
 }: {
   item: MediaItem;
   metadata?: MediaItem;
   slots: Slots;
+  onDisplayed: (item: MediaItem) => void;
 }) {
   const source = mediaSource(item);
   const fresh = mediaSource(metadata);
@@ -87,6 +89,16 @@ export function DreamVideo({
     if (poster) video.poster = poster;
     else video.removeAttribute("poster");
   }, [item.id, metadata.prompt, poster, slots, src]);
+  useEffect(() => {
+    const video = slots.video(item.id);
+    if (!video) return;
+    const loaded = () => {
+      if (video.isConnected) onDisplayed(item);
+    };
+    if (video.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA) loaded();
+    video.addEventListener("loadeddata", loaded);
+    return () => video.removeEventListener("loadeddata", loaded);
+  }, [item, onDisplayed, slots, src]);
   return null;
 }
 

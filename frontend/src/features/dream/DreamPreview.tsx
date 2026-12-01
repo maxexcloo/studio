@@ -35,6 +35,7 @@ import { closeWhenTop, layerAbove } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { mediaSource } from "../gallery/mediaSource";
+import { useRecordGalleryView } from "../gallery/queries";
 import type { SwipeDirection, SwipeGesture } from "../gallery/swipe";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerChrome, ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
@@ -106,6 +107,7 @@ export function CardText({
 
 interface FaceProps {
   item: MediaItem;
+  onDisplayed: (item: MediaItem) => void;
   swipe: SwipeGesture;
   /** A tap or click on the media, which shows or hides all the chrome. */
   onTap: () => void;
@@ -113,11 +115,11 @@ interface FaceProps {
   alignTop: boolean;
 }
 
-function PreviewImage({ item, swipe, onTap, bare, alignTop }: FaceProps) {
+function PreviewImage({ item, onDisplayed, swipe, onTap, bare, alignTop }: FaceProps) {
   const source = mediaSource(item);
   return (
     <div className={classes.fit}>
-      <Suspense fallback={<DeckMedia item={item} alignTop={alignTop} />}>
+      <Suspense fallback={<DeckMedia item={item} alignTop={alignTop} onDisplayed={onDisplayed} />}>
         <ZoomImage
           mediaId={item.id}
           src={source.displayUrl}
@@ -130,13 +132,14 @@ function PreviewImage({ item, swipe, onTap, bare, alignTop }: FaceProps) {
           onTap={onTap}
           hideControls={bare}
           fitAtTop={alignTop}
+          onDisplayed={() => onDisplayed(item)}
         />
       </Suspense>
     </div>
   );
 }
 
-function PreviewFace({ item, swipe, onTap, bare, alignTop }: FaceProps) {
+function PreviewFace({ item, onDisplayed, swipe, onTap, bare, alignTop }: FaceProps) {
   const videoSwipe = useTouchSwipe(swipe);
   const dragged = useRef(false);
   return (
@@ -159,9 +162,22 @@ function PreviewFace({ item, swipe, onTap, bare, alignTop }: FaceProps) {
       })}
     >
       {item.type === "image" ? (
-        <PreviewImage item={item} swipe={swipe} onTap={onTap} bare={bare} alignTop={alignTop} />
+        <PreviewImage
+          item={item}
+          onDisplayed={onDisplayed}
+          swipe={swipe}
+          onTap={onTap}
+          bare={bare}
+          alignTop={alignTop}
+        />
       ) : (
-        <DeckMedia key={item.id} item={item} videoSlot="preview" alignTop={alignTop} />
+        <DeckMedia
+          key={item.id}
+          item={item}
+          videoSlot="preview"
+          alignTop={alignTop}
+          onDisplayed={onDisplayed}
+        />
       )}
     </div>
   );
@@ -177,7 +193,6 @@ function isPreviewBackdrop(target: HTMLElement, x: number, y: number) {
   );
   // ZoomImage's picture has its own footprint. An unzoomable video or still fills a contain box.
   if (!media) return true;
-  if (fit.dataset.cover) return false;
   const width = media instanceof HTMLVideoElement ? media.videoWidth : media.naturalWidth;
   const height = media instanceof HTMLVideoElement ? media.videoHeight : media.naturalHeight;
   if (!width || !height) return false;
@@ -239,6 +254,7 @@ export function DreamPreview({
   const id = useId();
   const closeIfTop = closeWhenTop(id, close);
   const phone = usePhone();
+  const recordView = useRecordGalleryView();
   const [details, setDetails] = useState(false);
   const [comparisonMenu, setComparisonMenu] = useState(false);
   const menuBounds = useActionMenuBounds(comparisonMenu);
@@ -501,6 +517,7 @@ export function DreamPreview({
                 >
                   <PreviewFace
                     item={item}
+                    onDisplayed={recordView}
                     swipe={strip.gesture}
                     onTap={cycleChrome}
                     bare={bare}

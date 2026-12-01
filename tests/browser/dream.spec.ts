@@ -153,6 +153,38 @@ test("A Dream project's viewer keeps its source if Edit cannot prepare its draft
   expect(verdicts(dream)).toContain("POST /api/dream/one/keep");
 });
 
+test("Dream centres whole portrait, landscape and square card images @shared", async ({ page }) => {
+  await fixtures(page);
+  const shapes = [
+    ["portrait", 832, 1216],
+    ["landscape", 1216, 832],
+    ["square", 1024, 1024],
+  ] as const;
+  await serveDream(page, {
+    unseen: shapes.map(([id, width, height]) => {
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="teal"/></svg>`;
+      const url = `data:image/svg+xml,${encodeURIComponent(svg)}`;
+      return dreamItem(id, { width, height, url, thumbnailUrl: url });
+    }),
+  });
+  await page.goto("/dream");
+  const checked = [];
+  for (const index of shapes.keys()) {
+    const image = current(page).getByRole("img");
+    await expect(image).toBeInViewport();
+    await expect
+      .poll(() => image.evaluate((node: HTMLImageElement) => node.naturalWidth))
+      .toBeGreaterThan(0);
+    await expect(image).toHaveCSS("object-fit", "contain");
+    await expect(image).toHaveCSS("object-position", "50% 50%");
+    const label = (await image.getAttribute("alt"))!;
+    checked.push(label);
+    await dreamAction(page, "Accept");
+    if (index + 1 < shapes.length) await expect(image).not.toHaveAttribute("alt", label);
+  }
+  expect(checked.sort()).toEqual(shapes.map(([id]) => `Dream prompt ${id}`).sort());
+});
+
 test("The Dream deck judges results with keys, a drag and its buttons", async ({
   page,
   isMobile,
@@ -1704,6 +1736,44 @@ test("Discarded Dream results can be viewed and accepted after all, or deleted a
   ]);
 });
 
+test("Dream records the shown card and fullscreen set members once @shared", async ({ page }) => {
+  await fixtures(page);
+  const member = (id: string, index: number) =>
+    dreamItem(id, {
+      createdAt: stamp,
+      resultSet: { id: "night-out", index, title: "Night Out", source: "dream" },
+    });
+  const viewed: string[] = [];
+  await page.route(/\/api\/gallery\/items\/[^/]+\/viewed$/, (route) => {
+    viewed.push(decodeURIComponent(new URL(route.request().url()).pathname.split("/").at(-2)!));
+    return route.fulfill({ json: { ok: true } });
+  });
+  await serveDream(page, {
+    unseen: [
+      dreamItem("lead", { createdAt: "2026-10-24T00:00:00.000Z" }),
+      member("cover", 0),
+      member("middle", 1),
+      member("last", 2),
+    ],
+  });
+  await page.goto("/dream");
+  await expect.poll(() => viewed).toEqual(["lead"]);
+  await dreamAction(page, "Accept");
+  await expect.poll(() => viewed).toEqual(["lead", "cover"]);
+
+  await page.getByRole("button", { name: "View Set (3)", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Preview", exact: true });
+  await expect(viewer.getByRole("img", { name: "Dream prompt cover", exact: true })).toBeVisible();
+  await viewer.getByRole("radio", { name: "2", exact: true }).press("Space");
+  await expect(viewer.getByRole("img", { name: "Dream prompt middle", exact: true })).toBeVisible();
+  await expect.poll(() => viewed).toEqual(["lead", "cover", "middle"]);
+  await page.keyboard.press("ArrowLeft");
+  await expect(viewer.getByRole("img", { name: "Dream prompt cover", exact: true })).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(viewer.getByRole("img", { name: "Dream prompt middle", exact: true })).toBeVisible();
+  expect(viewed).toEqual(["lead", "cover", "middle"]);
+});
+
 test("A recreated Dream image can swipe back to its liked original", async ({
   page,
   isMobile,
@@ -1767,12 +1837,14 @@ test("A recreated Dream image can swipe back to its liked original", async ({
       };
     })
     .toEqual({ aboveCaption: true, centred: true, stableTop: true, stableHeight: true });
+  expect(state.gallery[0].viewed).toBeUndefined();
   if (isMobile && browserName === "chromium") await drag(page, currentImage, 160);
   else await page.keyboard.press("ArrowLeft");
   await expect(originalImage).toBeInViewport();
   await expect
     .poll(async () => Math.abs((await originalImage.boundingBox())!.height - initial.height))
     .toBeLessThan(2);
+  await expect.poll(() => state.gallery[0].viewed).toBe(true);
   await expect(versions.getByRole("radio", { name: "Original", exact: true })).toBeChecked();
   await expect(viewer.getByRole("button", { name: "Accept", exact: true })).toBeHidden();
   expect(verdicts(dream)).toEqual([]);
@@ -3080,7 +3152,8 @@ for (const surface of ["Dream", "Gallery Review"] as const) {
       })
       .toBe(true);
     await expect(card.getByText("5 s", { exact: true })).toHaveCount(0);
-    await expect(player.locator("..")).toHaveAttribute("data-align-top", "true");
+    await expect(player).toHaveCSS("object-fit", "contain");
+    await expect(player).toHaveCSS("object-position", "50% 50%");
     const progress = card.getByRole("slider", { name: "Video Progress", exact: true });
     const bottomGap = async (slider: Locator, media: Locator) => {
       const [track, frame] = await Promise.all([slider.boundingBox(), media.boundingBox()]);

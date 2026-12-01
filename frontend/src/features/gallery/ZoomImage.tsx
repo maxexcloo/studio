@@ -23,6 +23,7 @@ export function ZoomImage({
   placeholder,
   swipe,
   onTap,
+  onDisplayed,
   doubleClickZoom = false,
   hideControls,
   fill = false,
@@ -41,6 +42,8 @@ export function ZoomImage({
   swipe?: SwipeGesture;
   /** A single click or tap on the picture, once it is plainly not part of a double gesture. */
   onTap?: () => void;
+  /** Fires when this result has replaced the previous frame. */
+  onDisplayed?: () => void;
   doubleClickZoom?: boolean;
   hideControls?: boolean;
   /** Rests filling the viewport, cropped, rather than whole; it doesn't pan there. */
@@ -144,6 +147,9 @@ export function ZoomImage({
     ready.src = wanted;
     if (ready.complete && ready.naturalWidth) show(ready, wanted);
   }, [wanted, mediaId]);
+  useEffect(() => {
+    if (!loading && !failed && mediaId && displayed.mediaId === mediaId) onDisplayed?.();
+  }, [loading, failed, mediaId, displayed.mediaId, onDisplayed]);
   // Sharpening is quiet: the copy stays in view until the original has decoded, and stays if it fails.
   const sharpening = wanted !== src;
   const waitingForVersion =
