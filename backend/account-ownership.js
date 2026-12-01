@@ -8,11 +8,11 @@ export function ownerIdForRequest(req) {
   return typeof req?.studioAccount?.userId === "string" ? req.studioAccount.userId : "";
 }
 
-/** Legacy single-user records remain visible only in the single-user mode. */
 export function recordBelongsToRequest(record, req) {
   return recordBelongsToAccount(record, req?.studioAccount);
 }
 
+/** Without a signed-in account, records are visible only in single-user mode. */
 export function recordBelongsToAccount(record, account) {
   const ownerId = typeof account?.userId === "string" ? account.userId : "";
   if (!ownerId) return process.env.STUDIO_MULTI_USER !== "1";

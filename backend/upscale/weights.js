@@ -1,3 +1,6 @@
+/** The SeedVR2 VAE every quality tier loads. */
+export const vaeFile = "ema_vae_fp16.safetensors";
+
 /**
  * Every SeedVR2 weight a tier names, with the exact size and SHA-256 Hugging
  * Face publishes for it (the same hashes the SeedVR2 node's own registry checks).
@@ -31,7 +34,7 @@ export const modelFiles = {
     bytes: 16_479_334_424,
     sha256: "7b8241aa957606ab6cfb66edabc96d43234f9819c5392b44d2492d9f0b0bbe4a",
   },
-  "ema_vae_fp16.safetensors": {
+  [vaeFile]: {
     repo: "numz/SeedVR2_comfyUI",
     label: "SeedVR2 VAE",
     detail: "fp16",

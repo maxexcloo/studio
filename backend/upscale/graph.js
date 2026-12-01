@@ -7,10 +7,11 @@ import { catalogueDownload } from "../catalogue-downloads.js";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../data-names.js";
 import { families } from "../family-catalogue.js";
+import { videoPattern } from "../media-paths.js";
 import { classifyModel } from "../model/families.js";
 import { nodePacks } from "../node-packs.js";
 import { digest } from "../values.js";
-import { modelFiles } from "./weights.js";
+import { modelFiles, vaeFile } from "./weights.js";
 
 // SeedVR2 restores detail rather than interpolating it, so the pipeline mirrors
 // the reference workflow: soften the source with a lanczos pre-scale, then let
@@ -30,7 +31,6 @@ const ditTiers = {
   ],
   high: ["seedvr2_ema_7b_fp16.safetensors"],
 };
-const vaeFile = "ema_vae_fp16.safetensors";
 
 // SeedVR2 keys its model cache by loader node ID, including across prompts.
 const ditLoader = "studio_seedvr2_dit";
@@ -551,7 +551,7 @@ export async function uploadUpscaleVideoSource(worker, item) {
   );
   if (!file) throw new Error("The original video file is missing.");
   const extension = path.extname(name).toLowerCase();
-  if (![".mp4", ".webm", ".mov", ".mkv", ".m4v"].includes(extension))
+  if (!videoPattern.test(extension))
     throw new Error("Only MP4, WebM, MOV, MKV and M4V videos can be upscaled.");
   const buffer = fs.readFileSync(file);
   const filename = `studio-upscale-${digest(buffer).slice(0, 32)}${extension}`;

@@ -2,7 +2,6 @@ import {
   Alert,
   Button,
   FocusTrap,
-  Modal,
   NumberInput,
   Select,
   SimpleGrid,
@@ -22,6 +21,7 @@ import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadingState } from "../../ui/LoadingState";
 import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -509,7 +509,7 @@ export function DefinitionEditor({
   // A guide's many text fields take the Library's room on desktop, its footer pinned below them.
   const roomy = kind === "guide" && !phone;
   return (
-    <Modal
+    <PhoneModal
       id={dialog}
       opened
       onClose={closeWhenTop(dialog, close)}
@@ -523,7 +523,6 @@ export function DefinitionEditor({
           />
         )
       }
-      fullScreen={phone}
       size={roomy ? workspaceModal.size : undefined}
       styles={
         roomy
@@ -562,6 +561,6 @@ export function DefinitionEditor({
           close={close}
         />
       )}
-    </Modal>
+    </PhoneModal>
   );
 }
