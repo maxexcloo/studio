@@ -234,6 +234,7 @@ export function ChipPopup({
       <Popover.Dropdown
         data-popup-outside={trap}
         {...layer}
+        inert={!opened}
         aria-labelledby=""
         maw="calc(100vw - 24px)"
         onKeyDown={onKeyDown}

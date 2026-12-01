@@ -777,6 +777,7 @@ export async function fixtures(page: Page) {
         item.libraryReviewedAt = Date.now();
         item.viewed = true;
       } else delete item.libraryReviewedAt;
+      if (body.rating !== undefined) item.rating = body.rating ?? undefined;
       return respond({ ok: true });
     }
     if (path === "/api/gallery/delete" && method === "POST") {
@@ -880,6 +881,8 @@ export async function fixtures(page: Page) {
             i.chat?.conversationId === url.searchParams.get("chat")) &&
           (!url.searchParams.has("turn") || i.chat?.turnId === url.searchParams.get("turn")),
       );
+      if (unreviewed && url.searchParams.get("count") === "1")
+        return respond({ totalApprox: items.length });
       // Similar ranks the image first.
       if (similar) items.sort((a, b) => Number(b.id === similar) - Number(a.id === similar));
       else if (sort === "oldest")
@@ -1799,9 +1802,12 @@ export async function serveDream(
     if (request.method() === "POST") {
       const body = request.postDataJSON();
       const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
+      const item = state.library.find((entry) => entry.id === id);
+      if (!item) return route.fulfill({ status: 404, json: { error: "Result not found" } });
       state.requests.push({ method: "POST", path: url.pathname, body });
       if (body.reviewed) state.reviewed.add(id);
       else state.reviewed.delete(id);
+      if (body.rating !== undefined) item.rating = body.rating ?? undefined;
       return route.fulfill({ json: { ok: true } });
     }
     const offset = Number(url.searchParams.get("cursor") || 0);

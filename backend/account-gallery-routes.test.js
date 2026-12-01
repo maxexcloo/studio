@@ -25,6 +25,7 @@ const routes = {};
 // Image search (domain/image-search.ts): a test per search, or null.
 let near = () => null;
 const queue = new Store(openDatabase(":memory:"));
+let comparisons = [];
 registerGalleryReadRoutes(
   {
     get: (route, handler) => {
@@ -32,6 +33,7 @@ registerGalleryReadRoutes(
     },
   },
   {
+    comparisons: () => comparisons,
     near: async (q) => near(q),
     store: queue,
   },
@@ -368,9 +370,72 @@ test("Gallery Review orders before paging and continues when its cursor is revie
   const shuffled = await read(random);
   assert.notDeepEqual(ids(shuffled), ids(await read({ ...random, reviewSeed: "second" })));
   const first = await read({ ...random, limit: "2" });
-  assert.equal(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true), true);
+  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true));
   const rest = await read({ ...random, cursor: first.nextCursor });
   assert.deepEqual([...ids(first), ...ids(rest)], ids(shuffled));
+});
+
+test("Review Variety mixes origin, model and age before revisiting a set, keeping its cursor after a verdict", async () => {
+  const ownerId = "variety-account";
+  const base = {
+    createdAt: "2026-11-01T00:00:00.000Z",
+    chat: { conversationId: "chat" },
+    model: "frequent-model",
+  };
+  const candidate = (jobId, fields = {}) => ({ ...item(ownerId, jobId), ...base, ...fields });
+  const set = Array.from({ length: 8 }, (_, index) =>
+    candidate(`a-set-${index}`, { resultSet: { id: "batch", index } }),
+  );
+  const older = candidate("older", { createdAt: "2025-11-01T00:00:00.000Z" });
+  const lessUsedModel = candidate("less-used", { model: "another-model" });
+  const dream = candidate("dream", { chat: undefined, dream: { state: "kept" } });
+  const extras = Array.from({ length: 7 }, (_, index) => candidate(`extra-${index}`));
+  setGallery([
+    ...set,
+    ...extras,
+    older,
+    lessUsedModel,
+    dream,
+    candidate("seen"),
+    candidate("missing", {
+      url: "/comfy/view?filename=missing-variety.png&subfolder=studio&type=media",
+    }),
+    { ...candidate("other-account"), ownerId: "outside-variety" },
+  ]);
+  assert.equal(galleryStore.setGalleryViewed(ownerId, "seen-0"), true);
+  const read = (extra = {}) =>
+    call(routes["/api/gallery"], {
+      studioAccount: { userId: ownerId },
+      query: {
+        unreviewed: "1",
+        unrated: "1",
+        viewed: "unviewed",
+        sort: "variety",
+        reviewSeed: "gallery-variety",
+        ...extra,
+      },
+    });
+  const ids = ({ items }) => items.map(({ id }) => id);
+  assert.ok((await read({ reviewSeed: "" })).error);
+  const full = await read();
+  assert.notDeepEqual(ids(full), ids(await read({ reviewSeed: "different" })));
+  const first = await read({ limit: "4" });
+  assert.deepEqual(new Set(ids(first)), new Set([set[0].id, older.id, lessUsedModel.id, dream.id]));
+  assert.ok(full.items.findIndex(({ id }) => id === set[1].id) > extras.length);
+  assert.equal(full.totalApprox, set.length + extras.length + 3, JSON.stringify(ids(full)));
+  assert.deepEqual(ids(await read({ origin: "dream" })), [dream.id]);
+  const newest = { sort: "newest", reviewSeed: "" };
+  assert.equal((await read({ ...newest, limit: "1" })).totalApprox, full.totalApprox);
+  const count = await read({ ...newest, origin: "dream", count: "1" });
+  assert.equal(count.totalApprox, 1);
+  assert.equal(count.items, undefined);
+
+  assert.equal(galleryStore.setGalleryViewed(ownerId, first.items[0].id), true);
+  assert.ok(galleryStore.setLibraryReviewed(ownerId, first.items.at(-1).id, true));
+  const next = await read({ cursor: first.nextCursor });
+  assert.deepEqual([...ids(first), ...ids(next)], ids(full));
+  assert.equal((await read({ ...newest, count: "1" })).totalApprox, full.totalApprox - 2);
+  assert.equal(next.totalApprox, full.totalApprox - 2);
 });
 
 test("viewed status keeps inspection, ratings and downstream evidence private to the account", async () => {
@@ -444,11 +509,11 @@ test("library Accept and gallery ratings undo through their own routes", async (
     },
     { rated: (...args) => ratings.push(args) },
   );
-  const review = (reviewed, userId = media.ownerId) =>
+  const review = (reviewed, userId = media.ownerId, rating) =>
     call(handlers["/api/gallery/library-review/:id"], {
       studioAccount: { userId },
       params: { id: media.id },
-      body: { reviewed },
+      body: { reviewed, rating },
     });
   const page = () =>
     call(routes["/api/gallery/library-review"], {
@@ -491,11 +556,20 @@ test("library Accept and gallery ratings undo through their own routes", async (
   assert.equal((await reviewList(disliked)).items[0].rating, "disliked");
   assert.equal((await rate(null)).ok, true);
   assert.equal((await page()).remaining, 1);
+
+  assert.equal((await review(true, media.ownerId, "liked")).ok, true);
+  assert.equal((await reviewList({ count: "1" })).totalApprox, 0);
+  assert.equal((await gallery()).items[0].rating, "liked");
+  assert.equal((await review(false, media.ownerId, null)).ok, true);
+  assert.equal((await reviewList({ count: "1" })).totalApprox, 1);
+  assert.equal((await gallery()).items[0].rating, undefined);
   assert.deepEqual(
     ratings.map(([, [change]]) => [change.was, change.rating]),
     [
       [null, "disliked"],
       ["disliked", undefined],
+      [null, "liked"],
+      ["liked", undefined],
     ],
   );
 });
@@ -1013,6 +1087,81 @@ test("origin filters retain ownership, other filters and stable cursors as match
   ]);
   const disliked = await read({ rating: "disliked", limit: "500" });
   assert.deepEqual(ids(disliked), ["origin-discarded-0"]);
+});
+
+test("comparison filters page exact saved and Dream results within the account", async (t) => {
+  const ownerId = "comparison-account";
+  const other = "comparison-other";
+  saveAccountPreferences(ownerId, { galleryWork: "queued" });
+  const session = queue.createSession(ownerId);
+  const pending = queue.enqueue(
+    ownerId,
+    session.id,
+    { kind: "image", prompt: "a lantern" },
+    "image",
+  );
+  const dated = (jobId, day, extra = {}) => ({
+    ...item(ownerId, jobId),
+    createdAt: `2026-11-${day}T00:00:00.000Z`,
+    prompt: "a lantern",
+    ...extra,
+  });
+  const batch = dated("comparison-batch", "04", { chat: { conversationId: "comparison-chat" } });
+  const dream = dated("comparison-dream", "02", {
+    dream: { state: "kept", pair: { id: "pair", side: 0 } },
+  });
+  setGallery([
+    batch,
+    { ...batch, id: "unchosen", index: 1, url: "/files/unchosen.png" },
+    dated("comparison-job", "03"),
+    dream,
+    dated("only-compared-by-other", "05"),
+    dated("comparison-stranger", "06", { ownerId: other }),
+  ]);
+  comparisons = [
+    { ownerId, jobIds: [batch.jobId, "comparison-job", pending.id], itemIds: [batch.id, "", ""] },
+    { ownerId: other, jobIds: ["only-compared-by-other", "comparison-stranger"] },
+  ];
+  t.after(() => {
+    comparisons = [];
+  });
+  const read = (extra = {}) =>
+    call(routes["/api/gallery"], {
+      studioAccount: { userId: ownerId },
+      query: { type: "image", q: "lantern", comparison: "compared", limit: "1", ...extra },
+    });
+  const first = await read();
+  assert.deepEqual(
+    first.items.map((row) => row.jobId),
+    [pending.id, batch.jobId],
+  );
+  assert.equal(first.totalApprox, 3);
+  const remaining = await read({ cursor: first.nextCursor, limit: "10" });
+  assert.deepEqual(
+    remaining.items.map((row) => row.id),
+    ["comparison-job-0", dream.id],
+  );
+  const selected = await read({ select: "all" });
+  assert.deepEqual(
+    selected.items.map((row) => row.jobId),
+    [pending.id, batch.jobId, "comparison-job", dream.jobId],
+  );
+  const standalone = await read({ comparison: "standalone", limit: "10" });
+  assert.deepEqual(
+    standalone.items.map((row) => row.id),
+    ["only-compared-by-other-0", "unchosen"],
+  );
+
+  assert.equal(galleryStore.setGalleryViewed(ownerId, batch.id), true);
+  const review = { unreviewed: "1", viewed: "unviewed", limit: "10" };
+  const variety = await read({ ...review, sort: "variety", reviewSeed: "compared-review" });
+  assert.deepEqual(
+    new Set(variety.items.map(({ id }) => id)),
+    new Set(["comparison-job-0", dream.id]),
+  );
+  const count = await read({ ...review, count: "1" });
+  assert.equal(count.totalApprox, variety.items.length);
+  assert.equal(count.items, undefined);
 });
 
 test("origin filters narrow queued and running tiles without hiding matching unfinished work", async () => {

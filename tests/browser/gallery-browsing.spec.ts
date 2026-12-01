@@ -1365,14 +1365,18 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await page.getByRole("button", { name: "Up to 1K", exact: true }).click();
   await page.getByRole("button", { name: "Square", exact: true }).click();
   await page.getByText("Week", { exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Comparison Status" })
+    .getByText("Comparisons", { exact: true })
+    .click();
   await page.keyboard.press("Escape");
   await expect(filter).toHaveAttribute("aria-expanded", "false");
   // The active filters show in the toolbar row as removable chips.
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
   const removable = chips.getByRole("button", { name: /^Remove / });
-  await expect(removable).toHaveCount(8);
+  await expect(removable).toHaveCount(9);
   await chips.getByRole("button", { name: "Remove Square Filter", exact: true }).click();
-  await expect(removable).toHaveCount(7);
+  await expect(removable).toHaveCount(8);
   // The search narrows within them.
   const search = await toolbarSearch(page);
   await search.fill("bird");
@@ -1388,6 +1392,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
         aspect: query.getAll("aspect"),
         since: query.has("since"),
         q: query.get("q"),
+        comparison: query.get("comparison"),
       };
     })
     .toEqual({
@@ -1398,6 +1403,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
       aspect: [],
       since: true,
       q: "bird",
+      comparison: "compared",
     });
   // Closing the phone's search clears it; desktop keeps its box and query.
   const expected = test.info().project.use.isMobile ? "" : "bird";
@@ -1413,6 +1419,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
           query.get("q") === expected &&
           !query.has("model") &&
           !query.has("origin") &&
+          !query.has("comparison") &&
           !query.has("since")
         );
       }),

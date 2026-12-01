@@ -1,7 +1,12 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 
-import { galleryCollectionSortLabels, gallerySortLabels } from "../../shared/gallery-sort.ts";
+import { comparisonMemberIds } from "../../shared/compare.ts";
+import {
+  galleryCollectionSortLabels,
+  gallerySortLabels,
+  seededReviewSort,
+} from "../../shared/gallery-sort.ts";
 import { terminalStatuses } from "../../shared/queue.ts";
 import { resultMetadataLimits } from "../../shared/result-metadata.ts";
 import {
@@ -170,7 +175,7 @@ export function galleryJobResponse(store, account, id, settings = false) {
  * `near(q)` resolves to a test for items that look like the search (domain/image-search.ts), or null; `similar(item, strictness)`
  * scores items by how alike they look to it, or is null when it can't.
  */
-export function registerGalleryReadRoutes(app, { near, similar, store }) {
+export function registerGalleryReadRoutes(app, { near, similar, store, comparisons = () => [] }) {
   /**
    * A gallery search from the query string, or null. `lora`, `model`, `size`,
    * `aspect`, `origin` and `tag` may repeat (any of them matches); `q` and `workflow` are
@@ -291,15 +296,16 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
     const includeFailed = query.includeFailed !== "0";
     const unrated = query.unrated === "1";
     const unreviewed = query.unreviewed === "1";
+    const reviewCount = unreviewed && query.count === "1";
     const viewed = ["viewed", "unviewed"].includes(query.viewed) ? query.viewed : "";
     const finished = query.finished === "1" || unrated || unreviewed || Boolean(viewed);
     const requestedSort = one(query.sort);
-    const randomReview = unreviewed && requestedSort === "random";
-    const reviewSeed = randomReview ? one(query.reviewSeed) : "";
-    if (randomReview && !reviewSeedPattern.test(reviewSeed))
+    const seededReview = unreviewed && seededReviewSort(requestedSort);
+    const reviewSeed = seededReview ? one(query.reviewSeed) : "";
+    if (seededReview && !reviewSeedPattern.test(reviewSeed))
       return { status: 400, payload: { error: "Invalid library review seed." } };
     const sort =
-      randomReview || Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
+      seededReview || Object.hasOwn(gallerySortLabels, requestedSort) ? requestedSort : "newest";
     if ((dates || window) && (query.similar || !["newest", "oldest"].includes(sort)))
       return {
         status: 400,
@@ -307,6 +313,14 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
       };
     const looksLike = await near(one(query.q));
     const search = searchFilter(query, looksLike);
+    const comparison = one(query.comparison);
+    const compared = comparison === "compared";
+    const members =
+      owned && (compared || comparison === "standalone")
+        ? comparisonMemberIds(
+            comparisons().filter(({ ownerId }) => ownerId === (owned.ownerId ?? "")),
+          )
+        : null;
     // A text search reads only rows holding every word or looking like it: the filter still decides
     // what matches.
     const words = search ? searchWords(one(query.q)) : [];
@@ -343,6 +357,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
           rank: similarTo,
           sort,
           reviewSeed,
+          reviewCount,
           type,
           limit: limit || 200,
           cursor,
@@ -361,6 +376,9 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
             ...(["liked", "disliked"].includes(query.rating) && { rating: query.rating }),
             ...(work === "none" && { notStatus: "pending" }),
             ...(finished && { status: "done" }),
+            ...(members && {
+              comparison: { compared, items: [...members.items], jobs: [...members.jobs] },
+            }),
             ...(unrated && { unrated }),
             ...(unreviewed && { unreviewed }),
             ...(viewed && { viewed: viewed === "viewed" }),
@@ -391,6 +409,7 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
           totalApprox: 0,
         };
     if (dates) return { status: 200, payload: owned ? page : { days: [] } };
+    if (reviewCount) return { status: 200, payload: page };
     // Work the queue holds has no tiles until it starts; with queued work shown, the first page
     // leads with them. Dream's stays in its own pool; an upscale has no tile.
     const retried = new Set();
@@ -419,6 +438,8 @@ export function registerGalleryReadRoutes(app, { near, similar, store }) {
               (item) =>
                 (!type || item.type === type) &&
                 recordBelongsToAccount(item, account) &&
+                (!members ||
+                  compared === (members.items.has(item.id) || members.jobs.has(item.jobId))) &&
                 (!query.set || item.resultSet?.id === query.set) &&
                 (!Number.isFinite(before) || Date.parse(item.createdAt) <= before) &&
                 fromChat(item) &&
@@ -594,11 +615,14 @@ export function registerGalleryHistoryRoutes(app, { rated = () => {} } = {}) {
   directRoute(app, "POST", "/api/gallery/library-review/:id", (account, { params, body }) => {
     if (typeof body?.reviewed !== "boolean")
       return { status: 400, payload: { error: "Specify whether the item was reviewed." } };
-    if (
-      !ownedQuery(account) ||
-      !setLibraryReviewed(ownerIdForRequest({ studioAccount: account }), params.id, body.reviewed)
-    )
+    if (body.rating !== undefined && ![null, "liked", "disliked"].includes(body.rating))
+      return { status: 400, payload: { error: "Supply a valid rating." } };
+    const owner = ownedQuery(account);
+    const result =
+      owner && setLibraryReviewed(owner.ownerId, params.id, body.reviewed, body.rating);
+    if (!result)
       return { status: 404, payload: { error: "That item is no longer available for review." } };
+    if (result.ratingChange) rated({ studioAccount: account }, [result.ratingChange], "");
     return { status: 200, payload: { ok: true } };
   });
 
