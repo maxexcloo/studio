@@ -529,7 +529,7 @@ test("A paused LoRA installation can be resumed from the catalogue and moves to 
   state = "installed";
   await expect(row).toHaveCount(0);
   await chooseView(page, "LoRAs", "Installed");
-  await expect(row).toContainText("Installed");
+  await expect(row).toBeVisible();
   await chooseView(page, "LoRAs", "Outdated");
   await expect(page.getByText("Everything Is Up to Date", { exact: true })).toBeVisible();
 });

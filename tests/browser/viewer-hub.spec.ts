@@ -2124,7 +2124,7 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
   await expect(details.getByText("my favourite bird", { exact: true })).toBeVisible();
   // The title carries its time beside it, as the viewer header does; Output carries no result
   // number.
-  await expect(details.getByText(/^\d{2}:\d{2}, 23 Oct(?: 2026)?$/)).toBeVisible();
+  await expect(details.getByText(/^\d{1,2}:\d{2}\s[ap]m, 23 Oct(?: 2026)?$/)).toBeVisible();
   await expect(details.getByRole("cell", { name: "#866", exact: true })).toHaveCount(0);
   // A long caption folds with Expand on its last line and folds again on Collapse; its tags stay
   // in sight.
