@@ -109,7 +109,7 @@ test("The viewer resolves an older result’s checkpoint to its profile name @sh
   await expect(header.getByText(/^Krea 2 Turbo( · |$)/)).toBeVisible();
   const timestamp = header.locator("time");
   await expect(timestamp).toHaveAttribute("datetime", stamp);
-  await expect(timestamp).toHaveText(/^(?:[01]\d|2[0-3]):[0-5]\d, Today$/);
+  await expect(timestamp).toHaveText(/^\d{1,2}:[0-5]\d\s[ap]m, Today$/);
 });
 
 /** Recreate › Run Again: queues the same settings with a new seed, without the composer. */
