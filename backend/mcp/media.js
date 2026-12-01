@@ -300,7 +300,7 @@ export function resultsPage({ title, items, running, studio }) {
     `<figure>${
       type === "video"
         ? `<video src="${escapeHtml(src)}" controls playsinline preload="metadata"></video>`
-        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}"></a>`
+        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}" loading="lazy"></a>`
     }${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
   const image = items.find((item) => item.preview)?.preview;
   return resultPage(
