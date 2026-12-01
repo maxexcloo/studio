@@ -866,6 +866,16 @@ export function registerManageTools({
     image_ids: imageIds(card),
     ...(card.rating !== undefined ? { rating: card.rating } : {}),
     ...(card.views ? { views: card.views } : {}),
+    ...(card.layout ? { layout: card.layout } : {}),
+    ...(card.angles
+      ? {
+          angles: card.angles.map(({ name, camera, referenceId }) => ({
+            name,
+            camera,
+            ...(referenceId ? { image_id: referenceId } : {}),
+          })),
+        }
+      : {}),
     ...(card.viewCandidates
       ? {
           view_candidates: Object.fromEntries(
@@ -883,7 +893,7 @@ export function registerManageTools({
     server,
     "cards",
     "manage cards",
-    "Cards and Inbox. image_ids: assets or #refs. views: card asset IDs.",
+    "Cards and Inbox. image_ids: assets or #refs. views: card asset IDs. Shots may name a scene's angles.",
     {
       action: z.enum([
         "list",
@@ -908,6 +918,11 @@ export function registerManageTools({
       rating: z.enum(["liked", "disliked"]).nullable().optional(),
       view: z.enum(characterViews).optional(),
       views: z.record(z.string(), z.string()).optional(),
+      // A scene's; lengths and the angle count are checked where it is saved (cards.js).
+      layout: z.string().optional(),
+      angles: z
+        .array(z.object({ name: z.string(), camera: z.string(), image_id: z.string().optional() }))
+        .optional(),
       // A character's own; lengths and the age's range are checked where it is saved (cards.js).
       age: z.number().int().optional(),
       ...Object.fromEntries(characterTraits.map((key) => [key, z.string().optional()])),
@@ -924,6 +939,8 @@ export function registerManageTools({
         rating,
         view,
         views,
+        layout,
+        angles,
         ...traits
       },
       signal,
@@ -960,6 +977,8 @@ export function registerManageTools({
           (kind !== "characters" || !["create", "update", "references"].includes(action)))
       )
         throw new Error("Choose views when editing a character or generating its references.");
+      if ((layout !== undefined || angles !== undefined) && kind !== "scenes")
+        throw new Error("Only scenes take layout and angles.");
       const noun = cardKinds[kind].name;
       const list = async () => (await api("GET", `/api/${kind}`, undefined, signal))[kind] || [];
       if (action === "list") {
@@ -1032,6 +1051,17 @@ export function registerManageTools({
         ...(kind === "characters" ? traits : {}),
         referenceIds: image_ids ?? (current ? imageIds(current) : []),
         ...(views !== undefined ? { views } : {}),
+        ...(layout !== undefined ? { layout } : {}),
+        ...(angles !== undefined
+          ? {
+              angles: await Promise.all(
+                angles.map(async ({ image_id, ...angle }) => ({
+                  ...angle,
+                  ...(image_id ? { referenceId: await referenceAsset(image_id, signal) } : {}),
+                })),
+              ),
+            }
+          : {}),
       };
       if (action === "references") {
         const { profile } = await media.choose(owner, { kind: "image" });

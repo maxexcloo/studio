@@ -10,6 +10,7 @@ import {
   identitySlot,
   outfitPart,
   scenePart,
+  sceneShot,
   startImageSlot,
   withCharacter,
   withPart,
@@ -89,6 +90,36 @@ test("a shot composes character, outfit, scene, action and camera in the wording
     `${looks}. The person wears a yellow raincoat and black rubber boots. A rainy city street at night. Walking towards the camera. Full-length shot.`,
   );
   assert.equal(composePrompt({ scene: "a café", action: "reading" }), "A café. Reading.");
+});
+
+test("a scene's approved angle lends its camera and image, and a new viewpoint keeps only the layout", () => {
+  const card = {
+    description: "a small café",
+    layout: "the counter along the back wall, arched windows on the left",
+    angles: [
+      { name: "Doorway", camera: "Wide shot from the doorway", referenceId: "door" },
+      { name: "Counter", camera: "From behind the counter, looking out" },
+    ],
+    referenceIds: ["door", "other"],
+  };
+  const shot = (camera) => sceneShot(card, camera);
+  assert.deepEqual(shot("doorway"), {
+    scene: card.description,
+    layout: card.layout,
+    camera: "Wide shot from the doorway",
+    image: "door",
+  });
+  assert.equal(shot("Counter").image, undefined);
+  assert.deepEqual(
+    [shot("Reverse angle from the windows").camera, shot("Reverse angle from the windows").image],
+    ["Reverse angle from the windows", undefined],
+  );
+  assert.equal(shot("").image, "door");
+  assert.equal(sceneShot({ ...card, angles: undefined }, "Low angle").image, "door");
+  assert.equal(
+    composePrompt({ scene: card.description, layout: card.layout, camera: "From the windows" }),
+    "A small café. The counter along the back wall, arched windows on the left. From the windows.",
+  );
 });
 
 test("an outfit and a scene go in after the character's lead in that order, and come out again", () => {

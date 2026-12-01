@@ -2,9 +2,10 @@ import { guidingRoles, isCloudProfile } from "./profiles.ts";
 
 /**
  * Cards an account keeps to shoot a series (backend/cards.js stores them per account, one document
- * per kind): a character (1–4 reference images and its lasting looks), an outfit and a scene (a
- * description, with at most one image to recognise it by, which goes to a model only behind
- * `STUDIO_CARD_IMAGES`: cardImageSlots).
+ * per kind): a character (1–4 reference images and its lasting looks), an outfit (a description
+ * and at most one image) and a scene (a description, a fixed layout, up to four images and its
+ * approved camera angles). Outfit and scene images go to a model only behind `STUDIO_CARD_IMAGES`
+ * (cardImageSlots).
  */
 export const maxCharacterImages = 4;
 export const maxCardName = 60;
@@ -17,7 +18,7 @@ export const cardsOff = "Cards are off for this account.";
 export const cardKinds = {
   characters: { name: "character", prefix: "chr", images: { min: 1, max: maxCharacterImages } },
   outfits: { name: "outfit", prefix: "out", images: { min: 0, max: 1 } },
-  scenes: { name: "scene", prefix: "scn", images: { min: 0, max: 1 } },
+  scenes: { name: "scene", prefix: "scn", images: { min: 0, max: 4 } },
 } as const;
 export type CardKind = keyof typeof cardKinds;
 export type CardRating = "liked" | "disliked";
@@ -49,6 +50,38 @@ export interface Card {
    * card's images, and a character may wait on it without any.
    */
   candidates?: string;
+}
+
+/** A scene's approved camera angle: its name, the camera wording and the card image shot from it. */
+export interface SceneAngle {
+  name: string;
+  camera: string;
+  referenceId?: string;
+}
+export const maxSceneAngles = 6;
+export const maxSceneCamera = 300;
+export interface Scene extends Card {
+  /** Where things stand in the place, in words that hold from any viewpoint. */
+  layout?: string;
+  angles?: SceneAngle[];
+}
+
+/**
+ * A shot's place and camera from a scene card. An approved angle the `camera` names lends its
+ * wording and its image. On a card with approved angles any other camera is a new viewpoint: no
+ * image pins an approved one and the fixed layout alone keeps the place. A card without angles
+ * sends its first image.
+ */
+export function sceneShot(
+  card: Pick<Scene, "description" | "layout" | "angles" | "referenceIds">,
+  camera = "",
+) {
+  const wanted = camera.trim().toLowerCase();
+  const angle = wanted ? card.angles?.find(({ name }) => name.toLowerCase() === wanted) : undefined;
+  const shot = { scene: card.description, layout: card.layout || "" };
+  if (angle) return { ...shot, camera: angle.camera, image: angle.referenceId };
+  if (card.angles?.length && wanted) return { ...shot, camera, image: undefined };
+  return { ...shot, camera, image: card.referenceIds[0] };
 }
 
 export const compareCardLikes = (a: Pick<Card, "rating">, b: Pick<Card, "rating">) =>
@@ -342,13 +375,14 @@ export const cardImageNote = (kind: "Outfit" | "Scene", references: number) =>
 /**
  * A shot composed from its parts, in the order and wording that held a character across ten outfits
  * and scenes on live (10 Nov): the character's lead (characterLead, with its image unless
- * `fromImage` is false), what the person wears (outfitPart), the scene (scenePart), then the action
- * and the camera.
+ * `fromImage` is false), what the person wears (outfitPart), the scene (scenePart) and its fixed
+ * layout, then the action and the camera.
  */
 export function composePrompt({
   character,
   outfit,
   scene,
+  layout,
   action,
   camera,
   fromImage = true,
@@ -356,6 +390,7 @@ export function composePrompt({
   character?: string;
   outfit?: string;
   scene?: string;
+  layout?: string;
   action?: string;
   camera?: string;
   fromImage?: boolean;
@@ -364,6 +399,7 @@ export function composePrompt({
     character === undefined ? "" : characterLead(character, fromImage),
     outfitPart(outfit),
     scenePart(scene, character !== undefined && fromImage),
+    sentence(layout),
     sentence(action),
     sentence(camera),
   ]
