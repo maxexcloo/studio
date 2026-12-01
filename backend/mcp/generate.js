@@ -10,6 +10,7 @@ import {
   characterProfiles,
   characterTraits,
   composePrompt,
+  editsReferences,
   identitySlot,
   keepsCharacterFaces,
   keepsIdentity,
@@ -602,8 +603,8 @@ export function registerGenerateTools({
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
-      // A character's name or id (models with include_cards lists them).
-      character: z.string().min(1).optional(),
+      // A character's name or id, or two for a pair (models with include_cards lists them).
+      character: z.union([z.string(), z.array(z.string()).max(2)]).optional(),
       character_reference: z.string().trim().min(1).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
@@ -863,9 +864,10 @@ export function registerGenerateTools({
     if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
-    if (characterReference && (!args.character || sheet))
+    const characterNames = [args.character ?? []].flat();
+    if (characterReference && (characterNames.length !== 1 || sheet))
       throw new Error(
-        "Pass character with character_reference. Omit character_reference for character_sheet.",
+        "Pass one character with character_reference. Omit character_reference for character_sheet.",
       );
     if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))
       throw new Error("Song Guide is only available for videos.");
@@ -889,11 +891,22 @@ export function registerGenerateTools({
       if (Array.isArray(input.reference_asset_ids))
         chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
     };
-    if (sheet && !args.character)
-      throw new Error("character_sheet needs character: the name or id of the card.");
-    const card = args.character
-      ? await characterFor(args.character, characterReference, signal)
-      : null;
+    if (sheet && characterNames.length !== 1)
+      throw new Error("character_sheet needs character: the name or id of one card.");
+    if (characterNames.length > 1 && args.shots)
+      throw new Error("shots take one character; write prompts for two.");
+    const cards = (
+      await Promise.all(
+        characterNames.map((name) => characterFor(name, characterReference, signal)),
+      )
+    ).filter((item, index, all) => all.findIndex(({ id }) => id === item.id) === index);
+    // The lead character, whose sheet, set and warnings a one-character call names.
+    const [card] = cards;
+    const owners = cards.map(({ name }) => `${name}'s`).join(" and ");
+    const pair = cards.length > 1;
+    const plural = pair ? "s" : "";
+    // An Identity slot keeps one face; a pair needs a model that edits with both images.
+    const holdsFaces = pair ? editsReferences : keepsIdentity;
     if (sheet) {
       if (args.prompts || args.shots)
         throw new Error("character_sheet queues the sheet alone: leave out prompts and shots.");
@@ -1043,7 +1056,7 @@ export function registerGenerateTools({
       ({ loras }) => loras && Object.values(loras).some(Boolean),
     );
     // A character needs a model that takes references; its images then fill what room each has.
-    const references = named.length + (card?.referenceIds.length ? 1 : 0);
+    const references = named.length + cards.length;
     const masks =
       args.mask_selection || args.mask_asset_id
         ? (candidate) => {
@@ -1162,11 +1175,11 @@ export function registerGenerateTools({
     // A character keeps its identity only on a model that edits with references (an img2img start
     // image carries its pose and layout over), best on a family that keeps characters: without a
     // named model, Studio picks from those first (characterProfiles), in the wanted tier.
-    if (card?.referenceIds.length && !modelNamed && !several && (kind || "image") === "image") {
+    if (card && !modelNamed && !several && (kind || "image") === "image") {
       const defaultId = (await media.catalogue(owner)).defaults?.imageModel;
       const ranked = characterProfiles(
         localUnlessAsked(await media.profiles("image", owner), { request }).filter(
-          (profile) => eligible?.(profile) !== false,
+          (profile) => eligible?.(profile) !== false && (!pair || editsReferences(profile)),
         ),
         [defaultId],
       );
@@ -1175,7 +1188,7 @@ export function registerGenerateTools({
           const editor = chooseProfile(pool, {
             kind: "image",
             tier: wanted,
-            references: characterReference ? references : 1,
+            references: characterReference ? references : cards.length,
             defaultId,
           });
           targets = [{ profile: editor, note: "", chosen: "studio" }];
@@ -1263,7 +1276,7 @@ export function registerGenerateTools({
         );
     // The model a warning names when the chosen one can't hold a character's (or reference's) face.
     const keeper =
-      card?.referenceIds.length || named.length
+      card || named.length
         ? characterProfiles(localUnlessAsked(await media.profiles("image", owner), { request }))[0]
         : undefined;
     targets = targets.filter(
@@ -1272,13 +1285,10 @@ export function registerGenerateTools({
     );
     // Identity lock: a character runs only where its image is edited with, never as text alone or
     // an img2img start image, unless the user insists on the model.
-    const unable =
-      card?.referenceIds.length && !anyModel
-        ? targets.filter(({ profile }) => !keepsIdentity(profile))
-        : [];
+    const unable = card && !anyModel ? targets.filter(({ profile }) => !holdsFaces(profile)) : [];
     if (unable.length)
       throw new Error(
-        `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${card.name}'s face: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
+        `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${owners} face${plural}: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
       );
     const queued = turnImages.get(turnKey) || 0;
     const remaining = requested - queued;
@@ -1316,13 +1326,19 @@ export function registerGenerateTools({
               // A character sends its first image (characterImages; the run adds its others where
               // there is room) only to a model that keeps its face: into its Identity slot, the
               // named references filling the others in order, or after them on a model that edits
-              // with references. As an img2img start image its pose and layout would carry over.
+              // with references, where a pair goes in order (the run numbers them,
+              // character-sheets.js). As an img2img start image its pose and layout would carry over.
               const identity = identitySlot(profile);
-              const room = keepsIdentity(profile)
-                ? Math.min(Math.max(0, referenceCount(profile).max - named.length), characterImages)
+              const room = holdsFaces(profile)
+                ? Math.min(
+                    Math.max(0, referenceCount(profile).max - named.length),
+                    characterImages * cards.length,
+                  )
                 : 0;
-              if (characterReference && !room)
-                throw new Error(`Choose a model with room for ${card.name}'s selected reference.`);
+              if (room < cards.length && (characterReference || (pair && room)))
+                throw new Error(
+                  `Choose a model with room for ${pair ? "both characters' images" : `${card.name}'s selected reference`}.`,
+                );
               const others = (profile.mediaInputs || [])
                 .map((slot) => slot.id)
                 .filter((id) => id !== identity);
@@ -1331,21 +1347,29 @@ export function registerGenerateTools({
                 ...sized,
                 ...(card
                   ? {
-                      reference_asset_ids: [...named, ...card.referenceIds.slice(0, room)],
-                      ...(identity && room
+                      reference_asset_ids: [
+                        ...named,
+                        ...cards
+                          .flatMap((item) => item.referenceIds.slice(0, characterImages))
+                          .slice(0, room),
+                      ],
+                      ...(identity && room && !pair
                         ? { reference_slots: [...others.slice(0, named.length), identity] }
                         : {}),
                     }
                   : {}),
-                // With its image, its lead starts each prompt verbatim, as in the composer; without,
-                // the chat's prompts run as written, so its own edits to looks hold. Shots are
-                // written whole.
+                // With its image, each character's lead starts each prompt verbatim, in order, as in
+                // the composer; without, the chat's prompts run as written, so its own edits to
+                // looks hold. Shots are written whole.
                 ...(parts
                   ? { prompts: shotPrompts(room > 0) }
                   : card && room
                     ? {
                         prompts: args.prompts.map((prompt) =>
-                          withCharacter(prompt, card.description, room > 0),
+                          cards.reduceRight(
+                            (text, item) => withCharacter(text, item.description),
+                            prompt,
+                          ),
                         ),
                       }
                     : {}),
@@ -1353,8 +1377,8 @@ export function registerGenerateTools({
                 profile_id: profile.id,
               };
               const start =
-                card?.referenceIds.length && !room
-                  ? `${profile.label || profile.id} can't take ${card.name}'s image as a reference, so only your prompts carry the character (write their looks in) and the face will change from image to image. Tell the user; ${keeper ? `${keeper.label || keeper.id}` : "a model that edits with references"} keeps the same face in new outfits and scenes. `
+                card && !room
+                  ? `${profile.label || profile.id} can't take ${owners} image${plural} as a reference, so only your prompts carry the character${plural} (write their looks in) and the face${plural} will change from image to image. Tell the user; ${keeper ? `${keeper.label || keeper.id}` : "a model that edits with references"} keeps the same face in new outfits and scenes. `
                   : "";
               // A reference on an img2img model is its start image, and the reply says what follows.
               const img2img =
@@ -1363,7 +1387,7 @@ export function registerGenerateTools({
                   : "";
               // A shot's outfit and scene card images follow the character's where the profile has
               // slots that take them (cardImageSlots); a card without one stays words, and says so.
-              let cards = "";
+              let cardNotes = "";
               if (cardImages && parts && room) {
                 const slots = profile.mediaInputs || [];
                 const taken = plan.reference_asset_ids.map(
@@ -1393,13 +1417,13 @@ export function registerGenerateTools({
                   });
                   plan.prompt_references = extra;
                 }
-                cards = [...words]
+                cardNotes = [...words]
                   .map((label) => `${cardImageNote(label, slots.length)} `)
                   .join("");
               }
               return {
                 profile,
-                note: `${note || ""}${start}${img2img}${cards}`,
+                note: `${note || ""}${start}${img2img}${cardNotes}`,
                 plan,
                 source: "exact",
                 chosen,
@@ -1573,18 +1597,18 @@ export function registerGenerateTools({
       }
     };
     // A call of several results, or one the chat titled or described, is one titled set, with the
-    // character it was made with and the chat's context; the gallery titles each prompt's results
-    // by titles, by a one-prompt call's title, or by its prompt where they are missing.
+    // lone character it was made with and the chat's context; the gallery titles each prompt's
+    // results by titles, by a one-prompt call's title, or by its prompt where they are missing.
     const resultSet = (axis || jobs > 1 || setName || args.titles || args.captions || context) && {
       id: crypto.randomUUID(),
       title:
         title ||
         (args.prompts.length === 1 && descriptiveSetTitle(args.titles?.[0], request)) ||
         ((!card || args.titles?.some(Boolean)) && setTitleForPrompts(args.prompts, args.titles)) ||
-        card?.name ||
+        cards.map(({ name }) => name).join(" & ") ||
         "Untitled Generation",
       source: actor.client || "MCP",
-      ...(card ? { character: { id: card.id, name: card.name } } : {}),
+      ...(cards.length === 1 ? { character: { id: card.id, name: card.name } } : {}),
       ...(context ? { context } : {}),
     };
     for (const item of plans)
