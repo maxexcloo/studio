@@ -504,12 +504,14 @@ function LoraChoices({
       query={picker.query}
       onQueryChange={picker.setQuery}
       filters={
-        <FilterChoices
-          label="Family"
-          data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
-          value={family === "all" ? null : family}
-          onChange={(value) => picker.setFamily(value ?? "all")}
-        />
+        families.length > 1 ? (
+          <FilterChoices
+            label="Family"
+            data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
+            value={family === "all" ? null : family}
+            onChange={(value) => picker.setFamily(value ?? "all")}
+          />
+        ) : undefined
       }
       filterCount={Number(family !== "all")}
       onClearFilters={() => picker.setFamily("all")}

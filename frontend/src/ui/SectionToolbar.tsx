@@ -307,6 +307,7 @@ export function SectionToolbar({
           <ChipPopup
             title={`Filter ${label}`}
             floating
+            tooltip={phone}
             opened={filtering}
             onOpenedChange={setFiltering}
             position="bottom-end"

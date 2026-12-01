@@ -7,6 +7,7 @@ import {
   type PopoverProps,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
 import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
 
@@ -177,7 +178,12 @@ export function ChipPopup({
   if (phone && !floating)
     return (
       <>
-        {target}
+        <Tooltip
+          label={typeof tooltip === "string" ? tooltip : title}
+          disabled={!tooltip || opened}
+        >
+          {target}
+        </Tooltip>
         <Modal.Root
           opened={opened}
           onClose={close}

@@ -154,6 +154,7 @@ export function PickerHeader<Tab extends string>({
           {filters && (
             <ChipPopup
               title={`Filter ${searched}`}
+              tooltip={phone}
               spacious={false}
               opened={filtering}
               onOpenedChange={setFiltering}
