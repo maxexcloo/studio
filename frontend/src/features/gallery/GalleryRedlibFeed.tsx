@@ -113,7 +113,8 @@ export function GalleryRedlibFeed({
     const worker = async () => {
       for (let name = queue.shift(); name && !stopped; name = queue.shift()) {
         await client.fetchQuery(redlibStatusQuery(name)).catch(() => undefined);
-        setChecking((state) => state && { ...state, done: ++done });
+        done++;
+        setChecking((state) => state && { ...state, done });
       }
     };
     await Promise.all([worker(), worker()]);
