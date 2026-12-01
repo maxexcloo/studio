@@ -9,6 +9,7 @@ import type { QueueJob } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
 import { useIsAdmin } from "../auth/AccountGate";
+import { failedForGood } from "../generation/JobProgress";
 import { Queue, QueueActions, queueEntries, useQueue } from "../generation/Queue";
 import { useModelDownloads } from "../library/useModelDownloads";
 import {
@@ -36,7 +37,7 @@ function queueProgress(jobs: QueueJob[], unfinished: QueueJob[]) {
     if (job.createdAt < start) start = job.createdAt;
     if (job.status === "cancelled") continue;
     finished++;
-    if (job.status === "failed") failed++;
+    if (failedForGood(job)) failed++;
   }
   return { finished, failed, total: finished + unfinished.length };
 }
@@ -69,7 +70,7 @@ export function StatusAction() {
   const client = useQueryClient();
   const running = unfinished.filter((job) => activeStatuses.has(job.status));
   const pending = unfinished.length - running.length;
-  const failed = jobs.filter((job) => job.status === "failed").length;
+  const failed = jobs.filter(failedForGood).length;
   const runningKey = running.map((job) => job.id).join();
   useEffect(() => {
     void client.invalidateQueries({ queryKey: servicesStatusQuery.queryKey });

@@ -31,6 +31,7 @@ import {
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 import { defaultProfile, useDraft, useGeneration } from "../generation/GenerationProvider";
+import { failedForGood } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
 import {
   generationCountLimit,
@@ -117,7 +118,7 @@ function useRetryAction(
     return queue.isPending
       ? itemAction("retry", { label: "Loading Generation Status", icon: Loader, disabled: true })
       : null;
-  if (job.status !== "failed") return null;
+  if (!failedForGood(job)) return null;
   return itemAction("retry", {
     disabled: retry.isPending,
     keepOpen: true,
