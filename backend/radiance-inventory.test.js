@@ -42,6 +42,7 @@ const { customImageBatchSize, saveImportedWorkflow } = await import("./custom-wo
 const { createGenerationAdmission } = await import("./domain/admission.ts");
 const { Store } = await import("./domain/store.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");
+const { createGenerationQueue } = await import("./generation-queue.js");
 const { customWorkflowGraph } = await import("./graphs.js");
 const { loraCatalogue, loraInfos } = await import("./lora/info.js");
 const { withLoraTriggers } = await import("./lora/prompts.js");
@@ -107,10 +108,15 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   });
   const store = new Store(openDatabase(":memory:"));
   t.after(() => store.close());
+  const { validateGenerationInput } = createGenerationQueue({
+    store,
+    catalogue: {},
+    generationRoutes: { validateInput: async () => ({ status: 200, payload: {} }) },
+  });
   const admit = createGenerationAdmission({
     store,
     queue: { tick: async () => {} },
-    validate: async () => ({ status: 200, payload: {} }),
+    validate: validateGenerationInput,
     resourceFor: async () => "worker:radiance",
     pendingItems: () => [],
     revision: () => 0,
@@ -157,7 +163,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
     const jobs = store.jobs(owner);
     assert.equal(jobs.length, 2);
     assert.ok(jobs[0].queueBatch && jobs[1].queueBatch === jobs[0].queueBatch);
-    if (owner === "mcp") assert.ok(jobs.every(({ input }) => input.profileBackend === "radiance"));
+    assert.ok(jobs.every(({ input }) => input.profileBackend === "radiance"));
     const requests = await Promise.all(
       jobs.map(
         async ({ input }) => imageRequest((await customWorkflowGraph(input))[1].inputs).body,

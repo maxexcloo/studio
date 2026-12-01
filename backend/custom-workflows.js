@@ -11,7 +11,12 @@ import {
 import { maxImageCount } from "../shared/resolution.ts";
 import { dataDir } from "./data-dir.js";
 import { writeJsonFile } from "./json-store.js";
-import { isFastH3, radianceImageBatchSize, radianceImageNode } from "./providers/radiance.ts";
+import {
+  isFastH3,
+  isRadianceNode,
+  radianceImageBatchSize,
+  radianceImageNode,
+} from "./providers/radiance.ts";
 import { chainReferenceSlots } from "./reference-chains.js";
 import { isObject } from "./values.js";
 import { resolveImageMode } from "./workflow-modes.js";
@@ -296,6 +301,9 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
     ...(meta.uncensored === true ? { uncensored: true } : {}),
     recipe: meta.recipe,
     graph,
+    ...(Object.values(graph).some((node) => isRadianceNode(node?.class_type))
+      ? { backend: "radiance" }
+      : {}),
     controls,
     batchSize: controls.count ? batchSize : 1,
     options: meta.options || {},

@@ -485,27 +485,27 @@ export function createGenerationQueue({
     }
   }
   async function validateGeneration(input, account) {
-    // The backend a combined profile's run uses (runBackend) is stored with it. Any other profile
-    // runs without one.
-    const combined =
+    // Store the backend selected for the run, whether the profile has one graph or several.
+    const profile =
       typeof input.profileId === "string" && input.profileId.startsWith("custom:")
         ? getCustomWorkflow(input.profileId)
         : null;
-    if (combined?.backendIds?.length)
+    if (profile?.backendIds?.length)
       input.profileBackend = runBackend(
-        combined.backendIds.map((id) => {
-          const own = workflowOnBackend(combined, id);
+        profile.backendIds.map((id) => {
+          const own = workflowOnBackend(profile, id);
           return {
             id,
             references: own.mediaInputs?.length || 0,
             loras: Boolean(own.loraStack?.model && workflowLoraBase(own)?.accepts),
           };
         }),
-        combined.backend,
+        profile.backend,
         input.profileBackend,
         Boolean(input.referenceAssets?.length),
         input.loras?.some(activeLora) ?? false,
       );
+    else if (profile?.backend) input.profileBackend = profile.backend;
     else delete input.profileBackend;
     if (isResolution(input.resolutionTier)) {
       const listed = (await mediaModels().catch(() => null))?.models?.profiles?.find(
