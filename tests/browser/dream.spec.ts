@@ -393,35 +393,44 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(current(page).getByText("Dream Prompt Last-Image", { exact: true })).toBeVisible();
 });
 
-test("Library Review sends the selected template ID and the available actions", async ({
+test("Library Review scopes templates and applies the saved Review Prompt choice", async ({
   page,
 }) => {
   await fixtures(page);
-  await serveDream(page, { library: [dreamItem("bird", { dream: undefined })] });
+  await serveDream(page, {
+    library: [
+      dreamItem("bird", { dream: undefined, settings: { profileId: "image:test", seed: 717 } }),
+    ],
+  });
   const choices = [
-    {
-      id: "edit-light",
-      label: "Edit the Light",
-      actions: ["edit"],
-    },
-    {
-      id: "recreate-scene",
-      label: "Recreate the Scene",
-      actions: ["recreate"],
-    },
+    { id: "edit-light", label: "Edit the Light", actions: ["edit"], group: "Lighting & Weather" },
+    { id: "recreate-scene", label: "Recreate the Scene", actions: ["recreate"], group: "Reframe" },
   ];
+  const queued: unknown[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && /\/api\/sessions\/[^/]+\/generations$/.test(request.url()))
+      queued.push(request.postDataJSON());
+  });
   await page.route("**/api/assistant", (route) =>
     route.fulfill({ json: { available: true, changes: choices, themes: [] } }),
   );
   await page.route("**/api/suggestions", (route) => {
-    const { surface } = route.request().postDataJSON();
+    const { surface, templateId } = route.request().postDataJSON();
     if (surface === "viewer")
       return route.fulfill({
         json: { suggestions: [{ label: "Closer Crop", request: "crop closer" }] },
       });
-    if (surface === "change")
-      return route.fulfill({ json: { suggestions: [], reason: "No matching change" } });
-    return route.fallback();
+    if (surface !== "change") return route.fallback();
+    return route.fulfill({
+      json:
+        templateId === "edit-light"
+          ? { suggestions: [], reason: "No matching change" }
+          : {
+              suggestions: [
+                { action: "recreate", prompt: "A coastal bird", request: "change scene" },
+              ],
+            },
+    });
   });
   await page.goto("/dream/library");
   const suggest = page
@@ -429,21 +438,41 @@ test("Library Review sends the selected template ID and the available actions", 
     .getByRole("button", { name: "Suggestions", exact: true });
   for (const choice of choices) {
     await suggest.click();
-    const menu = page.getByRole("menu").first();
+    const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
+    const review = row("Review Prompt");
+    if (choice.id === "recreate-scene") {
+      await review.click();
+      await expect(review).toHaveAttribute("aria-checked", "true");
+    }
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
     );
-    await menu.getByRole("menuitem", { name: choice.label, exact: true }).click();
+    await row(choice.id === "edit-light" ? "Edit" : "Recreate").click();
+    await row(choice.group).click();
+    await row(choice.label).click();
     const body = (await sent).postDataJSON();
-    expect(body).toMatchObject({
-      itemId: "bird",
-      templateId: choice.id,
-      actions: expect.arrayContaining(choice.actions),
-    });
+    expect(body).toMatchObject({ itemId: "bird", templateId: choice.id, actions: choice.actions });
     expect(body).not.toHaveProperty("request");
-    await expect(menu).toBeHidden();
+    await expect(page.getByRole("menu")).toHaveCount(0);
   }
+  const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
+  const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });
+  await expect(prompt).toHaveValue("A coastal bird");
+  expect(queued).toEqual([]);
+  await prompt.fill("A coastal bird on a rock");
+  await review.getByRole("button", { name: "Generate", exact: true }).click();
+  await expect(review).toBeHidden();
+  await expect
+    .poll(() => queued)
+    .toEqual([
+      expect.objectContaining({
+        parentItemId: "bird",
+        prompt: "A coastal bird on a rock",
+        seed: 717,
+      }),
+    ]);
+  await expect(suggest).toBeVisible();
 });
 
 test("Suggest can queue a variation of a library import without a job or prompt @shared", async ({
