@@ -8,7 +8,7 @@ import {
 import type { DreamInputs, DreamLikedPrompt } from "../../shared/dream.ts";
 import type { ProjectContent } from "../../shared/projects.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
-import { maxMenuBrief } from "../../shared/suggestions.ts";
+import { menuBrief } from "../../shared/suggestions.ts";
 import { replyTitle, titleRule } from "../../shared/titles.ts";
 import { promptInstruction } from "../prompt-instructions.js";
 import {
@@ -572,7 +572,7 @@ export async function writeDreamPrompt({
     if (!wrong) {
       // What the idea explores leads its why line, ahead of the writer's note.
       const why = [note, clean(reply.why, 160)].filter(Boolean).join(" · ");
-      const ideaBrief = clean(reply.brief, maxMenuBrief).trimEnd();
+      const ideaBrief = menuBrief(clean(reply.brief, 1000));
       const cardContext = collectCards
         ? { ...quotedCards(reply.cardContext, prompt), ...pinnedContext }
         : undefined;

@@ -408,6 +408,7 @@ export const changeTemplateGroups = Object.freeze({
   "photographic-realism": "Style",
   relight: "Lighting & Weather",
   "remove-distraction": "Clean Up",
+  "repair-detail": "Clean Up",
   "simple-background": "Clean Up",
   "time-season-weather": "Lighting & Weather",
   "wardrobe-swap": "Outfit & Setting",
