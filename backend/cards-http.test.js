@@ -288,7 +288,7 @@ test(
       const limited = await call(route, { cookie: cookies.limited });
       assert.deepEqual(
         [limited.status, limited.body.error],
-        [403, "Characters are off for this account."],
+        [403, "Cards are off for this account."],
       );
     }
 

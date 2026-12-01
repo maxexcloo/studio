@@ -1,6 +1,12 @@
 import { createHash, randomInt } from "node:crypto";
 
-import { type Card, type CardKind, cardKinds, maxCards } from "../../shared/characters.ts";
+import {
+  type Card,
+  type CardKind,
+  cardKinds,
+  cardsOff,
+  maxCards,
+} from "../../shared/characters.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
@@ -1567,7 +1573,7 @@ export function createSuggestions({
           throw failure("Choose the cards applied to the draft.", 400);
         if (ids.length) {
           const owned = cards(ownerId);
-          if (!owned) throw failure("Characters are off for this account.", 403);
+          if (!owned) throw failure(cardsOff, 403);
           const requested = new Set(ids);
           appliedCards = (Object.keys(cardKinds) as CardKind[]).flatMap((kind) =>
             owned[kind]

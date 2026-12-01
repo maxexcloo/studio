@@ -4,6 +4,7 @@ import {
   type CardKind,
   type Character,
   cardKinds,
+  cardsOff,
   maxCardDescription,
   maxCardName,
   suggestedCards,
@@ -904,7 +905,7 @@ export function createInbox(options: {
     }
     const { kind, name, description } = change.card!;
     const owned = options.cards(ownerId);
-    if (!owned) throw failure("Characters are off for this account.", 403);
+    if (!owned) throw failure(cardsOff, 403);
     if (owned[kind].some((card) => cardKey(kind, card.name) === cardKey(kind, name)))
       throw failure(`You already have a ${cardKinds[kind].name} named ${name}.`, 409);
     const references = [

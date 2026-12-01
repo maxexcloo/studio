@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-import { cardKinds } from "../shared/characters.ts";
+import { cardKinds, cardsOff } from "../shared/characters.ts";
 import { runBackend } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
@@ -545,8 +545,7 @@ export function registerAssistantRoutes(
   // card editors, and the MCP `cards` tool. Each needs a text model that reads images.
   async function cardImages(account, assetIds, stop, work) {
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
+    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
     try {
       if (!(await engine.supportsVision()))
@@ -599,8 +598,7 @@ export function registerAssistantRoutes(
     const description = String(body?.description || "").trim();
     if (!description) return refuse(400, "Write a description to improve.").refusal;
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
+    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
     try {
       const result = await engine.improveCard({
