@@ -1,6 +1,5 @@
 import {
   Alert,
-  Badge,
   Button,
   FocusTrap,
   Modal,
@@ -22,7 +21,7 @@ import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadingState } from "../../ui/LoadingState";
-import { NameWithFlags } from "../../ui/NameWithFlags";
+import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -520,13 +519,7 @@ export function DefinitionEditor({
         ) : (
           <NameWithFlags
             name={<VersionTitle title={title} version={meta?.version} />}
-            flags={
-              meta?.aiDrafted && (
-                <Badge component="span" size="sm" color="orange">
-                  AI
-                </Badge>
-              )
-            }
+            flags={meta?.aiDrafted && <AiFlag />}
           />
         )
       }

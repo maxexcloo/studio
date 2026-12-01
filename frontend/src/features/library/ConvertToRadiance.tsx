@@ -39,7 +39,7 @@ const stages: Record<string, string> = {
   install: "Installing",
 };
 
-export const radianceConversionQuery = queryOptions({
+const radianceConversionQuery = queryOptions({
   queryKey: ["radiance-conversion"],
   queryFn: () => api<{ conversion: Conversion | null }>("/api/profiles/radiance"),
   refetchInterval: (query) => (query.state.data?.conversion?.status === "running" ? 2000 : false),

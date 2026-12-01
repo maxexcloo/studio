@@ -1,6 +1,7 @@
 import { execFileSync } from "node:child_process";
 
 import { type Locator, type Page, expect } from "@playwright/test";
+import sharp from "sharp";
 
 import { referencePrompt } from "../../shared/characters";
 import {
@@ -29,6 +30,11 @@ const noKeepRates: KeepRates = { profiles: {}, loras: {}, tags: {} };
 
 /** Family names as `/api/models` serves them from the catalogue, for the families fixtures use. */
 const familyLabels = { flux1: "FLUX.1", sdxl: "SDXL" };
+
+export const solidPng = (width: number, height: number, background = "#46a3ff") =>
+  sharp({ create: { width, height, channels: 3, background } })
+    .png()
+    .toBuffer();
 
 export const stamp = "2026-10-23T00:00:00.000Z";
 /** A ready upscale worker with face detail. */

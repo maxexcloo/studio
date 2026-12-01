@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { isCloudProfile, slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
+import { AiFlag } from "../../ui/NameWithFlags";
 import { plural } from "../../ui/plural";
 import { useIsAdmin } from "../auth/AccountGate";
 import { servicesStatusQuery } from "../runtime/ServiceHealth";
@@ -158,20 +159,14 @@ export function ProfileSelect({
             checked={checked}
             badges={
               <>
-                {profile?.aiDrafted && (
-                  <Badge size="xs" color="orange">
-                    AI
-                  </Badge>
-                )}
+                {profile?.aiDrafted && <AiFlag />}
                 {profile?.failing && (
-                  <Badge size="xs" color="red" title="Recent model load or generation failures">
+                  <Badge color="red" title="Recent model load or generation failures">
                     Failing
                   </Badge>
                 )}
                 {status && status.label !== "Ready" && (
-                  <Badge size="xs" color={status.color}>
-                    {status.label}
-                  </Badge>
+                  <Badge color={status.color}>{status.label}</Badge>
                 )}
               </>
             }

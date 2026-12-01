@@ -397,13 +397,7 @@ export function LibraryCatalogueTable({
                   name={nameOf(item)}
                   openLabel={`Edit ${rowName(item)}`}
                   onOpen={onEdit && (() => onEdit(item))}
-                  flags={
-                    item.hidden && (
-                      <Badge color="gray" size="xs">
-                        Hidden
-                      </Badge>
-                    )
-                  }
+                  flags={item.hidden && <Badge color="gray">Hidden</Badge>}
                   tooltip={
                     models && item.file === nameOf(item) && item.sha256
                       ? fileHashes(item.sha256)

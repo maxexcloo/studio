@@ -467,7 +467,7 @@ export type Iteration =
       profileBackend?: string;
     };
 /** A motion prompt the assistant wrote for review, as edited: it runs exactly as given. */
-export interface WrittenPrompt {
+interface WrittenPrompt {
   prompt: string;
   model?: string;
   thinking?: string;
