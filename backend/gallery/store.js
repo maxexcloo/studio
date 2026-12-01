@@ -565,37 +565,26 @@ export function gallerySummaryRows(query = {}) {
 }
 
 /**
- * Each listed item with an owner and its media (as gallerySummaryRows), with its upscale's URL,
- * read from the summary index alone.
+ * Each listed item with an owner and its media (as gallerySummaryRows): its URL, upscale URL and
+ * what galleryStats reads, read from the summary index alone.
  */
 export function galleryOwnedMedia() {
+  const { createdAt, durationMs, elapsedMs, model, profileId, runMs, upscaleUrl } = summaryFields;
   return statement(
-    `SELECT owner_id AS ownerId, key, ${summaryFields.createdAt} AS createdAt,
-       ${summaryFields.upscaleUrl} AS upscaleUrl
+    `SELECT owner_id AS ownerId, key AS url, item_id AS id, job_id AS jobId, status, type,
+       ${createdAt} AS createdAt, ${durationMs} AS durationMs, ${elapsedMs} AS elapsedMs,
+       ${model} AS model, ${profileId} AS profileId, ${runMs} AS runMs,
+       ${upscaleUrl} AS upscaleUrl
      FROM studio_gallery INDEXED BY studio_gallery_summary WHERE owner_id <> '' AND unlisted = 0`,
   )
     .all()
-    .filter((row) => hasGalleryMedia({ url: row.key, createdAt: row.createdAt }));
-}
-
-/** What galleryStats reads of each listed output made from `since` (ms), by key, reading only those records. */
-export function galleryUsageSince(since) {
-  const rows = statement(
-    `SELECT key, item_id AS id, job_id AS jobId, status, type,
-       json_extract(value, '$.model') AS model,
-       json_extract(value, '$.settings.profileId') AS profileId,
-       json_extract(value, '$.timing.runMs') AS runMs,
-       json_extract(value, '$.durationMs') AS durationMs,
-       json_extract(value, '$.elapsedMs') AS elapsedMs
-     FROM studio_gallery INDEXED BY studio_gallery_created
-     WHERE created_ms >= ? AND unlisted = 0 AND status = 'done'`,
-  ).all(since);
-  return new Map(
-    rows.map(({ key, profileId, runMs, ...item }) => [
-      key,
-      { ...item, settings: { profileId }, timing: { runMs } },
-    ]),
-  );
+    .filter(hasGalleryMedia)
+    .map((item) =>
+      Object.assign(item, {
+        settings: { profileId: item.profileId },
+        timing: { runMs: item.runMs },
+      }),
+    );
 }
 
 export function countGalleryItems(query = {}) {
