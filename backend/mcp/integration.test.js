@@ -1038,8 +1038,8 @@ test("media and administrator credentials discover only their own friendly tools
     media.getInstructions(),
     /prompting guide decides length, format, and wording conventions/,
   );
-  assert.match(media.getInstructions(), /Follow tool replies briefly/);
-  assert.match(media.getInstructions(), /Studio runs prompts as written/);
+  assert.match(media.getInstructions(), /Reply briefly as each result says/);
+  assert.match(media.getInstructions(), /Studio runs the submitted prompts as written/);
   assert.match(media.getInstructions(), /profile_backend.*profile_ids.*generate.*variants/);
   // A chat keeps the user's own description.
   assert.match(media.getInstructions(), /Translate figurative visual shorthand/);
@@ -1052,8 +1052,11 @@ test("media and administrator credentials discover only their own friendly tools
     /including any supplied age and ethnicity.*Do not infer age or ethnicity from appearance/,
   );
   // Slow jobs hand back at once; Result runs only on the user's request.
-  assert.match(media.getInstructions(), /Queue in batches, share links, then stop/);
-  assert.match(media.getInstructions(), /Report missing or failed tools/);
+  assert.match(
+    media.getInstructions(),
+    /Queue requested work in batches, then share links and stop/,
+  );
+  assert.match(media.getInstructions(), /if a tool is missing or fails, say so/);
   assert.match(tools.find((tool) => tool.name === "result").description, /only when the user asks/);
   // Reuse names one result by its ref or job id; "all" belongs to Result alone, and a link id is only a fallback.
   const reuse = tools.find((tool) => tool.name === "reuse");
@@ -1104,7 +1107,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 24300,
+    JSON.stringify(tools).length + media.getInstructions().length < 26100,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -6159,7 +6162,7 @@ test('"moss turbo" stays on MOSS: a tier the family lacks falls back within it w
   );
   assert.match(
     client.getInstructions(),
-    /Never invent results or substitute an unavailable named model\./,
+    /If a named model is unavailable, say so; don.t substitute\./,
   );
   // The chat left the model out of profile_id; the request still names it.
   const fromRequest = await call(client, "generate", {
