@@ -243,6 +243,8 @@ export function registerGenerateTools({
   /** A submission's reply: finished markdown when every job ends within the wait, otherwise result links for the queued jobs, which end the agent's turn. */
   // What a submission left out (media.queue), said before anything else so the chat can tell the user.
   const ignoredNote = (submission) => (submission.ignored ? `${submission.ignored} ` : "");
+  // `chosen`: what picked the model, "request" (this call), "chat" (kept from an earlier call),
+  // "project" (the chat's project allows only it) or "studio" (its automatic pick).
   const respond = async (
     submission,
     profile,
@@ -250,6 +252,7 @@ export function registerGenerateTools({
     guide = "",
     promptSource = "exact",
     note = "",
+    chosen = "",
   ) => {
     const label = profile.label || profile.id;
     // Iterations that rebuild a whole generate call drift from the result; reuse keeps its settings.
@@ -269,6 +272,7 @@ export function registerGenerateTools({
         label,
         tier: tierOf(profile),
         ...(isCloudProfile(profile) ? { remote: true } : {}),
+        ...(chosen ? { chosen } : {}),
       },
       prompt_source: promptSource,
       ...(left ? { eta_seconds: Math.round(left / 1000) } : {}),
@@ -1100,19 +1104,26 @@ export function registerGenerateTools({
       targets = [
         args.profile_id === undefined
           ? fits
-            ? fromRequest
-            : keptModel ||
-              picked(
-                await media.choices(owner, {
-                  kind,
-                  tier: wanted,
-                  references,
-                  loras: args.loras || [],
-                  cloud,
-                  eligible,
-                }),
-              )
-          : namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+            ? { ...fromRequest, chosen: "request" }
+            : keptModel
+              ? { ...keptModel, chosen: "chat" }
+              : {
+                  ...picked(
+                    await media.choices(owner, {
+                      kind,
+                      tier: wanted,
+                      references,
+                      loras: args.loras || [],
+                      cloud,
+                      eligible,
+                    }),
+                  ),
+                  chosen: "studio",
+                }
+          : {
+              ...namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+              chosen: "request",
+            },
       ];
     }
     // A character keeps its identity only on a model that edits with references (an img2img start
@@ -1134,7 +1145,7 @@ export function registerGenerateTools({
             references: characterReference ? references : 1,
             defaultId,
           });
-          targets = [{ profile: editor, note: "" }];
+          targets = [{ profile: editor, note: "", chosen: "studio" }];
           break;
         } catch {
           // None in reach (or in the tier): the next pool, else the usual pick, whose reply says img2img.
@@ -1147,7 +1158,9 @@ export function registerGenerateTools({
         references,
         eligible,
       });
-      targets = kept.targets;
+      targets = kept.targets.map((target) =>
+        target.chosen ? target : { ...target, chosen: "project" },
+      );
       projectNote = `${waitingNote}${constrained.note}${kept.note}${briefLine(project)}`;
     }
     if (remembered.kept.length)
@@ -1249,7 +1262,7 @@ export function registerGenerateTools({
       !preview && previewed
         ? previewed.plans
         : await Promise.all(
-            targets.map(async ({ profile, note }) => {
+            targets.map(async ({ profile, note, chosen }) => {
               const sized = runSize(profile, aspect);
               // A character sends its first image (characterImages; the run adds its others where
               // there is room) only to a model that keeps its face: into its Identity slot, the
@@ -1340,6 +1353,7 @@ export function registerGenerateTools({
                 note: `${note || ""}${start}${img2img}${cards}`,
                 plan,
                 source: "exact",
+                chosen,
               };
             }),
           );
@@ -1634,7 +1648,7 @@ export function registerGenerateTools({
         number,
       );
     }
-    const [{ profile, note: tierNote, plan, source }] = plans;
+    const [{ profile, note: tierNote, plan, source, chosen }] = plans;
     // A face is small in a full-body or wide shot of a person, so the final prompt turns face detail on unless the caller chose.
     // Face detail runs within smart upscale, so it joins only an upscale the caller asked for and never adds one.
     let faceNote = "";
@@ -1662,6 +1676,7 @@ export function registerGenerateTools({
         submission.guide,
         source,
         `${setNote(number, [{ plan, queued: submission.queued }])}${projectNote}${tierNote || ""}${faceNote}`,
+        chosen,
       ),
       number,
     );
