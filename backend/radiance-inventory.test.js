@@ -392,6 +392,7 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
     (item) => item.id === "custom:qwen-bounds",
   );
   assert.notEqual(cold.ready, false);
+  assert.equal(cold.failing, undefined);
   assert.equal(cold.constraints.width.max, 1344);
   assert.equal(cold.constraints.height.max, 1344);
   const twin = [
@@ -408,6 +409,7 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
   // Radiance retries a failed load when the model is next requested.
   assert.ok(failed, "a failed load does not withdraw the profile");
   assert.notEqual(failed.ready, false);
+  assert.equal(failed.failing, true);
 });
 
 test("a Radiance profile that loads reference images is offered", async () => {

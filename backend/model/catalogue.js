@@ -301,6 +301,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
           .map((profile) => ({
             ...profile,
             ready: undefined,
+            failing: undefined,
             availability: stopped.has(worker.id) ? "parked" : "offline",
             readiness: "unknown",
           }));
