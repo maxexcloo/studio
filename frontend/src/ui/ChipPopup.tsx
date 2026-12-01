@@ -189,7 +189,9 @@ export function ChipPopup({
         <Modal.Root
           id={sheetId}
           opened={opened}
-          onClose={closeWhenTop(sheetId, close)}
+          // Escape inside the sheet is the panel's own; Mantine's handles it only once focus has
+          // left, such as when the row that held it is gone.
+          onClose={closeWhenTop(sheetId, () => document.activeElement === document.body && close())}
           fullScreen
           trapFocus={trap}
           returnFocus
