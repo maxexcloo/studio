@@ -149,7 +149,7 @@ jobs:
         include:
           - name: Static
             task: check:static
-            tools: actionlint node node@24 npm:renovate oxfmt
+            tools: actionlint node npm:renovate oxfmt
           - name: Tests 1/3
             shard: 1/3
             task: test
