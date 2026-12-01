@@ -46,7 +46,8 @@ export function mediaPath(filename, subfolder = "") {
     return null;
   if (inDotFolder(subfolder) || path.isAbsolute(String(subfolder || ""))) return null;
   const file = path.resolve(mediaRoot, String(subfolder || ""), String(filename));
-  return isInside(mediaRoot, file) ? file : null;
+  // Both sides are already resolved: a prefix test is isInside without resolving them again.
+  return file.startsWith(`${mediaRoot}${path.sep}`) ? file : null;
 }
 
 /** An existing media file, checked on its real path so a symlink cannot lead outside; null otherwise. */

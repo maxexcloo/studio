@@ -96,22 +96,30 @@ test("one request deletes many of the account's own items and leaves another own
 test("only an administrator sees each account's gallery and usage, and deletes another account's gallery", async () => {
   const alice = [finishedItem("alice", "alice-one"), finishedItem("alice", "alice-two")];
   const bob = finishedItem("bob", "bob-one");
-  // Only Bob's image is from the last 30 days; storage counts every file ("fixture", 7 bytes).
-  Object.assign(bob.item, { createdAt: new Date().toISOString(), durationMs: 60_000 });
-  setGallery([...alice, bob].map(({ item }) => item));
+  const upscale = finishedItem("bob", "bob-upscale");
+  const disliked = finishedItem("alice", "alice-disliked");
+  // Only Bob's image is from the last 30 days; storage counts every listed file and its upscale
+  // ("fixture", 7 bytes each).
+  Object.assign(bob.item, {
+    createdAt: new Date().toISOString(),
+    durationMs: 60_000,
+    upscale: { url: upscale.item.url },
+  });
+  Object.assign(disliked.item, { rating: "disliked" });
+  setGallery([...alice, bob, disliked].map(({ item }) => item));
   const as = (user, role = "user") => ({ "x-user": user, "x-role": role });
 
   const peek = await fetch(`${base}/owners`, { headers: as("bob") });
   assert.equal(peek.status, 403);
   const refused = await fetch(`${base}/owners/alice`, { method: "DELETE", headers: as("bob") });
   assert.equal(refused.status, 403);
-  assert.equal(galleryRows().length, 3);
+  assert.equal(galleryRows().length, 4);
 
   const counts = await fetch(`${base}/owners`, { headers: as("admin", "administrator") });
   const usage = { videos: 0, cloudJobs: 0 };
   assert.deepEqual((await counts.json()).owners, {
     alice: { items: 2, images: 0, gpuMs: 0, bytes: 14, ...usage },
-    bob: { items: 1, images: 1, gpuMs: 60_000, bytes: 7, ...usage },
+    bob: { items: 1, images: 1, gpuMs: 60_000, bytes: 14, ...usage },
   });
   const removed = await fetch(`${base}/owners/alice`, {
     method: "DELETE",
@@ -119,7 +127,10 @@ test("only an administrator sees each account's gallery and usage, and deletes a
   });
   assert.equal(removed.status, 200);
   assert.equal((await removed.json()).removed, 2);
-  assert.deepEqual(galleryRows(), [bob.item]);
+  assert.deepEqual(
+    galleryRows().filter((item) => item.ownerId === "bob"),
+    [bob.item],
+  );
   assert.equal(
     alice.some(({ file }) => fs.existsSync(file)),
     false,
