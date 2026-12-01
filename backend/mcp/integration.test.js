@@ -8076,6 +8076,9 @@ test("admin tools go through the Library and profile routes with the administrat
   f.app.get("/api/profiles/editable/:id/versions/:n", (_req, res) =>
     res.json({ ok: true, version: { text: profileText.replace('"steps": 4', '"steps": 8') } }),
   );
+  f.app.post("/api/profiles/editable", (_req, res) =>
+    res.json({ hash: profileHash, version: { version: 1, origin: "chat", aiDrafted: true } }),
+  );
   f.app.put("/api/profiles/editable/:id", (req, res) =>
     res.json({
       ok: true,
@@ -8248,6 +8251,22 @@ test("admin tools go through the Library and profile routes with the administrat
     ).isError,
     true,
     "only the editable fields",
+  );
+
+  const newProfile = {
+    action: "create",
+    id: "native-draft",
+    text: '{"studio":{"name":"Native Draft"}}',
+  };
+  await failure(client, "profile_edit", { ...newProfile, target: "guide" });
+  await failure(client, "profile_edit", { ...newProfile, text: undefined, patch: {} });
+  const created = data(await call(client, "profile_edit", newProfile));
+  assert.deepEqual(created.version, { version: 1, origin: "chat", aiDrafted: true });
+  assert.deepEqual(
+    seen
+      .filter(({ method, path }) => method === "POST" && path === "/profiles/editable")
+      .map(({ body }) => body),
+    [{ id: newProfile.id, text: newProfile.text, draft: true }],
   );
 
   const read = data(await call(client, "profiles", { action: "get", id: "fast" }));
