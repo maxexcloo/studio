@@ -193,6 +193,38 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
   assert.equal((body as Record<string, unknown>).size, "992x992");
 });
 
+test("H3 opens a clip pinned to frames with MiniMax's alignment line, once", () => {
+  const values = {
+    model: "minimax-h3-i8",
+    prompt: "Waves",
+    width: 1344,
+    height: 768,
+    frames: 192,
+    steps: 30,
+    seed: 1,
+  };
+  const bytes = new Uint8Array([1]);
+  const prompt = (images: { bytes: Uint8Array; role?: string }[], text = "Waves") =>
+    (videoRequest({ ...values, prompt: text }, images).body as FormData).get("prompt");
+  const start =
+    "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.";
+  const both =
+    "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 8.00-second mark of the target video.";
+  const endOnly =
+    "How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the 8.00-second mark of the target video.";
+  assert.equal(prompt([{ bytes, role: "start" }]), `${start}\n\nWaves`);
+  assert.equal(prompt([{ bytes, role: "end" }]), `${endOnly}\n\nWaves`);
+  assert.equal(
+    prompt([
+      { bytes, role: "start" },
+      { bytes, role: "end" },
+    ]),
+    `${both}\n\nWaves`,
+  );
+  assert.equal(prompt([{ bytes, role: "start" }], `${start}\n\nWaves`), `${start}\n\nWaves`);
+  assert.equal((videoRequest(values).body as { prompt: string }).prompt, "Waves");
+});
+
 test("The model catalogue keeps observed Song Guide support for the same cold load", async () => {
   const model = { id: "minimax-h3-i8", state: "cold", loads: 5 };
   const observed = {
