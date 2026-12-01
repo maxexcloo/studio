@@ -399,7 +399,7 @@ export function LibraryCatalogueTable({
                   onOpen={onEdit && (() => onEdit(item))}
                   flags={
                     item.hidden && (
-                      <Badge color="gray" size="xs">
+                      <Badge color="gray">
                         Hidden
                       </Badge>
                     )

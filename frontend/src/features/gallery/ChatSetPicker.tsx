@@ -70,7 +70,7 @@ export function ChatSetPicker({
             description={description}
             badges={
               set && (
-                <Badge variant="light" color="gray">
+                <Badge color="gray">
                   {set.count}
                 </Badge>
               )

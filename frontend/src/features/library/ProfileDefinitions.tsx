@@ -10,6 +10,7 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { plural } from "../../ui/plural";
+import { AiFlag } from "../../ui/NameWithFlags";
 import {
   FilterChoices,
   SectionHeader,
@@ -77,14 +78,6 @@ function Version({ version }: { version: number }) {
     </Text>
   );
 }
-
-/** A drafted definition's AI badge, after its name. */
-const aiBadge = (aiDrafted?: boolean) =>
-  aiDrafted && (
-    <Badge component="span" size="sm" color="orange">
-      AI
-    </Badge>
-  );
 
 /** The definition editor that is open: an existing ID, or "" with `creating` for a new one. */
 interface Editing {
@@ -418,9 +411,9 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
                       flags={
                         (entry.aiDrafted || statsOf(entry)?.failing) && (
                           <>
-                            {aiBadge(entry.aiDrafted)}
+                            {entry.aiDrafted && <AiFlag />}
                             {statsOf(entry)?.failing && (
-                              <Badge size="sm" color="red">
+                              <Badge color="red">
                                 Failing
                               </Badge>
                             )}
@@ -634,7 +627,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
               cell: (entry) => (
                 <TableRecord
                   name={entry.name}
-                  flags={aiBadge(entry.aiDrafted)}
+                  flags={entry.aiDrafted && <AiFlag />}
                   openLabel={`Edit ${entry.name}`}
                   onOpen={() => setEditing({ kind: "guide", id: entry.packId })}
                 />

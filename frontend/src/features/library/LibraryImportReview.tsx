@@ -288,7 +288,7 @@ export function LibraryImportReview({
                 {importStatus(record).label}
               </Badge>
               {record.grade && (
-                <Badge variant="light" color={gradeColours[record.grade.value] || "gray"}>
+                <Badge color={gradeColours[record.grade.value] || "gray"}>
                   {stateLabel(record.grade.value)} Match
                 </Badge>
               )}

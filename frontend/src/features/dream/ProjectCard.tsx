@@ -40,7 +40,7 @@ export function ProjectFlags({ project }: { project: Project }) {
       </Badge>
     );
   return project.favoured ? (
-    <Badge variant="light" style={{ flexShrink: 0 }}>
+    <Badge style={{ flexShrink: 0 }}>
       Higher Priority
     </Badge>
   ) : null;
@@ -236,7 +236,7 @@ export function ProjectCard({
                 <>
                   <ProjectFlags project={project} />
                   {fresh > 0 && (
-                    <Badge variant="light" style={{ flexShrink: 0 }}>
+                    <Badge style={{ flexShrink: 0 }}>
                       {fresh} New
                     </Badge>
                   )}

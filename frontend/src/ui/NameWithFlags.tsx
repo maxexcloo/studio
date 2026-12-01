@@ -1,4 +1,4 @@
-import { Group } from "@mantine/core";
+import { Badge, Group } from "@mantine/core";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
@@ -13,6 +13,15 @@ export function NameWithFlags({ name, flags }: { name: ReactNode; flags?: ReactN
       {name}
       {flags}
     </Group>
+  );
+}
+
+/** The orange flag of an AI-drafted record. */
+export function AiFlag() {
+  return (
+    <Badge component="span" color="orange">
+      AI
+    </Badge>
   );
 }
 
