@@ -5430,6 +5430,53 @@ test("Search finds the account's own finished work through the gallery search, a
   await failure(bob, "review", { job_id: "studio-lantern" });
 });
 
+test("Search passes Gallery Review filters, total and a stable Variety cursor", async (t) => {
+  const f = await fixture(t);
+  const client = await f.client("alice");
+  await call(client, "generate", {
+    kind: "image",
+    prompts: ["Red lantern", "Rail lamp"],
+    count: 1,
+  });
+  finish(f);
+  const args = { review: "unrated", sort: "variety", comparison: "compared", limit: 1 };
+  const page = data(await call(client, "search", args));
+  const query = () => f.requests.findLast(({ path }) => path === "/gallery").query;
+  assert.equal(page.remaining, 2);
+  assert.equal(page.results.length, 1);
+  assert.ok(page.cursor);
+  assert.match(page.review_seed, /^[\w-]+$/);
+  assert.deepEqual(query(), {
+    q: "",
+    includeFailed: "0",
+    limit: "1",
+    type: "image",
+    viewed: "unviewed",
+    unreviewed: "1",
+    unrated: "1",
+    reviewSeed: page.review_seed,
+    comparison: "compared",
+    sort: "variety",
+  });
+  await failure(client, "search", { ...args, cursor: page.cursor });
+  const next = data(
+    await call(client, "search", { ...args, cursor: page.cursor, review_seed: page.review_seed }),
+  );
+  assert.notEqual(next.results[0].ref, page.results[0].ref);
+  assert.equal(query().reviewSeed, page.review_seed);
+  const empty = data(
+    await call(client, "search", { review: "all", viewed: "all", query: "no-match", tag: "Night" }),
+  );
+  assert.equal(empty.remaining, 0);
+  assert.equal(query().viewed, undefined);
+  assert.equal(query().unrated, undefined);
+  assert.equal(query().tag, "Night");
+  await call(client, "search", { comparison: "standalone", size: "1024x1024" });
+  assert.equal(query().comparison, "standalone");
+  assert.equal(query().size, "1024x1024");
+  assert.equal(query().unreviewed, undefined);
+});
+
 test("Search with uploads finds only the caller's uploads, an UploadLink adds one once, and Generate takes their references", async (t) => {
   const account = (userId) => ({
     userId,

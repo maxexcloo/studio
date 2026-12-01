@@ -531,7 +531,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
     server,
     "project",
     "project",
-    "Manage Dream projects by name or id, or use the attached project. Delete needs an explicit project.",
+    "Dream project name, ID or attached project. Delete requires a name or ID.",
     {
       action: z
         .enum([

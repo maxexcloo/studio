@@ -110,10 +110,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       .filter((style) => !style.custom)
       .map((style) => style.id);
   const prompt = z.string().trim().min(1).max(maxPromptCharacters);
-  const profileId = z
-    .string()
-    .min(1)
-    .describe("The profile the prompt is for: an id or name from models.");
+  const profileId = z.string().min(1).describe("ID or name from models.");
   const ask = (route, body, signal) =>
     media.request("POST", `/api/assistant/${route}`, body, owner, { signal });
   /** A reference the account uploaded, as the data URL the assistant reads (a vision model only). */
@@ -134,7 +131,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "rewrite_prompt",
     "rewrite prompt",
-    "Rewrite only when asked. Use models with templates: true for preset IDs except Custom. Vision reads reference_asset_ids. Show the result before using it in generate.",
+    "Rewrite on request. Find preset IDs in models (templates: true). Inspect references. Show the draft before generation.",
     {
       prompt,
       profile_id: profileId,
@@ -149,7 +146,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
             context.addIssue({ code: "custom", message: `Use one of ${presetIds().join(", ")}` });
         }),
       reference_asset_ids: z.array(z.string().min(1)).max(maxReferences).optional(),
-      context: z.string().trim().max(maxContextNotes).optional().describe("Backstory to keep to."),
+      context: z.string().trim().max(maxContextNotes).optional(),
     },
     async ({ prompt: text, profile_id, preset, reference_asset_ids = [], context }, signal) => {
       const profile = await profileOf(profile_id);
@@ -188,7 +185,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_negative",
     "suggest negative",
-    "Write a negative prompt for a prompt and profile, only when asked. Returns unused: true when the profile takes none; then pass no negative_prompt.",
+    "Write a negative prompt on request. If unused is true, omit negative_prompt.",
     {
       prompt,
       profile_id: profileId,
@@ -205,7 +202,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "suggest_loras",
     "suggest loras",
-    "Suggest LoRAs from the profile's library for a prompt, only when asked: name, title, strength, triggers and a reason. Pass chosen ones to generate as loras; Studio adds their triggers.",
+    "Suggest LoRAs from the model's library on request. Pass chosen loras and strengths to generate. Studio adds triggers.",
     {
       prompt,
       profile_id: profileId,
