@@ -36,6 +36,9 @@ export const definitionsKey = ["definition-list"];
 
 export interface ProfileRow {
   id: string;
+  profileId: string;
+  guideId?: string;
+  readable: boolean;
   name?: string;
   family?: string;
   kind: "image" | "video";

@@ -958,6 +958,46 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   await expect(table).toContainText("later.safetensors");
 });
 
+test("LoRA rows distinguish same-title files and show unknown installation status", async ({
+  page,
+}) => {
+  await fixtures(page);
+  let inventoryError: string | undefined;
+  const item = (id: string, family: string) => ({
+    key: `loras/${id}.safetensors`,
+    title: "Film Grain",
+    file: `${id}.safetensors`,
+    folder: "loras",
+    kind: "lora",
+    families: [family],
+    installed: !inventoryError,
+  });
+  await page.route("**/api/library/items", (route) =>
+    route.fulfill({
+      json: {
+        items: [item("film-sdxl", "sdxl"), item("film-flux", "flux2_dev")],
+        inventoryError,
+      },
+    }),
+  );
+  await page.goto("/library#loras");
+  const table = page.getByRole("table", { name: "Library LoRAs", exact: true });
+  for (const id of ["film-sdxl", "film-flux"]) {
+    const label = `Film Grain (loras/${id}.safetensors)`;
+    const row = table.getByRole("row", { name: label, exact: true });
+    await expect(row.getByRole("button", { name: `Edit ${label}`, exact: true })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: `Actions for ${label}`, exact: true }),
+    ).toBeVisible();
+  }
+
+  inventoryError = "Installed files are unknown.";
+  await page.reload();
+  await expect(page.getByText("Installation Status Unknown", { exact: true })).toBeVisible();
+  await chooseView(page, "LoRAs", "Available");
+  await expect(table.getByText("Unknown", { exact: true })).toHaveCount(2);
+});
+
 test("Library shows import grades and what each imported image is missing", async ({ page }) => {
   await fixtures(page);
   await page.route("**/api/library/imports/import-1", (route) =>
