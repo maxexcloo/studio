@@ -1,0 +1,7 @@
+.selectable[tabindex] {
+  cursor: pointer;
+}
+
+.selectable[data-selected] {
+  background-color: var(--mantine-primary-color-light);
+}
