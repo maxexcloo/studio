@@ -264,7 +264,7 @@ function generationDetails(
       ["Upscale", item.upscale?.status === "cancelled" ? "Cancelled" : ""],
       [
         "Upscale Engine",
-        shown.upscaled && item.upscale?.engine && upscaleEngines[item.upscale.engine]?.label,
+        shown.upscaled && item.upscale?.engine ? upscaleEngines[item.upscale.engine]?.label : "",
       ],
       ["Duration", videoDuration(item)],
       ["Frames", video ? settings.frames : ""],
@@ -272,7 +272,7 @@ function generationDetails(
       ["File", item.outputName || item.filename],
       ["File Size", size === null ? pendingValue : formatBytes(size)],
       ["Time", time(item.createdAt)],
-      ["Added to Gallery", item.galleryAt !== item.createdAt && time(item.galleryAt)],
+      ["Added to Gallery", item.galleryAt !== item.createdAt ? time(item.galleryAt) : ""],
     ]),
     // The stages in the order they ran, then their totals.
     timing: rows([

@@ -1,6 +1,6 @@
 import { isComparisonSet } from "../../../../shared/compare";
 import type { MediaItem, Profile } from "../../types";
-import { dateFormat } from "../../ui/dates";
+import { formatDate, formatShortDate, formatTime } from "../../ui/dates";
 import { isProfile, profileName, shownProfileName } from "../generation/payload";
 
 /** The label of the compare variant an item is ("Seed 583061750"), which names what sets it apart. */
@@ -9,10 +9,6 @@ export const comparisonVariant = ({ resultSet }: Pick<MediaItem, "resultSet">) =
 
 export { resultDisplayTitle as mediaTitle } from "../../../../shared/result-metadata";
 
-const shortDate = dateFormat({ day: "numeric", month: "short" });
-const otherYear = dateFormat({ day: "numeric", month: "short", year: "numeric" });
-const timeOnly = dateFormat({ hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
-
 export function mediaTimestamp(item: Pick<MediaItem, "createdAt" | "galleryAt">, now = new Date()) {
   const value = item.galleryAt || item.createdAt;
   const date = value && new Date(value);
@@ -20,8 +16,8 @@ export function mediaTimestamp(item: Pick<MediaItem, "createdAt" | "galleryAt">,
   const day =
     date.toDateString() === now.toDateString()
       ? "Today"
-      : (date.getFullYear() === now.getFullYear() ? shortDate : otherYear).format(date);
-  const time = timeOnly.format(date);
+      : (date.getFullYear() === now.getFullYear() ? formatShortDate : formatDate)(date);
+  const time = formatTime(date);
   return { value, time, day, label: `${time}, ${day}` };
 }
 

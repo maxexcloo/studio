@@ -27,7 +27,7 @@ import {
 import { api, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, HistoryTable } from "../../ui/DataTable";
-import { dateFormat } from "../../ui/dates";
+import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { plural } from "../../ui/plural";
@@ -99,7 +99,6 @@ function changePhase(
   return {};
 }
 
-const shortDateTime = dateFormat({ dateStyle: "short", timeStyle: "short" });
 
 /** A change's steps as timestamped lines, then how it ended once it has. */
 function logText(entry: RuntimeOperation) {
@@ -127,7 +126,7 @@ const changeSummary = (
   change: (entry: RuntimeOperation) => string,
   who: (requestedBy: string) => string,
 ) =>
-  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${shortDateTime.format(new Date(entry.startedAt))}`;
+  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${formatDateTime(entry.startedAt)}`;
 
 /** A runtime change's log: its steps, then the pods of each workload it started. */
 function OperationLog({
@@ -731,7 +730,7 @@ export function RuntimeHistory() {
             header: "Time",
             cell: (entry) => (
               <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {shortDateTime.format(new Date(entry.startedAt))}
+                {formatDateTime(entry.startedAt)}
               </Text>
             ),
           },
