@@ -17,6 +17,7 @@ import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
+import { characterViewLabels, characterViews } from "../../../../shared/characters";
 import { guidingRoles } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
@@ -26,7 +27,8 @@ import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { useAccount } from "../auth/AccountGate";
+import { useAccount, useGroupFeature } from "../auth/AccountGate";
+import { type CharacterCard, charactersQuery } from "../characters/queries";
 import { itemCardContext } from "../characters/useCardFrom";
 import {
   type ComparisonLocationState,
@@ -572,6 +574,34 @@ function ContextCards({
   });
 }
 
+/** Which of a character's images a reference is: an approved view, a sheet panel or another image. */
+function characterViewName(card: CharacterCard, id: string) {
+  const view = characterViews.find((key) => card.views?.[key] === id);
+  if (view) return characterViewLabels[view];
+  const panel = card.sheet?.panels.find((image) => image.id === id);
+  if (panel) return panel.role === "sheet" ? "Sheet" : `Sheet ${titleCase(panel.role)}`;
+  if (card.references[0]?.id === id) return "Primary Reference";
+  if (card.references.some((image) => image.id === id)) return "Reference";
+}
+
+/** The character images a run took, each by its character and view. */
+function CharacterViews({ references }: { references: RanReference[] }) {
+  const characters = useQuery({ ...charactersQuery, enabled: useGroupFeature("characters") });
+  const views = (characters.data || []).flatMap((card) => {
+    const names = references.flatMap(({ id }) => characterViewName(card, id) || []);
+    return names.length ? [`${card.name}: ${names.join(", ")}`] : [];
+  });
+  if (!views.length) return null;
+  return (
+    <Stack gap={2}>
+      <PartLabel>Character Views</PartLabel>
+      {views.map((line) => (
+        <DetailText key={line}>{line}</DetailText>
+      ))}
+    </Stack>
+  );
+}
+
 /**
  * Details › Prompt with any Original Prompt, Refused Prompt, any words removed for Taste and the prompt's thinking,
  * then any Negative Prompt as its own section.
@@ -1070,6 +1100,7 @@ export function MediaDetails({
               Not used: {note}
             </Text>
           ))}
+          <CharacterViews references={details.references} />
           <ContextCards item={item} context={context} />
         </DetailSection>
       )}

@@ -159,9 +159,10 @@ test("a character's other images follow its view in its reference stack's free p
   const own = [{ assetId: "own", slot: "reference" }];
   assert.deepEqual(run(own, stack(10)), [
     "back@reference",
-    "two@reference-2",
-    "three@reference-3",
-    "four@reference-4",
+    "own@reference-2",
+    "two@reference-3",
+    "three@reference-4",
+    "four@reference-5",
   ]);
   // Up to the stack's capacity, after a named reference.
   assert.deepEqual(
@@ -172,13 +173,13 @@ test("a character's other images follow its view in its reference stack's free p
       ],
       stack(3),
     ),
-    ["dress@reference", "back@reference-2", "two@reference-3"],
+    ["dress@reference", "back@reference-2", "own@reference-3"],
   );
   // A slot taking several counts each place; an Identity slot of one stays alone.
   assert.deepEqual(run(own, { editReferences: true, mediaInputs: [{ id: "reference", max: 3 }] }), [
     "back@reference",
+    "own@reference",
     "two@reference",
-    "three@reference",
   ]);
   assert.deepEqual(
     run([{ assetId: "own", slot: "face" }], {
@@ -193,6 +194,73 @@ test("a character's other images follow its view in its reference stack's free p
       mediaInputs: [{ id: "reference" }, { id: "reference-2", follows: "reference" }],
     }),
     ["back@reference"],
+  );
+});
+
+test("a run leads with the approved view closest to its shot, before any sheet panel", () => {
+  const card = {
+    id: "chr-1",
+    referenceIds: ["own", "portrait", "turned", "standing"],
+    views: { portrait: "portrait", threeQuarter: "turned", fullBody: "standing" },
+    sheet: {
+      jobId: "job",
+      panels: [
+        { role: "side", referenceId: "side" },
+        { role: "back", referenceId: "back" },
+      ],
+    },
+  };
+  const run = (prompt) =>
+    sheetReferences({
+      references: [{ assetId: "own", slot: "reference" }],
+      prompt,
+      cards: [card],
+    })[0].assetId;
+  assert.equal(run("A close-up of her laughing"), "portrait");
+  assert.equal(run("Side view, mid-stride"), "turned");
+  assert.equal(run("Waist-up, glancing over her shoulder"), "turned");
+  assert.equal(run("Full-length shot on the platform"), "standing");
+  // No approved view faces away, so the sheet's back panel stays closest.
+  assert.equal(run("Back view of her walking into the fog"), "back");
+  assert.equal(run("At a café table"), "own");
+});
+
+test("two characters each keep one image and their leads name it by number", () => {
+  const cards = [
+    { id: "chr-a", referenceIds: ["ana", "ana-2"], description: "red hair" },
+    {
+      id: "chr-b",
+      referenceIds: ["ben", "ben-portrait"],
+      views: { portrait: "ben-portrait" },
+      description: "grey beard",
+    },
+  ];
+  const profile = {
+    editReferences: true,
+    mediaInputs: [
+      { id: "reference", role: "reference" },
+      { id: "reference-2", role: "reference", follows: "reference" },
+      { id: "reference-3", role: "reference", follows: "reference-2" },
+    ],
+  };
+  const prompt = `${characterLead("red hair")} ${characterLead("grey beard")} A close-up at the bar.`;
+  // Drafted out of slot order: numbering follows the profile's slots.
+  const references = sheetReferences({
+    references: [
+      { assetId: "ben", slot: "reference-2" },
+      { assetId: "ana", slot: "reference" },
+    ],
+    prompt,
+    cards,
+    profile,
+  });
+  assert.deepEqual(references, [
+    { assetId: "ben-portrait", slot: "reference-2" },
+    { assetId: "ana", slot: "reference" },
+  ]);
+  assert.equal(
+    characterPrompt({ prompt, references, cards, profile }),
+    "The person from reference image 1, red hair, with the same face, hair and build. The person from reference image 2, grey beard, with the same face, hair and build. A close-up at the bar.",
   );
 });
 
