@@ -171,6 +171,18 @@ test("an import from chat goes through the same pipeline, records chat as its or
   assert.equal(install.status, "downloading");
   assert.equal(started[0].file, "watercolour-v2.safetensors");
   assert.equal(started[0].sha256, catalogue.entry(key).sha256);
+  const metadata = { hidden: true, tags: ["watercolour"], guidance: "Use a textured surface." };
+  await call("PATCH", "/api/library/catalogue", { key, patch: metadata });
+  const editedItem = (await call("GET", "/api/library/items")).items.find(
+    (item) => item.key === key,
+  );
+  assert.deepEqual(
+    { hidden: editedItem.hidden, tags: editedItem.tags, guidance: editedItem.guidance },
+    metadata,
+  );
+  await call("PATCH", "/api/library/catalogue", { key, patch: { hidden: null } });
+  const shown = (await call("GET", "/api/library/items")).items.find((item) => item.key === key);
+  assert.equal(shown.hidden, undefined);
   assert.equal(
     (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" })).ok,
     false,

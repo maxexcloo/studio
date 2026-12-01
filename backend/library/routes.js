@@ -288,10 +288,13 @@ const itemFields = [
   "version",
   "baseModel",
   "families",
+  "guidance",
+  "hidden",
   "role",
   "type",
   "triggers",
   "strength",
+  "tags",
   "note",
   "uncensored",
   "links",
@@ -340,6 +343,7 @@ export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, prof
     for (const field of itemFields)
       if (entry[field] !== undefined && entry[field] !== "") item[field] = entry[field];
     if (!item.title && info.title) item.title = info.title;
+    if (item.hidden === undefined && info.hidden) item.hidden = true;
     if (!item.role && info.role) item.role = info.role;
     if (!item.type && info.type) item.type = info.type;
     if (!item.baseModel && info.base) item.baseModel = info.base;
