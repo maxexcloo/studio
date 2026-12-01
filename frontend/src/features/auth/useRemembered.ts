@@ -7,7 +7,7 @@ import { useAccount } from "./AccountGate";
  * `studio-<name>:<account>`, so each account on a browser keeps its own. Remember settled choices
  * (modes, filters, tabs, drafts), never transient ones such as open popups or selections.
  */
-export const rememberedKey = (name: string, account: string) => `studio-${name}:${account}`;
+const rememberedKey = (name: string, account: string) => `studio-${name}:${account}`;
 
 export function useRememberedKey(name: string) {
   return rememberedKey(name, useAccount().data?.account?.id ?? "local");

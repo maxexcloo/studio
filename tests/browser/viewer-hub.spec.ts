@@ -690,7 +690,9 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
   if (testInfo.project.use.isMobile) {
     await field.focus();
     await expect.poll(height).toBeLessThan(line * 1.5);
-    const ai = (await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).boundingBox())!;
+    const ai = (await viewer
+      .getByRole("button", { name: "AI for Prompt", exact: true })
+      .boundingBox())!;
     const send = (await viewer
       .getByRole("button", { name: "Generate", exact: true })
       .boundingBox())!;

@@ -79,7 +79,7 @@ export function accountPreferences(ownerId = "") {
 /** Which preferences the account has saved, so a value carried over from a device never replaces one. */
 export const savedPreferenceKeys = (ownerId = "") => Object.keys(saved(ownerId));
 
-export function checkActionSettings(value) {
+function checkActionSettings(value) {
   if (
     !value ||
     typeof value !== "object" ||

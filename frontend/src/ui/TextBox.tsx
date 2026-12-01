@@ -559,7 +559,7 @@ export function TextBox({
             {edits.filter((action) => action.id === "clear").map(barEdit)}
             {!submit && send}
             {showDone && (
-              <Button radius="xl" onPointerDown={(event) => event.preventDefault()} onClick={close}>
+              <Button radius="xl" onPointerDown={keepFocus} onClick={close}>
                 Done
               </Button>
             )}
@@ -577,7 +577,7 @@ export function TextBox({
                       variant="subtle"
                       color="gray"
                       disabled={each.disabled}
-                      onPointerDown={(event) => event.preventDefault()}
+                      onPointerDown={keepFocus}
                       onClick={send}
                     >
                       <ArrowUp size={16} />
@@ -592,7 +592,7 @@ export function TextBox({
                   rightSection={<ArrowUp size={16} />}
                   disabled={each.disabled}
                   // Sending before the keyboard drops keeps the text's blur from closing first.
-                  onPointerDown={(event) => event.preventDefault()}
+                  onPointerDown={keepFocus}
                   onClick={send}
                 >
                   {each.label}

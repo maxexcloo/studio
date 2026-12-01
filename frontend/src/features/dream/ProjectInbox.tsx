@@ -312,9 +312,7 @@ function Drafts({ items, label }: { items: DreamItem[]; label: string }) {
               loading="lazy"
             />
           </UnstyledButton>
-          <Badge size="xs" color="gray">
-            Draft
-          </Badge>
+          <Badge color="gray">Draft</Badge>
         </Stack>
       ))}
       {preview.element}
