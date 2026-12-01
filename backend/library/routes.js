@@ -713,7 +713,7 @@ export function registerLibraryRoutes(
       profileDefinitions().catch(() => []),
     ]);
     const have = inventoryError ? null : installedKeys(files);
-    const state = await updates.settle(have).catch(() => updates.summary(have));
+    const state = await updates.settle(have, { waitForDownloads: false });
     const transfers = downloads();
     const byFile = new Map(
       [
