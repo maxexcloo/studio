@@ -1130,9 +1130,7 @@ test("Library › Presets lists what each preset holds, renames with unique name
   );
 });
 
-test("Selecting Presets takes a click or Space anywhere on a row, leaving its links and menus alone", async ({
-  page,
-}) => {
+test("Selecting Presets takes a click, Space or Enter anywhere on a row", async ({ page }) => {
   const state = await fixtures(page);
   state.presets.push({
     id: "heron",
@@ -1145,7 +1143,11 @@ test("Selecting Presets takes a click or Space anywhere on a row, leaving its li
   const table = page.getByRole("table", { name: "Presets", exact: true });
   const row = table.getByRole("row", { name: "Heron", exact: true });
   const check = row.getByRole("checkbox", { name: "Select Heron", exact: true });
-  await page.getByRole("button", { name: "Select Items", exact: true }).click();
+  await expect(row).toBeVisible();
+  await page
+    .getByRole("region", { name: "Library: Presets", exact: true })
+    .getByRole("button", { name: "Select Items", exact: true })
+    .click();
   await row.getByText("Heron", { exact: true }).click();
   await expect(check).toBeChecked();
   await row.press(" ");
