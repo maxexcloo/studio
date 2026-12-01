@@ -1316,7 +1316,9 @@ export async function promptTool(scope: Page | Locator, box: string, label: stri
 /** Opens a text box's tools menu. */
 export async function promptMenu(scope: Page | Locator, box: string) {
   const page = "page" in scope ? scope.page() : scope;
-  const button = scope.getByRole("button", { name: new RegExp(`^(AI|More) ${box} Actions$`) });
+  const buttons = scope.getByRole("button", { name: new RegExp(`^(AI|Actions for ${box})$`) });
+  // The composer's Negative Prompt follows its Prompt.
+  const button = box === "Negative Prompt" ? buttons.last() : buttons.first();
   // The phone Generate sheet shows a box's AI menu at rest, and its other tools while it is typed in.
   const text = page
     .getByRole("dialog", { name: "Generate", exact: true })
