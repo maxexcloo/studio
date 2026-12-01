@@ -72,10 +72,7 @@ for (const review of [false, true]) {
       height: 1024,
       createdAt: stamp,
     });
-    if (review)
-      await page.addInitScript(() => {
-        localStorage.setItem("studio-animate-modifiers:local", '["slow"]');
-      });
+    if (review) state.preferences.preferences.animateModifiers = ["slow"];
     await page.goto("/images");
     const tile = page.getByRole("button", { name: "Open image: Amber Bird", exact: true });
     if (!review) {
