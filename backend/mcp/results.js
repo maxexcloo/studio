@@ -252,7 +252,6 @@ export function registerResultTools({
           owner,
           { signal },
         );
-        const path = kind === "video" ? "videos" : "images";
         const scope = group === "chats" ? "chat" : "set";
         return mcpJson({
           collections: collections.map(({ id, title, subject, count }) => ({
@@ -260,7 +259,7 @@ export function registerResultTools({
             title,
             ...(subject && { subject }),
             count,
-            link: `${media.publicUrl}/${path}?${new URLSearchParams({ [scope]: id })}`,
+            link: media.galleryUrl(owner, { kind, [scope]: id }),
           })),
           result_count: total,
           ...(nextOffset !== null && { cursor: String(nextOffset) }),

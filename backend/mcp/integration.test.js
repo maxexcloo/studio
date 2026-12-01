@@ -5432,8 +5432,13 @@ test("Search lists owned Gallery collections and follows their pagination", asyn
     before: "2026-11-29",
   };
   const page = data(await call(alice, "search", args));
+  const { link } = page.collections[0];
+  assert.deepEqual(ownership(f.dataDir).link(localLink(f, link).split("/").at(-1)).gallery, {
+    kind: "video",
+    set: "coast & tide",
+  });
   assert.deepEqual(page, {
-    collections: [{ ...first, link: "https://studio.example.test/videos?set=coast+%26+tide" }],
+    collections: [{ ...first, link }],
     result_count: 3,
     cursor: "1",
   });
