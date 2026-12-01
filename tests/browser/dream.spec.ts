@@ -2768,7 +2768,7 @@ test("New Project suggests an empty brief field and Undo restores it", async ({
       brief: { description: "", styles: "", avoid: "" },
     },
   ]);
-  await editor.getByRole("button", { name: "AI", exact: true }).click();
+  await editor.getByRole("button", { name: "AI for Style", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(editor.getByRole("status")).toHaveCount(0);
 });

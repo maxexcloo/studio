@@ -397,7 +397,7 @@ test("Viewer prompt suggestions use the selected operation and wait for review",
     await openSource();
   };
   const openAI = async () => {
-    await viewer.getByRole("button", { name: "AI", exact: true }).click();
+    await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
     return page.getByRole("menu").first();
   };
   await expect.poll(() => suggestionActions).toEqual(["prepared"]);
@@ -508,9 +508,9 @@ test("Custom Animation suggests what could happen from the image, filling the in
   const dialog = page.getByRole("dialog", { name: "Custom Animation", exact: true });
   await dialog
     .locator('[data-position="right"]')
-    .getByRole("button", { name: "AI", exact: true })
+    .getByRole("button", { name: "AI for Instruction", exact: true })
     .click();
-  const menu = page.getByRole("menu", { name: "AI", exact: true });
+  const menu = page.getByRole("menu", { name: "AI for Instruction", exact: true });
   await expandAssistantMenu(menu, "Suggestions");
   await menu.getByRole("menuitem", { name: "Wings Unfold", exact: true }).click();
   expect(asked.length).toBeGreaterThan(0);
@@ -737,7 +737,7 @@ test("Review stays off after editing and Reset, while an explicit opt-in preserv
     request: steps[2].request,
   });
   expect(state.jobs).toHaveLength(1);
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(viewer.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(edited);
   menu = await viewerChangeMenu(page);

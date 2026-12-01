@@ -1256,9 +1256,9 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
   await expect(negative).toBeVisible();
   await expect(tools).toHaveCount(0);
   await expect(negativeTools).toHaveCount(0);
-  await expect(sheet.getByRole("button", { name: "AI", exact: true })).toHaveCount(2);
+  await expect(sheet.getByRole("button", { name: /^AI for (Negative )?Prompt$/ })).toHaveCount(2);
   // The menu opens from the text's corner and leaves the keyboard down.
-  await sheet.getByRole("button", { name: "AI", exact: true }).first().click();
+  await sheet.getByRole("button", { name: "AI for Prompt", exact: true }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(prompt).not.toBeFocused();

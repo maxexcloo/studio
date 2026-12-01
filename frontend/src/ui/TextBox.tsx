@@ -359,7 +359,7 @@ export function TextBox({
               onMouseDown={focusTool}
               variant="subtle"
               color="gray"
-              aria-label={ai ? "AI" : `Actions for ${title}`}
+              aria-label={ai ? `AI for ${title}` : `Actions for ${title}`}
               aria-busy={Boolean(busy) || undefined}
               aria-description={busy}
             >
