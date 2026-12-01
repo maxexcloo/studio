@@ -467,8 +467,9 @@ async function runRadiance(
     }
     const failure = describeFailure({ message: error.message });
     const loraHostPressure =
-      error.status === 503 &&
-      /^Radiance: loras: .*more is still to be allocated/i.test(error.message);
+      /^Radiance: loras: .*of memory is available, .*more is still to be allocated \(the pinned host pools\b/i.test(
+        error.message,
+      );
     if (
       loraHostPressure ||
       /cannot be pinned|startup failed with out of memory/i.test(failure.summary)

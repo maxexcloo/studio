@@ -420,6 +420,16 @@ const longFetch = ((url: string, init: object) =>
 /** Covers a cold model load plus queueing and generation. */
 export const radianceWorkMs = 30 * 60_000;
 
+function imageTransportError(error: Error, phase: string): never {
+  if (!(error instanceof TypeError) && error.name !== "TimeoutError") throw error;
+  const cause = error.cause as { code?: unknown } | undefined;
+  const code =
+    typeof cause?.code === "string" && /^[A-Z][A-Z0-9_]{1,39}$/.test(cause.code)
+      ? ` (${cause.code})`
+      : "";
+  throw new Error(`Radiance: image connection failed ${phase}${code}.`, { cause: error });
+}
+
 export class RadianceClient {
   private base: string;
   private fetchImpl: typeof fetch;
@@ -530,7 +540,12 @@ export class RadianceClient {
 
   /** Every picture an image request made, as bytes. */
   async images(route: string, body: object | FormData, signal: AbortSignal) {
-    const answer = await (await this.call("POST", route, body, signal)).json();
+    const response = await this.call("POST", route, body, signal).catch((error) =>
+      imageTransportError(error, "while waiting for a response"),
+    );
+    const answer = await response
+      .json()
+      .catch((error) => imageTransportError(error, "while reading the response"));
     const images = (answer?.data || []).map((item: Values) =>
       Buffer.from(String(item?.b64_json || ""), "base64"),
     );

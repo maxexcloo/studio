@@ -282,6 +282,10 @@ The workflow requires a custom node absent from the worker. Check the worker rec
 
 The recorded run is absent from the provider's queue and history. Check for a worker restart or cleared history. Confirm it cannot still complete before retrying; Studio does not adopt unrelated worker history.
 
+#### Lost the connection to Radiance
+
+Studio could not finish receiving an image response. The failure details show whether the connection failed before or during the response. Check that Radiance is running, then retry.
+
 #### Lost the connection to ComfyUI
 
 Inspect worker health, logs and connectivity. An offline worker does not prove a generation stopped. Studio recovers recorded provider jobs after restart before deciding whether work can be retried.

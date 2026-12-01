@@ -3672,7 +3672,12 @@ test("Passing a shown side leaves its peers unjudged and Undo restores the compa
 });
 
 test("A comparison varies one thing on a kept image's prompt; answers keep, discard and teach", async (t) => {
-  const fx = fixture(t);
+  const fx = fixture(t, [
+    profiles[0],
+    { ...profiles[1], id: "square-only", constraints: { height: { max: 1024 } } },
+    { ...profiles[1], defaults: { width: 1024, height: 1024, steps: 8 } },
+    profiles[2],
+  ]);
   const { dataDir, dream, state, store, taste, finish, live, dreamOnce } = fx;
   // A kept image alice generated with FLUX: the comparison's starting point.
   const session = store.createSession("alice", "Gallery").id;
@@ -3691,6 +3696,8 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
     status: "done",
     rating: "liked",
     prompt: "a fox in snow",
+    width: 896,
+    height: 1184,
     settings: { profileId: "flux" },
   });
   await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
@@ -3698,6 +3705,13 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
   assert.ok(await dreamOnce());
   await dream.tick();
   const [a, b] = live("alice");
+  assert.deepEqual(
+    [a, b].map(({ input }) => [input.width, input.height, input.steps]),
+    [
+      [896, 1184, 20],
+      [896, 1184, 8],
+    ],
+  );
   assert.deepEqual(
     [a, b].map((job) => [job.input.profileId, job.input.prompt, job.input.seed, job.dream?.pair]),
     [

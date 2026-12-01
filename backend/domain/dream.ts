@@ -691,6 +691,23 @@ const motionInstruction = (uncensored: boolean, turn: number, context: string) =
 
 const kindOf = (value: { kind?: unknown; type?: unknown }): Kind =>
   value.kind === "video" || value.type === "video" ? "video" : "image";
+function matchingImageCanvas(profile: DreamProfile, width: number, height: number) {
+  if (!(width > 0 && height > 0)) return;
+  if (isCloudProfile(profile)) {
+    const resolution = profile.options?.resolutions?.find((tier) =>
+      profile.aspectPresets?.some(
+        ({ sizes }) => sizes?.[tier]?.w === width && sizes[tier].h === height,
+      ),
+    );
+    return resolution ? { width, height, resolution } : undefined;
+  }
+  if (
+    snapDimension(width, profile.constraints?.width) === width &&
+    snapDimension(height, profile.constraints?.height) === height
+  )
+    return { width, height };
+}
+
 function largerImageSize(
   profile: DreamProfile,
   input: GenerationInput,
@@ -2950,19 +2967,8 @@ export function createDream(options: {
       )
         continue;
       if (!fittingStack(profile, stack)) continue;
-      const cloud = isCloudProfile(listed);
-      const resolution = profile.options?.resolutions?.find((tier) =>
-        profile.aspectPresets?.some(
-          ({ sizes }) => sizes?.[tier]?.w === width && sizes[tier].h === height,
-        ),
-      );
-      if (
-        cloud
-          ? !resolution
-          : snapDimension(width, profile.constraints?.width) !== width ||
-            snapDimension(height, profile.constraints?.height) !== height
-      )
-        continue;
+      const canvas = matchingImageCanvas(profile, width, height);
+      if (!canvas) continue;
       const defaults = resolveImageMode(profile, input).defaults ?? profile.defaults;
       return {
         input: {
@@ -2971,13 +2977,11 @@ export function createDream(options: {
           model: profile.model,
           workflow: profile.workflow,
           profileBackend: pinned?.id,
-          ...(cloud && { resolution }),
+          ...canvas,
           referenceAssets: input.referenceAssets,
           referenceRole: input.referenceRole,
           loras: input.loras,
           ...(typeof input.negative === "string" && { negative: input.negative }),
-          width,
-          height,
         },
         why: `Recreated a liked image with ${profile.label || profile.id}`,
       };
@@ -3862,27 +3866,37 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       trials?: string[];
       weight?: number;
     }[] = [];
-    const others = profiles.filter((entry) => kindOf(entry) === "image" && entry.id !== profile.id);
-    if (others.length) {
+    const width = Number(base.item.width || input.width || profile.defaults?.width);
+    const height = Number(base.item.height || input.height || profile.defaults?.height);
+    const canvas = matchingImageCanvas(profile, width, height);
+    const others = profiles.flatMap((candidate): Side[] => {
+      if (candidate.id === profile.id || kindOf(candidate) !== "image") return [];
+      const settings = matchingImageCanvas(candidate, width, height);
+      return settings
+        ? [
+            {
+              label: candidate.label || candidate.id,
+              value: candidate.id,
+              profile: candidate,
+              loras: fit(candidate, loras),
+              settings,
+            },
+          ]
+        : [];
+    });
+    if (canvas && others.length) {
       const other = others[random(others.length)];
-      const firstLabels = new Set([profile.label || profile.id, other.label || other.id]);
-      const third = others.find(
-        (entry) =>
-          firstLabels.size === 2 &&
-          entry.id !== other.id &&
-          !firstLabels.has(entry.label || entry.id),
-      );
-      const modelSide = (candidate: DreamProfile): Side => ({
-        label: candidate.label || candidate.id,
-        value: candidate.id,
-        profile: candidate,
-        loras: fit(candidate, loras),
+      const baseline = same(profile.label || profile.id, profile.id, {
+        settings: { ...settings, ...canvas },
       });
+      const third = others.find(
+        (entry) => entry !== other && entry.label !== baseline.label && entry.label !== other.label,
+      );
       choices.push({
         question: "Which Model?",
         axis: "profile",
-        sides: [same(profile.label || profile.id, profile.id), modelSide(other)],
-        third: third && modelSide(third),
+        sides: [baseline, other],
+        third: baseline.label !== other.label ? third : undefined,
       });
     }
     const active = new Set(loras.map(({ name }) => name));
