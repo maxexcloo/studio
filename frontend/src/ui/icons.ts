@@ -13,6 +13,7 @@ import {
   ChevronRight,
   CircleCheck,
   CircleMinus,
+  Clapperboard,
   ClipboardPaste,
   Columns2,
   ContactRound,
@@ -36,6 +37,7 @@ import {
   FolderUp,
   GalleryHorizontalEnd,
   Gauge,
+  Globe,
   Heart,
   History,
   Image,
@@ -139,7 +141,7 @@ export const icons = {
   add: Plus,
   /** Making an account an administrator; Make User takes `account`. */
   administrator: ShieldUser,
-  animate: Play,
+  animate: Clapperboard,
   /** Appearance: the header's popover of colour scheme, background and motion. */
   appearance: Palette,
   /** Prompt assistance, including suggestions and templates. */
@@ -149,6 +151,8 @@ export const icons = {
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
   /** Character cards: their tab, section and Use as Character. */
+  /** Browsing a site for media to import, such as Redlib. */
+  browse: Globe,
   character: ContactRound,
   /** The chat site (LibreChat) the navigation links to. */
   chat: MessageCircle,
