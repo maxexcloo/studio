@@ -4,6 +4,7 @@ import {
   Box,
   Button,
   Card,
+  Checkbox,
   FocusTrap,
   Group,
   Image,
@@ -34,6 +35,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
+import { selectable } from "../../ui/selectable";
 import { TextBox } from "../../ui/TextBox";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
@@ -54,6 +56,7 @@ import { ReferenceSlots, referenceCellType } from "../generation/ReferenceSlots"
 import { useReferenceBrowser } from "../generation/useReferenceBrowser";
 import { CardIdeas, useCardIdeas } from "./CardIdeas";
 import { useGenerateReferences } from "./queries";
+import type { CardSelection } from "./useCardSelection";
 
 /**
  * A card's editor: a dialog, full screen on phones, whose body scrolls. Above the desktop
@@ -344,44 +347,70 @@ export function LibraryCard({
   candidates?: string;
   menu: ReactNode;
   onUse?: () => void;
-  selection?: ReactNode;
+  selection?: CardSelection;
   children: ReactNode;
 }) {
   const preview = useMediaPreview();
   const [cover] = images;
+  const coverImage = cover && (
+    <Image
+      src={cover.thumbnailUrl || cover.url}
+      alt={name}
+      h="100%"
+      fit="cover"
+      style={{ objectPosition: "top" }}
+      fallbackSrc=""
+    />
+  );
+  const check = selection && (
+    <Checkbox
+      aria-label={`Select ${name}`}
+      checked={selection.checked}
+      disabled={selection.disabled}
+      onChange={(event) => selection.onChange(event.currentTarget.checked)}
+    />
+  );
   return (
-    <Card withBorder padding="sm" role="listitem" aria-label={name}>
+    <Card
+      withBorder
+      padding="sm"
+      role="listitem"
+      aria-label={name}
+      {...(selection &&
+        selectable(
+          selection.checked,
+          () => selection.onChange(!selection.checked),
+          selection.disabled,
+        ))}
+    >
       {cover ? (
         <Card.Section pos="relative">
           <AspectRatio ratio={1}>
-            <UnstyledButton
-              aria-label={`Preview ${name}`}
-              onClick={() =>
-                preview.open(
-                  images.map((asset, index) =>
-                    pictureItem({
-                      ...asset,
-                      url: asset.url || asset.thumbnailUrl,
-                      name: `${name} ${index + 1}`,
-                    }),
-                  ),
-                )
-              }
-            >
-              <Image
-                src={cover.thumbnailUrl || cover.url}
-                alt={name}
-                h="100%"
-                fit="cover"
-                style={{ objectPosition: "top" }}
-                fallbackSrc=""
-              />
-            </UnstyledButton>
+            {selection ? (
+              coverImage
+            ) : (
+              <UnstyledButton
+                aria-label={`Preview ${name}`}
+                onClick={() =>
+                  preview.open(
+                    images.map((asset, index) =>
+                      pictureItem({
+                        ...asset,
+                        url: asset.url || asset.thumbnailUrl,
+                        name: `${name} ${index + 1}`,
+                      }),
+                    ),
+                  )
+                }
+              >
+                {coverImage}
+              </UnstyledButton>
+            )}
           </AspectRatio>
           <Box pos="absolute" top={8} right={8}>
-            {selection ? (
+            {check ? (
               <Paper p={4} radius="sm" withBorder>
-                {selection}
+                {check}
               </Paper>
             ) : (
               menu
@@ -408,7 +437,7 @@ export function LibraryCard({
               {name}
             </Text>
           )}
-          {!cover && (selection || menu)}
+          {!cover && (check || menu)}
         </Group>
         {!cover && candidates && (
           <Anchor component={Link} to={`/compare/${encodeURIComponent(candidates)}`} size="sm">

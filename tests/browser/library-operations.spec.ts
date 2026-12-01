@@ -90,6 +90,9 @@ test("Inbox applies quick decisions immediately and restores only failed selecti
   const harbour = page.getByRole("checkbox", { name: "Select Harbour", exact: true });
   const workshop = page.getByRole("checkbox", { name: "Select Workshop", exact: true });
   await expect(harbour).toBeVisible();
+  await inbox.getByText("A quiet harbour.", { exact: true }).click();
+  await expect(harbour).toBeChecked();
+  await expect(workshop).not.toBeChecked();
   await page.getByRole("checkbox", { name: "Select All", exact: true }).check();
   await page.getByRole("button", { name: "Accept Selected", exact: true }).click();
   try {
@@ -1125,6 +1128,32 @@ test("Library › Presets lists what each preset holds, renames with unique name
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "A grey heron",
   );
+});
+
+test("Selecting Presets takes a click or Space anywhere on a row, leaving its links and menus alone", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  state.presets.push({
+    id: "heron",
+    title: "Heron",
+    input: { prompt: "A grey heron" },
+    parts: ["prompt"],
+    savedAt: stamp,
+  });
+  await page.goto("/library#presets");
+  const table = page.getByRole("table", { name: "Presets", exact: true });
+  const row = table.getByRole("row", { name: "Heron", exact: true });
+  const check = row.getByRole("checkbox", { name: "Select Heron", exact: true });
+  await page.getByRole("button", { name: "Select Items", exact: true }).click();
+  await row.getByText("Heron", { exact: true }).click();
+  await expect(check).toBeChecked();
+  await row.press(" ");
+  await expect(check).not.toBeChecked();
+  await row.press("Enter");
+  await expect(check).toBeChecked();
+  await check.click();
+  await expect(check).not.toBeChecked();
 });
 
 test("Library preset loading confirms replacement and restores saved references without old run context", async ({
