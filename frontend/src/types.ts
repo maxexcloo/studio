@@ -30,7 +30,7 @@ export interface Profile {
   uncensored?: boolean;
   /** Drafted by the assistant and not yet approved; only administrators see it. */
   aiDrafted?: boolean;
-  /** Most of its runs in the last week failed (backend stats.js). */
+  /** The provider reported a failed load or the model's recent failure rate is high. */
   failing?: boolean;
   /** A combined profile: the backend it runs on now, and every backend it has. */
   backend?: string;
