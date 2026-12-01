@@ -193,7 +193,7 @@ test("Guide editing and restoring an earlier version create distinct saved revis
   );
   // Its profile count reveals their names.
   const usedBy = page.getByRole("button", { name: "2 Models", exact: true });
-  await usedBy.click();
+  await usedBy.hover();
   await expect(
     page.getByRole("dialog", { name: "Models Using Owned Guide", exact: true }),
   ).toContainText("Fox QualityOwl Fast");

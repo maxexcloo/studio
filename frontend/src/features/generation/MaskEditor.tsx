@@ -6,7 +6,6 @@ import {
   FocusTrap,
   Group,
   LoadingOverlay,
-  Modal,
   SegmentedControl,
   Slider,
   Stack,
@@ -24,6 +23,7 @@ import type { ReferenceAsset } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 
@@ -323,13 +323,12 @@ export default function MaskEditor({
     </Group>
   );
   return (
-    <Modal
+    <PhoneModal
       opened
       onClose={close}
       title="Paint the Area to Edit"
       closeButtonProps={{ "aria-label": "Close Mask Editor" }}
       size="xl"
-      fullScreen={phone}
       classNames={phone ? { content: classes.sheet, body: classes.sheetBody } : undefined}
       removeScrollProps={{ allowPinchZoom: true }}
     >
@@ -519,6 +518,6 @@ export default function MaskEditor({
           </Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

@@ -28,7 +28,7 @@ depends = [
 
 # Copy uses straight apostrophes.
 [tasks."check:apostrophes"]
-run = "! git grep -n '’' -- backend frontend/src"
+run = "! git grep -n '’' -- backend frontend/src shared"
 
 [tasks."check:oxlint"]
 run = "oxlint --deny-warnings"
@@ -41,7 +41,7 @@ run = "node dev.mjs --demo"
 
 [tasks.test]
 run = '''
-node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.{js,ts}' 'frontend/**/*.test.ts'
+node --test --test-timeout=60000 ${STUDIO_TEST_SHARD:+--test-shard="$STUDIO_TEST_SHARD"} 'backend/**/*.test.{js,ts}' 'frontend/**/*.test.ts' 'shared/**/*.test.ts'
 '''
 
 [tasks."test:browser"]

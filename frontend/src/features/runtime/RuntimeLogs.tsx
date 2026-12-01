@@ -1,4 +1,4 @@
-import { Alert, Button, Code, Group, Modal, ScrollArea, Select, Stack, Tabs } from "@mantine/core";
+import { Alert, Button, Code, Group, ScrollArea, Select, Stack, Tabs } from "@mantine/core";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -8,6 +8,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { CopyButton } from "../../ui/CopyButton";
 import { dateFormat } from "../../ui/dates";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { plural } from "../../ui/plural";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
@@ -117,7 +118,6 @@ export function LogDialog({
   parts: { value: string; label: string; content: ReactNode }[];
   initial?: string;
 }) {
-  const phone = usePhone();
   const [tab, setTab] = useState<string | null>(null);
   // Callers clear the record their parts read as they close.
   const content = useLastWhileClosing(opened ? { title, parts } : null);
@@ -126,13 +126,12 @@ export function LogDialog({
     ? tab
     : (initial ?? shownParts[0]?.value);
   return (
-    <Modal
+    <PhoneModal
       opened={opened}
       onClose={onClose}
       onExitTransitionEnd={() => setTab(null)}
       title={content?.title}
       size="xl"
-      fullScreen={phone}
     >
       <Stack>
         {shownParts.length === 1 ? (
@@ -157,7 +156,7 @@ export function LogDialog({
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }
 
