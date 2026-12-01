@@ -149,7 +149,7 @@ export function useItemChange<T extends string>(
             action === "edit" ? "refine" : action === "animate" && !video ? "animate" : "image",
           sameSeed: action === "recreate" && !freshSeed,
           count: action === "recreate" ? count : undefined,
-          ...(action === "edit" && { profileId, profileBackend: proposal.profileBackend }),
+          ...(action === "edit" && { profileId }),
         },
         onQueued,
         onRejected,

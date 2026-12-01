@@ -1157,11 +1157,19 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await page.route("**/api/chat-choices", (route) => {
     if (route.request().method() === "DELETE") cleared = true;
     return route.fulfill({
-      json: { chats: cleared ? [] : [{ chat: "one", title: "One Chat", count: 2, at: stamp }] },
+      json: {
+        chats: cleared
+          ? []
+          : [{ chat: "one", title: "One Chat", image: { tier: "turbo" }, count: 2, at: stamp }],
+      },
     });
   });
   await chat.getByRole("button", { name: "Manage Chat Choices", exact: true }).click();
   const choices = page.getByRole("dialog", { name: "Chat Choices", exact: true });
+  // A kept speed leaves the model to Studio.
+  await expect(
+    choices.getByText(/^Images: any Super Fast model · 2 of each prompt · /),
+  ).toBeVisible();
   await choices.getByRole("button", { name: "Clear All", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Clear All Chat Choices", exact: true });
   await confirm.getByRole("button", { name: "Clear All", exact: true }).click();

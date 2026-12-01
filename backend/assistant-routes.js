@@ -22,7 +22,7 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
  *                                       duration?, frames?, fps? } → { prompt, model, thinking }:
  *                                       Animate's motion prompt for Review Prompt
  *   POST /api/assistant/negative        { profileId, prompt, cfg?, loras? } → { negative | null, unused }
- *   POST /api/assistant/loras           { profileId, prompt, profileBackend?, hasReferences? } → { loras }
+ *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
 import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
 import { directRoute, disconnectSignal } from "./domain/direct-route.ts";
@@ -185,7 +185,6 @@ export function registerAssistantRoutes(
     const backend = runBackend(
       listed.backendOptions || [],
       listed.backend,
-      body?.profileBackend,
       hasReferences,
       withLoras,
     );

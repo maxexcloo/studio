@@ -2,6 +2,7 @@ import {
   activeLora,
   isCloudVideoProfile,
   loraRejection,
+  pictureSlots,
   profileBackendLabels,
   profileNameParts,
   runBackend,
@@ -12,7 +13,6 @@ import {
   grokPinnedResolutions,
   grokVideoDefaultResolution,
   maxImageCount,
-  profileStartingSize,
   selectedResolution,
   withResolution,
 } from "../../../../shared/resolution.ts";
@@ -36,19 +36,21 @@ export const usesNegative = (profile?: Profile) =>
 export const backendLabel = (id: string) => profileBackendLabels[id] || id;
 
 /**
- * A run's backend supplies its own settings, controls and reference slots: `backend` when asked
- * for, else the one a run with or without `references` and `loras` uses (runBackend).
+ * A run's backend supplies its own settings, controls and reference slots: the one Studio routes a
+ * run with or without `references` and `loras` to (runBackend).
  */
-export function profileForBackend(
-  profile: Profile | undefined,
-  backend?: string,
-  references = false,
-  loras = false,
-) {
-  const id = profile?.backend
-    ? runBackend(profile.backendOptions || [], profile.backend, backend, references, loras)
-    : backend;
-  const option = profile?.backendOptions?.find((option) => option.id === id);
+export function profileForRun(profile: Profile | undefined, references = false, loras = false) {
+  return profile?.backend
+    ? profileOnBackend(
+        profile,
+        runBackend(profile.backendOptions || [], profile.backend, references, loras),
+      )
+    : profile;
+}
+
+/** A combined profile as it runs on `backend`, such as the one a result recorded. */
+export function profileOnBackend(profile: Profile | undefined, backend?: string) {
+  const option = profile?.backendOptions?.find((option) => option.id === backend);
   return profile && option?.profile
     ? {
         ...option.profile,
@@ -63,19 +65,15 @@ export function profileForBackend(
 }
 
 /** Whether a profile's reference run accepts an image. */
-export function takesReferences(profile: Profile | undefined, backend?: string) {
-  const run = profileForBackend(profile, backend, true);
+export function takesReferences(profile: Profile | undefined) {
+  const run = profileForRun(profile, true);
   return Boolean(
     run && (run.mediaInputs?.length || run.capabilities.img2img || run.capabilities.imageInput),
   );
 }
 
-export function profileForLoras(
-  profile: Profile | undefined,
-  backend?: string,
-  references = false,
-) {
-  const selected = profileForBackend(profile, backend, references, true);
+export function profileForLoras(profile: Profile | undefined, references = false) {
+  const selected = profileForRun(profile, references, true);
   const mode = references && selected?.imageModes?.reference;
   return selected && mode
     ? { ...selected, ...mode, defaults: { ...selected.defaults, ...mode.defaults } }
@@ -105,34 +103,8 @@ export function generationLoras(
   metadata: Record<string, LoraMetadata>,
 ) {
   if (!input.loras.length) return input.loras;
-  const run = profileForLoras(profile, input.profileBackend, hasReferences);
+  const run = profileForLoras(profile, hasReferences);
   return input.loras.filter(({ name }) => loraFitsProfile(name, run, metadata[name]));
-}
-
-/** Backend defaults follow the switch; settings the person changed remain their own. */
-export function backendInputPatch(input: GenerationInput, profile: Profile, backend: string) {
-  const next = profileForBackend(profile, backend)!;
-  const patch: Partial<GenerationInput> = { profileBackend: backend };
-  const previousSize = profileStartingSize(profile);
-  const nextSize = profileStartingSize(next);
-  const previousDefaults: Record<string, string | number | undefined> = {
-    ...profile.defaults,
-    ...previousSize,
-  };
-  const nextDefaults = { ...next.defaults, ...nextSize };
-  for (const [key, value] of Object.entries(nextDefaults))
-    if (
-      key !== "resolutionTier" &&
-      (input[key] === undefined || input[key] === previousDefaults[key])
-    )
-      patch[key] = value;
-  if (
-    input.width === previousSize.width &&
-    input.height === previousSize.height &&
-    input.resolutionTier === previousSize.resolutionTier
-  )
-    patch.resolutionTier = nextSize.resolutionTier;
-  return patch;
 }
 
 /** A profile name as lists show it, without a backend segment such as "· ComfyUI". */
@@ -154,7 +126,7 @@ export function referenceDetails(
         (input.referenceAssets?.[index]?.assetId === asset.id
           ? input.referenceAssets[index].slot
           : undefined) ||
-        profile?.mediaInputs?.[0]?.id ||
+        pictureSlots(profile?.mediaInputs)[0]?.id ||
         implicitReferenceSlot.id,
   }));
 }
@@ -214,7 +186,7 @@ export function addReference(
   references: ReferenceAsset[],
   asset: ReferenceAsset,
   profile?: SlotLayout,
-  slot = profile?.mediaInputs?.[0]?.id || "image",
+  slot = pictureSlots(profile?.mediaInputs)[0]?.id || "image",
 ) {
   const group = referenceGroup(profile, slot);
   const duplicate = referenceGroupAssets(references, group).find(
@@ -247,9 +219,8 @@ export function generationInput(
   const loras = loraMetadata
     ? generationLoras(input, listedProfile, hasReferences, loraMetadata)
     : input.loras;
-  const profile = profileForBackend(
+  const profile = profileForRun(
     listedProfile,
-    input.profileBackend,
     hasReferences,
     loraMetadata && loras.some(activeLora),
   );
@@ -292,9 +263,11 @@ export function generationInput(
 }
 
 export function primaryReference(references: ReferenceAsset[], profile?: Profile) {
-  const slot =
-    profile?.mediaInputs?.find((slot) => slot.role === "start") || profile?.mediaInputs?.[0];
-  return slot ? references.find((asset) => asset.slot === slot.id) : references[0];
+  const slots = pictureSlots(profile?.mediaInputs);
+  const slot = slots.find((slot) => slot.role === "start") || slots[0];
+  if (slot) return references.find((asset) => asset.slot === slot.id);
+  // Clips never frame the run.
+  return profile?.mediaInputs?.length ? undefined : references[0];
 }
 export function referencePatch(
   input: GenerationInput,

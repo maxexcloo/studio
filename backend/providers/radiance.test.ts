@@ -306,6 +306,43 @@ test("video references take their slots' roles: H3 frames or references, LTX-2.5
     () => videoRequest({ ...video, model: "minimax-h3-i8" }, [picture("start"), picture()]),
     /not both/,
   );
+  // ref2va: each kind numbered from 1 in slot order, a clip's sound beside it, sounds as WAV.
+  const wav = new Uint8Array([2]);
+  const clip = (sound?: Uint8Array) => ({
+    bytes: new Uint8Array([3]),
+    kind: "video" as const,
+    sound,
+  });
+  const sound = { bytes: wav, kind: "audio" as const };
+  const refs = videoRequest({ ...video, model: "fasth3-8-step-v2-i8" }, [
+    picture(),
+    clip(),
+    clip(wav),
+    sound,
+  ]).body as FormData;
+  assert.equal(refs.get("task"), "ref2va");
+  assert.deepEqual(
+    [...refs.keys()].filter((key) => key.startsWith("ref_")),
+    ["ref_image_1", "ref_video_1", "ref_video_2", "ref_video_audio_2", "ref_audio_1"],
+  );
+  assert.equal((refs.get("ref_video_1") as File).type, "video/mp4");
+  assert.equal((refs.get("ref_audio_1") as File).type, "audio/wav");
+  assert.equal(
+    (videoRequest({ ...video, model: "minimax-h3-i8" }, [picture()]).body as FormData).get("task"),
+    "ref2va",
+  );
+  assert.throws(
+    () => videoRequest({ ...video, model: "minimax-h3-i8" }, [picture("start"), clip()]),
+    /not both/,
+  );
+  assert.throws(
+    () =>
+      videoRequest(
+        { ...video, model: "minimax-h3-i8" },
+        Array.from({ length: 4 }, () => sound),
+      ),
+    /3 reference videos and 3 sounds/,
+  );
   // LTX-2.5: its own grid and canvas; the distilled release keeps its eight steps and reaches past
   // 960 × 544 through its latent upsampler; the base is guided.
   const ltx = { width: 1920, height: 1088, frames: 121 };

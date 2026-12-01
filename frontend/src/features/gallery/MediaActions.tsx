@@ -31,11 +31,12 @@ import {
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 import { defaultProfile, useDraft, useGeneration } from "../generation/GenerationProvider";
+import { failedForGood } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
 import {
   generationCountLimit,
   isProfile,
-  profileForBackend,
+  profileForRun,
   takesReferences,
 } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -117,7 +118,7 @@ function useRetryAction(
     return queue.isPending
       ? itemAction("retry", { label: "Loading Generation Status", icon: Loader, disabled: true })
       : null;
-  if (job.status !== "failed") return null;
+  if (!failedForGood(job)) return null;
   return itemAction("retry", {
     disabled: retry.isPending,
     keepOpen: true,
@@ -175,7 +176,7 @@ function useReferenceAction(
   const location = useLocation();
   const openComposer = useOpenComposer();
   if (!profile) return null;
-  const takes = takesReferences(profile, input.profileBackend);
+  const takes = takesReferences(profile);
   const fallback = takes
     ? undefined
     : [defaultProfile(models.data, input.kind), ...profiles].find(
@@ -403,9 +404,8 @@ export function useMediaActions(
       ? isProfile(profile, item.settings.profileId)
       : profile.model === item.model,
   );
-  const recreateProfile = profileForBackend(
+  const recreateProfile = profileForRun(
     original,
-    typeof item.settings?.profileBackend === "string" ? item.settings.profileBackend : undefined,
     Array.isArray(item.settings?.referenceAssets) && item.settings.referenceAssets.length > 0,
     Array.isArray(item.settings?.loras) && item.settings.loras.length > 0,
   );

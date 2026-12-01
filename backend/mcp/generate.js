@@ -10,6 +10,7 @@ import {
   characterProfiles,
   characterTraits,
   composePrompt,
+  editsReferences,
   identitySlot,
   keepsCharacterFaces,
   keepsIdentity,
@@ -20,6 +21,7 @@ import {
   maxContextNotes,
   maxNewCharacters,
   minCharacterAge,
+  sceneShot,
   startImageSlot,
   withCharacter,
 } from "../../shared/characters.ts";
@@ -29,7 +31,9 @@ import {
   isCloudProfile,
   loraStrengthSweep,
   maxLoras,
+  pictureSlots,
   profileBackendLabels,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
@@ -49,6 +53,7 @@ import {
   mcpControls,
   mcpGenerationCount,
   prepareLoras,
+  videoLength,
 } from "./controls.js";
 import { findCard } from "./manage.js";
 import { aboutTime, assertJobCount, mcpJson, readyIn, scopeMarkdown, setItems } from "./media.js";
@@ -227,6 +232,7 @@ export function registerGenerateTools({
   previews,
   chatAssistant,
   chatChoices,
+  preferences = () => ({}),
 }) {
   const { owner, refs, conversation, turn } = actor;
   const turnKey = JSON.stringify([owner, conversation, turn]);
@@ -241,6 +247,8 @@ export function registerGenerateTools({
   /** A submission's reply: finished markdown when every job ends within the wait, otherwise result links for the queued jobs, which end the agent's turn. */
   // What a submission left out (media.queue), said before anything else so the chat can tell the user.
   const ignoredNote = (submission) => (submission.ignored ? `${submission.ignored} ` : "");
+  // `chosen`: what picked the model, "request" (this call), "chat" (kept from an earlier call),
+  // "project" (the chat's project allows only it) or "studio" (its automatic pick).
   const respond = async (
     submission,
     profile,
@@ -248,6 +256,7 @@ export function registerGenerateTools({
     guide = "",
     promptSource = "exact",
     note = "",
+    chosen = "",
   ) => {
     const label = profile.label || profile.id;
     // Iterations that rebuild a whole generate call drift from the result; reuse keeps its settings.
@@ -267,6 +276,7 @@ export function registerGenerateTools({
         label,
         tier: tierOf(profile),
         ...(isCloudProfile(profile) ? { remote: true } : {}),
+        ...(chosen ? { chosen } : {}),
       },
       prompt_source: promptSource,
       ...(left ? { eta_seconds: Math.round(left / 1000) } : {}),
@@ -564,7 +574,6 @@ export function registerGenerateTools({
         .max(compareVariants.max)
         .optional()
         .describe(`Up to ${maxJobsPerCall}, or ${compareVariants.max} with axis.`),
-      profile_backend: z.enum(["radiance", "comfyui"]).optional(),
       each_profile: z.boolean().optional(),
       loras: z
         .array(z.object({ name: z.string().min(1), strength: z.number().finite().optional() }))
@@ -586,19 +595,23 @@ export function registerGenerateTools({
         .optional()
         .describe("Song Guide: owned video ID or #ref with audio."),
       guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
+      // Owned video IDs or #refs, as clips with their sound or as the sound alone (models notes).
+      video_reference_ids: z.array(z.string()).optional(),
+      audio_reference_ids: z.array(z.string()).optional(),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
-      // A character's name or id (models with include_cards lists them).
-      character: z.string().min(1).optional(),
+      // A character's name or id, or two for a pair (models with include_cards lists them).
+      character: z.union([z.string(), z.array(z.string()).max(2)]).optional(),
       character_reference: z.string().trim().min(1).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
-      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a card.
+      // Shots Studio writes itself (shared/characters.ts composePrompt); outfit and scene may name a
+      // card, and camera a scene card's approved angle.
       shots: z
         .array(
           z.object({
@@ -613,6 +626,9 @@ export function registerGenerateTools({
         .optional(),
       aspect: z.string().optional(),
       resolution: z.enum([...resolutions, ...videoResolutions]).optional(),
+      length: z.number().positive().optional(),
+      sound: z.boolean().optional(),
+      transparent: z.boolean().optional(),
       steps: z.number().int().positive().max(10000).optional(),
       seed: z
         .number()
@@ -816,7 +832,10 @@ export function registerGenerateTools({
       requested ? { ...choices, count: undefined } : choices,
       structuredClone({
         ...input,
-        ...(input.guide_audio_asset_id && !input.kind && { kind: "video" }),
+        ...((input.guide_audio_asset_id ||
+          input.video_reference_ids?.length ||
+          input.audio_reference_ids?.length) &&
+          !input.kind && { kind: "video" }),
       }),
     );
     const constrained = project
@@ -829,7 +848,6 @@ export function registerGenerateTools({
       request,
       preview,
       profile_ids,
-      profile_backend: profileBackend,
       each_profile,
       title: setName,
       context,
@@ -838,6 +856,7 @@ export function registerGenerateTools({
       strengths: strengthChoice,
       options: rawOptions,
       character_reference: characterReference,
+      length,
       ...args
     } = constrained.args;
     const variantChoices = rawOptions && freshComparisonOptions.parse(rawOptions);
@@ -845,9 +864,10 @@ export function registerGenerateTools({
     if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
-    if (characterReference && (!args.character || sheet))
+    const characterNames = [args.character ?? []].flat();
+    if (characterReference && (characterNames.length !== 1 || sheet))
       throw new Error(
-        "Pass character with character_reference. Omit character_reference for character_sheet.",
+        "Pass one character with character_reference. Omit character_reference for character_sheet.",
       );
     if (sheet && (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined))
       throw new Error("Song Guide is only available for videos.");
@@ -871,11 +891,22 @@ export function registerGenerateTools({
       if (Array.isArray(input.reference_asset_ids))
         chatChoices.rememberReferences(owner, conversation, args.reference_asset_ids);
     };
-    if (sheet && !args.character)
-      throw new Error("character_sheet needs character: the name or id of the card.");
-    const card = args.character
-      ? await characterFor(args.character, characterReference, signal)
-      : null;
+    if (sheet && characterNames.length !== 1)
+      throw new Error("character_sheet needs character: the name or id of one card.");
+    if (characterNames.length > 1 && args.shots)
+      throw new Error("shots take one character; write prompts for two.");
+    const cards = (
+      await Promise.all(
+        characterNames.map((name) => characterFor(name, characterReference, signal)),
+      )
+    ).filter((item, index, all) => all.findIndex(({ id }) => id === item.id) === index);
+    // The lead character, whose sheet, set and warnings a one-character call names.
+    const [card] = cards;
+    const owners = cards.map(({ name }) => `${name}'s`).join(" and ");
+    const pair = cards.length > 1;
+    const plural = pair ? "s" : "";
+    // An Identity slot keeps one face; a pair needs a model that edits with both images.
+    const holdsFaces = pair ? editsReferences : keepsIdentity;
     if (sheet) {
       if (args.prompts || args.shots)
         throw new Error("character_sheet queues the sheet alone: leave out prompts and shots.");
@@ -930,12 +961,21 @@ export function registerGenerateTools({
               cardNamed("outfits", shot.outfit),
               cardNamed("scenes", shot.scene),
             ]);
+            // A scene's approved angle lends its camera and image; a new viewpoint keeps its layout.
+            const place =
+              scene &&
+              sceneShot(
+                { ...scene, referenceIds: scene.references.map((asset) => asset.id) },
+                shot.camera,
+              );
             return {
               ...shot,
               outfit: outfit ? outfit.description : shot.outfit,
-              scene: scene ? scene.description : shot.scene,
+              ...(place
+                ? { scene: place.scene, layout: place.layout, camera: place.camera }
+                : { scene: shot.scene }),
               // Each card's image, which joins the character's only behind STUDIO_CARD_IMAGES.
-              images: { outfit: outfit?.references?.[0]?.id, scene: scene?.references?.[0]?.id },
+              images: { outfit: outfit?.references?.[0]?.id, scene: place?.image },
             };
           }),
         )
@@ -1016,8 +1056,8 @@ export function registerGenerateTools({
       ({ loras }) => loras && Object.values(loras).some(Boolean),
     );
     // A character needs a model that takes references; its images then fill what room each has.
-    const references = named.length + (card?.referenceIds.length ? 1 : 0);
-    const eligible =
+    const references = named.length + cards.length;
+    const masks =
       args.mask_selection || args.mask_asset_id
         ? (candidate) => {
             const active = media.runProfile(candidate, {
@@ -1028,6 +1068,18 @@ export function registerGenerateTools({
               mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
             );
           }
+        : undefined;
+    // Video and audio references need a model with that many video and audio slots.
+    const clips = { video: args.video_reference_ids || [], audio: args.audio_reference_ids || [] };
+    const holdsClips = (candidate) =>
+      Object.entries(clips).every(
+        ([kind, ids]) =>
+          (candidate.mediaInputs || []).filter((slot) => slotMedia(slot) === kind).length >=
+          ids.length,
+      );
+    const eligible =
+      masks || clips.video.length || clips.audio.length
+        ? (candidate) => masks?.(candidate) !== false && holdsClips(candidate)
         : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
@@ -1042,8 +1094,9 @@ export function registerGenerateTools({
       targets = (wanted ? profilesForTier(local, wanted) : local)
         .filter(
           (profile) =>
-            (profile.mediaInputs || []).length >= references &&
-            (profile.mediaInputs || []).filter((slot) => slot.required).length <= references &&
+            pictureSlots(profile.mediaInputs).length >= references &&
+            pictureSlots(profile.mediaInputs).filter((slot) => slot.required).length <=
+              references &&
             eligible?.(profile) !== false,
         )
         .map((profile) => ({ profile, note: "" }));
@@ -1061,7 +1114,8 @@ export function registerGenerateTools({
               input.tier,
             )
           : null;
-      const fits = fromRequest && (fromRequest.profile.mediaInputs || []).length >= references;
+      const fits =
+        fromRequest && pictureSlots(fromRequest.profile.mediaInputs).length >= references;
       if (fits) {
         modelNamed = true;
         if (!input.tier && wanted)
@@ -1096,29 +1150,36 @@ export function registerGenerateTools({
       targets = [
         args.profile_id === undefined
           ? fits
-            ? fromRequest
-            : keptModel ||
-              picked(
-                await media.choices(owner, {
-                  kind,
-                  tier: wanted,
-                  references,
-                  loras: args.loras || [],
-                  cloud,
-                  eligible,
-                }),
-              )
-          : namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+            ? { ...fromRequest, chosen: "request" }
+            : keptModel
+              ? { ...keptModel, chosen: "chat" }
+              : {
+                  ...picked(
+                    await media.choices(owner, {
+                      kind,
+                      tier: wanted,
+                      references,
+                      loras: args.loras || [],
+                      cloud,
+                      eligible,
+                    }),
+                  ),
+                  chosen: "studio",
+                }
+          : {
+              ...namedInTier(await media.profiles(kind || "all", owner), args.profile_id, wanted),
+              chosen: "request",
+            },
       ];
     }
     // A character keeps its identity only on a model that edits with references (an img2img start
     // image carries its pose and layout over), best on a family that keeps characters: without a
     // named model, Studio picks from those first (characterProfiles), in the wanted tier.
-    if (card?.referenceIds.length && !modelNamed && !several && (kind || "image") === "image") {
+    if (card && !modelNamed && !several && (kind || "image") === "image") {
       const defaultId = (await media.catalogue(owner)).defaults?.imageModel;
       const ranked = characterProfiles(
         localUnlessAsked(await media.profiles("image", owner), { request }).filter(
-          (profile) => eligible?.(profile) !== false,
+          (profile) => eligible?.(profile) !== false && (!pair || editsReferences(profile)),
         ),
         [defaultId],
       );
@@ -1127,10 +1188,10 @@ export function registerGenerateTools({
           const editor = chooseProfile(pool, {
             kind: "image",
             tier: wanted,
-            references: characterReference ? references : 1,
+            references: characterReference ? references : cards.length,
             defaultId,
           });
-          targets = [{ profile: editor, note: "" }];
+          targets = [{ profile: editor, note: "", chosen: "studio" }];
           break;
         } catch {
           // None in reach (or in the tier): the next pool, else the usual pick, whose reply says img2img.
@@ -1143,7 +1204,9 @@ export function registerGenerateTools({
         references,
         eligible,
       });
-      targets = kept.targets;
+      targets = kept.targets.map((target) =>
+        target.chosen ? target : { ...target, chosen: "project" },
+      );
       projectNote = `${waitingNote}${constrained.note}${kept.note}${briefLine(project)}`;
     }
     if (remembered.kept.length)
@@ -1158,15 +1221,9 @@ export function registerGenerateTools({
     // profile's reply names it for a run with LoRAs or one that leaves the default backend.
     targets = targets.map((target) => {
       const profile = media.runProfile(target.profile, {
-        backend: profileBackend,
         references: references > 0,
         loras: Boolean(args.loras?.length || compareLoras),
       });
-      if (profileBackend && (profile.backend !== profileBackend || profile.ready === false)) {
-        throw new Error(
-          `${profile.label || profile.id} is unavailable on ${profileBackendLabels[profileBackend]}.`,
-        );
-      }
       const moved = profile.backend !== target.profile.backend;
       const backend =
         target.profile.backend && (args.loras?.length || moved)
@@ -1174,6 +1231,26 @@ export function registerGenerateTools({
           : "";
       return { ...target, profile, note: `${target.note || ""}${backend}` };
     });
+    // The account's finished Gallery video, by ID or #result: a song guide or a video or audio reference.
+    const ownedVideo = async (value, required) => {
+      let id = value;
+      if (media.namesResult(id)) {
+        const { jobId, index = 0 } = await resolveOutput(id, signal);
+        const job = await media.job(owner, jobId, 0, { signal });
+        id = media.available(job, index).galleryItemId;
+      }
+      if (!id) throw new Error(required);
+      const { item } = await media
+        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
+          signal,
+        })
+        .catch((error) => {
+          if (error.status === 404) throw new Error(required);
+          throw error;
+        });
+      if (item?.type !== "video" || item.status !== "done") throw new Error(required);
+      return item.id;
+    };
     if (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined) {
       for (const { profile } of targets) {
         const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
@@ -1182,28 +1259,24 @@ export function registerGenerateTools({
           guide_frame: args.guide_frame,
         });
       }
-      let id = args.guide_audio_asset_id;
-      if (media.namesResult(id)) {
-        const { jobId, index = 0 } = await resolveOutput(id, signal);
-        const job = await media.job(owner, jobId, 0, { signal });
-        id = media.available(job, index).galleryItemId;
-      }
-      const videoRequired = "Choose a finished video from your Studio Gallery for the song guide.";
-      if (!id) throw new Error(videoRequired);
-      const { item } = await media
-        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
-          signal,
-        })
-        .catch((error) => {
-          if (error.status === 404) throw new Error(videoRequired);
-          throw error;
-        });
-      if (item?.type !== "video" || item.status !== "done") throw new Error(videoRequired);
-      args.guide_audio_asset_id = item.id;
+      args.guide_audio_asset_id = await ownedVideo(
+        args.guide_audio_asset_id,
+        "Choose a finished video from your Studio Gallery for the song guide.",
+      );
     }
+    for (const field of ["video_reference_ids", "audio_reference_ids"])
+      if (args[field]?.length)
+        args[field] = await Promise.all(
+          args[field].map((id) =>
+            ownedVideo(
+              id,
+              "Choose finished videos from your Studio Gallery for video and audio references.",
+            ),
+          ),
+        );
     // The model a warning names when the chosen one can't hold a character's (or reference's) face.
     const keeper =
-      card?.referenceIds.length || named.length
+      card || named.length
         ? characterProfiles(localUnlessAsked(await media.profiles("image", owner), { request }))[0]
         : undefined;
     targets = targets.filter(
@@ -1212,13 +1285,10 @@ export function registerGenerateTools({
     );
     // Identity lock: a character runs only where its image is edited with, never as text alone or
     // an img2img start image, unless the user insists on the model.
-    const unable =
-      card?.referenceIds.length && !anyModel
-        ? targets.filter(({ profile }) => !keepsIdentity(profile))
-        : [];
+    const unable = card && !anyModel ? targets.filter(({ profile }) => !holdsFaces(profile)) : [];
     if (unable.length)
       throw new Error(
-        `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${card.name}'s face: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
+        `${unable.map(({ profile }) => profile.label || profile.id).join(", ")} can't hold ${owners} face${plural}: it takes no reference to edit with, so each image would show someone else. Leave the model out (Studio picks ${keeper ? keeper.label || keeper.id : "one that edits with references"}), or pass any_model: true only if the user insists on it.`,
       );
     const queued = turnImages.get(turnKey) || 0;
     const remaining = requested - queued;
@@ -1251,18 +1321,24 @@ export function registerGenerateTools({
       !preview && previewed
         ? previewed.plans
         : await Promise.all(
-            targets.map(async ({ profile, note }) => {
+            targets.map(async ({ profile, note, chosen }) => {
               const sized = runSize(profile, aspect);
               // A character sends its first image (characterImages; the run adds its others where
               // there is room) only to a model that keeps its face: into its Identity slot, the
               // named references filling the others in order, or after them on a model that edits
-              // with references. As an img2img start image its pose and layout would carry over.
+              // with references, where a pair goes in order (the run numbers them,
+              // character-sheets.js). As an img2img start image its pose and layout would carry over.
               const identity = identitySlot(profile);
-              const room = keepsIdentity(profile)
-                ? Math.min(Math.max(0, referenceCount(profile).max - named.length), characterImages)
+              const room = holdsFaces(profile)
+                ? Math.min(
+                    Math.max(0, referenceCount(profile).max - named.length),
+                    characterImages * cards.length,
+                  )
                 : 0;
-              if (characterReference && !room)
-                throw new Error(`Choose a model with room for ${card.name}'s selected reference.`);
+              if (room < cards.length && (characterReference || (pair && room)))
+                throw new Error(
+                  `Choose a model with room for ${pair ? "both characters' images" : `${card.name}'s selected reference`}.`,
+                );
               const others = (profile.mediaInputs || [])
                 .map((slot) => slot.id)
                 .filter((id) => id !== identity);
@@ -1271,29 +1347,38 @@ export function registerGenerateTools({
                 ...sized,
                 ...(card
                   ? {
-                      reference_asset_ids: [...named, ...card.referenceIds.slice(0, room)],
-                      ...(identity && room
+                      reference_asset_ids: [
+                        ...named,
+                        ...cards
+                          .flatMap((item) => item.referenceIds.slice(0, characterImages))
+                          .slice(0, room),
+                      ],
+                      ...(identity && room && !pair
                         ? { reference_slots: [...others.slice(0, named.length), identity] }
                         : {}),
                     }
                   : {}),
-                // With its image, its lead starts each prompt verbatim, as in the composer; without,
-                // the chat's prompts run as written, so its own edits to looks hold. Shots are
-                // written whole.
+                // With its image, each character's lead starts each prompt verbatim, in order, as in
+                // the composer; without, the chat's prompts run as written, so its own edits to
+                // looks hold. Shots are written whole.
                 ...(parts
                   ? { prompts: shotPrompts(room > 0) }
                   : card && room
                     ? {
                         prompts: args.prompts.map((prompt) =>
-                          withCharacter(prompt, card.description, room > 0),
+                          cards.reduceRight(
+                            (text, item) => withCharacter(text, item.description),
+                            prompt,
+                          ),
                         ),
                       }
                     : {}),
+                ...(length !== undefined && videoLength(profile, length)),
                 profile_id: profile.id,
               };
               const start =
-                card?.referenceIds.length && !room
-                  ? `${profile.label || profile.id} can't take ${card.name}'s image as a reference, so only your prompts carry the character (write their looks in) and the face will change from image to image. Tell the user; ${keeper ? `${keeper.label || keeper.id}` : "a model that edits with references"} keeps the same face in new outfits and scenes. `
+                card && !room
+                  ? `${profile.label || profile.id} can't take ${owners} image${plural} as a reference, so only your prompts carry the character${plural} (write their looks in) and the face${plural} will change from image to image. Tell the user; ${keeper ? `${keeper.label || keeper.id}` : "a model that edits with references"} keeps the same face in new outfits and scenes. `
                   : "";
               // A reference on an img2img model is its start image, and the reply says what follows.
               const img2img =
@@ -1302,7 +1387,7 @@ export function registerGenerateTools({
                   : "";
               // A shot's outfit and scene card images follow the character's where the profile has
               // slots that take them (cardImageSlots); a card without one stays words, and says so.
-              let cards = "";
+              let cardNotes = "";
               if (cardImages && parts && room) {
                 const slots = profile.mediaInputs || [];
                 const taken = plan.reference_asset_ids.map(
@@ -1332,15 +1417,16 @@ export function registerGenerateTools({
                   });
                   plan.prompt_references = extra;
                 }
-                cards = [...words]
+                cardNotes = [...words]
                   .map((label) => `${cardImageNote(label, slots.length)} `)
                   .join("");
               }
               return {
                 profile,
-                note: `${note || ""}${start}${img2img}${cards}`,
+                note: `${note || ""}${start}${img2img}${cardNotes}`,
                 plan,
                 source: "exact",
+                chosen,
               };
             }),
           );
@@ -1404,7 +1490,6 @@ export function registerGenerateTools({
           label: strength === 0 ? "Without LoRA" : String(strength),
           loras,
           ...(takesNegative ? { negative_prompt: negative } : {}),
-          ...(profile.backend ? { profile_backend: profile.backend } : {}),
         };
       });
     }
@@ -1461,23 +1546,23 @@ export function registerGenerateTools({
           resolution,
           loras,
           negative_prompt: negative,
-          profile_backend: profile.backend,
         };
       });
     }
     if (preview) {
-      if (args.mask_selection || args.mask_asset_id)
-        for (const { profile, plan } of plans) {
+      // A preview refuses, and notes leaving out, the controls its run would (media.queue).
+      const leftOut = new Set(
+        plans.map(({ profile, plan }) => {
           const active = plan.reference_asset_ids?.length
             ? { ...profile, ...profile.imageModes?.reference }
             : profile;
-          assertAdjustable(active, {
-            mask_asset_id: plan.mask_asset_id,
-            mask_selection: plan.mask_selection,
-            reference_asset_ids: plan.reference_asset_ids,
-            reference_role: plan.reference_role,
-          });
-        }
+          return assertAdjustable(active, plan).ignored;
+        }),
+      );
+      const ignoredNote = [...leftOut]
+        .filter(Boolean)
+        .map((note) => `${note} `)
+        .join("");
       rememberReferences();
       if (previews.size >= 256) previews.delete(previews.keys().next().value);
       previews.set(previewKey, { at: Date.now(), plans, comparisonSeed });
@@ -1492,7 +1577,7 @@ export function registerGenerateTools({
         content: [
           {
             type: "text",
-            text: `${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
+            text: `${ignoredNote}${projectNote}Preview only; nothing is queued. Show the user these prompts and wait. To queue exactly these prompts, call generate again with the same arguments without preview; for changes, call it with revised prompts.${characterReference ? ` Character reference: ${characterReference}.` : ""}${args.reference_asset_ids?.length ? ` References: ${args.reference_asset_ids.join(", ")}.` : ""}\n\n${mask ? `Mask: ${mask}.\n\n` : ""}${lines.join("\n")}`,
           },
         ],
         ...(variantChoices ? { structuredContent: { options: comparisonOptions } } : {}),
@@ -1512,18 +1597,18 @@ export function registerGenerateTools({
       }
     };
     // A call of several results, or one the chat titled or described, is one titled set, with the
-    // character it was made with and the chat's context; the gallery titles each prompt's results
-    // by titles, by a one-prompt call's title, or by its prompt where they are missing.
+    // lone character it was made with and the chat's context; the gallery titles each prompt's
+    // results by titles, by a one-prompt call's title, or by its prompt where they are missing.
     const resultSet = (axis || jobs > 1 || setName || args.titles || args.captions || context) && {
       id: crypto.randomUUID(),
       title:
         title ||
         (args.prompts.length === 1 && descriptiveSetTitle(args.titles?.[0], request)) ||
         ((!card || args.titles?.some(Boolean)) && setTitleForPrompts(args.prompts, args.titles)) ||
-        card?.name ||
+        cards.map(({ name }) => name).join(" & ") ||
         "Untitled Generation",
       source: actor.client || "MCP",
-      ...(card ? { character: { id: card.id, name: card.name } } : {}),
+      ...(cards.length === 1 ? { character: { id: card.id, name: card.name } } : {}),
       ...(context ? { context } : {}),
     };
     for (const item of plans)
@@ -1637,7 +1722,7 @@ export function registerGenerateTools({
         number,
       );
     }
-    const [{ profile, note: tierNote, plan, source }] = plans;
+    const [{ profile, note: tierNote, plan, source, chosen }] = plans;
     // A face is small in a full-body or wide shot of a person, so the final prompt turns face detail on unless the caller chose.
     // Face detail runs within smart upscale, so it joins only an upscale the caller asked for and never adds one.
     let faceNote = "";
@@ -1665,6 +1750,7 @@ export function registerGenerateTools({
         submission.guide,
         source,
         `${setNote(number, [{ plan, queued: submission.queued }])}${projectNote}${tierNote || ""}${faceNote}`,
+        chosen,
       ),
       number,
     );
@@ -1735,7 +1821,7 @@ export function registerGenerateTools({
         throw new Error(
           `${plan.args.profile_id}, which set ${number} ran on, isn't ready now. Call generate instead.`,
         );
-      const profile = media.profileForBackend(listed, plan.args.profile_backend);
+      const profile = listed;
       if (project) {
         const { args: required } = projectArgs(project, plan.args);
         const { targets } = projectTargets(project, [{ profile }], all, {
@@ -1839,7 +1925,7 @@ export function registerGenerateTools({
       tier: tier.optional(),
       profile_id: z.string().min(1).optional(),
       preserve_seed: z.boolean().default(false),
-      count: jobCount.default(1),
+      count: jobCount.optional(),
       theme: theme.optional(),
       length: z.number().optional(),
       runs_on: z.enum(["local", "cloud"]).optional(),
@@ -1871,13 +1957,14 @@ export function registerGenerateTools({
         preserve_seed,
         request,
         prompt,
-        count,
+        count: chosenCount,
         theme,
         length,
         runs_on,
       },
       signal,
     ) => {
+      let count = chosenCount ?? 1;
       const upscaleChoices = { upscale_engine, upscale_quality, upscale_target, face_detail };
       const chosenUpscale = Object.keys(upscaleChoices).filter(
         (key) => upscaleChoices[key] !== undefined,
@@ -1994,16 +2081,19 @@ export function registerGenerateTools({
         }
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
-        const quality = upscale_quality || "balanced";
+        // The account's own Upscale menu choices fill what the call leaves out, as in the app.
+        const saved = preferences().actionSettings || {};
+        const quality = upscale_quality || saved["upscale-quality"] || "balanced";
         const { jobId, plan } = await media.request(
           "POST",
           "/api/upscale",
           {
             galleryItemId: item.id,
             quality,
-            engine: upscale_engine,
-            target: upscale_target,
-            faceDetail: face_detail,
+            engine: upscale_engine ?? saved[`upscale-engine-${item.type}`],
+            target: upscale_target ?? saved["upscale-size"],
+            faceDetail:
+              face_detail ?? (item.type === "image" ? saved["upscale-face-detail"] : undefined),
           },
           owner,
           { signal },
@@ -2042,6 +2132,22 @@ export function registerGenerateTools({
           "preserve_seed is for a same-model revision, not animation or a model/tier change. Call reuse again without preserve_seed.",
         );
       let plan;
+      // The account's Recreate count and Animate model and length fill what the call leaves out,
+      // as in the app, only where they fit: a length within the model's limits, a ready local model
+      // that takes the image.
+      const saved = preferences().actionSettings || {};
+      if (chosenCount === undefined && mode === "again" && !preserve_seed && own === "image")
+        count = Math.min(saved["recreate-count"] || 1, maxJobsPerCall);
+      const remembered =
+        mode === "animate" && own === "image" && !profile_id && !wanted && !runs_on
+          ? (await media.profiles("video", owner)).find(
+              (profile) =>
+                profile.id === saved["animate-profile"] &&
+                profile.mediaInputs?.length &&
+                !isCloudProfile(profile) &&
+                !["offline", "parked"].includes(profile.availability),
+            )
+          : undefined;
       // Animating may name the video model ("grok imagine") in profile_id; naming a cloud profile asks for the cloud.
       const named =
         animating && profile_id
@@ -2061,7 +2167,8 @@ export function registerGenerateTools({
           count,
           where: runs_on || (cloud ? "cloud" : "auto"),
           length,
-          profile: named?.profile,
+          savedLength: saved["animate-length"],
+          profile: named?.profile ?? (cloud ? undefined : remembered),
           note: named?.note,
         });
       else if (wanted || profile_id) {
@@ -2098,11 +2205,19 @@ export function registerGenerateTools({
       if (prompt) plan.args.prompts = [prompt];
       else if (theme) {
         // The viewer's Animate themes: the queue item writes the motion prompt (prompt-animate.js).
+        // The modifiers the account ticked in Animate's menu, among those Studio offers it.
+        const ticked = preferences().animateModifiers || [];
+        const offered = ticked.length
+          ? ((await media.request("GET", "/api/assistant", undefined, owner, { signal }))
+              .modifiers ?? [])
+          : [];
+        const modifiers = ticked.filter((id) => offered.some((modifier) => modifier.id === id));
         const write = {
           animate: {
             theme,
             instruction: request || "",
             source: item.prompt,
+            ...(modifiers.length ? { modifiers } : {}),
             ...(item.type === "video" ? { extend: true } : {}),
           },
         };

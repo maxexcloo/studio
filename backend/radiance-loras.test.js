@@ -300,7 +300,7 @@ test("a size and references one card can't hold move to the model's two-GPU twin
   assert.equal(run(4, ["noctq-v4-iq8r"]), "noctq-v4-iq8r");
 });
 
-test("three or more pictures may take the model's two-GPU copy where the worker lists one", () => {
+test("two or more pictures may take the model's two-GPU copy where the worker lists one", () => {
   const profile = raw(undefined, "fast");
   profile.studio.controls.model = { node: "1", input: "model" };
   profile.studio.defaults = { model: "krea-2-turbo-iq8r" };
@@ -315,8 +315,8 @@ test("three or more pictures may take the model's two-GPU copy where the worker 
     return fastTwin(body, info);
   };
   const listed = ["krea-2-turbo-iq8r", "krea-2-turbo-iq8r-fast"];
-  assert.equal(twin(3, listed), "krea-2-turbo-iq8r-fast");
-  assert.equal(twin(2, listed), "");
+  assert.equal(twin(2, listed), "krea-2-turbo-iq8r-fast");
+  assert.equal(twin(1, listed), "");
   assert.equal(twin(4, ["krea-2-turbo-iq8r"]), "");
   assert.equal(twin(4, ["krea-2-turbo-iq8r", "krea-2-turbo-iq8r-refs"]), "krea-2-turbo-iq8r-refs");
 });

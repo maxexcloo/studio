@@ -10,17 +10,17 @@ import {
 import { useRef } from "react";
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import { guidingRoles, slotCapacity } from "../../../../shared/profiles";
+import { type SlotMedia, guidingRoles, slotCapacity, slotMedia } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
 import type { GalleryFilterValues } from "../gallery/GalleryFilters";
 import { galleryKey, galleryQuery } from "../gallery/queries";
-import { useDraft, useGeneration } from "./GenerationProvider";
+import { useGeneration } from "./GenerationProvider";
 import {
   type SlotLayout,
   addReference,
-  profileForBackend,
+  profileForRun,
   referenceDetails,
   referenceGroup,
   referenceGroupAssets,
@@ -98,14 +98,24 @@ export function referenceCells(references: ReferenceAsset[], profile?: SlotLayou
   });
 }
 
-/** A chosen target, else the first role with room, else the only single-image role (replaced). */
+/** The media a slot takes: a picture, or a Gallery video as a clip or its sound. */
+export const targetMedia = (profile?: SlotLayout, slot?: string) =>
+  slotMedia(profile?.mediaInputs?.find((input) => input.id === slot));
+
+/**
+ * Among the slots taking `media`: a chosen target, else the first role with room, else the only
+ * single-reference role (replaced). A chosen slot taking other media has no target.
+ */
 export function nextReferenceTarget(
   references: ReferenceAsset[],
   profile?: SlotLayout,
   chosen?: ReferenceTarget | null,
+  media: SlotMedia = "image",
 ): ReferenceTarget | null {
-  const groups = referenceGroups(profile);
-  const { placed } = splitReferenceSlots(references, groups.flat());
+  const all = referenceGroups(profile);
+  if (chosen && targetMedia(profile, chosen.slot) !== media) return null;
+  const groups = all.filter((group) => slotMedia(group[0]) === media);
+  const { placed } = splitReferenceSlots(references, all.flat());
   const room = (group: (typeof groups)[number]) =>
     referenceGroupAssets(placed, group).length < slotCapacity(group);
   if (chosen?.replace && placed.some((asset) => referenceKey(asset) === chosen.replace))
@@ -152,13 +162,8 @@ export function useReferenceList({
   input?: GenerationInput;
 } = {}) {
   const { getDraft, setDraft, profile: draftProfile } = useGeneration();
-  const draftInput = useDraft().input;
   // References belong to the backend a run with them uses.
-  const profile = profileForBackend(
-    selectedProfile || draftProfile,
-    (input || draftInput).profileBackend,
-    true,
-  );
+  const profile = profileForRun(selectedProfile || draftProfile, true);
   const own = useRef<ReferenceAsset[]>([]);
   if (value) own.current = value;
   function get() {
@@ -246,7 +251,8 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
       await client.invalidateQueries({ queryKey: galleryKey });
     },
   });
-  // A video gives one frame: `frame` milliseconds in, or its last.
+  // A video gives one frame (`frame` milliseconds in, or its last), or the whole clip in a chosen
+  // video or audio slot.
   const gallery = useMutation({
     mutationKey: composer ? composerGalleryPlacement.mutationKey : galleryPlacementKey,
     mutationFn: async ({
@@ -258,14 +264,16 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
       chosen?: ReferenceTarget | null;
       onAdded?: (count: number) => void;
     }) => {
+      const media = chosen ? targetMedia(latest.current.profile, chosen.slot) : "image";
+      const clip = type === "video" && media !== "image";
       const { asset } = await post<{ asset: ReferenceAsset }>(
         "/api/reference-assets/from-gallery",
         {
           galleryItemId: id,
-          ...(type === "video" ? { frame: frame ?? "last" } : {}),
+          ...(clip ? { clip } : type === "video" ? { frame: frame ?? "last" } : {}),
         },
       );
-      const count = place(asset, chosen);
+      const count = place(asset, chosen, clip ? media : "image");
       if (count !== undefined) onAdded?.(count);
       else if (composer) throw new Error("The draft no longer has room for the Gallery reference.");
     },
@@ -273,10 +281,10 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
   // A gallery reference arrives after a render, perhaps one that moved the draft to another profile.
   const latest = useRef(list);
   latest.current = list;
-  function place(asset: ReferenceAsset, chosen?: ReferenceTarget | null) {
+  function place(asset: ReferenceAsset, chosen?: ReferenceTarget | null, media?: SlotMedia) {
     const { get, profile, set } = latest.current;
     const references = get();
-    const target = nextReferenceTarget(references, profile, chosen);
+    const target = nextReferenceTarget(references, profile, chosen, media);
     if (!target) return;
     const next = placeReference(references, asset, profile, target);
     if (next === references) return;

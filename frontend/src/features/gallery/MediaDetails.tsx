@@ -17,7 +17,8 @@ import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
-import { guidingRoles } from "../../../../shared/profiles";
+import { characterViewLabels, characterViews } from "../../../../shared/characters";
+import { guidingRoles, pictureSlots } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
@@ -26,7 +27,8 @@ import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { useAccount } from "../auth/AccountGate";
+import { useAccount, useGroupFeature } from "../auth/AccountGate";
+import { type CharacterCard, charactersQuery } from "../characters/queries";
 import { itemCardContext } from "../characters/useCardFrom";
 import {
   type ComparisonLocationState,
@@ -35,7 +37,7 @@ import {
 } from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
-import { backendLabel, isProfile, profileForBackend } from "../generation/payload";
+import { backendLabel, isProfile, profileForRun, profileOnBackend } from "../generation/payload";
 import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";
@@ -189,15 +191,17 @@ function generationDetails(
     ): reference is { slot?: string; assetId: string; name?: string; strength?: number } =>
       Boolean(reference?.assetId),
   );
-  const recorded = profileForBackend(
-    profiles.find((profile) => isProfile(profile, settings.profileId)),
-    typeof settings.profileBackend === "string" ? settings.profileBackend : undefined,
-    Boolean(staged.length),
-  );
+  const listed = profiles.find((profile) => isProfile(profile, settings.profileId));
+  // The backend the run recorded, else the one Studio routes it to.
+  const recorded =
+    typeof settings.profileBackend === "string"
+      ? profileOnBackend(listed, settings.profileBackend)
+      : profileForRun(listed, Boolean(staged.length));
   const guides = !inpaint && settings.referenceRole === "reference";
   const slots = recorded?.mediaInputs || [];
   // The reference a run frames and edits: the start slot's, else the first.
-  const primarySlot = (slots.find((slot) => slot.role === "start") || slots[0])?.id;
+  const pictures = pictureSlots(slots);
+  const primarySlot = (pictures.find((slot) => slot.role === "start") || pictures[0])?.id;
   const primary = staged.find((reference) => reference.slot === primarySlot) || staged[0];
   const denoise = Number(settings.denoise);
   const references = staged.map((reference, index): RanReference => {
@@ -569,6 +573,34 @@ function ContextCards({
       </Stack>
     );
   });
+}
+
+/** Which of a character's images a reference is: an approved view, a sheet panel or another image. */
+function characterViewName(card: CharacterCard, id: string) {
+  const view = characterViews.find((key) => card.views?.[key] === id);
+  if (view) return characterViewLabels[view];
+  const panel = card.sheet?.panels.find((image) => image.id === id);
+  if (panel) return panel.role === "sheet" ? "Sheet" : `Sheet ${titleCase(panel.role)}`;
+  if (card.references[0]?.id === id) return "Primary Reference";
+  if (card.references.some((image) => image.id === id)) return "Reference";
+}
+
+/** The character images a run took, each by its character and view. */
+function CharacterViews({ references }: { references: RanReference[] }) {
+  const characters = useQuery({ ...charactersQuery, enabled: useGroupFeature("characters") });
+  const views = (characters.data || []).flatMap((card) => {
+    const names = references.flatMap(({ id }) => characterViewName(card, id) || []);
+    return names.length ? [`${card.name}: ${names.join(", ")}`] : [];
+  });
+  if (!views.length) return null;
+  return (
+    <Stack gap={2}>
+      <PartLabel>Character Views</PartLabel>
+      {views.map((line) => (
+        <DetailText key={line}>{line}</DetailText>
+      ))}
+    </Stack>
+  );
 }
 
 /**
@@ -1069,6 +1101,7 @@ export function MediaDetails({
               Not used: {note}
             </Text>
           ))}
+          <CharacterViews references={details.references} />
           <ContextCards item={item} context={context} />
         </DetailSection>
       )}

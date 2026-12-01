@@ -39,12 +39,14 @@ const turbo = {
   id: "turbo-image",
   kind: "image",
   label: "Moss · Super Fast",
+  defaults: { steps: 2 },
   mediaInputs: [],
 };
 const quality = {
   id: "quality-image",
   kind: "image",
   label: "Moss · Quality",
+  defaults: { steps: 30 },
   mediaInputs: [{}],
 };
 const video = { id: "video", kind: "video", label: "Video", mediaInputs: [] };

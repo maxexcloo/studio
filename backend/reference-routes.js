@@ -85,6 +85,8 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
           body?.frame === "last" || (Number.isInteger(body?.frame) && body.frame >= 0)
             ? body.frame
             : "",
+        // The whole video, for a video or audio slot.
+        clip: body?.clip === true,
       });
       return { status: 200, payload: { ok: true, asset } };
     } catch (error) {

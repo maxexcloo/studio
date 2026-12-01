@@ -42,7 +42,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
-import { profileForBackend, profileForLoras, profileName } from "../generation/payload";
+import { profileForLoras, profileForRun, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { loraVariantCount, moreSeeds, ownSeed, randomSeed } from "./inputs";
 import { removeVariant } from "./variants";
@@ -73,7 +73,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   const [seeds, setSeeds] = useRemembered("compare-seeds", "4");
   const { input, compare } = draft;
   const axis = compare?.axis ?? null;
-  const effective = profileForBackend(profile, input.profileBackend, draft.references.length > 0);
+  const effective = profileForRun(profile, draft.references.length > 0);
   const available = profiles.filter((each) => each.kind === "image" && each.ready !== false);
   const others = available.filter((each) => each.id !== profile?.id);
   const modelIds = compare?.axis === "Model" ? compare.profileIds : models;
@@ -84,7 +84,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
       displayName: modelName(profileName(each)),
     })),
   );
-  const loraProfile = profileForLoras(profile, input.profileBackend, draft.references.length > 0);
+  const loraProfile = profileForLoras(profile, draft.references.length > 0);
   const compatible = loraProfile?.capabilities.lora ? compatibleLoras(loraProfile, info) : [];
   const loraOptions = compatible
     .map((file) => ({ value: file, label: loraName(file, info[file]) }))

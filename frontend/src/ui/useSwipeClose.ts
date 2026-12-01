@@ -14,12 +14,12 @@ function scrolled(from: Element, to: Element) {
 }
 
 /**
- * Touch handlers for a phone drawer or sheet that a drag towards `direction` pulls with the finger
- * and, past 80 px, closes, carrying on off the screen; short of that it eases back. A drag mostly
- * across that direction is left alone, and a downward one only pulls while the content under the
- * finger is scrolled to its top, so lists still scroll.
+ * Touch handlers for a phone sheet that a downward drag pulls with the finger and, past 80 px,
+ * closes, carrying on off the screen; short of that it eases back. A drag mostly sideways is left
+ * alone, and one only pulls while the content under the finger is scrolled to its top, so lists
+ * still scroll.
  */
-export function useSwipeClose(direction: "down" | "left", close: () => void, enabled = true) {
+export function useSwipeClose(close: () => void, enabled = true) {
   const drag = useRef<{
     target: Element;
     x: number;
@@ -29,7 +29,6 @@ export function useSwipeClose(direction: "down" | "left", close: () => void, ena
     transition?: string;
     transform?: string;
   } | null>(null);
-  const down = direction === "down";
   const motion = motionTransition(useMotionDuration());
   function release(event: TouchEvent<HTMLElement>) {
     const start = drag.current;
@@ -44,9 +43,11 @@ export function useSwipeClose(direction: "down" | "left", close: () => void, ena
     if (closing) close();
     if (!motion.duration) return;
     // The sheet leaves from where the finger let go, as its own exit would, or eases back.
-    const away = down ? "translateY(100%)" : "translateX(-100%)";
     const animation = sheet.animate(
-      [{ transform: pulled }, { transform: closing ? away : start.transform || "none" }],
+      [
+        { transform: pulled },
+        { transform: closing ? "translateY(100%)" : start.transform || "none" },
+      ],
       closing
         ? { duration: motion.exitDuration, easing: easing.exit, fill: "forwards" }
         : { duration: motion.duration, easing: easing.enter },
@@ -68,7 +69,7 @@ export function useSwipeClose(direction: "down" | "left", close: () => void, ena
         ) &&
         !closingPopup() &&
         !layerAbove(event.currentTarget) &&
-        !(down && scrolled(target, event.currentTarget))
+        !scrolled(target, event.currentTarget)
           ? { target, x: touch.clientX, y: touch.clientY, moved: 0 }
           : null;
     },
@@ -80,14 +81,14 @@ export function useSwipeClose(direction: "down" | "left", close: () => void, ena
         return;
       }
       const touch = event.touches[0];
-      const along = down ? touch.clientY - start.y : start.x - touch.clientX;
-      const across = down ? touch.clientX - start.x : touch.clientY - start.y;
+      const along = touch.clientY - start.y;
+      const across = touch.clientX - start.x;
       if (start.transition === undefined && Math.max(Math.abs(along), Math.abs(across)) < 8) return;
       // The drag went across or back (scrolling the content), or the content scrolled under the
       // finger: it is not a pull, and the sheet is left alone so the content keeps the gesture.
       if (
         (start.transition === undefined && (along < 0 || Math.abs(across) > Math.abs(along))) ||
-        (down && scrolled(start.target, event.currentTarget))
+        scrolled(start.target, event.currentTarget)
       ) {
         release(event);
         return;
@@ -96,9 +97,7 @@ export function useSwipeClose(direction: "down" | "left", close: () => void, ena
       start.transition ??= event.currentTarget.style.transition;
       start.transform ??= event.currentTarget.style.transform;
       event.currentTarget.style.transition = "none";
-      event.currentTarget.style.transform = down
-        ? `translateY(${start.moved}px)`
-        : `translateX(${-start.moved}px)`;
+      event.currentTarget.style.transform = `translateY(${start.moved}px)`;
     },
     onTouchEnd: release,
     onTouchCancel: release,

@@ -259,18 +259,18 @@ recur across features.
   or the AI icon when the box has an AI tool; the AI icon (`icons.assistant`)
   marks prompt assistance. An AI tool with a single option runs it on
   click, named by that option, and is a menu only while a proposal adds
-  Undo. The viewer keeps its prompt send beside the text.
+  Undo. The viewer keeps its prompt send beside the text, never in its editor.
   Composer fields edit in place: at rest the phone Generate sheet's prompt,
   and its Negative Prompt when shown, share the room between its heading and
   the chips, which wrap onto as many rows as they need; each box shows only
   its AI menu in its corner, if it has one. Typing shows a Prompt or Negative Prompt heading above the field
   and one action bar: the box's menu,
   Copy and Clear/Reset/Undo as icons, then Done, which returns to the sheet,
-  in place of the output, Clear and Generate. There Reset returns
-  to the text the box had when typing began. Other phone text boxes open the
+  in place of the output, Clear and Generate. Other phone text boxes open the
   shared full-screen editor, and AI tools stay beside the text before it
-  opens. That editor shares the same tools row and keeps its heading and close
-  button. The viewer offers Suggestions and Templates beside the prompt and in
+  opens. That editor shares the same heading, tools row and Done, and keeps its
+  close button. In both, Reset returns to the text the box had when typing
+  began. The viewer offers Suggestions and Templates beside the prompt and in
   its editor. The tools menu stays
   an anchored menu on phones, fitted to the visual viewport. A box without
   tools has no ⋯, Copy or Clear.

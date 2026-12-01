@@ -612,7 +612,8 @@ export class Store {
 
   /**
    * Recent generation attempts, including failures that saved no Gallery output. A retried
-   * failure is left to its replacement, so one request counts once.
+   * failure is left to its replacement, so one request counts once, and a worker's memory
+   * failure isn't its profile's.
    */
   profileOutcomes(since: string, weekStart: string) {
     return this.db
@@ -623,7 +624,8 @@ export class Store {
         max(created_at) AS lastAt
         FROM studio_queue INDEXED BY studio_queue_profile_outcomes
         WHERE ${profileOutcome} AND created_at >= ?
-          AND (status = 'completed' OR json_extract(record, '$.replacementJobId') IS NULL)
+          AND (status = 'completed' OR (json_extract(record, '$.replacementJobId') IS NULL
+            AND json_extract(record, '$.memoryRecovery') IS NULL))
       GROUP BY profile_id`,
       )
       .all(weekStart, weekStart, since) as {
@@ -1075,9 +1077,9 @@ export function publicJob({
   resource: _resource,
   cancelRequested,
   stallTimeout,
-  cleared: _cleared,
-  replacementJobId: _replacementJobId,
-  memoryRecovery: _memoryRecovery,
+  cleared,
+  replacementJobId,
+  memoryRecovery,
   permanent: _permanent,
   admittedAt: _admittedAt,
   savingAt: _savingAt,
@@ -1099,5 +1101,9 @@ export function publicJob({
       ? { cancelling: true }
       : {}),
     ...(priority === queuePriority.dream ? { dream: true } : {}),
+    // pendingMemoryRecovery's jobs not yet queued again.
+    ...(job.status === "failed" && memoryRecovery && !replacementJobId && !cleared
+      ? { retrying: true }
+      : {}),
   };
 }
