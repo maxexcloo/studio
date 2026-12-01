@@ -2,7 +2,7 @@ import { activeStatuses, terminalStatuses } from "../../shared/queue.ts";
 import { queueJobTitle } from "../../shared/queueLabels.ts";
 import type { RuntimeJob, RuntimeQueueCancel } from "../../shared/runtime.ts";
 import { logEvent, logWarning } from "../crash-log.js";
-import type { WorkloadQueue } from "../runtime/controller.ts";
+import type { WaitingOptions, WorkloadQueue } from "../runtime/controller.ts";
 import { type GenerationQueue, mediaRank } from "./queue.ts";
 import { type OwnedJob, queuePriority } from "./store.ts";
 
@@ -38,6 +38,19 @@ export function workloadQueue({
     store.openJobs().filter((job) => workloads(job).includes(workload));
   const memoryFailures = (workload: string) =>
     store.pendingMemoryRecoveries().filter((job) => workloads(job).includes(workload));
+  const waiting = (
+    workload: string,
+    { includeModelWait = false, foregroundOnly = false }: WaitingOptions = {},
+  ) => {
+    const held = store.queueHold();
+    return on(workload).filter(
+      (job) =>
+        !acceptedWork(job) &&
+        !held(job) &&
+        (!foregroundOnly || job.priority !== queuePriority.dream) &&
+        (includeModelWait || !queue.dreamModelWait(job)),
+    );
+  };
   const waitingLimit = 20;
   const row = (job: OwnedJob, queuePosition?: number): RuntimeJob => ({
     id: job.id,
@@ -77,18 +90,14 @@ export function workloadQueue({
         ]),
       );
     },
-    waitingTier(workload, { includeModelWait = false, foregroundOnly = false } = {}) {
-      const held = store.queueHold();
+    waitingTier(workload, options) {
+      return Math.min(...waiting(workload, options).map(mediaRank));
+    },
+    waitingSince(workload, rank, options) {
       return Math.min(
-        ...on(workload)
-          .filter(
-            (job) =>
-              !acceptedWork(job) &&
-              !held(job) &&
-              (!foregroundOnly || job.priority !== queuePriority.dream) &&
-              (includeModelWait || !queue.dreamModelWait(job)),
-          )
-          .map(mediaRank),
+        ...waiting(workload, options)
+          .filter((job) => mediaRank(job) === rank)
+          .map((job) => Date.parse(job.createdAt)),
       );
     },
     memoryFailure(workload) {
