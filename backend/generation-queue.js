@@ -27,6 +27,7 @@ import { providerMediaWriter } from "./providers/media.ts";
 import { recoverRadianceJob } from "./radiance-jobs.js";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
+import { sameModelPeers } from "./validation.js";
 import { resultSource } from "./version-sources.js";
 import {
   capabilityForProfile,
@@ -117,16 +118,21 @@ export function createGenerationQueue({
     return workerWorkloads(workerById(job.backend));
   }
   const queueAdapter = createGenerationQueueAdapter({
-    // Radiance gives a run both cards only while nothing else runs or waits there (generation-routes.js).
+    // Radiance gives a run both cards only while every other job there runs the same model (generation-routes.js).
     submitGeneration: (job, account, residentModel) =>
       generationRoutes.submitGeneration(job, account, {
         residentModel,
         residentPermitted: () =>
           dream().useLoadedProfile(job.ownerId) && !store.job(job.ownerId, job.id)?.cancelRequested,
-        alone:
+        sameModelOnly:
           !residentModel &&
           isRadianceWorker(workerById(job.backend)) &&
-          !store.openJobs().some((other) => other.id !== job.id && other.resource === job.resource),
+          sameModelPeers(
+            job,
+            store
+              .openJobs()
+              .filter((other) => other.id !== job.id && other.resource === job.resource),
+          ),
       }),
     jobs,
     items: (job) => galleryItems({ jobId: job.id, ownerId: job.ownerId }),

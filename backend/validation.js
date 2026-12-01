@@ -190,6 +190,13 @@ export function fastTwin(body, info) {
   );
 }
 
+/** Whether every other open job on a worker runs the same profile and LoRAs as `job`. */
+export function sameModelPeers(job, others) {
+  const model = (item) =>
+    JSON.stringify([item.input?.profileId, item.input?.profileBackend, item.input?.loras || []]);
+  return others.every((other) => model(other) === model(job));
+}
+
 export function sanitizeGenerateBody(
   input = {},
   info = {},
