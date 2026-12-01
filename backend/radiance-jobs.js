@@ -186,9 +186,8 @@ async function withModelTiming(id, client, model, marks, request, estimate) {
 }
 
 /**
- * Follows a video to its MP4; nothing when it was stopped. Stop deletes the video: Radiance drops
- * it while queued, but one already generating runs on unwatched until its GPU finishes it.
- * `marks` takes when Radiance accepted the video (its model loaded) and when it completed.
+ * Follows an accepted video to its MP4 or waits for the worker to confirm cancellation.
+ * `marks` takes when Radiance accepted the video and when it completed.
  */
 async function runVideo(id, client, record, save, body, pollMs, marks) {
   let video;
@@ -205,11 +204,13 @@ async function runVideo(id, client, record, save, body, pollMs, marks) {
   let endsAt;
   while (video.status !== "completed") {
     if (ended(id)) throw new Error("Ended outside the run.");
-    if (stopping(id)) {
-      await client.deleteVideo(record.videoId).catch(() => null);
-      return cancelledRun(id);
-    }
     const failure = videoFailure(video);
+    if (stopping(id)) {
+      if (["cancelled", "canceled"].includes(video.status) || video.error?.code === "cancelled")
+        return cancelledRun(id);
+      // Deleting the ID signals the driver. The missing-ID path waits for worker idle.
+      if (!failure) await client.deleteVideo(record.videoId);
+    }
     if (failure) throw Object.assign(new Error(failure), { terminal: true });
     const percent = Number(video.progress) || 0;
     const steps = Number(video.steps_total) || 0;
@@ -439,15 +440,16 @@ async function runRadiance(
     if (record.videoId) await client.deleteVideo(record.videoId).catch(() => null);
   } catch (error) {
     if (ended(id)) return;
-    if (
-      error.status === 404 &&
-      record?.videoId &&
-      !record.outputs?.length &&
-      /^Radiance: no model holds \/v1\/videos\//i.test(error.message)
-    ) {
+    if (error.status === 404 && record?.videoId && !record.outputs?.length) {
       const job = store?.job(ownerId, id);
-      if (job?.cancelRequested || stopping(id)) return cancelledRun(id);
-      if (job && !job.retried) {
+      if (job?.cancelRequested || job?.stallTimeout || stopping(id)) {
+        const idle = await client.idle();
+        if (ended(id)) return;
+        if (idle) return cancelledRun(id);
+        jobs.delete(id);
+        return;
+      }
+      if (job && !job.retried && /^Radiance: no model holds \/v1\/videos\//i.test(error.message)) {
         // The replacement worker lost the accepted ID. Recovery waits for idle and keeps the seed.
         delete record.videoId;
         save();
@@ -504,19 +506,14 @@ function publishFailure(id, failure) {
 
 /**
  * Pick up durable output, or allow one new attempt when nothing recoverable was recorded: at once
- * if nothing was sent, otherwise once the worker is idle or the interrupted request has timed out.
+ * if nothing was sent, otherwise once the worker confirms it is idle.
  */
 export async function recoverRadianceJob(job, store, client) {
   const record = store.providerRecord(job.ownerId, job.id);
   const body = record?.body;
   const worker = workerById(job.backend);
   if (!record?.videoId && !record?.outputs?.length && !job.memoryRecovery) {
-    if (
-      body &&
-      (client || worker) &&
-      Date.now() - (job.admittedAt ?? 0) < radianceWorkMs &&
-      !(await (client || new RadianceClient(worker.url)).idle())
-    )
+    if (body && !(await (client || (worker && new RadianceClient(worker.url)))?.idle()))
       return /** @type {const} */ ({
         status: "starting",
         reason: "Waiting for its worker to finish the interrupted run.",
@@ -531,7 +528,7 @@ export async function recoverRadianceJob(job, store, client) {
   jobs.set(job.id, {
     ownerId: job.ownerId || undefined,
     comfyBackend: job.backend,
-    status: job.cancelRequested ? "cancelling" : "running",
+    status: job.cancelRequested || job.stallTimeout ? "cancelling" : "running",
     promptId: record?.videoId || job.providerJobId,
   });
   if (job.memoryRecovery) publishFailure(job.id, describeFailure({ message: job.memoryRecovery }));
