@@ -220,7 +220,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
 
   // Undo stands before the card’s round verdict buttons.
   const bar = page.getByRole("group", { name: "Dream Actions" });
-  const dreamActions = ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "Suggestions"];
+  const dreamActions = ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "AI"];
   await expectActions(bar, dreamActions);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeDisabled();
@@ -433,7 +433,7 @@ test("Library Review scopes templates and applies the saved Review Prompt choice
   await page.goto("/dream/library");
   const suggest = page
     .getByRole("group", { name: "Dream Actions" })
-    .getByRole("button", { name: "Suggestions", exact: true });
+    .getByRole("button", { name: "AI", exact: true });
   for (const choice of choices) {
     await suggest.click();
     const row = (name: string) => page.getByRole("menuitem", { name, exact: true });
@@ -502,7 +502,7 @@ test("Suggest can queue a variation of a library import without a job or prompt 
   const actions = page.getByRole("group", { name: "Dream Actions" });
   await expect(actions.getByRole("button").first()).toHaveAccessibleName("Undo");
   const suggest = actions.getByRole("button").last();
-  await expect(suggest).toHaveAccessibleName("Suggestions");
+  await expect(suggest).toHaveAccessibleName("AI");
   await suggest.click();
   const submitted = page.waitForRequest(
     (request) =>
@@ -555,7 +555,7 @@ test("Keep & Vary accepts a Dream card and stages four variations of one thing t
     return route.fulfill({ json: { suggestions: poses } });
   });
   await page.goto("/dream");
-  await page.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
   const vary = page.getByRole("menuitem", { name: "Keep & Vary", exact: true });
   const pose = page.getByRole("menuitem", { name: "Vary Pose", exact: true });
   await vary.click();
@@ -644,7 +644,7 @@ test("Dream video Suggestions can stage an extension from the current clip @shar
   });
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  await page.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await page.getByRole("button", { name: "AI", exact: true }).click();
   await page.getByRole("menuitem", { name: "Extend in Composer", exact: true }).click();
   await expect(page).toHaveURL(/\/videos$/);
   await expect
@@ -719,7 +719,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   await expect(header.getByText("Library Result 1", { exact: true })).toBeVisible();
   await expect(caption).toHaveCount(0);
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await preview.getByRole("button", { name: "AI", exact: true }).click();
   await expect(
     page.getByRole("menuitem", { name: "Closer Crop", exact: true }),
   ).toHaveAccessibleDescription("Fill the frame with the subject");
@@ -1480,14 +1480,14 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
     "B",
     "Accept",
     "Animate",
-    "Suggestions",
+    "AI",
   ]);
 
   // A side opens in the preview; closing it returns to the same comparison.
   await pair.getByRole("button", { name: "View B · 40 Steps", exact: true }).click();
   const viewer = page.getByRole("dialog");
   const answers = viewer.getByRole("group", { name: "Dream Actions" });
-  for (const name of ["Pass Both", "Pass", "Super Like", "Accept", "Accept Both", "Suggestions"])
+  for (const name of ["Pass Both", "Pass", "Super Like", "Accept", "Accept Both", "AI"])
     await expect(answers.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
   await expect(viewer.getByRole("button", { name: "Close Preview" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1567,7 +1567,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
     "C",
     "Accept",
     "Animate",
-    "Suggestions",
+    "AI",
   ]);
   await drag(page, card, 140);
   await expect.poll(() => dream.requests[0]?.body).toEqual({ answer: "both" });
@@ -1586,7 +1586,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
     "Accept",
     "Accept All",
     "Animate",
-    "Suggestions",
+    "AI",
   ])
     await expect(previewActions.getByRole("button", { name, exact: true })).toBeInViewport({
       ratio: 1,
@@ -1657,7 +1657,7 @@ test("Comparison suggestions use the side shown in fullscreen @shared", async ({
   const request = page.waitForRequest(
     (req) => req.url().endsWith("/api/suggestions") && req.method() === "POST",
   );
-  await preview.getByRole("button", { name: "Suggestions", exact: true }).click();
+  await preview.getByRole("button", { name: "AI", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Custom…", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Edit Comparison", exact: true })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Closer Crop", exact: true })).toBeVisible();
@@ -2007,7 +2007,7 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
     "Accept",
     "Accept Both",
     "Animate",
-    "Suggestions",
+    "AI",
   ]);
   await answers.getByRole("button", { name: "Super Like", exact: true }).click();
   await expect(viewer).toBeHidden();
@@ -2768,7 +2768,7 @@ test("New Project suggests an empty brief field and Undo restores it", async ({
       brief: { description: "", styles: "", avoid: "" },
     },
   ]);
-  await editor.getByRole("button", { name: "AI Style Actions", exact: true }).click();
+  await editor.getByRole("button", { name: "AI", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(editor.getByRole("status")).toHaveCount(0);
 });
