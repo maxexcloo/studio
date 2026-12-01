@@ -15,7 +15,7 @@
 ## Delivery
 
 - The container image on GHCR, built and verified by CI, is the only delivery. There is no `docs/` website, desktop launcher, packaged download, self-updater or release signing; do not add them.
-- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
+- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. While only Dream work waits on both sides, the side whose waiting job ranks first, then has waited longest, takes the GPUs once accepted work finishes, and keeps them until the work that waited there when its turn began has started. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
 - Every green `main` commit publishes images and deploys through kubelab. CI owns versioning and releases: a `main` commit whose tree a pull request run already verified releases that run's image without rebuilding or retesting it, and Release opens kubelab's `studio-release` pull request to bump the Studio and worker tags. Deploy tracks it until Kubelab's Check passes and the pull request merges. If Deploy fails or `KUBELAB_TOKEN` is missing, tick the manual-run box on kubelab's Dependency Dashboard (issue 23) so the hosted Renovate app deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production, including any real-model verification it needs.
 - Single-user mode keeps working for local development.
@@ -142,7 +142,8 @@ recur across features.
   or leaves it. Menus group related actions with the usual action first and
   Delete last, and share their sizing and item style. An action's settings sit
   in its menu, not a separate dialog. An option whose label alone is ambiguous
-  carries a one-line `description`, except in item action and assistant menus.
+  carries a one-line `description`, except in item action menus; assistant
+  menus show each suggestion's brief and template's description.
   A chosen option shows a check after its name, in every list (`ChosenMark`;
   the theme's Select, MultiSelect and ComboboxPopover defaults).
 - Media categories use Images, Videos, Text, with Cloud after Videos where it
@@ -165,8 +166,10 @@ recur across features.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
-  suggestions and templates share one list, with category submenus and
-  Custom… and Refresh at the top level. An empty prompt offers only its ideas.
+  Suggestions and Templates are separate submenus with their own icons,
+  listed inline when only one is offered (an empty prompt offers only its
+  ideas), with Custom… and Refresh at the top level. They open, apply, Undo
+  and close the same on every surface, the phone editor included.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
   outgrow their row the last names drop, then phones narrow the controls, and

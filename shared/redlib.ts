@@ -14,20 +14,29 @@ export function isRedlibFeedPath(path: unknown): path is string {
   );
 }
 
-export function redlibFeedPath(link: string) {
-  if (!URL.canParse(link)) return;
-  const { protocol, pathname } = new URL(link);
-  const path = pathname.replace(/\/$/, "");
-  if (["http:", "https:"].includes(protocol) && isRedlibFeedPath(path)) return path.toLowerCase();
+export type RedlibStatus = "available" | "banned" | "private" | "restricted" | "unknown";
+
+export const subredditName = /^[a-z0-9_]{2,21}$/;
+
+/**
+ * The subreddits in typed names, r/ paths or Redlib links, lowercased, deduplicated and sorted;
+ * throws on an invalid name.
+ */
+export function redlibSubreddits(input: string) {
+  const names = input
+    .trim()
+    .toLowerCase()
+    .replace(/https?:\/\/[^\s/]+\/(?:r\/)?/g, "")
+    .split(/[\s,+]+/)
+    .filter(Boolean)
+    .map((value) => value.replace(/^\/?r\//, "").replace(/\/$/, ""));
+  const invalid = names.find((name) => !subredditName.test(name));
+  if (invalid)
+    throw new Error(`Invalid subreddit: ${invalid}. Use 2–21 letters, numbers or underscores.`);
+  return [...new Set(names)].sort();
 }
 
-export function redlibMultiListName(link: string, origin?: string) {
-  if (!origin || !URL.canParse(link)) return;
-  const url = new URL(link);
-  if (url.origin !== origin || url.username || url.password) return;
-  const name = url.pathname.match(/^\/([a-z0-9_-]{1,128})\/?$/i)?.[1];
-  if (name && name.toLowerCase() !== "health") return name;
-}
+export const redlibFeedSubreddits = (path: string) => path.slice(3).toLowerCase().split("+");
 
 export function redlibPagePath(value: unknown) {
   if (

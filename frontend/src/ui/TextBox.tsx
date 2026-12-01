@@ -126,7 +126,7 @@ export function TextBox({
   const [editing, setEditing] = useState(false);
   const ai = tools?.some((tool) => tool.id === "assistant" || tool.icon === icons.assistant);
   const focusTool = (event: MouseEvent) => {
-    if (!ai || editing || document.activeElement?.tagName === "TEXTAREA") keepFocus(event);
+    if (!ai || document.activeElement?.tagName === "TEXTAREA") keepFocus(event);
   };
   const content = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLButtonElement>(null);
@@ -329,7 +329,7 @@ export function TextBox({
             active === document.body ||
             // The chosen item keeps focus while the menu fades out.
             active.closest("[data-menu-dropdown]") ||
-            (ai && !editing && from?.tagName !== "TEXTAREA" && active === from)
+            (ai && from?.tagName !== "TEXTAREA" && active === from)
           )
             (
               (from?.tagName === "TEXTAREA" && from.isConnected
