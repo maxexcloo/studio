@@ -471,7 +471,7 @@ export function registerManageTools({
             !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
         ).length,
         ...(outcomes.some((outcome) => outcome.error)
-          ? { note: "Some jobs could not confirm their cancel. Check queue list." }
+          ? { note: "Some jobs could not confirm their cancel; check queue list." }
           : {}),
       });
       if (group_id) {
