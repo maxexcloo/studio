@@ -1629,7 +1629,7 @@ export function registerGenerateTools({
             : await comparisonOf(sets, {
                 axis,
                 project,
-                title: args.prompts.length === 1 ? args.titles?.[0] : undefined,
+                title: (args.prompts.length === 1 ? args.titles?.[0] : undefined) || title,
               }),
           axis,
           comparisons,
