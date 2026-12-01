@@ -30,6 +30,7 @@ import {
   draftable,
   importBusy,
   importStatus,
+  importSubstitute,
   stateLabel,
 } from "./LibraryImportReview";
 import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
@@ -114,23 +115,22 @@ interface SubstituteRow {
   index: number;
 }
 
-const wantedFile = (resource: Resource) => `${resource.want?.folder || ""}/${fileName(resource)}`;
-const substituteKey = ({ record, resource }: SubstituteRow) =>
-  JSON.stringify([record.id, wantedFile(resource), resource.substitute?.file]);
+const substituteKey = ({ record, resource }: SubstituteRow) => {
+  const { file, substitute } = importSubstitute(resource);
+  return JSON.stringify([record.id, file, substitute]);
+};
 const substituteSearch = ({ record, resource }: SubstituteRow) => [
   nameOf(record),
   fileName(resource),
   resource.substitute?.file,
 ];
-const chooseSubstitute = (row: SubstituteRow, accept: boolean, bulk = false) =>
+const chooseSubstitute = (row: SubstituteRow, accept: boolean) =>
   post<{ import: ImportRecord }>(
     `/api/library/imports/${encodeURIComponent(row.record.id)}/substitute`,
     {
       index: row.index,
       accept,
-      ...(bulk && {
-        expected: { file: wantedFile(row.resource), substitute: row.resource.substitute?.file },
-      }),
+      expected: importSubstitute(row.resource),
     },
   );
 
@@ -226,7 +226,7 @@ export function LibraryImports({
       // Each decision saves the whole import. Finish one before writing the next.
       for (const row of rows) {
         try {
-          await chooseSubstitute(row, true, true);
+          await chooseSubstitute(row, true);
         } catch (error) {
           failed.set(substituteKey(row), error instanceof Error ? error.message : String(error));
         }
