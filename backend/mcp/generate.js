@@ -1925,7 +1925,7 @@ export function registerGenerateTools({
       tier: tier.optional(),
       profile_id: z.string().min(1).optional(),
       preserve_seed: z.boolean().default(false),
-      count: jobCount.default(1),
+      count: jobCount.optional(),
       theme: theme.optional(),
       length: z.number().optional(),
       runs_on: z.enum(["local", "cloud"]).optional(),
@@ -1957,13 +1957,14 @@ export function registerGenerateTools({
         preserve_seed,
         request,
         prompt,
-        count,
+        count: chosenCount,
         theme,
         length,
         runs_on,
       },
       signal,
     ) => {
+      let count = chosenCount ?? 1;
       const upscaleChoices = { upscale_engine, upscale_quality, upscale_target, face_detail };
       const chosenUpscale = Object.keys(upscaleChoices).filter(
         (key) => upscaleChoices[key] !== undefined,
@@ -2131,6 +2132,22 @@ export function registerGenerateTools({
           "preserve_seed is for a same-model revision, not animation or a model/tier change. Call reuse again without preserve_seed.",
         );
       let plan;
+      // The account's Recreate count and Animate model and length fill what the call leaves out,
+      // as in the app, only where they fit: a length within the model's limits, a ready local model
+      // that takes the image.
+      const saved = preferences().actionSettings || {};
+      if (chosenCount === undefined && mode === "again" && !preserve_seed && own === "image")
+        count = Math.min(saved["recreate-count"] || 1, maxJobsPerCall);
+      const remembered =
+        mode === "animate" && own === "image" && !profile_id && !wanted && !runs_on
+          ? (await media.profiles("video", owner)).find(
+              (profile) =>
+                profile.id === saved["animate-profile"] &&
+                profile.mediaInputs?.length &&
+                !isCloudProfile(profile) &&
+                !["offline", "parked"].includes(profile.availability),
+            )
+          : undefined;
       // Animating may name the video model ("grok imagine") in profile_id; naming a cloud profile asks for the cloud.
       const named =
         animating && profile_id
@@ -2150,7 +2167,8 @@ export function registerGenerateTools({
           count,
           where: runs_on || (cloud ? "cloud" : "auto"),
           length,
-          profile: named?.profile,
+          savedLength: saved["animate-length"],
+          profile: named?.profile ?? (cloud ? undefined : remembered),
           note: named?.note,
         });
       else if (wanted || profile_id) {

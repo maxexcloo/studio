@@ -42,6 +42,7 @@ import {
   mcpGenerationCount,
   prepareLoras,
   resolveLoraName,
+  savedVideoLength,
   varyLoras,
   videoLength,
 } from "./controls.js";
@@ -1998,7 +1999,7 @@ export class McpMedia {
   }
   /**
    * Generate arguments that animate a finished image from its first frame, or extend a video from
-   * its last (saved joined onto it), with the chosen video profile and `length` in seconds.
+   * its last (saved joined onto it), with the chosen video profile and `length` in seconds (else a remembered `savedLength` that fits).
    */
   async animate(
     owner,
@@ -2011,6 +2012,7 @@ export class McpMedia {
       count = 1,
       where = "auto",
       length,
+      savedLength,
       profile: named = null,
       note: namedNote = "",
     } = {},
@@ -2080,7 +2082,7 @@ export class McpMedia {
       prompts: [prompt || item.prompt],
       count,
       reference_asset_ids: [frame.id],
-      ...(length ? videoLength(profile, length) : {}),
+      ...(length ? videoLength(profile, length) : savedVideoLength(profile, savedLength)),
     };
     const controls = mcpControls(profile);
     const size = controls.aspect ? frameSize(base, width, height) : null;
