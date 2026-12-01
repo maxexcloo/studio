@@ -2582,6 +2582,32 @@ test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the char
       ...(index === 5 ? [] : [{ slot: "look", assetId: coat }]),
       { slot: "pose", assetId: harbour },
     ]);
+  // A named angle sends its camera and image; another camera is a new viewpoint, kept by the layout.
+  const pier = await upload("pier.png");
+  Object.assign(f.scenes[0], {
+    references: [{ id: harbour }, { id: pier }],
+    layout: "boats moored on the left, lighthouse at the end of the pier",
+    angles: [{ name: "Pier", camera: "From the end of the pier", referenceId: pier }],
+  });
+  const angled = async (camera) => {
+    const before = f.submitted.length;
+    data(
+      await call(client, "generate", {
+        character: "Mara",
+        shots: [{ scene: "Harbour", action: "waiting", camera }],
+      }),
+    );
+    return f.submitted[before];
+  };
+  const named = await angled("pier");
+  assert.deepEqual(named.referenceAssets.at(-1), { slot: "pose", assetId: pier });
+  assert.match(
+    named.prompt,
+    /Boats moored on the left, lighthouse at the end of the pier\. Waiting\. From the end of the pier\.$/,
+  );
+  const fresh = await angled("Low angle from the water");
+  assert.deepEqual(fresh.referenceAssets, [{ slot: "face", assetId: face }]);
+  assert.match(fresh.prompt, /Waiting\. Low angle from the water\.$/);
   // An editing model with one spare slot takes the outfit's image; the scene stays words.
   await f.profiles([
     {
