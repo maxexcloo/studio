@@ -257,7 +257,7 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
   const label = "Instructions";
   const list = useQuery(promptInstructionsQuery);
   const [query, setQuery] = useState("");
-  const [area, setArea] = useState<string | null>(null);
+  const [selectedArea, setArea] = useState<string | null>(null);
   const [suggests, setSuggests] = useState<string | null>(null);
   const [edited, setEdited] = useState<string | null>(null);
   const [editing, setEditing] = useState<{
@@ -269,6 +269,8 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
     ({ id, version }) => workflows.has(id) || version !== null,
   );
   const areas = [...new Set(available.map(({ area }) => area))].sort(compareNames);
+  const area =
+    areas.length > 1 && selectedArea && areas.includes(selectedArea) ? selectedArea : null;
   const inArea = area ? available.filter((instruction) => instruction.area === area) : available;
   // Writes is a filter and a column only where the page holds both kinds.
   const mixed = new Set(inArea.map(({ suggestions }) => Boolean(suggestions))).size > 1;

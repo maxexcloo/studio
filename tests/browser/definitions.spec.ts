@@ -586,6 +586,22 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
     uncensored: true,
   });
   await expect(table.getByText("A moving camera.")).toBeVisible();
+  await table.getByRole("button", { name: "Edit Cinematic Camera", exact: true }).click();
+  const draft = dialog.getByRole("textbox", { name: "Brief", exact: true });
+  await draft.fill("My unsaved template.");
+  const editedHash = hash;
+  hash = "other-admin";
+  styles = styles.map((entry) =>
+    entry.id === "cinematic" ? { ...entry, description: "Another administrator's edit." } : entry,
+  );
+  await page.clock.setFixedTime(new Date(Date.now() + 60_000));
+  await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+  await expect(page.getByText("Another administrator's edit.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog.getByText("Stale.", { exact: true })).toBeVisible();
+  await expect(draft).toHaveValue("My unsaved template.");
+  expect(saves.at(-1).baseHash).toBe(editedHash);
+  await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   await page.getByRole("button", { name: "Versions…", exact: true }).click();
   const versions = page.getByRole("dialog", { name: "Templates Versions", exact: true });
   await versions.getByRole("button", { name: "Actions for Version 1", exact: true }).click();

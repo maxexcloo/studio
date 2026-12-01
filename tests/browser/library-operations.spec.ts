@@ -1006,6 +1006,13 @@ test("Library › Presets lists what each preset holds, renames with unique name
       savedAt: stamp,
     },
   );
+  await page.route(
+    "**/api/user-presets/heron",
+    async (route) => {
+      await route.fulfill({ status: 409, json: { error: "A preset already has this name." } });
+    },
+    { times: 1 },
+  );
   await page.goto("/library#presets");
   const table = page.getByRole("table", { name: "Presets", exact: true });
   await expect(table.getByRole("row", { name: /Heron/ })).toContainText("Prompt");
@@ -1021,6 +1028,9 @@ test("Library › Presets lists what each preset holds, renames with unique name
   await expect(rename.getByText("A preset has this name", { exact: true })).toBeVisible();
   await expect(rename.getByRole("button", { name: "Save", exact: true })).toBeDisabled();
   await name.fill("Grey Heron");
+  await rename.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(rename.getByText("A preset already has this name.")).toBeVisible();
+  await expect(name).toHaveValue("Grey Heron");
   await rename.getByRole("button", { name: "Save", exact: true }).click();
   await expect.poll(() => state.presets[0].title).toBe("Grey Heron");
   await page.getByRole("button", { name: "Actions for Fine Detail", exact: true }).click();
