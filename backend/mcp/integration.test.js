@@ -1111,7 +1111,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 27050,
+    JSON.stringify(tools).length + media.getInstructions().length < 27100,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -2378,6 +2378,38 @@ test("models lists the account's characters, and generate applies one by name: i
     f.submitted[scene].prompt,
     withCharacter("At the harbour", "red-haired ranger, green cloak"),
   );
+  // Two characters share a run on a model with room for both: each first image in order and each
+  // lead, Mara's first, which the run numbers (character-sheets.js characterPrompt).
+  f.characters.push({
+    id: "chr-ivo",
+    name: "Ivo",
+    description: "tall sailor",
+    referenceIds: ["ivo-face"],
+    references: [{ id: "ivo-face" }],
+  });
+  const pair = { prompts: ["Sharing a meal"], character: ["Mara", "Ivo"] };
+  await failure(client, "generate", pair);
+  await f.profiles([
+    structuredClone(imageProfile),
+    editor("keeper", {
+      keepsCharacters: true,
+      mediaInputs: ["first", "second"].map((id) => ({ id, kind: "image", min: 0, max: 1 })),
+    }),
+  ]);
+  const both = f.submitted.length;
+  const paired = await call(client, "generate", { ...pair, count: 2 });
+  assert.notEqual(paired.isError, true, paired.content?.[0]?.text);
+  assert.deepEqual(f.submitted[both].referenceAssets, [
+    { slot: "first", assetId },
+    { slot: "second", assetId: "ivo-face" },
+  ]);
+  assert.equal(
+    f.submitted[both].prompt,
+    withCharacter(withCharacter("Sharing a meal", "tall sailor"), "red-haired ranger, green cloak"),
+  );
+  assert.equal(f.submitted[both].resultSet.title, "Mara & Ivo");
+  assert.equal(f.submitted[both].resultSet.character, undefined);
+  f.characters.pop();
   // Shots: Studio writes each prompt itself, an outfit card by name giving its own description and
   // other words staying as they are; models lists the cards.
   f.outfits.push({
