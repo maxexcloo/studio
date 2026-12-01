@@ -15,6 +15,7 @@ import {
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import {
   type RuntimeOperation,
   type RuntimePreview,
@@ -23,6 +24,7 @@ import {
   type RuntimeStatus,
   type WorkloadPhase,
   activeBenchmark,
+  samePlacement,
 } from "../../../../shared/runtime";
 import { api, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
@@ -30,7 +32,6 @@ import { DataTable, HistoryTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
@@ -219,8 +220,6 @@ function WorkloadLog({
     />
   );
 }
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 
 /** One feasible placement per GPU count, in configured workload order within each pool. */
 function gpuPresets({ workloads, pools }: RuntimeStatus) {
@@ -378,7 +377,7 @@ export function RuntimeWorkloads({
   const placed = status.data.placement ?? running;
   const chosen = selection ?? placed;
   const options = [...gpuPresets(status.data), { label: "Stopped", value: "stopped", target: [] }];
-  const preset = options.find(({ target }) => sameSet(chosen, target));
+  const preset = options.find(({ target }) => samePlacement(chosen, target));
   const individual = custom || !preset;
   const change = changeLine(names);
   // One short line for the running change, or for the latest one if it didn't finish.
@@ -421,7 +420,7 @@ export function RuntimeWorkloads({
               Reset
             </Button>
             <Button
-              disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
+              disabled={Boolean(operation) || !selection || samePlacement(chosen, placed)}
               loading={previewing.isPending}
               onClick={() => previewing.mutate(chosen)}
             >

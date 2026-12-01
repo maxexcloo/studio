@@ -4,13 +4,13 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { api, post } from "../../api";
 import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { AiFlag } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import {
   FilterChoices,
   SectionHeader,

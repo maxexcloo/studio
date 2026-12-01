@@ -2,6 +2,7 @@ import { Alert, Button, Code, Group, ScrollArea, Select, Stack, Tabs } from "@ma
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import type { RuntimePodLog } from "../../../../shared/runtime";
 import { api } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
@@ -9,7 +10,6 @@ import { CopyButton } from "../../ui/CopyButton";
 import { dateFormat } from "../../ui/dates";
 import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
-import { plural } from "../../ui/plural";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { accountAdminQuery } from "../settings/AccountAdmin";

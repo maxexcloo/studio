@@ -1,8 +1,8 @@
 import { compareVariants, letter } from "../../../../shared/compare.ts";
+import { plural } from "../../../../shared/plural.ts";
 import { activeLora } from "../../../../shared/profiles.ts";
 import type { Resolution } from "../../../../shared/resolution.ts";
 import type { GenerationInput } from "../../types";
-import { plural } from "../../ui/plural.ts";
 import type { Draft, LoraComparison, Variant } from "../generation/GenerationProvider";
 import { referenceAsset } from "../generation/payload.ts";
 

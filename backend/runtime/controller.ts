@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { plural } from "../../shared/plural.ts";
 import {
   type RuntimeOperation,
   type RuntimePodLog,
@@ -9,6 +10,7 @@ import {
   type RuntimeQueueStatus,
   type RuntimeStatus,
   type WorkloadPhase,
+  samePlacement,
 } from "../../shared/runtime.ts";
 import type { ServiceKind } from "../../shared/services.ts";
 import { logEvent } from "../crash-log.js";
@@ -118,7 +120,6 @@ interface Options {
   radianceIdle?: (workload: Workload) => Promise<boolean>;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const minutes = (ms: number) => plural(Math.round(ms / 60_000), "minute");
 const historyLimit = 100;
 /** Why work for a parked workload waits, in the words every surface uses. */
@@ -139,8 +140,6 @@ const isSwappable = (workload: Workload) => !isRadiance(workload);
 const needsStartApproval = (workload: Workload) =>
   workload.backend === "comfyui" ||
   (!workload.backend && (workload.kind === "image" || workload.kind === "video"));
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 /** A store for a runtime document that lasts only as long as the process. */
 export const memoryStore = <T>() => {
   let stored: T | undefined;
@@ -267,7 +266,7 @@ export class RuntimeController {
   /** A swap has ended once the placement is the administrator's again. */
   private settleHome() {
     const { home, desired } = this.record;
-    if (home && desired && sameSet(home, desired)) delete this.record.home;
+    if (home && desired && samePlacement(home, desired)) delete this.record.home;
   }
 
   private timestamp() {
@@ -860,7 +859,7 @@ export class RuntimeController {
       const startedHome = plan.stop.some((id) => this.record.home?.includes(id));
       if (
         !startedHome &&
-        sameSet(desired, plan.target) &&
+        samePlacement(desired, plan.target) &&
         desired.every((id) => holds(states.get(id)!))
       )
         return;
@@ -958,7 +957,7 @@ export class RuntimeController {
             target.push(id);
       } else if (canReturn && (returnUnused || now - this.swapUsedAt >= swapIdleMs)) target = home;
       else return;
-      if (sameSet(target, desired)) return;
+      if (samePlacement(target, desired)) return;
       const states = await this.states();
       this.record.home = home;
       const names = (ids: string[]) => ids.map((id) => this.workload(id).label).join(", ");

@@ -23,6 +23,7 @@ import {
 import { ChevronDown, CircleAlert, GripVertical, type LucideIcon } from "lucide-react";
 import { type ReactNode, Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { loraName } from "../../../../shared/profiles";
 import {
   type QueueCancelAllResponse,
@@ -45,7 +46,6 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";

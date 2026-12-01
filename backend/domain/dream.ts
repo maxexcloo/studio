@@ -76,6 +76,7 @@ import { resolveImageMode, runProfile } from "../workflow-modes.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { captionCharacters } from "./captions.ts";
+import { failure } from "./direct-route.ts";
 import {
   clean,
   cooledMotifs,
@@ -738,8 +739,6 @@ function largerImageSize(
     if (larger(next.width, next.height)) return { label: tier, resolutionTier: tier, ...next };
   }
 }
-
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 
 /**
  * Each project's share of Dream's project turns: kept and liked results over judged ones and the

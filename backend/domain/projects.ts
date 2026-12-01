@@ -21,6 +21,7 @@ import {
 } from "../../shared/projects.ts";
 import { type Resolution, resolutions } from "../../shared/resolution.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { failure } from "./direct-route.ts";
 
 /** Each chat's project and when the chat last asked for something (Dream takes over a quiet one). */
 export type Chats = Record<string, { projectId: string; at: string }>;
@@ -46,7 +47,6 @@ interface ProjectPatch {
 
 const maxProjects = 50;
 const maxChats = 200;
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const text = (value: unknown, field: string, max: number) => {
   if (typeof value !== "string") throw failure(`Set ${field} to text.`, 400);
   if (value.trim().length > max)

@@ -15,6 +15,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { compareVariants, letter } from "../../../../shared/compare";
+import { plural } from "../../../../shared/plural";
 import {
   activeLora,
   loraDefaultStrength,
@@ -28,7 +29,6 @@ import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SelectionList } from "../../ui/SelectionList";
 import { TextBox } from "../../ui/TextBox";
 import { useRemembered } from "../auth/useRemembered";

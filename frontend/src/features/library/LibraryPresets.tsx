@@ -3,10 +3,10 @@ import { notifications } from "@mantine/notifications";
 import { type ReactNode, useState } from "react";
 
 import { loadPresetInput } from "../../../../shared/generation-presets";
+import { plural } from "../../../../shared/plural";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionBar } from "../../ui/SelectionBar";
 import { SelectToggle } from "../../ui/SelectToggle";

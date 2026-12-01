@@ -29,7 +29,7 @@ import {
 import { shortTitle } from "../../shared/titles.ts";
 import { changeTemplate } from "../prompt-styles.js";
 import { promptInstruction } from "./../prompt-instructions.js";
-import { type RouteAccount, directRoute } from "./direct-route.ts";
+import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
 import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
 import { type ModelImage, userContent } from "./model-content.ts";
@@ -284,7 +284,6 @@ const empty = <T = PromptIdea>(reason: string): Suggestions<T> => ({
   suggestions: [],
   reason,
 });
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 // The Library › Templates kind whose fixed options share a menu with each surface's steps.
 const fixedKinds = { viewer: "change", animate: "animate", draft: "improve" } as const;
 const sameLabel = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
