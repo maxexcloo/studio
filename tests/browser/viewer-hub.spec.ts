@@ -1390,7 +1390,7 @@ const ranOn = (backend: string) => ({
   settings: { profileId: "custom:krea", profileBackend: backend, seed: 1234567, steps: 28 },
 });
 
-test("Run Again, Same Seed and Recreate keep the backend a combined profile ran on", async ({
+test("Run Again, Same Seed and Recreate leave a combined profile's backend to Studio", async ({
   page,
 }) => {
   const { state, viewer } = await seed(page, ranOn("radiance"), () =>
@@ -1399,35 +1399,14 @@ test("Run Again, Same Seed and Recreate keep the backend a combined profile ran 
   await viewerAction(page, "Recreate");
   await page.getByRole("menuitem", { name: "Run Again, Same Seed", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
-  expect(state.jobs[1].input).toMatchObject({
-    profileId: "custom:krea",
-    profileBackend: "radiance",
-    seed: 1234567,
-  });
+  expect(state.jobs[1].input).toMatchObject({ profileId: "custom:krea", seed: 1234567 });
+  expect(state.jobs[1].input.profileBackend).toBeUndefined();
   await viewerAction(page, "Recreate");
   await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();
   await expect(viewer).toBeHidden();
-  // The Backend chip shows the backend this draft runs on, not the profile's current one. Focus,
-  // not a tap: tapping the prompt on a phone switches to the typing layout, which hides the chips.
+  // Focus, not a tap: tapping the prompt on a phone switches to the typing layout, which hides the chips.
   await page.getByRole("textbox", { name: "Prompt", exact: true }).focus();
-  await expect(page.getByRole("combobox", { name: "Backend", exact: true })).toContainText(
-    "Radiance",
-  );
-});
-
-test("A rerun whose backend the profile no longer has runs on its current one and says so @shared", async ({
-  page,
-}) => {
-  const { state } = await seed(page, ranOn("radiance"), () =>
-    serveProfiles(page, [combined("comfyui", ["comfyui"]), ...profiles.slice(1)]),
-  );
-  await viewerAction(page, "Recreate");
-  await page.getByRole("menuitem", { name: "Run Again, Same Seed", exact: true }).click();
-  await expect(
-    page.getByText("Krea 2 Turbo · Fast no longer runs on Radiance, so this run uses ComfyUI."),
-  ).toBeVisible();
-  await expect.poll(() => state.jobs.length).toBe(2);
-  expect(state.jobs[1].input.profileBackend).toBeUndefined();
+  await expect(page.getByRole("combobox", { name: "Backend", exact: true })).toHaveCount(0);
 });
 
 test("An Animate theme queues a video in one click; the queue item writes its motion prompt @shared", async ({

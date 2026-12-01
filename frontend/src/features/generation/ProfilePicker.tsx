@@ -20,7 +20,7 @@ import {
   useGeneration,
 } from "./GenerationProvider";
 import { modelFamilyLabel } from "./modelFamily";
-import { backendLabel, isProfile, profileName } from "./payload";
+import { isProfile, profileName } from "./payload";
 
 /**
  * Readiness from the profile's files and its assigned workers; unknown placement shows nothing.
@@ -212,9 +212,6 @@ export function ProfilePicker({
     : defaultProfile(context.models.data, input.kind);
   const selectedLabel = selected && profileLabel(selected, available);
   const readiness = selected && readinessOf(selected);
-  // A combined profile's run uses the input's backend (a rerun keeps the one that ran), else the
-  // profile's; only the composer's Backend chip shows it, where it is switched.
-  const selectedBackend = selected?.backend && (input.profileBackend || selected.backend);
   return (
     <>
       <ProfileSelect
@@ -239,7 +236,6 @@ export function ProfilePicker({
           selectedLabel &&
           [
             selectedLabel,
-            selectedBackend && backendLabel(selectedBackend),
             runtime.starting && !failure
               ? `Starting: ${runtime.starting.progress}`
               : readiness?.label === "Stopped" && !admin

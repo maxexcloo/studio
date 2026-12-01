@@ -279,7 +279,6 @@ export function createCharacterSheets({ admit, profiles, account: accountFor }) 
         autoUpscale: null,
         kind: "image",
         profileId: profile.id,
-        ...(profile.backend ? { profileBackend: profile.backend } : {}),
         model: profile.model,
         workflow: profile.workflow,
         loras: [],

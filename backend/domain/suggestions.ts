@@ -97,7 +97,6 @@ interface WritingTarget {
   label: string;
   guide: unknown;
   edits?: "instruction" | "description";
-  profileBackend?: string;
 }
 /** The composer's draft a change is asked for, which has no result yet. */
 interface Draft {
@@ -1146,9 +1145,9 @@ export function createSuggestions({
     const label = shortTitle(clean(reply?.label, 40), 4);
     if (!action || !label || (!prompt && action !== "upscale"))
       return empty("The text model's reply was unusable.");
-    const profileBackend = action === "edit" ? editWriting?.profileBackend : undefined;
+
     return {
-      suggestions: [{ action, label, request, prompt, ...(profileBackend && { profileBackend }) }],
+      suggestions: [{ action, label, request, prompt }],
     };
   }
 

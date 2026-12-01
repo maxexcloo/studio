@@ -464,11 +464,11 @@ export class McpMedia {
    * The profile a run uses: a combined profile's backend for a run with or without references and
    * LoRAs (runBackend), whose own sizes, slots and defaults then apply.
    */
-  runProfile(profile, { backend, references = false, loras = false } = {}) {
+  runProfile(profile, { references = false, loras = false } = {}) {
     if (!profile.backend) return profile;
     return this.profileForBackend(
       profile,
-      runBackend(profile.backendOptions, profile.backend, backend, references, loras),
+      runBackend(profile.backendOptions, profile.backend, references, loras),
     );
   }
 
@@ -665,7 +665,6 @@ export class McpMedia {
     );
     if (!profile) throw new Error("Choose a ready profile from models.");
     profile = this.runProfile(profile, {
-      backend: request.profile_backend,
       references: Boolean(request.reference_asset_ids?.length),
       loras: Boolean(request.loras?.length),
     });
@@ -1848,18 +1847,19 @@ export class McpMedia {
       throw new Error(
         "The profile behind this result is no longer available to this account. Call generate instead.",
       );
-    // A saved run keeps its backend's controls and limits as well as its backend id.
-    const backend = settings.profileBackend;
-    const selected = this.profileForBackend(base, backend);
     const savedReferences = (settings.referenceAssets || []).filter((asset) => asset?.assetId);
     const references = savedReferences.map(({ assetId }) => assetId);
+    // The run again takes the controls and limits of the backend Studio routes it to now.
+    const selected = this.runProfile(base, {
+      references: references.length > 0,
+      loras: Array.isArray(settings.loras) && settings.loras.some(activeLora),
+    });
     const profile = references.length
       ? { ...selected, ...selected.imageModes?.reference }
       : selected;
     const controls = mcpControls(profile);
     const args = {
       profile_id: base.id,
-      ...(backend && base.backend ? { profile_backend: backend } : {}),
       prompts: [prompt || item.prompt],
       count,
       ...(references.length

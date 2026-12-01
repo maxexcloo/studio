@@ -19,17 +19,17 @@ import {
   withinFamily,
 } from "./tiers.js";
 
-test("tiers come from the label segment, and untiered labels are standard", () => {
-  assert.equal(tierOf({ label: "Krea 2 Turbo · Super Fast · 2 Steps" }), "turbo");
-  assert.equal(tierOf({ label: "Qwen-Image 2.1 Turbo · Fast · 8 Steps" }), "fast");
-  assert.equal(tierOf({ label: "MiniMax H3 · Quality · 50 Steps" }), "quality");
-  assert.equal(tierOf({ label: "Grok Imagine Video · Standard · Cloud" }), "standard");
-  assert.equal(tierOf({ label: "Grok Imagine Video 1.5 · Cloud" }), "standard");
+test("tiers come from default steps, never the name, and a profile without steps is standard", () => {
+  const tiers = Object.entries({ 2: "turbo", 4: "turbo", 6: "fast", 16: "fast", 25: "quality" });
+  for (const [steps, tier] of tiers)
+    assert.equal(tierOf({ label: "Model · Quality", defaults: { steps: Number(steps) } }), tier);
+  assert.equal(tierOf({ label: "Grok Imagine Video 1.5", defaults: {} }), "standard");
+  assert.equal(tierOf({ label: "Juggernaut Moss Turbo · Fast · 6 Steps" }), "standard");
   assert.deepEqual(
     profilesForTier(
       [
-        { id: "a", label: "A · Quality" },
-        { id: "b", label: "B · Fast" },
+        { id: "a", label: "A · Quality", defaults: { steps: 30 } },
+        { id: "b", label: "B · Fast", defaults: { steps: 8 } },
       ],
       "standard",
     ).map((profile) => profile.id),
@@ -39,9 +39,9 @@ test("tiers come from the label segment, and untiered labels are standard", () =
 
 test("a profile is found by id, then by a unique id or label match ignoring case and punctuation", () => {
   const profiles = [
-    { id: "krea-2-turbo", label: "Krea 2 Turbo · Super Fast · 2 Steps" },
-    { id: "krea-2", label: "Krea 2 · Quality · 30 Steps" },
-    { id: "qwen-image", label: "Qwen-Image · Fast" },
+    { id: "krea-2-turbo", label: "Krea 2 Turbo · Super Fast · 2 Steps", defaults: { steps: 2 } },
+    { id: "krea-2", label: "Krea 2 · Quality · 30 Steps", defaults: { steps: 30 } },
+    { id: "qwen-image", label: "Qwen-Image · Fast", defaults: { steps: 8 } },
   ];
   assert.equal(findProfile(profiles, "krea-2")?.id, "krea-2");
   assert.equal(findProfile(profiles, "Krea 2 Turbo")?.id, "krea-2-turbo");
@@ -57,10 +57,16 @@ test("a profile is found by id, then by a unique id or label match ignoring case
 
 test("the chosen profile prefers the default, then its family, then censored profiles", () => {
   const profiles = [
-    { id: "uncensored", label: "N · Fast", family: "other", uncensored: true },
-    { id: "plain", label: "P · Fast", family: "other" },
-    { id: "kin", label: "K · Fast", family: "qwen", uncensored: true },
-    { id: "default", label: "D · Quality", family: "qwen" },
+    {
+      id: "uncensored",
+      label: "N · Fast",
+      defaults: { steps: 8 },
+      family: "other",
+      uncensored: true,
+    },
+    { id: "plain", label: "P · Fast", defaults: { steps: 8 }, family: "other" },
+    { id: "kin", label: "K · Fast", defaults: { steps: 8 }, family: "qwen", uncensored: true },
+    { id: "default", label: "D · Quality", defaults: { steps: 30 }, family: "qwen" },
   ];
   assert.equal(chooseProfile(profiles, { kind: "image", defaultId: "default" }).id, "default");
   assert.equal(
@@ -101,17 +107,42 @@ test("a first-frame profile takes precedence and uses the compatible default or 
   const reference = [{ id: "reference", kind: "image", label: "Reference Image" }];
   // Shaped like the Bento H3 catalogue: Ref2VA, FL2VA and text-only profiles across tiers.
   const profiles = [
-    { id: "ref-fast", label: "H3 Ref · Fast · 8 Steps", family: "h3", mediaInputs: reference },
-    { id: "fl-quality", label: "H3 FL · Quality · 20 Steps", family: "h3", mediaInputs: frame },
+    {
+      id: "ref-fast",
+      label: "H3 Ref · Fast · 8 Steps",
+      defaults: { steps: 8 },
+      family: "h3",
+      mediaInputs: reference,
+    },
+    {
+      id: "fl-quality",
+      label: "H3 FL · Quality · 20 Steps",
+      defaults: { steps: 20 },
+      family: "h3",
+      mediaInputs: frame,
+    },
     {
       id: "tuned-quality",
       label: "H3 Tuned · Quality · 20 Steps",
+      defaults: { steps: 20 },
       family: "h3",
       uncensored: true,
       mediaInputs: frame,
     },
-    { id: "fl-fast", label: "H3 FL · Fast · 8 Steps", family: "h3", mediaInputs: frame },
-    { id: "text", label: "H3 · Quality · 50 Steps", family: "h3", mediaInputs: [] },
+    {
+      id: "fl-fast",
+      label: "H3 FL · Fast · 8 Steps",
+      defaults: { steps: 8 },
+      family: "h3",
+      mediaInputs: frame,
+    },
+    {
+      id: "text",
+      label: "H3 · Quality · 50 Steps",
+      defaults: { steps: 50 },
+      family: "h3",
+      mediaInputs: [],
+    },
   ];
   assert.equal(takesFirstFrame(profiles[1]), true);
   assert.equal(takesFirstFrame(profiles[0]), false);
@@ -165,10 +196,10 @@ test("cloud profiles join only when the words ask for Grok or the cloud", () => 
 
 test("without a tier or compatible default the order is Fast, Super Fast, Standard, Quality", () => {
   const profiles = [
-    { id: "q", label: "Q · Quality" },
+    { id: "q", label: "Q · Quality", defaults: { steps: 30 } },
     { id: "s", label: "S · Standard" },
-    { id: "t", label: "T · Super Fast" },
-    { id: "f", label: "F · Fast" },
+    { id: "t", label: "T · Super Fast", defaults: { steps: 2 } },
+    { id: "f", label: "F · Fast", defaults: { steps: 8 } },
   ];
   const pick = (list) => chooseProfile(list, { kind: "image" }).id;
   assert.equal(pick(profiles), "f");
@@ -187,14 +218,21 @@ test('a family name such as "flux 3" picks its fastest profile, and an exact id 
     {
       id: "custom:bento-image-flux3-klein-base-int8",
       label: "FLUX.3 [klein] Base · Quality · 50 Steps",
+      defaults: { steps: 50 },
       family: "flux3_klein",
     },
     {
       id: "custom:bento-image-flux3-klein-distilled-int8",
       label: "FLUX.3 [klein] Distilled · Fast · 16 Steps",
+      defaults: { steps: 16 },
       family: "flux3_klein",
     },
-    { id: "flux-2-klein", label: "Flux.2 Klein 9B · Fast", family: "flux2_klein" },
+    {
+      id: "flux-2-klein",
+      label: "Flux.2 Klein 9B · Fast",
+      defaults: { steps: 8 },
+      family: "flux2_klein",
+    },
   ];
   for (const name of ["flux 3", "flux3", "FLUX.3", "FLUX.3 [klein]", "flux3 klein"])
     assert.equal(
@@ -220,145 +258,173 @@ const bento = [
     "custom:bento-image-boogu-base",
     "Boogu Image Base · Quality · 50 Steps · Text Only · FP8 Scaled",
     "boogu",
+    50,
   ],
   [
     "custom:bento-image-boogu-edit-turbo",
     "Boogu Image Edit Turbo · Fast · 4 Steps · 1–3 References",
     "boogu",
+    4,
   ],
   [
     "custom:bento-image-boogu-edit",
     "Boogu Image Edit · Quality · 25 Steps · Single-Reference Edit · INT8 ConvRot",
     "boogu",
+    25,
   ],
   [
     "custom:bento-image-boogu-turbo",
     "Boogu Image Turbo · Fast · 4 Steps · Text Only · INT8 ConvRot · Hotfix (~4s)",
     "boogu",
+    4,
   ],
   [
     "custom:bento-image-fernwood-v5-int8-fast",
     "Fernwood V5 · Fast · 8 Steps · Optional Reference · INT8 ConvRot",
     "krea2",
+    8,
   ],
   [
     "custom:bento-image-fernwood-v5-int8",
     "Fernwood V5 · Quality · 12 Steps · Optional Reference · INT8 ConvRot",
     "krea2",
+    12,
   ],
   [
     "custom:bento-image-flux-2-klein-base-9b-fp8",
     "FLUX.2 [klein] 9B Base · Quality · 50 Steps · Optional 3 References · FP8",
     "flux2_klein_9b",
+    50,
   ],
   [
     "custom:bento-image-flux3-klein-base-int8",
     "FLUX.3 [klein] Base · Quality · 50 Steps · Optional 10 References · INT8 ConvRot",
     "flux3_klein",
+    50,
   ],
   [
     "custom:bento-image-flux3-klein-distilled-int8",
     "FLUX.3 [klein] Distilled · Fast · 16 Steps · Optional 10 References · INT8 ConvRot (~15s)",
     "flux3_klein",
+    16,
   ],
   [
     "custom:bento-image-klein9b-kv-fp8",
     "FLUX.2 [klein] 9B KV · Fast · 4 Steps · Optional Reference · FP8",
     "flux2_klein_9b",
+    4,
   ],
   [
     "custom:bento-image-krea2-turbo-fast2",
     "Krea 2 Turbo · Super Fast · 2 Steps · Text Only · INT8 ConvRot · 2-Step LoRA",
     "krea2",
+    2,
   ],
   [
     "custom:bento-image-krea2-turbo-int8-convrot",
     "Krea 2 Turbo · Quality · 8 Steps · Optional Reference · INT8 ConvRot",
     "krea2",
+    8,
   ],
   [
     "custom:bento-image-tessera-turbo-w8a8-quality",
     "Tessera V0.3.1 Turbo OPD · Quality · 12 Steps · Optional Reference · W8A8",
     "krea2",
+    12,
   ],
   [
     "custom:bento-image-tessera-turbo-w8a8",
     "Tessera V0.3.1 Turbo OPD · Fast · 8 Steps · Optional Reference · W8A8",
     "krea2",
+    8,
   ],
   [
     "custom:bento-image-tesserafine-turbo-int8-convrot-quality",
     "Tesserafine Turbo V1.0 · Quality · 12 Steps · Optional Reference · INT8",
     "krea2",
+    12,
   ],
   [
     "custom:bento-image-tesserafine-turbo-int8-convrot",
     "Tesserafine Turbo V1.0 · Fast · 8 Steps · Optional Reference · INT8",
     "krea2",
+    8,
   ],
   [
     "custom:bento-image-moss-base-dmd8",
     "MOSS Image Base · Fast · 8 Steps · Text Only · INT8 ConvRot · DMD8 LoRA",
     "moss_image",
+    8,
   ],
   [
     "custom:bento-image-moss-sft",
     "MOSS Image SFT · Quality · 50 Steps · Text Only · INT8 ConvRot",
     "moss_image",
+    50,
   ],
   [
     "custom:bento-image-qwen-image-2-1-int8-convrot",
     "Qwen-Image 2.1 · Quality · 40 Steps · Optional 3 References · INT8 ConvRot",
     "qwen_image_21",
+    40,
   ],
   [
     "custom:bento-image-qwen21-turbo-int8",
     "Qwen-Image 2.1 Turbo · Fast · 8 Steps · Optional Reference · INT8 ConvRot",
     "qwen_image_21",
+    8,
   ],
   [
     "custom:bento-image-radiance-flux3-klein-base",
     "FLUX.3 [klein] Base · Quality · 50 Steps · Optional Reference · FP8 · Radiance",
     "flux3_klein",
+    50,
   ],
   [
     "custom:bento-image-radiance-flux3-klein",
     "FLUX.3 [klein] Distilled · Fast · 16 Steps · Optional Reference · FP8 · Radiance",
     "flux3_klein",
+    16,
   ],
   [
     "custom:bento-image-radiance-krea2-raw",
     "Krea 2 Raw · Quality · 28 Steps · Text Only · FP8 · Radiance",
     "krea2",
+    28,
   ],
   [
     "custom:bento-image-radiance-krea2-turbo",
     "Krea 2 Turbo · Fast · 8 Steps · Text Only · FP8 · Radiance",
     "krea2",
+    8,
   ],
   [
     "custom:bento-image-radiance-vesperq-v4",
     "Vesper Q V4 · Quality · 25 Steps · Optional Reference · FP8 · Radiance (~32s)",
     "qwen_image_21",
+    25,
   ],
   [
     "custom:bento-image-radiance-qwen21",
     "Qwen-Image 2.1 · Quality · 40 Steps · Optional Reference · FP8 · Radiance",
     "qwen_image_21",
+    40,
   ],
   [
     "custom:bento-image-radiance-turbo",
     "Qwen-Image 2.1 Turbo Lite · Fast · 8 Steps · Optional Reference · FP8 · Radiance",
     "qwen_image_21",
+    8,
   ],
   [
     "custom:bento-image-z-image-turbo-int8-convrot",
     "Z-Image Turbo · Fast · 8 Steps · Optional Reference · INT8 ConvRot",
     "zimage",
+    8,
   ],
-].map(([id, label, family]) => ({ id, label, family, kind: "image" }));
+].map(([id, label, family, steps]) => ({ id, label, family, kind: "image", defaults: { steps } }));
 
-test("on the Bento catalogue, turbo lists Super Fast then the distilled Fast profiles, and model words find FLUX.3", () => {
+test("on the Bento catalogue, turbo lists 4-step and fewer profiles then the distilled Fast ones, and model words find FLUX.3", () => {
   const tiers = Object.fromEntries(
     bento.map((profile) => [profile.id.replace("custom:bento-image-", ""), tierOf(profile)]),
   );
@@ -366,7 +432,12 @@ test("on the Bento catalogue, turbo lists Super Fast then the distilled Fast pro
   assert.equal(tiers["flux3-klein-distilled-int8"], "fast");
   assert.equal(tiers["flux3-klein-base-int8"], "quality");
   const turbo = profilesNearTier(bento, "turbo").map((profile) => profile.id);
-  assert.equal(turbo[0], "custom:bento-image-krea2-turbo-fast2", "Super Fast leads");
+  assert.deepEqual(
+    turbo.slice(0, 4).map((id) => tierOf(bento.find((profile) => profile.id === id))),
+    ["turbo", "turbo", "turbo", "turbo"],
+    "Super Fast leads",
+  );
+  assert.ok(turbo.includes("custom:bento-image-krea2-turbo-fast2"));
   assert.ok(turbo.includes("custom:bento-image-flux3-klein-distilled-int8"));
   assert.ok(!turbo.includes("custom:bento-image-flux3-klein-base-int8"));
   assert.deepEqual(profilesNearTier(bento, "fast").slice(0, 2).map(tierOf), ["fast", "fast"]);
@@ -403,10 +474,10 @@ test("on the Bento catalogue, turbo lists Super Fast then the distilled Fast pro
     null,
     "speed words never choose between families",
   );
-  assert.equal(
+  assert.match(
     findProfile(bento, "tesserafine")?.id,
-    "custom:bento-image-tesserafine-turbo-int8-convrot",
-    "one family resolves to its Fast profile",
+    /^custom:bento-image-tesserafine-/,
+    "one family resolves to one of its Fast profiles",
   );
   assert.equal(findProfile(bento, "klein"), null, "FLUX.2 and FLUX.3 both say klein");
   const klein = searchProfiles(bento, "klein");
@@ -463,9 +534,9 @@ test('a model named only in the request ("six baby ducks, fast moss") is used wh
     "custom:bento-image-moss-base-dmd8",
   );
   assert.equal(pick("baby ducks with MOSS", "quality"), "custom:bento-image-moss-sft");
-  assert.equal(
+  assert.match(
     pick("a cat, tesserafine"),
-    "custom:bento-image-tesserafine-turbo-int8-convrot",
+    /^custom:bento-image-tesserafine-/,
     "a model's own name narrows within its family",
   );
   assert.equal(pick("a fox, turbo radiance flux 3"), "custom:bento-image-radiance-flux3-klein");

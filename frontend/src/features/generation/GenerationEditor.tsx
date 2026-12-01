@@ -27,7 +27,7 @@ import { loraInfoQuery, useLoraPicker } from "./LoraPicker";
 import {
   generationLoras,
   primaryReference,
-  profileForBackend,
+  profileForRun,
   referenceDetails,
   runReferenceSlots,
   splitReferenceSlots,
@@ -100,12 +100,7 @@ export function submitBlockedReason({
     referenceCount > 0,
     loraMetadata,
   ).filter(activeLora);
-  const profile = profileForBackend(
-    listedProfile,
-    input.profileBackend,
-    referenceCount > 0,
-    enabledLoras.length > 0,
-  );
+  const profile = profileForRun(listedProfile, referenceCount > 0, enabledLoras.length > 0);
   if (profile && input.audioGuide && !profile.capabilities.audioGuide)
     return "Clear the song guide or choose a model that supports it.";
   const slots = runReferenceSlots(profile);
@@ -119,9 +114,7 @@ export function submitBlockedReason({
     (slot) => slot.required && !placed.some((asset) => asset.slot === slot.id),
   );
   // A combined profile is ready when the backend this run uses is, whatever its current one is.
-  const backend = profile?.backendOptions?.find(
-    (option) => option.id === (input.profileBackend || profile.backend),
-  );
+  const backend = profile?.backendOptions?.find((option) => option.id === profile.backend);
   return !profile
     ? "Choose an available model first."
     : (backend ? backend.ready === false : profile.ready === false)
@@ -131,11 +124,11 @@ export function submitBlockedReason({
       : !input.prompt.trim()
         ? "Describe what you want to create."
         : referenceCount > referenceMaximum
-          ? `This backend takes at most ${referenceMaximum} reference images. Choose another backend or remove references.`
+          ? `This model takes at most ${referenceMaximum} reference images. Remove references or choose another model.`
           : unused.length
-            ? "Some references don't fit this backend's slots. Remove them or choose another backend."
+            ? "Some references don't fit this model's slots. Remove them or choose another model."
             : enabledLoras.length > loraMaximum
-              ? `This backend takes at most ${loraMaximum} enabled LoRAs. Disable or remove LoRAs, or choose another backend.`
+              ? `This model takes at most ${loraMaximum} enabled LoRAs. Disable or remove LoRAs, or choose another model.`
               : requiredReference
                 ? "Add a reference image."
                 : undefined;
@@ -243,8 +236,8 @@ export function GenerationEditor({
 }) {
   const anyReferences = Boolean(references.length || input.referenceAssets.length);
   const profile = useMemo(
-    () => profileForBackend(listedProfile, input.profileBackend, anyReferences),
-    [listedProfile, input.profileBackend, anyReferences],
+    () => profileForRun(listedProfile, anyReferences),
+    [listedProfile, anyReferences],
   );
   const { models } = useGeneration();
   useFailureBanner(models.error);
@@ -280,7 +273,7 @@ export function GenerationEditor({
   }, [focusPrompt, models.isPending]);
   const details = referenceDetails(references, input, profile);
   const primary = primaryReference(details, profile);
-  const referenceProfile = profileForBackend(listedProfile, input.profileBackend, true);
+  const referenceProfile = profileForRun(listedProfile, true);
   const supportsReferences = runReferenceSlots(referenceProfile).length > 0;
   const inpaint = input.inpaint as
     | { assetId?: string; mask?: string; strength?: number; feather?: number }

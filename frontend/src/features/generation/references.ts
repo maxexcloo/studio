@@ -16,11 +16,11 @@ import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
 import type { GalleryFilterValues } from "../gallery/GalleryFilters";
 import { galleryKey, galleryQuery } from "../gallery/queries";
-import { useDraft, useGeneration } from "./GenerationProvider";
+import { useGeneration } from "./GenerationProvider";
 import {
   type SlotLayout,
   addReference,
-  profileForBackend,
+  profileForRun,
   referenceDetails,
   referenceGroup,
   referenceGroupAssets,
@@ -152,13 +152,8 @@ export function useReferenceList({
   input?: GenerationInput;
 } = {}) {
   const { getDraft, setDraft, profile: draftProfile } = useGeneration();
-  const draftInput = useDraft().input;
   // References belong to the backend a run with them uses.
-  const profile = profileForBackend(
-    selectedProfile || draftProfile,
-    (input || draftInput).profileBackend,
-    true,
-  );
+  const profile = profileForRun(selectedProfile || draftProfile, true);
   const own = useRef<ReferenceAsset[]>([]);
   if (value) own.current = value;
   function get() {

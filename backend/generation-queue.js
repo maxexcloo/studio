@@ -485,7 +485,7 @@ export function createGenerationQueue({
     }
   }
   async function validateGeneration(input, account) {
-    // Store the backend selected for the run, whether the profile has one graph or several.
+    // Store the backend Studio routes the run to, whether the profile has one graph or several.
     const profile =
       typeof input.profileId === "string" && input.profileId.startsWith("custom:")
         ? getCustomWorkflow(input.profileId)
@@ -501,7 +501,6 @@ export function createGenerationQueue({
           };
         }),
         profile.backend,
-        input.profileBackend,
         Boolean(input.referenceAssets?.length),
         input.loras?.some(activeLora) ?? false,
       );

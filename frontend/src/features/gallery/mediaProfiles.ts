@@ -5,7 +5,7 @@ import { editsReferences } from "../../../../shared/characters";
 import type { MediaKind } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { modelsQuery } from "../generation/GenerationProvider";
-import { profileForBackend, takesReferences } from "../generation/payload";
+import { profileForRun, takesReferences } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { useActionSetting } from "../settings/accountPreferences";
 import { referenceProfilePriority } from "./editProfile";
@@ -15,7 +15,7 @@ export function useActionProfile(kind: MediaKind) {
   const profiles = useQuery(modelsQuery).data?.profiles;
   const options = useMemo(() => {
     const eligible = (profiles || []).filter((profile) => {
-      const run = profileForBackend(profile, undefined, true);
+      const run = profileForRun(profile, true);
       return (
         profile.kind === kind &&
         run &&
