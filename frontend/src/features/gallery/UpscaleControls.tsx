@@ -33,11 +33,7 @@ import { itemAction } from "./itemActions";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";
 
-const upscaleStatusQuery = (
-  quality: UpscaleQuality,
-  kind: UpscaleKind,
-  engine: UpscaleEngine,
-) =>
+const upscaleStatusQuery = (quality: UpscaleQuality, kind: UpscaleKind, engine: UpscaleEngine) =>
   queryOptions({
     queryKey: ["upscale-status", quality, kind, engine],
     queryFn: () =>

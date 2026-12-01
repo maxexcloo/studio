@@ -519,9 +519,7 @@ export function DefinitionEditor({
         ) : (
           <NameWithFlags
             name={<VersionTitle title={title} version={meta?.version} />}
-            flags={
-meta?.aiDrafted && <AiFlag />
-            }
+            flags={meta?.aiDrafted && <AiFlag />}
           />
         )
       }

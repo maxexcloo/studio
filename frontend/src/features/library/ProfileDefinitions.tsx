@@ -9,8 +9,8 @@ import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { AiFlag } from "../../ui/NameWithFlags";
+import { plural } from "../../ui/plural";
 import {
   FilterChoices,
   SectionHeader,
@@ -412,11 +412,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
                         (entry.aiDrafted || statsOf(entry)?.failing) && (
                           <>
                             {entry.aiDrafted && <AiFlag />}
-                            {statsOf(entry)?.failing && (
-                              <Badge color="red">
-                                Failing
-                              </Badge>
-                            )}
+                            {statsOf(entry)?.failing && <Badge color="red">Failing</Badge>}
                           </>
                         )
                       }

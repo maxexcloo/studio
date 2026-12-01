@@ -101,11 +101,7 @@ export function VersionsDialog<Value>({
                 flags={
                   (version === current || aiDrafted) && (
                     <>
-                      {version === current && (
-                        <Badge color="gray">
-                          Current
-                        </Badge>
-                      )}
+                      {version === current && <Badge color="gray">Current</Badge>}
                       {aiDrafted && <AiFlag />}
                     </>
                   )

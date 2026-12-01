@@ -68,13 +68,7 @@ export function ChatSetPicker({
             label={set ? set.title || "Untitled Set" : option.label}
             checked={checked}
             description={description}
-            badges={
-              set && (
-                <Badge color="gray">
-                  {set.count}
-                </Badge>
-              )
-            }
+            badges={set && <Badge color="gray">{set.count}</Badge>}
           />
         );
       }}

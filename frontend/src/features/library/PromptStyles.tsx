@@ -424,10 +424,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
                     <>
                       {style.modifier && <Badge>Modifier</Badge>}
                       {style.uncensored && (
-                        <Badge
-                          color="orange"
-                          leftSection={<icons.uncensored size={12} />}
-                        >
+                        <Badge color="orange" leftSection={<icons.uncensored size={12} />}>
                           Uncensored
                         </Badge>
                       )}

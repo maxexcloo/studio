@@ -166,9 +166,7 @@ export function ProfileSelect({
                   </Badge>
                 )}
                 {status && status.label !== "Ready" && (
-                  <Badge color={status.color}>
-                    {status.label}
-                  </Badge>
+                  <Badge color={status.color}>{status.label}</Badge>
                 )}
               </>
             }
