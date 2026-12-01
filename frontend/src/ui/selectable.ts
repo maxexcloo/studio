@@ -1,7 +1,5 @@
 import type { KeyboardEvent, MouseEvent } from "react";
 
-import classes from "./selectable.module.css";
-
 const controls =
   "a, button, input, label, select, textarea, [role=button], [role=checkbox], [role=menuitem]";
 
@@ -12,8 +10,11 @@ const controls =
  */
 export function selectable(selected: boolean, toggle: () => void, disabled = false) {
   return {
-    className: classes.selectable,
-    "data-selected": selected || undefined,
+    // Inline, replacing the glass background the theme gives its surfaces inline.
+    style: {
+      ...(selected && { background: "var(--mantine-primary-color-light)" }),
+      cursor: disabled ? undefined : "pointer",
+    },
     ...(!disabled && {
       tabIndex: 0,
       onClick: (event: MouseEvent<HTMLElement>) => {
