@@ -146,7 +146,11 @@ const mcpBearerRoutes = [
   ["PUT", /^\/api\/dream\/projects\/[\w-]+$/],
   ["DELETE", /^\/api\/dream\/projects\/[\w-]+$/],
   ["GET", /^\/api\/taste$/],
+  ["PUT", /^\/api\/taste$/],
   ["POST", /^\/api\/taste\/reset$/],
+  // The preferences tool: the account's own, where its group's grants allow (preference-routes.js).
+  ["GET", /^\/api\/preferences$/],
+  ["PATCH", /^\/api\/preferences$/],
   ["POST", /^\/api\/loras\/library\/ops$/],
   ["POST", /^\/api\/upscale(?:\/toggle)?$/],
 ];
