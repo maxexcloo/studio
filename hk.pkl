@@ -1,0 +1,11 @@
+amends "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Config.pkl"
+
+import "package://github.com/jdx/hk/releases/download/v2.15.0/hk@2.15.0#/Builtins.pkl"
+
+steps {
+  ["oxfmt"] = (Builtins.oxfmt) {
+    // Mise formats its own configuration.
+    exclude = List("**/package-lock.json", ".mise.toml")
+  }
+  ["ruff-format"] = Builtins.ruff_format
+}
