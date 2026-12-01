@@ -933,6 +933,13 @@ test("Dream draws from the models and tags a person favours over those it learnt
   assert.match(system, /Choose your own starting point/);
   // A fresh concept features no tag.
   assert.doesNotMatch(system, /Keep this taste they like/);
+  state.tasteOn = false;
+  const withoutTaste = await dreamOnce();
+  const unsteered = state.calls.at(-1)!.system;
+  assert.equal(withoutTaste?.dream?.inputs?.tasteOff, true);
+  assert.equal((withoutTaste?.input.writing as { feature?: string })?.feature, undefined);
+  assert.doesNotMatch(unsteered, /Keep this taste they like|Stay within their taste/);
+  assert.match(unsteered, /For one open visual choice/);
 });
 
 test("Each new idea sees a few drawn tastes and liked renders from outside Dream", async (t) => {
@@ -3252,6 +3259,123 @@ test("A LoRA strength comparison runs three strengths on one seed, two when the 
       .map((job) => (job.input.loras as { strength: number }[]).map(({ strength }) => strength))
       .sort(),
     [0.5, 0.6, 1.75].map((strength) => [1, strength]),
+  );
+});
+
+test("Repeated tied Dream strength trials lower only the changed adapter's weight", async (t) => {
+  const nextAxis = async ({
+    adapter = "fox.safetensors",
+    offset = "none",
+    draw = 600_000,
+  }: {
+    adapter?: string;
+    offset?: "none" | "pick" | "undo" | "more ties";
+    draw?: number;
+  } = {}) => {
+    const { dream, state, store, live } = fixture(t, [profiles[0]]);
+    const owner = "alice";
+    const session = store.createSession(owner, "Gallery").id;
+    const fixed = { name: "fox.safetensors", strength: 1, enabled: true };
+    const base = store.enqueue(
+      owner,
+      session,
+      { kind: "image", profileId: "flux", prompt: "A fox in snow", loras: [fixed] },
+      "image",
+    );
+    store.save({ ...base, status: "completed" });
+    state.items.push({
+      id: "strength-base",
+      jobId: base.id,
+      ownerId: owner,
+      type: "image",
+      status: "done",
+      rating: "liked",
+      prompt: "A fox in snow",
+      settings: { profileId: "flux" },
+    });
+    state.loras[owner] = {
+      ratings: { "film.safetensors": "disliked", "ink.safetensors": "disliked" },
+    };
+    const pair = (id: string) => {
+      const at = "2026-01-01T00:00:00.000Z";
+      const ids = ([0, 1] as const).map((side) => {
+        const strength = side ? 1.5 : 0.5;
+        const itemId = `${id}-${side}`;
+        state.items.push({
+          id: itemId,
+          ownerId: owner,
+          type: "image",
+          status: "done",
+          createdAt: at,
+          settings: {
+            profileId: "flux",
+            loras: [
+              ...(adapter === fixed.name ? [] : [fixed]),
+              { name: adapter, strength, enabled: true },
+            ],
+          },
+          dream: {
+            state: "unseen",
+            prompt: "An old neoclassical sculpture",
+            why: "",
+            at,
+            pair: {
+              id,
+              side,
+              axis: "strength",
+              question: "Which LoRA Strength?",
+              label: String(strength),
+              value: strength,
+            },
+          },
+        });
+        return itemId;
+      });
+      return ids;
+    };
+    const tied = pair("tie");
+    dream.answer(owner, "tie", "both", true);
+    dream.pass(owner, pair("similar"), "similar");
+    if (offset === "pick") {
+      pair("picked");
+      dream.answer(owner, "picked", "a");
+    }
+    if (offset === "undo") dream.undo(owner, tied);
+    if (offset === "more ties")
+      for (let index = 0; index < 6; index++) {
+        const id = `repeat-${index}`;
+        pair(id);
+        dream.answer(owner, id, "both");
+      }
+
+    await dream.save(owner, {
+      enabled: true,
+      dailyImages: 45,
+      mixComparisons: 100,
+      mixNew: 0,
+      mixExisting: 0,
+    });
+    state.draws[1_000_000] = [draw];
+    await dream.tick();
+    return live(owner).find((job) => job.dream?.pair)?.dream?.pair?.axis;
+  };
+
+  assert.equal(await nextAxis(), "lora", "whole-group Like and Too Similar downweight strength");
+  assert.equal(
+    await nextAxis({ adapter: "film.safetensors" }),
+    "strength",
+    "same stack partner is unaffected",
+  );
+  assert.equal(
+    await nextAxis({ offset: "pick" }),
+    "strength",
+    "a mixed result distinguishes the strength",
+  );
+  assert.equal(await nextAxis({ offset: "undo" }), "strength", "Undo cancels the tied evidence");
+  assert.equal(
+    await nextAxis({ offset: "more ties", draw: 800_000 }),
+    "strength",
+    "some exploration remains",
   );
 });
 

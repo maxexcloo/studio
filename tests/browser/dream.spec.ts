@@ -847,7 +847,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await expect(
     page.getByText("Dream works when the queue is free.", { exact: true }),
   ).toBeVisible();
-  await expect(page.getByText("12/100 images · 1/50 videos today", { exact: true })).toBeVisible();
+  await expect(page.getByText("12/200 images · 1/100 videos today", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Pause Dream", exact: true }).click();
   await expect(page.getByText("Dream Is Paused", { exact: true })).toBeVisible();
   expect(dream.settings.paused).toBe(true);
@@ -867,9 +867,9 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await expect(videos).not.toBeChecked();
   await expect(videoAmount).toBeDisabled();
   const images = imagesGroup.getByRole("textbox", { name: "Daily Images", exact: true });
-  await images.fill("200");
+  await images.fill("180");
   await images.press("Enter");
-  await expect.poll(() => dream.settings.dailyImages).toBe(200);
+  await expect.poll(() => dream.settings.dailyImages).toBe(180);
   await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeVisible();
   await expect
     .poll(() => dream.requests.map((request) => request.body))
@@ -878,7 +878,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
       { paused: true },
       { useLoadedProfile: false },
       { videos: false },
-      { dailyImages: 200 },
+      { dailyImages: 180 },
     ]);
   await imagesGroup
     .getByRole("switch", { name: "Enable Dream Images", exact: true })
