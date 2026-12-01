@@ -99,7 +99,7 @@ export interface RuntimePodLog {
 }
 
 export interface RuntimeStatus {
-  /** The administrator’s placement, including while an automatic swap runs other workloads. */
+  /** The administrator's placement, including while an automatic swap runs other workloads. */
   placement?: string[];
   /** Whether eligible waiting work swaps in for Radiance, or a placement by hand paused that. */
   swaps?: "automatic" | "paused";

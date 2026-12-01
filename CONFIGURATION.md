@@ -158,7 +158,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_ASSISTANT_KEY`              | Prompt assistant API key                                                                    | none                                         |                        |
 | `STUDIO_ASSISTANT_URL`              | Prompt assistant Chat Completions endpoint                                                  | none: no assistant                           |                        |
 | `STUDIO_BENCHMARK_IMAGE`            | BetterBench image for text speed benchmarks ([Runtime Control](#runtime-control))           | none: no BetterBench                         |                        |
-| `STUDIO_QUALITYBENCH_IMAGE`         | QualityBench image for text quality benchmarks ([Runtime Control](#runtime-control))        | none: no QualityBench                        |                        |
 | `STUDIO_BENCHMARK_SECRET`           | Secret holding the benchmarked workload's key in `API_KEY`                                  | none                                         |                        |
 | `STUDIO_CARD_IMAGES`                | MCP `generate` also sends the images of the outfit and scene cards its shots name           | `0`                                          |                        |
 | `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.js` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.js`                |                        |
@@ -178,6 +177,9 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_DREAM_IMAGE_BACKEND`        | `local` or `cloud`: where every account's Dream images run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_IMAGE_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its images          | `0`                                          | Dream (Administration) |
 | `STUDIO_DREAM_IMAGE_SWITCH_MINUTES` | Minutes the shared queue must be idle before Dream changes local image models or LoRAs      | `5`                                          | Dream (Administration) |
+| `STUDIO_DREAM_MAX_DAILY_IMAGES`     | Most Dream images an account may choose per day                                             | `500`                                        |
+| `STUDIO_DREAM_MAX_DAILY_VIDEOS`     | Most Dream videos an account may choose per day                                             | `100`                                        |
+| `STUDIO_DREAM_MAX_UNSEEN`           | Most unseen Dream results an account may choose before Dream pauses                         | `60`                                         |
 | `STUDIO_DREAM_OVERRIDE_ENABLED`     | Dream on or off for every account                                                           | each account's choice                        | Dream (Administration) |
 | `STUDIO_DREAM_OVERRIDE_UNCENSORED`  | Uncensored on or off for every account                                                      | each account's choice                        | Dream (Administration) |
 | `STUDIO_DREAM_VIDEO_BACKEND`        | `local` or `cloud`: where every account's Dream videos run                                  | `local`                                      | Where Work Runs        |
@@ -205,6 +207,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_OIDC_LABEL`                 | Single sign-on button label                                                                 | Single Sign-On                               |                        |
 | `STUDIO_OIDC_REDIRECT_URI`          | `https://<studio>/api/accounts/oidc/callback`                                               | none                                         |                        |
 | `STUDIO_PROMPT_IDEAS`               | Offer ideas in the composer's AI menu                                                       | `1`                                          | Studio                 |
+| `STUDIO_QUALITYBENCH_IMAGE`         | QualityBench image for text quality benchmarks ([Runtime Control](#runtime-control))        | none: no QualityBench                        |                        |
 | `STUDIO_RADIANCE_KEY`               | API key Studio sends to Radiance                                                            | none                                         |                        |
 | `STUDIO_REDLIB_EMBED_URL`           | Dedicated private Redlib browser origin                                                     | none: embedded browsing disabled             |                        |
 | `STUDIO_REDLIB_MULTI_URL`           | Redlib Multi origin for importing named feeds                                               | none: only direct Redlib feed links accepted |                        |
@@ -212,6 +215,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_SELF_REVIEW`                | Score recent Dream project images against their project's brief                             | `1`                                          | Studio                 |
 | `STUDIO_SUGGESTED_PROMPTS`          | Write prompts for uploads and other items without one                                       | `1`                                          | Studio                 |
 | `STUDIO_TASTE_UPDATES`              | Summarise each account's taste as it rates                                                  | `1`                                          | Studio                 |
+| `STUDIO_USAGE_STATISTICS`           | Count supported actions and wait times across this Studio                                   | `0`                                          |
 | `STUDIO_VIDEO_SECONDS`              | Video Length in seconds for new video drafts and Dream, and Animate until someone picks one | each profile's own (Auto)                    |                        |
 | `STUDIO_WORKERS`                    | Workers as a JSON array ([Workers](#workers))                                               | discovered by runtime control, else none     |                        |
 | `STUDIO_WORKER_TOKEN`               | Token shared with the packaged ComfyUI worker                                               | none                                         |                        |
