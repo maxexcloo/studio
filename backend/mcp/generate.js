@@ -595,8 +595,8 @@ export function registerGenerateTools({
         .describe("Song Guide: owned video ID or #ref with audio."),
       guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
       // Owned video IDs or #refs, as clips with their sound or as the sound alone (models notes).
-      video_reference_ids: z.array(z.string().min(1)).max(3).optional(),
-      audio_reference_ids: z.array(z.string().min(1)).max(3).optional(),
+      video_reference_ids: z.array(z.string()).optional(),
+      audio_reference_ids: z.array(z.string()).optional(),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
