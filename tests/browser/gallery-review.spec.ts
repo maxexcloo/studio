@@ -35,6 +35,39 @@ async function reviewFilters(page: Page, ...filters: [string, string][]) {
   await expect(trigger).toHaveAttribute("aria-expanded", "false");
 }
 
+test("Gallery Review keeps the toolbar on one row on a sideways phone", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Touch screens only");
+  const state = await fixtures(page);
+  state.gallery.push(result("unseen", "Bird at Dawn"), {
+    ...result("seen", "Bird at Dusk"),
+    viewed: true,
+  });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/images/review");
+  await expect(page.locator(":root")).toHaveAttribute("data-phone", "sideways");
+
+  const filter = page.getByRole("button", { name: "Review Filters", exact: true });
+  const sort = page.getByRole("button", { name: "Sort Review", exact: true });
+  const remaining = page.getByRole("status").filter({ hasText: /Left$/ });
+  const remove = page.getByRole("button", { name: "Remove Unviewed Filter", exact: true });
+  await expect(remaining).toHaveText("1 Left");
+  await expect(remove).toBeHidden();
+  await expect(sort).toBeInViewport();
+  const filterBox = (await filter.boundingBox())!;
+  const sortBox = (await sort.boundingBox())!;
+  expect(sortBox.y).toBeLessThan(filterBox.y + filterBox.height);
+  expect(sortBox.y + sortBox.height).toBeGreaterThan(filterBox.y);
+
+  await filter.tap();
+  await remove.tap();
+  await expect(remove).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(remaining).toHaveText("2 Left");
+});
+
 test("A phone tap opens the tile at once", async ({ page, isMobile }) => {
   test.skip(!isMobile, "Phone touch gesture");
   const state = await fixtures(page);
