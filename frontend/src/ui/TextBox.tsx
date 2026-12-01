@@ -51,7 +51,6 @@ export function TextBox({
   value,
   onChange,
   tools,
-  menuLabel,
   send,
   busy,
   popups,
@@ -72,7 +71,6 @@ export function TextBox({
   onChange: (value: string) => void;
   /** The box's tools menu; AI uses the magic icon, other tools More. */
   tools?: Action[];
-  menuLabel?: string;
   /** The send, which stays beside the text. */
   send?: ReactNode;
   /** Popups its tools open (Recent Prompts), anchored at the box's end where the ⋯ stands. */
@@ -339,7 +337,7 @@ export function TextBox({
         })
       }
     >
-      <PopupTooltip disabled={ai} label={busy || "Actions"}>
+      <PopupTooltip label={busy || (ai ? "AI" : "Actions")}>
         <Menu.Target>
           {phone && !ai ? (
             <Button
@@ -361,7 +359,7 @@ export function TextBox({
               onMouseDown={focusTool}
               variant="subtle"
               color="gray"
-              aria-label={menuLabel || (ai ? `AI ${title} Actions` : `Actions for ${title}`)}
+              aria-label={ai ? "AI" : `Actions for ${title}`}
               aria-busy={Boolean(busy) || undefined}
               aria-description={busy}
             >

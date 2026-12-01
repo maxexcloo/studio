@@ -349,7 +349,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
     "Super Like",
     "Accept",
     "Animate",
-    "Suggestions",
+    "AI",
   ].entries())
     await expect(actions.getByRole("button").nth(index)).toHaveAccessibleName(name);
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
@@ -461,8 +461,8 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
   await deck.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(card.getByText("Review Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  await deck.getByRole("button", { name: "Suggestions", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Suggestions", exact: true });
+  await deck.getByRole("button", { name: "AI", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "AI", exact: true });
   const chosen = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",

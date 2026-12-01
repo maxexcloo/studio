@@ -1316,7 +1316,15 @@ export async function promptTool(scope: Page | Locator, box: string, label: stri
 /** Opens a text box's tools menu. */
 export async function promptMenu(scope: Page | Locator, box: string) {
   const page = "page" in scope ? scope.page() : scope;
-  const button = scope.getByRole("button", { name: new RegExp(`^(AI|More) ${box} Actions$`) });
+  const buttons = scope.getByRole("button", { name: new RegExp(`^(AI|Actions for ${box})$`) });
+  const tools = scope.getByRole("group", { name: `${box} Tools`, exact: true });
+  // A box being typed in carries its tools in a named group; at rest the composer's Negative
+  // Prompt follows its Prompt.
+  const button = (await tools.count())
+    ? tools.getByRole("button", { name: "AI", exact: true })
+    : box === "Negative Prompt"
+      ? buttons.last()
+      : buttons.first();
   // The phone Generate sheet shows a box's AI menu at rest, and its other tools while it is typed in.
   const text = page
     .getByRole("dialog", { name: "Generate", exact: true })
@@ -1368,7 +1376,7 @@ export async function editorMenu(scope: Page | Locator, box: string, tool: strin
   const page = "page" in scope ? scope.page() : scope;
   await page
     .getByRole("dialog", { name: box, exact: true })
-    .getByRole("button", { name: new RegExp(`^(AI|More) ${box} Actions$`) })
+    .getByRole("button", { name: "AI", exact: true })
     .click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText(tool, { exact: true })).toBeVisible();

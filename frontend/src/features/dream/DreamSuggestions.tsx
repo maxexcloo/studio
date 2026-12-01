@@ -195,7 +195,7 @@ function ItemSuggestions({
     <ActionIcon
       {...sideControl}
       data-touch-target
-      aria-label="Suggestions"
+      aria-label="AI"
       disabled={unavailable}
       loading={loading}
     >
@@ -206,7 +206,7 @@ function ItemSuggestions({
   return (
     <>
       <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setOpened}>
-        <PopupTooltip label="Suggestions">
+        <PopupTooltip label="AI">
           <Menu.Target>{trigger}</Menu.Target>
         </PopupTooltip>
         <Menu.Dropdown>
