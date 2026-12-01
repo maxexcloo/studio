@@ -1,4 +1,4 @@
-import { Alert, Badge, Button, Group, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Badge, Button, Group, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { queryOptions, useQueries, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
@@ -15,10 +15,10 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SearchInput } from "../../ui/SearchInput";
 import { SelectionBar } from "../../ui/SelectionBar";
-import { usePhone } from "../../ui/usePhone";
 
 export const redlibStatusQuery = (subreddit: string) =>
   queryOptions({
@@ -60,7 +60,6 @@ export function GalleryRedlibFeed({
   onClose: () => void;
 }) {
   const dialog = useId();
-  const phone = usePhone();
   const client = useQueryClient();
   const [base] = useState(feeds);
   const [draft, setDraft] = useState(feeds);
@@ -146,10 +145,9 @@ export function GalleryRedlibFeed({
   );
 
   return (
-    <Modal
+    <PhoneModal
       id={dialog}
       opened
-      fullScreen={phone}
       size="lg"
       title="Edit Redlib Feed"
       onClose={closeWhenTop(dialog, () => !pending && onClose())}
@@ -337,6 +335,6 @@ export function GalleryRedlibFeed({
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
