@@ -603,8 +603,8 @@ export function registerGenerateTools({
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
-      // A character's name or id, or two for a pair (models with include_cards lists them).
-      character: z.union([z.string(), z.array(z.string()).max(2)]).optional(),
+      // One or two characters by name or id (models with include_cards lists them).
+      character: z.array(z.string()).max(2).optional(),
       character_reference: z.string().trim().min(1).optional().describe("Card image ID."),
       // Make Sheet: the character's design sheet, whose views generate then sends (character-sheets.js).
       character_sheet: z.boolean().optional(),
@@ -864,7 +864,7 @@ export function registerGenerateTools({
     if (args.titles) args.titles = args.titles.map((name) => descriptiveResultTitle(name, request));
     const sheet = args.character_sheet === true;
     delete args.character_sheet;
-    const characterNames = [args.character ?? []].flat();
+    const characterNames = args.character ?? [];
     if (characterReference && (characterNames.length !== 1 || sheet))
       throw new Error(
         "Pass one character with character_reference. Omit character_reference for character_sheet.",
