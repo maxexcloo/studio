@@ -375,7 +375,7 @@ test("an account-scoped caption pass checks permissions, survives restart and ke
   const request = async (
     path: string,
     userId: string,
-    owner: string,
+    owner?: string,
     body?: Record<string, unknown>,
   ) => {
     let reply: unknown;
@@ -394,10 +394,19 @@ test("an account-scoped caption pass checks permissions, survives restart and ke
   };
 
   admin = false;
+  await assert.rejects(request("", "bob"), { status: 403 });
   await assert.rejects(request("/start", "bob", "alice"), { status: 403 });
   admin = true;
   await assert.rejects(request("/start", "bob", "unknown"), { status: 400 });
-  assert.equal((await captioner.status()).active, false);
+  const counts = await request("", "alice");
+  assert.equal(counts.active, false);
+  assert.deepEqual(
+    { ...counts.ownerScopes },
+    {
+      alice: { all: 2, outdated: 2, missing: 1 },
+      bob: { all: 1, outdated: 1, missing: 0 },
+    },
+  );
   const own = await request("/start", "alice", "me", { scope: "outdated", ownerId: "bob" });
   assert.equal(state.saved?.pass?.ownerId, "alice");
   assert.equal(own.active, true);
@@ -405,6 +414,7 @@ test("an account-scoped caption pass checks permissions, survives restart and ke
   const started = await request("/start", "bob", "alice", { scope: "outdated" });
   assert.equal(state.saved?.pass?.ownerId, "alice");
   assert.deepEqual(started.scopes, { all: 2, outdated: 2, missing: 1 });
+  assert.equal(started.ownerScopes, undefined);
   assert.equal(started.active, true);
   const other = await request("", "bob", "me");
   assert.deepEqual([other.active, other.blocked, other.done, other.remaining], [false, true, 0, 1]);

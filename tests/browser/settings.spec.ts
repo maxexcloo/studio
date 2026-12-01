@@ -92,6 +92,10 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
     total: 9000,
     scope: "outdated",
     scopes: { all: 12_000, outdated: 9000, missing: 7000 },
+    ownerScopes: {
+      admin: { all: 15, outdated: 12, missing: 1 },
+      member: { all: 9, outdated: 5, missing: 2 },
+    },
     perMinute: 0,
     etaSeconds: null as number | null,
   };
@@ -152,20 +156,26 @@ test("Gallery Captions in Settings › Studio catches up, shows its progress and
     await page.getByRole("option", { name, exact: true }).click();
   };
   await expect(row.getByText("Ready · 9,000 to caption", { exact: true })).toBeVisible();
-  await choose("member@example.test");
+  await choose("member@example.test (5)");
   await expect(row.getByText("Ready · 5 to caption", { exact: true })).toBeVisible();
-  await choose("My User");
+  await choose("My User (12)");
   await expect(row.getByText("Ready · 12 to caption", { exact: true })).toBeVisible();
   await start.click();
   await expect(row.getByRole("progressbar", { name: "Caption Progress" })).toBeVisible();
   await expect(whose).toBeDisabled();
   await row.getByRole("button", { name: "Stop Gallery Captions", exact: true }).click();
   await expect(row.getByText("Stopped · 3 of 12", { exact: true })).toBeVisible();
-  await choose("All Users");
+  await choose("All Users (9,000)");
   await expect(row.getByText("Ready · 9,000 to caption", { exact: true })).toBeVisible();
   await row.getByRole("combobox", { name: "Images to Caption", exact: true }).click();
   await page.getByRole("option", { name: "Missing (7,000)", exact: true }).click();
   await expect(row.getByText("Ready · 7,000 to caption", { exact: true })).toBeVisible();
+  await whose.click();
+  await expect(page.getByRole("option", { name: "My User (1)", exact: true })).toBeVisible();
+  await expect(
+    page.getByRole("option", { name: "member@example.test (2)", exact: true }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
   // Each feature's catch-up shares its row and name.
   await start.click();
   await expect(

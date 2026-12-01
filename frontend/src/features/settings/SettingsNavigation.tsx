@@ -10,75 +10,62 @@ import { useAccount, useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 const settingSections = {
   account: {
     label: "Account",
-    description: "Manage how you sign in and connect MCP clients to your account.",
     icon: icons.account,
     group: "Personal",
   },
   dream: {
     label: "Dream",
-    description: "Choose what Dream makes for you and how much it can make each day.",
     icon: icons.dream,
     group: "Personal",
   },
   preferences: {
     label: "Preferences",
-    description:
-      "Choose how the gallery looks, which models are offered and whether to keep prompts.",
     icon: icons.settings,
     group: "Personal",
   },
   taste: {
     label: "Taste",
-    description:
-      "Choose where your taste applies, your own preferences and exclusions, and steer what Studio learnt.",
     icon: icons.taste,
     group: "Personal",
   },
   "dream-policy": {
     label: "Dream Policy",
-    description: "Choose which Dream settings accounts can change and when Dream can start jobs.",
     icon: icons.dream,
     admin: true,
     group: "Administration",
   },
   groups: {
     label: "Groups",
-    description: "Choose the models and features each access group can use, and the default group.",
     icon: icons.group,
     admin: true,
     group: "Administration",
   },
   studio: {
     label: "Studio",
-    description: "Choose the AI work Studio does on its own, and clear failed items.",
     icon: icons.studio,
     admin: true,
     group: "Administration",
   },
   users: {
     label: "Users",
-    description: "Manage accounts and linked chat identities.",
     icon: icons.users,
     admin: true,
     group: "Administration",
   },
   "where-work-runs": {
     label: "Where Work Runs",
-    description: "Choose each kind's default model and how new work starts, for everyone.",
     icon: icons.routing,
     admin: true,
     group: "Administration",
   },
   workers: {
     label: "Workers",
-    description: "Manage worker placement, service health and unfinished jobs.",
     icon: icons.workers,
     admin: true,
     group: "Administration",
   },
   about: {
     label: "About",
-    description: "Find this deployment's version, diagnostics, documentation and project credits.",
     icon: icons.details,
     apart: true,
   },
