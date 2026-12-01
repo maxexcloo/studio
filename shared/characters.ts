@@ -1,4 +1,4 @@
-import { guidingRoles, isCloudProfile } from "./profiles.ts";
+import { guidingRoles, isCloudProfile, pictureSlots } from "./profiles.ts";
 
 /**
  * Cards an account keeps to shoot a series (backend/cards.js stores them per account, one document
@@ -299,9 +299,9 @@ export function startImageSlot(profile: {
   family?: string;
   provider?: string;
   editReferences?: boolean;
-  mediaInputs?: { id: string; role?: string }[];
+  mediaInputs?: { id: string; role?: string; kind?: string }[];
 }) {
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
   const slot = slots.find((input) => input.role === "start") || slots[0];
   if (!slot || editsReferences(profile) || Object.hasOwn(guidingRoles, slot.role || "")) return;
   return slot.id;

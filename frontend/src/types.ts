@@ -1,6 +1,6 @@
 import type { CardKind, ResultContext } from "../../shared/characters";
 import type { DreamInputs } from "../../shared/dream";
-import type { LoraBase } from "../../shared/profiles";
+import type { LoraBase, SlotMedia } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
 import type { Resolution, VideoPreference } from "../../shared/resolution";
@@ -64,6 +64,8 @@ export interface Profile {
   >;
   mediaInputs?: {
     id: string;
+    /** A picture, or a Gallery video as a clip or its sound (shared/profiles.ts SlotMedia). */
+    kind?: SlotMedia;
     label?: string;
     required?: boolean;
     max?: number;

@@ -18,7 +18,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
 import { characterViewLabels, characterViews } from "../../../../shared/characters";
-import { guidingRoles } from "../../../../shared/profiles";
+import { guidingRoles, pictureSlots } from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
@@ -200,7 +200,8 @@ function generationDetails(
   const guides = !inpaint && settings.referenceRole === "reference";
   const slots = recorded?.mediaInputs || [];
   // The reference a run frames and edits: the start slot's, else the first.
-  const primarySlot = (slots.find((slot) => slot.role === "start") || slots[0])?.id;
+  const pictures = pictureSlots(slots);
+  const primarySlot = (pictures.find((slot) => slot.role === "start") || pictures[0])?.id;
   const primary = staged.find((reference) => reference.slot === primarySlot) || staged[0];
   const denoise = Number(settings.denoise);
   const references = staged.map((reference, index): RanReference => {

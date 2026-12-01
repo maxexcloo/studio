@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 import { cardKinds, suggestedCards } from "../../shared/characters.ts";
-import { isCloudProfile, runBackend } from "../../shared/profiles.ts";
+import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../shared/profiles.ts";
 import { accessFeatures } from "../account-policy.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import { templateCataloguePath } from "./assistant.js";
@@ -100,14 +100,19 @@ export const namedInTier = (profiles, value, wanted) => {
  * combined profile's backends differ; its label or description may say otherwise.
  */
 export const referenceCount = (profile) => {
-  const inputs = profile.mediaInputs || [];
+  const inputs = pictureSlots(profile.mediaInputs);
   const backends = (profile.backendOptions || []).filter((option) =>
     Number.isInteger(option.references),
   );
   const differ = new Set(backends.map((option) => option.references)).size > 1;
+  const clips = (kind) =>
+    (profile.mediaInputs || []).filter((slot) => slotMedia(slot) === kind).length;
   return {
     max: inputs.length,
     required: inputs.filter((slot) => slot.required).length,
+    // video_reference_ids and audio_reference_ids fill these.
+    ...(clips("video") ? { videos: clips("video") } : {}),
+    ...(clips("audio") ? { audios: clips("audio") } : {}),
     ...(differ
       ? {
           by_backend: Object.fromEntries(
