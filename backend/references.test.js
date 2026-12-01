@@ -285,6 +285,23 @@ test("a video's last frame is referenced only by its owner and only for finished
       /no longer in the gallery/,
       "a video is never a plain image reference",
     );
+    // A video or audio slot takes the owner's whole finished video, never an image or a frame.
+    const clip = referenceAssets.referenceAssetForAccount(owner.studioAccount, "extend-video", {
+      clip: true,
+    });
+    assert.equal(clip.galleryItemId, "extend-video");
+    const exists = (account, id, kind) =>
+      referenceAssets.referenceExistsForAccount(account.studioAccount, id, kind);
+    assert.equal(exists(owner, "extend-video", "video"), true);
+    assert.equal(exists(owner, clip.id, "audio"), true);
+    assert.equal(exists(other, "extend-video", "video"), false);
+    assert.equal(exists(owner, "extend-image", "video"), false);
+    assert.equal(exists(owner, asset.id, "video"), false);
+    assert.equal(exists(owner, "extend-video", "image"), false);
+    await assert.rejects(
+      referenceAssets.clipReferenceForAccount(other.studioAccount, "extend-video", "video"),
+      /no longer in the gallery/,
+    );
     await assert.rejects(
       referenceAssets.bytesForReferenceAccount(other.studioAccount, asset.id),
       /no longer in the gallery/,

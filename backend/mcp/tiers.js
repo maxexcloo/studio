@@ -1,6 +1,6 @@
 // Speed tiers for MCP, from each profile's default step count (tierOf).
 
-import { isCloudProfile, tierNames } from "../../shared/profiles.ts";
+import { isCloudProfile, pictureSlots, tierNames } from "../../shared/profiles.ts";
 
 export const mcpTiers = ["quality", "standard", "fast", "turbo"];
 
@@ -210,7 +210,7 @@ export function findProfile(profiles, value) {
 
 /** A profile whose first image slot starts the video, so an image can be animated from its first frame. */
 export function takesFirstFrame(profile) {
-  const slot = profile?.mediaInputs?.[0];
+  const slot = pictureSlots(profile?.mediaInputs)[0];
   return (
     Boolean(slot) &&
     (slot.role === "start" || /\b(?:first frame|start image)\b/i.test(String(slot.label || "")))
@@ -219,7 +219,7 @@ export function takesFirstFrame(profile) {
 
 /** Whether a profile's image slots take this many references. */
 const fits = (profile, references) => {
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
   return references <= slots.length && slots.filter((slot) => slot.required).length <= references;
 };
 

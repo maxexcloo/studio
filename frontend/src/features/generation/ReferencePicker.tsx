@@ -43,6 +43,7 @@ import {
   placeReference,
   referenceKey,
   referenceLabel,
+  targetMedia,
   useReferenceList,
   useReferencePlacement,
 } from "./references";
@@ -145,7 +146,9 @@ export function ReferencePicker({
   const cardTab = tab !== "gallery" && tab !== "uploads" ? tab : undefined;
   const cardOrder = useCardListing("references", cardTab ?? "characters");
   const [mediaSort, setMediaSort] = useRemembered<GallerySort>("reference-media-sort", "newest");
-  const target = slots.length ? nextReferenceTarget(active, profile, chosen) : null;
+  // A chosen video or audio slot takes the Gallery's videos whole.
+  const media = chosen ? targetMedia(profile, chosen.slot) : "image";
+  const target = slots.length ? nextReferenceTarget(active, profile, chosen, media) : null;
   function browse(patch: Partial<ReferenceBrowser["state"]>) {
     if (!("target" in patch)) browser.scroll.current = 0;
     browser.setState((previous) => ({ ...previous, ...patch }));
@@ -179,6 +182,8 @@ export function ReferencePicker({
     const current = list.get();
     const asset = current.find((reference) => referenceKey(reference) === key);
     if (!asset || into.replace === key) return;
+    // A picture never moves into a video or audio slot, nor a clip out of one.
+    if (targetMedia(profile, asset.slot) !== targetMedia(profile, into.slot)) return;
     if (referenceGroup(profile, asset.slot)[0].id === into.slot) {
       const other = current.findIndex((reference) => referenceKey(reference) === into.replace);
       if (other < 0) return;
@@ -373,6 +378,7 @@ export function ReferencePicker({
       ) : (
         <GalleryChoices
           label="References"
+          kind={media === "image" ? "image" : "video"}
           more={charactersOn ? [cardTabs] : []}
           browser={browser}
           enabled={opened}
@@ -386,7 +392,7 @@ export function ReferencePicker({
               </Text>
             )
           }
-          uploadTile={uploadTile}
+          uploadTile={media === "image" ? uploadTile : undefined}
           tile={(item, name) => {
             const matches = (reference: ReferenceAsset) => reference.galleryItemId === item.id;
             const selected = references.some(matches);

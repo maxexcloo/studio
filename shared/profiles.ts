@@ -84,6 +84,18 @@ export function slotGroups<S extends { id: string; role?: string; follows?: stri
   return groups;
 }
 
+/**
+ * What a reference slot (`studio.mediaInputs[].kind`) takes: a picture, or on Radiance's H3 a
+ * finished Gallery video, sent as a clip with its soundtrack (`video`) or as its sound alone
+ * (`audio`).
+ */
+export type SlotMedia = "image" | "video" | "audio";
+export const slotMedia = (slot?: { kind?: string } | null): SlotMedia =>
+  slot?.kind === "video" || slot?.kind === "audio" ? slot.kind : "image";
+/** The slots every picture path (characters, Animate, frames, uploads) fills. */
+export const pictureSlots = <S extends { kind?: string }>(slots: S[] = []) =>
+  slots.filter((slot) => slotMedia(slot) === "image");
+
 export const slotCapacity = (group: { max?: number }[]) =>
   group.reduce((total, input) => total + (input.max || 1), 0);
 

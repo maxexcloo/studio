@@ -2,6 +2,7 @@ import {
   activeLora,
   isCloudVideoProfile,
   loraRejection,
+  pictureSlots,
   profileBackendLabels,
   profileNameParts,
   runBackend,
@@ -125,7 +126,7 @@ export function referenceDetails(
         (input.referenceAssets?.[index]?.assetId === asset.id
           ? input.referenceAssets[index].slot
           : undefined) ||
-        profile?.mediaInputs?.[0]?.id ||
+        pictureSlots(profile?.mediaInputs)[0]?.id ||
         implicitReferenceSlot.id,
   }));
 }
@@ -185,7 +186,7 @@ export function addReference(
   references: ReferenceAsset[],
   asset: ReferenceAsset,
   profile?: SlotLayout,
-  slot = profile?.mediaInputs?.[0]?.id || "image",
+  slot = pictureSlots(profile?.mediaInputs)[0]?.id || "image",
 ) {
   const group = referenceGroup(profile, slot);
   const duplicate = referenceGroupAssets(references, group).find(
@@ -262,9 +263,11 @@ export function generationInput(
 }
 
 export function primaryReference(references: ReferenceAsset[], profile?: Profile) {
-  const slot =
-    profile?.mediaInputs?.find((slot) => slot.role === "start") || profile?.mediaInputs?.[0];
-  return slot ? references.find((asset) => asset.slot === slot.id) : references[0];
+  const slots = pictureSlots(profile?.mediaInputs);
+  const slot = slots.find((slot) => slot.role === "start") || slots[0];
+  if (slot) return references.find((asset) => asset.slot === slot.id);
+  // Clips never frame the run.
+  return profile?.mediaInputs?.length ? undefined : references[0];
 }
 export function referencePatch(
   input: GenerationInput,

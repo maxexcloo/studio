@@ -275,3 +275,80 @@ test("Each reference takes one Strength: a guiding one its own, an img2img start
   ]);
   expect(state.jobs[0].input.denoise).toBe(0.4);
 });
+
+test("A video slot takes a whole Gallery video, while picture slots keep taking images", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const profile: Profile = {
+    ...profiles[0],
+    mediaInputs: [
+      { id: "image", label: "Reference" },
+      { id: "clip", kind: "video", label: "Video" },
+    ],
+  };
+  await serveProfiles(page, [profile]);
+  state.gallery.push(
+    {
+      id: "still",
+      jobId: "job-still",
+      type: "image",
+      status: "done",
+      prompt: "Harbour still",
+      url: image,
+      thumbnailUrl: image,
+      width: 1024,
+      height: 1024,
+      createdAt: stamp,
+    },
+    {
+      id: "wave",
+      jobId: "job-wave",
+      type: "video",
+      status: "done",
+      prompt: "Rolling wave",
+      url: "/test-media/wave.mp4",
+      thumbnailUrl: image,
+      width: 1024,
+      height: 1024,
+      createdAt: stamp,
+    },
+  );
+  const placements: unknown[] = [];
+  await page.route("**/api/reference-assets/from-gallery", (route) => {
+    const body = route.request().postDataJSON();
+    placements.push(body);
+    return route.fulfill({
+      json: {
+        asset: {
+          id: `asset-${body.galleryItemId}`,
+          galleryItemId: body.galleryItemId,
+          name: body.galleryItemId,
+          url: image,
+          thumbnailUrl: image,
+          width: 1024,
+          height: 1024,
+        },
+      },
+    });
+  });
+  await create(page);
+  await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("<Video 1> at dusk");
+  // Choosing the Video slot offers the Gallery's videos, placed whole.
+  await openReferenceChoices(page);
+  await showReferenceStack(page);
+  await page
+    .getByRole("group", { name: "Reference Slots", exact: true })
+    .getByRole("button", { name: "Slot 2 · Video", exact: true })
+    .click();
+  const choices = await openReferenceChoices(page);
+  await expect(
+    choices.getByRole("button", { name: "Use reference: Harbour Still", exact: true }),
+  ).toHaveCount(0);
+  await choices.getByRole("button", { name: "Use reference: Rolling Wave", exact: true }).click();
+  await closeReferences(page);
+  await pressGenerate(page);
+  await expect.poll(() => state.jobs.length).toBe(1);
+  expect(placements).toEqual([{ galleryItemId: "wave", clip: true }]);
+  expect(state.jobs[0].input.referenceAssets).toEqual([{ assetId: "asset-wave", slot: "clip" }]);
+});

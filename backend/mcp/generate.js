@@ -30,7 +30,9 @@ import {
   isCloudProfile,
   loraStrengthSweep,
   maxLoras,
+  pictureSlots,
   profileBackendLabels,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
@@ -592,6 +594,9 @@ export function registerGenerateTools({
         .optional()
         .describe("Song Guide: owned video ID or #ref with audio."),
       guide_frame: z.number().int().optional().describe("Song Guide frame, negative from end."),
+      // Owned video IDs or #refs, as clips with their sound or as the sound alone (models notes).
+      video_reference_ids: z.array(z.string().min(1)).max(3).optional(),
+      audio_reference_ids: z.array(z.string().min(1)).max(3).optional(),
       reference_role: z.enum(["edit", "reference"]).optional(),
       mask_asset_id: z.string().trim().min(1).optional().describe("Owned white-on-black PNG."),
       mask_selection: z.enum(["subject", "background"]).optional(),
@@ -826,7 +831,10 @@ export function registerGenerateTools({
       requested ? { ...choices, count: undefined } : choices,
       structuredClone({
         ...input,
-        ...(input.guide_audio_asset_id && !input.kind && { kind: "video" }),
+        ...((input.guide_audio_asset_id ||
+          input.video_reference_ids?.length ||
+          input.audio_reference_ids?.length) &&
+          !input.kind && { kind: "video" }),
       }),
     );
     const constrained = project
@@ -1036,7 +1044,7 @@ export function registerGenerateTools({
     );
     // A character needs a model that takes references; its images then fill what room each has.
     const references = named.length + (card?.referenceIds.length ? 1 : 0);
-    const eligible =
+    const masks =
       args.mask_selection || args.mask_asset_id
         ? (candidate) => {
             const active = media.runProfile(candidate, {
@@ -1047,6 +1055,18 @@ export function registerGenerateTools({
               mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
             );
           }
+        : undefined;
+    // Video and audio references need a model with that many video and audio slots.
+    const clips = { video: args.video_reference_ids || [], audio: args.audio_reference_ids || [] };
+    const holdsClips = (candidate) =>
+      Object.entries(clips).every(
+        ([kind, ids]) =>
+          (candidate.mediaInputs || []).filter((slot) => slotMedia(slot) === kind).length >=
+          ids.length,
+      );
+    const eligible =
+      masks || clips.video.length || clips.audio.length
+        ? (candidate) => masks?.(candidate) !== false && holdsClips(candidate)
         : undefined;
     // Cloud (Grok) profiles only when the user asks for Grok or the cloud.
     const cloud = asksForCloud(request);
@@ -1061,8 +1081,9 @@ export function registerGenerateTools({
       targets = (wanted ? profilesForTier(local, wanted) : local)
         .filter(
           (profile) =>
-            (profile.mediaInputs || []).length >= references &&
-            (profile.mediaInputs || []).filter((slot) => slot.required).length <= references &&
+            pictureSlots(profile.mediaInputs).length >= references &&
+            pictureSlots(profile.mediaInputs).filter((slot) => slot.required).length <=
+              references &&
             eligible?.(profile) !== false,
         )
         .map((profile) => ({ profile, note: "" }));
@@ -1080,7 +1101,8 @@ export function registerGenerateTools({
               input.tier,
             )
           : null;
-      const fits = fromRequest && (fromRequest.profile.mediaInputs || []).length >= references;
+      const fits =
+        fromRequest && pictureSlots(fromRequest.profile.mediaInputs).length >= references;
       if (fits) {
         modelNamed = true;
         if (!input.tier && wanted)
@@ -1196,6 +1218,26 @@ export function registerGenerateTools({
           : "";
       return { ...target, profile, note: `${target.note || ""}${backend}` };
     });
+    // The account's finished Gallery video, by ID or #result: a song guide or a video or audio reference.
+    const ownedVideo = async (value, required) => {
+      let id = value;
+      if (media.namesResult(id)) {
+        const { jobId, index = 0 } = await resolveOutput(id, signal);
+        const job = await media.job(owner, jobId, 0, { signal });
+        id = media.available(job, index).galleryItemId;
+      }
+      if (!id) throw new Error(required);
+      const { item } = await media
+        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
+          signal,
+        })
+        .catch((error) => {
+          if (error.status === 404) throw new Error(required);
+          throw error;
+        });
+      if (item?.type !== "video" || item.status !== "done") throw new Error(required);
+      return item.id;
+    };
     if (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined) {
       for (const { profile } of targets) {
         const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
@@ -1204,25 +1246,21 @@ export function registerGenerateTools({
           guide_frame: args.guide_frame,
         });
       }
-      let id = args.guide_audio_asset_id;
-      if (media.namesResult(id)) {
-        const { jobId, index = 0 } = await resolveOutput(id, signal);
-        const job = await media.job(owner, jobId, 0, { signal });
-        id = media.available(job, index).galleryItemId;
-      }
-      const videoRequired = "Choose a finished video from your Studio Gallery for the song guide.";
-      if (!id) throw new Error(videoRequired);
-      const { item } = await media
-        .request("GET", `/api/gallery/items/${encodeURIComponent(id)}`, undefined, owner, {
-          signal,
-        })
-        .catch((error) => {
-          if (error.status === 404) throw new Error(videoRequired);
-          throw error;
-        });
-      if (item?.type !== "video" || item.status !== "done") throw new Error(videoRequired);
-      args.guide_audio_asset_id = item.id;
+      args.guide_audio_asset_id = await ownedVideo(
+        args.guide_audio_asset_id,
+        "Choose a finished video from your Studio Gallery for the song guide.",
+      );
     }
+    for (const field of ["video_reference_ids", "audio_reference_ids"])
+      if (args[field]?.length)
+        args[field] = await Promise.all(
+          args[field].map((id) =>
+            ownedVideo(
+              id,
+              "Choose finished videos from your Studio Gallery for video and audio references.",
+            ),
+          ),
+        );
     // The model a warning names when the chosen one can't hold a character's (or reference's) face.
     const keeper =
       card?.referenceIds.length || named.length

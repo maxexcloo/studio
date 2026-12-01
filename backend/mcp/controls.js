@@ -9,6 +9,8 @@ import {
   loraStrengthIssue,
   loraStrengthRange,
   maxLoras,
+  pictureSlots,
+  slotMedia,
 } from "../../shared/profiles.ts";
 import {
   availableResolutions,
@@ -117,7 +119,18 @@ export function mcpControls(profile) {
   }
   if (caps.lora !== false && Array.isArray(options.loras) && options.loras.length)
     controls.loras = { max: profile.maxLoras || maxLoras };
-  const slots = profile.mediaInputs || [];
+  const slots = pictureSlots(profile.mediaInputs);
+  for (const kind of ["video", "audio"]) {
+    const clips = (profile.mediaInputs || []).filter((slot) => slotMedia(slot) === kind);
+    if (clips.length)
+      controls[`${kind}_reference_ids`] = {
+        max: clips.length,
+        note:
+          kind === "video"
+            ? "Owned finished Gallery video IDs or #results, sent as clips with their sound. Not with a start or end frame."
+            : "Owned finished Gallery video IDs or #results whose sound is sent alone. Not with a start or end frame.",
+      };
+  }
   if (slots.length)
     controls.reference_asset_ids = {
       max: slots.length,
@@ -281,6 +294,8 @@ export function assertAdjustable(profile, request) {
     "scheduler",
     "loras",
     "reference_asset_ids",
+    "video_reference_ids",
+    "audio_reference_ids",
     "reference_role",
     "reference_strengths",
     "mask_asset_id",
