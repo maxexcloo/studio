@@ -2,7 +2,6 @@ import { ownerIdForRequest } from "./account-ownership.js";
 import { personalFeatures } from "./account-policy.js";
 import {
   accountPreferences,
-  checkActionSettings,
   saveAccountPreferences,
   savedPreferenceKeys,
 } from "./account-preferences.js";
@@ -31,31 +30,7 @@ export function registerPreferenceRoutes(app) {
   });
   app.patch("/api/preferences", (req, res) => {
     const { grants, preferences } = show(req);
-    const {
-      initialActionSettings,
-      initialAnimateModifiers,
-      previousGalleryViews,
-      previousRedlibFeeds,
-      ...patch
-    } = req.body || {};
-    if (
-      initialAnimateModifiers !== undefined &&
-      preferences.animateModifiers === undefined &&
-      !("animateModifiers" in patch)
-    )
-      patch.animateModifiers = initialAnimateModifiers;
-    if (initialActionSettings !== undefined && patch.actionSettings === undefined) {
-      checkActionSettings(initialActionSettings);
-      const missing = Object.entries(initialActionSettings).filter(
-        ([name]) => !Object.hasOwn(preferences.actionSettings || {}, name),
-      );
-      if (missing.length) patch.actionSettings = Object.fromEntries(missing);
-    }
-    if (
-      (initialAnimateModifiers !== undefined || initialActionSettings !== undefined) &&
-      !Object.keys(patch).length
-    )
-      return res.json(show(req));
+    const { previousGalleryViews, previousRedlibFeeds, ...patch } = req.body || {};
     if (
       patch.galleryViews !== undefined &&
       JSON.stringify(previousGalleryViews) !== JSON.stringify(preferences.galleryViews || [])
