@@ -18,6 +18,7 @@ import classes from "./MediaTileActions.module.css";
 /** Quick ratings and a context menu over a gallery tile. */
 export function MediaTileActions({
   item,
+  name = mediaTitle(item),
   opened,
   onOpenedChange,
   onSelect,
@@ -25,6 +26,7 @@ export function MediaTileActions({
   hideMore,
 }: {
   item: MediaItem;
+  name?: string;
   opened: boolean;
   onOpenedChange: (value: boolean) => void;
   onSelect?: () => void;
@@ -40,7 +42,6 @@ export function MediaTileActions({
   const menuBounds = useActionMenuBounds(opened);
   const { handlers, dialogs } = useMediaDialogs(item);
   const transfer = useMediaTransfer(item, opened);
-  const name = mediaTitle(item);
   return (
     <>
       <Group
