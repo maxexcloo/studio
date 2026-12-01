@@ -211,15 +211,53 @@
   opacity: var(--dream-down);
 }
 /* The Deck's own look: large round answers floating under the card, which stay round however
-   little room the row has. */
+   little room the row has. Smaller supporting controls flank them, moving to a quieter row
+   beneath once the row runs out of room. */
 .buttons {
   flex-shrink: 0;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
   justify-content: center;
-  gap: min(var(--mantine-spacing-md), 2%);
+  container-type: inline-size;
   padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
+}
+.buttonRow {
+  flex: 1;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  grid-template-areas: "lead answers trail";
+  align-items: center;
+  gap: var(--mantine-spacing-xs) var(--mantine-spacing-sm);
+}
+.answers {
+  grid-area: answers;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: var(--mantine-spacing-sm);
+}
+.supporting {
+  display: flex;
+  align-items: center;
+}
+.supporting[data-side="lead"] {
+  grid-area: lead;
+  justify-self: end;
+}
+.supporting[data-side="trail"] {
+  grid-area: trail;
+  justify-self: start;
+}
+@container (width < 360px) {
+  .buttonRow {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "answers answers" "lead trail";
+  }
+}
+@container (width < 480px) {
+  .buttonRow:not([data-answers="3"]) {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas: "answers answers" "lead trail";
+  }
 }
 .answer {
   --answer-size: 58px;
@@ -259,7 +297,7 @@
 :where(:root[data-phone="sideways"]) .answer[data-size="large"] {
   --answer-size: 56px;
 }
-.buttons[data-comparison-size="3"] .answer {
+.buttonRow[data-comparison-size="3"] .answer {
   --answer-size: 44px;
 }
 .thumb {
@@ -392,17 +430,24 @@
   --preview-selector-height: 2.5rem;
   --preview-selector-inset: calc(var(--preview-selector-height) + var(--mantine-spacing-xs));
 }
+/* The selector stays centred, its controls beside it on the right, until the row runs short. */
 .previewSelector {
+  display: grid;
+  grid-template-columns: 1fr minmax(0, max-content) 1fr;
+  align-items: center;
+  column-gap: var(--mantine-spacing-xs);
   min-block-size: var(--preview-selector-height);
   padding-inline: max(var(--mantine-spacing-sm), env(safe-area-inset-left))
     max(var(--mantine-spacing-sm), env(safe-area-inset-right));
 }
 .previewSelector .previewChoices {
-  flex: 1;
-  container-type: inline-size;
+  grid-column: 2;
+}
+.previewSelectorActions {
+  justify-self: start;
 }
 .previewChoiceLabel {
-  max-inline-size: calc(100cqw - var(--mantine-spacing-xl));
+  max-inline-size: 16rem;
 }
 .previewChoiceLabel svg {
   flex-shrink: 0;
@@ -441,30 +486,8 @@
   background: var(--studio-glass-chrome);
   border-top: 1px solid var(--mantine-color-default-border);
 }
-:where(:root[data-phone]) :is(.page, .previewButtons) {
-  container-type: inline-size;
-}
-/* Five comparison verdicts and four supporting controls share the phone footer. */
-:where(:root[data-phone]) .buttons[data-comparison-size] {
-  --choice-gap: min(1cqw, var(--mantine-spacing-xs));
-  --choice-size: min(44px, calc((100cqw - 8 * var(--choice-gap)) / 9));
-  flex-wrap: nowrap;
-  gap: var(--choice-gap);
-}
-:where(:root[data-phone]) .buttons[data-comparison-size] .answer {
-  --answer-size: var(--choice-size);
-}
-:where(:root[data-phone]) .buttons[data-comparison-size] > button:not(.answer) {
-  width: var(--choice-size);
-  height: var(--choice-size);
-  min-width: var(--choice-size);
-  min-height: var(--choice-size);
-}
 /* Adjacent compact controls keep distinct horizontal tap areas. */
-:where(:root[data-phone])
-  .previewButtons
-  > .buttons[data-comparison-size]
-  [data-touch-target]::after {
+.supporting [data-touch-target]::after {
   inset-inline: 0;
 }
 .previewButtons[data-source-image] > .buttons {
