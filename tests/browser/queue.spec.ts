@@ -231,7 +231,17 @@ test("A failure Studio retries by itself reads as pending, without Retry @shared
   page,
 }) => {
   const state = await fixtures(page);
-  const tile = { id: "retrying-tile", jobId: "retrying", status: "failed", url: "" };
+  const tile = {
+    id: "retrying-tile",
+    jobId: "retrying",
+    type: "image",
+    status: "failed",
+    prompt: "A retrying generation",
+    url: "",
+    width: 1024,
+    height: 1024,
+    createdAt: stamp,
+  };
   state.jobs.push({
     id: "retrying",
     jobId: "retrying",
@@ -247,7 +257,7 @@ test("A failure Studio retries by itself reads as pending, without Retry @shared
     updatedAt: stamp,
   });
   state.gallery.push(tile);
-  await page.goto("/");
+  await page.goto("/images");
   await expect(page.getByText("Retrying Automatically", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Retry\b/ })).toHaveCount(0);
   const status = page.getByRole("button", {
