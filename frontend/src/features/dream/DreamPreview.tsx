@@ -456,12 +456,13 @@ export function DreamPreview({
       variant="viewer"
       withCloseButton={false}
       padding={0}
-      title={<VisuallyHidden>Preview</VisuallyHidden>}
+      title={<VisuallyHidden>Generation</VisuallyHidden>}
       removeScrollProps={{ allowPinchZoom: true }}
       classNames={{
-        content: classes.previewContent,
+        content: `${viewerClasses.content} ${classes.previewContent}`,
         header: viewerClasses.header,
         body: viewerClasses.body,
+        overlay: viewerClasses.overlay,
       }}
       styles={{ content: { overflow: "clip" }, body: { overflow: "clip" } }}
       onKeyDown={onKeyDown}
@@ -547,7 +548,7 @@ export function DreamPreview({
             hideInfo={showCaption}
             details={{ phone, opened: details, toggle: () => setDetails((open) => !open) }}
             close={close}
-            closeLabel="Close Preview"
+            closeLabel="Close Generation"
             focusClose
           />
           <div
