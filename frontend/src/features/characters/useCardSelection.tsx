@@ -1,4 +1,4 @@
-import { Checkbox, getDefaultZIndex } from "@mantine/core";
+import { getDefaultZIndex } from "@mantine/core";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
@@ -18,6 +18,11 @@ import { showDisliked } from "../gallery/useMediaRating";
 import { charactersQuery, deleteCard, promptCardsQuery, saveCardRating } from "./queries";
 
 type ListedCard = Pick<Card, "id" | "name" | "rating">;
+export type CardSelection = {
+  checked: boolean;
+  disabled: boolean;
+  onChange: (checked: boolean) => void;
+};
 type CardChange = { card: ListedCard; rating: CardRating | null | "delete" };
 
 export function useCardSelection(
@@ -118,15 +123,14 @@ export function useCardSelection(
         onClick={() => setSelection(selection ? null : new Set())}
       />
     ),
-    control: ({ id, name }: ListedCard) =>
-      selection && (
-        <Checkbox
-          aria-label={`Select ${name}`}
-          checked={selection.has(id)}
-          disabled={batch.isPending}
-          onChange={(event) => changeSelection([id], event.currentTarget.checked)}
-        />
-      ),
+    control: ({ id }: ListedCard): CardSelection | undefined =>
+      selection
+        ? {
+            checked: selection.has(id),
+            disabled: batch.isPending,
+            onChange: (checked) => changeSelection([id], checked),
+          }
+        : undefined,
     bar: (
       <>
         {selection && (

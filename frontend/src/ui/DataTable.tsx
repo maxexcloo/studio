@@ -21,6 +21,7 @@ import { LoadingState } from "./LoadingState";
 import { NameWithFlags } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
 import { PreviewList } from "./PreviewList";
+import { selectable } from "./selectable";
 import { usePhone } from "./usePhone";
 
 import classes from "./DataTable.module.css";
@@ -280,14 +281,24 @@ export function DataTable<T>({
           const name = rowName(row);
           const actions = rowActions?.(row);
           const key = rowKey(row);
+          const selected = selection?.selected.has(key) ?? false;
           return (
-            <Table.Tr key={key} aria-label={name}>
+            <Table.Tr
+              key={key}
+              aria-label={name}
+              {...(selection &&
+                selectable(
+                  selected,
+                  () => selection.onChange([key], !selected),
+                  selection.disabled,
+                ))}
+            >
               {selection && (
                 <Table.Td>
                   <Checkbox
                     size="sm"
                     aria-label={`Select ${name}`}
-                    checked={selection.selected.has(key)}
+                    checked={selected}
                     disabled={selection.disabled}
                     onChange={(event) => selection.onChange([key], event.currentTarget.checked)}
                   />
