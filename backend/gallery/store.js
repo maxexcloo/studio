@@ -12,7 +12,7 @@ import { logWarning } from "../crash-log.js";
 import { dataDir } from "../data-dir.js";
 import { createResultNumbers } from "../domain/result-numbers.ts";
 import { generationRecord } from "../generation-record.js";
-import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../media-paths.js";
+import { mediaFile, mediaParams, mediaPath, mediaUrls, videoPattern } from "../media-paths.js";
 import {
   chatConversation,
   chatTurn,
@@ -1402,6 +1402,22 @@ export function onGalleryFilesDeleted(listener) {
   galleryFilesDeleted = listener;
 }
 
+/**
+ * The Extend's own clip a joined video was made from (replaceGalleryJob keeps it beside it), unless
+ * a gallery item shows that clip itself.
+ */
+function extensionClip(item) {
+  const media = mediaParams(item.url);
+  const base = /^(.+)-joined\.mp4$/.exec(media?.filename || "")?.[1];
+  const joined = base && mediaFile(media.filename, media.subfolder);
+  if (!joined) return null;
+  const name = fs
+    .readdirSync(path.dirname(joined))
+    .find((entry) => path.parse(entry).name === base && videoPattern.test(entry));
+  if (!name || jobOrItem(mediaUrls(name, media.subfolder).url).length) return null;
+  return mediaFile(name, media.subfolder);
+}
+
 export function deleteGalleryFiles(items) {
   galleryFilesDeleted(items);
   let deleted = 0;
@@ -1414,6 +1430,8 @@ export function deleteGalleryFiles(items) {
       const file = media && mediaFile(media.filename, media.subfolder);
       if (file) files.add(file);
     }
+    const extension = extensionClip(item);
+    if (extension) files.add(extension);
     for (const file of files) {
       try {
         fs.unlinkSync(file);
