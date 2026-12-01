@@ -29,12 +29,7 @@ export function SortMenu<Sort extends string>({
 }) {
   const selected = groups.find((group) => group[value])?.[value];
   return (
-    <Menu
-      position="bottom-end"
-      width={menuWidth}
-      withinPortal={withinPortal}
-      checkIcon={<ChosenMark chosen />}
-    >
+    <Menu position="bottom-end" width={menuWidth} withinPortal={withinPortal}>
       <PopupTooltip label={selected || label}>
         <Menu.Target>
           {trigger ?? (
@@ -45,26 +40,25 @@ export function SortMenu<Sort extends string>({
         </Menu.Target>
       </PopupTooltip>
       <Menu.Dropdown aria-label={label}>
-        <Menu.RadioGroup value={value}>
-          {groups.map((group, index) => {
-            const choices = Object.entries(group) as [Sort, string][];
-            return (
-              <Fragment key={choices[0][0]}>
-                {index > 0 && <Menu.Divider />}
-                {choices.map(([sort, title]) => (
-                  <Menu.RadioItem
-                    key={sort}
-                    value={sort}
-                    closeMenuOnClick
-                    onClick={() => onChange(sort)}
-                  >
-                    {title}
-                  </Menu.RadioItem>
-                ))}
-              </Fragment>
-            );
-          })}
-        </Menu.RadioGroup>
+        {groups.map((group, index) => {
+          const choices = Object.entries(group) as [Sort, string][];
+          return (
+            <Fragment key={choices[0][0]}>
+              {index > 0 && <Menu.Divider />}
+              {choices.map(([sort, title]) => (
+                <Menu.Item
+                  key={sort}
+                  role="menuitemradio"
+                  aria-checked={sort === value}
+                  rightSection={<ChosenMark chosen={sort === value} />}
+                  onClick={() => onChange(sort)}
+                >
+                  {title}
+                </Menu.Item>
+              ))}
+            </Fragment>
+          );
+        })}
       </Menu.Dropdown>
     </Menu>
   );
