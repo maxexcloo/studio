@@ -370,7 +370,6 @@ export function ViewerPrompt({
         reset={change ? prompt : original}
         send={send}
         busy={ask.pending ? "Asking for a Change…" : undefined}
-        submit={[submit]}
       />
       {custom}
     </>
