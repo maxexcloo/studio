@@ -67,8 +67,9 @@ export function useAnimateAction(
   const [motionsFor, setMotionsFor] = useState<string>();
   const motions = useChangeSuggestions({
     surface: "animate",
-    query: motionIdeasQuery(item, manualPrompt),
-    fresh: () => askMotionIdeas(item, true),
+    query: motionIdeasQuery(item),
+    onDemand: true,
+    fresh: (refresh) => askMotionIdeas(item, refresh),
     enabled: motionsFor === item.id,
     disabled,
     onPick: (instruction) =>

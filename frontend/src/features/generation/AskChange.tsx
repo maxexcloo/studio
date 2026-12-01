@@ -3,6 +3,7 @@ import { notifications } from "@mantine/notifications";
 import {
   type QueryKey,
   type UseQueryOptions,
+  hashKey,
   useMutation,
   useQuery,
   useQueryClient,
@@ -171,6 +172,7 @@ export function suggested(
     notice,
     disabled,
     onRefresh,
+    onDemand,
     surface,
   }: {
     loading: boolean;
@@ -180,6 +182,7 @@ export function suggested(
     notice?: string;
     disabled?: boolean;
     onRefresh: () => void;
+    onDemand?: boolean;
     surface?: SuggestionUsageSurface;
   },
 ): { options: Action[]; refresh: Action } {
@@ -189,10 +192,13 @@ export function suggested(
     label: answered && !loading ? failure || "No suggestions." : "Loading…",
     disabled: true,
   };
+  const prepare = onDemand && !list.length && answered;
   const options = list.length
     ? list.map((option) => (disabled ? { ...option, disabled } : option))
-    : [waiting];
-  if (surface && !disabled) {
+    : prepare && !loading && !failure
+      ? []
+      : [waiting];
+  if (surface && !disabled && options.length) {
     options[0] = {
       ...options[0],
       whenShown: (
@@ -208,7 +214,12 @@ export function suggested(
     options,
     refresh: {
       id: "refresh",
-      label: "Refresh",
+      label: prepare ? "Get Suggestions" : "Refresh",
+      ...(!options.length &&
+        surface &&
+        !disabled && {
+          whenShown: <SuggestionImpression surface={surface} outcome="unavailable" />,
+        }),
       description: loading ? undefined : notice,
       icon: icons.refresh,
       keepOpen: true,
@@ -224,13 +235,15 @@ export function suggested(
 export function useChangeSuggestions<K extends QueryKey>({
   query,
   fresh,
+  onDemand,
   surface,
   enabled,
   disabled,
   onPick,
 }: {
   query: UseQueryOptions<Suggestions<NextStep>, Error, Suggestions<NextStep>, K>;
-  fresh: () => Promise<Suggestions<NextStep>>;
+  fresh: (refresh: boolean) => Promise<Suggestions<NextStep>>;
+  onDemand?: boolean;
   surface: SuggestionUsageSurface;
   enabled: boolean;
   disabled?: boolean;
@@ -239,7 +252,7 @@ export function useChangeSuggestions<K extends QueryKey>({
   const client = useQueryClient();
   const steps = useQuery({ ...query, enabled });
   const refresh = useMutation({
-    mutationFn: ({ fetch }: { key: K; fetch: typeof fresh }) => fetch(),
+    mutationFn: ({ fetch }: { key: K; fetch: () => ReturnType<typeof fresh> }) => fetch(),
     onSuccess: async (answer, { key }) => {
       if (answer.resultMenus) await keepResultMenus(client, key, answer.resultMenus);
       client.setQueryData<Suggestions<NextStep>>(key, answer);
@@ -262,14 +275,22 @@ export function useChangeSuggestions<K extends QueryKey>({
         onPick(step.request);
       },
     }));
+  const currentRefresh =
+    refresh.variables && hashKey(refresh.variables.key) === hashKey(query.queryKey);
+  const error = (currentRefresh && refresh.error) || steps.error;
   return suggested(options, {
     surface,
-    loading: refresh.isPending || steps.isFetching,
-    answered: Boolean(steps.data || steps.error || refresh.error),
-    failure: refresh.error?.message || steps.error?.message || steps.data?.reason,
+    loading: Boolean(currentRefresh && refresh.isPending) || steps.isFetching,
+    answered: Boolean(steps.data || error),
+    failure: error?.message || steps.data?.reason,
     notice: steps.data?.notice,
     disabled,
-    onRefresh: () => refresh.mutate({ key: query.queryKey, fetch: fresh }),
+    onDemand,
+    onRefresh: () =>
+      refresh.mutate({
+        key: query.queryKey,
+        fetch: () => fresh(!onDemand || options.length > 0),
+      }),
   });
 }
 

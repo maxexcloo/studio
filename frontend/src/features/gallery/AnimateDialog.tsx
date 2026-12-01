@@ -91,8 +91,9 @@ export function AnimateDialog({
   };
   const ideas = useChangeSuggestions({
     surface: "animate",
-    query: motionIdeasQuery(item, manual),
-    fresh: () => askMotionIdeas(item, true),
+    query: motionIdeasQuery(item),
+    onDemand: true,
+    fresh: (refresh) => askMotionIdeas(item, refresh),
     enabled: (asking || manual) && offered,
     onPick: manual ? setPrompt : changeInstruction,
   });

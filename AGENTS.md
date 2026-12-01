@@ -297,8 +297,8 @@ recur across features.
   and comes first in the viewer's AI menu. Suggestions
   never act on their own, and nothing floats over the text. They preload for
   the viewer and for upcoming Library review cards, with the current card's
-  secondary menus warmed after upcoming cards' Suggestions. Other menus load
-  suggestions as they open. An
+  secondary menus warmed after upcoming cards' Suggestions. Result menus read
+  prepared suggestions on open and offer Get Suggestions on a cold result. An
   empty composer prompt's ideas load once the page is idle and again after one
   is picked, so its menu opens ready.
 - Report actual endpoint health: configuration alone does not prove readiness.

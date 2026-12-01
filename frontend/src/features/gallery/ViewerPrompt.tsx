@@ -125,7 +125,8 @@ export function useViewerPrompt(
   const customSuggestions = useChangeSuggestions({
     surface: "viewer",
     query: nextStepsQuery(item, suggestionPrompt, imageAction),
-    fresh: () => askNextSteps(item, true, suggestionPrompt, imageAction),
+    onDemand: true,
+    fresh: (refresh) => askNextSteps(item, refresh, suggestionPrompt, imageAction),
     enabled: ask.available && Boolean(customAction),
     onPick: setCustomRequest,
   });
@@ -233,7 +234,8 @@ export function ViewerPrompt({
   const suggestions = useChangeSuggestions({
     surface: "viewer",
     query: nextStepsQuery(item, base, imageAction),
-    fresh: () => askNextSteps(item, true, base, imageAction),
+    onDemand: true,
+    fresh: (refresh) => askNextSteps(item, refresh, base, imageAction),
     enabled: ask.available && Boolean(queried),
     disabled: ask.pending || !queried,
     onPick: pick,

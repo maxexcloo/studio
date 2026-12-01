@@ -1519,24 +1519,20 @@ export function createSuggestions({
           : [];
       };
       const savedChoices = savedChoicesFor(field);
-      if (
-        body.savedOnly === true &&
-        body.includeMenus === true &&
-        source?.type === "image" &&
-        !edited &&
-        !fresh
-      ) {
+      const includeMenus = body.includeMenus === true && source?.type === "image" && !edited;
+      if (!fresh && (savedChoices.length || (includeMenus && body.savedOnly === true))) {
         return {
           suggestions: savedChoices,
-          resultMenus: {
-            viewer: savedChoicesFor("nextSteps"),
-            edit: savedChoicesFor("editSteps"),
-            recreate: savedChoicesFor("recreateSteps"),
-            animate: savedChoicesFor("motionIdeas"),
-          },
+          ...(includeMenus && {
+            resultMenus: {
+              viewer: savedChoicesFor("nextSteps"),
+              edit: savedChoicesFor("editSteps"),
+              recreate: savedChoicesFor("recreateSteps"),
+              animate: savedChoicesFor("motionIdeas"),
+            },
+          }),
         };
       }
-      if (!fresh && savedChoices.length) return { suggestions: savedChoices };
       if (body.savedOnly === true) return { suggestions: [] };
       if (!edited && source?.type === "image" && (surface === "viewer" || surface === "animate")) {
         const result = await imageMenus(model, ownerId, source, exclusions, readPicture, signal);
@@ -1546,7 +1542,7 @@ export function createSuggestions({
             : empty(result.reason);
         return {
           suggestions: result.menus[field]?.steps ?? [],
-          ...(fresh && {
+          ...((fresh || includeMenus) && {
             resultMenus: {
               viewer: result.menus.nextSteps!.steps,
               edit: result.menus.editSteps!.steps,

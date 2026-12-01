@@ -3,7 +3,7 @@ import test from "node:test";
 
 import { QueryClient } from "@tanstack/react-query";
 
-import { motionIdeasQuery, nextStepsQuery } from "./suggestions.ts";
+import { askMotionIdeas, askNextSteps, motionIdeasQuery, nextStepsQuery } from "./suggestions.ts";
 
 test("a missing prepared reply does not suppress a result's requested suggestions", async (t) => {
   const client = new QueryClient();
@@ -15,13 +15,13 @@ test("a missing prepared reply does not suppress a result's requested suggestion
     calls.push(savedOnly);
     return Response.json({ suggestions: savedOnly ? [] : [idea] });
   });
-  for (const [prepared, requested] of [
-    [nextStepsQuery(result, undefined, undefined, true), nextStepsQuery(result)],
-    [motionIdeasQuery(result, true), motionIdeasQuery(result)],
-  ]) {
-    assert.deepEqual((await client.fetchQuery(prepared)).suggestions, []);
-    assert.deepEqual((await client.fetchQuery(requested)).suggestions, [idea]);
-    assert.deepEqual((await client.fetchQuery(requested)).suggestions, [idea]);
+  for (const [saved, get] of [
+    [nextStepsQuery(result), () => askNextSteps(result)],
+    [motionIdeasQuery(result), () => askMotionIdeas(result)],
+  ] as const) {
+    assert.deepEqual((await client.fetchQuery(saved)).suggestions, []);
+    client.setQueryData(saved.queryKey, await get());
+    assert.deepEqual((await client.fetchQuery(saved)).suggestions, [idea]);
   }
   assert.deepEqual(calls, [true, false, true, false]);
 });

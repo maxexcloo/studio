@@ -112,8 +112,9 @@ function ItemSuggestions({
   };
   const suggestions = useChangeSuggestions({
     surface: "dream",
-    query: nextStepsQuery(item, undefined, undefined, true),
-    fresh: () => askNextSteps(item, true),
+    query: nextStepsQuery(item),
+    onDemand: true,
+    fresh: (refresh) => askNextSteps(item, refresh),
     enabled: (opened || custom) && change.available,
     disabled: change.pending || iteration.isPending,
     onPick: setSuggested,

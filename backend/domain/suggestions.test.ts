@@ -673,6 +673,8 @@ test("one image write prepares every menu and refreshing any menu replaces all f
     [`Pier ${i}`],
     [`Water ${i}`],
   ];
+  assert.deepEqual(labels(await read(true)), [[], [], [], []]);
+  assert.equal(calls.length, 0, "opening cold menus never calls the model");
   assert.deepEqual(labels(await read(false)), batch(1));
   assert.equal(calls.length, 1, "all four cold requests share one write");
   assert.equal(calls[0][1].images, 1);
@@ -1119,7 +1121,7 @@ test("an image's next steps are kept with it, and More asks for different ones",
   );
 });
 
-test("opening a menu joins its initial preparation and reuses the saved choices", async () => {
+test("requesting ideas joins initial preparation and reuses the saved choices", async () => {
   let start!: () => void;
   let release!: () => void;
   const started = new Promise<void>((resolve) => (start = resolve));
@@ -1144,18 +1146,23 @@ test("opening a menu joins its initial preparation and reuses the saved choices"
   const preparing = suggestions.prepare(source, new AbortController().signal);
   await started;
   const body = { jobId: source.jobId, itemId: source.id };
-  const opening = suggestions.suggest("alice", {
+  const requested = suggestions.suggest("alice", {
     ...body,
     surface: "viewer",
     prompt: source.settings.typedPrompt,
+    includeMenus: true,
   });
   release();
-  const first = await opening;
+  const first = await requested;
   await preparing;
   assert.equal(calls.length, 1, "one write for all result menus");
   assert.equal(first.suggestions.length, 2);
+  assert.equal(first.resultMenus?.animate.length, 3);
   advance(11 * 60_000);
-  assert.deepEqual(await suggestions.suggest("alice", { ...body, surface: "viewer" }), first);
+  assert.deepEqual(
+    await suggestions.suggest("alice", { ...body, surface: "viewer", includeMenus: true }),
+    first,
+  );
   const motion = await suggestions.suggest("alice", { ...body, surface: "animate" });
   assert.equal(motion.suggestions.length, 3);
   assert.equal(calls.length, 1, "every saved menu outlives the request cache");
