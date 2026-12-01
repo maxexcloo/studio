@@ -48,7 +48,7 @@ jobs:
       - name: Resolve Upscale Build Inputs
         id: inputs
         run: |
-          base="$(sed -n 's/^ARG ROCM_BASE=//p' worker/upscale/Dockerfile)"
+          base="$(sed -n 's/^ARG BASE_IMAGE=//p' worker/upscale/Dockerfile)"
           digest="$(docker buildx imagetools inspect "$base" --format '{{json .Manifest}}' | jq -er .digest)"
           context="$(
             {
@@ -79,7 +79,7 @@ jobs:
         if: ${{ !steps.inputs.outputs.cached }}
         uses: docker/build-push-action@v7
         with:
-          build-args: ROCM_BASE=${{ steps.inputs.outputs.base }}
+          build-args: BASE_IMAGE=${{ steps.inputs.outputs.base }}
           cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
           context: .
           file: worker/upscale/Dockerfile
@@ -101,7 +101,7 @@ jobs:
         if: env.PUBLISH_UPSCALE == 'true' && !steps.inputs.outputs.cached
         uses: docker/build-push-action@v7
         with:
-          build-args: ROCM_BASE=${{ steps.inputs.outputs.base }}
+          build-args: BASE_IMAGE=${{ steps.inputs.outputs.base }}
           cache-from: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache
           cache-to: type=registry,ref=${{ env.UPSCALE_IMAGE }}:buildcache,mode=max,ignore-error=true
           context: .
