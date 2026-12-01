@@ -1,4 +1,4 @@
-import { activeLora, loraDefaultStrength, maxLoras } from "../shared/profiles.ts";
+import { activeLora, loraDefaultStrength, maxLoras, slotMedia } from "../shared/profiles.ts";
 import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -158,10 +158,12 @@ export function validateReferenceSlots(references, profile) {
     const maximum = Number(slot.max || 1);
     if (supplied < minimum)
       throw new Error(`${slot.label || "Reference image"} is required for this workflow.`);
-    if (supplied > maximum)
+    if (supplied > maximum) {
+      const noun = slotMedia(slot) === "image" ? "image" : "video";
       throw new Error(
-        `${slot.label || "Reference image"} accepts at most ${maximum} image${maximum === 1 ? "" : "s"}.`,
+        `${slot.label || "Reference image"} accepts at most ${maximum} ${noun}${maximum === 1 ? "" : "s"}.`,
       );
+    }
   }
 }
 

@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 
 import { maxModifiers } from "../../../../shared/animate";
-import { isCloudProfile } from "../../../../shared/profiles";
+import { isCloudProfile, pictureSlots } from "../../../../shared/profiles";
 import type { StudioSession } from "../../../../shared/queue";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api, post } from "../../api";
@@ -208,7 +208,7 @@ export async function mediaDraft(
   const saved = foreign ? {} : source?.input || item.settings || {};
   const { steps: recordedSteps, ...recordedSettings } = item.settings || {};
   // The first reference slot of the backend a run with references uses.
-  const firstSlot = profileForRun(profile, true)?.mediaInputs?.[0]?.id || "image";
+  const firstSlot = pictureSlots(profileForRun(profile, true)?.mediaInputs)[0]?.id || "image";
   const recordedReferences = foreign
     ? undefined
     : (source?.input.referenceAssets ?? item.settings?.referenceAssets);

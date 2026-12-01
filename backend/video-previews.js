@@ -789,8 +789,11 @@ async function withLoopback(buffer, work) {
   }
 }
 
-/** A song guide's first 15.6 seconds, as stereo PCM at H3's sample rate. */
-export async function extractGuideAudio(file) {
+/**
+ * A video's first 15.6 seconds of sound, as stereo PCM at H3's sample rate: all of a song guide or
+ * reference sound that H3's audio encoder reads.
+ */
+export async function extractSoundtrack(file) {
   return queued(
     async () => {
       const { code, stdout, timedOut } = await run(
@@ -823,9 +826,8 @@ export async function extractGuideAudio(file) {
         ],
         { limit: 2 * 1024 * 1024, low: true },
       );
-      if (timedOut) throw new Error("Reading the song guide timed out.");
-      if (code !== 0 || !stdout.length)
-        throw new Error("Choose a video with readable audio for the song guide.");
+      if (timedOut) throw new Error("Reading the video's sound timed out.");
+      if (code !== 0 || !stdout.length) throw new Error("Choose a video with readable sound.");
       return stdout;
     },
     { lane: "audio" },

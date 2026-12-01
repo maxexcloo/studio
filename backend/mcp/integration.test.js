@@ -1111,7 +1111,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 26950,
+    JSON.stringify(tools).length + media.getInstructions().length < 27050,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -8845,6 +8845,62 @@ test("MCP Song Guide only queues owned Gallery video and carries through exact r
   });
   assert.notEqual(fromNumber.isError, true);
   assert.deepEqual(f.submitted[3].audioGuide, { assetId: `${jobId(first)}-0`, frame: -3 });
+});
+
+test("MCP video and audio references fill their own slots with owned Gallery videos", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (user) => ({ ...plainAccount, userId: `${user}-account` }),
+  });
+  const clips = {
+    ...videoProfile,
+    id: "clip-video",
+    mediaInputs: [
+      { id: "picture", kind: "image", label: "Reference" },
+      { id: "video-1", kind: "video", label: "Video 1" },
+      { id: "video-2", kind: "video", label: "Video 2", follows: "video-1" },
+      { id: "audio-1", kind: "audio", label: "Audio" },
+    ],
+  };
+  await f.profiles([clips, videoProfile], { videoAvailable: true });
+  f.completeOnSubmit();
+  const owned = new Set(["clip-a", "clip-b"]);
+  f.app.get("/api/gallery/items/:id", (req, res) =>
+    owned.has(req.params.id) && f.owner(req) === "alice-account"
+      ? res.json({ item: { id: req.params.id, type: "video", status: "done" } })
+      : res.sendStatus(404),
+  );
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const model = data(await call(alice, "models", { profile_id: clips.id }));
+  assert.deepEqual(
+    [model.controls.video_reference_ids.max, model.controls.audio_reference_ids.max],
+    [2, 1],
+  );
+  assert.equal(model.controls.reference_asset_ids.max, 1);
+  const params = {
+    profile_id: clips.id,
+    prompts: ["<Video 1> and <Video 2> cut together under <Audio 1>"],
+    count: 1,
+    video_reference_ids: ["clip-b", "clip-a"],
+    audio_reference_ids: ["clip-a"],
+  };
+  const otherAccount = await call(bob, "generate", params);
+  assert.equal(otherAccount.isError, true);
+  assert.match(texts(otherAccount), /finished videos from your Studio Gallery/);
+  const noSlots = await call(alice, "generate", { ...params, profile_id: videoProfile.id });
+  assert.equal(noSlots.isError, true);
+  assert.match(texts(noSlots), /video_reference_ids cannot be adjusted/);
+  const first = data(await call(alice, "generate", params));
+  const placed = [
+    { slot: "video-1", assetId: "clip-b" },
+    { slot: "video-2", assetId: "clip-a" },
+    { slot: "audio-1", assetId: "clip-a" },
+  ];
+  assert.deepEqual(f.submitted[0].referenceAssets, placed);
+  // Reuse sends them back to the same slots, in order.
+  assert.notEqual((await call(alice, "reuse", { job_id: jobId(first) })).isError, true);
+  assert.deepEqual(f.submitted[1].referenceAssets, placed);
 });
 
 test("MCP Gallery actions use an owned upload itself, separate from its frame reference", async (t) => {

@@ -7,6 +7,7 @@ import {
   maxLoras,
   profileBackendLabels,
   sharedProfileFields,
+  slotMedia,
 } from "../shared/profiles.ts";
 import { maxImageCount } from "../shared/resolution.ts";
 import { dataDir } from "./data-dir.js";
@@ -104,15 +105,18 @@ function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
   const raw = Array.isArray(meta.mediaInputs) ? meta.mediaInputs : [];
   const normalized = raw
     .map((item, index) => {
-      // Only a guiding slot takes a strength.
-      const strength = Object.hasOwn(guidingRoles, item?.role)
-        ? strengthConfig(item.strength, graph)
-        : null;
+      const kind = slotMedia(item);
+      // Only a guiding picture slot takes a strength.
+      const strength =
+        kind === "image" && Object.hasOwn(guidingRoles, item?.role)
+          ? strengthConfig(item.strength, graph)
+          : null;
       return {
         id: safeId(item?.id || `reference-${index + 1}`),
-        kind: item?.kind === "image" ? "image" : "image",
+        kind,
         label: String(
           item?.label ||
+            (kind === "video" ? "Video" : kind === "audio" ? "Audio" : "") ||
             (Object.hasOwn(guidingRoles, item?.role) && guidingRoles[item.role]) ||
             (index ? `Reference ${index + 1}` : "Reference image"),
         ),
@@ -124,14 +128,16 @@ function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
           item?.control?.node && item?.control?.input
             ? { node: String(item.control.node), input: String(item.control.input) }
             : null,
-        ...(["start", "end", "reference", ...Object.keys(guidingRoles)].includes(item?.role)
+        ...(kind === "image" &&
+        ["start", "end", "reference", ...Object.keys(guidingRoles)].includes(item?.role)
           ? { role: item.role }
           : {}),
         ...(item?.follows ? { follows: safeId(item.follows) } : {}),
         ...(strength ? { strength } : {}),
       };
     })
-    .filter((item) => item.control);
+    // Clips go to Radiance as files of their own, with no graph input to fill.
+    .filter((item) => item.control || item.kind !== "image");
   chainReferenceSlots(normalized);
   if (!normalized.length && controls.startImage?.node && controls.startImage?.input) {
     normalized.push({

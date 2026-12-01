@@ -12,6 +12,7 @@
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
  * prompt into the item; a failure throws with the reason, which fails the item.
  */
+import { slotMedia } from "../shared/profiles.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
 import { promptAssistantOff } from "./assistant-routes.js";
 import { dreamRequest } from "./domain/dream.ts";
@@ -119,9 +120,11 @@ export function createPromptStage({
     const writingTaste = taste(job.ownerId || "");
     const video = { ...profile, ...resolveImageMode(profile, job.input) };
     const startSlot = video.mediaInputs?.find((slot) => slot.role === "start");
-    const start = (
-      startSlot ? references.find((item) => item.slot === startSlot.id) : references[0]
-    )?.assetId;
+    const pictures = references.filter(
+      (item) => slotMedia(video.mediaInputs?.find((slot) => slot.id === item.slot)) === "image",
+    );
+    const start = (startSlot ? references.find((item) => item.slot === startSlot.id) : pictures[0])
+      ?.assetId;
     const written = await writeAnimatePrompt({
       engine,
       profile: video,
