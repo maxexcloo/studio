@@ -39,7 +39,7 @@ const matches = (view: SavedGalleryView, shown: Shown) =>
  * choices with their counts once `counted`, the one showing now, and its Save, Rename and Delete
  * actions with their dialogs.
  */
-export function useSavedViews(kind: MediaKind, shown: Shown) {
+export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
   const views = useQuery(preferencesQuery).data?.preferences.galleryViews ?? [];
   const save = useSavePreferences(views);
   const counts = useQueries({
@@ -50,6 +50,7 @@ export function useSavedViews(kind: MediaKind, shown: Shown) {
         filters: filtersOf(view.filters),
         sort: view.sort,
       }),
+      enabled: counted,
     })),
   });
   const current = views.find((view) => matches(view, shown));

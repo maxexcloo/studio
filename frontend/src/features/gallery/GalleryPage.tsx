@@ -869,7 +869,8 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       void routerNavigate(base, { replace: true });
     }
   };
-  const saved = useSavedViews(kind, { search: query, filters, sort });
+  const [countsWanted, setCountsWanted] = useState(false);
+  const saved = useSavedViews(kind, { search: query, filters, sort }, countsWanted);
   function showView(next: GalleryView) {
     if (next === routeView) return;
     const view = saved.view(next);
@@ -919,14 +920,21 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     }
     if (routeView) leaveView(uploads);
   }
-  const counts = useQuery(galleryViewCountsQuery(kind)).data;
-  const collectionCounts = useQuery(galleryCollectionCountsQuery(kind)).data;
-  const comparisons = useQuery(comparisonMembersQuery).data?.comparisons;
+  const counts = useQuery({ ...galleryViewCountsQuery(kind), enabled: countsWanted }).data;
+  const collectionCounts = useQuery({
+    ...galleryCollectionCountsQuery(kind),
+    enabled: countsWanted,
+  }).data;
+  const comparisons = useQuery({
+    ...comparisonMembersQuery,
+    enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
+  }).data?.comparisons;
   const comparisonMembers = useMemo(() => comparisonMemberIds(comparisons ?? []), [comparisons]);
   const view = (
     <ViewMenu<GalleryView>
       label="Gallery View"
       ref={viewButton}
+      onOpen={() => setCountsWanted(true)}
       value={
         routeView ??
         (saved.current ? `saved:${saved.current}` : results.uploads ? "uploads" : "gallery")

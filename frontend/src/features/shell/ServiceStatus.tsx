@@ -174,7 +174,14 @@ export function StatusAction() {
   if (!phone)
     return (
       <ChipPopup
-        title={heading}
+        title={title}
+        detail={
+          count ? (
+            <Text size="lg" fw={600}>
+              ({count})
+            </Text>
+          ) : undefined
+        }
         actions={<QueueActions />}
         spacious={false}
         tooltip={tooltip}
