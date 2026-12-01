@@ -25,6 +25,13 @@
   lockFileMaintenance: { schedule: ["* 0-5 * * 1"] },
   packageRules: [
     {
+      description: "Keep SeedVR2 on Ubuntu 24.04 for the ROCm Noble packages and Python wheels",
+      matchDatasources: ["docker"],
+      matchFileNames: ["worker/upscale/Dockerfile"],
+      matchPackageNames: ["docker.io/library/ubuntu"],
+      allowedVersions: "/^24[.]04(?:[.][0-9]+)?$/",
+    },
+    {
       description: "Update worker extensions together weekly, so each commit doesn't run CI on its own",
       groupName: "worker extensions",
       matchFileNames: ["worker/sources.json"],
