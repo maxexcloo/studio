@@ -62,7 +62,6 @@ export function DreamAdministration() {
     return (
       <SettingRow wide label={label} description={description + lockedNote(setting)}>
         <SegmentedControl
-          role="radiogroup"
           aria-label={`Dream ${label}`}
           fullWidth
           value={setting.value === null ? "account" : String(setting.value)}

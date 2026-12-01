@@ -75,46 +75,46 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         </ActionIcon>
       }
     >
-        <Stack gap="sm">
-          {allocations.map(
-            ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
-              <Stack key={kind} gap={4}>
-                <Group gap="xs" justify="space-between" wrap="nowrap">
-                  <Text size="sm">{label}</Text>
-                  <Text size="xs" c="dimmed">
-                    {hardCapped
-                      ? `${admitted} of ${ceiling} today`
-                      : `${used} of ${limit} ${used === today ? "today" : "since reset"}`}
-                  </Text>
+      <Stack gap="sm">
+        {allocations.map(
+          ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
+            <Stack key={kind} gap={4}>
+              <Group gap="xs" justify="space-between" wrap="nowrap">
+                <Text size="sm">{label}</Text>
+                <Text size="xs" c="dimmed">
+                  {hardCapped
+                    ? `${admitted} of ${ceiling} today`
+                    : `${used} of ${limit} ${used === today ? "today" : "since reset"}`}
+                </Text>
+              </Group>
+              <Progress
+                size="xs"
+                value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
+                aria-label={`${label} Allocation`}
+              />
+              {hardCapped && (
+                <Text size="xs" c="dimmed">
+                  Administrator's daily ceiling reached.
+                </Text>
+              )}
+              {capped && !hardCapped && (
+                <Group justify="flex-end">
+                  <Button
+                    size="compact-sm"
+                    variant="default"
+                    aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
+                    loading={reset.isPending && reset.variables === kind}
+                    disabled={reset.isPending && reset.variables !== kind}
+                    onClick={() => reset.mutate(kind)}
+                  >
+                    Reset Limit
+                  </Button>
                 </Group>
-                <Progress
-                  size="xs"
-                  value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
-                  aria-label={`${label} Allocation`}
-                />
-                {hardCapped && (
-                  <Text size="xs" c="dimmed">
-                    Administrator's daily ceiling reached.
-                  </Text>
-                )}
-                {capped && !hardCapped && (
-                  <Group justify="flex-end">
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                      loading={reset.isPending && reset.variables === kind}
-                      disabled={reset.isPending && reset.variables !== kind}
-                      onClick={() => reset.mutate(kind)}
-                    >
-                      Reset Limit
-                    </Button>
-                  </Group>
-                )}
-              </Stack>
-            ),
-          )}
-        </Stack>
+              )}
+            </Stack>
+          ),
+        )}
+      </Stack>
     </ChipPopup>
   );
 }

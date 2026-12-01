@@ -73,7 +73,10 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "studio-upload-folder-"));
   fs.writeFileSync(path.join(folder, "three.png"), "three");
   fs.writeFileSync(path.join(folder, "notes.txt"), "notes");
-  await page.locator('input[aria-label="Upload Folder"]').setInputFiles(folder);
+  const folderChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Upload Folder…", exact: true }).click();
+  await (await folderChooser).setFiles(folder);
   await expect(
     page.getByText("Uploaded 1 file to Uploads. 1 other file skipped.", { exact: true }),
   ).toBeVisible();
