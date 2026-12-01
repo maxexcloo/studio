@@ -13,6 +13,7 @@ type JobState = {
   queueWorker?: string;
   backend?: QueueJob["backend"];
   cancelling?: boolean;
+  retrying?: boolean;
   reason?: string;
 };
 
@@ -44,6 +45,7 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
   const { progress, queuePosition, status } = job;
   const base =
     (job.cancelling && "Stopping") ||
+    (job.retrying && status === "failed" && "Retrying Automatically") ||
     (job.operation === "upscale" && status === "running" && "Upscaling") ||
     (queueLabel && status === "waiting" && "Waiting") ||
     statusLabels[status];
@@ -76,6 +78,9 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Failed for good: Studio isn't about to run it again by itself. */
+export const failedForGood = (job: JobState) => job.status === "failed" && !job.retrying;
 
 export function jobReason(job: JobState) {
   return (

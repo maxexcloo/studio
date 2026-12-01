@@ -29,6 +29,13 @@ export function loraTriggerWords(
     : /slider/i.test(`${item.name} ${info?.title || ""}`);
   return slider && words.length === 2 ? [words[Number(item.strength) < 0 ? 1 : 0]] : words;
 }
+/** MCP's speed tiers (backend/mcp/tiers.js `tierOf`) as people read them. */
+export const tierNames: Readonly<Record<string, string>> = Object.freeze({
+  turbo: "Super Fast",
+  fast: "Fast",
+  standard: "Standard",
+  quality: "Quality",
+});
 /** The backends one profile can run on, by name; a combined profile keeps each one's graph and settings in `studio.backends`. */
 export const profileBackendLabels: Readonly<Record<string, string>> = Object.freeze({
   comfyui: "ComfyUI",

@@ -227,6 +227,45 @@ test("Failed jobs and model downloads leave the generation queue unpaused", asyn
   await expect(status).toHaveAccessibleDescription(/^Queue Paused · 1 Failed/);
 });
 
+test("A failure Studio retries by itself reads as pending, without Retry @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const tile = { id: "retrying-tile", jobId: "retrying", status: "failed", url: "" };
+  state.jobs.push({
+    id: "retrying",
+    jobId: "retrying",
+    sessionId: "s",
+    operation: "image",
+    status: "failed",
+    retrying: true,
+    reason: "Radiance couldn't pin host memory.",
+    input: { prompt: "A retrying generation" },
+    items: [tile],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  });
+  state.gallery.push(tile);
+  await page.goto("/");
+  await expect(page.getByText("Retrying Automatically", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Retry\b/ })).toHaveCount(0);
+  const status = page.getByRole("button", {
+    name: "Open Status",
+    exact: true,
+    includeHidden: true,
+  });
+  await expect(status).not.toHaveAccessibleDescription(/Failed/);
+  await status.click();
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(queue.getByText(/^Retrying Automatically/)).toBeVisible();
+  await expect(
+    queue.getByText("Radiance couldn't pin host memory.", { exact: true }),
+  ).toBeVisible();
+  await expect(queue.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  await expect(queue.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
+});
+
 test("Queue drag targets exclude waiting jobs on another worker @shared", async ({ page }) => {
   const { jobs } = await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });

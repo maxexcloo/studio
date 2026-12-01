@@ -107,6 +107,8 @@ export interface QueueJob {
   queueBatch?: string;
   /** Dream's background work, queued below every account's own work. */
   dream?: true;
+  /** Failed while its worker was short of memory; Studio restarts the worker and runs it again. */
+  retrying?: true;
   /** When the gallery lists the job's results: a retry keeps its failed original's place. */
   galleryAt?: string;
   createdAt: string;

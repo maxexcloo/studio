@@ -26,7 +26,8 @@ export function MediaJobStatus({
   const status = job ? job.status : item.status;
   const failed = status === "failed";
   const cancelled = status === "cancelled";
-  const active = job && !terminalStatuses.has(job.status);
+  // A failure Studio retries by itself reads as pending work.
+  const active = job && (!terminalStatuses.has(job.status) || job.retrying);
   const progress = job?.progress;
   const reason = (job && jobReason(job)) || savedError;
   const queueError = item.jobId ? queue.error : null;
@@ -102,7 +103,7 @@ export function MediaJobStatus({
         <Loader
           size="sm"
           color="gray"
-          aria-label={loading ? "Loading Generation Status" : statusLabels[job!.status]}
+          aria-label={loading ? "Loading Generation Status" : jobStatus(job!)}
         />
       )}
       <Text size="lg" fw={600} ta="center">
