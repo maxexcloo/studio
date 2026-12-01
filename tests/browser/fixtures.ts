@@ -310,23 +310,12 @@ export async function fixtures(page: Page) {
     }
     if (path === "/api/preferences") {
       if (method === "PATCH") {
-        const {
-          initialActionSettings,
-          initialAnimateModifiers,
-          previousGalleryViews: _previousGalleryViews,
-          ...patch
-        } = body;
-        if (initialActionSettings || patch.actionSettings)
+        const { previousGalleryViews: _previousGalleryViews, ...patch } = body;
+        if (patch.actionSettings)
           patch.actionSettings = {
-            ...initialActionSettings,
             ...(preferences.preferences.actionSettings as Record<string, unknown> | undefined),
             ...patch.actionSettings,
           };
-        if (
-          initialAnimateModifiers !== undefined &&
-          preferences.preferences.animateModifiers === undefined
-        )
-          patch.animateModifiers ??= initialAnimateModifiers;
         Object.assign(preferences.preferences, patch);
         preferences.saved = [...new Set([...preferences.saved, ...Object.keys(patch)])];
       }
@@ -1353,6 +1342,16 @@ export async function viewerChangeMenu(page: Page, action?: "Edit" | "Recreate")
 export async function backToActionMenu(scope: Page | Locator) {
   const back = scope.getByRole("menuitem", { name: "Back", exact: true });
   if (await back.isVisible()) await back.click();
+}
+
+export async function expandAssistantMenu(
+  scope: Page | Locator,
+  label: "Suggestions" | "Templates",
+) {
+  await backToActionMenu(scope);
+  const section = scope.getByRole("menuitem", { name: label, exact: true });
+  await expect(section).toBeEnabled();
+  if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
 }
 
 /** Returns from the shared phone text editor when a test continues on its parent surface. */

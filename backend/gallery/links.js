@@ -9,12 +9,7 @@ import { detectLink } from "../library/sources.js";
 import { imageMimes } from "../reference-names.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
-import {
-  importRedditPost,
-  inspectRedditPost,
-  isRedditLink,
-  resolveRedlibMultiFeed,
-} from "./reddit.js";
+import { checkSubreddit, importRedditPost, inspectRedditPost, isRedditLink } from "./reddit.js";
 
 /**
  * POST /api/gallery/import/link {url}: the gallery's Import › From URL. A Reddit post saves its
@@ -153,13 +148,13 @@ export function registerLinkImportRoute(
   directRoute(
     app,
     "POST",
-    "/api/gallery/import/reddit/feed",
+    "/api/gallery/import/reddit/status",
     async (account, { body, stop }) => {
       const refused = account ? null : localRefusal(account);
       if (refused) return refused;
       try {
-        const path = await resolveRedlibMultiFeed(body?.url, { fetch: fetchReddit, stop });
-        return { status: 200, payload: { path } };
+        const status = await checkSubreddit(body?.subreddit, { fetch: fetchReddit, stop });
+        return { status: 200, payload: { status } };
       } catch (error) {
         return { status: 400, payload: { error: error.message } };
       }

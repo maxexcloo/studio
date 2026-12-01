@@ -28,7 +28,12 @@ test("profile health uses queue outcomes while gallery outputs supply ratings an
   const now = Date.now();
   const at = (days) => new Date(now - days * 86_400_000).toISOString();
   const session = store.createSession("owner");
-  const run = (profileId, status, daysAgo, { operation = "image", cleared } = {}) => {
+  const run = (
+    profileId,
+    status,
+    daysAgo,
+    { operation = "image", cleared, replacementJobId } = {},
+  ) => {
     const job = store.enqueue(
       "owner",
       session.id,
@@ -39,7 +44,7 @@ test("profile health uses queue outcomes while gallery outputs supply ratings an
       undefined,
       { priority: queuePriority.dream },
     );
-    store.save({ ...job, status, cleared });
+    store.save({ ...job, status, cleared, replacementJobId });
     db.prepare("UPDATE studio_queue SET created_at = ? WHERE id = ?").run(at(daysAgo), job.id);
   };
   const output = (id, profileId, rating, timing, status = "done") => ({
@@ -58,6 +63,10 @@ test("profile health uses queue outcomes while gallery outputs supply ratings an
   store.recordFinished("owner", session.id, { profileId: "steady" }, { outputs: [] });
   for (let index = 0; index < 5; index++)
     run("broken", index ? "failed" : "completed", index, { cleared: index > 0 });
+  for (let index = 0; index < 3; index++) {
+    run("recovered", "failed", 1, { replacementJobId: `retry-${index}` });
+    run("recovered", "completed", 1);
+  }
   const insert = db.prepare("INSERT INTO studio_gallery (key, value) VALUES (?, ?)");
   for (const item of [
     output("first", "steady", "liked", { queueMs: 400_000, runMs: 9000 }),
@@ -84,5 +93,13 @@ test("profile health uses queue outcomes while gallery outputs supply ratings an
     liked: 0,
     rated: 0,
     runs: 5,
+  });
+  assert.deepEqual(stats.recovered, {
+    failing: false,
+    failed: 0,
+    lastAt: at(1),
+    liked: 0,
+    rated: 0,
+    runs: 3,
   });
 });

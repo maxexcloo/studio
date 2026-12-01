@@ -47,7 +47,7 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
     (job.operation === "upscale" && status === "running" && "Upscaling") ||
     (queueLabel && status === "waiting" && "Waiting") ||
     statusLabels[status];
-  const heading = queueLabel?.model ? `${base} – ${queueLabel.model}` : base;
+  const heading = queueLabel?.model ? `${base} · ${queueLabel.model}` : base;
   if (pendingStatuses.has(status) && queuePosition !== undefined) {
     const resource =
       status === "writing" ? "Prompt" : job.queueWorker || titleCase(job.backend || "Worker");

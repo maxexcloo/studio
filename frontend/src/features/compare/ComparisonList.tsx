@@ -6,7 +6,6 @@ import {
   Menu,
   SimpleGrid,
   Stack,
-  Text,
   VisuallyHidden,
 } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
@@ -26,6 +25,7 @@ import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { FilterChoices } from "../../ui/SectionToolbar";
 import { useRemembered } from "../auth/useRemembered";
+import { CollectionCard } from "../gallery/CollectionCard";
 import { ratingChoices } from "../gallery/GalleryFilters";
 import { GalleryToolbar } from "../gallery/GalleryToolbar";
 import { itemAction } from "../gallery/itemActions";
@@ -185,38 +185,34 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       ) : cards.length ? (
         <SimpleGrid cols={columns} spacing="sm" style={{ alignItems: "start" }} {...hold.handlers}>
           {cards.map(({ comparison, cover, title }) => (
-            <Stack key={comparison.id} gap={4} miw={0}>
-              <MediaTile
-                item={cover}
-                hold={hold}
-                caption="none"
-                label={`Open Comparison: ${title}`}
-                style={{ aspectRatio: `${cover.width || 1} / ${cover.height || 1}` }}
-                onOpen={() => open(comparison)}
-                onMenu={() => setMenu(cover.id)}
-                actions={
-                  <ComparisonActions
-                    comparison={comparison}
-                    title={title}
-                    opened={menu === cover.id}
-                    onOpenedChange={(opened) => setMenu(opened ? cover.id : null)}
-                    onOpen={() => open(comparison)}
-                  />
-                }
-              />
-              <Group justify="space-between" gap="xs" wrap="nowrap">
-                <Stack gap={0} miw={0}>
-                  <Text size="sm" fw={500} truncate title={title}>
-                    {title}
-                  </Text>
-                  <Text size="xs" c="dimmed">
-                    {plural(comparison.variants.length, "Variant")}
-                    {comparison.winnerItemId && " · Winner Picked"}
-                  </Text>
-                </Stack>
-                <ComparisonRatingButtons comparison={comparison} />
-              </Group>
-            </Stack>
+            <CollectionCard
+              key={comparison.id}
+              title={title}
+              details={[
+                `${plural(comparison.variants.length, "Variant")}${comparison.winnerItemId ? " · Winner Picked" : ""}`,
+              ]}
+              trailing={<ComparisonRatingButtons comparison={comparison} />}
+              cover={
+                <MediaTile
+                  item={cover}
+                  hold={hold}
+                  caption="none"
+                  label={`Open Comparison: ${title}`}
+                  style={{ aspectRatio: `${cover.width || 1} / ${cover.height || 1}` }}
+                  onOpen={() => open(comparison)}
+                  onMenu={() => setMenu(cover.id)}
+                  actions={
+                    <ComparisonActions
+                      comparison={comparison}
+                      title={title}
+                      opened={menu === cover.id}
+                      onOpenedChange={(opened) => setMenu(opened ? cover.id : null)}
+                      onOpen={() => open(comparison)}
+                    />
+                  }
+                />
+              }
+            />
           ))}
         </SimpleGrid>
       ) : (

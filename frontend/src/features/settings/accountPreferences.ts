@@ -1,18 +1,11 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef } from "react";
 
-import {
-  type ActionSettings,
-  actionSettingDefaults,
-  validActionSetting,
-} from "../../../../shared/action-settings";
-import { animationModifierIds } from "../../../../shared/animate";
+import { type ActionSettings, actionSettingDefaults } from "../../../../shared/action-settings";
 import type { Appearance } from "../../../../shared/appearance";
 import type { RedlibFeed } from "../../../../shared/redlib";
 import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
 import { accountQuery, useAccount } from "../auth/AccountGate";
-import { rememberedKey } from "../auth/useRemembered";
 import { galleryKey } from "../gallery/queries";
 import type { SavedGalleryView } from "../gallery/SavedViews";
 import { modelsQuery } from "../generation/GenerationProvider";
@@ -56,8 +49,6 @@ export const preferencesQuery = queryOptions({
 
 const saveKey = ["save-preferences"] as const;
 type PreferencePatch = Partial<Preferences> & {
-  initialActionSettings?: Partial<ActionSettings>;
-  initialAnimateModifiers?: string[];
   previousRedlibFeeds?: RedlibFeed[];
 };
 
@@ -80,12 +71,7 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
         body: JSON.stringify(previousGalleryViews ? { ...patch, previousGalleryViews } : patch),
       });
     },
-    onMutate: ({
-      initialActionSettings: _actions,
-      initialAnimateModifiers: _modifiers,
-      previousRedlibFeeds: _feeds,
-      ...patch
-    }) =>
+    onMutate: ({ previousRedlibFeeds: _feeds, ...patch }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
         (status) =>
@@ -143,56 +129,6 @@ export function useActionSetting<K extends keyof ActionSettings>(name: K) {
       : actionSettingDefaults[name],
     (value: ActionSettings[K]) => mutate({ actionSettings: { [name]: value } }),
   ] as const;
-}
-
-/** Read earlier device choices once, using the account's settings wherever it already has one. */
-export function useCarryActionSettings() {
-  const account = useAccount().data;
-  const signedIn = !!account && (account.mode !== "multi-user" || !!account.signedIn);
-  const { data } = useQuery({ ...preferencesQuery, enabled: signedIn });
-  const { mutate } = useSavePreferences();
-  const owner = account?.account?.id ?? "local";
-  const attempted = useRef("");
-  useEffect(() => {
-    if (!signedIn || !data || attempted.current === owner) return;
-    attempted.current = owner;
-    const keys = new Set<string>();
-    const read = (name: string): unknown => {
-      const key = rememberedKey(name, owner);
-      const value = localStorage.getItem(key);
-      if (value === null) return;
-      keys.add(key);
-      try {
-        return JSON.parse(value);
-      } catch {
-        return undefined;
-      }
-    };
-    const engines = read("upscale-engine") as { image?: unknown; video?: unknown } | undefined;
-    const modifiers = read("animate-modifiers");
-    const initialActionSettings = Object.fromEntries(
-      Object.keys(actionSettingDefaults).flatMap((name) => {
-        const value =
-          name === "upscale-engine-image"
-            ? engines?.image
-            : name === "upscale-engine-video"
-              ? engines?.video
-              : read(name);
-        return !Object.hasOwn(data.preferences.actionSettings || {}, name) &&
-          validActionSetting(name, value)
-          ? [[name, value]]
-          : [];
-      }),
-    );
-    const initialAnimateModifiers =
-      data.preferences.animateModifiers === undefined && Array.isArray(modifiers)
-        ? animationModifierIds(modifiers)
-        : undefined;
-    const retire = () => keys.forEach((key) => localStorage.removeItem(key));
-    if (Object.keys(initialActionSettings).length || initialAnimateModifiers)
-      mutate({ initialActionSettings, initialAnimateModifiers }, { onSuccess: retire });
-    else retire();
-  }, [data, mutate, owner, signedIn]);
 }
 
 /** Phone captions stay hidden unless the account's Tile Captions preference is on. */

@@ -159,7 +159,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     else next.delete("redlib");
     void setParams(next, { replace: true, state: location.state });
   };
-  const { redlibEmbedUrl: redlibOrigin, redlibMultiUrl, redlibUrl } = useAccount().data ?? {};
+  const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
@@ -202,7 +202,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                       {
                         id: "browse-redlib",
                         label: "Browse Redlib…",
-                        icon: icons.link,
+                        icon: icons.browse,
                         onClick: () => {
                           upload.link.reset();
                           setRedlibPage("/");
@@ -253,7 +253,6 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           key={redlibPage}
           initialPath={redlibPage}
           origin={redlibOrigin}
-          multiOrigin={redlibMultiUrl}
           site={redlibUrl ?? redlibOrigin}
           upload={upload}
           onClose={() => setRedlibPage()}

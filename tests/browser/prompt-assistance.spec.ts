@@ -5,6 +5,7 @@ import {
   closeLoras,
   closePresets,
   create,
+  expandAssistantMenu,
   finishTyping,
   fixtures,
   image,
@@ -23,6 +24,7 @@ import {
 // A single style is named Improve Prompt too.
 async function assist(page: Page, action: string) {
   const menu = await promptMenu(page, "Prompt");
+  if (action === "Improve Prompt") await expandAssistantMenu(menu, "Templates");
   await menu.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
@@ -338,26 +340,33 @@ test("Improve Prompt keeps common templates in front of Styles and opens Custom�
     await expect(tools.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await expect(tools.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
   }
+  // Suggestions greys with its reason until it has options.
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Review Prompt",
-    "Like a few results so Studio learns your taste.",
+    /^Suggestions/,
+    "Templates",
+    /^Custom…/,
+    "Refresh",
+    "Write Negative",
+  ]);
+  await expandAssistantMenu(menu, "Templates");
+  const templates = menu.getByRole("group", { name: "Templates", exact: true });
+  await expect(templates.getByRole("menuitem")).toHaveText([
     "Enhance",
     "Follow Guide",
     "One Prompt",
     "Concise",
     "Fix Issues",
     "Styles",
-    /^Custom…/,
-    "Refresh",
-    "Write Negative",
   ]);
-  const styleMenu = menu.getByRole("menuitem", { name: "Styles", exact: true });
+  const styleMenu = templates.getByRole("menuitem", { name: "Styles", exact: true });
   await styleMenu.press("Enter");
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
   await expect(
     styles.getByRole("menuitem", { name: "Portrait", exact: true }),
   ).toHaveAccessibleDescription("A person in focus.");
+  await backToActionMenu(menu);
   await backToActionMenu(menu);
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
@@ -394,6 +403,7 @@ test("Composer templates follow Review Prompt and leave the written draft ready 
   await page.route(endpoint, (route) =>
     reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
   );
+  await expandAssistantMenu(menu, "Templates");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await finishTyping(page);
   await expect(page.getByText(refused, { exact: false })).toBeVisible();
@@ -452,6 +462,7 @@ test("Generate and automatic templates wait for Gallery reference placement @sha
 
   const menu = await promptMenu(page, "Prompt");
   await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+  await expandAssistantMenu(menu, "Templates");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await expect(prompt).toHaveValue("A cinematic amber bird");
   expect(jobs).toHaveLength(0);

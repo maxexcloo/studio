@@ -65,6 +65,14 @@ export const compareNames = new Intl.Collator(undefined, {
   sensitivity: "base",
 }).compare;
 
+/** A filename's underscores and dots offer line breaks, so it wraps between its words. */
+const softBreaks = (name: ReactNode) =>
+  typeof name === "string"
+    ? name
+        .split(/(?<=[_.])/)
+        .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]))
+    : name;
+
 /**
  * A record's name, any `flags` after it and its detail in its table's main cell; with `onOpen` the
  * name opens the record (its row menu's first action, named by `openLabel`) and shows any
@@ -103,12 +111,12 @@ export function TableRecord({
         aria-label={openLabel}
         onClick={onOpen}
       >
-        {name}
+        {softBreaks(name)}
       </Anchor>
     </Tooltip>
   ) : (
     <Text size="sm" fw={500} className={classes.recordText}>
-      {name}
+      {softBreaks(name)}
     </Text>
   );
   return (

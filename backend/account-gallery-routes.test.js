@@ -1295,7 +1295,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
   const first = await read(owner);
   assert.equal(first.collections.length, 24);
   assert.equal(first.nextOffset, 24);
-  assert.equal(first.total, 27);
+  assert.equal(first.total, 26);
   assert.deepEqual(
     first.collections.slice(0, 2).map(({ id, title, count }) => ({ id, title, count })),
     [

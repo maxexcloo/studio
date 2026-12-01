@@ -127,6 +127,7 @@ export function StatusAction() {
       />
     </Stack>
   );
+  const failing = failed > 0 || downloads.some((item) => item.status === "failed");
   const trigger = (
     <ActionIcon
       data-touch-target
@@ -135,20 +136,14 @@ export function StatusAction() {
       aria-haspopup="dialog"
       aria-expanded={opened}
       variant="transparent"
-      color={
-        failed || downloads.some((item) => item.status === "failed")
-          ? "yellow"
-          : count || held
-            ? "gray"
-            : summary.colour
-      }
+      color={failing ? "yellow" : count || held ? "gray" : summary.colour}
       className={count ? classes.counted : undefined}
       data-queue-count
       onClick={() => setOpened(!opened)}
     >
       <icons.queue size={19} />
       {count > 0 && (
-        <span aria-hidden className={classes.count}>
+        <span aria-hidden className={classes.count} data-failing={failing || undefined}>
           {count}
         </span>
       )}

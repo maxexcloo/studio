@@ -1,7 +1,14 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
-import { fixtures, image, showGalleryView, stamp, toolbarSearch } from "./fixtures";
+import {
+  expandAssistantMenu,
+  fixtures,
+  image,
+  showGalleryView,
+  stamp,
+  toolbarSearch,
+} from "./fixtures";
 
 const result = (id: string, title: string, createdAt = stamp) => ({
   id,
@@ -257,12 +264,12 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const sort = deck.getByRole("button", { name: "Sort Review" });
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await card.getByRole("button", { name: "View", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeVisible();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
   await expect.poll(() => state.gallery.find(({ id }) => id === newest.id)?.viewed).toBe(true);
   expect(state.gallery.find(({ id }) => id === newest.id)?.libraryReviewedAt).toBeUndefined();
   expect(state.gallery.find(({ id }) => id === newest.id)?.rating).toBeUndefined();
   await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Viewed"]);
   await expect(card.getByText("Previously Viewed Bird", { exact: true })).toBeVisible();
@@ -348,6 +355,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+  await expandAssistantMenu(animate, "Templates");
   await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
