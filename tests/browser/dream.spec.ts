@@ -2478,9 +2478,7 @@ test("Project results judge intact comparisons together and interrupted results 
   await projectResults.getByRole("button", { name: "View Dream prompt a", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const actions = preview.getByRole("group", { name: "Dream Actions" });
-  await preview.getByRole("button", { name: "Comparison Actions", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Pass All", exact: true })).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(preview.getByRole("img", { name: "Dream prompt b", exact: true })).toBeVisible();
   await actions.getByRole("button", { name: "Super Like", exact: true }).click();
