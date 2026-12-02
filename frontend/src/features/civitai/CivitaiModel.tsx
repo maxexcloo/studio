@@ -2,7 +2,12 @@ import { Anchor, Button, Group, Select, Stack, Text, Title } from "@mantine/core
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type CivitaiPage, civitaiCreator, civitaiSearch } from "../../../../shared/civitai";
+import {
+  type CivitaiPage,
+  civitaiCreator,
+  civitaiSearch,
+  civitaiSiteUrl,
+} from "../../../../shared/civitai";
 import { post } from "../../api";
 import { formatBytes } from "../../ui/bytes";
 import { icons } from "../../ui/icons";
@@ -47,7 +52,8 @@ export function CivitaiModel({
     return <LoadFailed error={query.error}>The model couldn't be loaded.</LoadFailed>;
   const { model } = query.data;
   const version = model.versions.find((entry) => entry.id === versionId) ?? model.versions[0];
-  const link = `https://civitai.com/models/${model.id}${version ? `?modelVersionId=${version.id}` : ""}`;
+  const path = `/models/${model.id}${version ? `?modelVersionId=${version.id}` : ""}`;
+  const link = civitaiSiteUrl(path);
   return (
     <div className={classes.scroller}>
       <Stack maw={1100} mx="auto">
@@ -128,7 +134,7 @@ export function CivitaiModel({
             <Button
               variant="default"
               component="a"
-              href={link}
+              href={civitaiSiteUrl(path, model.mature)}
               target="_blank"
               rel="noreferrer"
               leftSection={<icons.external size={16} />}

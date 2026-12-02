@@ -68,6 +68,8 @@ function modelSummary(model, uncensored) {
     baseModel: String(version?.baseModel || ""),
     downloads: model.stats?.downloadCount || 0,
     likes: model.stats?.thumbsUpCount || 0,
+    // Civitai shows mature work on civitai.red.
+    mature: Boolean(model.nsfw),
     ...(image && { image: picture(image) }),
   };
 }
@@ -117,6 +119,7 @@ function imageItem(image) {
     creator: String(image.username || ""),
     baseModel: String(image.baseModel || ""),
     likes: (image.stats?.likeCount || 0) + (image.stats?.heartCount || 0),
+    mature: !safeLevel(image.browsingLevel ?? image.nsfwLevel),
     recipe,
   };
 }

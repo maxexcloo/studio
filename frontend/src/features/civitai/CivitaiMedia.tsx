@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 
-import { type CivitaiPage, civitaiCreator } from "../../../../shared/civitai";
+import { type CivitaiPage, civitaiCreator, civitaiSiteUrl } from "../../../../shared/civitai";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
@@ -31,7 +31,8 @@ export function CivitaiMedia({
   const id = `civitai-${item.id}`;
   const kind = item.type;
   const name = kind === "video" ? "Video" : "Image";
-  const link = `https://civitai.com/images/${item.id}`;
+  const path = `/images/${item.id}`;
+  const link = civitaiSiteUrl(path);
   const { draftForKind, profiles } = useGeneration();
   const inspiration = useLoadInspiration();
   const upload = useGalleryUpload(() => {});
@@ -96,7 +97,8 @@ export function CivitaiMedia({
           secondary={[
             {
               label: "Open on Civitai",
-              onClick: () => window.open(link, "_blank", "noopener,noreferrer"),
+              onClick: () =>
+                window.open(civitaiSiteUrl(path, item.mature), "_blank", "noopener,noreferrer"),
             },
             ...(admin
               ? [

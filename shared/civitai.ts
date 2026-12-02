@@ -3,6 +3,19 @@
  * filters, and `/models/<id>` for one model. The browser's link (`?civitai=`), bookmarks and Studio's API
  * (`/api/civitai<path>`) share them, so each is checked once here.
  */
+/** Civitai's sites: civitai.com, and civitai.red for mature content. Links from either work. */
+export const civitaiHosts = ["civitai.com", "civitai.red"];
+
+export const isCivitaiHost = (host: string) => civitaiHosts.includes(host);
+
+/** A host of Civitai's or under one, such as its media host image.civitai.com. */
+export const isCivitaiDomain = (host: string) =>
+  civitaiHosts.some((site) => host === site || host.endsWith(`.${site}`));
+
+/** Civitai's page for a model or image (`/models/1`), on civitai.red where it is mature. */
+export const civitaiSiteUrl = (path: string, mature = false) =>
+  `https://${civitaiHosts[mature ? 1 : 0]}${path}`;
+
 export const civitaiModelTypes = [
   { value: "Checkpoint", label: "Checkpoints" },
   { value: "LoCon", label: "LoCons" },
