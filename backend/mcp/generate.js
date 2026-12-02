@@ -225,7 +225,6 @@ export function registerGenerateTools({
   actor,
   resolveOutput,
   referenceAsset,
-  publicUrl,
   generateDedupeMs,
   reviewedGuides,
   recentGenerates,
@@ -304,9 +303,7 @@ export function registerGenerateTools({
       submission.jobs.map(({ job_id }) => job_id),
       conversation,
     );
-    const compare = submission.comparison
-      ? `${publicUrl}/compare/${encodeURIComponent(submission.comparison)}`
-      : "";
+    const compare = submission.comparison ? media.compareUrl(owner, submission.comparison) : "";
     const shown =
       submission.jobs.length > maxSplitJobs && links.set
         ? submission.jobs.slice(0, maxJobsPerCall)
@@ -335,7 +332,7 @@ export function registerGenerateTools({
     };
   };
   /**
-   * `compareVariants` single-image sets become one labelled side-by-side page (/compare/:id), or "" when the run
+   * `compareVariants` single-image sets become one labelled side-by-side page (compareUrl), or "" when the run
    * doesn't fit one (videos, several images per model, a refused set) or the comparison can't be saved.
    * A one-thing comparison (`axis`) letters its options, which the chat's "B" then picks (variants).
    */
@@ -371,7 +368,7 @@ export function registerGenerateTools({
           id,
           jobs.map(([job]) => job.job_id),
         );
-      return id && `${publicUrl}/compare/${id}`;
+      return id && media.compareUrl(owner, id);
     } catch {
       return "";
     }

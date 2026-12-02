@@ -20,7 +20,7 @@ export function registerVariantsTool({
   resolveOutput,
 }) {
   const api = (method, path, body, signal) => media.request(method, path, body, owner, { signal });
-  const link = (id) => `${media.publicUrl}/compare/${encodeURIComponent(id)}`;
+  const link = (id) => media.compareUrl(owner, id);
   const summary = ({
     id,
     createdAt,
