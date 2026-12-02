@@ -31,18 +31,12 @@ import {
   useChangeSuggestions,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
-import { defaultProfile, useDraft, useGeneration } from "../generation/GenerationProvider";
 import { failedForGood } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
-import {
-  generationCountLimit,
-  isProfile,
-  profileForRun,
-  takesReferences,
-} from "../generation/payload";
+import { generationCountLimit, isProfile, profileForRun } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
-import { useGalleryReference } from "../generation/references";
+import { useGalleryReference, useReferenceModel } from "../generation/references";
 import { useActionSetting } from "../settings/accountPreferences";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { AnimateDialog } from "./AnimateDialog";
@@ -163,36 +157,28 @@ function useSaveFrame(item: MediaItem): Action {
 }
 
 /**
- * Edit › Use as Reference: adds the image to the composer's references. Where the composer's model
- * takes none, it moves to one that does (the account's default first) and says so. A video gives
- * the frame showing in the viewer, or its last frame from elsewhere.
+ * Edit › Use as Reference: adds the image to the composer's references, on a model that takes them
+ * (useReferenceModel). A video gives the frame showing in the viewer, or its last frame from
+ * elsewhere.
  */
 function useReferenceAction(
   item: MediaItem,
   onApplied: (destination?: "composer") => void,
 ): Action | null {
-  const { profile, profiles, models, selectProfile } = useGeneration();
-  const { input } = useDraft();
+  const model = useReferenceModel();
   const reference = useGalleryReference(item.id);
   const location = useLocation();
   const openComposer = useOpenComposer();
-  if (!profile) return null;
-  const takes = takesReferences(profile);
-  const fallback = takes
-    ? undefined
-    : [defaultProfile(models.data, input.kind), ...profiles].find(
-        (candidate) =>
-          candidate?.kind === input.kind && candidate.ready !== false && takesReferences(candidate),
-      );
+  if (!model.ready) return null;
   const video = item.type === "video";
   return {
     id: "use-reference",
     label: video ? "Use Frame as Reference" : "Use as Reference",
     icon: icons.reference,
-    disabled: !(takes || fallback) || reference.isPending,
+    disabled: !model.available || reference.isPending,
     keepOpen: true,
     onClick: () => {
-      if (fallback) selectProfile(fallback);
+      model.choose();
       reference.mutate(
         { ...item, frame: video ? viewerFrame(item) : undefined },
         {
