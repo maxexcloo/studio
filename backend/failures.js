@@ -9,7 +9,6 @@ const hints = [
     test: /header is too large|incomplete metadata|MetadataIncompleteBuffer|invalid header|Error while deserializing header/i,
     title: "A model file is damaged or incomplete",
     hint: "A download may have stopped early, or saved a web page instead of the model. Delete the file and download it again.",
-    fix: "redownload",
   },
   {
     // Radiance refuses a LoRA made for another model; its own sentence names the LoRA and the model, so it shows as is.
@@ -22,19 +21,18 @@ const hints = [
     test: /Radiance:.*(?:startup failed with out of memory|cannot be pinned)/i,
     title: "Radiance ran out of memory loading the model",
     hint: "Choose another model or ask an administrator to check the worker's available memory.",
-    fix: "retry",
+    transient: true,
   },
   {
     test: /out of memory|OutOfMemoryError|Allocation on device/i,
     title: "The GPU ran out of memory",
     hint: "Free ComfyUI's memory and try again, or use a smaller size, fewer images per run, or a lighter model.",
-    fix: "memory",
+    transient: true,
   },
   {
     test: /Value not in list/i,
     title: "ComfyUI can't find a file this run uses",
     hint: "A model, LoRA, text encoder or VAE picked here isn't in ComfyUI's folders. Rescan models, or pick another one.",
-    fix: "rescan",
   },
   {
     test: /mat1 and mat2 shapes cannot be multiplied|size mismatch|shape .* is invalid for input|Error\(s\) in loading state_dict/i,
@@ -45,7 +43,6 @@ const hints = [
     test: /No such file or directory|FileNotFoundError|could not find/i,
     title: "A file went missing",
     hint: "A file this run needs was moved or deleted. Rescan models and try again.",
-    fix: "rescan",
   },
   {
     // ComfyUI-GGUF refuses architectures it doesn't know yet (Krea 2, MiniMax H3, Qwen-Image 2.1 in Sept 2026).
@@ -57,25 +54,24 @@ const hints = [
     test: /Node .* does not exist|missing_node_type|Cannot execute because a node is missing|The custom node may not be installed/i,
     title: "A node is missing in ComfyUI",
     hint: "The workflow uses a custom node ComfyUI doesn't have. Install it, restart ComfyUI, and try again.",
-    fix: "node",
   },
   {
     test: /no longer has this run/i,
     title: "ComfyUI dropped this run",
     hint: "It's no longer in ComfyUI's queue or history. Generate again once ComfyUI is running.",
-    fix: "retry",
+    transient: true,
   },
   {
     test: /Radiance: image connection failed/i,
     title: "Lost the connection to Radiance",
     hint: "Studio did not receive the image. Check that Radiance is running, then try again.",
-    fix: "retry",
+    transient: true,
   },
   {
     test: /ECONNREFUSED|fetch failed|socket hang up|ETIMEDOUT|TimeoutError|aborted due to timeout|stopped answering/i,
     title: "Lost the connection to ComfyUI",
     hint: "ComfyUI stopped responding mid-run. Make sure it's running, then try again.",
-    fix: "retry",
+    transient: true,
   },
 ];
 
@@ -117,16 +113,6 @@ function fileIn(text) {
   return match ? match[1] : "";
 }
 
-/** The node class a "missing node" error names, from ComfyUI's validation answer or its message. */
-function missingNodeIn(text) {
-  const value = String(text || "");
-  const match =
-    value.match(/"class_type":\s*"([^"]+)"/) ||
-    value.match(/Node '([^']+)' not found/) ||
-    value.match(/Node (?:type )?'?([\w.-]+)'? does not exist/);
-  return match ? match[1] : "";
-}
-
 /** The first line that says something, without Python's "Exception:" noise. */
 function headline(text) {
   const line =
@@ -139,11 +125,9 @@ function headline(text) {
 
 /**
  * `message` is ComfyUI's own text, kept whole as `detail`; `friendly`, when
- * given, is the plain version shown instead of its first line. `fix` names
- * the one-click way out the viewer offers (memory, redownload, rescan, node,
- * retry), and `missingNode` the class a missing-node error is about.
- * `permanent` marks a failure running it again won't change: a known problem
- * with its files, parts or nodes, not a dropped connection or a full GPU.
+ * given, is the plain version shown instead of its first line. `permanent`
+ * marks a failure running it again won't change: a known problem with its
+ * files, parts or nodes, not a dropped connection or a full GPU (`transient`).
  */
 export function describeFailure({
   message = "",
@@ -193,9 +177,7 @@ export function describeFailure({
           : headline(friendly || raw)) ||
       "ComfyUI execution failed",
     hint: learned ? "" : match?.hint || "",
-    fix: learned ? "rescan" : match?.fix || "",
-    permanent: Boolean(learned || (match && !["memory", "retry"].includes(match.fix))),
-    ...(match?.fix === "node" && missingNodeIn(raw) ? { missingNode: missingNodeIn(raw) } : {}),
+    permanent: Boolean(learned || (match && !match.transient)),
     nodeType: String(nodeType || ""),
     nodeId: String(nodeId || ""),
     file,
