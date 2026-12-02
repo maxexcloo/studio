@@ -158,7 +158,7 @@ test("Save Person keeps a result as a person with the assistant's name and looks
   });
   await page.goto("/images");
   await page.getByRole("button", { name: /^Open image:/ }).click();
-  await viewerAction(page, "Save Person");
+  await viewerAction(page, "Discover", "Save Person");
   const dialog = page.getByRole("dialog", { name: "Save Person", exact: true });
   await expect(dialog.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Mara");
   await expect(

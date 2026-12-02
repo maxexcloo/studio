@@ -370,7 +370,11 @@ export function GallerySelectionBar({
         ],
       }),
     savesPerson &&
-      itemAction("savePerson", { disabled: pending, onClick: () => setSavingPerson(true) }),
+      itemAction("discover", {
+        menu: [
+          [itemAction("savePerson", { disabled: pending, onClick: () => setSavingPerson(true) })],
+        ],
+      }),
     // Phones that share natively offer Download and Share; elsewhere Share is Download itself.
     ready.length > 0 &&
       (phone && typeof navigator.share === "function"
