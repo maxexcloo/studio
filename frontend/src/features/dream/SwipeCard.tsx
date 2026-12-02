@@ -8,7 +8,7 @@ import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import classes from "./DreamPage.module.css";
 
 const solid = {
-  background: "var(--mantine-color-body)",
+  background: "var(--mantine-color-black)",
   backdropFilter: "none",
   WebkitBackdropFilter: "none",
 };
