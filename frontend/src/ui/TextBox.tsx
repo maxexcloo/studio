@@ -291,7 +291,7 @@ export function TextBox({
     }),
     (tools ?? []).filter((action) => !action.menu),
   ];
-  // Without tools a desktop box has no menu, and a busy tool greys out its Reset instead.
+  // Without tools a desktop box has no menu, and a busy tool spins its Reset instead.
   const menuless = !mobile && tools?.length === 0;
   const inlineEdit = (edit || (menuless && busy)) && (
     <Tooltip label={(menuless && busy) || edit!.label}>
@@ -300,10 +300,10 @@ export function TextBox({
         variant="subtle"
         color="gray"
         aria-label={edit?.label ?? busy}
-        disabled={Boolean(menuless && busy)}
+        loading={Boolean(menuless && busy)}
         onClick={edit?.onClick}
       >
-        {edit?.icon ? <edit.icon size={16} /> : <icons.assistant size={18} />}
+        {edit?.icon && <edit.icon size={16} />}
       </ActionIcon>
     </Tooltip>
   );
@@ -407,10 +407,10 @@ export function TextBox({
         aria-label={only.label}
         aria-busy={Boolean(busy) || undefined}
         aria-description={busy}
-        disabled={only.disabled || Boolean(busy)}
+        disabled={only.disabled}
         onClick={only.onClick}
       >
-        <icons.assistant size={18} />
+        {busy ? <Loader size={16} /> : <icons.assistant size={18} />}
       </ActionIcon>
     </Tooltip>
   ) : (
