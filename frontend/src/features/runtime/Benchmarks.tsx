@@ -222,12 +222,24 @@ export function BenchmarkResults() {
   const [showHistory, setShowHistory] = useState(false);
   const [stopping, setStopping] = useState("");
   const [logId, setLogId] = useState("");
+  const [removing, setRemoving] = useState("");
   const who = useRequester();
   const stop = useMutation({
     mutationFn: (id: string) => post<BenchmarkRun>(`/api/runtime/benchmarks/${id}/stop`, {}),
     meta: { inlineError: true },
     onSuccess: () => {
       setStopping("");
+      void client.invalidateQueries({ queryKey: benchmarksQuery.queryKey });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api<BenchmarkStatus>(`/api/runtime/benchmarks/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    meta: { inlineError: true },
+    onSuccess: () => {
+      setRemoving("");
       void client.invalidateQueries({ queryKey: benchmarksQuery.queryKey });
     },
   });
@@ -266,7 +278,7 @@ export function BenchmarkResults() {
         }
         empty="No benchmarks."
         rowActions={(run) =>
-          (run.startedAt || canStop(run)) && (
+          (run.startedAt || !activeBenchmark(run) || canStop(run)) && (
             <>
               {run.startedAt && (
                 <Menu.Item leftSection={<icons.log size={16} />} onClick={() => setLogId(run.id)}>
@@ -280,6 +292,15 @@ export function BenchmarkResults() {
                   onClick={() => setStopping(run.id)}
                 >
                   Stop
+                </Menu.Item>
+              )}
+              {!activeBenchmark(run) && (
+                <Menu.Item
+                  color="red"
+                  leftSection={<icons.delete size={16} />}
+                  onClick={() => setRemoving(run.id)}
+                >
+                  Remove
                 </Menu.Item>
               )}
             </>
@@ -457,6 +478,20 @@ export function BenchmarkResults() {
         }}
       >
         The benchmark ends without results.
+      </ConfirmDialog>
+      <ConfirmDialog
+        opened={Boolean(removing)}
+        title="Remove Benchmark"
+        action="Remove"
+        pending={remove.isPending}
+        error={remove.error?.message}
+        onConfirm={() => remove.mutate(removing)}
+        onClose={() => {
+          setRemoving("");
+          remove.reset();
+        }}
+      >
+        The benchmark leaves the history.
       </ConfirmDialog>
     </SettingGroup>
   );

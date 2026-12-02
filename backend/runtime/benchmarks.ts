@@ -757,6 +757,17 @@ export class Benchmarks {
     })();
   }
 
+  remove(id: string) {
+    return this.serialise(async () => {
+      const run = this.runs.find((item) => item.id === id);
+      if (!run) throw new RuntimeRequestError("No benchmark has that id.");
+      if (activeBenchmark(run)) throw new RuntimeConflict("Stop the benchmark before removing it.");
+      this.runs = this.runs.filter((item) => item !== run);
+      this.save();
+      return this.list();
+    });
+  }
+
   stop(id: string) {
     return this.serialise(async () => {
       const run = this.runs.find((item) => item.id === id);
