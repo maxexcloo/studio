@@ -2,7 +2,6 @@ import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
@@ -126,7 +125,7 @@ export function useGalleryUpload(onUploaded: () => void) {
 }
 
 /**
- * The gallery toolbar's Import ▾: Civitai and Reddit to browse, files and folders uploaded, a link (a Reddit post, an image or
+ * The gallery toolbar's Import: Civitai and Reddit to browse, files and folders uploaded, a link (a Reddit post, an image or
  * video, or for administrators a Civitai or Hugging Face model) or the clipboard's images or link,
  * saved as the account's private uploads.
  */
@@ -172,16 +171,8 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
               aria-label="Import"
               disabled={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
-              rightSection={phone ? undefined : <ChevronDown size={14} />}
             >
-              {phone ? (
-                <>
-                  <icons.import size={16} />
-                  <ChevronDown size={12} />
-                </>
-              ) : (
-                "Import"
-              )}
+              {phone ? <icons.import size={16} /> : "Import"}
             </Button>
           </Menu.Target>
         </PopupTooltip>
