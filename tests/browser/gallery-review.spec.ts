@@ -148,14 +148,14 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await deck.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => first.libraryReviewedAt).toBeDefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("x");
   await expect.poll(() => second.rating).toBe("disliked");
   await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
   await deck.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => second.rating).toBeUndefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
-  await deck.getByRole("button", { name: "Super Like", exact: true }).click();
+  await deck.getByRole("button", { name: "Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
   await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
@@ -171,7 +171,7 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(search).toHaveValue("Bird");
 });
 
-test("Review fullscreen keeps the media in place between short and long titles", async ({
+test("Review keeps the media in place between short and long titles", async ({
   page,
   isMobile,
 }) => {
@@ -185,14 +185,12 @@ test("Review fullscreen keeps the media in place between short and long titles",
   await page.goto("/images/review");
   await reviewFilters(page, ["Viewed Status", "All"]);
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
-  await card.getByRole("button", { name: "View", exact: true }).click();
-  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
-  const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
-  const shown = (await header.locator("strong").textContent())!;
+  const caption = card.getByRole("group", { name: "Result Caption", exact: true });
+  const shown = (await caption.locator("strong").textContent())!;
   const next = titles.find((title) => title !== shown)!;
   // The zoomable picture, not the still that stands in while its code loads.
   const picture = (title: string) =>
-    preview
+    card
       .getByRole("button", { name: "Change Image Zoom", exact: true })
       .getByRole("img", { name: title, exact: true });
   const mediaBox = async (title: string) => {
@@ -201,8 +199,8 @@ test("Review fullscreen keeps the media in place between short and long titles",
   };
   await expect(picture(shown)).toBeVisible();
   const before = await mediaBox(shown);
-  await preview.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(header.locator("strong")).toHaveText(next);
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(caption.locator("strong")).toHaveText(next);
   await expect.poll(() => mediaBox(next)).toEqual(before);
 });
 
@@ -298,14 +296,9 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
   const sort = deck.getByRole("button", { name: "Sort Review" });
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "View", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
   await expect.poll(() => state.gallery.find(({ id }) => id === newest.id)?.viewed).toBe(true);
   expect(state.gallery.find(({ id }) => id === newest.id)?.libraryReviewedAt).toBeUndefined();
   expect(state.gallery.find(({ id }) => id === newest.id)?.rating).toBeUndefined();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
-  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Viewed"]);
   await expect(card.getByText("Previously Viewed Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Unviewed"]);
@@ -342,7 +335,7 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
 });
 
-test("Gallery Review runs Animate and Report while keeping the source, sort and Undo", async ({
+test("Gallery Review runs Animate and Report while keeping the source, sort and Undo @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -381,7 +374,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
     "Undo",
     "Report",
     "Dislike",
-    "Super Like",
+    "Like",
     "Accept",
     "Animate",
     "AI",

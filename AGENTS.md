@@ -182,30 +182,31 @@ recur across features.
   does nothing until a theme runs.
 - Like and Dislike rate an item and teach taste. A Dislike never deletes: it
   hides the item with Undo, and the gallery's Disliked filter shows it again.
-  Dream's Accept keeps a result unrated. Super Like accepts and rates it.
-- The Dream Deck alone has its own look, as dating apps have it: cards filled
-  by their media with the text over the bottom on a dark scrim, large round
-  Pass (✕), Super Like (♥) and Accept (✓) buttons, and swipes that tilt the card
-  and stamp its answer while the next card waits behind. Its actions sit below
-  the card.
-  Undo steps back through the session's judgements.
-  Dream shows one card per unseen idea, set or comparison. Expand a set to
-  inspect its members. A verdict applies to the whole set. Library rates
-  existing results. Both use the same Images and Videos selector. The fullscreen
-  preview fills a black stage above the verdicts, its chrome dark in either
-  scheme, and shares the viewer's
-  gestures, top chrome, media controls and Details surface. Verdicts in
-  fullscreen use the buttons. Passing a Dream result dislikes it and keeps it in
-  Discards for reference. Holding Pass or opening its context menu opens the
-  reason menu at the press point. Too Similar and Glitch pass without a rating
-  and stay out of Dream's preference keep rates.
-  Comparisons in the deck and fullscreen video
-  offer Pass, the lettered choices and Accept. Fullscreen image comparisons
-  offer the single-image verdicts. Accept keeps the image shown and Super Like
-  also rates it.
-  On a set, Deny All dislikes every member. Super Like keeps the set and rates
-  the image shown, or the cover when the set is closed. An explicit Like
-  or Deny on a member overrides the set verdict for that member.
+  Dream's Accept keeps a result unrated. Like accepts and rates it.
+- Dream is one view, with its own look as dating apps have it: the card on a
+  black stage, dark in either scheme, its caption row under the media (title,
+  metadata, side thumbnails, video controls), and one floating verdict pill:
+  Undo and Report, large round Pass (✕), Like (♥) and Accept (✓), then Animate
+  and AI; phones fold Animate and Report into one menu. Verdict names say what
+  they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the media are
+  verdicts that tilt the card and stamp its answer while the next card waits
+  behind: left Pass, right Accept, up Like; down opens Details. A tap or C
+  shows the media alone. Nothing in the view moves from side to side or card
+  to card. Undo steps back through the session's judgements. Library and
+  Gallery Review rate existing results in the same view; Dream shows one card
+  per unseen idea, set or comparison, and both use the same Images and Videos
+  selector.
+- A comparison or set shows its sides side by side on desktop, where a click
+  or 1–3 picks one and a double click or Z shows one alone; phones show one
+  side at a time, switched on the thumbnails, and pick on the media or the
+  shown thumbnail. Pass passes the whole card. Accept keeps the picks and
+  passes the rest, or keeps every side when nothing is picked. Like keeps and
+  rates the picks, passing the rest; with nothing picked it rates the side
+  shown, keeping only that side of a comparison and the whole of a set.
+- Passing a Dream result dislikes it and keeps it in Discards for reference.
+  Holding Pass or opening its context menu opens the reason menu at the press
+  point. Too Similar and Glitch pass without a rating and stay out of Dream's
+  preference keep rates.
 - An action nothing available can run (no model animates images, none takes
   references, none edits) is greyed out, whole menu included, without a message
   saying why; an existing tooltip may stay. The gallery selection bar and its
@@ -324,20 +325,16 @@ recur across features.
   on the viewer backdrop, and phone controls use a separate bottom dock. A
   touch tap cycles through actions, actions with thumbnails and media alone.
   Hiding the chrome gives its space back to
-  the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
-  hides all its chrome at once: the header, the card's text over its scrim
-  and the verdicts. Dream and Review align fitted media to the top when a
-  bottom caption overlays it and centre it when the media has no bottom
-  caption. Swipe up opens Details. A video's play/pause and sound share
-  `VideoControls`, shown over a media corner or at the trailing end of a
-  Dream or Review card's metadata row.
+  the media. Swipe up opens Details, except in Dream, where up is Like and
+  down opens Details. A video's play/pause and sound share `VideoControls`,
+  shown over a media corner or at the trailing end of Dream's caption row.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
   has one owner in `gallery/versions.ts`. Viewing and upscale
   comparison share `MediaZoom`. Display, thumbnails, sharing and downloads
   respect the saved original/upscale choice through `mediaSource`.
 - Reserve media dimensions, virtualise large galleries, lazy-load images and
-  avoid autoplaying tile videos. Only the Dream Deck's top card plays its
+  avoid autoplaying tile videos. Only Dream's top card plays its
   videos, in step, with sound on by default and the viewer's explicit mute
   choice remembered. A comparison plays audio from only the selected side.
   Dream and the viewer retry silently if sound blocks autoplay. Offer Play if playback still
