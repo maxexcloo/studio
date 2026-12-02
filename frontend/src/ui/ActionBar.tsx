@@ -717,6 +717,12 @@ const ActionControl = memo(
     controlLook(last.action).every((value, index) => value === controlLook(next.action)[index]),
 );
 
+// Options' values, without their handlers, icons or observers.
+const optionLook = (_key: string, value: unknown) =>
+  typeof value === "function" || (typeof value === "object" && value && "$$typeof" in value)
+    ? undefined
+    : value;
+
 const controlLook = (action: Action) => [
   action.id,
   action.label,
@@ -729,7 +735,8 @@ const controlLook = (action: Action) => [
   action.emphasis,
   action.link?.href,
   action.link?.download,
-  hasOptions(action),
+  // An open menu shows its options' settings (Animate's Length) as they change.
+  action.menu && JSON.stringify(action.menu, optionLook),
 ];
 
 const BarTooltip = createContext({
