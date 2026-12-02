@@ -25,6 +25,8 @@ import {
   redlibPagePath,
   redlibPostId,
   redlibSubreddits,
+  redlibUser,
+  redlibUserFeed,
 } from "../../../../shared/redlib";
 import { post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
@@ -39,6 +41,7 @@ import { GalleryRedlibFeed } from "./GalleryRedlibFeed";
 import { type GalleryState, galleryPath } from "./viewerLink";
 
 type PostInspection = {
+  author?: string;
   images: number;
   videos: number;
   metadata: "present" | "not-found" | "unavailable";
@@ -88,6 +91,9 @@ export function GalleryRedlib({
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
+  const users = feeds
+    .filter((feed) => redlibUser(feed.path))
+    .sort((a, b) => a.name.localeCompare(b.name));
   let path: string | undefined;
   let linkError: string | undefined;
   try {
@@ -125,6 +131,10 @@ export function GalleryRedlib({
           ? "AI Metadata Could not Be Verified"
           : null;
   const openPath = currentPath ?? (postId ? `/comments/${postId}` : feedPath);
+  const user = redlibUser(openPath) ?? inspected?.author;
+  const userFeed = user && redlibUserFeed(user);
+  const bookmark =
+    userFeed && users.find((feed) => feed.path.toLowerCase() === userFeed.path.toLowerCase());
   const openUrl = `/images?${new URLSearchParams({ redlib: openPath })}`;
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
   const browse = (id: string) => {
@@ -151,7 +161,7 @@ export function GalleryRedlib({
     return () => window.removeEventListener("message", identify);
   }, [origin]);
 
-  const saveFeeds = (next: RedlibFeed[], onSuccess: () => void, previous = feeds) =>
+  const saveFeeds = (next: RedlibFeed[], onSuccess?: () => void, previous = feeds) =>
     save.mutate({ redlibFeeds: next, previousRedlibFeeds: previous }, { onSuccess });
 
   return (
@@ -180,7 +190,15 @@ export function GalleryRedlib({
                   ? [{ value: "current", label: "Opened Link" }]
                   : []),
                 { value: "", label: "Front Page" },
-                ...feeds.map(({ id, name }) => ({ value: id, label: name })),
+                ...[
+                  { group: "Feeds", items: feeds.filter((feed) => !users.includes(feed)) },
+                  { group: "Users", items: users },
+                ]
+                  .filter(({ items }) => items.length)
+                  .map(({ group, items }) => ({
+                    group,
+                    items: items.map(({ id, name }) => ({ value: id, label: name })),
+                  })),
               ]}
               allowDeselect={false}
               value={selected?.id ?? (feedId === undefined && initialPath !== "/" ? "current" : "")}
@@ -206,7 +224,7 @@ export function GalleryRedlib({
                 <icons.add size={16} />
               </ActionIcon>
             </Tooltip>
-            {selected && (
+            {selected && !users.includes(selected) && (
               <Tooltip label="Edit Feed">
                 <ActionIcon
                   variant="subtle"
@@ -222,7 +240,7 @@ export function GalleryRedlib({
                 </ActionIcon>
               </Tooltip>
             )}
-            {selected && (
+            {selected && !users.includes(selected) && (
               <Tooltip label="Remove Feed">
                 <ActionIcon
                   variant="subtle"
@@ -234,6 +252,31 @@ export function GalleryRedlib({
                   }}
                 >
                   <icons.delete size={16} />
+                </ActionIcon>
+              </Tooltip>
+            )}
+            {userFeed && (
+              <Tooltip label={bookmark ? `Remove u/${user}` : `Bookmark u/${user}`}>
+                <ActionIcon
+                  variant={bookmark ? "light" : "subtle"}
+                  color={bookmark ? undefined : "gray"}
+                  aria-label={`Bookmark u/${user}`}
+                  aria-pressed={Boolean(bookmark)}
+                  disabled={
+                    !preferences.data ||
+                    save.isPending ||
+                    (!bookmark && feeds.length >= maxRedlibFeeds)
+                  }
+                  onClick={() =>
+                    bookmark
+                      ? saveFeeds(
+                          feeds.filter((feed) => feed !== bookmark),
+                          () => bookmark === selected && browse(""),
+                        )
+                      : saveFeeds([...feeds, { id: crypto.randomUUID(), ...userFeed }])
+                  }
+                >
+                  {bookmark ? <icons.bookmarkedUser size={16} /> : <icons.bookmarkUser size={16} />}
                 </ActionIcon>
               </Tooltip>
             )}
@@ -254,6 +297,9 @@ export function GalleryRedlib({
           </Modal.Header>
           <Modal.Body>
             {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
+            {save.error && !creating && !editing && !removing && (
+              <Alert color="red">{save.error.message}</Alert>
+            )}
             <Box
               key={selected?.id ?? ""}
               component="iframe"
