@@ -40,6 +40,7 @@ import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
 import { isTargeted } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
+import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
   comfy,
@@ -779,6 +780,7 @@ registerCardRoutes(app);
 registerVideoEditRoutes(app, { store });
 registerRecreateRoute(app, { store, describe: describeNow });
 registerGalleryImportRoute(app, { uploaded: (item) => void imageSearch.completed([item]) });
+registerCivitaiBrowseRoutes(app);
 registerLinkImportRoute(app, {
   importLink: libraryRoutes.importLink,
   uploaded: (item) => void imageSearch.completed([item]),

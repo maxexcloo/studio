@@ -92,3 +92,20 @@ test("Saved Redlib feeds are owner scoped and reject stale edits and unsafe path
     [],
   );
 });
+
+test("Civitai bookmarks save only browsable pages and refuse stale edits", () => {
+  const patch = preferencePatch();
+  const bookmark = { id: "one", name: "alice's Models", path: "/models?username=alice" };
+  const owner = "civitai-account";
+  patch(owner, { civitaiBookmarks: [bookmark], previousCivitaiBookmarks: [] });
+  assert.deepEqual(accountPreferences(owner).civitaiBookmarks, [bookmark]);
+  assert.equal(patch(owner, { civitaiBookmarks: [], previousCivitaiBookmarks: [] }).code, 409);
+  for (const path of ["/models/12", "/models?username=alice&token=x", "https://civitai.com/models"])
+    assert.match(
+      patch(owner, {
+        civitaiBookmarks: [{ ...bookmark, path }],
+        previousCivitaiBookmarks: [bookmark],
+      }).error,
+      /Civitai bookmarks/,
+    );
+});
