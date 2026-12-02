@@ -44,7 +44,7 @@ export function WorkerSettings({
               <ToolbarAction
                 label="Refresh"
                 icon={icons.refresh}
-                iconOnly
+                variant="default"
                 disabled={refreshing}
                 onClick={() =>
                   workerQueries.forEach((queryKey) => void client.refetchQueries({ queryKey }))
