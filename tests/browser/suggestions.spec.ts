@@ -261,7 +261,9 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   ).toHaveAccessibleDescription(steps[0].brief!);
   await backToActionMenu(menu);
   await expect(menu.getByText("Templates", { exact: true })).toBeVisible();
-  await expect(menu.getByRole("menuitem").last()).toHaveText("Edit in Composer");
+  await expect(menu.getByRole("menuitem", { name: / in Composer/ }).first()).toHaveText(
+    "Edit in Composer",
+  );
   expect(asked).toEqual([
     {
       surface: "viewer",

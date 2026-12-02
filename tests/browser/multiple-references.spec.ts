@@ -363,7 +363,7 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
   expect(state.jobs[0].input.referenceAssets).toEqual([{ assetId: "asset-wave", slot: "clip" }]);
 });
 
-test("Use as References fills the model's free reference places in order @shared", async ({
+test("Reference in Composer fills the model's free reference places in order @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -395,7 +395,7 @@ test("Use as References fills the model's free reference places in order @shared
   await page.getByRole("button", { name: "Select Items", exact: true }).click();
   for (const name of ["First", "Second", "Third"])
     await page.getByRole("button", { name: `Select image: ${name} Study`, exact: true }).click();
-  await page.getByRole("button", { name: "Use as References", exact: true }).click();
+  await page.getByRole("button", { name: "Reference in Composer", exact: true }).click();
   // Two places, so two of the three go in, one after the other.
   await expect(page.getByRole("img", { name: /^Reference [12] · Inputs$/ })).toHaveCount(2);
   expect(requested).toHaveLength(2);

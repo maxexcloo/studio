@@ -278,7 +278,7 @@ export function GallerySelectionBar({
       }),
     ((referenceImages.length > 0 && referenceModel.available) || busy === "references") &&
       itemAction("edit", {
-        label: "Use as References",
+        label: "Reference in Composer",
         icon: icons.reference,
         disabled: pending,
         loading: busy === "references",

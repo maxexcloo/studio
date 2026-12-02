@@ -109,7 +109,7 @@ function ViewerVideo({
   hideControls,
   onDisplayed,
 }: {
-  /** The item's id, so Use Frame as Reference finds the frame showing. */
+  /** The item's id, so Reference in Composer finds the frame showing. */
   id: string;
   src: string;
   /** Its still, shown until the first frame plays (iOS shows nothing before then). */

@@ -291,29 +291,29 @@ test("Edit submits the image with the profile's reference-mode settings", async 
   });
 });
 
-test("Use as Reference counts every backend of a combined profile", async ({ page }) => {
+test("Reference in Composer counts every backend of a combined profile", async ({ page }) => {
   const state = await galleryFixture(page);
   // Its current backend takes none; the other, which runs with references, does.
   await serveProfiles(page, [combinedImageProfile(0), ...profiles.slice(1)]);
   await page.reload();
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await expect(page.getByRole("img", { name: /^Reference 1/ })).toBeVisible();
 });
 
-test("Use as Reference moves to a model that takes references", async ({ page }) => {
+test("Reference in Composer moves to a model that takes references", async ({ page }) => {
   const none = { ...profiles[0], mediaInputs: [] };
   const state = await galleryFixture(page, [none, ...profiles.slice(1)]);
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
 });
 
-test("Use as Reference is disabled when no image model takes references", async ({ page }) => {
+test("Reference in Composer is disabled when no image model takes references", async ({ page }) => {
   await galleryFixture(page, [
     { ...profiles[0], mediaInputs: [] },
     profiles[1],
@@ -322,7 +322,7 @@ test("Use as Reference is disabled when no image model takes references", async 
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Use as Reference", exact: true }),
+    page.getByRole("menuitem", { name: "Reference in Composer", exact: true }),
   ).toBeDisabled();
 });
 
@@ -344,7 +344,7 @@ test("A reference placed by hand applies the profile's reference-mode settings",
   await page.reload();
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A copper bird in snow");
   await pressGenerate(page);
@@ -428,7 +428,7 @@ for (const surface of ["tile", "viewer"]) {
       await tileMenu(page);
       await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     }
-    await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
     const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(prompt).toHaveValue("Keep this separate visual direction");
