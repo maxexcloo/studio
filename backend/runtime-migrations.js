@@ -4,12 +4,9 @@ import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
 import { reloadDeploymentSettings } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { loraRename } from "./lora-rename.js";
-import { peopleOnly } from "./people-only.js";
 import { projectsSimplify } from "./projects-simplify.js";
 import { tasteSimplify } from "./taste-simplify.js";
 import { uncensoredNames } from "./uncensored-names.js";
-import { whereWorkRunsServerWide } from "./work-defaults-migration.js";
 
 /**
  * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.mjs)
@@ -46,44 +43,6 @@ const steps = [
     name: "projectsSimplify",
     run: projectsSimplify,
     changes: (plan) => plan.projects.length + plan.proposals.length,
-    online: true,
-  },
-  {
-    name: "whereWorkRunsServerWide",
-    run: whereWorkRunsServerWide,
-    changes: (plan) =>
-      Object.keys(plan.settings).length +
-      plan.accounts.length +
-      plan.dreams.length +
-      plan.retiredOverrides.length,
-    online: true,
-    reload: () => {
-      reloadDeploymentSettings();
-      reloadAccountPreferences();
-    },
-  },
-  {
-    name: "loraRename",
-    run: loraRename,
-    changes: (plan) => plan.documents.length + plan.presets,
-    online: true,
-    reload: () => {
-      reloadDeploymentSettings();
-      reloadAccountPreferences();
-    },
-  },
-  {
-    name: "peopleOnly",
-    run: peopleOnly,
-    changes: (plan) =>
-      plan.people.dropped +
-      plan.people.trimmed +
-      plan.documents.length +
-      plan.inboxes.length +
-      plan.projects.length +
-      plan.results +
-      Number(plan.faceCheckFolder) +
-      plan.instructions.length,
     online: true,
   },
   {

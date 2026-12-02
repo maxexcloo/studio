@@ -34,7 +34,6 @@ test("the migrations route answers administrators with every step's plan, and lo
   const steps = (applied) => ({
     civitaiPresets: { applied: false, presets: [], failed: [] },
     cloudModelsPreference: { applied, accounts: 0 },
-    loraRename: { applied, documents: [], presets: 0 },
     uncensoredNames: {
       applied,
       rows: {},
@@ -43,24 +42,6 @@ test("the migrations route answers administrators with every step's plan, and lo
     },
     tasteSimplify: { applied, accounts: [], conflicts: [] },
     projectsSimplify: { applied, projects: [], proposals: [], conflicts: [] },
-    whereWorkRunsServerWide: {
-      applied,
-      settings: {},
-      accounts: [],
-      dreams: [],
-      retiredOverrides: [],
-      conflicts: [],
-    },
-    peopleOnly: {
-      applied,
-      people: { kept: 0, dropped: 0, trimmed: 0 },
-      documents: [],
-      inboxes: [],
-      projects: [],
-      results: 0,
-      faceCheckFolder: false,
-      instructions: [],
-    },
   });
   assert.deepEqual(await post({}), {
     code: 200,
@@ -71,8 +52,8 @@ test("the migrations route answers administrators with every step's plan, and lo
     body: { ok: true, apply: true, steps: steps(true) },
   });
   assert.deepEqual(lines, [
-    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; loraRename: 0 nothing to do; peopleOnly: 0 nothing to do; civitaiPresets: 0 nothing to do",
-    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; loraRename: 0 nothing to do; peopleOnly: 0 nothing to do; civitaiPresets: 0 nothing to do",
+    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; civitaiPresets: 0 nothing to do",
+    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; civitaiPresets: 0 nothing to do",
   ]);
 
   writeRuntimeDocument(dataDir, "presets", [{ id: "43", previewUrl: "https://example.test/43" }]);
