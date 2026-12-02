@@ -11,7 +11,7 @@ const picture = (type: "image" | "video" = "image") => ({
 });
 
 /** Civitai through Studio's API: one model and an image with a prompt, recording what was asked. */
-async function civitai(page: Page) {
+async function civitai(page: Page, { missingPrompt = false } = {}) {
   const asked: string[] = [];
   await page.context().route("https://image.civitai.test/**", (route) =>
     route.fulfill({
@@ -24,6 +24,8 @@ async function civitai(page: Page) {
     const path = url.pathname.replace("/api/civitai", "");
     asked.push(path + url.search);
     if (path === "/enums") return route.fulfill({ json: { baseModels: ["Flux.1 D", "SDXL 1.0"] } });
+    if (path === "/images/9/describe" && route.request().method() === "POST")
+      return route.fulfill({ json: { prompt: "A heron standing in a misty pond", negative: "" } });
     if (path === "/models/7")
       return route.fulfill({
         json: {
@@ -78,13 +80,16 @@ async function civitai(page: Page) {
             ...picture(path === "/videos" ? "video" : "image"),
             creator: "painter",
             baseModel: "Flux.1 D",
+            tags: [{ id: 17, name: "wildlife" }],
             likes: 3,
-            recipe: {
-              prompt: "a heron in ink wash",
-              negative: "",
-              settings: { steps: 20 },
-              warnings: [],
-            },
+            recipe: missingPrompt
+              ? null
+              : {
+                  prompt: "a heron in ink wash",
+                  negative: "",
+                  settings: { steps: 20 },
+                  warnings: [],
+                },
           },
         ],
         nextCursor: null,
@@ -169,6 +174,20 @@ test("Browse Civitai's videos open in a player and Recreate loads the prompt int
   );
 });
 
+test("Browse Civitai recreates a promptless image with AI @shared", async ({ page }) => {
+  await fixtures(page);
+  const asked = await civitai(page, { missingPrompt: true });
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await browser.getByRole("button", { name: "Image by painter" }).click();
+  const viewer = page.getByRole("dialog", { name: "Image by painter" });
+  await viewer.getByRole("button", { name: "Recreate with AI" }).click();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
+    "A heron standing in a misty pond",
+  );
+  expect(asked).toContain("/images/9/describe");
+});
+
 test("Library › LoRAs browses Civitai's LoRAs @shared", async ({ page }) => {
   await fixtures(page);
   const asked = await civitai(page);
@@ -229,4 +248,70 @@ test("Browse Civitai opens each listing in its remembered view and refreshes it 
   await browser.getByRole("button", { name: "Refresh" }).click();
   await expect.poll(() => asked.length).toBe(loads + 1);
   expect(asked.at(-1)).toBe("/models?sort=Newest");
+});
+
+test("Civitai pins installed models on landing and Back returns from a creator to its model @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  await civitai(page);
+  await page.route("**/api/civitai/models", (route) =>
+    route.fulfill({
+      json: {
+        installed: [
+          {
+            id: 7,
+            name: "Ink Wash",
+            type: "LORA",
+            baseModel: "Flux.1 D",
+            downloads: 1200,
+            installed: true,
+          },
+        ],
+        items: [
+          { id: 8, name: "New Model", type: "LORA", downloads: 50 },
+          { id: 7, name: "Ink Wash", type: "LORA", downloads: 1200 },
+        ],
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/models" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const models = browser.getByRole("list", { name: "Models", exact: true }).getByRole("button");
+  await expect(models).toHaveCount(2);
+  await expect(models.first()).toHaveAccessibleName("Ink Wash");
+  await expect(models.first()).toHaveAccessibleDescription(/Installed/);
+  await browser.getByRole("button", { name: "Ink Wash" }).click();
+  await browser.getByRole("button", { name: "painter", exact: true }).click();
+  await expect(page).toHaveURL(/username%3Dpainter$/);
+  await browser.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(browser.getByRole("heading", { name: "Ink Wash" })).toBeVisible();
+  await browser.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(models).toHaveCount(2);
+  await expect(models.first()).toHaveAccessibleName("Ink Wash");
+  await expect(models.first()).toHaveAccessibleDescription(/Installed/);
+});
+
+test("Civitai searches prompts and tags already loaded and follows a media tag @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const asked = await civitai(page);
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/images" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await browser.getByRole("button", { name: "Image by painter" }).click();
+  await page.getByRole("button", { name: "wildlife", exact: true }).click();
+  await expect.poll(() => asked.at(-1)).toContain("tagId=17");
+  await browser.getByRole("button", { name: "Filter Civitai" }).click();
+  const search = page.getByRole("textbox", { name: "Search Loaded Media" });
+  await search.fill("heron in ink");
+  await search.press("Enter");
+  await expect(browser.getByRole("button", { name: "Image by painter" })).toBeVisible();
+  await search.fill("unrelated");
+  await search.press("Enter");
+  await expect(browser.getByText("No matches in loaded results.")).toBeVisible();
+  await page.getByRole("group", { name: "Rating" }).getByText("PG-13", { exact: true }).click();
+  await expect.poll(() => asked.at(-1)).toContain("rating=2");
+  expect(asked.every((path) => !path.includes("prompt="))).toBe(true);
 });

@@ -3,13 +3,21 @@ import net from "node:net";
 
 import { Agent, fetch as undiciFetch } from "undici";
 
+import { mayUseFeature } from "../account-policy.js";
+import { promptAssistantOff } from "../assistant-routes.js";
 import { logWarning } from "../crash-log.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { detectLink } from "../library/sources.js";
 import { imageMimes } from "../reference-names.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
-import { checkSubreddit, importRedditPost, inspectRedditPost, isRedditLink } from "./reddit.js";
+import {
+  checkSubreddit,
+  importRedditPost,
+  inspectRedditPost,
+  isRedditLink,
+  recreateRedditImage,
+} from "./reddit.js";
 
 /**
  * POST /api/gallery/import/link {url}: the gallery's Import › From URL. A Reddit post saves its
@@ -123,7 +131,13 @@ function libraryLink(link) {
  */
 export function registerLinkImportRoute(
   app,
-  { importLink, uploaded = () => {}, fetchReddit = fetch, fetchMedia = fetchPublic } = {},
+  {
+    importLink,
+    uploaded = () => {},
+    fetchReddit = fetch,
+    fetchMedia = fetchPublic,
+    describeImage,
+  } = {},
 ) {
   directRoute(
     app,
@@ -145,6 +159,26 @@ export function registerLinkImportRoute(
     },
     { stopOnDisconnect: true },
   );
+  if (describeImage)
+    directRoute(
+      app,
+      "POST",
+      "/api/gallery/import/reddit/recreate",
+      async (account, { body, stop }) => {
+        if (account && !mayUseFeature(account, "promptAssistant"))
+          return { status: 403, payload: { error: promptAssistantOff } };
+        const payload = await recreateRedditImage(
+          body?.url,
+          (image) => describeImage(account, image),
+          {
+            fetch: fetchReddit,
+            stop,
+          },
+        );
+        return { status: 200, payload };
+      },
+      { stopOnDisconnect: true },
+    );
   directRoute(
     app,
     "POST",

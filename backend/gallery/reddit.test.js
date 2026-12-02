@@ -21,12 +21,16 @@ const { mediaFile, mediaParams } = await import("../media-paths.js");
 const { withPngText } = await import("../png-text.js");
 const { openDatabase } = await import("../persistence/runtime.ts");
 
-function setupRoutes(fetchReddit) {
+function setupRoutes(fetchReddit, describeImage) {
   const app = { get() {} };
   registerGalleryReadRoutes(app, { near: () => null, store: new Store(openDatabase(":memory:")) });
-  registerLinkImportRoute(app, { fetchReddit });
-  return (method, path, userId, options = {}) =>
-    findDirectRoute(app, method, path).run({ userId }, { params: {}, query: {}, ...options });
+  registerLinkImportRoute(app, { fetchReddit, describeImage });
+  return (method, path, user, options = {}) =>
+    findDirectRoute(app, method, path).run(typeof user === "string" ? { userId: user } : user, {
+      params: {},
+      query: {},
+      ...options,
+    });
 }
 
 test("subreddit checks read each state from Redlib and never guess from a failure", async () => {
@@ -283,7 +287,9 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     "/img/plain.jpeg": await picture("#112233"),
   });
   const link = "https://redd.it/metadata";
-  const call = setupRoutes(redlib.fetch);
+  const call = setupRoutes(redlib.fetch, () => {
+    assert.fail("An embedded prompt already describes the image");
+  });
   const inspect = (checkMetadata) =>
     call("POST", "/api/gallery/import/reddit/inspect", "metadata-owner", {
       body: { url: link, checkMetadata },
@@ -293,6 +299,7 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     author: "Keeper-1",
     images: 1,
     videos: 0,
+    recreatable: true,
     metadata: "unavailable",
     checked: 0,
   });
@@ -302,6 +309,7 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     author: "Keeper-1",
     images: 1,
     videos: 0,
+    recreatable: true,
     metadata: "present",
     checked: 1,
   });
@@ -319,6 +327,10 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     ).metadata,
     "not-found",
   );
+  assert.deepEqual(
+    await call("POST", "/api/gallery/import/reddit/recreate", undefined, { body: { url: link } }),
+    { status: 200, payload: { prompt: "A glass lighthouse" } },
+  );
   const {
     items: [saved],
   } = await importRedditPost(link, "metadata-owner", { fetch: redlib.fetch });
@@ -326,6 +338,45 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
   assert.equal(saved.settings.steps, 8);
   const { filename, subfolder } = mediaParams(saved.url);
   assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), embedded);
+});
+
+test("Reddit Recreate describes only an attached single image for accounts with Prompt Assistant", async () => {
+  const bytes = await picture("#335577");
+  const redlib = fakeRedlib({
+    "/comments/one": page("Ridges", '<a href="/img/one.jpeg"><img/></a>'),
+    "/comments/many": page(
+      "A gallery",
+      '<figure><a href="/img/one.jpeg"></a></figure><figure><a href="/img/two.jpeg"></a></figure>',
+    ),
+    "/img/one.jpeg": bytes,
+  });
+  const account = {
+    userId: "reddit-recreate",
+    authenticated: true,
+    features: { promptAssistant: true },
+  };
+  let descriptions = 0;
+  const call = setupRoutes(redlib.fetch, (viewer, image) => {
+    descriptions++;
+    assert.strictEqual(viewer, account);
+    assert.deepEqual(image.bytes, bytes);
+    assert.equal(image.mime, "image/jpeg");
+    return { prompt: "Blue ridges at sunrise" };
+  });
+  const recreate = (url, viewer = account) =>
+    call("POST", "/api/gallery/import/reddit/recreate", viewer, { body: { url } });
+  assert.equal((await recreate("https://redd.it/one", { ...account, features: {} })).status, 403);
+  assert.deepEqual(redlib.asked, []);
+  await assert.rejects(recreate("https://redd.it/many"), /one downloadable image/);
+  assert.deepEqual(await recreate("https://redd.it/one"), {
+    status: 200,
+    payload: { prompt: "Blue ridges at sunrise" },
+  });
+  assert.equal(descriptions, 1);
+  assert.deepEqual(
+    (await call("GET", "/api/gallery", account.userId, { query: { uploads: "1" } })).payload.items,
+    [],
+  );
 });
 
 test("a post without images says so", async () => {

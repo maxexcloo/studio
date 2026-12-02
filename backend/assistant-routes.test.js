@@ -11,8 +11,13 @@ import express from "express";
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-assistant-routes-"));
 process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_ENV_FILE = path.join(dir, "studio-env");
-const { registerAssistantRoutes, deploymentTextModel, assistantRecord, imageFromDataUrl } =
-  await import("./assistant-routes.js");
+const {
+  registerAssistantRoutes,
+  deploymentTextModel,
+  assistantRecord,
+  describeExternalImage,
+  imageFromDataUrl,
+} = await import("./assistant-routes.js");
 const { createAssistant } = await import("./assistant.js");
 const { builtInAccessProfile, effectiveAccountAccess } = await import("./account-policy.js");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
@@ -49,6 +54,41 @@ const accounts = {
   user: { id: "u1", role: "user", accessProfileId: "user" },
   uncensored: { id: "u3", role: "user", accessProfileId: "uncensored" },
 };
+
+test("external image descriptions use the account's writer and send only the decoded image", async () => {
+  const account = effectiveAccountAccess(accounts.user, profiles);
+  const signal = new AbortController().signal;
+  const image = {
+    bytes: Buffer.from("R0lGODlhAQABAPAAAAAAAAAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==", "base64"),
+    mime: "image/gif",
+    signal,
+  };
+  const engine = {
+    supportsVision(writer) {
+      assert.equal(writer.uncensored, false);
+      return true;
+    },
+    describe({ images, explicit, signal: stop, writer }) {
+      assert.equal(explicit, false);
+      assert.equal(writer.uncensored, false);
+      assert.equal(stop, signal);
+      assert.equal(images.length, 1);
+      assert.equal(images[0].mime, "image/jpeg");
+      return { available: true, prompt: "A black square", negative: "" };
+    },
+  };
+  assert.deepEqual(await describeExternalImage(engine, account, image), {
+    prompt: "A black square",
+    negative: "",
+  });
+  await assert.rejects(
+    describeExternalImage(engine, account, { ...image, bytes: Buffer.alloc(1) }),
+    {
+      status: 422,
+    },
+  );
+});
+
 const encoder = new TextEncoder();
 const calls = [];
 const likes = [];
