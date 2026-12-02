@@ -43,8 +43,8 @@ import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import type { DeckCard } from "./deck";
+import { sideLabel } from "./deck";
 import { sideControl, sideIconSize } from "./DreamReviewActions";
-import { sideLabel } from "./PairCard";
 
 interface DreamSuggestionsProps {
   card: DeckCard;
