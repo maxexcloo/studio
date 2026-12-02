@@ -150,6 +150,12 @@ test("Browse Civitai's videos open in a player and Recreate loads the prompt int
   const tile = browser.getByRole("button", { name: "Video by painter" });
   await expect(tile).toBeVisible();
   expect(asked).toContain("/videos");
+  // Civitai finds videos only by their creator.
+  await expect(
+    browser
+      .getByRole("textbox", { name: "Search Creators" })
+      .or(browser.getByRole("button", { name: "Search Creators" })),
+  ).toBeVisible();
   // Tiles show a still frame; only the opened video plays.
   await expect(browser.locator("video")).toHaveCount(0);
   await tile.click();

@@ -194,6 +194,7 @@ export function SectionToolbar({
   filterCount = 0,
   onClearFilters,
   actions,
+  searchName,
 }: {
   label: string;
   views?: { value: string; label: string }[];
@@ -205,8 +206,11 @@ export function SectionToolbar({
   filterCount?: number;
   onClearFilters?: () => void;
   actions?: ReactNode;
+  /** What search finds where it isn't the list itself, such as Creators. */
+  searchName?: string;
 }) {
   const phone = usePhone();
+  const searchLabel = `Search ${searchName ?? label}`;
   const [searching, setSearching] = useState(false);
   // Only swapping the toolbar and its search fades, not a section's first or later reveal.
   const [swapped, setSwapped] = useState(false);
@@ -232,7 +236,8 @@ export function SectionToolbar({
     onQueryChange && (
       <SearchInput
         ref={input}
-        aria-label={`Search ${label}`}
+        aria-label={searchLabel}
+        placeholder={searchName ? searchLabel : undefined}
         value={query}
         onChange={(event) => onQueryChange(event.currentTarget.value)}
         onClear={() => onQueryChange("")}
@@ -292,11 +297,11 @@ export function SectionToolbar({
       <Group className={classes.controls} gap={4} wrap="nowrap">
         {(!phone || !views) && search(false)}
         {phone && onQueryChange && (
-          <Tooltip label={`Search ${label}`}>
+          <Tooltip label={searchLabel}>
             <ActionIcon
               className={classes.searchTrigger}
               ref={trigger}
-              aria-label={`Search ${label}`}
+              aria-label={searchLabel}
               variant={query ? "light" : "subtle"}
               color={query ? undefined : "gray"}
               onClick={() => swap(true)}
