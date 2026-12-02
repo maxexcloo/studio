@@ -706,7 +706,9 @@ test("On a phone held sideways, the card and its verdicts fit the short screen",
   await expect(page.locator(":root")).toHaveAttribute("data-phone", "sideways");
   const current = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   const media = (await current.getByRole("img", { name: "Dream prompt one" }).boundingBox())!;
-  const caption = (await current.getByText("Dream prompt one").boundingBox())!;
+  const caption = (await current
+    .getByRole("group", { name: "Result Caption", exact: true })
+    .boundingBox())!;
   expect(caption.y).toBeGreaterThanOrEqual(media.y + media.height - 1);
   const like = (await page.getByRole("button", { name: "Like", exact: true }).boundingBox())!;
   expect(like.y + like.height).toBeLessThanOrEqual(390);

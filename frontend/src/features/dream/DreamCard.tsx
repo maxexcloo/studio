@@ -6,6 +6,7 @@ import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyZoomImage";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
 import { ViewerInfo } from "../gallery/ViewerChrome";
@@ -129,8 +130,13 @@ function Thumbnails({
 /** Why the card is here: what kind of card it is, then what it explores or compares. */
 function cardReason(card: DeckCard, item: MediaItem) {
   const dream = item.dream;
-  const detail =
-    dream?.why || dream?.brief || dream?.inputs?.choice || (dream ? "" : item.prompt) || "";
+  // A gallery result says what it was asked for, unless its title already does.
+  const prompt = item.prompt?.trim() ?? "";
+  const detail = dream
+    ? dream.why || dream.brief || dream.inputs?.choice || ""
+    : prompt.toLowerCase() === mediaTitle(item).toLowerCase()
+      ? ""
+      : prompt;
   if (card.kind === "pair")
     return {
       headline: card.question,
