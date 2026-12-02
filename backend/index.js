@@ -366,7 +366,6 @@ const mcp = registerMcpRoutes(app, {
   chatTaste: (ownerId) => tasteLines(taste.area(ownerId, "chats")),
   accountPreferences,
 });
-app.use(express.json({ limit: "25mb" }));
 const cloudProvider = configuredCliProxy();
 const directCloud =
   cloudProvider &&
@@ -493,6 +492,8 @@ function requireSignedIn(req, res, next) {
 }
 
 app.use(requireSignedIn);
+// Bodies are read only once the gate lets a request through.
+app.use(express.json({ limit: "25mb" }));
 const runtimeRequester = (req) =>
   req.studioAccount?.userId ? `account:${req.studioAccount.userId}` : "local";
 registerRuntimeStatus(
