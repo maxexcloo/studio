@@ -2,7 +2,7 @@ import { Progress } from "@mantine/core";
 
 import { type QueueStatus, activeStatuses, pendingStatuses } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
-import type { QueueJob } from "../../types";
+import type { MediaItem, QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 
 type JobState = {
@@ -81,6 +81,10 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
 
 /** Failed for good: Studio isn't about to run it again by itself. */
 export const failedForGood = (job: JobState) => job.status === "failed" && !job.retrying;
+
+/** A failure Studio recognised, with a headline and what to do; others show the worker's words. */
+export const explainedFailure = (items: MediaItem[] = []) =>
+  items.find((item) => item.failure?.hint)?.failure;
 
 export function jobReason(job: JobState) {
   return (
