@@ -109,6 +109,8 @@ export interface QueueJob {
   dream?: true;
   /** Failed while its worker was short of memory; Studio restarts the worker and runs it again. */
   retrying?: true;
+  /** Its failure won't change on a retry: the request was refused, or a part it needs is missing. */
+  permanent?: true;
   /** When the gallery lists the job's results: a retry keeps its failed original's place. */
   galleryAt?: string;
   createdAt: string;
