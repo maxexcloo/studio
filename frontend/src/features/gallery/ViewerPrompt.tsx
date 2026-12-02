@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { Fragment, type KeyboardEvent, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
 import type { ChangeRequest, ImageChangeAction } from "../../../../shared/suggestions";
@@ -23,6 +23,7 @@ import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { useActionProfile } from "./mediaProfiles";
 import { type ItemChange, type QueueIteration, useItemChange } from "./useItemChange";
+import { useItemState } from "./useItemState";
 import { type Iteration, typedPrompt, useMediaReview } from "./useMediaAction";
 
 import classes from "./MediaViewer.module.css";
@@ -61,7 +62,7 @@ export function useViewerPrompt(
 ) {
   const assistant = useQuery(assistantQuery).data;
   const original = typedPrompt(item);
-  const [prompt, setText] = useState(() => drafts.get(item.id) ?? original);
+  const [prompt, setText] = useItemState(item.id, () => drafts.get(item.id) ?? original);
   function setPrompt(value: string) {
     setText(value);
     if (value === original) drafts.delete(item.id);
@@ -95,10 +96,10 @@ export function useViewerPrompt(
       count,
       preview: fromPrompt ? reviewPrompt : review,
     });
-  const [customAction, setCustomAction] = useState<
+  const [customAction, setCustomAction] = useItemState<
     (Pick<ViewerAsk, "action" | "profileId" | "count"> & { fromPrompt: boolean }) | null
-  >(null);
-  const [customRequest, setCustomRequest] = useState("");
+  >(item.id, null);
+  const [customRequest, setCustomRequest] = useItemState(item.id, "");
   const editTemplates = useEditableChangeTemplates(
     JSON.stringify([item.id, customAction, customRequest]),
   );
@@ -117,7 +118,7 @@ export function useViewerPrompt(
     navigate(location, { replace: true, state: { ...location.state, ask: undefined } });
     if ("custom" in asked.change) openCustom(asked.action, asked.profileId, asked.count);
     else pick(asked.action, asked.change.request, asked.profileId, asked.count);
-  }, [asked, ask.available]);
+  }, [asked, ask.available, item.id]);
   const base = ask.typed ?? prompt;
   const suggestionPrompt = base === original ? undefined : base;
   const imageAction = item.type === "image" ? customAction?.action : undefined;
@@ -370,7 +371,7 @@ export function ViewerPrompt({
         send={send}
         busy={ask.pending ? "Asking for a Change…" : undefined}
       />
-      {custom}
+      <Fragment key={item.id}>{custom}</Fragment>
     </>
   );
 }
