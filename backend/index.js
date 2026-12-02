@@ -39,7 +39,7 @@ import { listenForAgentSignIn } from "./agent-sign-in.js";
 import { dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
-import { isSlider } from "./assistant.js";
+import { isTargeted } from "./assistant.js";
 import { registerCardReferenceRoutes } from "./card-references.js";
 import {
   addPickedReference,
@@ -1175,8 +1175,9 @@ const dream = createDream({
         : [{ ...lora, strength }];
     }),
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
-  loraSlider: (name) => isSlider({ name, info: catalogueLoraInfo(name) }),
-  visibleSliders: async (ownerId, profile, caption, negative, names) =>
+  loraDescription: (name) => catalogueLoraInfo(name).description,
+  loraTargeted: (name) => isTargeted({ name, info: catalogueLoraInfo(name) }),
+  visibleLoras: async (ownerId, profile, caption, negative, names) =>
     (
       await assistantEngine?.matchLoras({
         profile,
