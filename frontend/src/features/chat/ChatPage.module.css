@@ -1,18 +1,11 @@
-/* The chat fills the space below the header, above the safe area and any phone keyboard. */
-.page {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-xs);
-  height: calc(
-    100dvh - var(--app-shell-header-offset, 68px) - 2 * var(--app-shell-padding, 1rem) -
-      env(safe-area-inset-bottom) - var(--chat-keyboard, 0px)
-  );
-}
+/* The chat fills the page below the header, edge to edge, above the safe area and any phone
+   keyboard. */
 .frame {
-  flex: 1;
-  min-height: 0;
-  width: 100%;
+  position: fixed;
+  inset: var(--app-shell-header-offset, 68px) env(safe-area-inset-right)
+    calc(env(safe-area-inset-bottom) + var(--chat-keyboard, 0px)) env(safe-area-inset-left);
+  width: auto;
+  height: auto;
   border: 0;
-  border-radius: var(--mantine-radius-md);
   background: var(--mantine-color-body);
 }
