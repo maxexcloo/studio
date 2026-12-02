@@ -210,7 +210,7 @@ export interface DreamDigestRow {
 export interface DreamDigest<Item> {
   kept: number;
   passed: number;
-  /** The best kept results: Super Liked, then liked, then the best reviewed and newest. */
+  /** The best kept results: liked in Dream, then liked elsewhere, then the best reviewed and newest. */
   top: Item[];
   /** The best keep rates, from at least two verdicts each. */
   best: Record<"models" | "loras" | "themes", DreamDigestRow[]>;
