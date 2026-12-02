@@ -57,7 +57,11 @@ export async function limitedBody(response, limit) {
   return Buffer.concat(chunks);
 }
 
-export async function civitaiJson(pathname, { request = civitaiFetch } = {}) {
+/** `limit` caps the answer's size; a page of explicit models with their versions runs to 6 MB. */
+export async function civitaiJson(
+  pathname,
+  { request = civitaiFetch, limit = 4 * 1024 * 1024 } = {},
+) {
   const response = await request(`https://civitai.com/api/v1/${pathname}`, {
     signal: AbortSignal.timeout(30000),
   });
@@ -77,7 +81,7 @@ export async function civitaiJson(pathname, { request = civitaiFetch } = {}) {
     );
   }
   try {
-    return JSON.parse((await limitedBody(response, 4 * 1024 * 1024)).toString());
+    return JSON.parse((await limitedBody(response, limit)).toString());
   } catch {
     throw new Error("Civitai returned unreadable metadata.");
   }

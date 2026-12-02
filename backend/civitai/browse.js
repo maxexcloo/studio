@@ -14,6 +14,7 @@ const cacheFor = 5 * 60_000;
 const cacheSize = 500;
 const pauseFor = 30_000;
 const pageSize = 40;
+const answerLimit = 32 * 1024 * 1024;
 
 /** Civitai's picture at tile size; a video's first frame. */
 function thumbnail(url, type) {
@@ -152,21 +153,26 @@ function searchOf(query) {
 export function registerCivitaiBrowseRoutes(app, { json = civitaiJson, now = Date.now } = {}) {
   const cache = new Map();
   let pausedUntil = 0;
-  /** One request per path while it's fresh, shared by everyone asking. */
-  function cached(pathname) {
-    const hit = cache.get(pathname);
+  /**
+   * One request per answer while it's fresh, shared by everyone asking. The cache keeps the
+   * trimmed answer `read` makes of Civitai's, which runs to megabytes.
+   */
+  function cached(key, pathname, read) {
+    const hit = cache.get(key);
     if (hit && hit.expires > now()) return hit.value;
     if (now() < pausedUntil)
       return Promise.reject(
         Object.assign(new Error("Civitai is busy. Try again shortly."), { status: 429 }),
       );
-    const value = json(pathname).catch((error) => {
-      cache.delete(pathname);
-      if (error.status === 429) pausedUntil = now() + pauseFor;
-      throw error;
-    });
-    cache.delete(pathname);
-    cache.set(pathname, { value, expires: now() + cacheFor });
+    const value = json(pathname, { limit: answerLimit })
+      .then(read)
+      .catch((error) => {
+        cache.delete(key);
+        if (error.status === 429) pausedUntil = now() + pauseFor;
+        throw error;
+      });
+    cache.delete(key);
+    cache.set(key, { value, expires: now() + cacheFor });
     if (cache.size > cacheSize) cache.delete(cache.keys().next().value);
     return value;
   }
@@ -188,10 +194,11 @@ export function registerCivitaiBrowseRoutes(app, { json = civitaiJson, now = Dat
     app,
     "GET",
     "/api/civitai/enums",
-    answer(async () => {
-      const enums = await cached("enums");
-      return { baseModels: (enums.ActiveBaseModel || []).map(String) };
-    }),
+    answer(() =>
+      cached("enums", "enums", (enums) => ({
+        baseModels: (enums.ActiveBaseModel || []).map(String),
+      })),
+    ),
   );
   for (const view of ["models", "images", "videos"])
     directRoute(
@@ -205,19 +212,21 @@ export function registerCivitaiBrowseRoutes(app, { json = civitaiJson, now = Dat
         const page = civitaiPage(`/${view}${params.size ? `?${params}` : ""}`);
         if (!page || cursor.length > 200)
           throw Object.assign(new Error("Choose valid Civitai filters."), { status: 404 });
-        const result = await cached(listingPath(page, cursor, uncensored));
-        const items = (result.items || []).filter((item) =>
-          view === "models"
-            ? uncensored || !item.nsfw
-            : uncensored || safeLevel(item.browsingLevel ?? item.nsfwLevel),
-        );
-        return {
-          items:
+        const pathname = listingPath(page, cursor, uncensored);
+        return cached(pathname, pathname, (result) => {
+          const items = (result.items || []).filter((item) =>
             view === "models"
-              ? items.map((model) => modelSummary(model, uncensored))
-              : items.map(imageItem),
-          nextCursor: result.metadata?.nextCursor ? String(result.metadata.nextCursor) : null,
-        };
+              ? uncensored || !item.nsfw
+              : uncensored || safeLevel(item.browsingLevel ?? item.nsfwLevel),
+          );
+          return {
+            items:
+              view === "models"
+                ? items.map((model) => modelSummary(model, uncensored))
+                : items.map(imageItem),
+            nextCursor: result.metadata?.nextCursor ? String(result.metadata.nextCursor) : null,
+          };
+        });
       }),
     );
   directRoute(
@@ -227,9 +236,11 @@ export function registerCivitaiBrowseRoutes(app, { json = civitaiJson, now = Dat
     answer(async ({ params }, uncensored) => {
       const page = civitaiPage(`/models/${params.id}`);
       if (page?.view !== "model") throw unavailable();
-      const model = await cached(`models/${page.id}`);
-      if (!uncensored && model.nsfw) throw unavailable();
-      return { model: modelDetail(model, uncensored) };
+      const pathname = `models/${page.id}`;
+      return cached(`${pathname} ${uncensored}`, pathname, (model) => {
+        if (!uncensored && model.nsfw) throw unavailable();
+        return { model: modelDetail(model, uncensored) };
+      });
     }),
   );
 }

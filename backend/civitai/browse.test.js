@@ -154,7 +154,7 @@ test("a censored account can't open an explicit model and a rate limit pauses re
   limited = true;
   assert.equal((await get("/api/civitai/models/5")).status, 429);
   assert.equal((await get("/api/civitai/models/6")).status, 429);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 4);
   wait(31_000);
   limited = false;
   assert.equal((await get("/api/civitai/models/6")).status, 200);
