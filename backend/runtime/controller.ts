@@ -862,15 +862,7 @@ export class RuntimeController {
     this.claim();
     try {
       const states = await this.states();
-      let plan = this.plan(desired, states);
-      const home = this.record.home?.filter((id) => states.has(id));
-      // Older temporary placements could start ComfyUI without approval. Restore home instead
-      // when an outside stop would otherwise start one of those workloads again.
-      if (
-        home &&
-        plan.start.some((id) => !home.includes(id) && needsStartApproval(this.workload(id)))
-      )
-        plan = this.plan(home, states);
+      const plan = this.plan(desired, states);
       const startedHome = plan.stop.some((id) => this.record.home?.includes(id));
       if (
         !startedHome &&

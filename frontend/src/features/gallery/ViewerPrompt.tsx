@@ -335,8 +335,7 @@ export function ViewerPrompt({
   const send = (
     <SendButton
       label={submit.label}
-      disabled={submit.disabled}
-      loading={running}
+      disabled={submit.disabled || running}
       onClick={submit.onSubmit}
     />
   );

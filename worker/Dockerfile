@@ -28,7 +28,7 @@ COPY LICENSE NOTICE ./
 EXPOSE 8188
 ENTRYPOINT ["python3", "-c", "from studio_worker.model_routes import serve; serve()"]
 
-FROM docker.io/yanwk/comfyui-boot:rocm-20261119 AS comfyui-boot
+FROM docker.io/yanwk/comfyui-boot:rocm-20261202 AS comfyui-boot
 
 FROM comfyui-boot AS sources
 COPY worker/install_nodes.py worker/source.json worker/sources.json /opt/studio/

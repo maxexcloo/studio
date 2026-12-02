@@ -3,7 +3,6 @@ import {
   Button,
   Divider,
   type FloatingPosition,
-  Loader,
   Menu,
   Paper,
   type PaperProps,
@@ -58,6 +57,7 @@ export interface Action {
   selected?: boolean;
   color?: "red";
   disabled?: boolean;
+  /** Its work is running: the action greys out until it finishes. */
   loading?: boolean;
   /** Anchor attributes make the action a link (downloads). */
   link?: { href?: string; download?: string | boolean };
@@ -326,18 +326,8 @@ function MenuRows({
     <Fragment key={group[0].id}>
       {index > 0 && <Menu.Divider />}
       {group.map((action, position) => {
-        const {
-          id,
-          label,
-          icon: Icon,
-          pressed,
-          checked,
-          selected,
-          color,
-          disabled,
-          link,
-          onClick,
-        } = action;
+        const { id, label, icon: Icon, pressed, checked, selected, color, link, onClick } = action;
+        const disabled = action.disabled || action.loading;
         const describedBy = `${childUid}-${index}-${position}-description`;
         const radioMenu = action.menu?.some((group) =>
           group.some((option) => option.selected !== undefined),
@@ -357,7 +347,7 @@ function MenuRows({
               />
             </div>
           );
-        if (action.menu && !action.loading) {
+        if (action.menu) {
           const open = expanded === id;
           const trigger = {
             color,
@@ -460,13 +450,7 @@ function MenuRows({
           <Menu.Item
             key={id}
             color={color}
-            leftSection={
-              action.loading ? (
-                <Loader size={14} />
-              ) : (
-                Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />
-              )
-            }
+            leftSection={Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />}
             rightSection={
               isSetting(action) ? (
                 // The row is the control; the switch only shows its state.
@@ -492,7 +476,6 @@ function MenuRows({
                 : (props) => <button {...props} role="menuitemradio" />
             }
             aria-checked={selected ?? checked}
-            aria-busy={action.loading || undefined}
             {...described(action, describedBy)}
             disabled={disabled}
             closeMenuOnClick={!action.keepOpen}
@@ -606,7 +589,8 @@ function ActionControl({
   stacked: boolean;
   menuPosition: FloatingPosition;
 }) {
-  const { label, icon: Icon, pressed, color, disabled, loading, link, onClick } = action;
+  const { label, icon: Icon, pressed, color, link, onClick } = action;
+  const disabled = action.disabled || action.loading;
   const options = hasOptions(action);
   // ⋯ already says it holds more, so it carries no ▾.
   const chevron = options && Icon !== icons.more;
@@ -618,7 +602,6 @@ function ActionControl({
     variant: "subtle",
     color: color || (pressed ? undefined : "gray"),
     "aria-pressed": pressed,
-    loading,
     ...(reason
       ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
       : { disabled }),
@@ -697,6 +680,8 @@ function ActionControl({
   );
 }
 
+let lastFit = { key: "", room: 0, dropped: 0 };
+
 /**
  * The action bar shared by the viewer and gallery selection: icon controls in divided groups; the
  * `labelled` ones show their names. Controls that overflow scroll sideways, or with `fit` stay on
@@ -728,7 +713,11 @@ export function ActionBarGroups({
   const named = actions.filter((action) => (!phone || equal) && labelled.includes(action.id));
   // Removing a label can shrink the bar. Try the full labels again when the room grows.
   const key = `${phone}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
-  const [fitted, setFitted] = useState({ key, room: 0, dropped: 0 });
+  // A bar remounted with the same actions (the viewer's next item) starts from the last fit, rather
+  // than laying out once per dropped name again.
+  const [fitted, setFitted] = useState(() =>
+    lastFit.key === key ? lastFit : { key, room: 0, dropped: 0 },
+  );
   const dropped = fitted.key === key ? fitted.dropped : 0;
   const tight = fit && dropped >= named.length;
   const wrap = fit && dropped > named.length;
@@ -743,13 +732,20 @@ export function ActionBarGroups({
     else if (!wrap && bar.scrollWidth > bar.clientWidth)
       setFitted({ key, room, dropped: dropped + 1 });
     else if (fitted.room !== room) setFitted({ key, room, dropped });
+    else lastFit = fitted;
   });
   useEffect(() => {
     if (!fit) return;
-    const observer = new ResizeObserver(() => setFitted((last) => ({ ...last })));
+    // Its first report is the size the layout effect has already fitted.
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (!first) setFitted((last) => ({ ...last }));
+      first = false;
+    });
     observer.observe(row.current!.parentElement!);
     // Names measured before the font loaded fit again with it.
-    void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
+    if (document.fonts.status !== "loaded")
+      void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
     return () => observer.disconnect();
   }, [fit]);
   return (

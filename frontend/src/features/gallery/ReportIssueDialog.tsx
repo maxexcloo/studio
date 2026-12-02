@@ -226,7 +226,7 @@ export function ReportIssueDialog({
             </Alert>
           )}
           <DialogFooter onCancel={onClose} pending={fix.isPending}>
-            <Button type="submit" disabled={!issue} loading={fix.isPending}>
+            <Button type="submit" disabled={!issue || fix.isPending}>
               Fix & Recreate
             </Button>
           </DialogFooter>

@@ -49,11 +49,7 @@ export function RecreateOnDialog({
           onChange={setProfile}
         />
         <DialogFooter pending={pending} onCancel={onClose}>
-          <Button
-            loading={pending}
-            disabled={!profile}
-            onClick={() => profile && onRecreate(profile)}
-          >
+          <Button disabled={!profile || pending} onClick={() => profile && onRecreate(profile)}>
             Recreate
           </Button>
         </DialogFooter>

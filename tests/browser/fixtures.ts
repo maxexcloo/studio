@@ -1256,12 +1256,10 @@ export async function backToActionMenu(scope: Page | Locator) {
   if (await back.isVisible()) await back.click();
 }
 
-export async function expandAssistantMenu(
-  scope: Page | Locator,
-  label: "Suggestions" | "Templates",
-) {
+/** Opens a template group from the top level of an assistant menu. */
+export async function openTemplateGroup(scope: Page | Locator, group: string) {
   await backToActionMenu(scope);
-  const section = scope.getByRole("menuitem", { name: label, exact: true });
+  const section = scope.getByRole("menuitem", { name: group, exact: true });
   await expect(section).toBeEnabled();
   if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
 }

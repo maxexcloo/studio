@@ -19,7 +19,7 @@
     var(--app-shell-header-offset, var(--app-shell-header-height)) + var(--mantine-spacing-sm) +
       var(--gallery-pinned-height, 0px)
   );
-  z-index: 6;
+  z-index: var(--studio-z-float);
   display: flex;
   justify-content: center;
   height: 0;

@@ -9,9 +9,9 @@ import {
   closeLoras,
   closeTextEditor,
   combinedImageProfile,
-  expandAssistantMenu,
   fixtures,
   image,
+  openTemplateGroup,
   pressGenerate,
   profiles,
   promptMenu,
@@ -655,9 +655,7 @@ test("A delayed automatic change runs on its source without closing the next ima
     const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(picture).toBeVisible();
     await expect(prompt).toHaveValue("An ivory fox");
-    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).not.toHaveAttribute(
-      "data-loading",
-    );
+    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeEnabled();
     release();
     await expect.poll(() => state.jobs.length).toBe(2);
     expect(state.jobs[1]).toMatchObject({
@@ -1382,7 +1380,6 @@ test("An Animate theme queues a video in one click; the queue item writes its mo
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Uncensored", exact: true })).toHaveCount(0);
-  await expandAssistantMenu(page, "Templates");
   const themes = page.getByRole("menuitem", { name: "Subject Movement", exact: true });
   await expect(themes).toBeDisabled();
   release();
@@ -1484,17 +1481,15 @@ test("An Animate run stays with the image it started on while the viewer moves b
     await expect(shown).toBeVisible();
   }
   await animate.click();
-  await expandAssistantMenu(page, "Templates");
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   await move(bird, fox);
-  await expect(animate).not.toHaveAttribute("data-loading");
   await expect(animate).toBeEnabled();
 
   await move(fox, bird);
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   // Released while the fox shows, the video still joins the bird's versions, not the fox's.
   await move(bird, fox);
@@ -1512,7 +1507,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   const versions = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(versions).toHaveCount(0);
   await move(fox, bird);
-  await expect(animate).not.toHaveAttribute("data-loading");
+  await expect(animate).toBeEnabled();
   await showViewerThumbnails(viewer);
   await expect(versions.getByRole("listitem")).toHaveCount(2);
 });
@@ -1543,8 +1538,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await expect(review).toHaveAttribute("aria-checked", "false");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
-  await expandAssistantMenu(page, "Templates");
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
@@ -1589,7 +1583,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await page.reload();
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(review).toHaveAttribute("aria-checked", "true");
-  await expandAssistantMenu(page, "Templates");
+  await openTemplateGroup(page, "General");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect(prompt).toHaveValue("The bird lifts off.");
   await dialog
@@ -1703,8 +1697,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await localProfile.click();
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
-  await expandAssistantMenu(page, "Templates");
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1717,7 +1710,7 @@ test("With local video stopped, an Animate theme queues on Grok @shared", async 
   const { state, viewer } = await seed(page, {}, offline);
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
-  await expandAssistantMenu(page, "Templates");
+  await openTemplateGroup(page, "General");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -2230,8 +2223,7 @@ test("Result title and notes save beside chat notes and the result keeps its lin
       ? page.getByRole("dialog", { name: label, exact: true })
       : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(page).toHaveURL(/\/images\/867$/);
-  await detailsButton.click();
-  await details(originalTitle).getByRole("button", { name: "Edit Title & Notes" }).click();
+  await viewerAction(page, "Title & Notes…");
   const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
   const name = form.getByRole("textbox", { name: "Title", exact: true });
   const note = form.getByRole("textbox", { name: "Notes", exact: true });
@@ -2250,8 +2242,12 @@ test("Result title and notes save beside chat notes and the result keeps its lin
   await expect(note).toHaveValue(notes);
   await save.click();
   await expect(form).toBeHidden();
+  await detailsButton.click();
   const savedDetails = details(title);
-  await expect(savedDetails.getByText(title, { exact: true })).toBeVisible();
+  // Details shows the saved title under Title & Notes as well as in its heading.
+  await expect(
+    savedDetails.getByRole("paragraph").filter({ hasText: new RegExp(`^${title}$`) }),
+  ).toBeVisible();
   await expect(savedDetails.getByText(chatNote, { exact: true })).toBeVisible();
   await expect(savedDetails.getByText("Revisit the framing. Keep the softer light.")).toBeVisible();
   if (isMobile) await savedDetails.getByRole("button", { name: "Close Details" }).click();

@@ -114,7 +114,7 @@ function TileStatus({
               radius="xl"
               leftSection={<icons.stop size={14} />}
               aria-label={`Stop ${mediaTitle(item)}`}
-              loading={action.isPending}
+              disabled={action.isPending}
               onClick={() => action.mutate({ id: job.id, action: "cancel" })}
             >
               Stop
@@ -138,7 +138,7 @@ function TileStatus({
               radius="xl"
               leftSection={<icons.retry size={14} />}
               aria-label={`Retry ${mediaTitle(item)}`}
-              loading={retrying}
+              disabled={retrying}
               onClick={async () => {
                 setRetrying(true);
                 try {
@@ -190,7 +190,7 @@ function TileUpscale({ item }: { item: MediaItem }) {
             radius="xl"
             leftSection={<icons.stop size={14} />}
             aria-label={`Stop Upscale of ${mediaTitle(item)}`}
-            loading={stop.isPending}
+            disabled={stop.isPending}
             onClick={stop.stop}
           >
             Stop Upscale

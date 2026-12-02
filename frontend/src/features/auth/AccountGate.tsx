@@ -217,7 +217,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
                   <Button
                     type="submit"
                     leftSection={bootstrap ? <icons.add size={16} /> : undefined}
-                    loading={signIn.isPending}
+                    disabled={signIn.isPending}
                     fullWidth
                     mt="sm"
                   >

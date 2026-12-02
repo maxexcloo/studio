@@ -290,7 +290,7 @@ for (const [name, migrate] of [
   try {
     migrate();
   } catch (error) {
-    logWarning(`The ${name} store couldn't take in the older files yet: ${error.message}`);
+    logWarning(`The ${name} start-up step failed: ${error.message}`);
   }
 }
 // GPU deployments Studio scales (runtime/bootstrap.ts); the control MCP tools and Settings › Workers drive it.
