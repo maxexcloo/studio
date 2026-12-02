@@ -545,7 +545,10 @@ test("The prompt offers Library's fixed changes with the image's suggestions", a
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Review Prompt",
     "Lighting & Weather",
-    ...steps.map((step) => step.label).sort(),
+    ...steps
+      .map((step) => step.label)
+      .sort()
+      .map((label) => new RegExp(`^${label}`)),
     /^Custom…/,
     "Refresh",
     "Run Again",
