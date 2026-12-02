@@ -1,6 +1,7 @@
+import { profileForRun } from "../../../../shared/profiles.ts";
 import type { GenerationInput, MediaItem, Profile } from "../../types";
 import { withLength } from "../generation/length.ts";
-import { isProfile, profileForRun, takesReferences } from "../generation/payload.ts";
+import { isProfile, takesReferences } from "../generation/payload.ts";
 
 /** Where videos run: the side of Studio's default video model. */
 export type VideoSide = "cloud" | "local";

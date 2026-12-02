@@ -2,7 +2,7 @@ import { Alert, Button, FocusTrap, Modal, Stack, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
-import { activeLora } from "../../../../shared/profiles";
+import { activeLora, profileForRun } from "../../../../shared/profiles";
 import {
   type Change,
   type Suggestions,
@@ -29,7 +29,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
-import { generationInput, profileForRun } from "../generation/payload";
+import { generationInput } from "../generation/payload";
 import { presetsQuery } from "../generation/PresetPicker";
 import { presetReplacesUnsaved } from "../generation/presets";
 import { mediaDraft } from "./useMediaAction";

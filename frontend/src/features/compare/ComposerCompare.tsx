@@ -23,6 +23,7 @@ import {
   loraStrengthChoices,
   loraStrengthRange,
   loraStrengthSweep,
+  profileForRun,
 } from "../../../../shared/profiles";
 import { availableResolutions } from "../../../../shared/resolution";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -42,7 +43,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
-import { profileForLoras, profileForRun, profileName } from "../generation/payload";
+import { profileForLoras, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { loraVariantCount, moreSeeds, ownSeed, randomSeed } from "./inputs";
 import { removeVariant } from "./variants";
