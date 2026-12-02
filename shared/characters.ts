@@ -362,9 +362,12 @@ const sentence = (text = "") => {
   const words = text.trim().replace(/[\s.,;:]+$/, "");
   return words && `${words[0].toUpperCase()}${words.slice(1)}.`;
 };
+/** Text continuing a sentence: a leading article or pronoun (A, The, Her) lower-cased, names kept. */
+const midSentence = (text: string) =>
+  text.replace(/^(A|An|The|Her|His|Their|Its|Some)\b/, (word) => word.toLowerCase());
 /** What the person wears, as written; an outfit names its footwear, or the reference's carries over. */
 export const outfitPart = (outfit = "") =>
-  outfit.trim() ? `The person wears ${outfit.trim().replace(/[\s.,;:]+$/, "")}.` : "";
+  outfit.trim() ? `The person wears ${midSentence(outfit.trim().replace(/[\s.,;:]+$/, ""))}.` : "";
 /** The place, which with a character's image replaces that image's own background. */
 export function scenePart(scene = "", withImage = false) {
   const place = sentence(scene);

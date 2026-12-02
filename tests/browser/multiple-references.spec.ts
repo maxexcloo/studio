@@ -65,12 +65,17 @@ test("Multiple owned references preserve order, role identity and capacity throu
   const slots = page.getByRole("group", { name: "Reference Slots", exact: true });
   // Taps fill the next empty slot: both Inputs, then End, which returns phones to the stack.
   for (const name of ["first", "second", "third"])
-    await picker.getByRole("button", { name: `Use reference: ${name} study`, exact: true }).click();
+    await picker
+      .getByRole("button", {
+        name: `Use reference: ${name[0].toUpperCase()}${name.slice(1)} Study`,
+        exact: true,
+      })
+      .click();
   await expect(slots.getByRole("button", { name: "Reference 3 · End", exact: true })).toBeVisible();
   // With every slot filled, a selected image can still be removed.
   await expect(
     (await openReferenceChoices(page)).getByRole("button", {
-      name: "Remove reference: first study",
+      name: "Remove reference: First Study",
       exact: true,
     }),
   ).toBeEnabled();
@@ -91,7 +96,7 @@ test("Multiple owned references preserve order, role identity and capacity throu
   await (
     await openReferenceChoices(page)
   )
-    .getByRole("button", { name: "Use reference: first study", exact: true })
+    .getByRole("button", { name: "Use reference: First Study", exact: true })
     .click();
   await closeReferences(page);
   await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
@@ -157,7 +162,7 @@ test("Removing a picked reference keeps its upload, one upload fills several slo
     .fill("Keep the gallery reference");
   const picker = await openReferenceChoices(page);
   await picker
-    .getByRole("button", { name: "Use reference: Kept gallery result", exact: true })
+    .getByRole("button", { name: "Use reference: Kept Gallery Result", exact: true })
     .click();
   // Uploads are deleted in the gallery, not here.
   await showUploads(page);
@@ -251,7 +256,10 @@ test("Each reference takes one Strength: a guiding one its own, an img2img start
   const choices = await openReferenceChoices(page);
   for (const name of ["first", "second"])
     await choices
-      .getByRole("button", { name: `Use reference: ${name} study`, exact: true })
+      .getByRole("button", {
+        name: `Use reference: ${name[0].toUpperCase()}${name.slice(1)} Study`,
+        exact: true,
+      })
       .click();
   // Filling both slots returns phones to the stack, which holds each reference's Strength.
   await showReferenceStack(page);
