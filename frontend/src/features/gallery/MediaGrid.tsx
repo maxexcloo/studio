@@ -5,6 +5,7 @@ import {
   type RefObject,
   memo,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -187,9 +188,16 @@ export function useGridRows(
   }, [grid, root]);
   const { columns, pitch } = rows;
   const rowCount = Math.ceil(count / columns);
-  const span = useWindowSpan(grid, rowCount * pitch, root);
+  // Opening renders only the rows in view; the rows either side follow a frame later.
+  const [overscan, setOverscan] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOverscan(1));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const span = useWindowSpan(grid, rowCount * pitch, root, overscan);
+  // Until a tile is measured, a few show to measure.
   const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
-  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 60 / columns;
+  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 12 / columns;
   return {
     columns,
     pitch,
