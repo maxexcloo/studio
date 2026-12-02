@@ -568,7 +568,7 @@ test("Workers switch GPU workloads only through a reviewed preview", async ({ pa
   await expect(table.getByRole("row", { name: "Image", exact: true })).toContainText(
     "Images · Idle",
   );
-  const placement = controls.getByRole("combobox", { name: "GPU Placement", exact: true });
+  const placement = page.getByRole("combobox", { name: "GPU Placement", exact: true });
   await expect(placement).toHaveValue("ComfyUI · 2 GPUs");
   await placement.click();
   await expect(page.getByRole("option", { name: "ComfyUI · 1 GPU", exact: true })).toBeVisible();
