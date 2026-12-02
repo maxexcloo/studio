@@ -542,8 +542,16 @@ export function registerGalleryReadRoutes(
   // result another was made from).
   directRoute(app, "GET", "/api/gallery/items/:id", (account, { params }) => {
     const item = galleryItem(params.id);
-    return item && hasGalleryMedia(item) && recordBelongsToAccount(item, account)
-      ? { status: 200, payload: { item: resultNumbers.numbered([item])[0] } }
+    if (item && hasGalleryMedia(item) && recordBelongsToAccount(item, account))
+      return { status: 200, payload: { item: resultNumbers.numbered([item])[0] } };
+    // A failure that never reached the gallery, or left it, still opens from its queue row with
+    // the item its job recorded.
+    const ownerId = account?.userId || "";
+    const jobId = params.id.replace(/-\d+$/, "");
+    const job = store.job(ownerId, jobId);
+    const failed = job?.status === "failed" && job.items.find((entry) => entry.id === params.id);
+    return failed
+      ? { status: 200, payload: { item: failed } }
       : { status: 404, payload: { error: "That item is no longer in the gallery." } };
   });
   directRoute(app, "POST", "/api/gallery/items/:id/link", (account, { params }) => {

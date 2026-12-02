@@ -604,6 +604,22 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   assert.equal((await read(first.id)).item.writing.thinking, "long thoughts");
   assert.equal((await read(second.id)).item, undefined);
   assert.equal((await read(dream.id)).item.id, dream.id);
+  // A failure without a gallery record opens with the item its queue job recorded, for its owner.
+  const session = queue.createSession("account-a");
+  const refused = queue.enqueue("account-a", session.id, { prompt: "refused" }, "image");
+  const recorded = { ...item("account-a", refused.id), status: "failed", url: "" };
+  queue.save({ ...refused, status: "failed", items: [recorded] });
+  assert.equal((await read(recorded.id)).item.status, "failed");
+  assert.equal(
+    (
+      await call(routes["/api/gallery/items/:id"], {
+        studioAccount: { userId: "account-b", role: "user", authenticated: true, features: {} },
+        query: {},
+        params: { id: recorded.id },
+      })
+    ).item,
+    undefined,
+  );
   assert.deepEqual(
     (await call(routes["/api/gallery/jobs/:id"], { ...request, params: { id: "job-b" } })).items,
     [],
