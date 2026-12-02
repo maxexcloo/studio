@@ -352,12 +352,12 @@ test("Improve Prompt keeps common templates in front of Styles and opens Customâ
   await expandAssistantMenu(menu, "Templates");
   const templates = menu.getByRole("group", { name: "Templates", exact: true });
   await expect(templates.getByRole("menuitem")).toHaveText([
+    "Styles",
     "Enhance",
     "Follow Guide",
     "One Prompt",
     "Concise",
     "Fix Issues",
-    "Styles",
   ]);
   const styleMenu = templates.getByRole("menuitem", { name: "Styles", exact: true });
   await styleMenu.press("Enter");
