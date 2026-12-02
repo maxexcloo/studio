@@ -212,7 +212,10 @@ const angleReference = "the sampled angles below";
 const viewerAngles = (kind: "image" | "video", action?: ImageChange) =>
   kind === "video"
     ? angles(motionAngles, maxSuggestions)
-    : [action !== "recreate" && angles(editAreas, 4), action !== "edit" && angles(recreateAreas, 4)]
+    : [
+        action !== "recreate" && angles(editAreas, editAreas.length),
+        action !== "edit" && angles(recreateAreas, recreateAreas.length),
+      ]
         .filter(Boolean)
         .join("; ");
 const data =
@@ -1058,8 +1061,8 @@ export function createSuggestions({
         instructions: withBrief(
           [
             'For the "steps" task write three groups of ideas, each with a Title Case label of up to four words.',
-            '"edit": up to four bounded changes that preserve the framing and main subject.',
-            '"recreate": up to four distinct versions that develop the framing, setting, action or visual treatment.',
+            `"edit": up to ${maxSuggestions} bounded changes that preserve the framing and main subject.`,
+            `"recreate": up to ${maxSuggestions} distinct versions that develop the framing, setting, action or visual treatment.`,
             "Ground the edit and recreate choices in what the attached image shows, or in its caption and prompt.",
             `Choose compatible angles from ${angleReference}.`,
             specifics("image"),
@@ -1105,7 +1108,12 @@ export function createSuggestions({
             allowedIdea(exclusions),
           );
           const general = readSteps(
-            { steps: [...edit.slice(0, 3), ...recreate.slice(0, 3)] },
+            {
+              steps: [
+                ...edit.slice(0, maxSuggestions / 2),
+                ...recreate.slice(0, maxSuggestions / 2),
+              ],
+            },
             offered,
           );
           const kept: SavedResultSteps = {};
