@@ -433,8 +433,10 @@ export function GenerationEditor({
                   flex={phone ? 1 : undefined}
                   disabled={pending}
                   {...blockedProps(blockedReason)}
+                  // Phones show the bare verb (Generate, Edit); the name keeps what it makes.
+                  aria-label={phone ? submitLabel : undefined}
                 >
-                  {submitLabel}
+                  {phone ? submitLabel.split(" ")[0] : submitLabel}
                 </Button>
               </Tooltip>
               {fill && (
