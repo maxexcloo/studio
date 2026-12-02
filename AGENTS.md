@@ -186,7 +186,7 @@ recur across features.
 - Dream is one view, with its own look as dating apps have it: the card on a
   black stage, dark in either scheme, its caption row under the media (title,
   metadata, side thumbnails, video controls), and one floating verdict pill:
-  Undo and Report, large round Pass (✕), Like (♥) and Accept (✓), then Animate
+  Undo and Report, large round Pass (✕), Like (👍) and Accept (✓), then Animate
   and AI; phones fold Animate and Report into one menu. Verdict names say what
   they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the media are
   verdicts that tilt the card and stamp its answer while the next card waits

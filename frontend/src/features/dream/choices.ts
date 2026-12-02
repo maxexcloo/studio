@@ -60,7 +60,7 @@ export function dreamChoices(
   const labels = verdictLabels(card, quickRating);
   const ratings: Choice[] = [
     { choice: "discard", id: "discard", label: labels.discard, icon: icons.dislike, main: true },
-    { choice: "like", id: "like", label: labels.like, icon: icons.likeVerdict, main: true },
+    { choice: "like", id: "like", label: labels.like, icon: icons.like, main: true },
     { choice: "keep", id: "keep", label: labels.keep, icon: icons.keep, main: true, primary: true },
   ];
   if (card.kind === "pair" && marked)

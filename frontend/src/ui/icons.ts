@@ -38,7 +38,6 @@ import {
   FolderUp,
   Gauge,
   Globe,
-  Heart,
   History,
   Image,
   ImageDown,
@@ -322,8 +321,6 @@ export const icons = {
   stop: filled(Square),
   /** Studio-wide settings an administrator sets (Settings › Studio). */
   studio: SlidersVertical,
-  /** Like as a Dream verdict: accepting a result and rating it Liked. */
-  likeVerdict: Heart,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Fingerprint,
   /** The assistant's templates (Library › Templates). */
