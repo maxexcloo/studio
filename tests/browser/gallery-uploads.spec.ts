@@ -314,7 +314,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     return route.fulfill({
       contentType: "text/html",
       headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
-      body: `<a href="${postPath}">Alpine Post</a>
+      body: `<a href="${postPath}">Alpine Post</a> <a href="/u/Alpine-Fan">u/Alpine-Fan</a>
         <a href="${postPath}" target="_blank" rel="noopener">Open Post in New Tab</a><script>
         if (self === top) location.replace(${JSON.stringify(studioOrigin + wrappedPost)});
         addEventListener("message", event => {
@@ -335,6 +335,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     inspections.push(checkMetadata);
     return route.fulfill({
       json: {
+        author: "Alpine-Fan",
         images: 3,
         videos: 0,
         metadata: checkMetadata ? "present" : "unavailable",
@@ -407,6 +408,26 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     origin + "/r/alpine+glaciers",
   );
   const frame = page.frameLocator('iframe[title="Redlib"]');
+  const feed = browser.getByRole("combobox", { name: "Redlib Feed" });
+  const bookmarkUser = browser.getByRole("button", { name: "Bookmark u/Alpine-Fan" });
+  const userFeed = { name: "u/Alpine-Fan", path: "/user/Alpine-Fan/submitted" };
+  await frame.getByRole("link", { name: "u/Alpine-Fan" }).click();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
+  await bookmarkUser.click();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .poll(() => preferences.preferences.redlibFeeds)
+    .toContainEqual(expect.objectContaining(userFeed));
+  await feed.click();
+  await page.getByRole("option", { name: userFeed.name, exact: true }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + userFeed.path,
+  );
+  await expect(browser.getByRole("button", { name: "Edit Feed" })).toBeHidden();
+  await bookmarkUser.click();
+  await expect(feed).toHaveValue("Front Page");
+  expect(preferences.preferences.redlibFeeds).toHaveLength(3);
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();
   const tab = await opened;
@@ -416,6 +437,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute("src", origin + postPath);
   await expect(importPost).toBeEnabled();
   await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
   await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveAttribute(
     "href",
     wrappedPost,
