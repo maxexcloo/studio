@@ -1,7 +1,15 @@
 import { Alert, ScrollArea } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
 import type { MediaItem } from "../../types";
@@ -26,6 +34,14 @@ import { galleryReferenceType, useGalleryMedia } from "./references";
 import type { ReferenceBrowser } from "./useReferenceBrowser";
 
 type Tab = ReferenceBrowser["state"]["tab"];
+
+type TileChoice = (
+  item: MediaItem,
+  name: string,
+) => { label: string; selected: boolean; disabled: boolean; onToggle: () => void };
+
+const name = (item: MediaItem, index: number) =>
+  item.uploaded ? `Upload ${index + 1}` : mediaTitle(item);
 
 /** The gallery's images, all or uploaded. */
 export const galleryTabs: { value: Tab; label: string }[] = [
@@ -59,10 +75,7 @@ export function GalleryChoices({
   sorting?: { value: GallerySort; onChange: (value: GallerySort) => void };
   notice?: ReactNode;
   /** Each image's tile: its accessible label, from `name`, whether it is chosen and what a tap does. */
-  tile: (
-    item: MediaItem,
-    name: string,
-  ) => { label: string; selected: boolean; disabled: boolean; onToggle: () => void };
+  tile: TileChoice;
   onLayer?: (open: boolean) => void;
 }) {
   const { query, filters, originalsOnly } = browser.state;
@@ -128,8 +141,9 @@ export function GalleryChoices({
   }, [viewport, items.length, pitch, browser.scroll]);
   const preview = useMediaPreview();
   useEffect(() => onLayer?.(preview.opened), [preview.opened, onLayer]);
-  const name = (item: MediaItem, index: number) =>
-    item.uploaded ? `Upload ${index + 1}` : mediaTitle(item);
+  // Tiles act through the latest choices, so a scroll renders only the tiles entering the window.
+  const latest = useRef({ tile, items, preview });
+  latest.current = { tile, items, preview };
   const morePages = (
     <MorePages
       listing={listing}
@@ -202,24 +216,19 @@ export function GalleryChoices({
             {shown.map((item, offset) => {
               const index = start + offset;
               const title = name(item, index);
+              const { label, selected, disabled } = tile(item, title);
               return (
-                <PickerTile
+                <ChoiceTile
                   key={item.id}
-                  {...tile(item, title)}
-                  title={uploads ? item.source?.title || item.filename || title : undefined}
-                  image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
-                  drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
-                  preview={{
-                    // A result's title names its tile already.
-                    label: item.uploaded ? `Preview ${title}` : "Preview",
-                    image: {
-                      src: kind === "video" ? item.thumbnailUrl || item.url : item.url,
-                      alt: title,
-                      aspect:
-                        item.width && item.height ? `${item.width} / ${item.height}` : undefined,
-                    },
-                    open: () => preview.open(items, index),
-                  }}
+                  item={item}
+                  index={index}
+                  title={title}
+                  label={label}
+                  selected={selected}
+                  disabled={disabled}
+                  kind={kind}
+                  uploads={uploads}
+                  latest={latest}
                 />
               );
             })}
@@ -241,3 +250,55 @@ export function GalleryChoices({
     </>
   );
 }
+
+/**
+ * One choice, memoised on its values: a scroll changes which tiles show, not the tiles, and their
+ * taps read the latest choices through `latest`.
+ */
+const ChoiceTile = memo(function ChoiceTile({
+  item,
+  index,
+  title,
+  label,
+  selected,
+  disabled,
+  kind,
+  uploads,
+  latest,
+}: {
+  item: MediaItem;
+  index: number;
+  title: string;
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  kind: "image" | "video";
+  uploads: boolean;
+  latest: RefObject<{
+    tile: TileChoice;
+    items: MediaItem[];
+    preview: ReturnType<typeof useMediaPreview>;
+  }>;
+}) {
+  return (
+    <PickerTile
+      label={label}
+      selected={selected}
+      disabled={disabled}
+      onToggle={() => latest.current.tile(item, title).onToggle()}
+      title={uploads ? item.source?.title || item.filename || title : undefined}
+      image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
+      drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
+      preview={{
+        // A result's title names its tile already.
+        label: item.uploaded ? `Preview ${title}` : "Preview",
+        image: {
+          src: kind === "video" ? item.thumbnailUrl || item.url : item.url,
+          alt: title,
+          aspect: item.width && item.height ? `${item.width} / ${item.height}` : undefined,
+        },
+        open: () => latest.current.preview.open(latest.current.items, index),
+      }}
+    />
+  );
+});

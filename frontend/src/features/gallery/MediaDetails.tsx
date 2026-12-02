@@ -2,7 +2,6 @@ import {
   ActionIcon,
   Anchor,
   Badge,
-  Button,
   Group,
   Image,
   Stack,
@@ -50,7 +49,6 @@ import { enabledLoras } from "./editProfile";
 import { mediaProfileName, mediaTitle, modelSummary, videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
-import { ResultMetadataDialog } from "./ResultMetadataDialog";
 import { derivations } from "./versions";
 import { type GalleryState, followed, galleryPath, viewerPath, viewerPathId } from "./viewerLink";
 
@@ -495,30 +493,24 @@ function Caption({ item }: { item: MediaItem }) {
   );
 }
 
-function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
-  const [editing, setEditing] = useState(false);
-  const canEdit = item.status === "done" && Boolean(item.url);
+function ResultNotes({ item }: { item: MediaItem }) {
+  const title = item.resultMetadata?.title;
   const notes = item.resultMetadata?.notes;
   const chatNotes = Array.from(
     new Set([item.resultSet?.context?.notes?.trim(), item.resultSet?.caption?.trim()]),
   ).filter((note): note is string => Boolean(note));
-  if (!canEdit && !notes && !chatNotes.length) return null;
+  if (!title && !notes && !chatNotes.length) return null;
   return (
-    <DetailSection
-      title="Title & Notes"
-      action={
-        canEdit && (
-          <Button
-            size="xs"
-            variant="subtle"
-            aria-label="Edit Title & Notes"
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-        )
-      }
-    >
+    <DetailSection title="Title & Notes">
+      {title && (
+        <Stack gap={2}>
+          <Group justify="space-between" wrap="nowrap">
+            <PartLabel>Title</PartLabel>
+            <CopyDetail title="Title" text={title} />
+          </Group>
+          <DetailText>{title}</DetailText>
+        </Stack>
+      )}
       {notes && (
         <Stack gap={2}>
           <Group justify="space-between" wrap="nowrap">
@@ -538,9 +530,6 @@ function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
             <DetailText key={note}>{note}</DetailText>
           ))}
         </Stack>
-      )}
-      {editing && (
-        <ResultMetadataDialog item={item} close={() => setEditing(false)} zIndex={zIndex} />
       )}
     </DetailSection>
   );
@@ -901,12 +890,10 @@ export function MediaDetails({
   item,
   related: loaded,
   open,
-  zIndex,
 }: {
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
-  zIndex?: number;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);
@@ -1027,7 +1014,7 @@ export function MediaDetails({
   ).filter(([, value]) => Boolean(value));
   return (
     <Stack gap="lg" fz="sm">
-      <ResultNotes item={item} zIndex={zIndex} />
+      <ResultNotes item={item} />
       <Caption item={item} />
       {(flow || lineage.length > 0) && (
         <DetailSection title="Lineage">

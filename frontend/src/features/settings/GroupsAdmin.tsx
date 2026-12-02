@@ -168,7 +168,7 @@ function GroupEditor({
         </SimpleGrid>
         {save.error && <Alert color="red">{save.error.message}</Alert>}
         <DialogFooter pending={save.isPending} onCancel={onCancel}>
-          <Button type="submit" loading={save.isPending}>
+          <Button type="submit" disabled={save.isPending}>
             {initial ? "Save" : "Create"}
           </Button>
         </DialogFooter>

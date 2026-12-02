@@ -48,6 +48,7 @@ import { SaveResultPresetDialog } from "./MediaResultDialogs";
 import type { MediaTransferActions } from "./mediaShare";
 import { galleryKey } from "./queries";
 import { ReportIssueDialog, useReportAction } from "./ReportIssueDialog";
+import { ResultMetadataDialog } from "./ResultMetadataDialog";
 import { useUpscaleAction } from "./UpscaleControls";
 import { useAnimateAction } from "./useAnimateAction";
 import { useItemChange } from "./useItemChange";
@@ -198,6 +199,8 @@ interface MediaActionOptions {
   onSavePreset: () => void;
   /** Opens Save Person for the image. */
   onSavePerson: () => void;
+  /** Opens Title & Notes for the result. */
+  onTitleNotes: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
@@ -233,6 +236,7 @@ export function useMediaActions(
     onCompare,
     onSavePreset,
     onSavePerson,
+    onTitleNotes,
     onAnimate,
     onChange,
     onCustomChange,
@@ -640,6 +644,7 @@ export function useMediaActions(
     upscale,
     discovery.length > 0 && itemAction("discover", { menu: [discovery] }),
     image && people && itemAction("savePerson", { onClick: onSavePerson }),
+    ready && itemAction("titleNotes", { onClick: onTitleNotes }),
     ready &&
       itemAction("like", {
         pressed: item.rating === "liked",
@@ -729,6 +734,7 @@ export function useMediaDialogs(
   const [reporting, setReporting] = useState(false);
   const [savingPreset, setSavingPreset] = useState(false);
   const [savingPerson, setSavingPerson] = useState(false);
+  const [titling, setTitling] = useState(false);
   const [customChange, setCustomChange] = useState<{
     mode: ViewerChange;
     profileId?: string;
@@ -779,6 +785,7 @@ export function useMediaDialogs(
       onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
       onSavePerson: () => setSavingPerson(true),
+      onTitleNotes: () => setTitling(true),
     },
     dialogs: (
       <>
@@ -788,6 +795,7 @@ export function useMediaDialogs(
         {savingPerson && (
           <SavePersonDialog images={[item]} onClose={() => setSavingPerson(false)} />
         )}
+        {titling && <ResultMetadataDialog item={item} close={() => setTitling(false)} />}
         {animating && (
           <AnimateDialog
             item={item}

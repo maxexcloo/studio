@@ -304,7 +304,7 @@ export function LibraryCatalogueTable({
                       icon={icons.download}
                       variant={onUpdateAll ? undefined : "default"}
                       rightSection={<ChevronDown size={14} />}
-                      loading={updatePending}
+                      disabled={updatePending}
                     />
                   </Menu.Target>
                   <Menu.Dropdown>

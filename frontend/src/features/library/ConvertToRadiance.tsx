@@ -161,13 +161,12 @@ export function ConvertToRadiance({
         )}
         <DialogFooter onCancel={onClose}>
           {running ? (
-            <Button color="red" loading={stop.isPending} onClick={() => stop.mutate()}>
+            <Button color="red" disabled={stop.isPending} onClick={() => stop.mutate()}>
               Stop Conversion
             </Button>
           ) : (
             <Button
-              loading={start.isPending}
-              disabled={!url.trim() || !name.trim() || state.isPending}
+              disabled={!url.trim() || !name.trim() || state.isPending || start.isPending}
               onClick={() => start.mutate()}
             >
               Convert

@@ -62,7 +62,7 @@ export function ViewerDetails({
   const details = (of: MediaItem) => (
     <>
       {children}
-      <MediaDetails key={of.id} item={of} related={related} open={follow} zIndex={zIndex} />
+      <MediaDetails key={of.id} item={of} related={related} open={follow} />
     </>
   );
   if (phone)

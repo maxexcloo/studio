@@ -5,7 +5,6 @@ import {
   closeLoras,
   closePresets,
   create,
-  expandAssistantMenu,
   finishTyping,
   fixtures,
   image,
@@ -13,6 +12,7 @@ import {
   openLoraChoices,
   openPresets,
   openReferenceChoices,
+  openTemplateGroup,
   pressGenerate,
   promptMenu,
   promptTool,
@@ -24,7 +24,7 @@ import {
 // A single style is named Improve Prompt too.
 async function assist(page: Page, action: string) {
   const menu = await promptMenu(page, "Prompt");
-  if (action === "Improve Prompt") await expandAssistantMenu(menu, "Templates");
+  if (action === "Improve Prompt") await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
@@ -340,27 +340,22 @@ test("Improve Prompt lists Styles before common templates without covering the m
     await expect(tools.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await expect(tools.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
   }
-  // Suggestions greys with its reason until it has options.
+  // Template groups lead the suggestions, which grey with their reason until they have options.
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Review Prompt",
-    /^Suggestions/,
-    "Templates",
+    "General",
+    "Styles",
+    /./,
     /^Custom…/,
     "Refresh",
     "Write Negative",
   ]);
-  await expandAssistantMenu(menu, "Templates");
-  const templates = menu.getByRole("group", { name: "Templates", exact: true });
-  await expect(templates.getByRole("menuitem")).toHaveText([
-    "Styles",
-    "Enhance",
-    "Follow Guide",
-    "One Prompt",
-    "Concise",
-    "Fix Issues",
-  ]);
-  const styleMenu = templates.getByRole("menuitem", { name: "Styles", exact: true });
-  await styleMenu.press("Enter");
+  await openTemplateGroup(menu, "General");
+  await expect(
+    menu.getByRole("group", { name: "General", exact: true }).getByRole("menuitem"),
+  ).toHaveText(["Enhance", "Follow Guide", "One Prompt", "Concise", "Fix Issues"]);
+  await backToActionMenu(menu);
+  await menu.getByRole("menuitem", { name: "Styles", exact: true }).press("Enter");
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
   // No side menu covers a menu it opens from.
@@ -372,10 +367,9 @@ test("Improve Prompt lists Styles before common templates without covering the m
           return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
         }),
       ).toBe(true);
-  await expect(
-    styles.getByRole("menuitem", { name: "Portrait", exact: true }),
-  ).toHaveAccessibleDescription("A person in focus.");
-  await backToActionMenu(menu);
+  await expect(styles.getByRole("menuitem", { name: /^Portrait/ })).toHaveAccessibleDescription(
+    "A person in focus.",
+  );
   await backToActionMenu(menu);
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
@@ -412,7 +406,7 @@ test("Composer templates follow Review Prompt and leave the written draft ready 
   await page.route(endpoint, (route) =>
     reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
   );
-  await expandAssistantMenu(menu, "Templates");
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await finishTyping(page);
   await expect(page.getByText(refused, { exact: false })).toBeVisible();
@@ -471,7 +465,7 @@ test("Generate and automatic templates wait for Gallery reference placement @sha
 
   const menu = await promptMenu(page, "Prompt");
   await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
-  await expandAssistantMenu(menu, "Templates");
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await expect(prompt).toHaveValue("A cinematic amber bird");
   expect(jobs).toHaveLength(0);

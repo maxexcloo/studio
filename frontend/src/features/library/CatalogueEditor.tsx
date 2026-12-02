@@ -246,11 +246,7 @@ function CatalogueForm({
             },
           ]}
         >
-          <Button
-            type="submit"
-            disabled={!form.isDirty() || undo.isPending}
-            loading={save.isPending}
-          >
+          <Button type="submit" disabled={!form.isDirty() || undo.isPending || save.isPending}>
             Save
           </Button>
         </DialogFooter>

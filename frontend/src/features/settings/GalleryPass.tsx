@@ -175,7 +175,7 @@ export function GalleryPass({
           size="compact-sm"
           variant="default"
           aria-label={`Stop ${label}`}
-          loading={change.isPending}
+          disabled={change.isPending}
           onClick={() => change.mutate("stop")}
         >
           Stop
@@ -185,8 +185,9 @@ export function GalleryPass({
           size="compact-sm"
           variant="default"
           aria-label={`Catch Up ${label}`}
-          loading={change.isPending}
-          disabled={!data || data.state === "unavailable" || !data.scopes[scope]}
+          disabled={
+            !data || data.state === "unavailable" || !data.scopes[scope] || change.isPending
+          }
           onClick={() => change.mutate("start")}
         >
           Catch Up

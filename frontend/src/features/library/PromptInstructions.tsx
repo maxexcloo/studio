@@ -187,8 +187,7 @@ function InstructionEditor({
           >
             <Button
               type="submit"
-              loading={save.isPending}
-              disabled={!text.trim() || text === instruction.text}
+              disabled={!text.trim() || text === instruction.text || save.isPending}
             >
               Save
             </Button>

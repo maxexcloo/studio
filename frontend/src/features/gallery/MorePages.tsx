@@ -88,7 +88,7 @@ export function MorePages({
           <Text size="sm" c="dimmed">
             More results couldn't be loaded.
           </Text>
-          <Button variant="default" radius="xl" loading={fetching} onClick={more}>
+          <Button variant="default" radius="xl" disabled={fetching} onClick={more}>
             Retry
           </Button>
         </Stack>

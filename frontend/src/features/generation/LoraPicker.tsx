@@ -207,8 +207,7 @@ export function LoraPicker({
       variant="subtle"
       color="gray"
       aria-label="Suggest LoRAs"
-      disabled={suggestions.disabled}
-      loading={suggestions.loading}
+      disabled={suggestions.disabled || suggestions.loading}
       onClick={suggestions.onClick}
     >
       <icons.assistant size={18} />

@@ -481,8 +481,9 @@ function DefinitionForm({
       >
         <Button
           type="submit"
-          loading={save.isPending}
-          disabled={!!error || collision || busy || (!creating && !form.isDirty())}
+          disabled={
+            !!error || collision || busy || (!creating && !form.isDirty()) || save.isPending
+          }
         >
           {creating ? "Create" : "Save"}
         </Button>
