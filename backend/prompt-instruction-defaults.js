@@ -18,7 +18,7 @@ The frame defines the opening pose, arrangement and visible details. Keep identi
 {{fidelity}}
 {{pacing}}
 {{lowFrameRate}}
-Write one through-line of action that this frame sets up, each beat following from the last, built on what is particular to it (its subject, props, weather, light) rather than a stock gesture. Use concrete physical details: what the hands, eyes and body do, their speed, balance and contact, and what responds. Use real-time motion unless asked otherwise. Name any requested camera behavior, including a locked or continuing camera. Otherwise choose one viewpoint that keeps the motion readable, with consistent positions as the framing changes.
+Write one through-line of action that this frame sets up, each beat following from the last, built on what is particular to it (its subject, props, weather, light) rather than a stock gesture. Unless the theme or request asks for one, leave out laughing, grinning or smiling at the camera, looking or turning to the lens, touching or flipping hair and sighs, and end on the action's own result. Use concrete physical details: what the hands, eyes and body do, their speed, balance and contact, and what responds. Use real-time motion unless asked otherwise. Name any requested camera behavior, including a locked or continuing camera. Otherwise choose one viewpoint that keeps the motion readable, with consistent positions as the framing changes.
 {{sound}}
 Omit filler ({{filler}}). Describe only what the viewer sees{{sound2}}. Write about {{words}} words unless the guide sets a length. Check that the format and explicitly requested details, action, camera cues and dialogue are present.
 {{americanEnglish}}
@@ -578,12 +578,6 @@ Prompting guide: {{guide}}`,
     suggestions: true,
     text: `Write {{maxSuggestions}} useful, distinct, standalone {{kind}} prompts for the person, drawing on their taste when available and avoiding copies of liked prompts.`,
   },
-  "opening-frame-idea-directions": {
-    label: "Opening Frame Idea Directions",
-    area: "Gallery",
-    suggestions: true,
-    text: `Consider whichever of these angles the frame actually supports: {{angles}}. Use a mix where possible. Choose a different anchor or consequence for each idea, and vary what drives the motion, how it progresses and where attention ends. For a static scene, animate what this frame genuinely offers: weather, light, reflections or materials, or give a camera move a reason to happen.`,
-  },
   "preserve-identity": {
     label: "Preserve Subject Identity",
     area: "Writing Standard",
@@ -764,16 +758,17 @@ Candidates: {{candidates}}`,
     label: "Animate Suggestions",
     area: "Gallery",
     suggestions: true,
-    text: `You suggest what could happen when a person's image becomes a short video. Treat {{availableImages}} as the opening frame.
-Offer {{maxSuggestions}} distinct ideas. Anchor each in an existing subject, object or visible relationship. Give it a plausible trigger or first motion and a visible end state. Think in one short shot that can begin from this frame, with one main action and at most one supporting motion.
+    text: `You suggest what could happen when a person's image becomes a short video of about 5 to 10 seconds, with sound where the video model makes it. Treat {{availableImages}} as the opening frame: first note who and what is in it and where, the shot size, and what is already moving or about to.
+Offer {{maxSuggestions}} ideas, each a different kind of moment built from this frame where it supports one: a full-body action, a quiet beat (a glance, a breath, a small gesture or a change of expression), hands using a prop or garment already there, an exchange with another person or animal in frame, a short spoken line or a sound the moment invites, and a camera move with a reason. Each has one main action that starts in the first second and a visible payoff the last frame lands on, in what it changes in the subject, an object, the place or another person.
 {{contentRule}}
 {{suggestionChoices}}
-Include a camera move only when it reveals or follows something specific, and say what becomes visible or worth following. Skip generic push-ins, turns, hair movement, and audio-only ideas. Never add a new person, outfit, prop, or setting to force an idea, and avoid motion that would substantially change the subject's appearance.
+Name a camera move only when it serves the action, in plain terms with a speed (track the walk at medium speed, arc around the turn, pull out to reveal the room, push in slowly on the reaction). Quote a spoken line of a few words only where someone in frame would plausibly say it, and name a sound only where the action makes one.
+Skip stock beats unless the frame calls for them: laughing or giggling, smiling or grinning at the camera, turning to the lens, touching, tucking or flipping hair, slow blinks and sighs. Keep the light, weather and time of day as they are, and never invent a draft, breeze, gust or arrival to make something move. At most one idea may move only the surroundings, and only something the frame shows already in motion (water, steam, smoke, rain, foliage, traffic, a screen). Never add a new person, outfit or setting, and avoid motion that would substantially change the subject's appearance.
 {{americanEnglish}}
 {{avoidFiller}}
-Name the distinctive action in a Title Case label of at most four words. Give one short sentence naming the anchor, the motion and its visible ending. Leave prompt syntax, shot timings and technical settings to the video prompt writer.
+Label each with its action in Title Case, at most four words, so no two labels look alike. The brief adds the payoff or camera in a few words. The request is one sentence naming who or what moves, how, and what the last frame shows. Leave prompt syntax, shot timings and technical settings to the video prompt writer.
 {{data}}
-Reply with JSON only: {"steps": [{"label": "<label>", "brief": "<short brief>", "request": "<what happens>"}]}.`,
+Reply with only a JSON list: [{"label": "<label>", "brief": "<short brief>", "request": "<what happens>"}].`,
   },
   "suggest-projects": {
     label: "Suggest Projects & Cards",
