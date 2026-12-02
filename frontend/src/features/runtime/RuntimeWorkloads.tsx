@@ -12,7 +12,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
@@ -20,13 +20,12 @@ import {
   type RuntimeOperation,
   type RuntimePreview,
   type RuntimeQueueCancel,
-  type RuntimeQueueStatus,
   type RuntimeStatus,
   type WorkloadPhase,
   activeBenchmark,
   samePlacement,
 } from "../../../../shared/runtime";
-import { api, post } from "../../api";
+import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, HistoryTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
@@ -35,18 +34,15 @@ import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
-import { BenchmarkDialog, benchmarksQuery, workloadSuites } from "./Benchmarks";
-import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
+import { BenchmarkDialog, workloadSuites } from "./Benchmarks";
+import {
+  PlacementChanges,
+  applyPlacement,
+  previewPlacement,
+  runtimeStatusQuery,
+} from "./placement";
+import { benchmarksQuery, runtimeQueueQuery } from "./queries";
 import { LogDialog, LogText, PodLog, logTime, useRequester } from "./RuntimeLogs";
-
-export const runtimeQueueQuery = queryOptions({
-  queryKey: ["runtime-queue"],
-  queryFn: () => api<RuntimeQueueStatus>("/api/runtime/queue"),
-  refetchInterval: ({ state }) =>
-    Object.values(state.data?.workloads ?? {}).some(({ jobs, queued }) => jobs.length || queued)
-      ? 2000
-      : 15000,
-});
 
 const phaseColour = (phase: WorkloadPhase) =>
   ({
@@ -284,14 +280,12 @@ export function RuntimeWorkloads({
       ),
     );
   const previewing = useMutation({
-    mutationFn: (workloads: string[]) =>
-      post<RuntimePreview>("/api/runtime/preview", { workloads }),
+    mutationFn: (workloads: string[]) => previewPlacement({ workloads }),
     onSuccess: setPreview,
   });
   // Start one stopped workload beside what runs, making room as a profile's start does.
   const starting = useMutation({
-    mutationFn: (workload: string) =>
-      post<RuntimePreview>("/api/runtime/preview", { start: [workload] }),
+    mutationFn: (workload: string) => previewPlacement({ start: [workload] }),
     onSuccess: setPreview,
   });
   const applying = useMutation({

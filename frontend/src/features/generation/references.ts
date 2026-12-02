@@ -10,7 +10,13 @@ import {
 import { useRef } from "react";
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import { type SlotMedia, guidingRoles, slotCapacity, slotMedia } from "../../../../shared/profiles";
+import {
+  type SlotMedia,
+  guidingRoles,
+  profileForRun,
+  slotCapacity,
+  slotMedia,
+} from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
@@ -20,7 +26,6 @@ import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
 import {
   type SlotLayout,
   addReference,
-  profileForRun,
   referenceDetails,
   referenceGroup,
   referenceGroupAssets,

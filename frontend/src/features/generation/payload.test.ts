@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
+import { profileOnBackend } from "../../../../shared/profiles.ts";
 import type { GenerationInput, Profile } from "../../types.ts";
-import { generationInput, profileOnBackend } from "./payload.ts";
+import { generationInput } from "./payload.ts";
 
 test("A generation omits incompatible LoRAs without changing the staged stack", () => {
   const compatible: Profile = {

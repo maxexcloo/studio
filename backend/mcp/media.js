@@ -12,11 +12,14 @@ import {
   modelKeyName,
   pictureSlots,
   profileBackendLabels,
-  runBackend,
+  profileForRun,
+  profileOnBackend,
   slotMedia,
+  withReferenceMode,
 } from "../../shared/profiles.ts";
 import {
   availableResolutions,
+  decodesTiled,
   maxImageCount,
   selectedResolution,
   withResolution,
@@ -475,30 +478,16 @@ export class McpMedia {
     };
   }
   profileForBackend(profile, backend) {
-    const option = profile.backendOptions?.find((option) => option.id === backend);
-    if (!option?.profile) return profile;
-    const { backendOptions, failing, workerIds, availability, readiness } = profile;
-    return this.profileWithPrompting({
-      ...option.profile,
-      backendOptions,
-      failing,
-      workerIds,
-      availability,
-      readiness,
-      ready: option.ready,
-      readyReason: option.reason,
-    });
+    const run = profileOnBackend(profile, backend);
+    return run === profile ? profile : this.profileWithPrompting(run);
   }
   /**
    * The profile a run uses: a combined profile's backend for a run with or without references and
    * LoRAs (runBackend), whose own sizes, slots and defaults then apply.
    */
   runProfile(profile, { references = false, loras = false } = {}) {
-    if (!profile.backend) return profile;
-    return this.profileForBackend(
-      profile,
-      runBackend(profile.backendOptions, profile.backend, references, loras),
-    );
+    const run = profileForRun(profile, references, loras);
+    return run === profile ? profile : this.profileWithPrompting(run);
   }
 
   /**
@@ -547,7 +536,7 @@ export class McpMedia {
       const infos = await this.loraInfos(owner);
       const usable = (listed) => {
         const backend = this.runProfile(listed, { references: Boolean(references), loras: true });
-        const profile = references ? { ...backend, ...backend.imageModes?.reference } : backend;
+        const profile = references ? withReferenceMode(backend) : backend;
         return (
           profile.capabilities?.lora !== false &&
           loras.every(({ name }) => {
@@ -707,8 +696,7 @@ export class McpMedia {
       throw new Error(
         `${cloudQuotaMessage} The cloud provider refused recent jobs, so Studio queues no cloud video for about ${this.cloudPause()} more minute${this.cloudPause() > 1 ? "s" : ""}. Tell the user video needs the local video worker until the quota returns.`,
       );
-    if (request.reference_asset_ids?.length)
-      profile = { ...profile, ...profile.imageModes?.reference };
+    if (request.reference_asset_ids?.length) profile = withReferenceMode(profile);
     const { controls: adjustable, args, ignored: skipped } = assertAdjustable(profile, request);
     const {
       profile_id,
@@ -944,12 +932,7 @@ export class McpMedia {
       body.inpaint = { mask: `data:image/png;base64,${mask.toString("base64")}` };
     }
     const ignored = changes.filter(Boolean).join(" ");
-    // Large draws decode in tiles, matching the browser's generation path.
-    if (
-      profile.kind === "image" &&
-      (Math.max(body.width, body.height) >= 2048 || body.width * body.height >= 2048 * 1152)
-    )
-      body.tiledDecode = true;
+    if (decodesTiled(profile.kind, body.width, body.height)) body.tiledDecode = true;
     const writing = write?.animate ? { kind: "animate", ...write.animate } : null;
     const vary = Boolean(result_set) && !request.comparison && stack.some((lora) => !lora.fixed);
     // How long the set should take, asked alongside submission; it never holds up or fails the set.
@@ -1932,9 +1915,7 @@ export class McpMedia {
       recordedReferences.filter((asset) => kindOf(asset) === kind).map(({ assetId }) => assetId);
     const savedReferences = recordedReferences.filter((asset) => kindOf(asset) === "image");
     const references = savedReferences.map(({ assetId }) => assetId);
-    const profile = references.length
-      ? { ...selected, ...selected.imageModes?.reference }
-      : selected;
+    const profile = references.length ? withReferenceMode(selected) : selected;
     const controls = mcpControls(profile);
     const args = {
       profile_id: base.id,
@@ -2027,9 +2008,7 @@ export class McpMedia {
       count,
       ...(references.length ? { reference_asset_ids: references } : {}),
     };
-    const controls = mcpControls(
-      references.length ? { ...profile, ...profile.imageModes?.reference } : profile,
-    );
+    const controls = mcpControls(references.length ? withReferenceMode(profile) : profile);
     if (controls.aspect && item.width > 0 && item.height > 0)
       Object.assign(args, profileAspectSize(profile, { aspect: `${item.width}:${item.height}` }));
     return { profile, args };
@@ -2113,7 +2092,7 @@ export class McpMedia {
       throw new Error(
         `${base.label || base.id} takes no starting image, so it cannot animate this result. Pass tier instead, or a profile_id that takes one.`,
       );
-    const profile = { ...base, ...base.imageModes?.reference };
+    const profile = withReferenceMode(base);
     const args = {
       profile_id: base.id,
       prompts: [prompt || item.prompt],

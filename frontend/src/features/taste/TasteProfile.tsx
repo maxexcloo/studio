@@ -59,6 +59,7 @@ import { loraInfoQuery } from "../generation/LoraPicker";
 import { isProfile, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
+import { suggestionsKey } from "./suggestions";
 import { TasteVariety } from "./TasteReflection";
 
 import classes from "./TasteProfile.module.css";
@@ -120,7 +121,7 @@ function useTasteChange(inlineError = false) {
       api<Taste>("/api/taste", { method: "PUT", body: JSON.stringify({ preferences }) }),
     onSuccess: (next) => {
       client.setQueryData(tasteQuery.queryKey, next);
-      void client.invalidateQueries({ queryKey: ["suggestions"], refetchType: "none" });
+      void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
     },
   });
 }
@@ -534,7 +535,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
   };
   const saved = (next: Taste) => {
     client.setQueryData(tasteQuery.queryKey, next);
-    void client.invalidateQueries({ queryKey: ["suggestions"], refetchType: "none" });
+    void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
   };
   const refresh = useMutation({
     meta: { inlineError: true },

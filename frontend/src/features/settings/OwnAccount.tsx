@@ -18,8 +18,8 @@ import type { Account } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { accountQuery, ownAccountQuery, useIsAdmin } from "../auth/AccountGate";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountQuery, useIsAdmin } from "../auth/AccountGate";
+import { accountAdminQuery, ownAccountQuery } from "./accounts";
 import { PersonalMcpToken } from "./PersonalMcpToken";
 
 /** What an account may change about its sign-in: Email & Password, or only one of them. */

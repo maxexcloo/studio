@@ -9,6 +9,7 @@ import {
   type CardRating,
   cardKinds,
 } from "../../../../shared/characters";
+import { titleCase } from "../../../../shared/titles";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { ToolbarAction } from "../../ui/SectionToolbar";
@@ -175,7 +176,7 @@ export function useCardSelection(
         )}
         <ConfirmDialog
           opened={confirm}
-          title={`Delete ${kind[0].toUpperCase()}${kind.slice(1)}`}
+          title={`Delete ${titleCase(kind)}`}
           action="Delete"
           pending={batch.isPending}
           disabled={!selected.length}

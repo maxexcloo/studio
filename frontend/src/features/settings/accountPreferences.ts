@@ -9,6 +9,7 @@ import { accountQuery, useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import type { SavedGalleryView } from "../gallery/SavedViews";
 import { modelsQuery } from "../generation/GenerationProvider";
+import { suggestionsKey } from "../taste/suggestions";
 
 /** Which unfinished work the gallery shows: none, work in progress, or queued work too. */
 export type GalleryWorkPreference = "none" | "running" | "queued";
@@ -108,7 +109,7 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
           void client.invalidateQueries({ queryKey });
       // Uncensored Models decides whether suggestions may be worded explicitly.
       if ("uncensoredModels" in patch || "tasteAreas" in patch)
-        void client.invalidateQueries({ queryKey: ["suggestions"] });
+        void client.invalidateQueries({ queryKey: suggestionsKey });
       // The gallery shows the unfinished work the account chose.
       if ("galleryWork" in patch) void client.invalidateQueries({ queryKey: galleryKey });
     },

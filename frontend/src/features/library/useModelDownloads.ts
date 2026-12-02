@@ -69,7 +69,13 @@ export function useModelDownloads() {
 export function useDownloadAction() {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: ({ item, action }: { item: ModelDownload; action: "stop" | "start" | "discard" }) =>
+    mutationFn: ({
+      item,
+      action,
+    }: {
+      item: Pick<ModelDownload, "id">;
+      action: "stop" | "start" | "discard";
+    }) =>
       post<DownloadState>(
         action === "start" ? "/api/models/downloads" : "/api/models/downloads/cancel",
         { id: item.id, ...(action === "discard" ? { discard: true } : {}) },

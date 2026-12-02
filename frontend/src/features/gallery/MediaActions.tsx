@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
+import { profileForRun } from "../../../../shared/profiles.ts";
 import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
 import { titleCase } from "../../../../shared/titles";
 import { post } from "../../api";
@@ -33,7 +34,7 @@ import {
 import { CustomDialog } from "../generation/CustomDialog";
 import { failedForGood } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
-import { generationCountLimit, isProfile, profileForRun } from "../generation/payload";
+import { generationCountLimit, isProfile } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference, useReferenceModel } from "../generation/references";

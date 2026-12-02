@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { dayHeading } from "./mediaLabels";
 import type { GalleryDate } from "./queries";
 
@@ -19,7 +20,6 @@ export interface GallerySection {
   top: number;
 }
 const noDates: GalleryDate[] = [];
-const countFormat = new Intl.NumberFormat();
 const clamp = (fraction: number) => Math.min(Math.max(fraction, 0), 1);
 const dateLabel = (day: string) => (day ? dayHeading(day) : "Undated");
 const topInset = (grid: HTMLElement) => parseFloat(getComputedStyle(grid).scrollMarginTop) || 0;
@@ -205,9 +205,7 @@ export const DateScrubber = memo(function DateScrubber({
   const dayIndex = indices.get(day);
   const count = indexed && dayIndex !== undefined ? timeline[dayIndex].count : undefined;
   const label =
-    count === undefined
-      ? dateLabel(day)
-      : `${dateLabel(day)} · ${countFormat.format(count)} ${count === 1 ? "result" : "results"}`;
+    count === undefined ? dateLabel(day) : `${dateLabel(day)} · ${plural(count, "result")}`;
   return (
     <div
       ref={track}

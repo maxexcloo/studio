@@ -37,13 +37,16 @@ const cached = {
 } as const;
 
 /** The composer's AI menu offers ideas for an empty prompt or a draft with applied cards. */
+/** Every suggestion list, which taste and preference changes make stale. */
+export const suggestionsKey = ["suggestions"] as const;
+
 export const promptIdeasQuery = (
   context: DraftContext,
   cards?: { cardIds: string[]; prompt: string },
   fresh = false,
 ) =>
   queryOptions({
-    queryKey: ["suggestions", "composer", context, cards],
+    queryKey: [...suggestionsKey, "composer", context, cards],
     queryFn: ({ signal }) =>
       post<Suggestions<PromptIdea>>(
         "/api/suggestions",
@@ -56,7 +59,7 @@ export const promptIdeasQuery = (
 /** The result a suggestion is for; imports and uploads have no job. */
 type Result = Pick<MediaItem, "id" | "jobId">;
 const resultIds = ({ id, jobId }: Result) => ({ jobId, itemId: id });
-export const resultSuggestionsKey = (id: string) => ["suggestions", "result", id] as const;
+export const resultSuggestionsKey = (id: string) => [...suggestionsKey, "result", id] as const;
 
 /** A finished image's next steps; `fresh` asks for different ones than those saved with it. */
 export const askNextSteps = (
@@ -164,7 +167,7 @@ export const askDraftSteps = (
 /** The composer's draft changes, offered as an image's next steps are. */
 export const draftStepsQuery = (context: DraftContext, prompt: string) =>
   queryOptions({
-    queryKey: ["suggestions", "draft", context, prompt],
+    queryKey: [...suggestionsKey, "draft", context, prompt],
     queryFn: ({ signal }) => askDraftSteps(context, prompt, false, signal),
     ...cached,
   });
