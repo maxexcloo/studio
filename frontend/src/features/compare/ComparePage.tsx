@@ -29,6 +29,7 @@ import { Link, useLocation, useNavigate, useParams } from "react-router";
 
 import { characterViewLabels } from "../../../../shared/characters";
 import { plural } from "../../../../shared/plural";
+import { modelKeyName } from "../../../../shared/profiles";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
@@ -38,7 +39,6 @@ import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
 import type { ComparisonImage } from "../gallery/MediaComparison";
-import { modelFile } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { MediaTileActions } from "../gallery/MediaTileActions";
@@ -74,23 +74,24 @@ function variantRuns(variants: Comparison["variants"]) {
     const settings = item?.status === "done" ? item.settings : undefined;
     return {
       backend: typeof settings?.profileBackend === "string" ? settings.profileBackend : "",
-      checkpoint: modelFile(settings?.modelName),
+      model: settings?.modelName ? modelKeyName(String(settings.modelName)) : "",
       profile: settings?.profileName,
     };
   });
   const backendVaries = new Set(runs.map(({ backend }) => backend).filter(Boolean)).size > 1;
-  return runs.map(({ backend, checkpoint, profile }) =>
+  return runs.map(({ backend, model, profile }) =>
     [
       backendVaries && backend && `Backend: ${backendLabel(backend)}`,
-      // A filename adds detail when two runs share a model name, or when a name is unavailable.
-      checkpoint &&
+      // The model's file, read as words, adds detail when two runs share a profile name, or when a
+      // name is unavailable.
+      model &&
         runs.some(
           (other) =>
-            other.checkpoint &&
-            other.checkpoint !== checkpoint &&
+            other.model &&
+            other.model !== model &&
             (!profile || !other.profile || other.profile === profile),
         ) &&
-        `Checkpoint: ${checkpoint}`,
+        `Model: ${model}`,
     ]
       .filter(Boolean)
       .join(" · "),

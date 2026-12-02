@@ -456,7 +456,7 @@ test("Generate and automatic templates wait for Gallery reference placement @sha
   await prompt.fill("A bird at dawn");
   const choices = await openReferenceChoices(page);
   const request = page.waitForRequest("**/api/reference-assets/from-gallery");
-  await choices.getByRole("button", { name: "Use reference: Copper bird reference" }).click();
+  await choices.getByRole("button", { name: "Use reference: Copper Bird Reference" }).click();
   await request;
   await choices.getByRole("textbox", { name: /^Search / }).press("Escape");
   await expect(choices).toBeHidden();
