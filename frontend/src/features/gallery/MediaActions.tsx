@@ -28,7 +28,7 @@ import {
   useChangeSuggestions,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
-import { failedForGood } from "../generation/JobProgress";
+import { retryable } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
 import { generationCountLimit, isProfile } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
@@ -104,7 +104,8 @@ function useRetryAction(
   const tryAgain = useTryAgain([item]);
   if (!jobId) return null;
   const listed = queue.data?.jobs.find((job) => job.id === jobId);
-  if (listed && !failedForGood(listed)) return null;
+  // A permanent failure offers Edit instead, as the queue row does.
+  if (listed && !retryable(listed)) return null;
   return itemAction("retry", {
     disabled: retry.isPending,
     keepOpen: true,
