@@ -91,7 +91,7 @@ MCP clients reach `/mcp` in one of three ways:
 
 Every MCP action calls the route its UI action calls with the caller's own credential, so ownership, group features and administrator checks apply as in the app.
 
-`STUDIO_CHAT_URL` (such as `https://chat.example.com`) adds a Chat item to the navigation that opens that chat site in a new tab; unset, there is none.
+`STUDIO_CHAT_URL` (such as `https://chat.example.com`) adds a Chat page that frames that chat site, with Open Chat for its own tab, and Chat About This on results; unset, there is none. The chat site must allow Studio's origin in its `frame-ancestors` and keep its sessions long enough, since a framed page cannot sign in again.
 
 `STUDIO_REDLIB_URL` (such as `https://reddit.example.com`) is the [Redlib](https://github.com/redlib-org/redlib) front end that importing a Reddit post reads from; unset, that import is refused.
 
@@ -161,7 +161,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_BENCHMARK_SECRET`           | Secret holding the benchmarked workload's key in `API_KEY`                                  | none                                         |                        |
 | `STUDIO_CARD_IMAGES`                | MCP `generate` also sends the images of the outfit and scene cards its shots name           | `0`                                          |                        |
 | `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.js` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.js`                |                        |
-| `STUDIO_CHAT_URL`                   | Chat site the navigation's Chat item opens                                                  | none: no Chat item                           |                        |
+| `STUDIO_CHAT_URL`                   | Chat site the Chat page frames                                                              | none: no Chat page                           |                        |
 | `STUDIO_CLIPROXYAPI_IMAGE_MODEL`    | Image model for a cloud profile that names none ([Cloud Models](#cloud-models))             | the provider's advertised Grok image model   |                        |
 | `STUDIO_CLIPROXYAPI_KEY`            | CLIProxyAPI key                                                                             | required with `STUDIO_CLIPROXYAPI_URL`       |                        |
 | `STUDIO_CLIPROXYAPI_MANAGEMENT_KEY` | CLIProxyAPI management key, to show Grok's weekly usage in Status                           | none: usage reads Unknown                    |                        |

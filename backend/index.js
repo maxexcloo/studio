@@ -692,6 +692,7 @@ registerGalleryReadRoutes(app, {
   store,
   near: (text) => imageSearch.near(text),
   similar: (item, strictness) => imageSearch.similar(item, strictness),
+  resultLink: mcp.resultLink,
 });
 
 registerLoraRoutes(app, { installedLoras });
