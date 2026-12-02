@@ -11,6 +11,7 @@ import {
   Check,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   CircleCheck,
   CircleMinus,
   Clapperboard,
@@ -35,7 +36,6 @@ import {
   Flame,
   FolderOpen,
   FolderUp,
-  GalleryHorizontalEnd,
   Gauge,
   Globe,
   Heart,
@@ -100,9 +100,9 @@ import {
   SlidersVertical,
   Snail,
   SpellCheck,
+  Split,
   Square,
   SquareCheck,
-  SwatchBook,
   TextCursorInput,
   TextQuote,
   ThumbsDown,
@@ -184,16 +184,18 @@ export const icons = {
   dislike: ThumbsDown,
   download: Download,
   dream: Moon,
-  /** Duplicating a record into a new one, such as Duplicate Profile…. */
+  /** Duplicating a record into a new one, such as a model's Duplicate…. */
   duplicate: Files,
   edit: Pencil,
   enableAccount: UserCheck,
-  /** Never: an Exclusion in Settings › Taste, never used anywhere. */
+  /** Add to Exclusions in Settings › Taste: never used anywhere. */
   exclude: Ban,
   /** A link that opens another site in a new tab. */
   external: ExternalLink,
   /** Continuing a video from its last frame. */
   extend: FastForward,
+  /** A failed job or result. */
+  failed: CircleAlert,
   /** Face Detail: refining faces as part of an upscale. */
   faceDetail: ScanFace,
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
@@ -213,9 +215,9 @@ export const icons = {
   import: Import,
   /** Keeping something: Dream's Accept. */
   keep: CircleCheck,
-  /** Keeping every side of a comparison: its Accept Both or All. */
+  /** Keeping every side of a comparison: its Accept or Accept All. */
   keepAll: CopyCheck,
-  /** Less Of in Settings › Taste: a soft down-weight. */
+  /** Prefer Less in Settings › Taste: a soft down-weight. */
   less: CircleMinus,
   library: Library,
   like: ThumbsUp,
@@ -234,18 +236,16 @@ export const icons = {
   mute: VolumeX,
   /** Moving to the next item: the viewer's, a preview's and a comparison's arrows. */
   next: ChevronRight,
-  /** Opening every result of a run in the viewer. */
-  openAll: GalleryHorizontalEnd,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Activity,
-  /** Passing every side of a comparison: its Pass Both or All. */
+  /** Passing every side of a comparison: its Pass or Pass All. */
   passAll: CopyX,
   /** Setting or resetting a password. */
   password: KeyRound,
   paste: ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Pause),
-  /** Favourites in Settings › Taste. */
+  /** Add to Favourites in Settings › Taste. */
   pin: Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Bookmark,
@@ -253,14 +253,12 @@ export const icons = {
   preview: Maximize2,
   /** Moving to the previous item, as `next`. */
   previous: ChevronLeft,
-  /** A generation profile and its workflow (Library › Profiles). */
+  /** A model (generation profile) and its workflow (Library › Models). */
   profile: FileCog,
   /** A Dream project: Dream › Projects and a proposal for a new one. */
   project: FolderOpen,
   /** Editing a prompt and the composer's settings. */
   prompt: SlidersHorizontal,
-  /** The assistant's styles and templates (Library › Templates). */
-  promptStyles: SwatchBook,
   queue: List,
   /** Running an item again (Recreate). */
   recreate: Repeat2,
@@ -317,8 +315,9 @@ export const icons = {
   likeVerdict: Heart,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Fingerprint,
+  /** The assistant's templates (Library › Templates). */
   templates: PanelsTopLeft,
-  /** Explicit content: templates only accounts with Uncensored Models see. */
+  /** Explicit content: templates and suggestions only accounts allowed uncensored models see. */
   uncensored: Flame,
   undo: Undo2,
   unfinished: ListRestart,
@@ -331,13 +330,15 @@ export const icons = {
   upscale: ImageUpscale,
   /** Accounts as an administrator manages them (Settings › Users). */
   users: UsersRound,
+  /** Keep & Vary: variations that keep an image and vary one direction. */
+  vary: Split,
   versions: Layers,
   /** Video mode and video work, as against image. */
   video: Video,
   winner: Trophy,
   /** GPU workers and services (Settings › Workers). */
   workers: Server,
-  /** The writing rules every writer follows (Library › Writing Standard). */
+  /** The writers' instructions and the rules every writer follows (Library › Instructions). */
   writing: SpellCheck,
   /** Zooming in, or larger gallery tiles. */
   zoomIn: Plus,

@@ -1,11 +1,12 @@
 import { Group, Image, Loader, ScrollArea, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem, QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
+import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
 import { mediaTitle } from "./mediaLabels";
@@ -299,7 +300,10 @@ function Thumbnail({
         <Image src={thumbnail} alt="" fallbackSrc="" w="100%" h="100%" />
       ) : result?.status === "done" ? null : result?.status === "failed" ||
         result?.status === "cancelled" ? (
-        <CircleAlert size={16} color="var(--mantine-color-dimmed)" />
+        <icons.failed
+          size={16}
+          color={`var(--mantine-color-${result.status === "failed" ? "red-6" : "dimmed"})`}
+        />
       ) : (
         <Loader size="xs" color="gray" />
       )}

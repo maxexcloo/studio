@@ -20,6 +20,7 @@ import {
   pictureSlots,
   profileBackendLabels,
   slotMedia,
+  withReferenceMode,
 } from "../../shared/profiles.ts";
 import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
@@ -923,9 +924,7 @@ export function registerGenerateTools({
               references: true,
               loras: Boolean(args.loras?.length || compareLoras),
             });
-            return Boolean(
-              mcpControls({ ...active, ...active.imageModes?.reference }).mask_selection,
-            );
+            return Boolean(mcpControls(withReferenceMode(active)).mask_selection);
           }
         : undefined;
     // Video and audio references need a model with that many video and audio slots.
@@ -993,7 +992,7 @@ export function registerGenerateTools({
             references: references > 0,
             loras: Boolean(args.loras?.length),
           });
-          const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
+          const active = references ? withReferenceMode(profile) : profile;
           const { max, required } = referenceCount(active);
           if (
             references >= required &&
@@ -1112,7 +1111,7 @@ export function registerGenerateTools({
     };
     if (args.guide_audio_asset_id !== undefined || args.guide_frame !== undefined) {
       for (const { profile } of targets) {
-        const active = references ? { ...profile, ...profile.imageModes?.reference } : profile;
+        const active = references ? withReferenceMode(profile) : profile;
         assertAdjustable(active, {
           guide_audio_asset_id: args.guide_audio_asset_id,
           guide_frame: args.guide_frame,
@@ -1266,9 +1265,7 @@ export function registerGenerateTools({
     let comparisonSeed;
     if (strengthChoice) {
       const [{ profile, plan }] = plans;
-      const active = plan.reference_asset_ids?.length
-        ? { ...profile, ...profile.imageModes?.reference }
-        : profile;
+      const active = plan.reference_asset_ids?.length ? withReferenceMode(profile) : profile;
       const infos = await media.loraInfos(owner);
       const [primary, ...others] = plan.loras;
       const [target] = prepareLoras(active, infos, [primary]);
@@ -1303,9 +1300,7 @@ export function registerGenerateTools({
     }
     if (variantChoices) {
       const [{ profile, plan }] = plans;
-      const active = plan.reference_asset_ids?.length
-        ? { ...profile, ...profile.imageModes?.reference }
-        : profile;
+      const active = plan.reference_asset_ids?.length ? withReferenceMode(profile) : profile;
       const controls = mcpControls(active);
       if (!controls.seed) throw new Error("This backend cannot set a comparison seed.");
       const infos = compareLoras || plan.loras?.length ? await media.loraInfos(owner) : {};
@@ -1361,9 +1356,7 @@ export function registerGenerateTools({
       // A preview refuses, and notes leaving out, the controls its run would (media.queue).
       const leftOut = new Set(
         plans.map(({ profile, plan }) => {
-          const active = plan.reference_asset_ids?.length
-            ? { ...profile, ...profile.imageModes?.reference }
-            : profile;
+          const active = plan.reference_asset_ids?.length ? withReferenceMode(profile) : profile;
           return assertAdjustable(active, plan).ignored;
         }),
       );
@@ -1868,22 +1861,9 @@ export function registerGenerateTools({
           throw new Error(
             "mode upscale takes a result and its upscale options only. Call reuse again.",
           );
-        let item;
-        if (upload) {
-          item = await media.galleryUpload(owner, job_id, signal);
-        } else {
-          media.own(owner, id);
-          const { items = [] } = await media.request(
-            "GET",
-            `/api/gallery/jobs/${encodeURIComponent(id)}`,
-            undefined,
-            owner,
-            { signal },
-          );
-          item = items.find(
-            (entry) => (entry.index ?? 0) === output_index && entry.status === "done",
-          );
-        }
+        const item = upload
+          ? await media.galleryUpload(owner, job_id, signal)
+          : await media.finishedOutput(owner, id, output_index, { signal });
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         // The account's own Upscale menu choices fill what the call leaves out, as in the app.

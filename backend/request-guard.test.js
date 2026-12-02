@@ -205,7 +205,7 @@ test("only the sign-in provider's top-level return navigation crosses sites, and
   assert.equal(
     run(guard, {
       method: "POST",
-      path: "/API/queue/cancel",
+      path: "/API/queue/cancel-all",
       headers: { "sec-fetch-site": "cross-site", "content-type": "text/plain" },
     }).passed,
     false,

@@ -6,7 +6,7 @@ import { post } from "../../api";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountAdminQuery } from "./accounts";
 
 export interface GatewayAccounts {
   adminTools: boolean;

@@ -27,6 +27,8 @@ export interface WorkerStatus {
   id: string;
   label: string;
   capabilities: string[];
+  /** The Studio workloads serving its address. */
+  workloads?: string[];
   state: ServiceHealth;
   reason: string;
   /** The queue job running there. */

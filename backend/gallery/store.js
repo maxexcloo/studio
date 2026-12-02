@@ -898,28 +898,32 @@ export const visibleGallery = (query = {}, options = {}) =>
   );
 
 /**
- * The finished outputs made from `since` (ms), including rated items hidden from the gallery.
- * Each page reads only the runs index, so the caller can give other work a turn between pages.
+ * The finished outputs made from `since` (ms), including rated items hidden from the gallery, read
+ * from the runs index alone. Reading `created_ms` would load each record, so a deleted item's time
+ * is read only once its key has a delete marker.
  */
-export function* galleryProfileOutputs(since, size = 200) {
-  for (let after = [since, ""]; ;) {
-    const rows = statement(
-      `SELECT key, rating, created_ms,
-         json_extract(value, '$.settings.profileId') AS profileId,
-         json_extract(value, '$.timing.queueMs') AS queueMs,
-         json_extract(value, '$.timing.runMs') AS runMs
-       FROM studio_gallery INDEXED BY studio_gallery_runs
-       WHERE (created_ms, key) > (?, ?) AND status = 'done' AND (unlisted = 0 OR rating IS NOT NULL)
-       ORDER BY created_ms, key LIMIT ?`,
-    ).all(...after, size);
-    yield rows.filter(
-      (row) =>
-        row.profileId &&
-        !isGalleryHidden({ url: row.key, createdAt: new Date(row.created_ms).toISOString() }),
+export function galleryProfileOutputs(since) {
+  return statement(
+    `SELECT key, rating,
+       json_extract(value, '$.settings.profileId') AS profileId,
+       json_extract(value, '$.timing.queueMs') AS queueMs,
+       json_extract(value, '$.timing.runMs') AS runMs
+     FROM studio_gallery INDEXED BY studio_gallery_runs
+     WHERE created_ms >= ? AND status = 'done' AND (unlisted = 0 OR rating IS NOT NULL)`,
+  )
+    .all(since)
+    .filter(
+      ({ key, profileId }) =>
+        profileId &&
+        !isGalleryHidden({
+          url: key,
+          get createdAt() {
+            return statement(
+              "SELECT json_extract(value, '$.createdAt') AS at FROM studio_gallery WHERE key = ?",
+            ).get(key).at;
+          },
+        }),
     );
-    if (rows.length < size) return;
-    after = [rows.at(-1).created_ms, rows.at(-1).key];
-  }
 }
 
 /* ---------------------------------------------------------------- Search */

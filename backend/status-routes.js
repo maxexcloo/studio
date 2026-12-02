@@ -170,9 +170,9 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
   });
 
   // Library › Models: each profile's runs, failures, likes and speed across every account.
-  app.get("/api/stats/profiles", async (req, res) => {
+  app.get("/api/stats/profiles", (req, res) => {
     if (!requireAdmin(req, res)) return;
-    res.json({ ok: true, profiles: await profileStats(queue.store) });
+    res.json({ ok: true, profiles: profileStats(queue.store) });
   });
 
   // Versions, system and GPU for a bug report (Settings › About, and a failed card's Copy report).

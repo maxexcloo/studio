@@ -412,7 +412,7 @@ function captionReply(parsed, raw = "") {
   return { text, tags };
 }
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
-export const isSlider = ({ name, info = {} }) =>
+const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
 /** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
 export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";
@@ -1125,7 +1125,8 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
           if (
             !evidence ||
             !positive.toLowerCase().includes(evidence.toLowerCase()) ||
-            !meaningful(evidence).some((word) => !keywords.has(word))
+            // A concept's own words describe its target; a slider's only name the area.
+            (slider && !meaningful(evidence).some((word) => !keywords.has(word)))
           )
             continue;
         }

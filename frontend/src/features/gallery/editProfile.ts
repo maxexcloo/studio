@@ -1,6 +1,6 @@
-import { activeLora, isCloudProfile } from "../../../../shared/profiles.ts";
+import { activeLora, isCloudProfile, profileForRun } from "../../../../shared/profiles.ts";
 import type { GenerationInput, MediaItem, Profile } from "../../types";
-import { isProfile, profileForRun, takesReferences } from "../generation/payload.ts";
+import { isProfile, takesReferences } from "../generation/payload.ts";
 
 /** The LoRAs a result was made with, as its settings recorded them. */
 export const enabledLoras = (settings: MediaItem["settings"]) =>

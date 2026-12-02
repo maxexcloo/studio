@@ -12,7 +12,7 @@ import {
 } from "../../shared/gallery-sort.ts";
 import { similarThresholds } from "../domain/image-search.ts";
 import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
-import { comparisonContext, mcpJson, mcpOutputPath, outputIndex, readyIn } from "./media.js";
+import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
   maxUploadBase64,
   maxUploadMegabytes,
@@ -185,18 +185,9 @@ export function registerResultTools({
       if (similar) {
         const found = similar.startsWith(uploadResultPrefix)
           ? await media.galleryUpload(owner, similar, signal)
-          : await (async () => {
-              const { jobId, index } = await target(similar, 0, signal);
-              media.own(owner, jobId);
-              const { items = [] } = await media.request(
-                "GET",
-                `/api/gallery/jobs/${encodeURIComponent(jobId)}`,
-                undefined,
-                owner,
-                { signal },
-              );
-              return items.find((item) => outputIndex(item) === index && item.status === "done");
-            })();
+          : await target(similar, 0, signal).then(({ jobId, index }) =>
+              media.finishedOutput(owner, jobId, index, { signal }),
+            );
         if (found?.type !== "image") throw new Error("Choose a finished image for similar.");
         args.similar = found.id;
         args.strictness = strictness;

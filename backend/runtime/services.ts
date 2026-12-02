@@ -324,16 +324,15 @@ export function createServicesObserver({
       administrator && loads
         ? await Promise.all(
             workers().map(async (worker): Promise<WorkerStatus> => {
-              const { state, reason, memoryTotal, memoryFree } = await observe(
-                mediaTarget(worker),
-                "image",
-              );
+              const target = mediaTarget(worker);
+              const { state, reason, memoryTotal, memoryFree } = await observe(target, "image");
               const load = loads.get(worker.id);
               const working = load && (load.busy || load.queued > 0);
               return {
                 id: worker.id,
                 label: worker.name,
                 capabilities: worker.capabilities,
+                ...(target.workloads ? { workloads: target.workloads } : {}),
                 state,
                 reason,
                 ...(load?.current ? { currentJob: load.current } : {}),

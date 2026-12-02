@@ -2,10 +2,11 @@ import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 
 import { editsReferences } from "../../../../shared/characters";
+import { profileForRun } from "../../../../shared/profiles.ts";
 import type { MediaKind } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { modelsQuery } from "../generation/GenerationProvider";
-import { profileForRun, takesReferences } from "../generation/payload";
+import { takesReferences } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { useActionSetting } from "../settings/accountPreferences";
 import { referenceProfilePriority } from "./editProfile";

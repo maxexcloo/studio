@@ -68,6 +68,62 @@ export function runBackend(
   return backends.find((option) => option.references)?.id || fallback;
 }
 
+interface CombinedProfile<P> {
+  backend?: string;
+  backendOptions?: readonly { id: string; ready?: boolean; reason?: string; profile?: P }[];
+  availability?: unknown;
+  failing?: unknown;
+  readiness?: unknown;
+  videoPreference?: unknown;
+  workerIds?: unknown;
+}
+
+/**
+ * A combined profile as it runs on `backend`, such as the one a result recorded: that backend's own
+ * settings, controls and reference slots, with the listing's backends, workers and readiness.
+ */
+export function profileOnBackend<P extends CombinedProfile<P>>(
+  profile: P | undefined,
+  backend?: string,
+): P | undefined {
+  const option = profile?.backendOptions?.find((option) => option.id === backend);
+  if (!profile || !option?.profile) return profile;
+  const { availability, backendOptions, failing, readiness, videoPreference, workerIds } = profile;
+  return {
+    ...option.profile,
+    availability,
+    backendOptions,
+    failing,
+    readiness,
+    videoPreference,
+    workerIds,
+    ready: option.ready,
+    readyReason: option.reason,
+  };
+}
+
+/** The profile a run with or without `references` and `loras` uses: its backend's (runBackend). */
+export function profileForRun<P extends CombinedProfile<P>>(
+  profile: P | undefined,
+  references = false,
+  loras = false,
+): P | undefined {
+  return profile?.backend
+    ? profileOnBackend(
+        profile,
+        runBackend(profile.backendOptions || [], profile.backend, references, loras),
+      )
+    : profile;
+}
+
+/** A profile as a run with references uses it: its reference image mode over its own settings. */
+export const withReferenceMode = <P extends { imageModes?: { reference?: object } }>(
+  profile: P,
+) => ({
+  ...profile,
+  ...profile.imageModes?.reference,
+});
+
 /**
  * A profile's reference slots as roles: a slot that `follows` another of its role joins that one's
  * linked stack, which takes as many images as its slots' `max` (1 each) add up to.

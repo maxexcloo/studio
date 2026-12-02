@@ -79,7 +79,7 @@ test(
           `${multiUser ? "multi" : "single"}-user ${route} leaked: ${text.slice(0, 120)}`,
         );
       }
-      const cancel = await fetch(`${base}/API/queue/cancel`, {
+      const cancel = await fetch(`${base}/API/queue/cancel-all`, {
         method: "POST",
         headers: { "content-type": "text/plain", "sec-fetch-site": "cross-site" },
         body: "{}",

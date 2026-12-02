@@ -7,7 +7,7 @@ import { compareNames } from "../../ui/DataTable";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountAdminQuery } from "./accounts";
 import { DeleteFailedItems } from "./DeleteFailedItems";
 import { type Flag, deploymentQuery, useDeploymentSetting } from "./deployment";
 import { DeploymentFlagRow } from "./DeploymentFlagRow";

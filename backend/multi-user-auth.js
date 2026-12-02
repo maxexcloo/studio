@@ -222,6 +222,9 @@ const mcpAdminRoutes = [
   ["POST", /^\/api\/queue\/(?:pause|resume)-all$/],
   ["GET", /^\/api\/profiles\/duplicates$/],
   ["POST", /^\/api\/profiles\/duplicates\/merge$/],
+  // The settings tool: Studio-wide settings (deployment-routes.js).
+  ["GET", /^\/api\/settings\/deployment$/],
+  ["POST", /^\/api\/settings\/deployment$/],
 ];
 
 export function mcpAdminRouteAllowed(method, routePath) {
@@ -501,7 +504,7 @@ export function registerMultiUserAuthRoutes(
     if (!oidc)
       return res.status(404).json({ ok: false, error: "Single sign-on is not configured." });
     try {
-      const { url, state } = await oidc.start();
+      const { url, state } = await oidc.start(guessLane(req));
       appendCookie(res, stateCookie(req, state, 600));
       res.setHeader("Cache-Control", "no-store");
       res.redirect(302, url);

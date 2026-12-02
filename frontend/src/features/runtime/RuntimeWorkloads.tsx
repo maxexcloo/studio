@@ -12,7 +12,7 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
@@ -20,13 +20,12 @@ import {
   type RuntimeOperation,
   type RuntimePreview,
   type RuntimeQueueCancel,
-  type RuntimeQueueStatus,
   type RuntimeStatus,
   type WorkloadPhase,
   activeBenchmark,
   samePlacement,
 } from "../../../../shared/runtime";
-import { api, post } from "../../api";
+import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, HistoryTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
@@ -35,18 +34,15 @@ import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
-import { BenchmarkDialog, benchmarksQuery, workloadSuites } from "./Benchmarks";
-import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
+import { BenchmarkDialog, workloadSuites } from "./Benchmarks";
+import {
+  PlacementChanges,
+  applyPlacement,
+  previewPlacement,
+  runtimeStatusQuery,
+} from "./placement";
+import { benchmarksQuery, runtimeQueueQuery } from "./queries";
 import { LogDialog, LogText, PodLog, logTime, useRequester } from "./RuntimeLogs";
-
-export const runtimeQueueQuery = queryOptions({
-  queryKey: ["runtime-queue"],
-  queryFn: () => api<RuntimeQueueStatus>("/api/runtime/queue"),
-  refetchInterval: ({ state }) =>
-    Object.values(state.data?.workloads ?? {}).some(({ jobs, queued }) => jobs.length || queued)
-      ? 2000
-      : 15000,
-});
 
 const phaseColour = (phase: WorkloadPhase) =>
   ({
@@ -256,9 +252,12 @@ function gpuPresets({ workloads, pools }: RuntimeStatus) {
 /** Settings › Workers: which GPU deployments run, a previewed switch and restarts. */
 export function RuntimeWorkloads({
   reasons,
+  details,
   workerStatus,
 }: {
   reasons: Record<string, string>;
+  /** Each workload's media worker in brief, by workload ID. */
+  details: Record<string, string>;
   workerStatus?: ReactNode;
 }) {
   const client = useQueryClient();
@@ -284,14 +283,12 @@ export function RuntimeWorkloads({
       ),
     );
   const previewing = useMutation({
-    mutationFn: (workloads: string[]) =>
-      post<RuntimePreview>("/api/runtime/preview", { workloads }),
+    mutationFn: (workloads: string[]) => previewPlacement({ workloads }),
     onSuccess: setPreview,
   });
   // Start one stopped workload beside what runs, making room as a profile's start does.
   const starting = useMutation({
-    mutationFn: (workload: string) =>
-      post<RuntimePreview>("/api/runtime/preview", { start: [workload] }),
+    mutationFn: (workload: string) => previewPlacement({ start: [workload] }),
     onSuccess: setPreview,
   });
   const applying = useMutation({
@@ -394,11 +391,11 @@ export function RuntimeWorkloads({
     <Stack gap="md">
       {placement(
         workloads.length > 0 && (
-          <Group gap="xs" wrap="nowrap" flex="none">
+          // On phones the picker fills its row and its buttons wrap below it.
+          <Group gap="xs" wrap={phone ? "wrap" : "nowrap"} justify="flex-end" flex="none">
             <Select
               aria-label="GPU Placement"
-              w={phone ? undefined : 240}
-              flex={phone ? 1 : "none"}
+              w={phone ? "100%" : 240}
               allowDeselect={false}
               value={individual ? "custom" : preset?.value}
               data={[...options, { value: "custom", label: "Custom" }]}
@@ -479,6 +476,11 @@ export function RuntimeWorkloads({
                   <Text size="sm" fw={500}>
                     {item.label}
                   </Text>
+                  {details[item.id] && (
+                    <Text size="xs" c="dimmed">
+                      {details[item.id]}
+                    </Text>
+                  )}
                   {note && (
                     <Text
                       size="xs"

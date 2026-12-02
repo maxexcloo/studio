@@ -24,7 +24,13 @@ import {
   dreamSet,
   withinDreamLimits,
 } from "../../shared/dream.ts";
-import { activeLora, isCloudProfile, maxLoras, runBackend } from "../../shared/profiles.ts";
+import {
+  activeLora,
+  isCloudProfile,
+  maxLoras,
+  profileOnBackend,
+  runBackend,
+} from "../../shared/profiles.ts";
 import {
   type Project,
   type ProjectConstraints,
@@ -64,7 +70,7 @@ import { animateTheme } from "../prompt-animate.js";
 import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
-import { resolveImageMode, runProfile } from "../workflow-modes.js";
+import { resolveImageMode } from "../workflow-modes.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { captionCharacters } from "./captions.ts";
@@ -178,7 +184,6 @@ interface DreamPair {
   value: string | number;
 }
 type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
-export type { PairAnswer } from "../../shared/dream.ts";
 type DreamState = "unseen" | "kept" | "discarded" | "draft";
 /** Every Dream result's state: the whole pool. */
 const poolStates: DreamState[] = ["unseen", "kept", "discarded"];
@@ -3137,7 +3142,7 @@ export function createDream(options: {
           ))
       )
         continue;
-      const profile: DreamProfile = runProfile(source.profile, profileBackend);
+      const profile: DreamProfile = profileOnBackend(source.profile, profileBackend)!;
       const savedModel = saved.modelName;
       const currentModel =
         resolveImageMode(profile, sizing).defaults?.model ?? profile.defaults?.model;

@@ -18,6 +18,9 @@ import { ViewMenu } from "./ViewMenu";
 
 import classes from "./SectionToolbar.module.css";
 
+/** A toolbar row's height, which a section heading without a toolbar keeps too. */
+export const toolbarHeight = 44;
+
 /** A section's heading (from `WorkspaceSections`) with its toolbar beside it. */
 export function SectionHeader({ heading, children }: { heading: ReactNode; children: ReactNode }) {
   return (
@@ -270,7 +273,7 @@ export function SectionToolbar({
       <Group
         className={`${enter ?? ""} ${classes.searching}`}
         gap="xs"
-        mih={44}
+        mih={toolbarHeight}
         onAnimationEnd={entered}
       >
         {search(true)}
@@ -282,7 +285,7 @@ export function SectionToolbar({
       onAnimationEnd={entered}
       data-adaptive-search={phone && !views && onQueryChange ? "" : undefined}
       gap="xs"
-      mih={44}
+      mih={toolbarHeight}
       wrap="nowrap"
       justify="flex-end"
     >

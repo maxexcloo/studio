@@ -34,6 +34,7 @@ test("the migrations route answers administrators with every step's plan, and lo
   const steps = (applied) => ({
     civitaiPresets: { applied: false, presets: [], failed: [] },
     cloudModelsPreference: { applied, accounts: 0 },
+    loraRename: { applied, documents: [], presets: 0 },
     uncensoredNames: {
       applied,
       rows: {},
@@ -60,8 +61,8 @@ test("the migrations route answers administrators with every step's plan, and lo
     body: { ok: true, apply: true, steps: steps(true) },
   });
   assert.deepEqual(lines, [
-    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; civitaiPresets: 0 nothing to do",
-    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; civitaiPresets: 0 nothing to do",
+    "[migrations] Dry run: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; loraRename: 0 nothing to do; civitaiPresets: 0 nothing to do",
+    "[migrations] Apply: cloudModelsPreference: 0 nothing to do; uncensoredNames: 0 nothing to do; tasteSimplify: 0 nothing to do; projectsSimplify: 0 nothing to do; whereWorkRunsServerWide: 0 nothing to do; loraRename: 0 nothing to do; civitaiPresets: 0 nothing to do",
   ]);
 
   writeRuntimeDocument(dataDir, "presets", [{ id: "43", previewUrl: "https://example.test/43" }]);

@@ -1,7 +1,7 @@
 import sharp from "sharp";
 
 import { cardsOff, maxCharacterImages } from "../shared/characters.ts";
-import { runBackend } from "../shared/profiles.ts";
+import { profileForRun } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
@@ -33,7 +33,6 @@ import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
-import { runProfile } from "./workflow-modes.js";
 
 const maxReferences = 4;
 const maxImageBytes = 12 * 1024 * 1024;
@@ -182,13 +181,7 @@ export function registerAssistantRoutes(
   const writerOf = (account) => promptWriter(account);
   const writingProfile = (listed, body, withLoras = false) => {
     const hasReferences = body?.hasReferences === true;
-    const backend = runBackend(
-      listed.backendOptions || [],
-      listed.backend,
-      hasReferences,
-      withLoras,
-    );
-    const selected = runProfile(listed, backend);
+    const selected = profileForRun(listed, hasReferences, withLoras);
     const mode = hasReferences ? selected.imageModes?.reference : undefined;
     return mode
       ? { ...selected, ...mode, defaults: { ...selected.defaults, ...mode.defaults } }

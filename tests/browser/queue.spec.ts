@@ -276,6 +276,48 @@ test("A failure Studio retries by itself reads as pending, without Retry @shared
   await expect(queue.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
 });
 
+test("A permanent failure offers Edit instead of Retry and opens its gallery item @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const tile = {
+    id: "refused-tile",
+    jobId: "refused",
+    number: 7,
+    type: "image",
+    status: "failed",
+    prompt: "A refused generation",
+    url: "",
+    width: 1024,
+    height: 1024,
+    settings: { profileId: "image:test" },
+    createdAt: stamp,
+  };
+  state.jobs.push({
+    id: "refused",
+    jobId: "refused",
+    sessionId: "s",
+    operation: "image",
+    status: "failed",
+    permanent: true,
+    reason: "LoRAs are off for this account.",
+    input: { prompt: "A refused generation" },
+    items: [tile],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  });
+  state.gallery.push(tile);
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open Status", exact: true }).click();
+  const queue = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(queue.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  await expect(queue.getByRole("button", { name: "Edit in Composer", exact: true })).toBeVisible();
+  await queue.getByRole("link", { name: /A refused generation/ }).click();
+  await expect(page).toHaveURL(/\/images\/7$/);
+  await expect(queue).toBeHidden();
+});
+
 test("Queue drag targets exclude waiting jobs on another worker @shared", async ({ page }) => {
   const { jobs } = await fixtures(page);
   await signIn(page, { id: "admin", role: "administrator" });

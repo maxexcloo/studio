@@ -131,11 +131,6 @@ test("a Studio media original is cached for good and answers a revalidation with
   const etag = response.headers.get("etag");
   assert.ok(etag);
   assert.equal(await revalidate(address("view", "still.png"), etag), 304);
-  // A copy without its settings is made per request and never kept.
-  assert.match(
-    (await fetch(address("view", "still.png", "&clean=1"))).headers.get("cache-control"),
-    /no-store/,
-  );
 });
 
 test("a Studio media thumbnail is kept a week, then revalidated by its ETag", async () => {

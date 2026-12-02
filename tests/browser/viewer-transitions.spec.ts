@@ -297,7 +297,20 @@ test("Gallery Fit keeps both wide and tall media between the header and dock", a
           );
         })
         .toBe(true);
-      if (!isMobile) continue;
+      if (!isMobile) {
+        // Desktop C shows the media alone; Escape brings the controls back first.
+        await page.keyboard.press("c");
+        await expect(header).toBeHidden();
+        await expect(actions).toBeHidden();
+        await expect
+          .poll(async () => (await picture.boundingBox())!.height)
+          .toBeGreaterThanOrEqual(standard.height);
+        await page.keyboard.press("Escape");
+        await expect(header).toBeVisible();
+        await expect(actions).toBeVisible();
+        await expect(viewer).toBeVisible();
+        continue;
+      }
       await page.keyboard.press("c");
       await expect(header).toBeHidden();
       await expect(actions).toBeHidden();

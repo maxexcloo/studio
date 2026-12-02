@@ -1077,7 +1077,6 @@ export function publicJob({
   cleared,
   replacementJobId,
   memoryRecovery,
-  permanent: _permanent,
   admittedAt: _admittedAt,
   savingAt: _savingAt,
   smartUpscale: _smartUpscale,

@@ -1143,7 +1143,9 @@ export async function pressGenerate(page: Page, name = "Generate Image") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 export async function openNav(page: Page, label: string) {
-  if (label === "Settings" || label === "Library") {
+  // Wider layouts open Library from its header icon; phones keep it in Actions.
+  const phone = (await page.locator("html").getAttribute("data-phone")) !== null;
+  if (label === "Settings" || (label === "Library" && phone)) {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
     return;
@@ -1986,7 +1988,7 @@ export function videoClip() {
 
 /** Dream administration with shared default delays and no account overrides. */
 /** Settings › Where Work Runs' values, all unset (Dream on Local). */
-export const workFixture = () =>
+const workFixture = () =>
   Object.fromEntries(
     Object.entries(workSettings).map(([name, { key }]) => [
       name,

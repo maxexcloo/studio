@@ -70,7 +70,7 @@ export function DeleteMediaDialog({
         setFailure(null);
         close();
       }}
-      title={ids.length === 1 ? "Delete Item" : "Delete Selected Items"}
+      title={ids.length === 1 ? "Delete Item" : "Delete Items"}
       action="Delete"
       pending={deletion.isPending}
       disabled={!ids.length}

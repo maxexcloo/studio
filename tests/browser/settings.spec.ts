@@ -463,6 +463,7 @@ test("Workers switch GPU workloads only through a reviewed preview", async ({ pa
             id: "image",
             label: "Image Worker",
             capabilities: ["image"],
+            workloads: ["image"],
             state: "healthy",
             queued: 0,
           },
@@ -561,9 +562,11 @@ test("Workers switch GPU workloads only through a reviewed preview", async ({ pa
   await expect(dashboard).toHaveAttribute("href", "https://radiance.example.test");
   await page.keyboard.press("Escape");
   await expect(dashboard).toBeHidden();
+  // A worker its workload serves is described under that workload, not listed again.
   const controls = page.getByRole("region", { name: "Placement", exact: true });
-  await expect(controls.getByRole("list", { name: "Workers", exact: true })).toContainText(
-    "Image Worker · Images · Idle",
+  await expect(controls.getByRole("list", { name: "Workers", exact: true })).toHaveCount(0);
+  await expect(table.getByRole("row", { name: "Image", exact: true })).toContainText(
+    "Images · Idle",
   );
   const placement = controls.getByRole("combobox", { name: "GPU Placement", exact: true });
   await expect(placement).toHaveValue("ComfyUI · 2 GPUs");

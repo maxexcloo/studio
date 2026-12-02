@@ -1,4 +1,5 @@
 import {
+  ActionIcon,
   Box,
   Button,
   FloatingIndicator,
@@ -193,6 +194,21 @@ export function AppHeader({ mode }: { mode: string }) {
       </Group>
       <ModeSwitcher mode={mode} />
       <Group gap={phone ? 0 : "xs"} wrap="nowrap" className={classes.end}>
+        {/* Phones keep Library in the ⋯ menu. */}
+        {!phone && (
+          <Tooltip label="Library">
+            <ActionIcon
+              component={Link}
+              to="/library"
+              state={{ backgroundLocation: location }}
+              aria-label="Library"
+              variant="subtle"
+              color="gray"
+            >
+              <icons.library size={19} />
+            </ActionIcon>
+          </Tooltip>
+        )}
         <AppearanceMenu />
         <HeaderOptions />
       </Group>

@@ -1,4 +1,4 @@
-import { isCloudProfile, runBackend } from "../shared/profiles.ts";
+import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
 import { ownedQuery, recordBelongsToRequest } from "./account-ownership.js";
 import { downscaleReferences } from "./assistant-routes.js";
 import { logWarning } from "./crash-log.js";
@@ -9,7 +9,6 @@ import { accountMayUseLoras, loraAllowed, modelsForAccount } from "./model/catal
 import { livePrompting } from "./profile/store.js";
 import { bytesForReferenceAccount, captionForReferenceAccount } from "./references.js";
 import { defaultWorkerId } from "./workers.js";
-import { runProfile } from "./workflow-modes.js";
 
 /**
  * What the prompt assistant reads for an account: its profiles, their prompting guides, its LoRAs,
@@ -93,16 +92,11 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
       (item) => item.id === profileId,
     );
     if (!listed) return null;
-    const backend = edit
-      ? runBackend(listed.backendOptions || [], listed.backend, true)
-      : undefined;
-    const selected = backend ? runProfile(listed, backend) : listed;
-    const option = backend && listed.backendOptions?.find(({ id }) => id === backend);
-    const ready = option?.profile ? option.ready : selected.ready;
+    const selected = edit ? profileForRun(listed, true) : listed;
     if (
       edit &&
       (selected.kind !== "image" ||
-        ready === false ||
+        selected.ready === false ||
         !(
           selected.mediaInputs?.length ||
           selected.capabilities?.img2img ||

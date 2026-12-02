@@ -11,7 +11,7 @@
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
  * prompt into the item; a failure throws with the reason, which fails the item.
  */
-import { slotMedia } from "../shared/profiles.ts";
+import { profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
 import { promptAssistantOff } from "./assistant-routes.js";
 import { dreamRequest } from "./domain/dream.ts";
@@ -19,7 +19,7 @@ import { tasteLines } from "./domain/taste.ts";
 import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { writeSetPrompt } from "./prompt-set.js";
-import { resolveImageMode, runProfile } from "./workflow-modes.js";
+import { resolveImageMode } from "./workflow-modes.js";
 
 const noTaste = { on: false, guidance: "", prefer: "", learnt: "", exclusions: [] };
 
@@ -77,7 +77,7 @@ export function createPromptStage({
     if (issue) throw new Error(issue.error);
     const listed = (await profiles(access)).find((item) => item.id === job.input.profileId);
     if (!listed) throw new Error("The model is no longer available to this account.");
-    const profile = runProfile(listed, job.input.profileBackend);
+    const profile = profileOnBackend(listed, job.input.profileBackend);
     const writer = job.dream ? dream().text(job.ownerId) : promptWriter(access);
     const story = generationStory(
       job.input.resultSet?.context,

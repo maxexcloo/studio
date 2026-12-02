@@ -15,7 +15,7 @@
 ## Delivery
 
 - The container image on GHCR, built and verified by CI, is the only delivery. There is no `docs/` website, desktop launcher, packaged download, self-updater or release signing; do not add them.
-- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. While only Dream work waits on both sides, the side whose waiting job ranks first, then has waited longest, takes the GPUs once accepted work finishes, and keeps them until the work that waited there when its turn began has started. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
+- Studio builds the app, `studio-worker` and `studio-upscale-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. While only Dream work waits on both sides, the side whose waiting job ranks first, then has waited longest, takes the GPUs once accepted work finishes, and keeps them until the work that waited there when its turn began has started. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
 - Every green `main` commit publishes images and deploys through kubelab. CI owns versioning and releases: a `main` commit whose tree a pull request run already verified releases that run's image without rebuilding or retesting it, and Release opens kubelab's `studio-release` pull request to bump the Studio and worker tags. Deploy tracks it until Kubelab's Check passes and the pull request merges. If Deploy fails or `KUBELAB_TOKEN` is missing, tick the manual-run box on kubelab's Dependency Dashboard (issue 23) so the hosted Renovate app deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production, including any real-model verification it needs.
 - Single-user mode keeps working for local development.
@@ -228,7 +228,8 @@ recur across features.
   reacts. On phones the first outside tap consumes the pointer and click,
   leaving the control beneath for the next tap. A closing layer no longer
   counts while it fades out. In the viewer, Escape first leaves a text box,
-  keeping its edit, then closes the docked Details, then the viewer.
+  keeping its edit, then leaves media alone, then closes the docked Details,
+  then the viewer.
   `ui/popupClicks.ts` owns this: custom handlers defer to `layerAbove(owner)`,
   and dialogs that can have another dialog above use `closeWhenTop`.
 - A trigger's tooltip is a `PopupTooltip` wrapping `Popover.Target` or
@@ -323,7 +324,8 @@ recur across features.
   The header keeps its title and metadata to one line each, leaving the full
   text to Details, so media stays put between items. Desktop controls float
   on the viewer backdrop, and phone controls use a separate bottom dock. A
-  touch tap cycles through actions, actions with thumbnails and media alone.
+  touch tap cycles through actions, actions with thumbnails and media alone;
+  on desktop C shows the media alone or brings the controls back.
   Hiding the chrome gives its space back to
   the media. Swipe up opens Details, except in Dream, where up is Like and
   down opens Details. A video's play/pause and sound share `VideoControls`,

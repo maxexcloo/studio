@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import { activeLora, slotMedia } from "../shared/profiles.ts";
+import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
@@ -46,7 +46,7 @@ import {
   workerHas,
 } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
-import { resolveImageMode, runProfile } from "./workflow-modes.js";
+import { resolveImageMode } from "./workflow-modes.js";
 
 export function createGenerationSubmission({
   controller,
@@ -211,7 +211,7 @@ export function createGenerationSubmission({
           payload: { ok: false, error: "The selected worker is no longer configured." },
         };
       // Video and audio slots take the account's own finished videos, which only Radiance reads.
-      const slots = runProfile(profile, input.profileBackend)?.mediaInputs || [];
+      const slots = profileOnBackend(profile, input.profileBackend)?.mediaInputs || [];
       const kindOf = (reference) => slotMedia(slots.find((slot) => slot.id === reference?.slot));
       const placed = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
       const clips = placed.filter((reference) => kindOf(reference) !== "image");
@@ -256,7 +256,7 @@ export function createGenerationSubmission({
           },
         };
       if (input.audioGuide != null) {
-        const configuration = runProfile(profile, input.profileBackend);
+        const configuration = profileOnBackend(profile, input.profileBackend);
         if (!isRadianceWorker(worker) || !configuration?.capabilities?.audioGuide)
           return {
             status: 400,
@@ -451,7 +451,7 @@ export function createGenerationSubmission({
     // images it is drawn from (cards.js).
     if (body.referenceAssets?.length) {
       const characters = listCharacters(body.ownerId || "");
-      const profile = runProfile(
+      const profile = profileOnBackend(
         (await mediaModels().catch(() => null))?.models?.profiles?.find(
           (item) => item.id === body.profileId,
         ),
@@ -544,7 +544,7 @@ export function createGenerationSubmission({
       const profile = (await mediaModels().catch(() => null))?.models?.profiles?.find(
         (item) => item.id === body.profileId,
       );
-      const framed = startFrameSize(runProfile(profile, body.profileBackend), body, {
+      const framed = startFrameSize(profileOnBackend(profile, body.profileBackend), body, {
         preserve: job.dream?.arm === "extend",
       });
       if (framed) {
@@ -687,7 +687,7 @@ export function createGenerationSubmission({
       if (routed.payload) return routed;
       const radiance = isRadianceWorker(workerById(routed.backend));
       if (routed.offline) {
-        const profile = runProfile(routed.profile, input.profileBackend);
+        const profile = profileOnBackend(routed.profile, input.profileBackend);
         if (!String(input?.prompt || "").trim())
           return { status: 400, payload: { ok: false, error: "Enter a prompt." } };
         if (input.kind && input.kind !== routed.profile.kind)

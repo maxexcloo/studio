@@ -4,12 +4,13 @@ import {
   loraRejection,
   pictureSlots,
   profileBackendLabels,
+  profileForRun,
   profileNameParts,
-  runBackend,
   slotCapacity,
   slotGroups,
 } from "../../../../shared/profiles.ts";
 import {
+  decodesTiled,
   grokPinnedResolutions,
   grokVideoDefaultResolution,
   maxImageCount,
@@ -34,35 +35,6 @@ export const usesNegative = (profile?: Profile) =>
 
 /** A combined profile's backend by name ("Radiance"). */
 export const backendLabel = (id: string) => profileBackendLabels[id] || id;
-
-/**
- * A run's backend supplies its own settings, controls and reference slots: the one Studio routes a
- * run with or without `references` and `loras` to (runBackend).
- */
-export function profileForRun(profile: Profile | undefined, references = false, loras = false) {
-  return profile?.backend
-    ? profileOnBackend(
-        profile,
-        runBackend(profile.backendOptions || [], profile.backend, references, loras),
-      )
-    : profile;
-}
-
-/** A combined profile as it runs on `backend`, such as the one a result recorded. */
-export function profileOnBackend(profile: Profile | undefined, backend?: string) {
-  const option = profile?.backendOptions?.find((option) => option.id === backend);
-  return profile && option?.profile
-    ? {
-        ...option.profile,
-        videoPreference: profile.videoPreference,
-        backendOptions: profile.backendOptions,
-        failing: profile.failing,
-        workerIds: profile.workerIds,
-        ready: option.ready,
-        readyReason: option.reason,
-      }
-    : profile;
-}
 
 /** Whether a profile's reference run accepts an image. */
 export function takesReferences(profile: Profile | undefined) {
@@ -245,13 +217,9 @@ export function generationInput(
     },
     profile,
   );
-  const large =
-    sized.kind === "image" &&
-    (Math.max(sized.width, sized.height) >= 2048 || sized.width * sized.height >= 2048 * 1152);
   return {
     ...sized,
-    // 2K and larger draws decode in tiles, matching MCP's generation path.
-    ...(large ? { tiledDecode: true } : {}),
+    ...(decodesTiled(sized.kind, sized.width, sized.height) ? { tiledDecode: true } : {}),
     profileId: profile?.id || input.profileId,
     model: profile?.model || input.model,
     workflow: profile?.workflow || input.workflow,

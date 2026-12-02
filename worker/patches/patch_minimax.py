@@ -4,7 +4,7 @@ import hashlib
 import sys
 from pathlib import Path
 
-UPSTREAM_SHA256 = "217f3b50ede649831c34be347196926211606904610bcb267c8725c18eb62498"
+UPSTREAM_SHA256 = "32da0ea654f884b6c9dac74caaf81f1354dfd27686109b1b81952a24689f6492"
 BEFORE = """def _resize(image, width, height, crop):
     # image [B, H, W, C] -> [B, height, width, 3]
     samples = image[..., :3].movedim(-1, 1)

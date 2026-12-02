@@ -1,5 +1,4 @@
 import { Alert, Button, Group, Loader, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
-import { CircleAlert } from "lucide-react";
 
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem } from "../../types";
@@ -52,7 +51,7 @@ export function MediaJobStatus({
       >
         <Group gap="xs" wrap="nowrap">
           <ThemeIcon color={failed ? "red" : "gray"} variant="light" radius="md">
-            <CircleAlert size={16} aria-hidden />
+            <icons.failed size={16} aria-hidden />
           </ThemeIcon>
           <Text fw={600}>
             {explained?.title || (failed ? "Generation Failed" : "Generation Unavailable")}

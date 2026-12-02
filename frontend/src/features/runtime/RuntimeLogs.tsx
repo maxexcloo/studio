@@ -12,7 +12,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
-import { accountAdminQuery } from "../settings/AccountAdmin";
+import { accountAdminQuery } from "../settings/accounts";
 
 export const logTime = dateFormat({ timeStyle: "medium", hourCycle: "h23" });
 

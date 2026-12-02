@@ -104,7 +104,7 @@ export function createChatAssistantMemory({ now = Date.now, dataDir = "", log = 
 export function registerAssistantTools({ tool, server, media, owner, profileOf, memory }) {
   // Library › Templates' enabled styles. Custom is the UI's free-text instruction; the chat
   // restyles with its own words instead.
-  const presetIds = () =>
+  const templateIds = () =>
     promptStyleStore()
       .usable("improve")
       .filter((style) => !style.custom)
@@ -131,24 +131,24 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
     server,
     "rewrite_prompt",
     "rewrite prompt",
-    "Rewrite on request. Get presets from models (templates: true). Show the draft before generation.",
+    "Rewrite on request. template is a template id from models (templates: true); left out, the model's guide rewrites it. Show the draft before generation.",
     {
       prompt,
       profile_id: profileId,
       // A free string checked here against the current list, which administrators edit.
-      preset: z
+      template: z
         .string()
         .trim()
         .toLowerCase()
         .optional()
         .superRefine((value, context) => {
-          if (value !== undefined && !presetIds().includes(value))
-            context.addIssue({ code: "custom", message: `Use one of ${presetIds().join(", ")}` });
+          if (value !== undefined && !templateIds().includes(value))
+            context.addIssue({ code: "custom", message: `Use one of ${templateIds().join(", ")}` });
         }),
       reference_asset_ids: z.array(z.string().min(1)).max(maxReferences).optional(),
       context: z.string().trim().max(maxContextNotes).optional(),
     },
-    async ({ prompt: text, profile_id, preset, reference_asset_ids = [], context }, signal) => {
+    async ({ prompt: text, profile_id, template, reference_asset_ids = [], context }, signal) => {
       const profile = await profileOf(profile_id);
       const references = await Promise.all(reference_asset_ids.map((id) => reference(id, signal)));
       const written = await ask(
@@ -156,7 +156,7 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
         {
           profileId: profile.id,
           prompt: text,
-          preset,
+          preset: template,
           references,
           ...(context ? { context } : {}),
         },
@@ -165,14 +165,14 @@ export function registerAssistantTools({ tool, server, media, owner, profileOf, 
       if (written.source === "fallback")
         return mcpJson({
           prompt: text,
-          preset: written.preset,
+          template: written.preset,
           unchanged: true,
           reason: `The assistant couldn't rewrite it (${written.reason || "unavailable"}); the prompt is unchanged.`,
         });
       memory.rewrote(owner, written.prompt, { preset: written.preset, model: written.model });
       return mcpJson({
         prompt: written.prompt,
-        preset: written.preset,
+        template: written.preset,
         model: written.model,
         profile_id: profile.id,
         ...(references.length ? { references_read: Boolean(written.referencesRead) } : {}),
