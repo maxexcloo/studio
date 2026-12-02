@@ -2,6 +2,7 @@ import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/r
 
 import { type ActionSettings, actionSettingDefaults } from "../../../../shared/action-settings";
 import type { Appearance } from "../../../../shared/appearance";
+import type { CivitaiBookmark } from "../../../../shared/civitai";
 import type { RedlibFeed } from "../../../../shared/redlib";
 import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
@@ -29,6 +30,8 @@ interface Preferences {
   animateModifiers?: string[];
   /** The header's Appearance settings; unsaved, the browser's. */
   appearance?: Partial<Appearance>;
+  /** Creators and searches saved in Browse Civitai. */
+  civitaiBookmarks?: CivitaiBookmark[];
   /** The gallery's saved views, in the order saved. */
   galleryViews?: SavedGalleryView[];
   redlibFeeds?: RedlibFeed[];
@@ -49,7 +52,9 @@ export const preferencesQuery = queryOptions({
 });
 
 const saveKey = ["save-preferences"] as const;
+/** A list saved whole names the copy it replaces, so a change made elsewhere isn't lost. */
 type PreferencePatch = Partial<Preferences> & {
+  previousCivitaiBookmarks?: CivitaiBookmark[];
   previousRedlibFeeds?: RedlibFeed[];
 };
 
@@ -72,7 +77,7 @@ export function useSavePreferences(previousGalleryViews?: SavedGalleryView[], in
         body: JSON.stringify(previousGalleryViews ? { ...patch, previousGalleryViews } : patch),
       });
     },
-    onMutate: ({ previousRedlibFeeds: _feeds, ...patch }) =>
+    onMutate: ({ previousCivitaiBookmarks: _bookmarks, previousRedlibFeeds: _feeds, ...patch }) =>
       client.setQueryData(
         preferencesQuery.queryKey,
         (status) =>

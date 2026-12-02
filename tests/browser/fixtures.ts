@@ -304,7 +304,12 @@ export async function fixtures(page: Page) {
     }
     if (path === "/api/preferences") {
       if (method === "PATCH") {
-        const { previousGalleryViews: _previousGalleryViews, ...patch } = body;
+        const {
+          previousCivitaiBookmarks: _previousCivitaiBookmarks,
+          previousGalleryViews: _previousGalleryViews,
+          previousRedlibFeeds: _previousRedlibFeeds,
+          ...patch
+        } = body;
         if (patch.actionSettings)
           patch.actionSettings = {
             ...(preferences.preferences.actionSettings as Record<string, unknown> | undefined),

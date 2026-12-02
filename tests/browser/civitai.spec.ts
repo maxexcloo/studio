@@ -176,3 +176,26 @@ test("Library › LoRAs browses Civitai's LoRAs @shared", async ({ page }) => {
     .click();
   await expect(page.getByRole("dialog", { name: "Library" })).toBeVisible();
 });
+
+test("A model's creator is bookmarked, opened from Bookmarks and removed again", async ({
+  page,
+}) => {
+  const { preferences } = await fixtures(page);
+  await civitai(page);
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/models/7" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  const bookmark = browser.getByRole("button", { name: "Bookmark painter's Models" });
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "true");
+  const path = "/models?sort=Newest&period=AllTime&username=painter";
+  await expect
+    .poll(() => preferences.preferences.civitaiBookmarks)
+    .toEqual([{ id: expect.any(String), name: "painter's Models", path }]);
+  await browser.getByRole("button", { name: "Bookmarks", exact: true }).click();
+  await page.getByRole("menuitem", { name: "painter's Models" }).click();
+  await expect(page).toHaveURL(new RegExp(`civitai=${encodeURIComponent(path)}`));
+  await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  await bookmark.click();
+  await expect(bookmark).toHaveAttribute("aria-pressed", "false");
+  await expect.poll(() => preferences.preferences.civitaiBookmarks).toEqual([]);
+});

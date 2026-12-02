@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   Ban,
   Blend,
+  BookMarked,
   BookOpen,
   Bookmark,
   BookmarkCheck,
@@ -150,10 +151,12 @@ export const icons = {
   backAndForth: ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
-  /** A subreddit bookmarked as a Redlib feed, and bookmarking one. */
+  /** The list of saved bookmarks, such as Browse Civitai's creators and searches. */
+  bookmarks: BookMarked,
+  /** A subreddit bookmarked as a Redlib feed, or a Civitai search, and bookmarking one. */
   bookmarkedFeed: BookmarkCheck,
   bookmarkFeed: BookmarkPlus,
-  /** A Reddit user bookmarked as a Redlib feed, and bookmarking one. */
+  /** A Reddit user or Civitai creator bookmarked, and bookmarking one. */
   bookmarkedUser: UserRoundCheck,
   bookmarkUser: UserRoundPlus,
   /** Browsing a site for media to import, such as Redlib. */

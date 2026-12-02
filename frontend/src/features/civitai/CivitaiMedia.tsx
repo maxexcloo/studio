@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
 
-import { type CivitaiPage, civitaiSearch } from "../../../../shared/civitai";
+import { type CivitaiPage, civitaiCreator } from "../../../../shared/civitai";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
@@ -76,7 +76,7 @@ export function CivitaiMedia({
             <Anchor
               component="button"
               size="sm"
-              onClick={() => onPage(civitaiSearch(`${kind}s`, { username: item.creator }))}
+              onClick={() => onPage(civitaiCreator(`${kind}s`, item.creator))}
             >
               More by {item.creator}
             </Anchor>

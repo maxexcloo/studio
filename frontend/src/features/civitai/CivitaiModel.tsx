@@ -2,7 +2,7 @@ import { Anchor, Button, Group, Select, Stack, Text, Title } from "@mantine/core
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { type CivitaiPage, civitaiSearch } from "../../../../shared/civitai";
+import { type CivitaiPage, civitaiCreator, civitaiSearch } from "../../../../shared/civitai";
 import { post } from "../../api";
 import { formatBytes } from "../../ui/bytes";
 import { icons } from "../../ui/icons";
@@ -70,7 +70,7 @@ export function CivitaiModel({
               <Anchor
                 component="button"
                 size="sm"
-                onClick={() => onPage(civitaiSearch("models", { username: model.creator }))}
+                onClick={() => onPage(civitaiCreator("models", model.creator))}
               >
                 {model.creator}
               </Anchor>
