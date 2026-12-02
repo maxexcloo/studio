@@ -871,6 +871,7 @@ registerQueueRoutes(app, {
     galleryJobItems(jobId)
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
+  hasMedia: hasGalleryMedia,
   ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),
