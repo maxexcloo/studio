@@ -1053,22 +1053,18 @@ test("Dream Policy saves shared queue delays and hands an override back to each 
   await expect(ceiling).not.toBeChecked();
   await page.locator("label").filter({ has: ceiling }).click();
   await expect(ceiling).toBeChecked();
-  const uncensored = page.getByRole("radiogroup", { name: "Dream Uncensored" });
-  const choice = (group: typeof uncensored, name: string) =>
-    group.getByRole("radio", { name, exact: true });
-  await expect(choice(uncensored, "Per Account")).toBeChecked();
-  await uncensored.getByText("Off", { exact: true }).click();
+  const enabled = page.getByRole("radiogroup", { name: "Dream", exact: true });
+  const choice = (name: string) => enabled.getByRole("radio", { name, exact: true });
+  await expect(choice("Per Account")).toBeChecked();
+  await enabled.getByText("Off", { exact: true }).click();
   await page.reload();
   await expect(delay).toHaveValue("8");
   await expect(idle).toHaveValue("12");
   await expect(ceiling).toBeChecked();
-  await expect(choice(uncensored, "Off")).toBeChecked();
-  await expect(
-    choice(page.getByRole("radiogroup", { name: "Dream Enabled", exact: true }), "Per Account"),
-  ).toBeChecked();
-  await uncensored.getByText("Per Account", { exact: true }).click();
+  await expect(choice("Off")).toBeChecked();
+  await enabled.getByText("Per Account", { exact: true }).click();
   await page.reload();
-  await expect(choice(uncensored, "Per Account")).toBeChecked();
+  await expect(choice("Per Account")).toBeChecked();
 });
 
 test("Where Work Runs saves and clears the default text model", async ({ page }) => {

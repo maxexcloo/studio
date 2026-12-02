@@ -62,7 +62,7 @@ export function DreamAdministration() {
     return (
       <SettingRow wide label={label} description={description + lockedNote(setting)}>
         <SegmentedControl
-          aria-label={`Dream ${label}`}
+          aria-label={label}
           fullWidth
           value={setting.value === null ? "account" : String(setting.value)}
           disabled={setting.locked}
@@ -77,12 +77,7 @@ export function DreamAdministration() {
   return (
     <Stack gap="lg">
       <SettingGroup title="Account Overrides">
-        {row("enabled", "Enabled", "Make new media from each account's taste.")}
-        {row(
-          "uncensored",
-          "Uncensored",
-          "Allow explicit themes, only for accounts with Uncensored Models access.",
-        )}
+        {row("enabled", "Dream", "Make new media from each account's taste.")}
       </SettingGroup>
       <SettingGroup title="Delays">
         {delay(

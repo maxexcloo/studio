@@ -25,7 +25,7 @@ const modelChoices = [
   {
     key: "uncensoredModels",
     label: "Uncensored",
-    description: "Offer uncensored models and allow explicit prompt ideas.",
+    description: "Offer uncensored models and allow explicit prompt ideas and Dream themes.",
   },
 ] as const;
 /** Which unfinished work the gallery shows: none (unsaved), work in progress, or queued work too. */

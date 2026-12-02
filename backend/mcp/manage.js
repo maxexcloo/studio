@@ -784,7 +784,6 @@ export function registerManageTools({
         settings: dream.settings,
         ...(dream.locked?.length ? { locked: dream.locked } : {}),
         today: dream.today,
-        uncensored_available: Boolean(dream.uncensoredAvailable),
         unseen: (dream.unseen || []).length,
         items: dreamItems(dream.unseen || []),
       });

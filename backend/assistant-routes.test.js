@@ -382,7 +382,7 @@ test("omitted presets agree across the menu, JSON and streaming when saved prese
   );
   assert.equal(blocked.status, 403);
   assert.match(blocked.type, /application\/json/);
-  assert.match(blocked.text, /needs Uncensored Models/);
+  assert.match(blocked.text, /needs Uncensored access/);
 });
 
 test("Uncensored needs Uncensored Models, whatever the profile, and runs on the uncensored alias", async () => {

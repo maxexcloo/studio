@@ -158,7 +158,7 @@ export function registerModelTool({ tool, server, media, owner, review }) {
   /** Uncensored LoRAs stay out of an account's lists without Uncensored Models. */
   const hiddenLoras = (access) =>
     access?.features.loras && !access.features.uncensoredModels
-      ? " LoRAs marked uncensored stay hidden without Uncensored Models."
+      ? " LoRAs marked uncensored stay hidden without Uncensored access."
       : "";
   /** A lookup that matched none: says so, with how many there are and how to list them. */
   const noMatch = async (query, installed) =>

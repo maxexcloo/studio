@@ -230,7 +230,7 @@ function StyleEditor({
           />
           <Input.Wrapper
             label="Offered To"
-            description="Uncensored Only styles may write explicit prompts and are offered only to accounts with Uncensored Models."
+            description="Uncensored Only styles may write explicit prompts and are offered only to accounts with Uncensored access."
           >
             <SegmentedControl
               aria-label="Offered To"

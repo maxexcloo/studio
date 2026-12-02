@@ -895,7 +895,7 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   page,
 }) => {
   await fixtures(page);
-  const dream = await serveDream(page, { enabled: false, uncensoredAvailable: true });
+  const dream = await serveDream(page, { enabled: false });
   await page.goto("/dream");
   await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Turn On", exact: true }).click();
@@ -926,7 +926,6 @@ test("Dream explains itself while off and saves its settings in Settings @shared
   await images.fill("180");
   await images.press("Enter");
   await expect.poll(() => dream.settings.dailyImages).toBe(180);
-  await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeVisible();
   await expect
     .poll(() => dream.requests.map((request) => request.body))
     .toEqual([
@@ -976,7 +975,6 @@ test("Dream settings an administrator forces stay locked for the account @shared
   await fixtures(page);
   await serveDream(page, {
     enabled: false,
-    uncensoredAvailable: true,
     locked: ["enabled"],
   });
   await page.goto("/dream");
@@ -986,7 +984,9 @@ test("Dream settings an administrator forces stay locked for the account @shared
   await page.goto("/settings#dream");
   const settings = page.getByRole("region", { name: "Settings: Dream", exact: true });
   await expect(settings.getByRole("switch", { name: "Dream", exact: true })).toBeDisabled();
-  await expect(settings.getByRole("switch", { name: "Uncensored", exact: true })).toBeEnabled();
+  await expect(
+    settings.getByRole("switch", { name: "Run on Loaded Model", exact: true }),
+  ).toBeEnabled();
 });
 
 test("Dream shows an enforced ceiling after a personal reset @shared", async ({ page }) => {

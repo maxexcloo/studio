@@ -46,7 +46,7 @@ export function writingIssue(writing, { engine, account }) {
     return { status: 403, error: promptAssistantOff };
   if (!engine) return { status: 503, error: "The prompt assistant is not configured." };
   if (writing.kind === "dream" && writing.uncensored && !allowed("uncensoredModels"))
-    return { status: 403, error: "Uncensored themes need Uncensored Models for this account." };
+    return { status: 403, error: "Uncensored themes need Uncensored access for this account." };
   return writing.kind === "animate" ? animateIssue(writing, { engine, allowed }) : null;
 }
 

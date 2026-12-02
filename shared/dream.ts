@@ -11,7 +11,6 @@ export const dreamDefaults = {
   /** Seconds per video clip, or 0 for Auto (5 to 8). */
   videoSeconds: 0,
   videoTotalSeconds: 0 as (typeof dreamVideoTotals)[number],
-  uncensored: false,
   useLoadedProfile: true,
   imageBackend: "local" as "local" | "cloud",
   videoBackend: "local" as "local" | "cloud",
@@ -139,7 +138,6 @@ export function dreamCardCounts(
  */
 export const dreamOverrideKeys = {
   enabled: "STUDIO_DREAM_OVERRIDE_ENABLED",
-  uncensored: "STUDIO_DREAM_OVERRIDE_UNCENSORED",
 };
 export type DreamOverride = keyof typeof dreamOverrideKeys;
 /**

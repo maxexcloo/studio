@@ -1700,7 +1700,6 @@ export async function serveDream(
     unseen?: any[];
     discarded?: any[];
     history?: import("../../shared/taste").DreamActivity[];
-    uncensoredAvailable?: boolean;
     /** The settings an administrator forces, which the account can't change. */
     locked?: (keyof typeof dreamDefaults)[];
     library?: any[];
@@ -1731,7 +1730,6 @@ export async function serveDream(
     },
     unseen: options.unseen ?? [],
     discarded: options.discarded ?? [],
-    uncensoredAvailable: options.uncensoredAvailable ?? false,
     library: options.library ?? [],
     today: { images: 12, videos: 1 },
     usage: undefined as import("../../shared/dream").DreamCounts | undefined,
@@ -1766,7 +1764,6 @@ export async function serveDream(
     today: state.today,
     usage: state.usage,
     admitted: state.admitted,
-    uncensoredAvailable: state.uncensoredAvailable,
     limits: state.limits,
     locked: options.locked ?? [],
     status: !state.settings.enabled

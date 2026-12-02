@@ -830,14 +830,14 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   liked("b", "qwen");
   liked("d", "qwen");
   taste.record("alice", [tasteSignal("discard", "c", { profileId: "flux" })]);
-  await dream.save("alice", { enabled: true, videos: false, uncensored: true });
+  await dream.save("alice", { enabled: true, videos: false });
   const job = await dreamOnce();
   assert.equal(job?.input.profileId, "qwen");
   assert.equal(job?.dream?.arm, "exploit");
   assert.match(state.calls[0].user, /- liked [ab]/);
   // An exploited idea features something they like.
   assert.match(state.calls[0].system, /Keep this taste they like: fox\./);
-  // No uncensored grant: Uncensored never applies, whatever the setting says.
+  // Without Uncensored, Dream writes safe for work.
   assert.equal(state.calls[0].model, "writer");
   assert.match(state.calls[0].system, /safe for work/);
   state.access.alice!.uncensored = true;
@@ -1950,7 +1950,6 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
     shown.unseen.map((item: DreamItem) => item.prompt),
     ["dream 1", "dream 2", "dream 3"],
   );
-  assert.equal(shown.uncensoredAvailable, false);
   assert.equal((await request("", undefined, "GET", "bob")).body.unseen.length, 0);
   const [one, two, three] = shown.unseen.map((item: DreamItem) =>
     encodeURIComponent(String(item.id)),
@@ -1963,7 +1962,6 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
     undefined,
   );
   assert.equal((await request("/settings", { videos: "yes" }, "PUT")).status, 400);
-  assert.equal((await request("/settings", { uncensored: true }, "PUT")).status, 403);
   const saved = await request("/settings", { paused: true, dailyVideos: 2 }, "PUT");
   assert.equal(saved.body.settings.paused, true);
   assert.equal(saved.body.settings.dailyVideos, 2);
@@ -2927,12 +2925,11 @@ test("Dream loads uncensored LoRAs only with Uncensored on", async (t) => {
   const explicit = { ...profiles[0], options: { loras: ["explicit.safetensors"] } };
   const { dream, state, store, dreamOnce } = fixture(t, [explicit]);
   state.loras.alice = { ratings: { "explicit.safetensors": "liked" } };
-  state.access.alice!.uncensored = true;
   const lorasOf = (job: { id: string }) =>
     (store.job("alice", job.id)!.input.loras as { name: string }[]).map((lora) => lora.name);
   await dream.save("alice", { enabled: true });
   assert.deepEqual(lorasOf((await dreamOnce())!), []);
-  await dream.save("alice", { enabled: true, uncensored: true });
+  state.access.alice!.uncensored = true;
   assert.deepEqual(lorasOf((await dreamOnce())!), ["explicit.safetensors"]);
 });
 
@@ -5015,28 +5012,23 @@ test("Dream resumes videos as soon as the first compatible model leaves cooldown
 });
 
 test("administrator overrides win over account choices, which they leave saved, and lock them", async (t) => {
-  const { dream, projects, inbox, notes, state, dataDir, dreamOnce } = fixture(t);
-  await dream.save("alice", { uncensored: true, dailyImages: 12, paused: false, videos: false });
-  state.overrides = { enabled: true, uncensored: false };
-  assert.deepEqual(dream.locked(), ["enabled", "uncensored"]);
+  const { dream, projects, inbox, notes, state, dataDir } = fixture(t);
+  await dream.save("alice", { enabled: false, dailyImages: 12, paused: false, videos: false });
+  state.overrides = { enabled: true };
+  assert.deepEqual(dream.locked(), ["enabled"]);
   assert.deepEqual(dream.read("alice").settings, {
     ...dreamDefaults,
     dailyImages: 12,
     paused: false,
     videos: false,
   });
-  const forced = await dreamOnce();
-  assert.equal(forced?.dream?.uncensored, undefined);
-  assert.match(state.calls[0].system, /safe for work/);
-  await assert.rejects(dream.save("alice", { uncensored: true }), { status: 409 });
+  await assert.rejects(dream.save("alice", { enabled: false }), { status: 409 });
   // Saving the forced value, or anything else, still works.
   await dream.save("alice", { enabled: true, dailyImages: 18 });
   assert.deepEqual(
     (readRuntimeDocument(dataDir, "dream:alice") as { settings: Partial<DreamSettings> }).settings,
-    { uncensored: true, dailyImages: 18, enabled: true, paused: false, videos: false },
+    { enabled: true, dailyImages: 18, paused: false, videos: false },
   );
-  state.overrides = {};
-  assert.equal(dream.read("alice").settings.uncensored, true);
   assert.deepEqual(dream.read("bob").settings, dreamDefaults);
 
   state.overrides = { imageBackend: "cloud" };
@@ -5046,7 +5038,7 @@ test("administrator overrides win over account choices, which they leave saved, 
   assert.deepEqual((await request("")).body.locked, ["imageBackend"]);
 });
 
-test("Dream's content setting limits image and video model choices and waiting work", async (t) => {
+test("Uncensored limits Dream's image and video model choices and waiting work", async (t) => {
   const unrestrictedVideo = { ...profiles[2], id: "wan-unrestricted", uncensored: true };
   const { dream, state, dreamOnce, generated } = fixture(t, [
     {
@@ -5059,7 +5051,7 @@ test("Dream's content setting limits image and video model choices and waiting w
     ...profiles.slice(1),
     unrestrictedVideo,
   ]);
-  state.access.alice!.uncensored = true;
+  state.access.alice!.uncensored = false;
   state.video = unrestrictedVideo.id;
   state.idleMinutes.video = 0;
   await dream.save("alice", { enabled: true });
@@ -5070,7 +5062,7 @@ test("Dream's content setting limits image and video model choices and waiting w
   state.writingRefusal = "";
   assert.equal((await dreamOnce())?.input.profileId, "qwen");
   assert.equal(dream.text("alice").censoredOnly, true);
-  await dream.save("alice", { uncensored: true });
+  state.access.alice!.uncensored = true;
   assert.equal(dream.text("alice").censoredOnly, undefined);
   const unrestrictedImage = (await dreamOnce())!;
   assert.equal(unrestrictedImage.input.profileId, "flux");
@@ -5092,7 +5084,7 @@ test("Dream's content setting limits image and video model choices and waiting w
   assert.equal(video.input.profileId, unrestrictedVideo.id);
   assert.equal(await dream.queuedProfileIssue(video), undefined);
 
-  await dream.save("alice", { uncensored: false });
+  state.access.alice!.uncensored = false;
   for (const job of [unrestrictedImage, video])
     assert.match((await dream.queuedProfileIssue(job))!, /does not allow the selected model/);
   assert.equal(
