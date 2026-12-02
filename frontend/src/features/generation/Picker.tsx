@@ -375,6 +375,11 @@ export function PickerTile({
                   loading="lazy"
                   decoding="async"
                   draggable={false}
+                  // A cached picture is complete before paint, so a tile scrolled back in never
+                  // fades in again.
+                  ref={(element: HTMLImageElement | null) => {
+                    if (!state && element?.complete && element.naturalWidth) setState("loaded");
+                  }}
                   data-loaded={state === "loaded" || undefined}
                   data-failed={state === "failed" || undefined}
                   onLoad={() => setState("loaded")}
