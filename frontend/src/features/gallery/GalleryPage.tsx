@@ -898,7 +898,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const saved = useSavedViews(kind, { search: query, filters, sort }, countsWanted);
   function showView(next: GalleryView) {
     if (next === routeView) return;
-    const view = saved.view(next);
+    const view = saved.open(next);
     if (view) {
       // A saved view restores its search, filters and sort as the gallery shows them.
       searchAfterTyping.cancel();
