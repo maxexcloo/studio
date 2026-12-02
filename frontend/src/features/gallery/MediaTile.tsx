@@ -13,7 +13,13 @@ import { finishedItemStatuses, terminalStatuses } from "../../../../shared/queue
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { useTouch } from "../../ui/usePhone";
-import { JobProgressBar, jobReason, jobStatus, statusLabels } from "../generation/JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  jobReason,
+  jobStatus,
+  statusLabels,
+} from "../generation/JobProgress";
 import { queueQuery, useQueueAction, withQueuePosition } from "../generation/Queue";
 import { galleryReferenceType } from "../generation/references";
 import { comparisonVariant, mediaTimestamp, mediaTitle, videoDuration } from "./mediaLabels";
@@ -87,7 +93,7 @@ function TileStatus({
           {label}
         </Text>
         <Text size="xs" c="dimmed" lineClamp={2} title={reason || undefined}>
-          {reason || mediaTitle(item)}
+          {(failed && explainedFailure([item])?.title) || reason || mediaTitle(item)}
         </Text>
       </div>
       {active && job && (
