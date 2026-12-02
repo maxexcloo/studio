@@ -104,7 +104,7 @@ test("Returning to Gallery shows what arrived while away, with no jump when it i
   await showGalleryView(page, "Review");
   await expect(page).toHaveURL(/\/images\/review$/);
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await reviewFilters(page, ["Viewed Status", "All"], ["Time", "New Since Last Visit"]);
+  await reviewFilters(page, ["Viewed Status", "All"], ["Date", "New Since Last Visit"]);
   await expect(deck.getByText("New Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Old Bird", { exact: true })).toBeHidden();
 });
@@ -159,12 +159,12 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect.poll(() => second.rating).toBe("liked");
   await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
-  await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
+  await reviewFilters(page, ["Rating", "Liked"], ["Date", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(remaining).toHaveText("1 Left");
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
-  await (await toolbarSearch(deck)).fill("Summer Harbour");
-  await expect(deck.getByText("No results to review.")).toBeVisible();
+  await (await toolbarSearch(deck, "Review")).fill("Summer Harbour");
+  await expect(deck.getByText("No matches.")).toBeVisible();
   await showGalleryView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(deck).toBeHidden();
@@ -506,6 +506,13 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
     request: "change the light",
   });
   expect([...asked].sort()).toEqual(warmed(7, 2));
+  // Cancelling a dialog a menu opened returns focus to the menu's control.
+  const ai = deck.getByRole("button", { name: "AI", exact: true });
+  await ai.click();
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(ai).toBeFocused();
 });
 
 test("Video Review opened directly leaves for the video gallery", async ({ page }) => {
