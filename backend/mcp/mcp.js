@@ -179,12 +179,14 @@ export function registerMcpRoutes(
     assistantGateway && (!account || mayUseFeature(account, "promptAssistant"));
   const chatAssistant = createChatAssistantMemory({ dataDir });
   const chatChoices = createChatChoices({ dataDir });
-  // The studio's rescan or any model change refreshes MCP's per-owner catalogue cache.
+  // The studio's rescan, any model change or a finished placement change refreshes MCP's
+  // per-owner catalogue cache, whose profiles say whether their workers run.
   app.use("/api/models", (req, _res, next) => {
     if (req.method !== "GET" ? true : req.path === "/" && req.query.cached !== "1")
       media.invalidateProfiles();
     next();
   });
+  runtime?.onChange(() => media.invalidateProfiles());
   const reviewedGuides = createGuideLog({ dataDir });
   // Calls to generate in the dedupe window by conversation and arguments (generate dedupes repeats).
   const recentGenerates = new Map();

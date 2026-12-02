@@ -104,16 +104,7 @@ export function ComparisonList({ view }: { view: ReactNode }) {
       nameReverse: -name,
     }[sort];
   });
-  const count = { image: 0, video: 0 };
-  for (const { comparison } of cards)
-    for (const { item } of comparison.variants)
-      if (item?.url && (item.type === "image" || item.type === "video")) count[item.type]++;
-  const results = [
-    count.image && plural(count.image, "Image"),
-    count.video && plural(count.video, "Video"),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const results = cards.length ? plural(cards.length, "Comparison") : "";
   // Holding a card's tile opens its menu, which is keyed by the cover's ID.
   const [menu, setMenu] = useState<string | null>(null);
   const hold = useHoldToSelect(
@@ -217,13 +208,15 @@ export function ComparisonList({ view }: { view: ReactNode }) {
         </SimpleGrid>
       ) : (
         <EmptyState fill>
-          {rating === "liked"
-            ? "No liked comparisons."
-            : rating === "disliked"
-              ? "No disliked comparisons."
-              : rating === "unrated"
-                ? "No unrated comparisons."
-                : "No comparisons."}
+          {query.trim()
+            ? "No matches."
+            : rating === "liked"
+              ? "No liked comparisons."
+              : rating === "disliked"
+                ? "No disliked comparisons."
+                : rating === "unrated"
+                  ? "No unrated comparisons."
+                  : "No comparisons."}
         </EmptyState>
       )}
     </Stack>
