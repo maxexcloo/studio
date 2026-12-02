@@ -4,8 +4,7 @@ import { ChevronDown, X } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
 import { galleryOrigins } from "../../../../shared/gallery-origin";
-import { loraName, profileNameParts } from "../../../../shared/profiles";
-import { titleCase } from "../../../../shared/titles";
+import { loraName, modelKeyName, profileNameParts } from "../../../../shared/profiles";
 import { api } from "../../api";
 import type { MediaKind, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -137,29 +136,6 @@ const galleryFacetsQuery = (kind?: MediaKind) =>
         tags: GalleryFilterOption[];
       }>(`/api/gallery/filters?type=${kind || ""}`),
   });
-
-/**
- * A recorded model no profile names (a file or a removed profile's id), read as words without its
- * folder, extension, backend or quantisation: "flux1-dev-fp8_e4m3fn.safetensors" reads "Flux1 Dev".
- */
-function modelKeyName(key: string) {
-  const words = (
-    key
-      .replace(/^custom:/, "")
-      .split(/[\\/]/)
-      .pop() || key
-  )
-    .replace(/\.(safetensors|gguf|ckpt|pth?|bin|sft)$/i, "")
-    .split(/[-_\s]+/)
-    .filter(
-      (word) =>
-        word &&
-        !/^(comfyui|radiance|bf16|fp(4|8|16|32)|iq\d+r|i8|nvfp4|mxfp4|e4m3fn|e5m2|scaled|gguf|nf4|int[48]|q\d(_k)?(_[a-z0-9]+)?)$/i.test(
-          word,
-        ),
-    );
-  return titleCase(words.join(" ")) || key;
-}
 
 /** One option per clean name, standing for every recorded value with that name, A–Z. */
 function byName(keys: string[], name: (key: string) => string): GalleryFilterOption[] {
