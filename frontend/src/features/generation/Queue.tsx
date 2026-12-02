@@ -1006,7 +1006,7 @@ export function QueueActions() {
   const dreaming = jobs.some((job) => job.dream && !terminalStatuses.has(job.status));
   const text = {
     "cancel-all": [
-      `Studio stops your ${stopping} unfinished ${stopping === 1 ? "generation" : "generations"}.`,
+      `Studio stops your ${plural(stopping, "unfinished generation")}.`,
       "Results already saving are kept.",
       dreaming ? "Dream's work waits for Dream's own pause." : "",
     ]
