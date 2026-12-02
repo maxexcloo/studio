@@ -174,7 +174,12 @@ test("packaged server catalogue imports and applies policy without a source tree
     fs.mkdirSync(server, { recursive: true });
     fs.mkdirSync(path.join(scratch, "shared"));
     fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ type: "module" }));
-    for (const name of ["policy.js", "catalogue.js", "../../shared/profiles.ts"]) {
+    for (const name of [
+      "policy.js",
+      "catalogue.js",
+      "../../shared/profiles.ts",
+      "../../shared/titles.ts",
+    ]) {
       fs.copyFileSync(fileURLToPath(new URL(name, import.meta.url)), path.join(server, name));
     }
     assert.equal(fs.existsSync(path.join(scratch, "frontend")), false);

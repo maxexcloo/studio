@@ -8,6 +8,7 @@ import { TextBox } from "../../ui/TextBox";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
+import { useReturnFocus } from "../../ui/useReturnFocus";
 
 import textClasses from "../../ui/TextBox.module.css";
 
@@ -37,6 +38,7 @@ export function CustomDialog({
 }) {
   const phone = usePhone();
   const id = useId();
+  useReturnFocus(opened);
   const [text, setText] = useState("");
   const request = draft?.value ?? text;
   // Callers clear the record their action reads as they close.
@@ -97,6 +99,7 @@ export function CustomDialog({
       title={title}
       fieldTitles={{ request: title }}
       zIndex={zIndex}
+      returnFocus={false}
     >
       {() => content}
     </TextEntrySheet>
@@ -108,6 +111,7 @@ export function CustomDialog({
       title={title}
       size="sm"
       zIndex={zIndex}
+      returnFocus={false}
     >
       {content}
     </Modal>

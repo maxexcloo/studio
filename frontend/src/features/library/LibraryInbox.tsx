@@ -227,9 +227,7 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
       {inbox.isPending ? (
         <LoadingState label="Loading Inbox" view />
       ) : !suggestions?.length ? (
-        !inbox.isError && (
-          <EmptyState>{query ? "No matching suggestions." : "No suggestions."}</EmptyState>
-        )
+        !inbox.isError && <EmptyState>{query ? "No matches." : "No suggestions."}</EmptyState>
       ) : (
         <Stack gap="sm">
           {suggestions.map((suggestion) => {

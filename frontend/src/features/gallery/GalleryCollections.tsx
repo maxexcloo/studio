@@ -196,9 +196,7 @@ export function GalleryCollections({
           })}
         </SimpleGrid>
       ) : (
-        <EmptyState>
-          {search ? `No matching ${title.toLowerCase()}.` : `No ${title.toLowerCase()}.`}
-        </EmptyState>
+        <EmptyState>{search ? "No matches." : `No ${title.toLowerCase()}.`}</EmptyState>
       )}
       <MorePages listing={listing} results={JSON.stringify([kind, group, search, sort])} />
     </Stack>
