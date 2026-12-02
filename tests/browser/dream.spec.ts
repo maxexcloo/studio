@@ -2460,9 +2460,7 @@ test("The Inbox accepts, edits then accepts, declines with or without a reason a
         { projectId: "coast", evidence: [dreamItem("dusk")] },
       ),
       proposal("pause", "pacing", "Pause Coast", { paused: true }, { projectId: "coast" }),
-      proposal("mara", "card", "Mara", {
-        card: { kind: "characters", name: "Mara", description: "red hair" },
-      }),
+      proposal("mara", "rule", "Mara", { rule: "red hair" }),
       proposal("shoes", "rule", "Add Another Rule", { rule: "flat shoes" }),
     ],
   });

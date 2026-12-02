@@ -118,6 +118,7 @@ test("A member sees People and Presets in the Library, and a group without Peopl
   if (await nav.isVisible()) await expect(nav.getByRole("link")).toHaveText(["Presets", "People"]);
   else await expect(select).toHaveText("People");
   await signIn(page, { id: "member", role: "user", features: { characters: false } });
+  await page.goto("/images");
   await page.goto("/library#characters");
   await expect(page.getByText("No presets.", { exact: true })).toBeVisible();
 });
