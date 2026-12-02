@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader, type LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
@@ -96,35 +96,29 @@ function withoutLoneOption(action: Action): Action {
   };
 }
 
-/** A failed item's Retry; the new pending tile replaces it (`onRetried` gets the new job). */
+/**
+ * A failed item's Retry, as the selection bar offers it: for any failed item with a run, also one
+ * cleared from the queue, unless Studio is about to run it again itself. The new pending tile
+ * replaces it (`onRetried` gets the new job).
+ */
 function useRetryAction(
   item: MediaItem,
   retryInStage: boolean,
   onRetried?: (jobId: string) => void,
 ): Action | null {
-  const failed = !retryInStage && item.status === "failed" && Boolean(item.jobId);
+  const jobId = !retryInStage && item.status === "failed" ? item.jobId : undefined;
   // Only a failed item reads the queue, so others don't re-render on each of its polls.
-  const queue = useQuery({ ...queueQuery, subscribed: failed });
-  const retry = useQueueAction(item.jobId);
+  const queue = useQuery({ ...queueQuery, subscribed: Boolean(jobId) });
+  const retry = useQueueAction(jobId);
   const tryAgain = useTryAgain([item]);
-  if (!failed) return null;
-  const job = queue.data?.jobs.find((job) => job.id === item.jobId);
-  if (queue.error)
-    return itemAction("retry", {
-      label: "Refresh",
-      icon: icons.refresh,
-      onClick: () => void queue.refetch(),
-    });
-  if (!job)
-    return queue.isPending
-      ? itemAction("retry", { label: "Loading Generation Status", icon: Loader, disabled: true })
-      : null;
-  if (!failedForGood(job)) return null;
+  if (!jobId) return null;
+  const listed = queue.data?.jobs.find((job) => job.id === jobId);
+  if (listed && !failedForGood(listed)) return null;
   return itemAction("retry", {
     disabled: retry.isPending,
     keepOpen: true,
     onClick: async () => {
-      const replacement = (await tryAgain([job.id])).get(job.id);
+      const replacement = (await tryAgain([jobId])).get(jobId);
       if (replacement) onRetried?.(replacement);
     },
   });

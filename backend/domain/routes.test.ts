@@ -337,6 +337,11 @@ test("Retry admits distinct owned failures in order and leaves refused jobs avai
     assert.equal((await single.json()).job.id, nextFirst.id);
     assert.equal(store.openJobs("alice").length, 4);
     assert.equal(store.job("alice", blocked.id)?.cleared, true);
+    // A failure already cleared from the queue still retries from its gallery item.
+    const cleared = store.save({ ...failed("cleared"), cleared: true });
+    const [again] = await retry([cleared.id]);
+    assert.ok("replacement" in again && again.replacement !== cleared.id);
+    assert.equal(store.openJobs("alice").length, 5);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
