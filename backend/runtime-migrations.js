@@ -113,7 +113,7 @@ export function registerMigrationRoutes(app, { dataDir, adminRefusal, log = logg
       return { status: 200, payload: { ok: true, apply, steps: results } };
     } catch (error) {
       log.warn?.(`[migrations] ${apply ? "Apply" : "Dry run"} failed: ${error.message}`);
-      return { status: 500, payload: { ok: false, error: error.message } };
+      return { status: 500, payload: { error: error.message } };
     }
   });
 }

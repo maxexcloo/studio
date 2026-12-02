@@ -1594,13 +1594,13 @@ export function registerSuggestionRoutes(
       path,
       async (account, { body, stop }) => {
         const refused = refusal(account);
-        if (refused) return { status: 403, payload: { ok: false, error: refused } };
+        if (refused) return { status: 403, payload: { error: refused } };
         try {
           const answer = await run(account?.userId || "", body || {}, { signal: stop });
           return { status: 200, payload: answer };
         } catch (error) {
           const { status = 500, message } = error as Error & { status?: number };
-          return { status, payload: { ok: false, error: message } };
+          return { status, payload: { error: message } };
         }
       },
       { stopOnDisconnect: true },

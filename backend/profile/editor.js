@@ -305,7 +305,6 @@ export function revertEditableProfile(
 export const failure = (error) => ({
   status: error.status || 400,
   payload: {
-    ok: false,
     error: error.message,
     ...(error.checked ? { errors: error.checked.errors, warnings: error.checked.warnings } : {}),
   },

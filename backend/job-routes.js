@@ -80,7 +80,7 @@ export function registerJobRoutes(app, { store, queue }) {
     try {
       await queue.cancel(ownerId, params.id);
     } catch {
-      return { status: 503, payload: { ok: false, error: unconfirmedCancel } };
+      return { status: 503, payload: { error: unconfirmedCancel } };
     }
     const after = store.job(ownerId, params.id)?.status;
     return {

@@ -65,7 +65,7 @@ export function registerGalleryImportRoute(app, { uploaded = () => {} } = {}) {
       return { status: added ? 201 : 200, payload: { ok: true, id: item.id, added } };
     } catch (error) {
       logWarning("Gallery import failed", { account: account?.userId, reason: error.message });
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 }

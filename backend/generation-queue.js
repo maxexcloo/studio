@@ -481,7 +481,7 @@ export function createGenerationQueue({
     // with a stand-in for the prompt still to be written.
     input.writing = writingRequest(input.writing);
     const issue = writingIssue(input.writing, { engine: assistantEngine, account });
-    if (issue) return { status: issue.status, payload: { ok: false, error: issue.error } };
+    if (issue) return { status: issue.status, payload: { error: issue.error } };
     input.prompt = "(written by the prompt assistant)";
     try {
       return await validateGeneration(input, account);
@@ -519,20 +519,20 @@ export function createGenerationQueue({
       try {
         Object.assign(input, withResolution(input, sized));
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     if (directCloud?.isProfile(input)) {
       if (input.audioGuide != null)
         return {
           status: 400,
-          payload: { ok: false, error: "This model does not support a song guide." },
+          payload: { error: "This model does not support a song guide." },
         };
       try {
         await directCloud.resolve({ ownerId: account?.userId || "", input });
         return { status: 200, payload: { ok: true } };
       } catch (error) {
-        return { status: error.status || 400, payload: { ok: false, error: error.message } };
+        return { status: error.status || 400, payload: { error: error.message } };
       }
     }
     return generationRoutes.validateInput(input, account);

@@ -22,7 +22,7 @@ export function registerPreferenceRoutes(app) {
       (ownerId && groupGrants(ownerId)) ||
       Object.fromEntries(personalFeatures.map((feature) => [feature, false])),
   });
-  const refuse = (status, error) => ({ status, payload: { ok: false, error } });
+  const refuse = (status, error) => ({ status, payload: { error } });
   directRoute(app, "GET", "/api/preferences", (account) => ({
     status: 200,
     payload: show(account?.userId || ""),

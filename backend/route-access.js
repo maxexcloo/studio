@@ -6,11 +6,11 @@ import { multiUserEnabled } from "./multi-user-auth.js";
 export function requireLocal(req, res) {
   if (multiUserEnabled) {
     if (canAdmin(req)) return true;
-    res.status(403).json({ ok: false, error: "This action is restricted to administrators." });
+    res.status(403).json({ error: "This action is restricted to administrators." });
     return false;
   }
   if (clientOf(req).thisComputer) return true;
-  res.status(403).json({ ok: false, error: "Only this computer can do this." });
+  res.status(403).json({ error: "Only this computer can do this." });
   return false;
 }
 
@@ -23,7 +23,6 @@ export function requireLocal(req, res) {
 export function requireAdmin(req, res) {
   if (canAdmin(req)) return true;
   res.status(403).json({
-    ok: false,
     reason: "computer-only",
     error: "Do this on the computer running Studio, or as an administrator.",
   });
@@ -39,7 +38,7 @@ export function localRefusal(account) {
   if (adminAccount(account)) return null;
   return {
     status: 403,
-    payload: { ok: false, error: "This action is restricted to administrators." },
+    payload: { error: "This action is restricted to administrators." },
   };
 }
 export function adminRefusal(account) {
@@ -47,7 +46,6 @@ export function adminRefusal(account) {
   return {
     status: 403,
     payload: {
-      ok: false,
       reason: "computer-only",
       error: "Do this on the computer running Studio, or as an administrator.",
     },
@@ -81,10 +79,9 @@ export function routeErrors(error, req, res, next) {
   // A stopped request (the caller went away) is no failure of Studio's.
   if (!error.status && unexpected && error.name !== "AbortError") {
     logger.error(`${req.method} ${req.path} failed`, error);
-    return res.status(500).json({ ok: false, error: "Something went wrong in Studio." });
+    return res.status(500).json({ error: "Something went wrong in Studio." });
   }
   res.status(error.status || 400).json({
-    ok: false,
     error:
       error.type === "entity.too.large"
         ? "That request is too large."

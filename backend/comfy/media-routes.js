@@ -83,13 +83,13 @@ export const outputMime = (filename) =>
  */
 export async function comfyView(account, query) {
   if (!viewable(account, "view", query))
-    return { status: 404, payload: { ok: false, error: "Not an output." } };
+    return { status: 404, payload: { error: "Not an output." } };
   const filename = String(query.filename);
   if (String(query.type || "") === mediaType) {
     const file = localOutputFile(filename, String(query.subfolder || ""), mediaType);
     return file
       ? { status: 200, content: await fs.promises.readFile(file), mime: outputMime(file) }
-      : { status: 404, payload: { ok: false, error: "This file is no longer available." } };
+      : { status: 404, payload: { error: "This file is no longer available." } };
   }
   let response;
   try {
@@ -97,7 +97,7 @@ export async function comfyView(account, query) {
     noteComfyReachable(String(query.worker || ""));
   } catch (error) {
     noteComfyFetchError(String(query.worker || ""), error);
-    return { status: 502, payload: { ok: false, error: error.message } };
+    return { status: 502, payload: { error: error.message } };
   }
   if (!response.ok) return { status: response.status, payload: {} };
   return {
@@ -194,14 +194,14 @@ export function registerComfyMediaRoutes(app) {
     const type = String(req.query.type || "output");
     const worker = String(req.query.worker || "");
     if (!filename) {
-      res.status(400).json({ ok: false, error: "filename is required." });
+      res.status(400).json({ error: "filename is required." });
       return;
     }
     if (
       req.studioAccount &&
       (!ownerMediaTypes.has(type) || !outputFilenameBelongsToRequest(filename, subfolder, req))
     ) {
-      res.status(404).json({ ok: false, error: "Not an output." });
+      res.status(404).json({ error: "Not an output." });
       return;
     }
     // The same outputs /comfy/view serves, and nothing else.
@@ -233,7 +233,7 @@ export function registerComfyMediaRoutes(app) {
         worker,
       );
       if (!thumbnail) {
-        res.status(404).json({ ok: false, error: "Source image is unavailable." });
+        res.status(404).json({ error: "Source image is unavailable." });
         return;
       }
       // The ETag is a source-content hash, so revalidation safely handles a reused filename.
@@ -246,7 +246,7 @@ export function registerComfyMediaRoutes(app) {
       res.type("image/webp");
       await pipeline(fs.createReadStream(thumbnail.file), res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ ok: false, error: error.message });
+      if (!res.headersSent) res.status(502).json({ error: error.message });
       else res.destroy();
     }
   });
@@ -257,7 +257,7 @@ export function registerComfyMediaRoutes(app) {
         ? req.params.path.join("/")
         : req.params.path;
       if (!viewable(req.studioAccount, proxyPath, req.query)) {
-        res.status(404).json({ ok: false, error: "Not an output." });
+        res.status(404).json({ error: "Not an output." });
         return;
       }
       // Forward conditional headers so an unchanged image gets a 304 instead of a
@@ -275,7 +275,7 @@ export function registerComfyMediaRoutes(app) {
           mediaType,
         );
         if (!file) {
-          res.status(404).json({ ok: false, error: "This file is no longer available." });
+          res.status(404).json({ error: "This file is no longer available." });
           return;
         }
         if (req.query.download === "1") res.attachment(path.basename(file));
@@ -326,7 +326,7 @@ export function registerComfyMediaRoutes(app) {
       res.type(response.headers.get("content-type") || "application/octet-stream");
       await pipeline(Readable.fromWeb(response.body), res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ ok: false, error: error.message });
+      if (!res.headersSent) res.status(502).json({ error: error.message });
       else res.destroy();
     }
   });

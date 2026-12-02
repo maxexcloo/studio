@@ -140,7 +140,7 @@ export function registerLinkImportRoute(
         });
         return { status: 200, payload: { ok: true, ...result } };
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     },
     { stopOnDisconnect: true },
@@ -206,7 +206,7 @@ export function registerLinkImportRoute(
       return { status: 201, payload: { ok: true, imported: 1, failed: [] } };
     } catch (error) {
       logWarning("Link import failed", { account: account?.userId, reason: error.message });
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 }

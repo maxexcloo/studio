@@ -137,7 +137,7 @@ test("The queue lists model downloads to stop, resume, retry or discard one at a
         // Like the server while ComfyUI is parked: discarding writes to its model library.
         if (parked) {
           parked = false;
-          return route.fulfill({ status: 409, json: { ok: false, error: parkedError } });
+          return route.fulfill({ status: 409, json: { error: parkedError } });
         }
         state.paused = state.paused.filter((item) => item.id !== id);
         state.recent = state.recent.map((item) =>

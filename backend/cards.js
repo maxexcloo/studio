@@ -114,8 +114,7 @@ export function deleteCharacter(ownerId, id) {
 /** Why the account may not use characters, as a route's answer, or null. */
 export const refusal = (account) => {
   if (!account) return localRefusal(account);
-  if (!mayUseFeature(account, "characters"))
-    return { status: 403, payload: { ok: false, error: cardsOff } };
+  if (!mayUseFeature(account, "characters")) return { status: 403, payload: { error: cardsOff } };
   return null;
 };
 
@@ -211,10 +210,10 @@ export function registerCardRoutes(app) {
         return run(account, account?.userId || "", input);
       } catch (error) {
         if (!(error instanceof CardError)) throw error;
-        return { status: error.status, payload: { ok: false, error: error.message } };
+        return { status: error.status, payload: { error: error.message } };
       }
     });
-  const missing = { status: 404, payload: { ok: false, error: "No such person." } };
+  const missing = { status: 404, payload: { error: "No such person." } };
   const reply = (status, account, character) => ({
     status,
     payload: { ok: true, character: shownCharacter(account, character) },

@@ -17,7 +17,7 @@ export function registerVideoEditRoutes(app, { store }) {
   directRoute(app, "POST", "/api/gallery/video-edit", async (account, { body }) => {
     const { galleryItemId, kind } = body || {};
     if (!videoEditKinds.includes(kind))
-      return { status: 400, payload: { ok: false, error: "Unknown video edit." } };
+      return { status: 400, payload: { error: "Unknown video edit." } };
     const item = galleryItem(galleryItemId);
     const media =
       item?.type === "video" &&
@@ -28,7 +28,7 @@ export function registerVideoEditRoutes(app, { store }) {
     if (!source)
       return {
         status: 404,
-        payload: { ok: false, error: "That video is no longer in the gallery." },
+        payload: { error: "That video is no longer in the gallery." },
       };
     const name = `${path.parse(media.filename).name}-${kind}-${crypto.randomUUID().slice(0, 8)}.mp4`;
     const output = mediaPath(name, media.subfolder);
@@ -36,7 +36,7 @@ export function registerVideoEditRoutes(app, { store }) {
       await editClip(source, output, kind);
     } catch (error) {
       await fs.promises.rm(output, { force: true });
-      return { status: 500, payload: { ok: false, error: error.message } };
+      return { status: 500, payload: { error: error.message } };
     }
     const ownerId = item.ownerId || "";
     const parent = item.jobId ? store.job(ownerId, item.jobId) : undefined;

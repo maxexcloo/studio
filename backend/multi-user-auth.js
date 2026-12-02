@@ -352,7 +352,6 @@ function accountAdminRefusal(account) {
   return {
     status: multiUserEnabled ? 403 : 404,
     payload: {
-      ok: false,
       error: multiUserEnabled
         ? "Administrator access is required."
         : "Account management is disabled.",
@@ -381,14 +380,13 @@ export function registerMultiUserAuthRoutes(
     app[method](path, (req, res) =>
       multiUserEnabled || path === "/api/accounts/status"
         ? handler(req, res)
-        : res.status(404).json({ ok: false, error: "Accounts are disabled." }),
+        : res.status(404).json({ error: "Accounts are disabled." }),
     );
   const [get, post, patch] = ["get", "post", "patch"].map(route);
   /** An administrator's account route that MCP's admin tools also call. */
   const admin = (method, path, run) =>
     directRoute(app, method, path, (account, input) => {
-      if (!multiUserEnabled)
-        return { status: 404, payload: { ok: false, error: "Accounts are disabled." } };
+      if (!multiUserEnabled) return { status: 404, payload: { error: "Accounts are disabled." } };
       return accountAdminRefusal(account) || run(account, input);
     });
   let bootstrapping = null;
@@ -406,23 +404,18 @@ export function registerMultiUserAuthRoutes(
 
   post("/api/accounts/bootstrap", async (req, res) => {
     if (!multiUserEnabled || accountStoreSnapshot().accounts.length) {
-      res
-        .status(409)
-        .json({ ok: false, error: "Recovery administrator setup is already complete." });
+      res.status(409).json({ error: "Recovery administrator setup is already complete." });
       return;
     }
     if (!clientOf(req).thisComputer) {
       res.status(403).json({
-        ok: false,
         reason: "this-computer",
         error: "Create the recovery administrator on the computer running Studio.",
       });
       return;
     }
     if (bootstrapping) {
-      res
-        .status(409)
-        .json({ ok: false, error: "Recovery administrator setup is already in progress." });
+      res.status(409).json({ error: "Recovery administrator setup is already in progress." });
       return;
     }
     try {
@@ -448,15 +441,14 @@ export function registerMultiUserAuthRoutes(
         }),
       );
     } catch (error) {
-      res.status(400).json({ ok: false, error: error.message });
+      res.status(400).json({ error: error.message });
     } finally {
       bootstrapping = null;
     }
   });
 
   post("/api/accounts/sign-in", async (req, res) => {
-    if (!multiUserEnabled)
-      return res.status(404).json({ ok: false, error: "Account sign-in is disabled." });
+    if (!multiUserEnabled) return res.status(404).json({ error: "Account sign-in is disabled." });
     const result = await limiter.attempt(guessLane(req), false, () =>
       verifyLocalAccount(req.body?.username, req.body?.password),
     );
@@ -464,7 +456,7 @@ export function registerMultiUserAuthRoutes(
       res
         .status(429)
         .setHeader("Retry-After", "1")
-        .json({ ok: false, error: "Wait a moment, then try again." });
+        .json({ error: "Wait a moment, then try again." });
       return;
     }
     if (result.reason === "locked") {
@@ -472,7 +464,6 @@ export function registerMultiUserAuthRoutes(
         .status(429)
         .setHeader("Retry-After", String(Math.ceil(result.retryAfterMs / 1000)))
         .json({
-          ok: false,
           error: `Too many sign-in attempts. Try again in ${waitWords(result.retryAfterMs)}.`,
         });
       return;
@@ -481,7 +472,6 @@ export function registerMultiUserAuthRoutes(
       if (result.retryAfterMs)
         res.setHeader("Retry-After", String(Math.ceil(result.retryAfterMs / 1000)));
       res.status(401).json({
-        ok: false,
         error: "That email or password is incorrect, or the account is not approved.",
       });
       return;
@@ -504,8 +494,7 @@ export function registerMultiUserAuthRoutes(
     ].join("; ");
 
   get("/api/accounts/oidc/start", async (req, res) => {
-    if (!oidc)
-      return res.status(404).json({ ok: false, error: "Single sign-on is not configured." });
+    if (!oidc) return res.status(404).json({ error: "Single sign-on is not configured." });
     try {
       const { url, state } = await oidc.start(guessLane(req));
       appendCookie(res, stateCookie(req, state, 600));
@@ -518,8 +507,7 @@ export function registerMultiUserAuthRoutes(
   });
 
   get("/api/accounts/oidc/callback", async (req, res) => {
-    if (!oidc)
-      return res.status(404).json({ ok: false, error: "Single sign-on is not configured." });
+    if (!oidc) return res.status(404).json({ error: "Single sign-on is not configured." });
     appendCookie(res, stateCookie(req, "", 0));
     res.setHeader("Cache-Control", "no-store");
     try {
@@ -548,8 +536,7 @@ export function registerMultiUserAuthRoutes(
 
   get("/api/accounts/mcp-token", (req, res) => {
     const account = accountForRequest(req);
-    if (!account)
-      return res.status(401).json({ ok: false, error: "Sign in to manage your MCP token." });
+    if (!account) return res.status(401).json({ error: "Sign in to manage your MCP token." });
     res.setHeader("Cache-Control", "no-store");
     const endpointBase =
       process.env.STUDIO_MCP_PUBLIC_URL?.replace(/\/+$/, "") ||
@@ -566,23 +553,21 @@ export function registerMultiUserAuthRoutes(
   get("/api/accounts/mcp-token/reveal", (req, res) => {
     const account = accountForRequest(req);
     if (!account || account.credential)
-      return res.status(401).json({ ok: false, error: "Sign in to view your MCP token." });
+      return res.status(401).json({ error: "Sign in to view your MCP token." });
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, token: accountMcpToken(account.userId) });
   });
 
   post("/api/accounts/mcp-token", (req, res) => {
     const account = accountForRequest(req);
-    if (!account)
-      return res.status(401).json({ ok: false, error: "Sign in to manage your MCP token." });
+    if (!account) return res.status(401).json({ error: "Sign in to manage your MCP token." });
     res.setHeader("Cache-Control", "no-store");
     res.json({ ok: true, ...rotateAccountMcpToken(account.userId) });
   });
 
   post("/api/accounts/mcp-token/revoke", (req, res) => {
     const account = accountForRequest(req);
-    if (!account)
-      return res.status(401).json({ ok: false, error: "Sign in to manage your MCP token." });
+    if (!account) return res.status(401).json({ error: "Sign in to manage your MCP token." });
     revokeAccountMcpToken(account.userId);
     res.json({ ok: true, ...accountMcpTokenStatus(account.userId) });
   });
@@ -591,7 +576,7 @@ export function registerMultiUserAuthRoutes(
   get("/api/accounts/me", (req, res) => {
     const access = accountForRequest(req);
     const account = access && ownAccount(access.userId);
-    if (!account) return res.status(401).json({ ok: false, error: "Sign in to see your account." });
+    if (!account) return res.status(401).json({ error: "Sign in to see your account." });
     res.setHeader("Cache-Control", "no-store");
     const endpointBase =
       process.env.STUDIO_MCP_PUBLIC_URL?.replace(/\/+$/, "") ||
@@ -606,7 +591,7 @@ export function registerMultiUserAuthRoutes(
   patch("/api/accounts/me", async (req, res) => {
     const access = accountForRequest(req);
     if (!access || access.credential === "mcp-token")
-      return res.status(401).json({ ok: false, error: "Sign in to change your account." });
+      return res.status(401).json({ error: "Sign in to change your account." });
     const body = req.body || {};
     const changes = {
       username: body.username,
@@ -633,7 +618,6 @@ export function registerMultiUserAuthRoutes(
           String(Math.max(1, Math.ceil((result.retryAfterMs || 1000) / 1000))),
         )
         .json({
-          ok: false,
           error:
             result.reason === "locked"
               ? `Too many attempts. Try again in ${waitWords(result.retryAfterMs)}.`
@@ -641,8 +625,7 @@ export function registerMultiUserAuthRoutes(
         });
       return;
     }
-    if (!result.ok || !result.value)
-      return res.status(400).json({ ok: false, error: wrongCurrentPassword });
+    if (!result.ok || !result.value) return res.status(400).json({ error: wrongCurrentPassword });
     res.json({ ok: true, account: result.value });
   });
 
@@ -676,7 +659,7 @@ export function registerMultiUserAuthRoutes(
         },
       };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -710,7 +693,7 @@ export function registerMultiUserAuthRoutes(
         payload: { ok: true, profile: saveAccessProfile(body, profiles, cloud) },
       };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -719,7 +702,7 @@ export function registerMultiUserAuthRoutes(
       deleteAccessProfile(params.id);
       return { status: 200, payload: { ok: true } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -744,11 +727,11 @@ export function registerMultiUserAuthRoutes(
       else
         return {
           status: 400,
-          payload: { ok: false, error: "Choose a group, role, account status or password" },
+          payload: { error: "Choose a group, role, account status or password" },
         };
       return { status: 200, payload: { ok: true, account } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -757,7 +740,7 @@ export function registerMultiUserAuthRoutes(
       deleteAccount(params.id, actor?.userId);
       return { status: 200, payload: { ok: true } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 }

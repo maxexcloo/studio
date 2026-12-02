@@ -96,7 +96,7 @@ export function registerStatusRoutes(app, { cloudUsage, observeServices, queue }
       fs.rmSync(probe, { force: true });
       res.json({ ok: true, ready: true });
     } catch {
-      res.status(503).json({ ok: false, ready: false, error: "The data folder is not writable." });
+      res.status(503).json({ ready: false, error: "The data folder is not writable." });
     }
   });
 

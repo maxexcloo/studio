@@ -479,7 +479,6 @@ function requireSignedIn(req, res, next) {
   if (multiUserEnabled) return enforceMultiUserRequest(req, res, next, { accountForRequest });
   if (clientOf(req).thisComputer) return next();
   res.status(403).json({
-    ok: false,
     reason: "this-computer",
     error:
       "Only this computer can open this single-user Studio. Use account mode (STUDIO_MULTI_USER=1) for other devices.",
@@ -1481,9 +1480,7 @@ registerComfyMediaRoutes(app);
 const dist = path.join(projectRoot, "dist");
 // An unknown API route must fail as JSON, never fall through to the app page.
 app.all("/api/*splat", (_req, res) =>
-  res
-    .status(404)
-    .json({ ok: false, error: "Unknown API route. If Studio was updated, restart it." }),
+  res.status(404).json({ error: "Unknown API route. If Studio was updated, restart it." }),
 );
 
 if (fs.existsSync(dist)) serveApp(app, dist);

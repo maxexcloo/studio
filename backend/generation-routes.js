@@ -70,7 +70,7 @@ export function createGenerationSubmission({
     if (!workers.length)
       return {
         status: 503,
-        payload: { ok: false, reason: "no-worker", error: noWorkerMessage(kindCapability) },
+        payload: { reason: "no-worker", error: noWorkerMessage(kindCapability) },
       };
     if (
       !checked &&
@@ -121,12 +121,11 @@ export function createGenerationSubmission({
         )
           return {
             status: 503,
-            payload: { ok: false, reason: "no-worker", error: noWorkerMessage("video") },
+            payload: { reason: "no-worker", error: noWorkerMessage("video") },
           };
         return {
           status: 400,
           payload: {
-            ok: false,
             error:
               "This profile is unavailable on its configured backend. Rescan models; the job was not submitted.",
           },
@@ -140,7 +139,6 @@ export function createGenerationSubmission({
         return {
           status: 400,
           payload: {
-            ok: false,
             permanent: true,
             error: "The requested checkpoint does not match the selected model.",
           },
@@ -153,7 +151,6 @@ export function createGenerationSubmission({
           return {
             status: 403,
             payload: {
-              ok: false,
               permanent: true,
               error: "This account cannot use the selected model.",
             },
@@ -165,7 +162,7 @@ export function createGenerationSubmission({
         )
           return {
             status: 403,
-            payload: { ok: false, permanent: true, error: "LoRAs are off for this account." },
+            payload: { permanent: true, error: "LoRAs are off for this account." },
           };
         const allowed = loraAllowed(account);
         const refused = (Array.isArray(input?.loras) ? input.loras : []).find(
@@ -175,7 +172,6 @@ export function createGenerationSubmission({
           return {
             status: 403,
             payload: {
-              ok: false,
               permanent: true,
               error: `This account cannot use the LoRA “${refused.name}”.`,
             },
@@ -189,7 +185,6 @@ export function createGenerationSubmission({
         return {
           status: 409,
           payload: {
-            ok: false,
             reason: "backend-not-ready",
             error: `${backend.label} isn't ready for ${profile.label}: ${backend.reason}`,
           },
@@ -208,7 +203,7 @@ export function createGenerationSubmission({
       if (!worker)
         return {
           status: 503,
-          payload: { ok: false, error: "The selected worker is no longer configured." },
+          payload: { error: "The selected worker is no longer configured." },
         };
       // Video and audio slots take the account's own finished videos, which only Radiance reads.
       const slots = profileOnBackend(profile, input.profileBackend)?.mediaInputs || [];
@@ -227,7 +222,6 @@ export function createGenerationSubmission({
         return {
           status: 400,
           payload: {
-            ok: false,
             permanent: true,
             error: "Use start and end frames or references, not both.",
           },
@@ -236,7 +230,6 @@ export function createGenerationSubmission({
         return {
           status: 400,
           payload: {
-            ok: false,
             permanent: true,
             error: "Only Radiance video models take video and audio references.",
           },
@@ -249,7 +242,6 @@ export function createGenerationSubmission({
         return {
           status: 400,
           payload: {
-            ok: false,
             permanent: true,
             error:
               "Choose finished videos from your Studio Gallery for video and audio references.",
@@ -261,7 +253,6 @@ export function createGenerationSubmission({
           return {
             status: 400,
             payload: {
-              ok: false,
               permanent: true,
               error: "This model does not support a song guide.",
             },
@@ -271,7 +262,7 @@ export function createGenerationSubmission({
         } catch (error) {
           return {
             status: 400,
-            payload: { ok: false, permanent: true, error: error.message },
+            payload: { permanent: true, error: error.message },
           };
         }
       }
@@ -279,7 +270,6 @@ export function createGenerationSubmission({
         return {
           status: 503,
           payload: {
-            ok: false,
             reason: "no-worker",
             error: noWorkerMessage(capabilityForProfile(profile)),
           },
@@ -294,7 +284,6 @@ export function createGenerationSubmission({
       return {
         status: 503,
         payload: {
-          ok: false,
           ...(error?.noWorker ? { reason: "no-worker" } : {}),
           error: error.message,
         },
@@ -341,7 +330,7 @@ export function createGenerationSubmission({
     } catch (error) {
       return {
         status: 503,
-        payload: { ok: false, error: comfyDownMessage(backend, error?.message) },
+        payload: { error: comfyDownMessage(backend, error?.message) },
       };
     }
     try {
@@ -373,7 +362,7 @@ export function createGenerationSubmission({
       }
       return { body };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   }
 
@@ -389,7 +378,7 @@ export function createGenerationSubmission({
       if (foreign)
         return {
           status: 409,
-          payload: { ok: false, permanent: true, error: "That generation ID is already in use." },
+          payload: { permanent: true, error: "That generation ID is already in use." },
         };
     }
     if (existing)
@@ -470,7 +459,7 @@ export function createGenerationSubmission({
         }
       } catch (error) {
         if (!(error instanceof CardError)) throw error;
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // Radiance uploads references with its request rather than staging them in ComfyUI.
@@ -490,7 +479,7 @@ export function createGenerationSubmission({
           },
         );
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.js).
@@ -500,7 +489,7 @@ export function createGenerationSubmission({
       try {
         body.inpaint = await prepareInpaint(account, body);
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // An empty painted mask falls back to a normal run, so apply normal sizing too.
@@ -527,7 +516,7 @@ export function createGenerationSubmission({
         });
         body.referenceAssets = [replacement, ...others];
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // Plain img2img samples at the staged image's size, irrespective of the empty latent controls.
@@ -688,11 +677,11 @@ export function createGenerationSubmission({
       if (routed.offline) {
         const profile = profileOnBackend(routed.profile, input.profileBackend);
         if (!String(input?.prompt || "").trim())
-          return { status: 400, payload: { ok: false, error: "Enter a prompt." } };
+          return { status: 400, payload: { error: "Enter a prompt." } };
         if (input.kind && input.kind !== routed.profile.kind)
           return {
             status: 400,
-            payload: { ok: false, error: "The selected model does not support this media kind." },
+            payload: { error: "The selected model does not support this media kind." },
           };
         for (const [field, ceiling] of Object.entries({
           count: 4096,
@@ -713,7 +702,7 @@ export function createGenerationSubmission({
           )
             return {
               status: 400,
-              payload: { ok: false, error: `${field} must be between ${minimum} and ${maximum}.` },
+              payload: { error: `${field} must be between ${minimum} and ${maximum}.` },
             };
         }
         const references = input.referenceAssets || [];
@@ -732,14 +721,13 @@ export function createGenerationSubmission({
           return {
             status: 400,
             payload: {
-              ok: false,
               error: "Choose reference images belonging to this account.",
             },
           };
         if (profile.capabilities?.startImageRequired && !references.length)
           return {
             status: 400,
-            payload: { ok: false, error: "A reference image is required for this workflow." },
+            payload: { error: "A reference image is required for this workflow." },
           };
         try {
           validateReferenceSlots(references, profile);
@@ -769,7 +757,7 @@ export function createGenerationSubmission({
             }
           }
         } catch (error) {
-          return { status: 400, payload: { ok: false, error: error.message } };
+          return { status: 400, payload: { error: error.message } };
         }
         if (radiance) {
           const mode = resolveImageMode(profile, input);

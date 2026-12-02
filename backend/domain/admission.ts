@@ -55,7 +55,7 @@ export function createGenerationAdmission(options: AdmissionOptions) {
     origin?: QueueOrigin,
   ): Promise<DomainResponse> => {
     if (account?.authenticated === false)
-      return { status: 401, payload: { ok: false, error: "This account no longer has access." } };
+      return { status: 401, payload: { error: "This account no longer has access." } };
     const ownerId = account?.userId || "";
     const scopedSession = scope && options.store.session(ownerId, scope.sessionId);
     if (scope && !scopedSession) return { status: 404, payload: { error: "Session not found." } };
@@ -142,12 +142,12 @@ export function createGenerationAdmission(options: AdmissionOptions) {
           jobs = await step("enqueue", () => options.store.enqueueAll(ownerId, session, queued));
         } catch (error) {
           if (error instanceof DreamCeilingError)
-            return { status: 429, payload: { ok: false, error: error.message } };
+            return { status: 429, payload: { error: error.message } };
           const failure = error as Error & { code?: string };
           if (String(failure.code || "").startsWith("ERR_SQLITE"))
             return {
               status: 409,
-              payload: { ok: false, error: "That generation ID is already in use." },
+              payload: { error: "That generation ID is already in use." },
             };
           throw error;
         }

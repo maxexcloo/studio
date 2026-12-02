@@ -49,12 +49,11 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
   }
   const alreadyUpscaling = {
     status: 409,
-    payload: { ok: false, error: "This result is already being upscaled." },
+    payload: { error: "This result is already being upscaled." },
   };
   const noUpscaleWorker = () => ({
     status: 503,
     payload: {
-      ok: false,
       offline: true,
       noWorker: true,
       error: noWorkerMessage("upscale"),
@@ -75,7 +74,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
         failure: {
           status: 503,
           payload: {
-            ok: false,
             offline: true,
             error: `${isDefaultBackend(worker) ? "ComfyUI" : workerById(worker)?.name || "The upscale worker"} is offline.`,
           },
@@ -165,7 +163,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 400,
         payload: {
-          ok: false,
           error: "Choose an upscale target of 2048 or 4096, or 0 for automatic sizing.",
         },
       };
@@ -178,7 +175,7 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     if (account && !ownedItem)
       return {
         status: 404,
-        payload: { ok: false, reason: "missing", error: "This image is no longer in the gallery." },
+        payload: { reason: "missing", error: "This image is no longer in the gallery." },
       };
     const item = ownedItem || findUpscaleTarget(itemId);
     const kind = item?.type === "video" ? "video" : "image";
@@ -189,11 +186,11 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     if (!isUpscaleEngine(engine) || !supportsUpscale(kind, engine))
       return {
         status: 400,
-        payload: { ok: false, error: "Choose an upscaler for this media type." },
+        payload: { error: "Choose an upscaler for this media type." },
       };
     const faceDetail = Boolean(request.faceDetail) && item?.type === "image";
     if (faceDetail && engine !== "seedvr2")
-      return { status: 400, payload: { ok: false, error: "Face Detail requires SeedVR2." } };
+      return { status: 400, payload: { error: "Face Detail requires SeedVR2." } };
     const { worker, info, failure } = await selectedWorker(kind, engine, quality, { faceDetail });
     if (failure) return failure;
     const standalone = isStandaloneUpscaleWorker(workerById(worker));
@@ -202,7 +199,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 400,
         payload: {
-          ok: false,
           error:
             engine === "seedvr2"
               ? upscaleUnready(status)
@@ -214,7 +210,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 400,
         payload: {
-          ok: false,
           error: `Face detail needs the Impact Pack nodes: ${status.faceDetail.missingNodes.join(", ")}.`,
         },
       };
@@ -223,7 +218,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 404,
         payload: {
-          ok: false,
           reason: "missing",
           error:
             "This image is no longer in the gallery. It may have been deleted on another device. Reload the page.",
@@ -233,7 +227,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 400,
         payload: {
-          ok: false,
           reason: "video",
           error: "Upscale supports gallery images and videos.",
         },
@@ -242,7 +235,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 409,
         payload: {
-          ok: false,
           reason: "unfinished",
           error: "This image is still rendering. Upscale it when it's done.",
         },
@@ -274,7 +266,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 400,
         payload: {
-          ok: false,
           reason: "source",
           error: `Couldn't read the original image: ${error.message}`,
         },
@@ -284,7 +275,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 502,
         payload: {
-          ok: false,
           reason: "source",
           error:
             "ComfyUI didn't accept the original image. Make sure ComfyUI is running and can write to its input folder.",
@@ -307,7 +297,6 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
       return {
         status: 404,
         payload: {
-          ok: false,
           reason: "missing",
           error: "This result is no longer in the gallery.",
         },
@@ -353,12 +342,12 @@ export function registerUpscaleRoutes(app, { loadComfyContext, queue, store, con
     if (!item || !recordBelongsToAccount(item, account))
       return {
         status: 404,
-        payload: { ok: false, error: "This result is no longer in the gallery." },
+        payload: { error: "This result is no longer in the gallery." },
       };
     if (!item.upscale?.url)
       return {
         status: 400,
-        payload: { ok: false, error: "This result has no upscale to switch to." },
+        payload: { error: "This result has no upscale to switch to." },
       };
     const upscaleActive = typeof body.active === "boolean" ? body.active : !item.upscaleActive;
     updateGalleryJob(item.id, { upscaleActive });
