@@ -49,24 +49,17 @@ test("a run with no saved image becomes a visible failure", () => {
   assert.match(failure.hint, /Save Image/);
 });
 
-test("each fixable failure names its one-click fix", () => {
+test("known failures get their headline", () => {
   assert.equal(
     describeFailure({
       message: "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2 GiB",
-    }).fix,
-    "memory",
-  );
-  assert.equal(
-    describeFailure({
-      message: "Error while deserializing header: invalid header",
-      nodeType: "VAELoader",
-    }).fix,
-    "redownload",
+    }).title,
+    "The GPU ran out of memory",
   );
   assert.equal(
     describeFailure({ message: "Prompt outputs failed validation: Value not in list: ckpt_name" })
-      .fix,
-    "rescan",
+      .title,
+    "ComfyUI can't find a file this run uses",
   );
   assert.equal(
     describeFailure({ message: "ComfyUI no longer has this run. It may have restarted." }).title,
@@ -80,16 +73,9 @@ test("each fixable failure names its one-click fix", () => {
 
 test("an unrelated memory message is not called out of memory", () => {
   assert.notEqual(
-    describeFailure({ message: "CUDA error: an illegal memory access was encountered" }).fix,
-    "memory",
+    describeFailure({ message: "CUDA error: an illegal memory access was encountered" }).title,
+    "The GPU ran out of memory",
   );
-});
-
-test("a missing node names its class from ComfyUI's validation answer", () => {
-  const raw = `Comfy 400: {"error": {"type": "missing_node_type", "message": "Node 'Face fix' not found. The custom node may not be installed.", "extra_info": {"node_id": "4", "class_type": "FaceDetailer", "node_title": "Face fix"}}, "node_errors": {}}`;
-  const failure = describeFailure({ message: raw });
-  assert.equal(failure.fix, "node");
-  assert.equal(failure.missingNode, "FaceDetailer");
 });
 
 test("the plain summary leads while ComfyUI's own words stay in the detail", () => {
@@ -139,7 +125,6 @@ test("Radiance startup memory failures explain the model load and stay eligible 
   assert.equal(failure.title, "Radiance ran out of memory loading the model");
   assert.match(failure.hint, /worker's available memory/);
   assert.equal(failure.summary, message);
-  assert.equal(failure.fix, "retry");
   assert.equal(failure.permanent, false);
 });
 
@@ -148,7 +133,7 @@ test("an image transport failure names Radiance", () => {
     message: "Radiance: image connection failed while waiting for a response (ECONNRESET).",
   });
   assert.equal(failure.title, "Lost the connection to Radiance");
-  assert.equal(failure.fix, "retry");
+  assert.equal(failure.permanent, false);
 });
 
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {
