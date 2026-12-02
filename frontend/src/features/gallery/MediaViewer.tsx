@@ -121,7 +121,7 @@ function ViewerVideo({
   hideControls?: boolean;
   onDisplayed?: () => void;
 }) {
-  const { muted, setMuted, onVolumeChange } = useVideoSound();
+  const { muted, setMuted, onVolumeChange } = useVideoSound(hideControls);
   const player = useRef<HTMLVideoElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement>();
   const [showProgress, setShowProgress] = useState(false);
@@ -164,6 +164,10 @@ function ViewerVideo({
     play();
     return () => stopPlayback.current?.();
   }, [id, src, play]);
+  // Media alone opens on a tap or key, which lets the sound autoplay withheld start.
+  useEffect(() => {
+    if (hideControls && !muted && (silentFallback.current || refused)) play(false);
+  }, [hideControls, muted, refused, play]);
   const hide = useRef(0);
   useEffect(() => () => clearTimeout(hide.current), []);
   const reveal = () => {
