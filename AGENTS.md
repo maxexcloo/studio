@@ -191,7 +191,8 @@ recur across features.
   Dream shows one card per unseen idea, set or comparison. Expand a set to
   inspect its members. A verdict applies to the whole set. Library rates
   existing results. Both use the same Images and Videos selector. The fullscreen
-  preview fills the stage above the verdicts and shares the viewer's
+  preview fills a black stage above the verdicts, its chrome dark in either
+  scheme, and shares the viewer's
   gestures, top chrome, media controls and Details surface. Verdicts in
   fullscreen use the buttons. Passing a Dream result dislikes it and keeps it in
   Discards for reference. Holding Pass or opening its context menu opens the
