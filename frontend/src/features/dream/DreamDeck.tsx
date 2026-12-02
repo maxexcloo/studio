@@ -84,6 +84,7 @@ export function useJudge(
         return post(pairAnswerPath(judgement.card.pairId), {
           answer: judgement.verdict,
           ...(judgement.superLike && { like: true }),
+          ...("likedSides" in judgement && judgement.likedSides && { liked: judgement.likedSides }),
         });
       }
       if (judgement.card.kind === "set")
@@ -190,15 +191,17 @@ const swipeVerdicts: Record<Direction, DeckVerdict> = { left: "pass", right: "ac
 const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
 
 /** What each verdict does to the card as it stands, for its tooltip. */
-function verdictDescriptions(card: DeckCard, picked: number[]) {
+function verdictDescriptions(card: DeckCard, picked: number[], liked: number[]) {
   const multi = card.kind === "pair" || card.kind === "set";
   const rating = card.kind === "library";
   return {
-    pass: passTakesReason(card)
-      ? "Hold to Add a Reason"
-      : rating
-        ? "Rate Disliked"
-        : "Dislike Every Image",
+    pass: liked.length
+      ? "Keep the Liked & Pass the Rest"
+      : passTakesReason(card)
+        ? "Hold to Add a Reason"
+        : rating
+          ? "Rate Disliked"
+          : "Dislike Every Image",
     like: rating
       ? "Rate Liked"
       : !multi
@@ -269,6 +272,7 @@ export function DreamDeck({
       key: card.key,
       side: judgement.side ?? 0,
       picked: judgement.picked ?? [],
+      liked: judgement.liked ?? [],
       solo: false,
       bare: false,
       keyboard: false,
@@ -307,6 +311,7 @@ export function DreamDeck({
   const members = top ? cardMembers(top) : [];
   const side = Math.min(cardView.side, Math.max(0, members.length - 1));
   const picked = cardView.picked;
+  const liked = cardView.liked;
   const sourceItem = top?.kind === "dream" || top?.kind === "library" ? top.item : undefined;
   const sourceId = sourceItem?.type === "image" ? sourceItem.parentItemId : undefined;
   const source = useQuery({
@@ -373,6 +378,13 @@ export function DreamDeck({
     if (!canPickAll || busy.current) return;
     update({ picked: picked.length === members.length ? [] : members.map((_, index) => index) });
   }
+  /** Likes a side on its own, keeping the card until its verdict; again takes the Like back. */
+  function toggleLike(index: number) {
+    if (!top || (top.kind !== "pair" && top.kind !== "set") || busy.current) return;
+    update({
+      liked: liked.includes(index) ? liked.filter((entry) => entry !== index) : [...liked, index],
+    });
+  }
   function toggleBare() {
     // Hiding the chrome removes any focused control in it; the view keeps the shortcuts working.
     if (!bare) root.current?.focus({ preventScroll: true });
@@ -389,10 +401,12 @@ export function DreamDeck({
       return next;
     });
   }
-  /** Puts the last judged card back on top and takes its judgement back. */
+  /** Takes back the top card's last side Like, or else puts the last judged card back on top. */
   function undo() {
+    if (busy.current) return;
+    if (liked.length) return update({ liked: liked.slice(0, -1) });
     const last = history.at(-1);
-    if (!last || busy.current) return;
+    if (!last) return;
     setHistory((previous) => previous.slice(0, -1));
     const { card } = last;
     if (card.kind === "dream") returnItems([card.item]);
@@ -406,7 +420,7 @@ export function DreamDeck({
     busy.current = true;
     try {
       await fly.current?.(directions[verdict]);
-      const judgement = custom ?? deckJudgement(top, verdict, { side, picked, reason });
+      const judgement = custom ?? deckJudgement(top, verdict, { side, picked, liked, reason });
       decide(top);
       judge.mutate(judgement);
       setHistory((previous) => [...previous, judgement]);
@@ -490,7 +504,7 @@ export function DreamDeck({
         )}
       </>
     );
-  const names = verdictNames(top, side, picked);
+  const names = verdictNames(top, side, picked, liked);
   const multi = members.length > 1;
   const solo = phone || cardView.solo || !multi;
   const count = members.length;
@@ -526,6 +540,7 @@ export function DreamDeck({
     setSide,
     togglePick,
     pickAll: canPickAll ? pickAll : undefined,
+    toggleLike,
     setSolo: (index: number) => update({ side: index, solo: true }),
     toggleBare,
     details: { opened: details, toggle: () => setDetails(!details) },
@@ -602,10 +617,11 @@ export function DreamDeck({
             card={top}
             item={shownItem}
             names={names}
-            descriptions={verdictDescriptions(top, picked)}
+            descriptions={verdictDescriptions(top, picked, liked)}
             act={(verdict, reason) => void act(verdict, reason)}
             undo={undo}
-            canUndo={history.length > 0}
+            canUndo={history.length > 0 || liked.length > 0}
+            takesReason={passTakesReason(top) && !liked.length}
             assistant={
               <DreamSuggestions
                 card={top}
@@ -643,4 +659,11 @@ export function DreamDeck({
   );
 }
 
-const defaultView: CardView = { side: 0, picked: [], solo: false, bare: false, keyboard: false };
+const defaultView: CardView = {
+  side: 0,
+  picked: [],
+  liked: [],
+  solo: false,
+  bare: false,
+  keyboard: false,
+};

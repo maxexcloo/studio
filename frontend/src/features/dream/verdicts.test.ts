@@ -65,3 +65,20 @@ test("Accept keeps the picks and Like keeps and rates them, passing the rest", (
   assert.equal(deckJudgement(single, "pass", {}).passReason, "skip");
   assert.equal(deckJudgement(library, "pass", {}).passReason, undefined);
 });
+
+test("Sides liked on their own stay kept and liked, and Pass passes only the rest", () => {
+  assert.equal(verdictNames(set, 0, [], [1]).pass, "Pass Rest");
+  const pass = deckJudgement(pair, "pass", { liked: [1], reason: "glitch" });
+  assert.deepEqual(
+    [pass.verdict, "likedSides" in pass && pass.likedSides, pass.passReason],
+    ["b", ["b"], undefined],
+  );
+  const accept = deckJudgement(pair, "accept", { picked: [0], liked: [1] });
+  assert.deepEqual([accept.verdict, "likedSides" in accept && accept.likedSides], ["ab", ["b"]]);
+  const like = deckJudgement(pair, "like", { side: 0, liked: [1] });
+  assert.deepEqual([like.verdict, "likedSides" in like && like.likedSides], ["ab", ["a", "b"]]);
+  const discard = deckJudgement(set, "pass", { liked: [2] });
+  assert.deepEqual("overrides" in discard && discard.overrides, { 3: "like" });
+  const kept = deckJudgement(set, "accept", { picked: [0], liked: [2] });
+  assert.deepEqual("overrides" in kept && kept.overrides, { 2: "discard", 3: "like" });
+});

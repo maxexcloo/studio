@@ -1,6 +1,7 @@
 import {
   type PairVerdict,
   dreamDefaults,
+  dreamPairSides,
   dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
@@ -320,7 +321,7 @@ export function registerDreamRoutes(
     });
   });
   route("POST", "/api/dream/pairs/:pairId/answer", (account, { params, body }) => {
-    const { answer, like } = body || {};
+    const { answer, like, liked = [] } = body || {};
     if (!dreamPairVerdicts.includes(answer as PairVerdict))
       return {
         status: 400,
@@ -331,11 +332,18 @@ export function registerDreamRoutes(
       (typeof like !== "boolean" || (like && (answer === "both" || answer === "neither")))
     )
       return { status: 400, payload: { error: "Name the sides to like." } };
+    // Sides liked one by one before the verdict stay liked.
+    if (
+      !Array.isArray(liked) ||
+      liked.some((side) => !dreamPairSides.includes(side)) ||
+      new Set(liked).size !== liked.length
+    )
+      return { status: 400, payload: { error: "Name the liked sides by letter." } };
     try {
       return {
         status: 200,
         payload: {
-          items: dream.answer(owner(account), params.pairId, answer as PairVerdict, like),
+          items: dream.answer(owner(account), params.pairId, answer as PairVerdict, like, liked),
         },
       };
     } catch (error) {

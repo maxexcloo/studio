@@ -212,6 +212,10 @@ recur across features.
   passes the rest, or keeps every side when nothing is picked. Like keeps and
   rates the picks, passing the rest; with nothing picked it rates the side
   shown, keeping only that side of a comparison and the whole of a set.
+  Each side's own Like, under its Pick and marked on its thumbnail, likes
+  that side without ending the card; liked sides stay kept and liked
+  whatever the verdict, so Pass becomes Pass Rest, and Undo takes the last
+  side Like back first. They are sent with the card's verdict.
 - Passing a Dream result dislikes it and keeps it in Discards for reference.
   Holding Pass or opening its context menu opens the reason menu at the press
   point. Too Similar and Glitch pass without a rating and stay out of Dream's

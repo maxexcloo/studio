@@ -200,6 +200,13 @@
   background: var(--mantine-primary-color-filled);
   color: var(--mantine-primary-color-contrast);
 }
+/* A side's own Like sits under its Pick. */
+.pick[data-like] {
+  top: 48px;
+}
+.pick[data-like] > span {
+  color: var(--mantine-color-white);
+}
 .view[data-bare] :is(.label, .pick, .cap) {
   display: none;
 }
@@ -324,7 +331,8 @@
 .thumbName:empty {
   display: none;
 }
-.thumbTick {
+.thumbTick,
+.thumbLike {
   position: absolute;
   top: 3px;
   right: 3px;
@@ -335,6 +343,10 @@
   border-radius: 50%;
   background: var(--mantine-primary-color-filled);
   color: var(--mantine-primary-color-contrast);
+}
+.thumbLike {
+  right: auto;
+  left: 3px;
 }
 .card > .media > .videoProgress {
   position: absolute;

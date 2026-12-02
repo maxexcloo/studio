@@ -3830,6 +3830,21 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
     taste.read("alice").signals.filter((signal) => signal.kind === "preferred").length,
     0,
   );
+  // A side liked before the verdict stays liked, and must be kept.
+  const sideA = sides.find((item) => item.dream?.pair?.side === 0)!;
+  assert.equal((await request(`/pairs/${pair}/answer`, { answer: "b", liked: ["a"] })).status, 400);
+  assert.equal(
+    (await request(`/pairs/${pair}/answer`, { answer: "both", liked: ["a"] })).status,
+    200,
+  );
+  assert.deepEqual(
+    [sideA, sideB].map((item) => [item.dream?.state, item.rating]),
+    [
+      ["kept", "liked"],
+      ["kept", undefined],
+    ],
+  );
+  assert.equal((await request("/undo", undo)).status, 200);
   assert.equal((await request(`/pairs/${pair}/answer`, { answer: "b" })).status, 200);
   // The same image never starts a second comparison.
   assert.deepEqual(dream.read("alice").compared, ["base"]);
