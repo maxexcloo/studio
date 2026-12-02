@@ -213,15 +213,17 @@ export function GallerySelectionBar({
   const referenceModel = useReferenceModel();
   const references = useGalleryReference();
   const referenceImages = ready.filter((item) => item.type === "image");
-  // The images fill the composer's free reference places in order; those that don't fit stay selected.
+  // The images fill the composer's free reference places in order, up to the model's limit, and
+  // the composer opens; when none could go in, the selection stays.
   async function placeReferences() {
     setBusy("references");
     try {
       referenceModel.choose();
-      const added = new Set((await references.addAll(referenceImages)).map((item) => item.id));
-      settle(referenceImages.filter((item) => !added.has(item.id)).map((item) => item.id));
+      const added = await references.addAll(referenceImages);
+      if (!added.length) return settle(referenceImages.map((item) => item.id));
+      settle();
       const kind = galleryKind(location.pathname);
-      if (added.size && kind) openComposer(kind, { returnToSource: true });
+      if (kind) openComposer(kind, { returnToSource: true });
     } finally {
       setBusy(null);
     }
