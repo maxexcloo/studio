@@ -41,6 +41,8 @@ test(
       "10",
       "-c:v",
       "libx264",
+      "-preset",
+      "ultrafast",
       "-threads",
       "1",
       "-crf",
