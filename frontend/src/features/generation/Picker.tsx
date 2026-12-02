@@ -257,6 +257,8 @@ export function UploadTile({
  * button or Space; on desktop, with an `image`, hovering that button or Space shows the image larger
  * beside the tile instead, and the button still opens it.
  */
+const shownPictures = new Set<string>();
+
 export function PickerTile({
   label,
   selected,
@@ -295,7 +297,10 @@ export function PickerTile({
 }) {
   // Mantine omits target IDs withRoles=false; outside presses still need the preview's target.
   const previewId = useId();
-  const [state, setState] = useState<"loaded" | "failed">();
+  // A picture shown before, as a tile scrolled back in, never fades in again.
+  const [state, setState] = useState<"loaded" | "failed" | undefined>(() =>
+    image && shownPictures.has(image) ? "loaded" : undefined,
+  );
   const peekable = !useTouch() && Boolean(preview?.image);
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef(0);
@@ -368,7 +373,10 @@ export function PickerTile({
                   draggable={false}
                   data-loaded={state === "loaded" || undefined}
                   data-failed={state === "failed" || undefined}
-                  onLoad={() => setState("loaded")}
+                  onLoad={() => {
+                    shownPictures.add(image);
+                    setState("loaded");
+                  }}
                   onError={() => setState("failed")}
                 />
               )}
