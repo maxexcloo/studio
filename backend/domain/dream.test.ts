@@ -237,6 +237,13 @@ function fixture(t: TestContext, catalogue = profiles) {
             [query.dreamArm].flat().some((arm) => item.dream?.arm?.startsWith(arm))) &&
           (query.notDreamArm === undefined || item.dream?.arm !== query.notDreamArm) &&
           (!query.notDream || !item.dream) &&
+          (query.downstream === undefined ||
+            state.items.some(
+              (child) =>
+                child.ownerId === ownerId &&
+                child.parentItemId === item.id &&
+                child.status === "done",
+            ) === query.downstream) &&
           (query.dreamPair === undefined || Boolean(item.dream?.pair) === query.dreamPair) &&
           (!query.dreamPassReason || item.dream?.passReason === query.dreamPassReason) &&
           (!query.dreamDecidedSince || (item.dream?.decidedAt || "") >= query.dreamDecidedSince) &&
@@ -4409,7 +4416,7 @@ test("Dream sometimes animates with an account's checked modifiers without chang
     prompt: "another still",
     rating: "liked",
   });
-  state.rolls = [0, 99];
+  state.rolls = [99];
   assert.equal(modifiersOf(await dreamOnce()), undefined);
   generated({
     id: "clip",
@@ -4511,7 +4518,7 @@ test("A project makes a series within the image quota and animates only its like
   assert.equal(await dreamOnce(), undefined);
 });
 
-test("Dream videos animate liked stills for most videos and Dream's keeps for the rest, extend kept videos, each once", async (t) => {
+test("Dream videos animate liked stills before Dream's keeps and extend kept videos, each once", async (t) => {
   const wan = profiles[2];
   const radiance = { ...wan, backend: "radiance", mediaInputs: [{ id: "first", role: "start" }] };
   const { dream, state, generated, dreamOnce, walks } = fixture(t, [
@@ -4549,12 +4556,10 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   dreamed("best", 9);
   dreamed("miss", 3, "indoors");
   dreamed("unseen", 10, "", false);
-  // A roll under 70 starts from the likes.
+  // Likes come first, then Dream's keeps, the best reviewed first.
   const first = await dreamOnce();
   assert.equal(frameOf(first).assetId, "asset-liked");
-  assert.equal(first?.dream?.arm, "animate");
-  // Above it, from Dream's keeps, the best reviewed first.
-  state.rolls = [70];
+  assert.deepEqual([first?.dream?.arm, first?.dream?.source], ["animate", "liked-new"]);
   const kept = await dreamOnce();
   assert.equal(frameOf(kept).assetId, "asset-best");
   assert.equal(kept?.dream?.projectId, "beach");
@@ -4609,6 +4614,46 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   state.clock += 3_600_000;
   assert.ok(await dreamOnce());
   assert.deepEqual(walks(), [], "Dream never walks the whole gallery");
+});
+
+test("Dream videos start from likes nothing was made from, resting a set that just made one", async (t) => {
+  const { dream, state, generated, dreamOnce } = fixture(t);
+  state.idleMinutes.video = 0;
+  await dream.save("alice", { enabled: true, dailyImages: 0, videos: true, dailyVideos: 10 });
+  const still = (id: string, set?: string) =>
+    generated({
+      id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      prompt: `still ${id}`,
+      rating: "liked",
+      ...(set ? { resultSet: { id: set, title: "Pair", index: 0 } } : {}),
+    });
+  still("worked");
+  still("first", "pair");
+  still("second", "pair");
+  generated({
+    id: "edit",
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    prompt: "an edit",
+    parentItemId: "worked",
+  });
+  const sources = [];
+  for (let video = 0; video < 3; video++) {
+    const job = await dreamOnce();
+    sources.push([
+      (job!.input.referenceAssets as { assetId: string }[])[0].assetId,
+      job!.dream?.source,
+    ]);
+  }
+  assert.deepEqual(sources, [
+    ["asset-first", "liked-new"],
+    ["asset-worked", "liked-worked"],
+    ["asset-second", "liked-new-held"],
+  ]);
 });
 
 test("Dream lets a waiting foreground video take its turn before creating more images", async (t) => {

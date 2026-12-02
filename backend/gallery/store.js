@@ -149,7 +149,7 @@ const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
  * items and `turnId` one turn of a chat; `ids` match items' ids, `named` their id, URL or gallery key
  * and `idPrefix` the start of their id; `since` keeps items made from then on (ms) and every
  * pending one, `before` those made by then; `limit` (galleryItems) reads only that many; `prompt` matches the prompt exactly and `titled` keeps
- * items with a title.
+ * items with a title; `downstream` keeps (or leaves out) items something finished was made from.
  */
 function where(query = {}) {
   const terms = [];
@@ -197,6 +197,10 @@ function where(query = {}) {
   if (query.unrated) add("rating IS NULL");
   if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());
   if (query.viewed !== undefined) add(`${query.viewed ? "" : "NOT "}${viewedMedia}`);
+  if (query.downstream !== undefined)
+    add(`${query.downstream ? "" : "NOT "}EXISTS (SELECT 1 FROM studio_gallery AS child
+      WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
+        AND child.status = 'done')`);
   if (query.status !== undefined)
     add("status IN (SELECT value FROM json_each(?))", list([query.status].flat()));
   if (query.notStatus !== undefined)
