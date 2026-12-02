@@ -1,6 +1,5 @@
 import { Button, Checkbox, Loader, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -88,7 +87,7 @@ function TileStatus({
         {active || recovering ? (
           <Loader size="sm" color="gray" />
         ) : (
-          <CircleAlert size={20} color={failed ? "var(--mantine-color-red-6)" : undefined} />
+          <icons.failed size={20} color={failed ? "var(--mantine-color-red-6)" : undefined} />
         )}
         <Text size="sm" fw={600} c={failed ? "red" : undefined} lineClamp={3} title={label}>
           {label}

@@ -212,7 +212,7 @@ function useSaveToLibrary(
   if (!allowed || item.type !== "image") return null;
   return {
     id: "save-to-library",
-    label: "Save to Library…",
+    label: "Save to Library",
     icon: icons.library,
     menu: [
       (Object.keys(cardKinds) as CardKind[]).map((kind) => {
