@@ -8410,6 +8410,7 @@ test("admin tools go through the Library and profile routes with the administrat
 
   const edited = data(
     await call(client, "catalogue_edit", {
+      action: "edit",
       key: "loras/glow.safetensors",
       patch: { title: "Glow FX" },
     }),
@@ -8418,6 +8419,7 @@ test("admin tools go through the Library and profile routes with the administrat
   assert.equal(
     (
       await call(client, "catalogue_edit", {
+        action: "edit",
         key: "loras/glow.safetensors",
         patch: { sha256: "f".repeat(64) },
       })

@@ -177,12 +177,12 @@ test("the tools call the shared engine with the account credential, and Generate
     await call(client, "rewrite_prompt", {
       prompt: "a cabin",
       profile_id: "Fixture Image",
-      preset: "cinematic",
+      template: "cinematic",
       context: "Mara hid here after the war.",
     }),
   );
   assert.deepEqual(
-    [written.prompt, written.preset, written.profile_id],
+    [written.prompt, written.template, written.profile_id],
     ["A cinematic cabin at dusk.", "cinematic", profile.id],
   );
   assert.equal(f.asked[0].authorization, "Bearer assistant-token-long-enough-for-the-fixture-0001");
@@ -208,7 +208,7 @@ test("the tools call the shared engine with the account credential, and Generate
   );
   assert.equal(fallback.unchanged, true);
   assert.equal("preset" in f.asked.at(-1).body, false);
-  assert.equal(fallback.preset, "guide");
+  assert.equal(fallback.template, "guide");
   await call(client, "generate", {
     prompts: [written.prompt],
     profile_id: profile.id,
