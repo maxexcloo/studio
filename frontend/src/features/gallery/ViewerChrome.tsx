@@ -4,7 +4,6 @@ import type { ReactNode } from "react";
 
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
-import { usePhone } from "../../ui/usePhone";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import {
   comparisonVariant,
@@ -103,7 +102,6 @@ export function ViewerChrome({
   details?: { opened: boolean; phone: boolean; toggle: () => void };
   focusClose?: boolean;
 }) {
-  const phone = usePhone();
   if (hidden) return null;
   return (
     <Group
@@ -120,8 +118,8 @@ export function ViewerChrome({
         {/* Docked Details carries the title itself. */}
         {item && !hideInfo && !(details?.opened && !details.phone) && (
           <Paper withBorder radius="md" px="sm" py={4} miw={0}>
-            <ViewerTitle item={item} truncate={!phone} lineClamp={phone ? 2 : undefined} />
-            <ViewerMetadata item={item} full={phone} />
+            <ViewerTitle item={item} truncate />
+            <ViewerMetadata item={item} />
           </Paper>
         )}
         {label}
