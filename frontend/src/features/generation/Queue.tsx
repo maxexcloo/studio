@@ -579,13 +579,7 @@ function QueueRow({
             {queueJobTitle(job)}
           </Text>
         }
-        flags={
-          job.dream && (
-            <Badge color="gray" miw="max-content">
-              Dream
-            </Badge>
-          )
-        }
+        flags={job.dream && <Badge color="gray">Dream</Badge>}
       />
       <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
         {status}

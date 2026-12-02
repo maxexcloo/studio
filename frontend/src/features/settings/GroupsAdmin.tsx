@@ -244,11 +244,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
                     </Anchor>
                   }
                   flags={
-                    group.id === data.defaultAccessProfileId && (
-                      <Badge miw="max-content" color="gray">
-                        Default
-                      </Badge>
-                    )
+                    group.id === data.defaultAccessProfileId && <Badge color="gray">Default</Badge>
                   }
                 />
                 <Text size="xs" c="dimmed">

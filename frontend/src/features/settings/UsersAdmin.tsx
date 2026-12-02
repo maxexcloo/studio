@@ -348,7 +348,7 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
                     }
                     flags={
                       (account.disabled || account.role === "administrator") && (
-                        <Badge miw="max-content" color={account.disabled ? "red" : "gray"}>
+                        <Badge color={account.disabled ? "red" : "gray"}>
                           {account.disabled ? "Disabled" : "Administrator"}
                         </Badge>
                       )
