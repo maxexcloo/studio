@@ -2771,7 +2771,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(dreamCard).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open Comparison:/ })).toHaveCount(1);
   await page.goto("/images/comparisons?rating=disliked&q=Variant+A");
-  await expect(page.getByText("No disliked comparisons.", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await page.goto("/images/comparisons?rating=disliked&q=30+Steps");
   await expect(dreamCard).toBeVisible();
   await dreamCard.click();
