@@ -104,7 +104,7 @@ test("A comparison names its blocked variant and only sends each model's compati
   if (isMobile) await expect(page.getByText(reason, { exact: true })).toBeInViewport();
   await openReferenceChoices(page);
   await page
-    .getByRole("button", { name: "Use reference: Copper fox reference", exact: true })
+    .getByRole("button", { name: "Use reference: Copper Fox Reference", exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
   await runComparison(page);
@@ -681,7 +681,7 @@ test("Details opens the exact comparison variant and keeps the result set access
 }) => {
   const state = await fixtures(page);
   const resultSet = { id: "owl-comparison", title: "Owl Studies" };
-  const checkpoint = "owltextureportraitdocumentarystudyexperimentcheckpointbf16";
+  const checkpoint = "owl_texture_portrait_documentary_study_experiment_checkpoint_int8_convrot";
   const items = ["A tin owl", "A glass owl"].map((prompt, index) => ({
     id: `owl-${index}`,
     jobId: `owl-job-${index}`,
@@ -709,8 +709,12 @@ test("Details opens the exact comparison variant and keeps the result set access
     vote: null,
   });
   await page.goto("/compare/owl-comparison");
-  const radiance = page.getByText("Backend: Radiance · Checkpoint: owl-iq8r", { exact: true });
-  const comfyui = page.getByText(`Backend: ComfyUI · Checkpoint: ${checkpoint}`, { exact: true });
+  // Each run names its model in words, without its folder, extension or quantisation.
+  const radiance = page.getByText("Backend: Radiance · Model: Owl", { exact: true });
+  const comfyui = page.getByText(
+    "Backend: ComfyUI · Model: Owl Texture Portrait Documentary Study Experiment Checkpoint",
+    { exact: true },
+  );
   await expect(radiance).toBeVisible();
   await expect(comfyui).toBeVisible();
   expect(await comfyui.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
@@ -1056,7 +1060,7 @@ test("A large portrait comparison keeps its controls and detailed images availab
     expect(Math.abs(firstBounds.y - secondBounds.y)).toBeLessThan(2);
     await expect.poll(() => source(first)).toEqual({ path: "/comfy/thumb", width: 1600 });
   }
-  await expect(page.getByText(/^Checkpoint:/)).toHaveCount(0);
+  await expect(page.getByText(/^Model:/)).toHaveCount(0);
   expect(originals.size).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 750 });
