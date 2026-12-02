@@ -577,7 +577,7 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
     const filter = page.getByRole("button", { name: "Filter Templates", exact: true });
     await filter.click();
     await page
-      .getByRole("radiogroup", { name: "Used In", exact: true })
+      .getByRole("radiogroup", { name: "Used By", exact: true })
       .getByText(name, { exact: true })
       .click();
     await page.keyboard.press("Escape");
