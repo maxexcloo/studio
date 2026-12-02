@@ -13,6 +13,8 @@ import { copyText } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
+import { useGroupFeature } from "../auth/AccountGate";
+import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { useChatAbout } from "../chat/links";
 import {
   type ComparisonLocationState,
@@ -200,6 +202,8 @@ interface MediaActionOptions {
   onApplied?: (destination?: "composer" | "route") => void;
   onCompare?: () => void;
   onSavePreset: () => void;
+  /** Opens Save Person for the image. */
+  onSavePerson: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
@@ -239,6 +243,7 @@ export function useMediaActions(
     onApplied = () => {},
     onCompare,
     onSavePreset,
+    onSavePerson,
     onAnimate,
     onChange,
     onCustomChange,
@@ -313,6 +318,7 @@ export function useMediaActions(
   });
   const assistant = useQuery(assistantQuery);
   const assisted = Boolean(assistant.data?.available);
+  const people = useGroupFeature("characters");
   // The queue writes variations of this image or its set with the run's settings.
   const more = useItemMutation(item.id, "more-like", {
     mutationFn: (scope: "image" | "set") =>
@@ -648,6 +654,7 @@ export function useMediaActions(
     }),
     upscale,
     discovery.length > 0 && itemAction("discover", { menu: [discovery] }),
+    image && people && itemAction("savePerson", { onClick: onSavePerson }),
     ready &&
       itemAction("like", {
         pressed: item.rating === "liked",
@@ -736,6 +743,7 @@ export function useMediaDialogs(
   const [animating, setAnimating] = useState<AnimateRequest | null>(null);
   const [reporting, setReporting] = useState(false);
   const [savingPreset, setSavingPreset] = useState(false);
+  const [savingPerson, setSavingPerson] = useState(false);
   const [customChange, setCustomChange] = useState<{
     mode: ViewerChange;
     profileId?: string;
@@ -795,11 +803,15 @@ export function useMediaDialogs(
       ) => setVarying({ direction, prompt, onApplied }),
       onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
+      onSavePerson: () => setSavingPerson(true),
     },
     dialogs: (
       <>
         {savingPreset && (
           <SaveResultPresetDialog item={item} onClose={() => setSavingPreset(false)} />
+        )}
+        {savingPerson && (
+          <SavePersonDialog images={[item]} onClose={() => setSavingPerson(false)} />
         )}
         {animating && (
           <AnimateDialog

@@ -461,6 +461,10 @@ export async function fixtures(page: Page) {
         suggestions: [],
         reason: "Like a few results so Studio learns your taste.",
       });
+    // Save Person's suggested name and looks.
+    if (path === "/api/assistant/cards/ideas") return respond({ options: ["Mara", "Wren"] });
+    if (path === "/api/assistant/cards/describe")
+      return respond({ description: "red-haired ranger, scar over left eye" });
     if (path === "/api/assistant/rewrite")
       return respond({ prompt: "A cinematic amber bird", source: "model" });
     if (path === "/api/providers/text-credits") return respond({ providers: [] });

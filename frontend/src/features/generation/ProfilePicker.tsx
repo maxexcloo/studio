@@ -1,4 +1,4 @@
-import { Badge } from "@mantine/core";
+import { Badge, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
@@ -186,11 +186,14 @@ export function ProfilePicker({
   value,
   onChange,
   startParked = false,
+  person,
 }: {
   value?: GenerationInput;
   onChange?: (value: GenerationInput) => void;
   /** An administrator choosing a parked profile also starts its worker. */
   startParked?: boolean;
+  /** The model the run uses instead while the prompt names people (characters/people.ts). */
+  person?: { profile: Profile; note: string; why: string };
 } = {}) {
   const context = useGeneration();
   const client = useQueryClient();
@@ -233,20 +236,32 @@ export function ProfilePicker({
         }}
         swatch={runtime.starting && !startError ? "yellow" : readiness?.color}
         title={
-          selectedLabel &&
-          [
-            selectedLabel,
-            runtime.starting && !startError
-              ? `Starting: ${runtime.starting.progress}`
-              : readiness?.label === "Stopped" && !admin
-                ? "Stopped by an Administrator"
-                : readiness?.label,
-            selected?.readyReason,
-          ]
-            .filter(Boolean)
-            .join(" · ")
+          person?.why ||
+          (selectedLabel &&
+            [
+              selectedLabel,
+              runtime.starting && !startError
+                ? `Starting: ${runtime.starting.progress}`
+                : readiness?.label === "Stopped" && !admin
+                  ? "Stopped by an Administrator"
+                  : readiness?.label,
+              selected?.readyReason,
+            ]
+              .filter(Boolean)
+              .join(" · "))
         }
-        label={selectedLabel || "Choose a Model"}
+        label={
+          person ? (
+            <>
+              {profileLabel(person.profile, available)}
+              <Text span size="xs" c="green" ml={6}>
+                {person.note}
+              </Text>
+            </>
+          ) : (
+            selectedLabel || "Choose a Model"
+          )
+        }
       />
       {runtime.dialog}
     </>
