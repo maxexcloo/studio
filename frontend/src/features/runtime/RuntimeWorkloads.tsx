@@ -394,11 +394,11 @@ export function RuntimeWorkloads({
     <Stack gap="md">
       {placement(
         workloads.length > 0 && (
-          <Group gap="xs" wrap="nowrap" flex="none">
+          // On phones the picker fills its row and its buttons wrap below it.
+          <Group gap="xs" wrap={phone ? "wrap" : "nowrap"} justify="flex-end" flex="none">
             <Select
               aria-label="GPU Placement"
-              w={phone ? undefined : 240}
-              flex={phone ? 1 : "none"}
+              w={phone ? "100%" : 240}
               allowDeselect={false}
               value={individual ? "custom" : preset?.value}
               data={[...options, { value: "custom", label: "Custom" }]}

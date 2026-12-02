@@ -34,14 +34,10 @@
   }
 }
 
-/* Like and Dislike sit 4 px apart, so their touch areas meet between them. */
+/* On touch screens Like and Dislike sit far enough apart for whole 44 px touch areas. */
 @media (pointer: coarse) {
-  .ratings > :first-child::after {
-    inset-inline-end: -2px;
-  }
-
-  .ratings > :last-child::after {
-    inset-inline-start: -2px;
+  .ratings {
+    gap: var(--mantine-spacing-md);
   }
 }
 
