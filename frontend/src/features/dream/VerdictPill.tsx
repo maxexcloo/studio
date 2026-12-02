@@ -5,20 +5,11 @@ import { type ReactNode, useId, useRef, useState } from "react";
 import type { DreamPassReason } from "../../../../shared/dream";
 import { menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
-import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
+import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
-import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useHold } from "../../ui/useHold";
-import { usePhone } from "../../ui/usePhone";
-import { ReportIssueDialog, useReportAction } from "../gallery/ReportIssueDialog";
 import type { DeckCard } from "./deck";
-import {
-  DreamAnimate,
-  DreamReport,
-  sideControl,
-  sideIconSize,
-  useDreamAnimate,
-} from "./DreamReviewActions";
+import { DreamAnimate, DreamReport, sideControl, sideIconSize } from "./DreamReviewActions";
 import type { DeckVerdict } from "./verdicts";
 
 import classes from "./DreamPage.module.css";
@@ -156,45 +147,10 @@ function PassButton({
   );
 }
 
-/** On phones Animate and Report share one menu, keeping the pill to one row. */
-function PhoneMore({ item }: { item: MediaItem }) {
-  const [opened, setOpened] = useState(false);
-  const [custom, setCustom] = useState(false);
-  const bounds = useActionMenuBounds(opened);
-  const animate = useDreamAnimate(item);
-  const report = useReportAction(item, { onCustom: () => setCustom(true), rateSource: false });
-  const actions = [animate.action, report].filter((action) => action !== null);
-  return (
-    <>
-      <Menu {...bounds} position="top-end" width={menuWidth} onChange={setOpened}>
-        <PopupTooltip label="Animate & Report">
-          <Menu.Target>
-            <ActionIcon
-              {...sideControl}
-              data-touch-target
-              aria-label="Animate & Report"
-              disabled={!actions.length}
-            >
-              <icons.more size={sideIconSize} />
-            </ActionIcon>
-          </Menu.Target>
-        </PopupTooltip>
-        <Menu.Dropdown>
-          <ActionMenuItems groups={[actions]} />
-        </Menu.Dropdown>
-      </Menu>
-      {animate.dialog}
-      {custom && (
-        <ReportIssueDialog item={item} rateSource={false} onClose={() => setCustom(false)} />
-      )}
-    </>
-  );
-}
-
 /**
  * The verdicts in one floating pill at the same place for every card: Undo and Report, then Pass,
- * Like and Accept with their live names, then Animate and AI. Phones fold Animate and Report into
- * one menu.
+ * Like and Accept with their live names, then Animate and AI, the four flanking controls one size.
+ * Nothing folds into a menu; small screens shrink the controls instead.
  */
 export function VerdictPill({
   card,
@@ -218,7 +174,6 @@ export function VerdictPill({
   takesReason: boolean;
   assistant?: ReactNode;
 }) {
-  const phone = usePhone();
   return (
     <div
       role="group"
@@ -227,7 +182,7 @@ export function VerdictPill({
     >
       <div className={classes.supporting} data-side="lead">
         <DeckUndo disabled={!canUndo} onClick={undo} />
-        {item && !phone && <DreamReport key={`report:${item.id}`} item={item} />}
+        {item && <DreamReport key={`report:${item.id}`} item={item} />}
       </div>
       {card && (
         <div className={classes.answers}>
@@ -261,12 +216,7 @@ export function VerdictPill({
         </div>
       )}
       <div className={classes.supporting} data-side="trail">
-        {item &&
-          (phone ? (
-            <PhoneMore key={`more:${item.id}`} item={item} />
-          ) : (
-            item.type === "image" && <DreamAnimate key={`animate:${item.id}`} item={item} />
-          ))}
+        {item && <DreamAnimate key={`animate:${item.id}`} item={item} />}
         {assistant}
       </div>
     </div>

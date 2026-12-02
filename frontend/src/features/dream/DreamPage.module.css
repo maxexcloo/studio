@@ -404,6 +404,15 @@
 .supporting[data-side="trail"] {
   justify-content: flex-end;
 }
+/* A control with a menu keeps the plain controls' size, its ▾ tucked at its edge. */
+.menuControl {
+  overflow: visible;
+}
+.menuMark {
+  position: absolute;
+  inset-inline-end: -1px;
+  bottom: 3px;
+}
 /* Adjacent compact controls keep distinct horizontal tap areas. */
 .supporting [data-touch-target]::after {
   inset-inline: 0;
@@ -464,6 +473,9 @@
   }
   .verdictLabel {
     font-size: 10px;
+  }
+  .supporting button {
+    --ai-size: 30px;
   }
 }
 .passAnchor {
