@@ -31,7 +31,7 @@ import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.js";
 import { registerManageTools } from "./manage.js";
-import { McpMedia, resultPage, uploadPage } from "./media.js";
+import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.js";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
 import { registerResultTools } from "./results.js";
@@ -416,7 +416,6 @@ export function registerMcpRoutes(
         resolve,
         resolveOutput,
         referenceAsset,
-        publicUrl,
         generateDedupeMs,
         reviewedGuides,
         recentGenerates,
@@ -680,19 +679,22 @@ export function registerMcpRoutes(
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": `default-src 'none'; img-src 'self' ${parsedPublic.origin}; media-src 'self' ${parsedPublic.origin}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       "Content-Type": "text/html; charset=utf-8",
     };
     try {
       if (!allowedHost(req) && req.headers.host?.toLowerCase() !== parsedPublic.host.toLowerCase())
         throw new Error("Invalid host.");
       const claims = media.claims(req.params.token);
-      // A job's or conversation's link opens its results in Studio's own gallery and viewer.
-      if (claims.page || claims.all || claims.gallery)
+      // A job's, group's or comparison's link is a page anyone with the link opens without sign-in.
+      if (claims.page || claims.all || claims.gallery || claims.comparison)
         return res
-          .set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" })
-          .redirect(302, await media.studioUrl(claims));
+          .set(pageHeaders)
+          .send(
+            resultsPage(
+              await media.publicPage(claims, accountMode ? { internal: true } : undefined),
+            ),
+          );
       const read = (jobId, index) =>
         accountMode
           ? media.signedResult(claims.owner, jobId, index)
@@ -702,15 +704,25 @@ export function registerMcpRoutes(
         : claims.preview
           ? await media.previewOf(await read(claims.jobId, claims.index))
           : await read(claims.jobId, claims.index);
+      // Players such as Safari's read a video in byte ranges.
+      const size = result.content.length;
+      const ranges = req.range(size);
+      const range =
+        Array.isArray(ranges) && ranges.type === "bytes" && ranges.length === 1
+          ? ranges[0]
+          : undefined;
       res
+        .status(range ? 206 : 200)
         .set({
           "Cache-Control": "private, no-store",
           "Referrer-Policy": "no-referrer",
           "X-Content-Type-Options": "nosniff",
           "Content-Disposition": "inline",
           "Content-Type": result.mime,
+          "Accept-Ranges": "bytes",
+          ...(range && { "Content-Range": `bytes ${range.start}-${range.end}/${size}` }),
         })
-        .send(result.content);
+        .send(range ? result.content.subarray(range.start, range.end + 1) : result.content);
     } catch {
       // People open these links from the chat, so they get a page rather than an API error.
       res
