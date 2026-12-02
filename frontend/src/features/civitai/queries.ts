@@ -19,6 +19,8 @@ export interface CivitaiModelSummary {
   baseModel: string;
   downloads: number;
   likes: number;
+  /** Shown on civitai.red rather than civitai.com. */
+  mature: boolean;
   image?: CivitaiPicture;
 }
 export interface CivitaiModel extends CivitaiModelSummary {
@@ -40,6 +42,8 @@ export interface CivitaiImage extends CivitaiPicture {
   creator: string;
   baseModel: string;
   likes: number;
+  /** Shown on civitai.red rather than civitai.com. */
+  mature: boolean;
   /** The prompt and settings it was made with, where Civitai has them. */
   recipe: {
     prompt: string;

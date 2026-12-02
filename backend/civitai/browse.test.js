@@ -80,6 +80,7 @@ test("listings follow the account's Uncensored switch and filters, shared while 
         baseModel: "Flux.1 D",
         downloads: 5,
         likes: 2,
+        mature: false,
         image: {
           url: `${cdn}/b/original=true/b.png`,
           thumbnailUrl: `${cdn}/b/width=450/b.png`,
@@ -117,7 +118,17 @@ test("listings follow the account's Uncensored switch and filters, shared while 
     ]),
     [[7, `${cdn}/v/anim=false,transcode=true,width=450/v.jpeg`, "a fox", 20]],
   );
-  assert.equal((await get("/api/civitai/images", uncensored)).payload.items.length, 2);
+  // Uncensored accounts also see mature images, which Civitai shows on civitai.red.
+  assert.deepEqual(
+    (await get("/api/civitai/images", uncensored)).payload.items.map(({ id, mature }) => [
+      id,
+      mature,
+    ]),
+    [
+      [7, false],
+      [8, true],
+    ],
+  );
   assert.equal((await get("/api/civitai/models", censored, { token: "x" })).status, 404);
   assert.equal((await get("/api/civitai/images", censored, { query: "fox" })).status, 404);
 });
