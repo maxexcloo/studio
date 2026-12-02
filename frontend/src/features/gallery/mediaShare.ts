@@ -5,6 +5,7 @@ import { failure } from "../../api";
 import type { MediaItem } from "../../types";
 import { usePhone } from "../../ui/usePhone";
 import { mediaDownload } from "./download";
+import { useItemState } from "./useItemState";
 
 interface MediaTransfer {
   href: string;
@@ -73,8 +74,8 @@ export function useMediaTransfer(item: MediaItem, active: boolean) {
   const key = `${download.href}\n${download.download}`;
   const [prepared, setPrepared] = useState<{ key: string; file: File } | null>(null);
   const file = prepared?.key === key ? prepared.file : null;
-  const [preparing, setPreparing] = useState(false);
-  const [sharing, setSharing] = useState(false);
+  const [preparing, setPreparing] = useItemState(item.id, false);
+  const [sharing, setSharing] = useItemState(item.id, false);
   const canShare = Boolean(item.url) && phone && canShareMedia(item.type);
   useEffect(() => {
     if (!active || file || !canShare || item.type !== "image" || !download.href) return;

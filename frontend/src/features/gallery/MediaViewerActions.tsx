@@ -1,5 +1,5 @@
 import { Box } from "@mantine/core";
-import { type RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 
 import type { MediaItem } from "../../types";
 import {
@@ -67,9 +67,10 @@ interface ItemActionsProps {
 }
 
 /**
- * The viewer's action bar: the prompt field above the shared item actions. The bar stays as the
- * viewer steps; its contents start afresh for each item, so a draft or a pending change stays
- * with the item it began on.
+ * The viewer's action bar: the prompt field above the shared item actions. The bar and its controls
+ * stay mounted as the viewer steps, so a step only updates them; the state behind them belongs to
+ * the item (`useItemState`, drafts and proposals by item), so a draft or a pending change stays
+ * with the item it began on, and each item's dialogs start afresh.
  */
 export function MediaViewerActions(props: ItemActionsProps) {
   return (
@@ -80,7 +81,7 @@ export function MediaViewerActions(props: ItemActionsProps) {
       className={classes.actions}
       onClick={(event) => event.stopPropagation()}
     >
-      <ItemActions key={props.item.id} {...props} />
+      <ItemActions {...props} />
     </ActionBarSurface>
   );
 }
@@ -129,7 +130,7 @@ function ItemActions({
         groups={lead ? [[lead], ...groups] : groups}
         labelled={lead ? [lead.id, ...namedItemActions] : namedItemActions}
       />
-      {dialogs}
+      <Fragment key={item.id}>{dialogs}</Fragment>
     </>
   );
 }
