@@ -6,7 +6,6 @@ import {
   closePresets,
   closeReferences,
   create,
-  expandAssistantMenu,
   expandComposer,
   finishTyping,
   fixtures,
@@ -14,6 +13,7 @@ import {
   loadSaved,
   openPresets,
   openReferenceChoices,
+  openTemplateGroup,
   pressGenerate,
   profiles,
   promptMenu,
@@ -1369,7 +1369,7 @@ test("A phone prompt's AI menu lets the keyboard go and fits above it", async ({
       return box.y >= 0 && box.y + box.height <= visible && box.width < 390;
     })
     .toBe(true);
-  await expandAssistantMenu(menu, "Templates");
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await expect(menu).toBeHidden();
   await expect(prompt).toHaveValue("A cinematic amber bird");
