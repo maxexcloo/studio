@@ -1,13 +1,4 @@
-import {
-  ActionIcon,
-  Badge,
-  Group,
-  Modal,
-  Tooltip,
-  UnstyledButton,
-  VisuallyHidden,
-  getDefaultZIndex,
-} from "@mantine/core";
+import { ActionIcon, Group, Modal, Tooltip, VisuallyHidden, getDefaultZIndex } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import {
   Suspense,
@@ -20,13 +11,19 @@ import {
 } from "react";
 import { flushSync } from "react-dom";
 
-import { glass } from "../../theme";
 import type { MediaItem, QueueJob } from "../../types";
-import { ActionBarSurface, type ActionGroups, findAction, usualAction } from "../../ui/ActionBar";
+import {
+  type Action,
+  ActionBarSurface,
+  type ActionGroups,
+  findAction,
+  usualAction,
+} from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { closingPopup, layerAbove } from "../../ui/popupClicks";
+import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { usePhone } from "../../ui/usePhone";
 import { usePrefetchImages, usePrefetchVideos } from "../../ui/usePrefetch";
 import { useRemembered } from "../auth/useRemembered";
@@ -39,6 +36,7 @@ import { MediaViewerActions, ViewerActionGroups, type ViewerActions } from "./Me
 import { MediaViewerDock, type QueuedRun, useRunFamily } from "./MediaViewerDock";
 import { useRecordGalleryView } from "./queries";
 import { setMembers, setPosition } from "./resultSets";
+import { sideShortcuts, viewerShortcuts as viewerKeys } from "./shortcuts";
 import type { SwipeDirection } from "./swipe";
 import type { ItemChange } from "./useItemChange";
 import { type Iteration, useMediaIteration } from "./useMediaAction";
@@ -51,6 +49,7 @@ import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
 import { ViewerDetails, dismissViewer } from "./ViewerDetails";
 import { Neighbour, useStageRecenter, useStrip, useTouchSwipe } from "./ViewerMediaStrip";
+import { ViewerSides } from "./ViewerSides";
 
 import classes from "./MediaViewer.module.css";
 export const [MediaComparison, loadMediaComparison] = lazyLoaded(() =>
@@ -311,7 +310,7 @@ export function MediaViewer({
   actions?: ViewerActions;
   /** Names each item: the shown one's name takes the position badge's place. */
   itemLabel?: (item: MediaItem) => string;
-  /** Offers the items side by side on desktop, as the first action in the bar. */
+  /** A comparison: on desktop its sides show together, picked as in Dream, behind Side by Side. */
   sideBySide?: boolean;
   /** Only the media and its navigation, over any dialog: no details, actions or item keys. */
   bare?: boolean;
@@ -333,7 +332,11 @@ export function MediaViewer({
   const viewable = items.filter((candidate) => candidate.url || candidate.id === item.id);
   const currentIndex = viewable.findIndex((candidate) => candidate.id === item.id);
   const canNavigate = !!navigate && currentIndex >= 0 && viewable.length > 1;
-  const showTogether = together && sideBySide && canNavigate && !phone;
+  const sides = sideBySide && canNavigate && !phone;
+  const showTogether = together && sides;
+  // A side shown alone from the sides steps back to them on Escape.
+  const [soloFromSides, setSoloFromSides] = useState(false);
+  const [shortcuts, setShortcuts] = useState(false);
   useNeighbourPrefetch(viewable, currentIndex);
   usePrefetchResultSuggestions(!bare && !actions ? item : undefined);
   const gestureClick = useRef(false);
@@ -487,10 +490,52 @@ export function MediaViewer({
       close={() => setSheet(false)}
     />
   );
-  // Escape closes the docked Details first, as the layer over the media, then the viewer.
+  // Escape closes the docked Details first, as the layer over the media, then returns a side shown
+  // alone to the sides, then closes the viewer.
   function dismiss() {
     if (immersive && !phone) return setChrome("standard");
-    dismissViewer(!phone && details, stage.current, () => setDetails(false), close);
+    dismissViewer(
+      !phone && details,
+      stage.current,
+      () => setDetails(false),
+      () => (sides && soloFromSides ? showSides(true) : close()),
+    );
+  }
+  function showSides(shown: boolean) {
+    setTogether(shown);
+    setSoloFromSides(false);
+  }
+  /** Shows one side alone, from the sides. */
+  function showSide(side: MediaItem) {
+    setTogether(false);
+    setSoloFromSides(true);
+    if (side.id !== item.id) navigate!(side);
+    stage.current?.focus({ preventScroll: true });
+  }
+  /** A comparison's keys: ←/→ move between the sides, 1–3 pick one, Z shows one alone or all. */
+  function sideKey(key: string) {
+    if (!sides) return false;
+    if (/^[1-9]$/.test(key) && Number(key) <= viewable.length) {
+      const side = viewable[Number(key) - 1];
+      if (side.id !== item.id) navigate!(side);
+      return true;
+    }
+    const buttons = showTogether
+      ? [...(stage.current?.querySelectorAll<HTMLElement>("[data-side]") ?? [])]
+      : [];
+    const focused = buttons.indexOf(document.activeElement as HTMLElement);
+    if (key === "z") {
+      if (showTogether) showSide(viewable[focused < 0 ? currentIndex : focused]);
+      else showSides(true);
+      return true;
+    }
+    if (showTogether && (key === "arrowleft" || key === "arrowright")) {
+      const from = focused < 0 ? currentIndex : focused;
+      const to = Math.max(0, Math.min(buttons.length - 1, from + (key === "arrowright" ? 1 : -1)));
+      buttons[to]?.focus();
+      return true;
+    }
+    return false;
   }
   const toggleDetails = () => {
     if (phone) setSheet(true);
@@ -553,6 +598,21 @@ export function MediaViewer({
     setReplacement(null);
     if (!strip.settling.current) navigate?.(retried);
   }, [replacement, item.id, related, navigate, deleting, strip.settling]);
+  const sideBySideAction: Action = {
+    id: "side-by-side",
+    label: "Side by Side",
+    icon: icons.compareSideBySide,
+    pressed: together,
+    onClick: () => showSides(!together),
+  };
+  // A surface's own actions answer E and F alone of the item keys; C works where media goes alone.
+  const ownActionKeys = ["D", "Delete", "P", "R", "U"];
+  const shortcutList = [
+    ...viewerKeys.filter(
+      ({ keys: [[key]] }) => (key !== "C" || quiet) && !(actions && ownActionKeys.includes(key)),
+    ),
+    ...(sides ? sideShortcuts : []),
+  ];
   // Running, failed and cancelled work and videos take the same touch swipes as a picture at Fit.
   const touchSwipe = useTouchSwipe(strip.gesture);
   return (
@@ -609,6 +669,17 @@ export function MediaViewer({
             return;
           }
           if (
+            event.key === "?" &&
+            !phone &&
+            !bare &&
+            !event.nativeEvent.isComposing &&
+            !(event.target as Element).closest(textField)
+          ) {
+            event.preventDefault();
+            setShortcuts(!shortcuts);
+            return;
+          }
+          if (
             event.nativeEvent.isComposing ||
             event.altKey ||
             event.ctrlKey ||
@@ -619,6 +690,10 @@ export function MediaViewer({
             )
           )
             return;
+          if (sideKey(event.key.toLowerCase())) {
+            event.preventDefault();
+            return;
+          }
           // A surface's own actions take E for their Edit and F for their Like, and leave Delete alone.
           const shortcut =
             !bare &&
@@ -700,14 +775,23 @@ export function MediaViewer({
             <ViewerChrome
               item={displayed}
               actions={
-                phone &&
-                (retryPrevious || retryNext) &&
-                !showTogether && (
-                  <Group gap={2} wrap="nowrap">
-                    {retryPrevious && moveButton(-1)}
-                    {retryNext && moveButton(1)}
-                  </Group>
-                )
+                phone
+                  ? (retryPrevious || retryNext) &&
+                    !showTogether && (
+                      <Group gap={2} wrap="nowrap">
+                        {retryPrevious && moveButton(-1)}
+                        {retryNext && moveButton(1)}
+                      </Group>
+                    )
+                  : !bare && (
+                      <ShortcutsPopover
+                        shortcuts={shortcutList}
+                        opened={shortcuts}
+                        setOpened={setShortcuts}
+                        position="bottom-end"
+                        variant="default"
+                      />
+                    )
               }
               label={
                 position && (
@@ -729,45 +813,14 @@ export function MediaViewer({
               tabIndex={-1}
             >
               {showTogether ? (
-                // Each side opens alone; the current one, whose details show, is outlined.
-                <div className={classes.together}>
-                  {viewable.map((candidate) => (
-                    <UnstyledButton
-                      key={candidate.id}
-                      className={classes.side}
-                      aria-current={candidate.id === item.id || undefined}
-                      aria-label={`Show ${itemLabel?.(candidate) ?? "Item"} Alone`}
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        setTogether(false);
-                        if (candidate.id !== item.id) navigate!(candidate);
-                      }}
-                    >
-                      <img
-                        src={
-                          candidate.type === "video"
-                            ? mediaSource(candidate).thumbnailUrl
-                            : mediaSource(candidate).displayUrl
-                        }
-                        alt={candidate.prompt || "Generated Image"}
-                        onLoad={() => !bare && recordView(candidate)}
-                        draggable={false}
-                      />
-                      {itemLabel && (
-                        <Badge
-                          className={classes.sideLabel}
-                          variant="default"
-                          size="lg"
-                          radius="xl"
-                          style={glass}
-                          fw={500}
-                        >
-                          {itemLabel(candidate)}
-                        </Badge>
-                      )}
-                    </UnstyledButton>
-                  ))}
-                </div>
+                <ViewerSides
+                  items={viewable}
+                  current={item}
+                  label={(side) => itemLabel?.(side) ?? ""}
+                  pick={navigate!}
+                  solo={showSide}
+                  onDisplayed={bare ? undefined : recordView}
+                />
               ) : (
                 <>
                   {showNavigation && !phone && !immersive && (
@@ -865,7 +918,7 @@ export function MediaViewer({
                 <MediaViewerDock
                   item={displayed}
                   family={family}
-                  set={members}
+                  set={sideBySide && phone && members.length < 2 ? viewable : members}
                   nearby={nearby}
                   showThumbnails={thumbnailsOpen}
                   choose={(next) => {
@@ -881,22 +934,7 @@ export function MediaViewer({
                         onClick={(event) => event.stopPropagation()}
                       >
                         <ViewerActionGroups
-                          groups={
-                            sideBySide && canNavigate && !phone
-                              ? [
-                                  [
-                                    {
-                                      id: "side-by-side",
-                                      label: "Side by Side",
-                                      icon: icons.compareSideBySide,
-                                      pressed: together,
-                                      onClick: () => setTogether((value) => !value),
-                                    },
-                                  ],
-                                  ...actions.groups,
-                                ]
-                              : actions.groups
-                          }
+                          groups={sides ? [[sideBySideAction], ...actions.groups] : actions.groups}
                           labelled={[...actions.labelled, "side-by-side"]}
                           equal={actions.equal}
                         />
@@ -920,6 +958,7 @@ export function MediaViewer({
                           if (shownId.current === id) setVersion({ id, active });
                         }}
                         shortcuts={shortcutActions}
+                        lead={sides ? sideBySideAction : undefined}
                         onApplied={(destination) => {
                           restoreFocus.current = false;
                           if (!destination || (destination === "route" && !routeBacked)) close();

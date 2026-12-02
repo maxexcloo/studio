@@ -452,19 +452,6 @@
   justify-content: center;
   padding-bottom: calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
 }
-.shortcuts {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 6px var(--mantine-spacing-sm);
-  margin: 0;
-}
-.shortcuts dt {
-  text-align: right;
-}
-.shortcuts dd {
-  margin: 0;
-}
 /* A segment keeps the width of its name with a two-digit count, so it stays put as the count loads
    or changes; the name and count stay centred together. */
 .count {

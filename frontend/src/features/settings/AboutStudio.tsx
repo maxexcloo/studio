@@ -8,9 +8,11 @@ import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import type { Shortcut } from "../../ui/Shortcuts";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { dreamShortcuts } from "../dream/shortcuts";
+import { sideShortcuts, viewerShortcuts } from "../gallery/shortcuts";
 
 // Studio's lineage first, then what it runs on.
 const credits = [
@@ -42,21 +44,13 @@ const credits = [
 ];
 const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 // Grouped by where each key works: the gallery, composer, the viewer, then Dream and Compare.
-const shortcuts: { keys: string[][]; action: string }[] = [
+const shortcuts: Shortcut[] = [
   { keys: [["/"], [mod, "F"]], action: "Search the Gallery" },
   { keys: [[mod, "Enter"]], action: "Generate" },
-  { keys: [["←"], ["→"]], action: "Previous or Next in the Viewer" },
-  { keys: [["C"]], action: "Show the Gallery Viewer's Media Alone" },
-  { keys: [["↑"]], action: "Show Gallery Viewer Thumbnails or Details" },
-  { keys: [["F"]], action: "Like the Viewed Item" },
-  { keys: [["D"]], action: "Dislike the Viewed Item" },
-  { keys: [["E"]], action: "Edit the Viewed Image" },
-  { keys: [["U"]], action: "Upscale, or Show the Original" },
-  { keys: [["P"]], action: "Open the Prompt in the Composer" },
-  { keys: [["R"]], action: "Run Again" },
-  { keys: [["Delete"]], action: "Delete the Viewed Item" },
-  { keys: [["+"], ["−"], ["0"]], action: "Zoom In, Out or Fit" },
-  { keys: [["Esc"]], action: "Close Search, Panels and the Viewer" },
+  ...[...viewerShortcuts, ...sideShortcuts].map(({ keys, action }) => ({
+    keys,
+    action: `${action} in the Viewer`,
+  })),
   ...dreamShortcuts.map(({ keys, action }) => ({ keys, action: `${action} in Dream` })),
   { keys: [["1–9"], ["0"]], action: "Pick a Compare Winner" },
 ];

@@ -196,10 +196,13 @@ recur across features.
   Gallery Review rate existing results in the same view; Dream shows one card
   per unseen idea, set or comparison, and both use the same Images and Videos
   selector.
-- A comparison or set shows its sides side by side on desktop, where a click
-  or 1–3 picks one and a double click or Z shows one alone; phones show one
-  side at a time, switched on the thumbnails, and pick on the media or the
-  shown thumbnail. Pass passes the whole card. Accept keeps the picks and
+- A comparison or set shows its sides side by side on desktop, as does the
+  gallery viewer's Side by Side for a comparison, each side sized to its media
+  with its name on the corner: a click, 1–3 or Space picks one, ←/→ move
+  between them, and a double click or Z shows one alone; the viewer's actions
+  and Details follow its picked side. Phones show one side at a time,
+  switched on the thumbnails, and pick on the media or the shown thumbnail.
+  Pass passes the whole card. Accept keeps the picks and
   passes the rest, or keeps every side when nothing is picked. Like keeps and
   rates the picks, passing the rest; with nothing picked it rates the side
   shown, keeping only that side of a comparison and the whole of a set.
@@ -229,7 +232,7 @@ recur across features.
   leaving the control beneath for the next tap. A closing layer no longer
   counts while it fades out. In the viewer, Escape first leaves a text box,
   keeping its edit, then leaves media alone, then closes the docked Details,
-  then the viewer.
+  then returns from one side to a comparison's sides, then closes the viewer.
   `ui/popupClicks.ts` owns this: custom handlers defer to `layerAbove(owner)`,
   and dialogs that can have another dialog above use `closeWhenTop`.
 - A trigger's tooltip is a `PopupTooltip` wrapping `Popover.Target` or
@@ -286,7 +289,9 @@ recur across features.
   visible names where their icons alone are ambiguous. Preserve focus trapping,
   Escape and return focus in dialogs and viewers.
 - Scope shortcuts to the active surface; do not capture typing, composition or
-  another overlay. Right-click, the Menu key and Shift+F10 open the same
+  another overlay. On desktop, Dream and the gallery viewer list their keys in
+  a Shortcuts popover that ? also opens (`ShortcutsPopover`), from the lists
+  Settings › About shows. Right-click, the Menu key and Shift+F10 open the same
   context menu. Holds cancel on movement and their release opens nothing.
 
 ### Generation & Media

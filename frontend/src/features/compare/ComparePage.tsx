@@ -567,6 +567,8 @@ export function ComparePage() {
             items.find((candidate) => candidate.id === activePreview.item.id) || activePreview.item
           }
           items={items}
+          sideBySide={items.length <= 3 && items.every(({ type }) => type === "image")}
+          itemLabel={({ id }) => variants.find(({ item }) => item?.id === id)?.label ?? ""}
           navigate={(item) => setPreview({ ...activePreview, item })}
           close={() => setPreview(undefined)}
           onReturnFocus={restoreTileFocus}
