@@ -59,9 +59,41 @@ import { type Fly, SwipeCard } from "./SwipeCard";
 import viewerClasses from "../gallery/MediaViewer.module.css";
 import classes from "./DreamPage.module.css";
 
+/** A card member's caption text, with its comparison variant where it has one. */
+interface CaptionMember {
+  item: MediaItem;
+  variant?: string;
+}
+
+/**
+ * The text `render` gives the shown member, stacked in one cell with every other member's hidden
+ * copy, so the caption keeps the tallest one's height whichever member is shown. A shorter text
+ * sits at the cell's `end` or start.
+ */
+function steady(
+  shown: CaptionMember,
+  members: CaptionMember[] | undefined,
+  render: (member: CaptionMember) => ReactNode,
+  end = false,
+) {
+  const others = members?.filter(({ item }) => item.id !== shown.item.id);
+  if (!others?.length) return render(shown);
+  return (
+    <div className={classes.steady} data-end={end || undefined}>
+      {render(shown)}
+      {others.map((member) => (
+        <div key={member.item.id} aria-hidden inert>
+          {render(member)}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 /** The deck's short caption over the media, or alongside it when held sideways. */
 export function CardText({
   item,
+  members,
   full = false,
   hideText,
   variant,
@@ -71,6 +103,8 @@ export function CardText({
   ref,
 }: {
   item: MediaItem;
+  /** Every member of the card, whose captions the shown one keeps room for. */
+  members?: CaptionMember[];
   full?: boolean;
   hideText?: boolean;
   variant?: string;
@@ -80,9 +114,12 @@ export function CardText({
   controls?: ReactNode;
   ref?: Ref<HTMLDivElement>;
 }) {
-  const metadata = !hideText && (
-    <ViewerMetadata item={item} variant={variant} full={wrapMetadata} />
-  );
+  const shown = { item, variant };
+  const metadata =
+    !hideText &&
+    steady(shown, members, (member) => (
+      <ViewerMetadata item={member.item} variant={member.variant} full={wrapMetadata} />
+    ));
   return (
     <div
       className={classes.overlay}
@@ -92,7 +129,14 @@ export function CardText({
     >
       {leading}
       <div className={classes.caption} data-video={Boolean(controls) || undefined} ref={ref}>
-        {!hideText && <ViewerTitle item={item} lineClamp={full ? undefined : 2} />}
+        {!hideText &&
+          steady(
+            shown,
+            members,
+            (member) => <ViewerTitle item={member.item} lineClamp={full ? undefined : 2} />,
+            // The title sits on its metadata, leaving any spare room above it.
+            true,
+          )}
         {controls ? (
           <Group wrap="nowrap" gap="xs">
             <Box flex={1} miw={0}>
@@ -593,6 +637,10 @@ export function DreamPreview({
               <CardText
                 ref={overlay.ref}
                 hideText={!showCaption}
+                members={items?.map((member, index) => ({
+                  item: member,
+                  variant: comparison?.labels?.[index],
+                }))}
                 leading={selector}
                 variant={comparison?.labels?.[side]}
                 wrapMetadata={Boolean(phone && comparison)}
