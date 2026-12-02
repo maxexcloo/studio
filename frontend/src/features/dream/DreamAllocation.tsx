@@ -6,7 +6,7 @@ import { dreamLimitReached } from "../../../../shared/dream";
 import { post } from "../../api";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { type Dream, type DreamMedia, dreamQuery } from "./queries";
+import { type Dream, type DreamMedia, dreamQuery, dreamQuota } from "./queries";
 
 export function DreamAllocation({ dream }: { dream: Dream }) {
   const [opened, setOpened] = useState(false);
@@ -28,7 +28,6 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         enabled: settings.images,
         limit: settings.dailyImages,
         used: usage.images,
-        today: today.images,
         admitted: admitted?.images,
         ceiling: limits.dailyImages,
       },
@@ -38,7 +37,6 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         enabled: settings.videos,
         limit: settings.dailyVideos,
         used: usage.videos,
-        today: today.videos,
         admitted: admitted?.videos,
         ceiling: limits.dailyVideos,
       },
@@ -59,6 +57,11 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
   return (
     <ChipPopup
       title="Daily Dream Allocation"
+      actions={
+        <Text size="xs" c="dimmed">
+          {dreamQuota(dream)}
+        </Text>
+      }
       floating
       tooltip="Daily Dream Limit Reached"
       position="bottom-end"
@@ -76,44 +79,35 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
       }
     >
       <Stack gap="sm">
-        {allocations.map(
-          ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
-            <Stack key={kind} gap={4}>
-              <Group gap="xs" justify="space-between" wrap="nowrap">
-                <Text size="sm">{label}</Text>
-                <Text size="xs" c="dimmed">
-                  {hardCapped
-                    ? `${admitted} of ${ceiling} today`
-                    : `${used} of ${limit} ${used === today ? "today" : "since reset"}`}
-                </Text>
+        {allocations.map(({ kind, label, limit, used, capped, hardCapped }) => (
+          <Stack key={kind} gap={4}>
+            <Text size="sm">{label}</Text>
+            <Progress
+              size="xs"
+              value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
+              aria-label={`${label} Allocation`}
+            />
+            {hardCapped && (
+              <Text size="xs" c="dimmed">
+                Administrator's daily ceiling reached.
+              </Text>
+            )}
+            {capped && !hardCapped && (
+              <Group justify="flex-end">
+                <Button
+                  size="compact-sm"
+                  variant="default"
+                  aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
+                  loading={reset.isPending && reset.variables === kind}
+                  disabled={reset.isPending && reset.variables !== kind}
+                  onClick={() => reset.mutate(kind)}
+                >
+                  Reset Limit
+                </Button>
               </Group>
-              <Progress
-                size="xs"
-                value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
-                aria-label={`${label} Allocation`}
-              />
-              {hardCapped && (
-                <Text size="xs" c="dimmed">
-                  Administrator's daily ceiling reached.
-                </Text>
-              )}
-              {capped && !hardCapped && (
-                <Group justify="flex-end">
-                  <Button
-                    size="compact-sm"
-                    variant="default"
-                    aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                    loading={reset.isPending && reset.variables === kind}
-                    disabled={reset.isPending && reset.variables !== kind}
-                    onClick={() => reset.mutate(kind)}
-                  >
-                    Reset Limit
-                  </Button>
-                </Group>
-              )}
-            </Stack>
-          ),
-        )}
+            )}
+          </Stack>
+        ))}
       </Stack>
     </ChipPopup>
   );

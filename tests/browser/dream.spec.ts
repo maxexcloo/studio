@@ -770,6 +770,9 @@ test("Dream displays allocations and resets the exhausted kind from its toolbar 
   const status = page.getByRole("button", { name: "Dream Allocation", exact: true });
   await status.click();
   const allocation = page.getByRole("dialog", { name: "Daily Dream Allocation", exact: true });
+  await expect(
+    allocation.getByText("12/12 images · 1/4 videos today", { exact: true }),
+  ).toBeVisible();
   await expect(allocation.getByRole("progressbar", { name: "Images Allocation" })).toHaveAttribute(
     "aria-valuenow",
     "100",
