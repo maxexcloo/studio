@@ -114,6 +114,7 @@ import {
   Unlink,
   Upload,
   UserCheck,
+  UserPlus,
   UserRound,
   UserRoundCheck,
   UserRoundPlus,
@@ -295,6 +296,8 @@ export const icons = {
   sameSeed: Repeat,
   /** Saving a video's frame as an image. */
   saveFrame: ImageDown,
+  /** Save Person: images kept as a person to name with @. */
+  savePerson: UserPlus,
   /** A random seed. */
   seed: Dices,
   select: SquareCheck,

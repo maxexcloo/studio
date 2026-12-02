@@ -8,6 +8,7 @@ import type { Action } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
+import { usePeopleMentions } from "../characters/people";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import {
   askDraftChange,
@@ -156,6 +157,7 @@ export function PromptFields({
 }) {
   const client = useQueryClient();
   const phone = usePhone();
+  const mentions = usePeopleMentions();
   const proposal = ask?.proposal;
   // Suggestions change the prompt as it was before any proposal.
   const base = ask?.typed?.prompt ?? input.prompt;
@@ -229,6 +231,7 @@ export function PromptFields({
     <PromptBox
       name="prompt"
       label="Prompt"
+      mentions={mentions}
       value={input.prompt}
       onChange={(prompt) => onChange({ prompt })}
       fill={fill}

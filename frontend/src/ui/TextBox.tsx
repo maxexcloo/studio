@@ -33,6 +33,7 @@ import { type Action, type ActionGroups, ActionMenuItems, useActionMenuBounds } 
 import { useCopy } from "./clipboard";
 import { icons } from "./icons";
 import { keepFocus } from "./keepFocus";
+import { type MentionOption, useMentions } from "./MentionList";
 import { layerAbove, popupLayer } from "./popupClicks";
 import { PopupTooltip } from "./PopupTooltip";
 import { useKeyboardDrop, useVisibleRect } from "./useKeyboard";
@@ -64,6 +65,7 @@ export function TextBox({
   submit,
   rightSection,
   onClick,
+  mentions,
   ...props
 }: Omit<TextareaProps, "value" | "onChange"> & {
   ref?: Ref<HTMLTextAreaElement>;
@@ -94,6 +96,8 @@ export function TextBox({
   expandWithin?: string;
   /** The text Clear returns to on desktop, as Reset, where the box starts from a text of its own. */
   reset?: string;
+  /** Names offered after `@` at the caret, such as saved people (MentionList). */
+  mentions?: MentionOption[];
   /** An in-place phone box's sends, above the keyboard beside its tools; the last is primary. */
   submit?: {
     label: string;
@@ -103,6 +107,15 @@ export function TextBox({
 }) {
   const mobile = usePhone();
   const bar = useContext(TextToolsBar);
+  const mention = useMentions({ options: mentions, onChange });
+  const mentionProps = mentions?.length
+    ? {
+        ...mention.inputProps,
+        onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
+          if (!mention.inputProps.onKeyDown(event)) props.onKeyDown?.(event);
+        },
+      }
+    : {};
   // Only a box in the bar's own surface, not one in a dialog opened from it, joins the bar. Such a
   // box shows its tools there while typing. Its surface is known once it has mounted, before paint.
   const [barred, setBarred] = useState(() => mobile && inline && bar !== null);
@@ -468,9 +481,11 @@ export function TextBox({
     event.stopPropagation();
     close();
   };
-  const textarea = (
+  const textarea = mention.wrap(
     <Textarea
       {...props}
+      {...mentionProps}
+      data-mention-slot="box"
       ref={ref}
       description={description}
       variant={inPlace ? "unstyled" : props.variant}
@@ -541,7 +556,8 @@ export function TextBox({
           </div>
         ),
       })}
-    />
+    />,
+    "box",
   );
   const editor = (field: ReactNode) => (
     <div className={classes.editor} data-text-editor>
@@ -698,28 +714,37 @@ export function TextBox({
             </Modal.Header>
             <Modal.Body>
               {editor(
-                <Textarea
-                  aria-label={title}
-                  data-autofocus={autoFocusEditor || undefined}
-                  description={description}
-                  placeholder={props.placeholder}
-                  maxLength={props.maxLength}
-                  spellCheck={props.spellCheck}
-                  variant="unstyled"
-                  classNames={{ root: classes.field, wrapper: classes.field, input: classes.input }}
-                  value={value}
-                  onChange={(event) => onChange(event.currentTarget.value)}
-                  // Dismissing the keyboard (iOS Done or hide) blurs the text and returns to the page;
-                  // a tool's menu taking focus keeps the editor.
-                  onBlur={(event) => {
-                    const target = event.relatedTarget as Node | null;
-                    if (
-                      !content.current?.contains(target) &&
-                      !(target as Element | null)?.closest(popupLayer)
-                    )
-                      close();
-                  }}
-                />,
+                mention.wrap(
+                  <Textarea
+                    aria-label={title}
+                    data-mention-slot="editor"
+                    data-autofocus={autoFocusEditor || undefined}
+                    description={description}
+                    placeholder={props.placeholder}
+                    maxLength={props.maxLength}
+                    spellCheck={props.spellCheck}
+                    {...mentionProps}
+                    variant="unstyled"
+                    classNames={{
+                      root: classes.field,
+                      wrapper: classes.field,
+                      input: classes.input,
+                    }}
+                    value={value}
+                    onChange={(event) => onChange(event.currentTarget.value)}
+                    // Dismissing the keyboard (iOS Done or hide) blurs the text and returns to the page;
+                    // a tool's menu taking focus keeps the editor.
+                    onBlur={(event) => {
+                      const target = event.relatedTarget as Node | null;
+                      if (
+                        !content.current?.contains(target) &&
+                        !(target as Element | null)?.closest(popupLayer)
+                      )
+                        close();
+                    }}
+                  />,
+                  "editor",
+                ),
               )}
             </Modal.Body>
           </Modal.Content>

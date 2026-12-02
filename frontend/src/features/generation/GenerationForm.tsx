@@ -19,6 +19,7 @@ import { post } from "../../api";
 import type { GenerationInput, MediaKind, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
+import { usePersonProfile } from "../characters/people";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
 import { collectsUsageStatistics, recordUsage } from "../usage/recordUsage";
@@ -57,6 +58,7 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   const { setDraft, profile, profiles, models } = useGeneration();
   const draft = useDraft(true);
   const client = useQueryClient();
+  const personProfile = usePersonProfile();
   return useMutation({
     meta: { inlineError: true },
     onMutate: () => (collectsUsageStatistics(client) ? performance.now() : undefined),
@@ -71,9 +73,13 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
     },
     mutationFn: async ({ draft: submitted, prepare }: DraftSubmission) => {
       const next = prepare ? await prepare() : submitted;
-      const { input, references, operation, parentJobId, parentItemId } = next;
+      const { references, operation, parentJobId, parentItemId } = next;
       if (!profile) throw new Error("Choose an available model first.");
-      const listedProfile = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
+      const chosen = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
+      // A prompt naming people runs where their faces hold; the draft keeps its own model.
+      const person = personProfile(next.input, chosen);
+      const listedProfile = person?.profile ?? chosen;
+      const input = person ? inputForProfile(next.input, person.profile) : next.input;
       const loraMetadata = input.loras.length
         ? (await client.ensureQueryData(loraInfoQuery)).loras
         : {};

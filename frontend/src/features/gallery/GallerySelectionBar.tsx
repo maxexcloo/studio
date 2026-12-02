@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
+import { maxCharacterImages } from "../../../../shared/characters";
 import { compareVariants } from "../../../../shared/compare";
 import { failure, post } from "../../api";
 import { menuWidth } from "../../theme";
@@ -12,6 +13,8 @@ import { icons } from "../../ui/icons";
 import { layerAbove } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
+import { useGroupFeature } from "../auth/AccountGate";
+import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { assistMenu } from "../generation/AskChange";
 import { useOpenComposer } from "../generation/openComposer";
 import { useQueueAction } from "../generation/Queue";
@@ -67,6 +70,7 @@ export function GallerySelectionBar({
   const menuAt = useLastWhileClosing(menu);
   const [confirm, setConfirm] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
+  const [savingPerson, setSavingPerson] = useState(false);
   const cancel = useQueueAction();
   const [busy, setBusy] = useState<"retry" | "stop" | "references" | null>(null);
   const latestSelection = useRef(selection);
@@ -105,6 +109,14 @@ export function GallerySelectionBar({
   const ratings = useRatings();
   const uploads = ready.filter((item) => item.uploaded);
   const recreate = useRecreateMany();
+  // Up to four finished images, all selected, become one person.
+  const people = useGroupFeature("characters");
+  const personImages = ready.filter((item) => item.type === "image");
+  const savesPerson =
+    people &&
+    personImages.length === selected.length &&
+    selected.length > 0 &&
+    selected.length <= maxCharacterImages;
   const finishedImages = ready.filter((item) => item.type === "image" && !item.uploaded);
   // Recreate On compares each with its own run, so it needs one.
   const recreatable = finishedImages.filter((item) => item.jobId);
@@ -341,6 +353,8 @@ export function GallerySelectionBar({
           ],
         ],
       }),
+    savesPerson &&
+      itemAction("savePerson", { disabled: pending, onClick: () => setSavingPerson(true) }),
     // Phones that share natively offer Download and Share; elsewhere Share is Download itself.
     ready.length > 0 &&
       (phone && typeof navigator.share === "function"
@@ -541,6 +555,13 @@ export function GallerySelectionBar({
           )
         }
       />
+      {savingPerson && (
+        <SavePersonDialog
+          images={personImages}
+          onClose={() => setSavingPerson(false)}
+          onSaved={() => settle()}
+        />
+      )}
       <DeleteMediaDialog
         opened={confirm}
         ids={deletable.map((item) => item.id)}

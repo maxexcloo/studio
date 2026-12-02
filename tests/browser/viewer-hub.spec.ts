@@ -2828,6 +2828,7 @@ test("Fullscreen viewer preserves media interaction and closes on the surroundin
       "Recreate",
       "Upscale",
       "Discover",
+      "Save Person",
       "Share",
       "Like",
       "Dislike",

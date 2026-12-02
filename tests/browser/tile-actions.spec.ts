@@ -126,6 +126,7 @@ test("The same tile menu opens by context click and More, with keyboard navigati
     "Keep & Vary",
     "More Like This",
     "Similar",
+    "Save Person",
     "Chat About This",
     "Copy Details",
     "Copy Prompt",

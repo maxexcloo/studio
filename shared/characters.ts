@@ -115,10 +115,29 @@ export function characterLead(
   return `The person from ${source}${looks ? `, ${looks},` : ""} with the same face, hair and build.`;
 }
 
-/** The prompt led by a character's identity (characterLead), unless it already holds it. */
-export function withCharacter(prompt: string, description: string, fromImage = true) {
-  const lead = characterLead(description, fromImage);
-  if (!lead || prompt.includes(lead)) return prompt;
-  const rest = prompt.trimStart();
-  return rest ? `${lead} ${rest}` : lead;
+/**
+ * The people a prompt names as `@Name`, in any case, each with where its mentions stand, in the
+ * order first named. A name ends at a character that can't continue a word, and the longest name
+ * wins where one starts another ("@Ann" and "@Anna").
+ */
+export function characterMentions<C extends { name: string }>(prompt: string, characters: C[]) {
+  const longestFirst = [...characters].sort((a, b) => b.name.length - a.name.length);
+  const found = new Map<C, { at: number; length: number }[]>();
+  const lower = prompt.toLowerCase();
+  for (let at = lower.indexOf("@"); at >= 0; at = lower.indexOf("@", at + 1)) {
+    const character = longestFirst.find((each) => {
+      const name = each.name.toLowerCase();
+      return (
+        name &&
+        lower.startsWith(name, at + 1) &&
+        !/[\p{L}\p{N}_]/u.test(lower[at + 1 + name.length] ?? "")
+      );
+    });
+    if (!character) continue;
+    found.set(character, [
+      ...(found.get(character) ?? []),
+      { at, length: character.name.length + 1 },
+    ]);
+  }
+  return [...found].map(([character, mentions]) => ({ character, mentions }));
 }
