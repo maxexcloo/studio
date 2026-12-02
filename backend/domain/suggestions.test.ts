@@ -268,7 +268,7 @@ test("each suggestion picker caps an oversized reply at six distinct ideas", asy
     assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 6);
     assert.match(
       calls[0][0].content,
-      /(?:Write|Suggest) 6 useful, distinct|Offer 6 distinct|ideas in each group/,
+      /(?:Write|Suggest) 6 useful, distinct|Offer 6 ideas|three groups of ideas/,
     );
   }
 });
@@ -478,7 +478,7 @@ test("Animate's ideas and a draft's changes asked again offer different ones fro
   const { calls, suggestions } = fixture();
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", fresh: true });
-  assert.match(calls[0][0].content, /existing subject, object or visible relationship/);
+  assert.match(calls[0][0].content, /a different kind of moment built from this frame/);
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
   assert.doesNotMatch(calls[2][1].content, /Already suggested/);
@@ -591,8 +591,8 @@ test("Animate saves its own image-grounded motion instructions", async () => {
     prompt: "crop closer",
   });
   assert.match(calls[0][0].content, /becomes a short video/);
-  assert.match(calls[0][0].content, /plausible trigger or first motion and a visible end state/);
-  assert.match(calls[0][0].content, /give a camera move a reason to happen/);
+  assert.match(calls[0][0].content, /visible payoff the last frame lands on/);
+  assert.match(calls[0][0].content, /Skip stock beats/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
   assert.doesNotMatch(calls[0][1].content, /A lighthouse in fog/);
@@ -761,7 +761,7 @@ test("all creative suggestion surfaces share context and variety while motion ke
       assert.match(system.content, /one plain line of about 40 characters/);
       assert.match(context.content, /35-year-old woman with a broad build/);
       if (surface === "animate") {
-        assert.match(system.content, /plausible trigger or first motion/);
+        assert.match(system.content, /visible payoff the last frame lands on/);
       } else if (kind === "video") {
         assert.match(system.content, /Vary motion, subject action/);
         assert.doesNotMatch(system.content, /one or two non-graphic body alternatives/);
