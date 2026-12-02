@@ -1,6 +1,5 @@
 // Studio MCP at /mcp: authentication, a server per request with the actor's tools, and the result, upload and export links.
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 
@@ -593,6 +592,8 @@ export function registerMcpRoutes(
   }
   if (exportsDir)
     app.get("/mcp/exports/:token", (req, res) => {
+      const missing = () =>
+        res.status(404).json({ error: "The export link is invalid, unavailable or expired." });
       try {
         if (
           !allowedHost(req) &&
@@ -605,18 +606,22 @@ export function registerMcpRoutes(
         const { n: name, e: expires } = JSON.parse(Buffer.from(claims, "base64url").toString());
         if (!exportName.test(String(name)) || !(Number(expires) > Date.now()))
           throw new Error("Expired.");
-        const archive = fs.readFileSync(path.join(exportsDir, name));
-        res
-          .set({
-            "Cache-Control": "private, no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Type": "application/zip",
-            "Content-Disposition": `attachment; filename="${name}"`,
-          })
-          .send(archive);
+        res.sendFile(
+          path.join(exportsDir, name),
+          {
+            dotfiles: "allow",
+            headers: {
+              "Cache-Control": "private, no-store",
+              "Referrer-Policy": "no-referrer",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Type": "application/zip",
+              "Content-Disposition": `attachment; filename="${name}"`,
+            },
+          },
+          (error) => error && !res.headersSent && missing(),
+        );
       } catch {
-        res.status(404).json({ error: "The export link is invalid, unavailable or expired." });
+        missing();
       }
     });
   // The upload_link tool's page, under /mcp/results so the public result route reaches it: the link is the
@@ -701,7 +706,20 @@ export function registerMcpRoutes(
           : claims.preview
             ? await media.previewOf(await read(claims.jobId, claims.index))
             : await read(claims.jobId, claims.index);
-      // Players such as Safari's read a video in byte ranges.
+      const headers = {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "Content-Type": result.mime,
+      };
+      // Players such as Safari's read a video in byte ranges, which sendFile answers.
+      if (result.file)
+        return await new Promise((resolve, reject) =>
+          res.sendFile(result.file, { headers, dotfiles: "allow" }, (error) =>
+            error && !res.headersSent ? reject(error) : resolve(),
+          ),
+        );
       const size = result.content.length;
       const ranges = req.range(size);
       const range =
@@ -711,11 +729,7 @@ export function registerMcpRoutes(
       res
         .status(range ? 206 : 200)
         .set({
-          "Cache-Control": "private, no-store",
-          "Referrer-Policy": "no-referrer",
-          "X-Content-Type-Options": "nosniff",
-          "Content-Disposition": "inline",
-          "Content-Type": result.mime,
+          ...headers,
           "Accept-Ranges": "bytes",
           ...(range && { "Content-Range": `bytes ${range.start}-${range.end}/${size}` }),
         })

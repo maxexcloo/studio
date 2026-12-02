@@ -2133,7 +2133,8 @@ export class McpMedia {
   async signedResult(owner, jobId, index) {
     if (!this.resolveSignedResult) throw new Error("The signed result is unavailable.");
     const result = await this.resolveSignedResult(owner, jobId, index);
-    if (!result?.content || !result?.mime) throw new Error("The signed result is unavailable.");
+    if (!(result?.content || result?.file) || !result.mime)
+      throw new Error("The signed result is unavailable.");
     return result;
   }
   /** A gallery item's finished media, read as its owner (`credential`) and rechecked here. */
@@ -2156,7 +2157,7 @@ export class McpMedia {
   /** A chat-sized JPEG of an image output; other media pass through unchanged. */
   async previewOf(result) {
     if (!imageMimes.includes(result.mime)) return result;
-    const content = await sharp(result.content, { limitInputPixels: 80000000 })
+    const content = await sharp(result.content ?? result.file, { limitInputPixels: 80000000 })
       .rotate()
       .resize({ width: previewSize, height: previewSize, fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#fff" })
@@ -2174,7 +2175,8 @@ export class McpMedia {
       .map((item) => item.value)
       .filter((item) => imageMimes.includes(item.mime));
     if (!images.length) throw new Error("The sheet's images are unavailable.");
-    const open = (image) => sharp(image.content, { limitInputPixels: 80000000 }).rotate();
+    const open = (image) =>
+      sharp(image.content ?? image.file, { limitInputPixels: 80000000 }).rotate();
     const { info } = await open(images[0]).toBuffer({ resolveWithObject: true });
     const columns = Math.ceil(Math.sqrt(images.length));
     const rows = Math.ceil(images.length / columns);

@@ -824,18 +824,26 @@ test("account signed result links survive restart without persisting bearer toke
   assert.ok(link);
 
   let available = true;
+  const file = path.join(first.dataDir, "signed.png");
+  fs.writeFileSync(file, png);
   const restarted = await fixture(t, {
     dataDir: first.dataDir,
     enabled: false,
     accountMode: true,
     resolveSignedResult: async (owner, jobId, index) =>
       available && owner === account.userId && jobId === id && index === 0
-        ? { content: png, mime: "image/png" }
+        ? { file, mime: "image/png" }
         : null,
   });
   const response = await fetch(localLink(restarted, link));
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  // The file streams, answering a player's byte ranges.
+  const part = await fetch(localLink(restarted, link), { headers: { range: "bytes=0-3" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 0-3/${png.length}`);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), png.subarray(0, 4));
   available = false;
   assert.equal((await fetch(localLink(restarted, link))).status, 404);
 });
