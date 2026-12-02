@@ -625,8 +625,8 @@ test("Animate offers motions written for the image, then its templates and Custo
   await expandAssistantMenu(menu, "Templates");
   const templateRows = menu.getByRole("group", { name: "Templates", exact: true });
   await expect(templateRows.getByRole("menuitem")).toHaveText([
-    "Cinematic Camera",
     "Subject Movement",
+    "Cinematic Camera",
   ]);
   await menu.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   const movementRows = menu.getByRole("group", { name: "Subject Movement", exact: true });
