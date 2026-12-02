@@ -20,7 +20,7 @@ interface GenerationAdapterOptions {
   items(job: OwnedJob): RecordValue[];
   accountForOwner(ownerId: string): RecordValue | null;
   durableSave?(job: OwnedJob): Promise<unknown>;
-  cancelPrompt(job: { promptId: string; backend?: string }): Promise<unknown>;
+  cancelPrompt(job: { id: string; promptId: string; backend?: string }): Promise<unknown>;
   recover?(job: OwnedJob): Promise<JobObservation | void>;
   eligible?(job: OwnedJob, residentOnly?: boolean): Promise<string | undefined>;
   settled?(job: OwnedJob): Promise<void>;
@@ -101,7 +101,11 @@ export function createGenerationQueueAdapter(options: GenerationAdapterOptions):
       if (live && !live.terminalAt) options.jobs.set(job.id, { ...live, status: "cancelling" });
       const promptId = live?.promptId || job.providerJobId;
       const stopped = promptId
-        ? await options.cancelPrompt({ promptId, backend: live?.comfyBackend || job.backend })
+        ? await options.cancelPrompt({
+            id: job.id,
+            promptId,
+            backend: live?.comfyBackend || job.backend,
+          })
         : "";
       if (stopped === "unreachable")
         return { status: "cancelled", reason: unreachableCancelReason };
