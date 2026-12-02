@@ -13,7 +13,7 @@ import {
 } from "@mantine/core";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
-import { type ReactNode, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 
 import { keptLabel } from "../../../../shared/dream";
 import { ratingSortLabels } from "../../../../shared/gallery-sort";
@@ -214,9 +214,7 @@ export function LoraPicker({
       <icons.assistant size={18} />
     </ActionIcon>
   );
-  const choices = (
-    <LoraChoices value={value} onChange={onChange} picker={picker} suggest={suggest} />
-  );
+  const choices = <LoraChoices value={value} onChange={onChange} picker={picker} />;
   const stack = <LoraStack value={value} onChange={onChange} picker={picker} />;
   const feedback = suggestions && (suggestions.loading || suggestions.feedback) && (
     <Text
@@ -241,6 +239,7 @@ export function LoraPicker({
         leading={
           <ChipPopup
             title="Add LoRAs"
+            detail={suggest}
             opened={picker.opened && adding}
             onOpenedChange={setAdding}
             target={
@@ -266,6 +265,7 @@ export function LoraPicker({
   return (
     <ChipPopup
       title="LoRAs"
+      detail={suggest}
       wide
       opened={picker.opened}
       onOpenedChange={picker.setOpened}
@@ -359,12 +359,7 @@ function useLoraDraft({ value, onChange }: Omit<LoraPickerProps, "picker">) {
 }
 
 /** The LoRAs to choose from, with search and family filters. */
-function LoraChoices({
-  value,
-  onChange,
-  picker,
-  suggest,
-}: LoraPickerProps & { suggest?: ReactNode }) {
+function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   const { input, profile, update, info, metadata, title, compatible } = useLoraDraft({
     value,
     onChange,
@@ -392,12 +387,11 @@ function LoraChoices({
   );
   // The profile's family until another is chosen; All Families when no LoRA lists it.
   const ownFamily = loraFamilyId(profile?.family || "");
+  const defaultFamily = families.includes(ownFamily) ? ownFamily : "all";
   const family =
     picker.family === "all" || (picker.family && families.includes(picker.family))
       ? picker.family
-      : families.includes(ownFamily)
-        ? ownFamily
-        : "all";
+      : defaultFamily;
   const terms = picker.query.trim().toLowerCase();
   const shown = available
     .filter(
@@ -512,18 +506,15 @@ function LoraChoices({
           />
         ) : undefined
       }
-      filterCount={Number(family !== "all")}
-      onClearFilters={() => picker.setFamily("all")}
+      filterCount={Number(family !== defaultFamily)}
+      onClearFilters={() => picker.setFamily(null)}
       actions={
-        <>
-          {suggest}
-          <SortMenu
-            label="Sort LoRAs"
-            groups={loraSortGroups}
-            value={picker.loraSort}
-            onChange={picker.setLoraSort}
-          />
-        </>
+        <SortMenu
+          label="Sort LoRAs"
+          groups={loraSortGroups}
+          value={picker.loraSort}
+          onChange={picker.setLoraSort}
+        />
       }
     />
   );
