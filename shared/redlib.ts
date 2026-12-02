@@ -77,3 +77,118 @@ export function redlibPagePath(value: unknown) {
 export function redlibPostId(value: unknown): value is string {
   return typeof value === "string" && /^[a-z0-9]{1,16}$/.test(value);
 }
+
+/** The kinds of Redlib page that list posts, each opening in its own remembered view. */
+export type RedlibPlaceKind = "front" | "subreddit" | "user" | "search";
+
+/** How a listing is sorted and, for sorts over time, the period it covers. */
+export interface RedlibView {
+  sort: string;
+  period: string;
+}
+
+export const redlibPeriods = [
+  { value: "hour", label: "Past Hour" },
+  { value: "day", label: "Today" },
+  { value: "week", label: "This Week" },
+  { value: "month", label: "This Month" },
+  { value: "year", label: "This Year" },
+  { value: "all", label: "All Time" },
+];
+
+/** Each kind's sorts as Redlib names them, alphabetically. */
+export const redlibSorts: Record<RedlibPlaceKind, string[]> = {
+  front: ["controversial", "hot", "new", "rising", "top"],
+  subreddit: ["controversial", "hot", "new", "rising", "top"],
+  user: ["controversial", "hot", "new", "top"],
+  search: ["comments", "hot", "new", "relevance", "top"],
+};
+
+/** The views places open in until an account chooses its own. */
+export const redlibDefaultViews: Record<RedlibPlaceKind, RedlibView> = {
+  front: { sort: "hot", period: "week" },
+  subreddit: { sort: "hot", period: "week" },
+  user: { sort: "new", period: "all" },
+  search: { sort: "relevance", period: "all" },
+};
+
+/** Whether a sort covers a period, which Redlib asks for alongside it. */
+export const redlibTimed = (kind: RedlibPlaceKind, sort: string) =>
+  kind === "search" ? sort !== "new" : sort === "top" || sort === "controversial";
+
+/** What Redlib shows when a path leaves out its sort or period. */
+const unsorted: Record<RedlibPlaceKind, RedlibView> = {
+  front: { sort: "hot", period: "day" },
+  subreddit: { sort: "hot", period: "day" },
+  user: { sort: "new", period: "day" },
+  search: { sort: "relevance", period: "all" },
+};
+
+/**
+ * A listing page: its kind, the place without its view (`base`), the view it shows and whether its
+ * path chose that view's sort.
+ */
+export interface RedlibPlace {
+  kind: RedlibPlaceKind;
+  base: string;
+  view: RedlibView;
+  sorted: boolean;
+}
+
+/** The listing a Redlib path shows, or nothing for a post or another page. */
+export function redlibPlace(path: string): RedlibPlace | undefined {
+  if (!URL.canParse(path, "https://redlib.invalid")) return;
+  const url = new URL(path, "https://redlib.invalid");
+  const route = url.pathname.replace(/(?<=.)\/$/, "");
+  const params = url.searchParams;
+  const place = (kind: RedlibPlaceKind, base: string, sort: string | null | undefined) => {
+    const period = params.get("t");
+    return {
+      kind,
+      base,
+      view: {
+        sort: sort && redlibSorts[kind].includes(sort) ? sort : unsorted[kind].sort,
+        period:
+          period && redlibPeriods.some(({ value }) => value === period)
+            ? period
+            : unsorted[kind].period,
+      },
+      sorted: Boolean(sort),
+    };
+  };
+  let match = /^\/(\w+)?$/.exec(route);
+  if (match && (!match[1] || redlibSorts.front.includes(match[1])))
+    return place("front", "/", match[1]);
+  match = /^\/r\/([\w+]+)(?:\/(\w+))?$/.exec(route);
+  if (match && (!match[2] || redlibSorts.subreddit.includes(match[2])))
+    return place("subreddit", `/r/${match[1]}`, match[2] ?? params.get("sort"));
+  match = /^\/u(?:ser)?\/([\w-]{1,20})(\/(?:overview|submitted|comments))?$/.exec(route);
+  if (match) return place("user", `/user/${match[1]}${match[2] ?? ""}`, params.get("sort"));
+  match = /^(\/r\/[\w+]+)?\/search$/.exec(route);
+  const q = params.get("q");
+  if (match && q) {
+    const search = new URLSearchParams({ q });
+    for (const name of ["restrict_sr", "type"]) {
+      const value = params.get(name);
+      if (value) search.set(name, value);
+    }
+    return place("search", `${match[1] ?? ""}/search?${search}`, params.get("sort"));
+  }
+}
+
+/** A place's path in a view. */
+export function redlibViewPath(
+  { kind, base }: Pick<RedlibPlace, "kind" | "base">,
+  view: RedlibView,
+) {
+  const period = redlibTimed(kind, view.sort) ? `t=${view.period}` : "";
+  if (kind === "front" || kind === "subreddit")
+    return `${kind === "front" ? "" : base}/${view.sort}${period && `?${period}`}`;
+  return `${base}${base.includes("?") ? "&" : "?"}sort=${view.sort}${period && `&${period}`}`;
+}
+
+/** A path opened in the account's view for its kind, unless it chose its own sort. */
+export function redlibViewed(path: string, views: Record<RedlibPlaceKind, RedlibView>) {
+  const place = redlibPlace(path);
+  return place && !place.sorted ? redlibViewPath(place, views[place.kind]) : path;
+}

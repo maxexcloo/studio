@@ -177,6 +177,50 @@ export function FilterChoices(
 }
 
 /**
+ * A toolbar's Filter: its button, counting the filters on, opens their choices with Clear. In an
+ * action bar (`compact`) the button is an icon and ▾, and the choices open above it.
+ */
+export function FilterPopover({
+  label,
+  count,
+  onClear,
+  compact = false,
+  children,
+}: {
+  label: string;
+  count: number;
+  onClear?: () => void;
+  compact?: boolean;
+  children: ReactNode;
+}) {
+  const phone = usePhone();
+  const [filtering, setFiltering] = useState(false);
+  return (
+    <ChipPopup
+      title={label}
+      floating
+      tooltip={phone || compact}
+      opened={filtering}
+      onOpenedChange={setFiltering}
+      position={compact ? "top-end" : "bottom-end"}
+      onClear={onClear}
+      clearDisabled={!count}
+      target={
+        <FilterButton
+          label={label}
+          count={count}
+          opened={filtering}
+          compact={compact}
+          onClick={() => setFiltering(!filtering)}
+        />
+      }
+    >
+      <Stack gap="sm">{children}</Stack>
+    </ChipPopup>
+  );
+}
+
+/**
  * Library and Settings lists share one toolbar, on one line: segmented views (on phones a menu
  * named by the current view), then search (a field, or an icon when space is tight),
  * one filter popover, then the section's own `actions`, ending with the create action
@@ -222,7 +266,6 @@ export function SectionToolbar({
   const entered = (event: AnimationEvent) => {
     if (event.target === event.currentTarget) setSwapped(false);
   };
-  const [filtering, setFiltering] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -311,26 +354,9 @@ export function SectionToolbar({
           </Tooltip>
         )}
         {filters && (
-          <ChipPopup
-            title={`Filter ${label}`}
-            floating
-            tooltip={phone}
-            opened={filtering}
-            onOpenedChange={setFiltering}
-            position="bottom-end"
-            onClear={onClearFilters}
-            clearDisabled={!filterCount}
-            target={
-              <FilterButton
-                label={`Filter ${label}`}
-                count={filterCount}
-                opened={filtering}
-                onClick={() => setFiltering(!filtering)}
-              />
-            }
-          >
-            <Stack gap="sm">{filters}</Stack>
-          </ChipPopup>
+          <FilterPopover label={`Filter ${label}`} count={filterCount} onClear={onClearFilters}>
+            {filters}
+          </FilterPopover>
         )}
         {actions && (
           <Group gap={phone ? 4 : "xs"} ml={phone ? 0 : "xs"} wrap="nowrap">

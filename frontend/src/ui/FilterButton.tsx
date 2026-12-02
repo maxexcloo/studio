@@ -8,15 +8,16 @@ import { usePhone } from "./usePhone";
 import classes from "./FilterButton.module.css";
 
 /**
- * Every Filter trigger: named with a ▾ where there is room, and counting the filters on. On phones
- * it is its icon and a small ▾, unbordered like a toolbar's other actions, or a bordered `chip` in
- * a row of chips.
+ * Every Filter trigger: named with a ▾ where there is room, and counting the filters on. On phones,
+ * and in an action bar (`compact`), it is its icon and a small ▾, unbordered like the bar's other
+ * actions, or a bordered `chip` in a row of chips.
  */
 export function FilterButton({
   label,
   count,
   opened,
   chip,
+  compact = false,
   onClick,
   ref,
 }: {
@@ -24,6 +25,7 @@ export function FilterButton({
   count: number;
   opened: boolean;
   chip?: boolean;
+  compact?: boolean;
   onClick: () => void;
   ref?: Ref<HTMLButtonElement>;
 }) {
@@ -50,7 +52,7 @@ export function FilterButton({
       onClick();
     },
   } as const;
-  if (phone && !chip)
+  if ((phone || compact) && !chip)
     return (
       <ActionIcon
         {...props}

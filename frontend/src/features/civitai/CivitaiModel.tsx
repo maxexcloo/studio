@@ -55,7 +55,7 @@ export function CivitaiModel({
   const path = `/models/${model.id}${version ? `?modelVersionId=${version.id}` : ""}`;
   const link = civitaiSiteUrl(path);
   return (
-    <div className={classes.scroller}>
+    <div className={classes.scroller} data-scroll-owner>
       <Stack maw={1100} mx="auto">
         <Stack gap={4}>
           <Title order={2} size="h3">

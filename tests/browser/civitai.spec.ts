@@ -207,3 +207,24 @@ test("A model's creator is bookmarked, opened from Bookmarks and removed again",
   await expect(bookmark).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => preferences.preferences.civitaiBookmarks).toEqual([]);
 });
+
+test("Browse Civitai opens each listing in its remembered view and refreshes it @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const asked = await civitai(page);
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/models" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  await browser.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Newest" }).click();
+  await expect.poll(() => asked.at(-1)).toBe("/models?sort=Newest");
+  await browser.getByText("Images", { exact: true }).click();
+  await expect.poll(() => asked.at(-1)).toBe("/images");
+  await browser.getByText("Models", { exact: true }).click();
+  await expect(page).toHaveURL(/civitai=%2Fmodels%3Fsort%3DNewest$/);
+  const loads = asked.length;
+  await browser.getByRole("button", { name: "Refresh" }).click();
+  await expect.poll(() => asked.length).toBe(loads + 1);
+  expect(asked.at(-1)).toBe("/models?sort=Newest");
+});

@@ -83,7 +83,7 @@ export function CivitaiBookmarks({
           </ActionIcon>
         </Tooltip>
       )}
-      <Menu position="bottom-end" width={menuWidth}>
+      <Menu position="top-end" width={menuWidth}>
         <PopupTooltip label="Bookmarks">
           <Menu.Target>
             <ActionIcon

@@ -25,10 +25,10 @@ export const civitaiModelTypes = [
 export const civitaiModelSorts = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
 export const civitaiImageSorts = ["Most Comments", "Most Reactions", "Newest"];
 export const civitaiPeriods = [
-  { value: "Day", label: "Day" },
-  { value: "Week", label: "Week" },
-  { value: "Month", label: "Month" },
-  { value: "Year", label: "Year" },
+  { value: "Day", label: "Today" },
+  { value: "Week", label: "This Week" },
+  { value: "Month", label: "This Month" },
+  { value: "Year", label: "This Year" },
   { value: "AllTime", label: "All Time" },
 ];
 
@@ -63,11 +63,26 @@ export interface CivitaiBookmark {
 }
 export const maxCivitaiBookmarks = 100;
 
+/** What a path leaves out: the sort and period it shows unless it says otherwise. */
 const defaults = {
   models: { sort: "Highest Rated", period: "Month" },
   images: { sort: "Most Reactions", period: "Week" },
   videos: { sort: "Most Reactions", period: "Week" },
 };
+
+/**
+ * The views each kind of listing opens in until an account chooses its own: the three listings,
+ * and models found by a search.
+ */
+export const civitaiDefaultViews = {
+  ...defaults,
+  search: { sort: "Highest Rated", period: "AllTime" },
+};
+export type CivitaiViewKind = keyof typeof civitaiDefaultViews;
+
+/** The kind of listing a search is, whose view it opens in; a creator's page has its own. */
+export const civitaiViewKind = (page: CivitaiSearch): CivitaiViewKind | undefined =>
+  page.username || page.modelVersionId ? undefined : page.query ? "search" : page.view;
 const username = /^[\w.-]{1,50}$/;
 const id = (value: string | null) =>
   value && /^[1-9]\d{0,15}$/.test(value) && Number.isSafeInteger(Number(value))
@@ -154,12 +169,11 @@ export function civitaiPath(page: CivitaiPage) {
   return `/${page.view}${search ? `?${search}` : ""}`;
 }
 
-/** How many of a search's filters differ from its defaults. */
+/** How many filters a search has on. */
 export const civitaiFilterCount = (page: CivitaiSearch) =>
   page.types.length +
   page.baseModels.length +
   Number(Boolean(page.tag)) +
-  Number(page.period !== defaults[page.view].period) +
   Number(Boolean(page.modelVersionId));
 
 export const isCivitaiSort = (page: CivitaiSearch) => page.sort === defaults[page.view].sort;

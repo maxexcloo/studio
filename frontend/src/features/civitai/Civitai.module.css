@@ -3,6 +3,7 @@
   min-height: 0;
   overflow-y: auto;
   padding: var(--mantine-spacing-md);
+  padding-bottom: var(--studio-browser-room);
 }
 
 .grid {

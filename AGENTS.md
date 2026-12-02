@@ -83,6 +83,12 @@ recur across features.
   `WorkspaceSections` navigation, with scrolling inside a stable body. Mount
   sections on first visit, preserve visited forms and edits, and render a
   section failure inline without taking down the workspace.
+- Browse Reddit and Browse Civitai share `BrowserFrame`: a top bar of title,
+  where it is, search and Close, whose bare stretches scroll the page to its
+  top; Refresh floating at the bottom left and the page's actions in a pill at
+  the bottom right, with room to scroll the content past both. Each kind of
+  listing opens in the account's remembered view (sort and period), which the
+  pill's View and the view menu beside search change.
 - Use one section heading and toolbar; group further parts with `SettingGroup`.
   Use compact `DataTable` rows for dense records and cards for visual content.
   Phone tables fold secondary information into the main cell. A record's flags
