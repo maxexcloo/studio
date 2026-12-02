@@ -89,7 +89,8 @@ function Workspace() {
     search: "",
     hash: "",
   };
-  const mode = (overlay ? background : location).pathname;
+  const workspaceLocation = overlay ? background : location;
+  const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
   // The viewer covers the header, which keeps its last render while the viewer steps.
   const header = useHeldWhile(
@@ -113,11 +114,12 @@ function Workspace() {
             maxWidth: appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined,
           }}
         >
-          <Routes location={overlay ? background : location}>
+          <ChatPage location={workspaceLocation} />
+          <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
-            <Route path="/chat/*" element={<ChatPage />} />
+            <Route path="/chat/*" element={null} />
             <Route
               path="/compare/:id"
               element={
