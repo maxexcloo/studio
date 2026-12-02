@@ -19,6 +19,18 @@ const capabilityLabels: Record<string, string> = {
 /** "11.2 GiB Free" from a worker's free memory in bytes. */
 const gibFree = (bytes: number) => `${(bytes / 1024 ** 3).toFixed(1)} GiB Free`;
 
+/** What a media worker runs, its state unless stopped on purpose, what waits and its free memory. */
+const workerDetail = (worker: WorkerStatus) =>
+  [
+    worker.capabilities.map((id) => capabilityLabels[id] || id).join(", "),
+    ...(worker.state === "parked"
+      ? []
+      : activity(worker.state, Boolean(worker.currentJob), worker.queued)),
+    worker.memoryFree !== undefined && gibFree(worker.memoryFree),
+  ]
+    .filter((part) => part !== false)
+    .join(" · ");
+
 /**
  * Each media worker on one compact line: its health dot and name, then what it runs, its state,
  * how much waits for it and its free memory. Its reason is the line's tooltip.
@@ -46,14 +58,7 @@ function WorkerList({ workers }: { workers: WorkerStatus[] }) {
               {worker.label}
             </Text>
             <Text span c="dimmed">
-              {[
-                "",
-                worker.capabilities.map((id) => capabilityLabels[id] || id).join(", "),
-                ...activity(worker.state, Boolean(worker.currentJob), worker.queued),
-                worker.memoryFree !== undefined && gibFree(worker.memoryFree),
-              ]
-                .filter((part) => part !== false)
-                .join(" · ")}
+              {` · ${workerDetail(worker)}`}
             </Text>
           </Text>
         </Group>
@@ -74,7 +79,19 @@ export function RuntimePanel() {
   if (status.isPending) return <LoadingState label="Loading Workers" />;
   if (status.error) return <Alert color="red">{status.error.message}</Alert>;
   const { runtime, services: observed, workers } = status.data;
-  const workerStatus = workers && <WorkerList workers={workers} />;
+  // With runtime control, each worker's detail sits under its workload's name; only workers no
+  // workload serves keep their own list.
+  const details = Object.fromEntries(
+    runtime.configured
+      ? (workers ?? []).flatMap((worker) =>
+          (worker.workloads ?? []).map((id) => [id, workerDetail(worker)]),
+        )
+      : [],
+  );
+  const listed = workers?.filter((worker) => !runtime.configured || !worker.workloads?.length);
+  const workerStatus = listed && (listed.length > 0 || !workers?.length) && (
+    <WorkerList workers={listed} />
+  );
   // An unhealthy endpoint's reason, shown on the workloads that serve it.
   const reasons = Object.fromEntries(
     Object.values(observed)
@@ -85,7 +102,7 @@ export function RuntimePanel() {
   return (
     <Stack gap="md" aria-label="Runtime">
       {runtime.configured ? (
-        <RuntimeWorkloads reasons={reasons} workerStatus={workerStatus} />
+        <RuntimeWorkloads reasons={reasons} details={details} workerStatus={workerStatus} />
       ) : (
         <>
           {workerStatus}
