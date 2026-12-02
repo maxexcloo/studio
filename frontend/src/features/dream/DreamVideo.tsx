@@ -332,6 +332,7 @@ export function useDreamPlayback(
         video={progressVideo}
         seek={(time) => control.current?.seek(time)}
         className={classes.videoProgress}
+        framed
       />
     ),
     controls: playing && (

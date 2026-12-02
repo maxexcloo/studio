@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+
 /** Pause hidden videos and release the player when its surface closes. */
 export function videoLifecycle(media: HTMLVideoElement) {
   const pause = () => {
@@ -41,4 +43,48 @@ export function playVideo(
   return () => {
     closed = true;
   };
+}
+
+/**
+ * Keeps `target` on the picture `video` shows (object-fit: contain), through --frame-left,
+ * --frame-right and --frame-bottom from the edges of the target's offset parent.
+ */
+export function useVideoFrame(video: HTMLVideoElement | undefined, target: HTMLElement | null) {
+  useLayoutEffect(() => {
+    const parent = target?.offsetParent;
+    if (!video || !target || !(parent instanceof HTMLElement)) return;
+    const place = () => {
+      if (!parent.contains(video)) return;
+      let left = 0;
+      let top = 0;
+      for (let node: HTMLElement | null = video; node && node !== parent;) {
+        left += node.offsetLeft;
+        top += node.offsetTop;
+        node = node.offsetParent as HTMLElement | null;
+      }
+      const { offsetWidth: width, offsetHeight: height, videoWidth, videoHeight } = video;
+      const scale =
+        videoWidth && videoHeight ? Math.min(width / videoWidth, height / videoHeight) : 0;
+      const [shownWidth, shownHeight] = scale
+        ? [videoWidth * scale, videoHeight * scale]
+        : [width, height];
+      const [x, y] = getComputedStyle(video)
+        .objectPosition.split(" ")
+        .map((value) => (value.endsWith("%") ? parseFloat(value) / 100 : 0.5));
+      left += (width - shownWidth) * x;
+      top += (height - shownHeight) * y;
+      target.style.setProperty("--frame-left", `${left}px`);
+      target.style.setProperty("--frame-right", `${parent.clientWidth - left - shownWidth}px`);
+      target.style.setProperty("--frame-bottom", `${parent.clientHeight - top - shownHeight}px`);
+    };
+    const observer = new ResizeObserver(place);
+    observer.observe(video);
+    observer.observe(parent);
+    video.addEventListener("resize", place);
+    place();
+    return () => {
+      observer.disconnect();
+      video.removeEventListener("resize", place);
+    };
+  }, [video, target]);
 }
