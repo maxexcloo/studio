@@ -19,7 +19,6 @@ import { useAppearancePreference } from "./features/settings/accountPreferences"
 import { singleEntry } from "./singleEntry";
 import { AppearanceProvider } from "./ui/Appearance";
 import "./ui/popupClicks";
-import { reloadOnce } from "./ui/reloadOnce";
 import { RootErrorBoundary } from "./ui/RootErrorBoundary";
 import { usePhone } from "./ui/usePhone";
 
@@ -102,8 +101,6 @@ function AppNotifications() {
     />
   );
 }
-// A deploy replaces the chunk files an open tab still points at.
-window.addEventListener("vite:preloadError", reloadOnce);
 // Keep iOS history gestures from taking over Studio's swipes.
 document.addEventListener(
   "touchstart",
