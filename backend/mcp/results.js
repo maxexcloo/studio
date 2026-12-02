@@ -62,6 +62,10 @@ export function registerResultTools({
     "Check job and outputs.",
     { ...job, wait_seconds: wait },
     async ({ job_id, wait_seconds }, signal) => {
+      if (media.uploadHandle(owner, job_id))
+        throw new Error(
+          "This gallery upload has no job status. For an image, pass it to generate in reference_asset_ids or to search in similar.",
+        );
       const { jobId: id, index } = await resolveOutput(job_id, signal);
       const status = await media.job(owner, id, wait_seconds, { signal });
       const ref = media.refOf(id, index);
@@ -152,7 +156,13 @@ export function registerResultTools({
       before: date.optional(),
       after: date.optional(),
       cursor: z.string().trim().optional(),
-      similar: z.string().trim().min(1).max(200).optional().describe("Image ref to rank by."),
+      similar: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe("Image ref or upload share link."),
       strictness: z.enum(Object.keys(similarThresholds)).optional(),
       view: z.string().trim().max(80).optional().describe("Saved view name."),
     },
@@ -201,8 +211,9 @@ export function registerResultTools({
         );
       // Find Similar: the gallery ranked by likeness to one finished image of the account's.
       if (similar) {
-        const found = similar.startsWith(uploadResultPrefix)
-          ? await media.galleryUpload(owner, similar, signal)
+        const upload = media.uploadHandle(owner, similar);
+        const found = upload
+          ? await media.galleryUpload(owner, upload, signal)
           : await target(similar, 0, signal).then(({ jobId, index }) =>
               media.finishedOutput(owner, jobId, index, { signal }),
             );

@@ -21,6 +21,7 @@ import {
   availableResolutions,
   decodesTiled,
   maxImageCount,
+  profileStartingSize,
   selectedResolution,
   withResolution,
 } from "../../shared/resolution.ts";
@@ -807,9 +808,12 @@ export class McpMedia {
             maxImageCount,
           )
         : 1;
+    const { resolution: startingResolution } = profileStartingSize(profile);
     const body = {
       ...profile.defaults,
       ...profileAspectSize(profile),
+      ...(startingResolution && { resolution: startingResolution }),
+      ...savedVideoLength(profile, profile.videoPreference?.videoSeconds),
       // Smart upscale only when the call asked for it, never from a profile default.
       autoUpscale: null,
       ...controls,
@@ -838,7 +842,7 @@ export class McpMedia {
           }
         : {}),
     };
-    // A video's length comes only from a length argument (videoLength).
+    // Explicit sizes and lengths take precedence over the starting defaults.
     for (const key of [
       "width",
       "height",
@@ -1848,6 +1852,17 @@ export class McpMedia {
     const job = await this.job(owner, jobId, 0, options);
     const output = this.available(job, index);
     return this.readOutput(output, owner);
+  }
+  uploadHandle(owner, value) {
+    const ref = value.trim();
+    if (ref.startsWith(uploadResultPrefix)) return ref;
+    const prefix = `${this.publicUrl}/mcp/results/`;
+    const token = ref.startsWith(prefix) ? ref.slice(prefix.length) : ref;
+    const match = shortPattern.exec(token);
+    if (!match || match[2]) return;
+    const link = this.rows.link(match[1]);
+    if (link?.item && link.owner === owner && link.audience === this.publicUrl)
+      return `${uploadResultPrefix}${link.item}`;
   }
   async galleryUpload(owner, ref, signal) {
     const id = ref.slice(uploadResultPrefix.length);

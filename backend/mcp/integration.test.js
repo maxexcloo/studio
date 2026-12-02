@@ -2890,6 +2890,48 @@ test("a chat image becomes the linked person's Upload and is refused for anyone 
   assert.equal(f.submitted.at(-1).referenceAssets[0].assetId, asset.id);
 });
 
+test("Chat About This links name the account's upload in Similar and Generate", async (t) => {
+  const f = await fixture(t, {
+    accountMode: true,
+    authenticateGatewayIdentity: (user) => ({ ...plainAccount, userId: `${user}-account` }),
+  });
+  const upload = {
+    id: "uploaded-photo",
+    assetId: "uploaded-photo-reference",
+    owner: "alice-account",
+    uploaded: true,
+    status: "done",
+    type: "image",
+    url: "/comfy/view?filename=uploaded-photo.png",
+  };
+  f.assets.set(upload.assetId, { id: upload.assetId, source: "upload" });
+  f.uploads.push(upload);
+  f.app.get("/api/gallery/items/:id", (req, res) =>
+    req.params.id === upload.id && f.owner(req) === upload.owner
+      ? res.json({ item: upload })
+      : res.sendStatus(404),
+  );
+  const alice = await f.client("alice");
+  const bob = await f.client("bob");
+  const link = f.mcp.resultLink(upload.owner, upload);
+  const code = new URL(link).pathname.split("/").at(-1);
+
+  const status = await call(alice, "status", { job_id: code });
+  assert.equal(status.isError, true);
+  assert.match(texts(status), /gallery upload.*reference_asset_ids.*similar/);
+  for (const ref of [link, code]) {
+    data(await call(alice, "search", { similar: ref, strictness: "close" }));
+    assert.equal(f.requests.findLast(({ path }) => path === "/gallery").query.similar, upload.id);
+    await generate(alice, { reference_asset_ids: [ref] });
+    assert.deepEqual(f.submitted.at(-1).referenceAssets, [
+      { slot: "reference", assetId: upload.assetId },
+    ]);
+    await failure(bob, "search", { similar: ref });
+    await failure(bob, "generate", { prompts: ["An edit"], reference_asset_ids: [ref] });
+  }
+  assert.equal(f.submitted.length, 2);
+});
+
 test("MCP selects a subject or background mask on an owned edit reference", async (t) => {
   const f = await fixture(t);
   const client = await f.client("alice");
@@ -3403,6 +3445,35 @@ test("MCP advertises and submits the provider's own native resolution options", 
   });
   assert.equal(unsupported.isError, true);
   assert.equal(f.submitted.length, 1);
+});
+
+test("MCP uses the native starting resolution and Studio's video length when omitted", async (t) => {
+  const f = await fixture(t);
+  const image = {
+    ...imageProfile,
+    aspectPresets: [{ label: "3:4", w: 768, h: 1024 }],
+    options: { ...imageProfile.options, resolutions: ["1k", "2k"] },
+  };
+  const video = {
+    ...videoProfile,
+    capabilities: { ...videoProfile.capabilities, duration: true },
+    defaults: { ...videoProfile.defaults, duration: 8 },
+    constraints: { ...videoProfile.constraints, duration: { min: 2, max: 10, step: 1 } },
+    videoPreference: { videoSeconds: 3 },
+  };
+  await f.profiles([image, video]);
+  const client = await f.client();
+  const defaults = async (profile_id) =>
+    data(await call(client, "models", { profile_id })).defaults;
+  assert.equal((await defaults(image.id)).resolution, "1K");
+  await generate(client, {});
+  assert.equal(f.submitted.at(-1).resolution, "1k");
+  const args = { kind: "video", profile_id: video.id, prompts: ["A breaking wave"] };
+  assert.equal((await defaults(video.id)).length, 3);
+  data(await call(client, "generate", args));
+  assert.equal(f.submitted.at(-1).duration, 3);
+  data(await call(client, "generate", { ...args, length: 5 }));
+  assert.equal(f.submitted.at(-1).duration, 5);
 });
 
 test("Generate previews and saves fresh comparison options with exact seeds, sizes and LoRA stacks", async (t) => {

@@ -506,7 +506,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxGenerationImages} images per call. Preview. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked. Name saved people as @Name in prompts, or in character.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview. Leave generation controls at the model's defaults unless the user requests a change. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked. Name saved people as @Name in prompts, or in character.`,
     z.strictObject({
       request: z
         .string()
@@ -578,7 +578,7 @@ export function registerGenerateTools({
         .array(z.string().min(1))
         .max(16)
         .optional()
-        .describe("Asset ID, #number or letter."),
+        .describe("Asset ID, upload share link, #number or letter."),
       guide_audio_asset_id: z
         .string()
         .trim()
@@ -600,8 +600,11 @@ export function registerGenerateTools({
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
       aspect: z.string().optional(),
-      resolution: z.enum([...resolutions, ...videoResolutions]).optional(),
-      length: z.number().positive().optional(),
+      resolution: z
+        .enum([...resolutions, ...videoResolutions])
+        .optional()
+        .describe("Override the model's default size only when requested."),
+      length: z.number().positive().optional().describe("Override Studio's usual video length."),
       sound: z.boolean().optional(),
       transparent: z.boolean().optional(),
       steps: z.number().int().positive().max(10000).optional(),
@@ -1190,7 +1193,11 @@ export function registerGenerateTools({
         ? previewed.plans
         : await Promise.all(
             targets.map(async ({ profile, note, chosen }) => {
-              const sized = runSize(profile, aspect);
+              const active =
+                named.length || (card && keepsIdentity(profile))
+                  ? withReferenceMode(profile)
+                  : profile;
+              const sized = runSize(active, aspect);
               // The run sends each person's image (its others too for one person, where there is
               // room) to a model that edits with it, and numbers a pair (cards.js withPeople); as
               // an img2img start image its pose and layout would carry over.

@@ -15,9 +15,10 @@ import {
 import {
   availableResolutions,
   orderedAspects,
-  profileStartingCanvas,
+  profileStartingSize,
   resolutionSize,
   resolutions as resolutionTiers,
+  selectedResolution,
   videoResolutions,
 } from "../../shared/resolution.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
@@ -59,7 +60,7 @@ export function mcpControls(profile) {
   const constraints = profile.constraints || {};
   const defaults = profile.defaults || {};
   const options = profile.options || {};
-  const canvas = profileStartingCanvas(profile);
+  const canvas = profileStartingSize(profile);
   const controls = {};
   // Sizes are the profile's own presets, as the composer offers them, never a free width and height.
   if (!fixedRange(constraints.width) || !fixedRange(constraints.height)) {
@@ -83,12 +84,14 @@ export function mcpControls(profile) {
       )
     : availableResolutions(profile);
   if (resolutions.length) {
+    const choice = canvas.resolution || defaults.resolution;
     const fallback = options.resolutions?.length
-      ? resolutions.find((tier) => tier.toUpperCase() === defaults.resolution?.toUpperCase())
-      : resolutions.find((tier) => {
+      ? resolutions.find((tier) => tier.toUpperCase() === choice?.toUpperCase())
+      : (selectedResolution({ ...canvas, resolutionTier: defaults.resolutionTier }, profile) ??
+        resolutions.find((tier) => {
           const size = resolutionSize(canvas, tier, profile);
           return size.width === canvas.width && size.height === canvas.height;
-        });
+        }));
     controls.resolution = {
       options: resolutions,
       ...(fallback ? { default: fallback } : {}),
@@ -164,12 +167,17 @@ export function mcpControls(profile) {
       note: "Requires reference_asset_ids. edit (the default) draws at the reference's proportions, whatever size is asked; reference only guides, and the asked size applies.",
     };
   const length = profile.kind === "video" && lengthLimits(profile);
-  if (length)
+  if (length) {
+    const value =
+      savedVideoLength(profile, profile.videoPreference?.videoSeconds)[length.key] ??
+      defaults[length.key];
     controls.length = {
       min: inSeconds(length.min, length.fps),
       ...(Number.isFinite(length.max) && { max: inSeconds(length.max, length.fps) }),
+      ...(value > 0 && { default: inSeconds(value, length.fps) }),
       note: "Seconds.",
     };
+  }
   if (profile.kind === "video" && caps.sound === true) controls.sound = { default: true };
   if (profile.kind === "image" && caps.transparent === true)
     controls.transparent = { default: false };
