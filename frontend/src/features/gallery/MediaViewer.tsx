@@ -408,7 +408,16 @@ export function MediaViewer({
   const [queued, setQueued] = useState<QueuedRun[]>([]);
   const jobs = useQuery({ ...queueQuery, select: versionJobs }).data;
   const family = useRunFamily(item, queued, related, jobs);
-  const members = useMemo(() => setMembers(related, item), [related, item]);
+  const members = useMemo(() => {
+    const set = setMembers(related, item);
+    if (!sideBySide) return set;
+    // A comparison's set follows its sides (A, B, C).
+    const side = (member: MediaItem) => {
+      const at = items.findIndex(({ id }) => id === member.id);
+      return at < 0 ? items.length : at;
+    };
+    return set.sort((a, b) => side(a) - side(b));
+  }, [related, item, sideBySide, items]);
   const hasRelatedThumbnails = family.length > 1 || members.length > 1;
   const nearby =
     quiet && thumbnailsOpen && !hasRelatedThumbnails
