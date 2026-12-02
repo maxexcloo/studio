@@ -48,6 +48,7 @@ const shortcuts: { keys: string[][]; action: string }[] = [
   { keys: [["C"]], action: "Cycle Gallery Viewer Controls" },
   { keys: [["↑"]], action: "Show Gallery Viewer Thumbnails or Details" },
   { keys: [["F"]], action: "Like the Viewed Item" },
+  { keys: [["D"]], action: "Dislike the Viewed Item" },
   { keys: [["E"]], action: "Edit the Viewed Image" },
   { keys: [["U"]], action: "Upscale, or Show the Original" },
   { keys: [["P"]], action: "Open the Prompt in the Composer" },

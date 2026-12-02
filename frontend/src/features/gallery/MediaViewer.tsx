@@ -642,12 +642,12 @@ export function MediaViewer({
           } else if (
             !actions &&
             !bare &&
-            event.key.toLowerCase() === "f" &&
+            ["d", "f"].includes(event.key.toLowerCase()) &&
             item.status === "done" &&
             item.url
           ) {
             event.preventDefault();
-            if (!event.repeat) rating.like();
+            if (!event.repeat) (event.key.toLowerCase() === "f" ? rating.like : rating.dislike)();
           } else if (!actions && !bare && event.key === "Delete") {
             event.preventDefault();
             setDeleting(true);

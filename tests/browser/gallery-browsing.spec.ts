@@ -560,6 +560,16 @@ test("Single-item viewer keyboard actions like and request deletion through the 
   await expect.poll(() => state.gallery.length).toBe(0);
 });
 
+test("D dislikes the viewed item @shared", async ({ page }) => {
+  const state = await fixtures(page);
+  state.gallery.push(...results(1));
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect.poll(() => state.gallery[0].rating).toBe("disliked");
+});
+
 test("Search shortcuts follow the active gallery or reference picker and leave prompt typing alone", async ({
   page,
 }, testInfo) => {
