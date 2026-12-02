@@ -168,7 +168,8 @@ recur across features.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
   Suggestions and Templates are separate submenus with their own icons,
   listed inline when only one is offered (an empty prompt offers only its
-  ideas), with Custom… and Refresh at the top level. They open, apply, Undo
+  ideas), with Custom… and Refresh at the top level. Within each, groups come
+  before single entries. They open, apply, Undo
   and close the same on every surface, the phone editor included.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
@@ -191,7 +192,8 @@ recur across features.
   Dream shows one card per unseen idea, set or comparison. Expand a set to
   inspect its members. A verdict applies to the whole set. Library rates
   existing results. Both use the same Images and Videos selector. The fullscreen
-  preview fills the stage above the verdicts and shares the viewer's
+  preview fills a black stage above the verdicts, its chrome dark in either
+  scheme, and shares the viewer's
   gestures, top chrome, media controls and Details surface. Verdicts in
   fullscreen use the buttons. Passing a Dream result dislikes it and keeps it in
   Discards for reference. Holding Pass or opening its context menu opens the
@@ -317,9 +319,11 @@ recur across features.
   stop navigation at the first and last item, and on closing reveal and focus
   the current tile.
 - The gallery viewer fits media between its header and bottom controls.
-  Desktop controls float on the viewer backdrop, and phone controls use a
-  separate bottom dock. A touch tap cycles through actions, actions with
-  thumbnails and media alone. Hiding the chrome gives its space back to
+  The header keeps its title and metadata to one line each, leaving the full
+  text to Details, so media stays put between items. Desktop controls float
+  on the viewer backdrop, and phone controls use a separate bottom dock. A
+  touch tap cycles through actions, actions with thumbnails and media alone.
+  Hiding the chrome gives its space back to
   the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
   hides all its chrome at once: the header, the card's text over its scrim
   and the verdicts. Dream and Review align fitted media to the top when a

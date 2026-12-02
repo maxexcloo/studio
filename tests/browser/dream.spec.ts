@@ -56,7 +56,9 @@ async function fillBox(scope: Locator, name: string, value: string, phone: boole
   if (!phone) return box.fill(value);
   await box.click();
   const sheet = scope.page().getByRole("dialog", { name, exact: true });
-  await sheet.getByRole("textbox", { name, exact: true }).fill(value);
+  const field = sheet.getByRole("textbox", { name, exact: true });
+  await field.click();
+  await field.fill(value);
   await sheet.getByRole("button", { name: `Close ${name}`, exact: true }).click();
 }
 
@@ -2355,6 +2357,98 @@ test("A comparison keeps its layout while its pictures load", async ({ page }) =
     .toEqual([832, 832]);
   expect(await grid.getAttribute("data-stacked")).toBe(before);
   expect(await page.evaluate(() => (window as any).relaid)).toBe(0);
+});
+
+test("Comparisons keep their media, selector, caption and verdicts in place across sides and cards", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const titles = [
+    "Keeper",
+    "A lighthouse keeper climbing the long spiral stair at dusk, a lantern in one hand and the rail in the other",
+    "Lamp",
+  ];
+  const side = (pair: string, index: number, size: number, label: string) =>
+    dreamItem(`${pair}-${index}`, {
+      title: titles[index],
+      dream: {
+        ...dreamItem(pair).dream,
+        pair: { id: pair, side: index, size, question: `Which ${pair}?`, label },
+      },
+    });
+  await serveDream(page, {
+    unseen: [
+      side("Steps", 0, 2, "20 Steps"),
+      side("Steps", 1, 2, "40 Steps, a variant whose label runs long"),
+      ...[0, 1, 2].map((index) => side("Guidance", index, 3, `Guidance ${index + 3}`)),
+      dreamItem("single", { createdAt: "2020-01-01T00:00:00.000Z" }),
+    ],
+  });
+  const box = async (target: Locator) => {
+    const { x, y, width, height } = (await target.boundingBox())!;
+    return { x, y, width, height };
+  };
+  /** Once settled, the box after a step matches the one before it to within a pixel. */
+  const expectSame = (target: Locator, before: Awaited<ReturnType<typeof box>>) =>
+    expect
+      .poll(async () => {
+        const after = await box(target);
+        return Math.max(
+          ...(["x", "y", "width", "height"] as const).map((key) =>
+            Math.abs(after[key] - before[key]),
+          ),
+        );
+      })
+      .toBeLessThanOrEqual(1);
+  await page.goto("/dream");
+  const stage = page.locator('[data-depth="0"]');
+  const answers = page.getByRole("group", { name: "Comparison Answers", exact: true });
+  await expect(page.getByRole("group", { name: "Which Steps?", exact: true })).toBeVisible();
+  const deck = { card: await box(stage), answers: await box(answers) };
+
+  // Full screen keeps the media, selector, caption and verdicts still as the sides change.
+  await stage.getByRole("button", { name: "View A · 20 Steps", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  const media = (name: string) => viewer.getByRole("region", { name, exact: true });
+  const selector = viewer.getByRole("radiogroup", { name: "Comparison Results", exact: true });
+  const caption = viewer.getByRole("group", { name: "Result Caption", exact: true });
+  const verdicts = viewer.getByRole("group", { name: "Dream Actions", exact: true });
+  await expect(media("A · 20 Steps")).toBeVisible();
+  const shown = {
+    media: await box(media("A · 20 Steps")),
+    selector: await box(selector),
+    caption: await box(caption),
+    verdicts: await box(verdicts),
+  };
+  await page.keyboard.press("ArrowRight");
+  const longSide = media("B · 40 Steps, a variant whose label runs long");
+  await expect(longSide).toBeVisible();
+  await expect(caption.getByText(titles[1], { exact: true })).toBeVisible();
+  await expectSame(longSide, shown.media);
+  await expectSame(selector, shown.selector);
+  await expectSame(caption, shown.caption);
+  await expectSame(verdicts, shown.verdicts);
+
+  // The next comparison opens with its verdicts and media where the last one's were.
+  await verdicts.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(media("A · Guidance 3")).toBeVisible();
+  await expectSame(media("A · Guidance 3"), shown.media);
+  await expectSame(verdicts, shown.verdicts);
+  const captionThree = await box(caption);
+  await page.keyboard.press("ArrowRight");
+  await expect(media("B · Guidance 4")).toBeVisible();
+  await expectSame(caption, captionThree);
+  await page.keyboard.press("Escape");
+  await expect(viewer).toBeHidden();
+
+  // Back in the deck, a three-way comparison and a single card keep the first card's size.
+  await expect(page.getByRole("group", { name: "Which Guidance?", exact: true })).toBeVisible();
+  await expectSame(stage, deck.card);
+  await expectSame(answers, deck.answers);
+  await page.keyboard.press("ArrowRight");
+  await expect(current(page)).toBeVisible();
+  await expectSame(current(page), deck.card);
+  await expectSame(page.getByRole("group", { name: "Dream Actions", exact: true }), deck.answers);
 });
 
 test("The Dream tab counts the results waiting for a verdict, a comparison as one @shared", async ({

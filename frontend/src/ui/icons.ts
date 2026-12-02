@@ -117,6 +117,8 @@ import {
   Upload,
   UserCheck,
   UserRound,
+  UserRoundCheck,
+  UserRoundPlus,
   UserX,
   UsersRound,
   Video,
@@ -150,11 +152,14 @@ export const icons = {
   backAndForth: ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
+  /** A Reddit user bookmarked as a Redlib feed, and bookmarking one. */
+  bookmarkedUser: UserRoundCheck,
+  bookmarkUser: UserRoundPlus,
   /** Browsing a site for media to import, such as Redlib. */
   browse: Globe,
   /** Character cards: their tab, section and Use as Character. */
   character: ContactRound,
-  /** The chat site (LibreChat) the navigation links to. */
+  /** The chat site (LibreChat): its page and Chat About This. */
   chat: MessageCircle,
   clear: X,
   /** Clear Failed: failed generations leave the queue. */

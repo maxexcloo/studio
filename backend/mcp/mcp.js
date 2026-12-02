@@ -686,24 +686,21 @@ export function registerMcpRoutes(
       if (!allowedHost(req) && req.headers.host?.toLowerCase() !== parsedPublic.host.toLowerCase())
         throw new Error("Invalid host.");
       const claims = media.claims(req.params.token);
+      const credential = accountMode ? { internal: true } : undefined;
       // A job's, group's or comparison's link is a page anyone with the link opens without sign-in.
       if (claims.page || claims.all || claims.gallery || claims.comparison)
-        return res
-          .set(pageHeaders)
-          .send(
-            resultsPage(
-              await media.publicPage(claims, accountMode ? { internal: true } : undefined),
-            ),
-          );
+        return res.set(pageHeaders).send(resultsPage(await media.publicPage(claims, credential)));
       const read = (jobId, index) =>
         accountMode
           ? media.signedResult(claims.owner, jobId, index)
           : media.download(claims.owner, jobId, index);
-      const result = claims.sheet
-        ? await media.sheet(claims.sheet, read)
-        : claims.preview
-          ? await media.previewOf(await read(claims.jobId, claims.index))
-          : await read(claims.jobId, claims.index);
+      const result = claims.item
+        ? await media.itemMedia(claims.owner, claims.item, credential)
+        : claims.sheet
+          ? await media.sheet(claims.sheet, read)
+          : claims.preview
+            ? await media.previewOf(await read(claims.jobId, claims.index))
+            : await read(claims.jobId, claims.index);
       // Players such as Safari's read a video in byte ranges.
       const size = result.content.length;
       const ranges = req.range(size);
@@ -736,5 +733,13 @@ export function registerMcpRoutes(
         );
     }
   });
-  return { endWaits: () => media.endWaits() };
+  return {
+    endWaits: () => media.endWaits(),
+    /** A saved item's public page, which a chat also takes as the result (Chat About This). */
+    resultLink(owner, item) {
+      if (!item.jobId) return media.itemUrl(owner, item.id);
+      media.adopt(owner, media.referenceScope(owner), { jobs: [item.jobId] });
+      return media.pageUrl(owner, item.jobId, item.index ?? 0);
+    },
+  };
 }

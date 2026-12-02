@@ -309,7 +309,7 @@ test("Prompt assistance finishes before a generation is submitted", async ({ pag
   expect(state.jobs[0].input.prompt).toBe("A cinematic amber bird");
 });
 
-test("Improve Prompt keeps common templates in front of Styles and opens Custom… directly", async ({
+test("Improve Prompt lists Styles before common templates without covering the menu and opens Custom… directly", async ({
   page,
 }) => {
   await fixtures(page);
@@ -352,17 +352,26 @@ test("Improve Prompt keeps common templates in front of Styles and opens Custom�
   await expandAssistantMenu(menu, "Templates");
   const templates = menu.getByRole("group", { name: "Templates", exact: true });
   await expect(templates.getByRole("menuitem")).toHaveText([
+    "Styles",
     "Enhance",
     "Follow Guide",
     "One Prompt",
     "Concise",
     "Fix Issues",
-    "Styles",
   ]);
   const styleMenu = templates.getByRole("menuitem", { name: "Styles", exact: true });
   await styleMenu.press("Enter");
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
+  // No side menu covers a menu it opens from.
+  for (const item of await page.getByRole("menuitem").all())
+    if (await item.isVisible())
+      expect(
+        await item.evaluate((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }),
+      ).toBe(true);
   await expect(
     styles.getByRole("menuitem", { name: "Portrait", exact: true }),
   ).toHaveAccessibleDescription("A person in focus.");
@@ -509,6 +518,7 @@ test("Custom… rewrites the draft's prompt in place, for Generate to run or Und
   await assist(page, "Custom…");
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
   const request = dialog.getByRole("textbox", { name: "Change", exact: true });
+  await request.click();
   await request.fill("make it night");
   await request.press("Control+Enter");
   await expect(dialog).toBeHidden();

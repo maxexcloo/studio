@@ -503,7 +503,7 @@ export function createGenerationQueue({
           return {
             id,
             references: own.mediaInputs?.length || 0,
-            loras: Boolean(own.loraStack?.model && workflowLoraBase(own)?.accepts),
+            loras: Boolean(own.loraStack && workflowLoraBase(own)?.accepts),
           };
         }),
         profile.backend,

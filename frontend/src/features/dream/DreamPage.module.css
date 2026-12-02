@@ -164,6 +164,20 @@
 .caption[data-video] {
   padding-bottom: var(--mantine-spacing-lg);
 }
+/* Every member's text shares one cell, so switching members keeps the tallest one's height. */
+.steady {
+  display: grid;
+}
+.steady > * {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+.steady[data-end] > * {
+  align-self: end;
+}
+.steady > [aria-hidden] {
+  visibility: hidden;
+}
 .hint {
   position: absolute;
   top: var(--mantine-spacing-lg);
@@ -214,6 +228,7 @@
    little room the row has. Smaller supporting controls flank them, moving to a quieter row
    beneath once the row runs out of room. */
 .buttons {
+  --answer-large: 66px;
   flex-shrink: 0;
   display: flex;
   justify-content: center;
@@ -235,6 +250,9 @@
   align-items: center;
   gap: var(--mantine-spacing-sm);
 }
+.buttonRow[data-steady] .answers {
+  min-height: var(--answer-large);
+}
 .supporting {
   display: flex;
   align-items: center;
@@ -254,6 +272,7 @@
   }
 }
 @container (width < 480px) {
+  .buttonRow[data-steady],
   .buttonRow:not([data-answers="3"]) {
     grid-template-columns: 1fr 1fr;
     grid-template-areas: "answers answers" "lead trail";
@@ -286,7 +305,7 @@
   position: absolute;
 }
 .answer[data-size="large"] {
-  --answer-size: 66px;
+  --answer-size: var(--answer-large);
 }
 :where(:root[data-phone]:not([data-phone="sideways"])) .answer {
   --answer-size: 52px;
@@ -294,8 +313,8 @@
 :where(:root[data-phone="sideways"]) .answer {
   --answer-size: 50px;
 }
-:where(:root[data-phone="sideways"]) .answer[data-size="large"] {
-  --answer-size: 56px;
+:where(:root[data-phone="sideways"]) .buttons {
+  --answer-large: 56px;
 }
 .buttonRow[data-comparison-size="3"] .answer {
   --answer-size: 44px;
@@ -416,6 +435,11 @@
 }
 :where(:root[data-phone="sideways"]) .card[data-pair] > .videoAudio {
   inset-inline-end: calc(var(--card-caption-width) + var(--mantine-spacing-sm));
+}
+/* Fullscreen preview on a black stage in either scheme, its chrome in the dark scheme. */
+.previewLayout {
+  background: var(--mantine-color-black);
+  color: var(--mantine-color-text);
 }
 /* The header, fitted preview and verdict bar take their own rows. */
 .previewContent.previewContent[data-full-screen] {

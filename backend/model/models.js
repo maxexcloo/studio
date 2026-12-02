@@ -628,7 +628,7 @@ export function inferModels(
         id,
         label: profileBackendLabels[id] || id,
         references: own.mediaInputs?.length || 0,
-        ...(workflow.loraStack?.model && own.loraBase?.accepts ? { loras: true } : {}),
+        ...(workflow.loraStack && own.loraBase?.accepts ? { loras: true } : {}),
         ...(configuredOnly ? {} : { ready: own.ready !== false }),
         ...(reason ? { reason } : {}),
         profile: own,

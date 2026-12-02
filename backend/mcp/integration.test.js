@@ -931,6 +931,10 @@ function localLink(f, publicLink) {
 function comparisonOf(f, link) {
   return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1))?.comparison;
 }
+/** The gallery item an item link serves. */
+function itemOf(f, link) {
+  return ownership(f.dataDir).link(localLink(f, link).split("/").at(-1))?.item;
+}
 /** Where a result link's public page offers to open it in Studio. */
 async function studioLink(f, link) {
   const page = await fetch(localLink(f, link));
@@ -2071,9 +2075,9 @@ test("cards reviews owned Library Inbox suggestions with their exact sources", a
   const mine = await f.client("", userToken);
   const other = await f.client("", adminToken);
   const inbox = { action: "inbox" };
-  assert.deepEqual(data(await call(mine, "cards", inbox)).suggestions, [
-    { ...suggestion, source_id: source.id, source: "https://studio.example.test/images/source-4" },
-  ]);
+  const [listed] = data(await call(mine, "cards", inbox)).suggestions;
+  assert.deepEqual(listed, { ...suggestion, source_id: source.id, source: listed.source });
+  assert.equal(itemOf(f, listed.source), source.id);
   assert.deepEqual(data(await call(mine, "cards", { ...inbox, kind: "scenes" })).suggestions, []);
   const selected = { id: suggestion.id, source_id: source.id };
   await failure(other, "cards", { ...selected, action: "accept" });
@@ -9062,10 +9066,7 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
     {
       action: "save_frame",
       frame_ms: 0,
-      result: {
-        reference_asset_id: "exported-frame",
-        link: "https://studio.example.test/images/frame-item",
-      },
+      result: { reference_asset_id: "exported-frame" },
       body: { galleryItemId: upload.id, frame: 0 },
     },
     {
@@ -9089,6 +9090,7 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
     );
     const answer = data(await call(alice, "gallery", selection));
     for (const [key, value] of Object.entries(result)) assert.deepEqual(answer[key], value);
+    if (args.action === "save_frame") assert.equal(itemOf(f, answer.link), "frame-item");
     assert.deepEqual(f.requests.at(-1).body, body);
     assert.equal(f.requests.at(-1).account, upload.owner);
   }
@@ -9097,9 +9099,16 @@ test("MCP Gallery actions use an owned upload itself, separate from its frame re
   await failure(alice, "reuse", { ...upscale, output_index: 1 });
   const queued = data(await call(alice, "reuse", upscale));
   assert.equal(queued.job_id, "upscaled-upload");
-  assert.equal(queued.link, "https://studio.example.test/videos/upload-clip");
   assert.deepEqual(f.requests.at(-1).body, { galleryItemId: upload.id, quality: "fast" });
   assert.equal(f.requests.at(-1).account, upload.owner);
+  // The upload's link plays it without sign-in, in byte ranges, while it remains Alice's.
+  assert.equal(itemOf(f, queued.link), upload.id);
+  const part = await fetch(localLink(f, queued.link), { headers: { range: "bytes=0-3" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 0-3/${png.length}`);
+  upload.owner = "bob-account";
+  assert.equal((await fetch(localLink(f, queued.link))).status, 404);
+  upload.owner = "alice-account";
 
   const id = jobId(await generate(alice, { prompts: ["A lighthouse"] }));
   Object.assign(f.jobs.get(id), {
@@ -9574,10 +9583,8 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   const frame = data(
     await call(mine, "gallery", { action: "save_frame", results: [clip], frame_ms: 0 }),
   );
-  assert.deepEqual(frame, {
-    reference_asset_id: "frame-asset",
-    link: "https://studio.example.test/images/frame-item",
-  });
+  assert.equal(frame.reference_asset_id, "frame-asset");
+  assert.equal(itemOf(f, frame.link), "frame-item");
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: 0 });
   await call(mine, "gallery", { action: "save_frame", results: [clip] });
   assert.deepEqual(seen.at(-1).body, { galleryItemId: `${clip}-0`, frame: "last" });

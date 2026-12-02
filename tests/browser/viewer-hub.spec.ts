@@ -585,6 +585,7 @@ test("The viewer restores drafts per result and keeps an edit when a run fails",
   const surface = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
   const field = surface.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await summary.click();
+  await field.click();
   await field.fill("An amber bird at night");
   if (isMobile) await closeTextEditor(page, "Prompt");
   else await page.keyboard.press("Escape");
@@ -819,6 +820,7 @@ test("Viewer prompt offers Reset once edited, without a menu, and restores its o
   await expect(more).toHaveCount(0);
   const edit = (name: string) => surface.getByRole("button", { name, exact: true });
   await expect(edit("Reset")).toHaveCount(0);
+  await field.click();
   await field.fill("A bird at night");
   if (phone) await expect(surface.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
   await edit("Reset").click();
@@ -1164,8 +1166,7 @@ test("Details shows the source, exact set, original chat and applied reference",
   await expect(page.getByText("Detail: 0.4 → 0.8", { exact: true })).toBeVisible();
   await expect(page.getByText("Prompt changed", { exact: true })).toBeVisible();
   const chat = page.getByRole("link", { name: "Continue in Chat", exact: true });
-  await expect(chat).toHaveAttribute("href", `https://chat.example.test/c/${conversationId}`);
-  await expect(chat).toHaveAttribute("target", "_blank");
+  await expect(chat).toHaveAttribute("href", `/chat/c/${conversationId}`);
   await expect(
     page.getByRole("link", { name: "Results From This Chat", exact: true }),
   ).toBeVisible();
@@ -1334,7 +1335,9 @@ test("Recreate keeps an edited viewer prompt and changes the seed only when requ
   const phone = page.viewportSize()!.width < 768;
   if (phone) await field.click();
   const editor = phone ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill(edited);
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill(edited);
   await closeTextEditor(page, "Prompt");
   await newSeed(page);
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1575,7 +1578,9 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   const source = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await source.click();
   const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill("An amber bird at dawn");
   await closeTextEditor(page, "Prompt");
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
@@ -1855,6 +1860,26 @@ test("With neither local video nor Grok, Animate is disabled @shared", async ({ 
   // Nothing can animate it, so the whole Animate menu is greyed out.
   await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeDisabled();
   expect(state.jobs).toHaveLength(1);
+});
+
+test("Chat About This opens a new chat holding the result's public link @shared", async ({
+  page,
+}) => {
+  const link = "https://studio.example.test/mcp/results/AbCdEfGhIj";
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+  );
+  await seed(page, {}, (page) =>
+    page.route("**/api/gallery/items/hub/link", (route) => route.fulfill({ json: { link } })),
+  );
+  await viewerAction(page, "Share", "Chat About This");
+  await expect(page).toHaveURL(/\/chat\/c\/new\?/);
+  expect(new URL(page.url()).searchParams.get("prompt")).toBe(link);
+  // The prompt waits in the chat's composer: nothing asks to send it.
+  const framed = new URL((await page.getByTitle("Chat", { exact: true }).getAttribute("src"))!);
+  expect(framed.pathname).toBe("/c/new");
+  expect(framed.searchParams.get("prompt")).toBe(link);
+  expect(framed.searchParams.has("submit")).toBe(false);
 });
 
 test("Copy ▾ lists Details then Prompt, and each copies its text", async ({ page }) => {

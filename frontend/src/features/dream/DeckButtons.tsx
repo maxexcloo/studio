@@ -133,6 +133,7 @@ export function DeckButtons({
   act,
   hidden,
   expanded,
+  steady = false,
   singleImageComparison = false,
   marked = false,
   leading,
@@ -144,6 +145,11 @@ export function DeckButtons({
   act: (choice: Choice["choice"], reason?: DreamPassReason) => void;
   hidden: boolean;
   expanded?: boolean;
+  /**
+   * Keeps one height for every kind of card, so a deck mixing comparisons and single cards keeps
+   * its card's size from one to the next.
+   */
+  steady?: boolean;
   singleImageComparison?: boolean;
   marked?: boolean;
   leading?: ReactNode;
@@ -168,6 +174,7 @@ export function DeckButtons({
       <div
         className={classes.buttonRow}
         data-answers={answers.length}
+        data-steady={steady || undefined}
         data-comparison-size={comparison && card.kind === "pair" ? card.items.length : undefined}
       >
         <div className={classes.supporting} data-side="lead">

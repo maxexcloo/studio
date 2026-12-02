@@ -496,6 +496,13 @@ test("a combined profile lists the LoRAs of the backend its LoRA runs move to", 
     assert.equal(listed.capabilities.lora, true);
     assert.equal(listed.loraAdapter, "rgthree-power-v1");
     assert.deepEqual(listed.options.loras, ["style.safetensors"]);
+    // A bf16 Radiance model takes the LoRAs itself.
+    raw.studio.backends.radiance.graph[1].inputs.model = "moss-image-base-bf16dit";
+    write("combined", JSON.stringify(raw));
+    const bf16 = inferModels(nodes).profiles.find((profile) => profile.id === "custom:combined");
+    assert.equal(bf16.backendOptions.find((option) => option.id === "radiance").loras, true);
+    assert.equal(bf16.loraAdapter, "radiance-tags-v1");
+    assert.equal(bf16.maxLoras, 4);
   } finally {
     fs.rmSync(path.join(userWorkflowsDir, "combined.json"));
   }
@@ -695,7 +702,7 @@ test("a run with references or LoRAs leaves a default backend that takes none", 
   assert.equal(runBackend(backends, "radiance", true), "comfyui");
   // So does a run with LoRAs, which Radiance's IQ8R models refuse.
   assert.equal(runBackend(backends, "radiance", false, true), "comfyui");
-  // Unless its Radiance backend has a model for LoRA runs.
+  // Unless its Radiance backend takes LoRAs: a bf16 model, or one named for LoRA runs.
   const bf16 = [backends[0], { ...backends[1], loras: true }];
   assert.equal(runBackend(bf16, "radiance", false, true), "radiance");
 });

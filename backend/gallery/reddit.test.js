@@ -274,7 +274,10 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     }),
   );
   const redlib = fakeRedlib({
-    "/comments/metadata": page("Lighthouse", '<a href="/img/metadata.png"><img/></a>'),
+    "/comments/metadata": page("Lighthouse", '<a href="/img/metadata.png"><img/></a>').replace(
+      "<!-- POST MEDIA -->",
+      '<a class="post_author moderator" href="/user/Keeper-1">u/Keeper-1</a><!-- POST MEDIA -->',
+    ),
     "/img/metadata.png": () => new Response(embedded, { headers: { "content-type": "image/png" } }),
     "/comments/ordinary": page("Plain photo", '<a href="/img/plain.jpeg"><img/></a>'),
     "/img/plain.jpeg": await picture("#112233"),
@@ -287,6 +290,7 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     });
   assert.deepEqual((await inspect(false)).payload, {
     ok: true,
+    author: "Keeper-1",
     images: 1,
     videos: 0,
     metadata: "unavailable",
@@ -295,6 +299,7 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
   assert.deepEqual(redlib.asked, ["https://redlib.example.test/comments/metadata"]);
   assert.deepEqual((await inspect(true)).payload, {
     ok: true,
+    author: "Keeper-1",
     images: 1,
     videos: 0,
     metadata: "present",

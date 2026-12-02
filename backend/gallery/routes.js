@@ -155,7 +155,9 @@ export function galleryJobResponse(store, account, id, settings = false) {
     "index",
     "number",
     "rating",
+    "resultMetadata",
     "status",
+    "title",
     "type",
     "url",
     ...(settings
@@ -176,7 +178,10 @@ export function galleryJobResponse(store, account, id, settings = false) {
  * `near(q)` resolves to a test for items that look like the search (domain/image-search.ts), or null; `similar(item, strictness)`
  * scores items by how alike they look to it, or is null when it can't.
  */
-export function registerGalleryReadRoutes(app, { near, similar, store, comparisons = () => [] }) {
+export function registerGalleryReadRoutes(
+  app,
+  { near, similar, store, comparisons = () => [], resultLink },
+) {
   /**
    * A gallery search from the query string, or null. `lora`, `model`, `size`,
    * `aspect`, `origin` and `tag` may repeat (any of them matches); `q` and `workflow` are
@@ -540,6 +545,13 @@ export function registerGalleryReadRoutes(app, { near, similar, store, compariso
     return item && hasGalleryMedia(item) && recordBelongsToAccount(item, account)
       ? { status: 200, payload: { item: resultNumbers.numbered([item])[0] } }
       : { status: 404, payload: { error: "That item is no longer in the gallery." } };
+  });
+  directRoute(app, "POST", "/api/gallery/items/:id/link", (account, { params }) => {
+    const ownerId = ownedQuery(account)?.ownerId;
+    const item = ownerId && galleryItem(params.id, ownerId);
+    return item && item.status === "done" && hasGalleryMedia(item)
+      ? { status: 200, payload: { link: resultLink(ownerId, item) } }
+      : { status: 404, payload: { error: "That result is unavailable." } };
   });
 
   /** The account's result a permanent number ("12", never "0" or "012") names, or null. */
