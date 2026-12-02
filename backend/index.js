@@ -1546,6 +1546,7 @@ server.once("error", (error) => {
   process.exit(1);
 });
 const agentSignIn = multiUserEnabled ? listenForAgentSignIn() : undefined;
+await imageSearch.warm();
 let warmup;
 let galleryRecovery;
 let jobRecovery;
