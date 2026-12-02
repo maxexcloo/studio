@@ -10,14 +10,11 @@ import {
   type NextStep,
   type PromptIdea,
   type Suggestions,
-  type VariationDirection,
   changeActions,
-  directionVariants,
   imageChangeActions,
   maxSuggestionReferences,
   maxSuggestions,
   menuBrief,
-  variationDirections,
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
 import { changeTemplate } from "../prompt-styles.js";
@@ -115,17 +112,6 @@ const metadataKey = (item?: SuggestionItem) => {
 /** Ideas avoid this many of the latest shown in the same menu. */
 const shownIdeas = maxSuggestions;
 const maxRequest = 500;
-const directionRequests: Record<VariationDirection, string> = {
-  light:
-    "Give the same scene distinct lighting: the time of day, light source, direction and color of the light. Keep the subject's identity, pose, outfit, setting and visual style.",
-  outfit:
-    "Give the same subject a distinct outfit suited to the original setting. Keep the subject's identity, pose, setting and visual style.",
-  pose: "Give the same subject a distinct pose, gesture or action suited to the setting. Keep the subject's identity, outfit, setting, lighting and visual style.",
-  scene:
-    "Give the same subject a distinct setting. Keep the subject's identity, outfit and visual style.",
-  style:
-    "Give the same subject a distinct visual treatment through lighting, color and camera or artistic medium. Keep the subject's identity, setting and outfit.",
-};
 // How an edit's prompt is worded on the model that runs it; without a known model, as a description.
 const editPrompts = {
   instruction:
@@ -920,12 +906,10 @@ export function createSuggestions({
     actions: ChangeAction[],
     {
       profileId,
-      directions,
       referenceIds,
       signal,
     }: {
       profileId?: string;
-      directions?: VariationDirection[];
       referenceIds: string[];
       signal?: AbortSignal;
     },
@@ -970,33 +954,19 @@ export function createSuggestions({
               `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
           ),
         ];
-    // One direction alone gets several variations of it, to compare.
-    const alone = directions?.length === 1 ? directions[0] : undefined;
     const system = promptInstruction("write-change", {
       sourceContext: draft
         ? promptInstruction("change-composer-prompt", { kind })
         : promptInstruction("change-finished-result", { kind }),
       sourceImage:
         (pictures.length > 0 || notes.length > 0) && promptInstruction("keep-source-details"),
-      action: (directions
-        ? [
-            promptInstruction("write-distinct-variations"),
-            ...directions.map((direction) => `${direction}: ${directionRequests[direction]}`),
-            ...(alone
-              ? [
-                  `Write ${directionVariants} ${alone} variations, each unlike the others, changing only the ${alone}.`,
-                ]
-              : []),
-            promptInstruction("name-each-variation"),
-          ]
-        : [
-            ...actionRules,
-            promptInstruction("write-changed-prompt"),
-            kind === "image" &&
-              (offered.includes("edit") || offered.includes("recreate")) &&
-              promptInstruction("write-style-change"),
-          ]
-      )
+      action: [
+        ...actionRules,
+        promptInstruction("write-changed-prompt"),
+        kind === "image" &&
+          (offered.includes("edit") || offered.includes("recreate")) &&
+          promptInstruction("write-style-change"),
+      ]
         .filter(Boolean)
         .join("\n"),
       guide: (fixed
@@ -1021,16 +991,7 @@ export function createSuggestions({
       contentRule: contentRule(explicit(ownerId)),
       americanEnglish,
       avoidFiller: avoidFiller(),
-      replyFormat: alone
-        ? `Reply with JSON only: {"${alone}": [${Array.from(
-            { length: directionVariants },
-            () => `{"label": "<label>", "prompt": "<the prompt>"}`,
-          ).join(", ")}]}.`
-        : directions
-          ? `Reply with JSON only, keyed by direction: {${directions
-              .map((direction) => `"${direction}": {"label": "<label>", "prompt": "<the prompt>"}`)
-              .join(", ")}}.`
-          : `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
+      replyFormat: `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
     });
     let text: string;
     try {
@@ -1047,7 +1008,7 @@ export function createSuggestions({
                 draft ? `Prompt: ${source.prompt || "(empty)"}` : describeItem(source),
                 ...notes,
                 "",
-                directions ? "Apply the requested directions." : `Request: ${request}`,
+                `Request: ${request}`,
               ].join("\n"),
               pictures,
               true,
@@ -1064,28 +1025,6 @@ export function createSuggestions({
       );
     }
     const reply = json(text);
-    if (directions) {
-      const original = promptText(source.prompt);
-      const written = alone
-        ? (Array.isArray(reply?.[alone]) ? reply[alone] : [])
-            .slice(0, directionVariants)
-            .map((variation: unknown) => [alone, variation] as const)
-        : directions.map((direction) => [direction, reply?.[direction]] as const);
-      const suggestions = written.map(([direction, variation]) => ({
-        action: "recreate" as const,
-        label: shortTitle(clean((variation as { label?: unknown })?.label, 40), 4),
-        request: direction,
-        prompt: promptText((variation as { prompt?: unknown })?.prompt),
-      }));
-      if (
-        suggestions.length !== (alone ? directionVariants : directions.length) ||
-        suggestions.some(({ label, prompt }) => !label || !prompt || prompt === original) ||
-        new Set(suggestions.map(({ prompt }) => prompt)).size !== suggestions.length
-      ) {
-        return empty("The text model didn't write distinct prompts. Try again.");
-      }
-      return { suggestions };
-    }
     const action =
       fixed && reply?.action === undefined
         ? fixed
@@ -1276,7 +1215,6 @@ export function createSuggestions({
         fresh?: unknown;
         request?: unknown;
         templateId?: unknown;
-        directions?: unknown;
         actions?: unknown;
         action?: unknown;
         savedOnly?: unknown;
@@ -1326,38 +1264,12 @@ export function createSuggestions({
       ) {
         if (
           fromTemplate &&
-          (typeof body.templateId !== "string" ||
-            !body.templateId ||
-            body.request !== undefined ||
-            body.directions !== undefined)
+          (typeof body.templateId !== "string" || !body.templateId || body.request !== undefined)
         )
           throw failure("Choose one change template or write a request.", 400);
         const template = fromTemplate ? changeTemplate(body.templateId, explicit(ownerId)) : null;
         if (fromTemplate && !template) throw failure("That template is no longer available.", 404);
         const request = template?.instruction || clean(body.request, maxRequest);
-        // In the order asked for, which the variations keep.
-        const directions =
-          body.directions === undefined
-            ? undefined
-            : variationDirections
-                .filter(
-                  (direction) =>
-                    Array.isArray(body.directions) && body.directions.includes(direction),
-                )
-                .sort(
-                  (a, b) =>
-                    (body.directions as unknown[]).indexOf(a) -
-                    (body.directions as unknown[]).indexOf(b),
-                );
-        if (
-          directions &&
-          (surface !== "change" ||
-            !Array.isArray(body.directions) ||
-            !directions.length ||
-            directions.length !== body.directions.length)
-        ) {
-          throw failure("Choose distinct Light, Outfit, Pose, Scene or Style directions.", 400);
-        }
         const templateActions: readonly ChangeAction[] | undefined = template
           ? (template.actions ?? imageChangeActions)
           : undefined;
@@ -1372,7 +1284,7 @@ export function createSuggestions({
         if (surface === "draft" && body.kind !== "image" && body.kind !== "video")
           throw failure("Choose an image or video draft.", 400);
         if (surface === "change" && !jobId && !itemId) throw failure("Choose a result.", 400);
-        if (!request && !directions) throw failure("Describe the change.", 400);
+        if (!request) throw failure("Describe the change.", 400);
         if (!actions.length) throw failure("Choose the actions the change may take.", 400);
         let source: SuggestionItem | Draft | undefined =
           surface === "draft"
@@ -1385,8 +1297,6 @@ export function createSuggestions({
         if (!source) throw failure("Result not found.", 404);
         if (template && ("draft" in source ? source.kind !== "image" : source.type !== "image"))
           throw failure("Choose an image for this template.", 400);
-        if (directions && ("draft" in source || source.type !== "image"))
-          throw failure("Choose an image to vary.", 400);
         if (!("draft" in source) && source.status !== "done")
           return empty("Changes are offered for finished results.");
         if (!("draft" in source) && typeof body.prompt === "string" && body.prompt.trim())
@@ -1401,8 +1311,7 @@ export function createSuggestions({
         if (!(await online())) return empty("The text model is offline.");
         if (signal?.aborted) return empty("Suggestion writing was interrupted.");
         return change(model, ownerId, source, request, actions, {
-          profileId: drafted || (!directions && actions.includes("edit")) ? profileId : undefined,
-          directions,
+          profileId: drafted || actions.includes("edit") ? profileId : undefined,
           referenceIds,
           signal,
         });

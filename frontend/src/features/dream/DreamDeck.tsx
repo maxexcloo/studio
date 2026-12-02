@@ -606,7 +606,6 @@ export function DreamDeck({
                   if (top.kind === "dream")
                     void act("like", undefined, { card: top, verdict: "more" });
                 }}
-                onKeep={() => void act("accept")}
               />
             }
           />

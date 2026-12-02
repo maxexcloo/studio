@@ -72,7 +72,6 @@ export const promptInstructionUsedBy = {
   "motion-with-sound": "Animate with sound",
   "motion-without-sound": "Animate without sound",
   "name-clip": "Dream clip titles",
-  "name-each-variation": "variation names",
   "name-optional-motifs": "Dream motifs",
   negative: "Write Negative",
   "new-project-idea": "New Project suggestions",
@@ -116,6 +115,5 @@ export const promptInstructionUsedBy = {
   "visual-descriptions": "prompt writers",
   "write-change": "Edit and Recreate",
   "write-changed-prompt": "result changes",
-  "write-distinct-variations": "More Like This",
   "write-style-change": "style changes",
 };

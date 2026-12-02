@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   type ChangeAction,
   type ChangeRequest,
-  type VariationDirection,
   imageChangeActions,
 } from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
@@ -31,7 +30,6 @@ import {
   useMediaIteration,
   useMediaReview,
 } from "../gallery/useMediaAction";
-import { VariationDialog, keepAndVaryAction } from "../gallery/VariationDialog";
 import {
   assistMenu,
   changeTemplateChoices,
@@ -50,8 +48,6 @@ interface DreamSuggestionsProps {
   card: DeckCard;
   side: number;
   onMore: () => void;
-  /** Accepts the card, as Keep & Vary does once its variations are staged. */
-  onKeep: () => void;
   onApplied?: () => void;
 }
 
@@ -66,7 +62,6 @@ function ItemSuggestions({
   item,
   side,
   onMore,
-  onKeep,
   onApplied,
 }: DreamSuggestionsProps & { item: MediaItem }) {
   const stage = useStageComparison();
@@ -96,7 +91,6 @@ function ItemSuggestions({
   const image = item.type === "image";
   const { menu: modelChoices, profileId: selectedEdit, profiles } = useActionProfile("image");
   const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item);
-  const [varying, setVarying] = useState<VariationDirection | "explore">();
   const iteration = useMediaIteration(item);
   const prepare = useMediaAction(item, onApplied);
   const change = useItemChange(item, {
@@ -129,13 +123,7 @@ function ItemSuggestions({
     disabled: change.pending || iteration.isPending,
     onPick: setSuggested,
   });
-  const canVary =
-    change.available &&
-    Boolean(prompt.trim()) &&
-    item.type === "image" &&
-    (card.kind === "dream" || card.kind === "library");
   const more: Action[] = [
-    ...(canVary ? [keepAndVaryAction(setVarying)] : []),
     ...(canAskForMore
       ? [
           {
@@ -250,18 +238,6 @@ function ItemSuggestions({
           />
         </Menu.Dropdown>
       </Menu>
-      {varying && (
-        <VariationDialog
-          item={item}
-          direction={varying}
-          prompt={prompt}
-          onClose={() => setVarying(undefined)}
-          onApplied={() => {
-            onKeep();
-            onApplied?.();
-          }}
-        />
-      )}
       {animating && (
         <AnimateDialog item={item} {...animating} onClose={() => setAnimating(undefined)} />
       )}

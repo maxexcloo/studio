@@ -1018,51 +1018,6 @@ test("Recreating in the composer returns to the source viewer on close and submi
   await expect(viewer).toBeVisible();
 });
 
-test("Explore Three Directions stages an editable comparison from the viewed image", async ({
-  page,
-}) => {
-  const directions = [
-    { request: "scene", label: "On The Cliffs", prompt: "An amber bird on sea cliffs" },
-    { request: "outfit", label: "Field Harness", prompt: "An amber bird in a field harness" },
-    { request: "style", label: "Brush Study", prompt: "A brush study of an amber bird" },
-  ];
-  const { state, viewer } = await seed(page, {}, (page) =>
-    page.route("**/api/suggestions", (route) => {
-      const request = route.request().postDataJSON();
-      if (request.surface !== "change") return route.fallback();
-      expect(request).toMatchObject({
-        itemId: "hub",
-        directions: directions.map(({ request }) => request),
-      });
-      return route.fulfill({
-        json: {
-          suggestions: directions.map((direction) => ({ ...direction, action: "recreate" })),
-        },
-      });
-    }),
-  );
-  await viewerAction(page, "Discover", "Keep & Vary", "Explore Three Directions");
-  const review = page.getByRole("dialog", { name: "Explore Three Directions", exact: true });
-  await review.getByRole("button", { name: "Open Composer", exact: true }).click();
-  await expect(viewer).toBeHidden();
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
-    directions[0].prompt,
-  );
-  expect(state.jobs).toHaveLength(1);
-  await page
-    .getByRole("group", { name: "Generation Actions", exact: true })
-    .getByRole("button", { name: "Generate Images", exact: true })
-    .click();
-  await expect.poll(() => state.jobs.length).toBe(4);
-  for (const [index, direction] of directions.entries()) {
-    expect(state.jobs[index + 1]).toMatchObject({
-      parentJobId: "job-hub",
-      parentItemId: "hub",
-      input: { prompt: direction.prompt, seed: "1234567" },
-    });
-  }
-});
-
 test("A regenerated result has its own tile and remains linked in the viewer", async ({ page }) => {
   const { state, viewer } = await seed(page);
   await newSeed(page);
