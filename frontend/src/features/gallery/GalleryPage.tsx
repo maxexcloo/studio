@@ -1198,6 +1198,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
               <GalleryImport upload={upload} />
               {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
               <SelectToggle
+                chip
                 {...(phone ? iconChipProps : chipProps)}
                 ref={selectionButton}
                 selecting={selection.selecting}

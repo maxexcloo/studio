@@ -228,6 +228,7 @@ export function GalleryToolbar<Sort extends string>({
           clearDisabled={!filters.chips.length}
           target={
             <FilterButton
+              chip
               label={filters.label}
               count={filters.chips.length}
               opened={filtering}
