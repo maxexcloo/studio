@@ -1,5 +1,6 @@
 import { Alert, Button, Group, Loader, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
 import { CircleAlert } from "lucide-react";
+import { useState } from "react";
 
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem } from "../../types";
@@ -13,8 +14,43 @@ import {
 } from "../generation/JobProgress";
 import { WritingStream } from "../generation/PromptWriting";
 import { QueueJobAction, useQueue } from "../generation/Queue";
+import { useTryAgain } from "./useTryAgain";
 
 import classes from "./MediaJobStatus.module.css";
+
+/** Retry for a failure cleared from the queue, whose run is still recorded. */
+function RetryCleared({
+  item,
+  jobId,
+  onRetried,
+}: {
+  item: MediaItem;
+  jobId: string;
+  onRetried?: (jobId: string) => void;
+}) {
+  const tryAgain = useTryAgain([item]);
+  const [pending, setPending] = useState(false);
+  const retry = async () => {
+    setPending(true);
+    try {
+      const replacement = (await tryAgain([jobId])).get(jobId);
+      if (replacement) onRetried?.(replacement);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Button
+      size="sm"
+      radius="xl"
+      leftSection={<icons.retry size={16} />}
+      loading={pending}
+      onClick={() => void retry()}
+    >
+      Retry
+    </Button>
+  );
+}
 
 /** Only a matching account-owned durable queue record can expose retry or cancellation. */
 export function MediaJobStatus({
@@ -91,6 +127,10 @@ export function MediaJobStatus({
         ) : job?.status === "failed" ? (
           <Group justify="flex-end">
             <QueueJobAction job={job} items={[item]} onRetried={onRetried} />
+          </Group>
+        ) : failed && item.jobId ? (
+          <Group justify="flex-end">
+            <RetryCleared item={item} jobId={item.jobId} onRetried={onRetried} />
           </Group>
         ) : null}
       </Paper>
