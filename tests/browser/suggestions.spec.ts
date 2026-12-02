@@ -321,8 +321,8 @@ test("The viewer groups Suggestions and Templates with their briefs", async ({
   await viewerAction(page, "Discover");
   await expect(page.getByRole("menu").getByRole("menuitem")).toHaveText([
     "More Like This",
-    "Similar",
     "Save Person",
+    "Similar",
   ]);
 });
 

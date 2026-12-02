@@ -508,7 +508,7 @@ export function useMediaActions(
       last,
     });
   // Discovery from this image, A–Z: More Like This, the gallery ranked by likeness to it
-  // (GalleryPage reads `similar`), and its comparisons.
+  // (GalleryPage reads `similar`), its comparisons and Save Person.
   const discovery: Action[] = [
     ...moreLike,
     ...(image
@@ -544,6 +544,7 @@ export function useMediaActions(
           },
         ]
       : []),
+    ...(image && people ? [itemAction("savePerson", { onClick: onSavePerson })] : []),
   ].sort((a, b) => compareNames(String(a.label), String(b.label)));
   const actions = [
     retry,
@@ -648,14 +649,7 @@ export function useMediaActions(
             ),
     }),
     upscale,
-    (discovery.length > 0 || (image && people)) &&
-      itemAction("discover", {
-        menu: [
-          discovery,
-          ...(image && people ? [[itemAction("savePerson", { onClick: onSavePerson })]] : []),
-        ].filter((group) => group.length > 0),
-      }),
-    ready && itemAction("titleNotes", { onClick: onTitleNotes }),
+    discovery.length > 0 && itemAction("discover", { menu: [discovery] }),
     ready &&
       itemAction("like", {
         pressed: item.rating === "liked",
@@ -722,6 +716,7 @@ export function useMediaActions(
                 },
               ]
             : []),
+          ...(ready ? [itemAction("titleNotes", { onClick: onTitleNotes })] : []),
         ],
       ],
     }),
@@ -868,14 +863,11 @@ export function MediaActionMenu({
   );
   return (
     <ActionMenuItems
-      groups={(onSelect
-        ? [[{ id: "select", label: "Select", icon: icons.select, onClick: onSelect }], ...groups]
-        : groups
-      ).map((group) =>
-        group.map((action) =>
-          action.id === "titleNotes" ? { ...action, label: `${action.label}…` } : action,
-        ),
-      )}
+      groups={
+        onSelect
+          ? [[{ id: "select", label: "Select", icon: icons.select, onClick: onSelect }], ...groups]
+          : groups
+      }
     />
   );
 }

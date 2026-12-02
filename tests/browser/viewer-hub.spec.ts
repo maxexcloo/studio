@@ -2223,7 +2223,7 @@ test("Result title and notes save beside chat notes and the result keeps its lin
       ? page.getByRole("dialog", { name: label, exact: true })
       : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(page).toHaveURL(/\/images\/867$/);
-  await viewerAction(page, "Title & Notes");
+  await viewerAction(page, "Share", "Title & Notes…");
   const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
   const name = form.getByRole("textbox", { name: "Title", exact: true });
   const note = form.getByRole("textbox", { name: "Notes", exact: true });
