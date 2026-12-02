@@ -12,7 +12,7 @@ import {
   seededReviewSort,
 } from "../../shared/gallery-sort.ts";
 import { similarThresholds } from "../domain/image-search.ts";
-import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
+import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
   maxUploadBase64,
@@ -37,13 +37,8 @@ const job = {
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
 // The prompt a result ran, as the chat shows it; status and reuse replies give the full text.
-export const shortPrompt = (prompt, max = 200) => {
-  const flat = String(prompt).replace(/\s+/g, " ").trim();
-  return (flat.length > max ? `${flat.slice(0, max - 1)}…` : flat).replace(
-    /[\\`*_[\]<>#|]/g,
-    "\\$&",
-  );
-};
+export const shortPrompt = (prompt, max = 200) =>
+  clip(prompt, max).replace(/[\\`*_[\]<>#|]/g, "\\$&");
 
 export function registerResultTools({
   tool,

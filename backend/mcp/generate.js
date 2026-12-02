@@ -1574,7 +1574,7 @@ export function registerGenerateTools({
     } else again = (job) => job.images;
     const counts = items.map((item) => item.jobs.reduce((sum, job) => sum + again(job), 0));
     if (!counts.some(Boolean)) throw new Error(`set ${number} has no ${only} images to rerun.`);
-    const pattern = (from) => new RegExp(from.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi");
+    const pattern = (from) => new RegExp(RegExp.escape(from), "gi");
     const prompts = set.plans.map((plan) => plan.prompts);
     if (swap.some(({ from }) => !from.trim())) throw new Error("Give each swap a from.");
     for (const { from } of swap)

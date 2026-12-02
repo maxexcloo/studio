@@ -33,10 +33,7 @@ export const loadEvals = (dir = evalsDir) =>
 const lower = (value) => String(value || "").toLowerCase();
 const wordCount = (value) => (String(value || "").match(/[\p{L}\p{N}'\u2019-]+/gu) || []).length;
 const hasPhrase = (text, phrase) =>
-  new RegExp(
-    `(^|[^\\p{L}\\p{N}])${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}($|[^\\p{L}\\p{N}])`,
-    "iu",
-  ).test(text);
+  new RegExp(`(^|[^\\p{L}\\p{N}])${RegExp.escape(phrase)}($|[^\\p{L}\\p{N}])`, "iu").test(text);
 // Common non-American spellings a written prompt must not use (writing-standard.ts americanEnglish).
 const nonAmerican =
   /\b\w*(?:colour|grey|centre|favour|jewell|cosy|harbour|armour|artefact|theatre|metre)\w*/gi;
