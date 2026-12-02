@@ -1,0 +1,403 @@
+import {
+  ActionIcon,
+  Badge,
+  Group,
+  Kbd,
+  Popover,
+  Text,
+  Tooltip,
+  UnstyledButton,
+} from "@mantine/core";
+import { Check } from "lucide-react";
+import { Fragment, type ReactNode, Suspense, useRef } from "react";
+
+import type { MediaItem } from "../../types";
+import { icons } from "../../ui/icons";
+import { PopupTooltip } from "../../ui/PopupTooltip";
+import { ZoomImage } from "../gallery/lazyZoomImage";
+import { mediaSource } from "../gallery/mediaSource";
+import { VideoPlayButton } from "../gallery/VideoPlayButton";
+import { ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
+import { type DeckCard, cardMembers, sideLabel } from "./deck";
+import { DeckMedia } from "./DeckMedia";
+import type { useDreamPlayback } from "./DreamVideo";
+import { dreamShortcuts } from "./shortcuts";
+import type { useCardSwipe } from "./useCardSwipe";
+import { type DeckVerdict, memberName } from "./verdicts";
+
+import classes from "./DreamPage.module.css";
+
+export function ShortcutList({ shortcuts }: { shortcuts: typeof dreamShortcuts }) {
+  return (
+    <dl className={classes.shortcuts}>
+      {shortcuts.map(({ keys, action }) => (
+        <Fragment key={`${keys.join()}:${action}`}>
+          <dt>
+            {keys.map((combination, index) => (
+              <Fragment key={combination.join("+")}>
+                {index > 0 && " "}
+                {combination.map((key) => (
+                  <Kbd key={key} size="xs">
+                    {key}
+                  </Kbd>
+                ))}
+              </Fragment>
+            ))}
+          </dt>
+          <Text component="dd" size="sm">
+            {action}
+          </Text>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
+/** What the top card shows: its side, its picks, one side at a time, and media alone. */
+export interface CardView {
+  side: number;
+  picked: number[];
+  solo: boolean;
+  bare: boolean;
+  keyboard: boolean;
+}
+
+const restingView: CardView = { side: 0, picked: [], solo: false, bare: false, keyboard: false };
+
+/** A comparison or set's sides as thumbnails: tap one to show it, the shown one again to pick it, or scrub across. */
+function Thumbnails({
+  card,
+  members,
+  side,
+  picked,
+  names,
+  setSide,
+  togglePick,
+  label,
+}: {
+  card: DeckCard;
+  members: MediaItem[];
+  side: number;
+  picked?: number[];
+  names: string[];
+  setSide: (side: number) => void;
+  togglePick?: (side: number) => void;
+  label: string;
+}) {
+  const scrub = useRef<{ x: number; moved: boolean } | null>(null);
+  return (
+    <div
+      className={classes.thumbs}
+      role="tablist"
+      aria-label={label}
+      data-no-swipe
+      onPointerDown={(event) => {
+        scrub.current = { x: event.clientX, moved: false };
+      }}
+      onPointerMove={(event) => {
+        const start = scrub.current;
+        if (!start || !event.buttons) return;
+        if (!start.moved && Math.abs(event.clientX - start.x) < 8) return;
+        start.moved = true;
+        const thumb = document
+          .elementFromPoint(event.clientX, event.clientY)
+          ?.closest<HTMLElement>("[data-thumb]");
+        if (thumb && event.currentTarget.contains(thumb)) setSide(Number(thumb.dataset.thumb));
+      }}
+      onPointerUp={() => {
+        // The click that follows a scrub only ends it.
+        setTimeout(() => (scrub.current = null));
+      }}
+    >
+      {members.map((item, index) => {
+        const isPicked = picked?.includes(index) ?? false;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            role="tab"
+            className={classes.thumb}
+            data-thumb={index}
+            data-picked={isPicked || undefined}
+            aria-selected={index === side}
+            aria-label={`${names[index]}${isPicked ? ", Picked" : ""}`}
+            onClick={() => {
+              if (scrub.current?.moved) return;
+              if (index === side && togglePick) togglePick(index);
+              else setSide(index);
+            }}
+          >
+            <img src={mediaSource(item).thumbnailUrl} alt="" draggable={false} />
+            <span className={classes.thumbName} aria-hidden>
+              {card.kind === "set" || card.kind === "pair" ? memberName(card, index) : ""}
+            </span>
+            {isPicked && (
+              <span className={classes.thumbTick} aria-hidden>
+                <Check size={11} strokeWidth={3.5} />
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * One Dream card: its media, the stamps a swipe gives, and the caption row under the media.
+ * Desktop shows a comparison or set side by side, where a click picks a side and a double click
+ * shows it alone; phones and `solo` show one side at a time, picked on the media or the strip. A
+ * single picture shown alone zooms as the viewer's does; a tap shows or hides the chrome.
+ */
+export function DreamCard({
+  card,
+  top,
+  view = restingView,
+  phone,
+  names,
+  label,
+  quickRating,
+  original,
+  showOriginal,
+  swipe,
+  playback,
+  extras,
+  hint,
+  onDisplayed,
+  setSide,
+  togglePick,
+  setSolo,
+  toggleBare,
+  details,
+}: {
+  card: DeckCard;
+  top: boolean;
+  view?: CardView;
+  phone: boolean;
+  names: Record<DeckVerdict, string>;
+  label: string;
+  quickRating: boolean;
+  /** A recreated image's source, offered beside it. */
+  original?: MediaItem;
+  showOriginal?: { shown: boolean; set: (shown: boolean) => void };
+  swipe?: ReturnType<typeof useCardSwipe>;
+  playback?: ReturnType<typeof useDreamPlayback>;
+  extras?: ReactNode;
+  hint?: ReactNode;
+  onDisplayed?: (item: MediaItem) => void;
+  setSide: (side: number) => void;
+  togglePick: (side: number) => void;
+  setSolo: (side: number) => void;
+  toggleBare: () => void;
+  details: { opened: boolean; toggle: () => void };
+}) {
+  const multi = card.kind === "pair" || card.kind === "set";
+  const shownOriginal = Boolean(original && showOriginal?.shown);
+  const members = shownOriginal ? [original!] : cardMembers(card);
+  const solo = phone || view.solo || members.length === 1;
+  const side = multi ? Math.min(view.side, members.length - 1) : 0;
+  const item = members[side];
+  const pickTimer = useRef(0);
+  const memberLabel = (index: number) =>
+    card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
+  const heading =
+    card.kind === "pair" ? card.question : card.kind === "set" ? card.title : undefined;
+  const pane = (member: MediaItem, index: number) => {
+    const current = index === side;
+    const visible = !solo || current;
+    const zoomable = top && solo && current && member.type === "image";
+    return (
+      <section
+        key={member.id}
+        className={classes.pane}
+        data-current={current || undefined}
+        data-picked={view.picked.includes(index) || undefined}
+        aria-label={multi ? memberLabel(index) : undefined}
+        aria-hidden={visible ? undefined : true}
+        inert={!visible}
+        onClick={(event) => {
+          if (!top || event.detail === 0) return;
+          if (!solo) {
+            // A click picks the side; a double click shows it alone instead.
+            window.clearTimeout(pickTimer.current);
+            if (event.detail === 1)
+              pickTimer.current = window.setTimeout(() => togglePick(index), 250);
+          } else if (!zoomable) toggleBare();
+        }}
+        onDoubleClick={() => {
+          if (!top || solo) return;
+          window.clearTimeout(pickTimer.current);
+          setSolo(index);
+        }}
+      >
+        {zoomable ? (
+          <div className={classes.fit}>
+            <Suspense fallback={<DeckMedia item={member} onDisplayed={onDisplayed} />}>
+              <ZoomImage
+                mediaId={member.id}
+                src={mediaSource(member).displayUrl}
+                original={mediaSource(member).url}
+                alt={member.prompt || "Dream image"}
+                placeholder={mediaSource(member).thumbnailUrl}
+                width={mediaSource(member).width}
+                height={mediaSource(member).height}
+                onTap={toggleBare}
+                hideControls={view.bare}
+                onDisplayed={() => onDisplayed?.(member)}
+              />
+            </Suspense>
+          </div>
+        ) : (
+          <DeckMedia
+            item={member}
+            videoSlot={top ? "deck" : undefined}
+            onDisplayed={top && visible ? onDisplayed : undefined}
+          />
+        )}
+        {multi && (
+          <Badge className={classes.label} variant="default" size="lg" radius="sm">
+            {memberLabel(index)}
+          </Badge>
+        )}
+        {multi && top && (!solo || current) && (
+          <UnstyledButton
+            className={classes.pick}
+            aria-label={`Pick ${memberLabel(index)}`}
+            aria-pressed={view.picked.includes(index)}
+            onClick={(event) => {
+              event.stopPropagation();
+              togglePick(index);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <span>
+              <Check size={16} strokeWidth={3} />
+            </span>
+          </UnstyledButton>
+        )}
+      </section>
+    );
+  };
+  const thumbnails =
+    multi && solo ? (
+      <Thumbnails
+        card={card}
+        members={members}
+        side={side}
+        picked={view.picked}
+        names={members.map((_, index) =>
+          card.kind === "pair" ? `Side ${memberName(card, index)}` : memberName(card, index),
+        )}
+        setSide={setSide}
+        togglePick={togglePick}
+        label={card.kind === "pair" ? "Sides" : "Members"}
+      />
+    ) : original && showOriginal ? (
+      <Thumbnails
+        card={card}
+        members={[original, cardMembers(card)[0]]}
+        side={showOriginal.shown ? 0 : 1}
+        names={["Original", "Current"]}
+        setSide={(index) => showOriginal.set(index === 0)}
+        label="Image Versions"
+      />
+    ) : undefined;
+  return (
+    <div
+      ref={top ? swipe?.ref : undefined}
+      className={classes.card}
+      data-depth={top ? 0 : 1}
+      data-solo={solo || undefined}
+      data-keyboard={view.keyboard || undefined}
+      role="group"
+      aria-roledescription="card"
+      aria-label={label}
+      aria-hidden={top ? undefined : true}
+      inert={!top}
+      {...(top && swipe?.handlers)}
+    >
+      <div className={classes.media}>
+        <div className={classes.panes}>{members.map(pane)}</div>
+        {card.kind === "library" && !quickRating && (
+          <Badge className={classes.label} variant="default" radius="sm">
+            Rate Your Library
+          </Badge>
+        )}
+        {top && (
+          <>
+            <span className={classes.stamp} data-stamp="left" aria-hidden>
+              {names.pass}
+            </span>
+            <span className={classes.stamp} data-stamp="right" aria-hidden>
+              {names.accept}
+            </span>
+            <span className={classes.stamp} data-stamp="up" aria-hidden>
+              {names.like}
+            </span>
+          </>
+        )}
+        {top && playback?.progress}
+        {top && playback?.play && <VideoPlayButton play={playback.play} />}
+      </div>
+      <div className={classes.cap} role="group" aria-label="Result Caption">
+        <UnstyledButton
+          className={classes.caption}
+          aria-label="Generation Details"
+          aria-expanded={top ? details.opened : undefined}
+          onClick={details.toggle}
+        >
+          <Group gap={4} wrap="nowrap" miw={0}>
+            <ViewerTitle item={item} title={heading} truncate />
+            <icons.details size={14} className={classes.captionIcon} aria-hidden />
+          </Group>
+          <ViewerMetadata
+            item={item}
+            variant={card.kind === "pair" ? card.labels?.[side] : undefined}
+          />
+        </UnstyledButton>
+        {top && hint}
+        {thumbnails}
+        {top && playback?.controls}
+        {top && extras}
+      </div>
+    </div>
+  );
+}
+
+/** The desktop caption row's own controls: the shortcuts and media alone. */
+export function CardExtras({
+  toggleBare,
+  shortcuts,
+  setShortcuts,
+}: {
+  toggleBare: () => void;
+  shortcuts: boolean;
+  setShortcuts: (opened: boolean) => void;
+}) {
+  return (
+    <Group gap={2} wrap="nowrap" data-no-swipe>
+      <Popover position="top-end" width={300} opened={shortcuts} onChange={setShortcuts}>
+        <PopupTooltip label="Shortcuts (?)">
+          <Popover.Target>
+            <ActionIcon
+              variant="subtle"
+              color="gray"
+              aria-label="Shortcuts"
+              onClick={() => setShortcuts(!shortcuts)}
+            >
+              <icons.shortcuts size={18} />
+            </ActionIcon>
+          </Popover.Target>
+        </PopupTooltip>
+        <Popover.Dropdown aria-label="Shortcuts">
+          <ShortcutList shortcuts={dreamShortcuts} />
+        </Popover.Dropdown>
+      </Popover>
+      <Tooltip label="Media Alone (C)">
+        <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
+          <icons.preview size={18} />
+        </ActionIcon>
+      </Tooltip>
+    </Group>
+  );
+}
