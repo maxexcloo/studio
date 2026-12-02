@@ -45,7 +45,7 @@ export function ViewerMetadata({
     .join(" · ");
   return (
     line && (
-      <Text size="xs" lh={1.25} truncate={!full} title={full ? undefined : line}>
+      <Text size="xs" lh={1.25} truncate={!full}>
         {line}
       </Text>
     )
@@ -60,12 +60,7 @@ export function ViewerTitle({
 }: TextProps & { item: MediaItem; title?: string; component?: "h2" }) {
   const timestamp = mediaTimestamp(item);
   return (
-    <Text
-      size="sm"
-      lh={1.25}
-      {...props}
-      title={[title, timestamp?.label].filter(Boolean).join(" · ")}
-    >
+    <Text size="sm" lh={1.25} {...props}>
       <Text component="strong" inherit fw={700}>
         {title}
       </Text>

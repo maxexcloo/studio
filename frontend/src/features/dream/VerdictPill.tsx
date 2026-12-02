@@ -3,7 +3,7 @@ import { Check, X } from "lucide-react";
 import { type ReactNode, useId, useRef, useState } from "react";
 
 import type { DreamPassReason } from "../../../../shared/dream";
-import { likeColour, menuWidth } from "../../theme";
+import { menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
 import { ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
@@ -30,9 +30,10 @@ const passReasonLabels = {
 } satisfies Record<Exclude<DreamPassReason, "skip">, string>;
 const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLabels)[];
 
-const looks: Record<DeckVerdict, { glyph: ReactNode; color: MantineColor }> = {
+const looks: Record<DeckVerdict, { glyph: ReactNode; color?: MantineColor }> = {
   pass: { glyph: <X size={28} strokeWidth={2.5} />, color: "red" },
-  like: { glyph: <icons.like size={26} strokeWidth={2.5} />, color: likeColour },
+  // Like takes the primary colour, as a pressed Like does in the gallery.
+  like: { glyph: <icons.like size={26} strokeWidth={2.5} /> },
   accept: { glyph: <Check size={28} strokeWidth={2.5} />, color: "green" },
 };
 
