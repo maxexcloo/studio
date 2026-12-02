@@ -120,6 +120,7 @@ export function registerDeploymentRoutes(
       payload: {
         ok: true,
         defaults: {
+          edit: defaultFor(mediaDefaultProfileKeys.edit, models.defaults?.editModel),
           image: defaultFor(mediaDefaultProfileKeys.image, models.defaults?.imageModel),
           video: defaultFor(mediaDefaultProfileKeys.video, models.defaults?.videoModel),
           text: defaultFor(defaultTextProfileKey, text),

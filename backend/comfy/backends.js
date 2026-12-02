@@ -299,6 +299,9 @@ export function mergeWorkerModels(entries, empty = {}) {
     ...base,
     profiles,
     defaults: {
+      editModel: images.some((profile) => profile.id === process.env[mediaDefaultProfileKeys.edit])
+        ? process.env[mediaDefaultProfileKeys.edit]
+        : "",
       imageModel: selected(
         images,
         process.env[mediaDefaultProfileKeys.image] || first("image")?.defaults?.imageModel,

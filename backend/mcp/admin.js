@@ -1182,7 +1182,7 @@ function settingsView({ defaults, catalogue, dream, work }) {
     ...(bound !== undefined ? { max: bound } : {}),
     ...(locked ? { locked: true } : {}),
   });
-  const models = [defaults.image, defaults.video, defaults.text].map((setting) => [
+  const models = [defaults.edit, defaults.image, defaults.video, defaults.text].map((setting) => [
     setting.key,
     { ...entry({ ...setting, value: setting.configured || null }), effective: setting.effective },
   ]);

@@ -339,6 +339,7 @@ export async function fixtures(page: Page) {
       });
       return respond({
         defaults: {
+          edit: setting("STUDIO_DEFAULT_EDIT_PROFILE"),
           image: setting("STUDIO_DEFAULT_IMAGE_PROFILE"),
           video: setting("STUDIO_DEFAULT_VIDEO_PROFILE"),
           text: {

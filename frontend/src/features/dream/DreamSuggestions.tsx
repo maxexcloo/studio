@@ -89,8 +89,13 @@ function ItemSuggestions({
 
   const assistant = useQuery(assistantQuery).data;
   const image = item.type === "image";
-  const { menu: modelChoices, profileId: selectedEdit, profiles } = useActionProfile("image");
-  const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item);
+  const {
+    menu: modelChoices,
+    profileId: selectedEdit,
+    profiles,
+    editModel,
+  } = useActionProfile("image");
+  const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item, editModel);
   const iteration = useMediaIteration(item);
   const prepare = useMediaAction(item, onApplied);
   const change = useItemChange(item, {

@@ -664,6 +664,11 @@ export function inferModels(
     schedulers,
     loras,
     defaults: {
+      editModel: imageProfiles.some(
+        (profile) => profile.id === process.env[mediaDefaultProfileKeys.edit],
+      )
+        ? process.env[mediaDefaultProfileKeys.edit]
+        : "",
       imageModel: firstReady(imageProfiles, process.env[mediaDefaultProfileKeys.image]),
       videoModel: firstReady(videoProfiles, process.env[mediaDefaultProfileKeys.video]),
     },
@@ -693,7 +698,7 @@ function emptyModelResult(extra = {}) {
     loras: [],
     samplers: [],
     schedulers: [],
-    defaults: { imageModel: "", videoModel: "" },
+    defaults: { editModel: "", imageModel: "", videoModel: "" },
     capabilities: { image: false, video: false, startImage: false },
     ...extra,
   };

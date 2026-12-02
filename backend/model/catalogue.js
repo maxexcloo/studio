@@ -49,6 +49,7 @@ const inferredModels = new WeakMap();
 function inferred(info = none, stats = none, { configuredOnly = false, loras } = {}) {
   const revision = [
     customWorkflowsRevision(),
+    process.env[mediaDefaultProfileKeys.edit],
     process.env[mediaDefaultProfileKeys.image],
     process.env[mediaDefaultProfileKeys.video],
     JSON.stringify(loras),

@@ -1,11 +1,14 @@
 import { SegmentedControl, Select, Stack } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
+import { editsReferences } from "../../../../shared/characters";
+import { profileForRun } from "../../../../shared/profiles.ts";
 import { workSettings } from "../../../../shared/work-defaults";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";
+import { takesReferences } from "../generation/payload";
 import { ProfileSelect } from "../generation/ProfilePicker";
 import { TextModelSelect, textModelName } from "../generation/TextModelSelect";
 import { type Setting, deploymentQuery, lockedNote, useDeploymentSetting } from "./deployment";
@@ -52,6 +55,30 @@ export function WhereWorkRuns() {
       </SettingRow>
     );
   };
+  const editRow = (setting: Setting) => {
+    const editors = profiles.filter((profile) => {
+      const run = profileForRun(profile, true);
+      return profile.kind === "image" && run && takesReferences(profile) && editsReferences(run);
+    });
+    const effective = editors.find((profile) => profile.id === setting.effective);
+    return (
+      <SettingRow
+        wide
+        label="Default Edit Model"
+        description={`Edits with references start on ${effective?.label || "the best ready editor for the image"} unless a model is chosen.${lockedNote(setting)}`}
+      >
+        <ProfileSelect
+          field
+          name="Default Edit Model"
+          unset="Default (Best Editor)"
+          profiles={editors}
+          value={setting.configured || null}
+          onChange={(profile) => save.mutate({ key: setting.key, value: profile?.id ?? "" })}
+          disabled={setting.locked}
+        />
+      </SettingRow>
+    );
+  };
   const dreamRow = (name: "dreamImageBackend" | "dreamVideoBackend", label: string) => (
     <SettingRow
       wide
@@ -70,7 +97,10 @@ export function WhereWorkRuns() {
   );
   return (
     <Stack gap="lg">
-      <SettingGroup title="Images">{modelRow("image", defaults.image)}</SettingGroup>
+      <SettingGroup title="Images">
+        {modelRow("image", defaults.image)}
+        {editRow(defaults.edit)}
+      </SettingGroup>
       <SettingGroup title="Videos">
         {modelRow("video", defaults.video)}
         <SettingRow

@@ -24,10 +24,10 @@ export async function askItemChange(
   prompt?: string,
   selectedEdit?: string,
 ) {
-  const profileId = actions.includes("edit")
-    ? selectedEdit ||
-      automaticEditProfile((await client.ensureQueryData(modelsQuery)).profiles, item)?.id
-    : undefined;
+  const models = actions.includes("edit") ? await client.ensureQueryData(modelsQuery) : undefined;
+  const profileId =
+    models &&
+    (selectedEdit || automaticEditProfile(models.profiles, item, models.defaults?.editModel)?.id);
   const availableActions = profileId ? actions : actions.filter((action) => action !== "edit");
   if (!availableActions.length) throw new Error("No image model is ready for edits.");
   const answer = await askChange(item, request, availableActions, prompt, profileId);
