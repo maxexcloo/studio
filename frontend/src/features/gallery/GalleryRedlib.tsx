@@ -335,10 +335,17 @@ export function GalleryRedlib({
         actions={
           <>
             {place &&
-              viewMenu("View", place, (next) => {
-                view(place.kind, next);
-                navigate(redlibViewPath(place, next));
-              })}
+              viewMenu(
+                "View",
+                // A sort over no period takes up the remembered one when it changes to one that has.
+                redlibTimed(place.kind, place.view.sort)
+                  ? place
+                  : { ...place, view: { ...place.view, period: views[place.kind].period } },
+                (next) => {
+                  view(place.kind, next);
+                  navigate(redlibViewPath(place, next));
+                },
+              )}
             {target && (
               <Tooltip label={bookmark ? `Remove ${target.name}` : `Bookmark ${target.name}`}>
                 <ActionIcon
