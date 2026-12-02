@@ -1034,38 +1034,8 @@ export function setGalleryRatings(keys, rating, ownerId) {
   }));
 }
 
-const reviewable = `status = 'done' AND unlisted = 0 AND uploaded = 0
-  AND type IN ('image', 'video') AND rating IS NULL AND json_extract(value, '$.url') <> ''`;
-
 const libraryReviewRank = (seed, key) =>
   crypto.createHash("sha256").update(seed).update("\0").update(key).digest("hex");
-
-/** A seeded order across the whole library. The cursor survives ratings removing earlier rows. */
-export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
-  const entries = statement(
-    `SELECT key, json_extract(value, '$.createdAt') AS createdAt
-      FROM studio_gallery WHERE owner_id = ? AND ${reviewable}
-      ${media ? "AND type = ?" : ""}
-      AND ${unreviewedMedia}`,
-  )
-    .all(ownerId, ...(media ? [media] : []), libraryReviewCutoff())
-    .filter(({ key, createdAt }) => hasGalleryMedia({ url: key, createdAt }))
-    .map(({ key }) => ({
-      key,
-      rank: libraryReviewRank(seed, key),
-    }))
-    .filter(({ rank }) => rank > cursor);
-  const page = entries
-    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
-    .slice(0, limit);
-  const records = galleryItems({ ownerId, named: page.map(({ key }) => key) });
-  const byKey = new Map(records.map((item) => [galleryKey(item), item]));
-  return {
-    items: page.map(({ key }) => byKey.get(key)),
-    nextCursor: entries.length > limit ? page.at(-1).rank : "",
-    remaining: entries.length,
-  };
-}
 
 /** Accept records a review without changing the rating. Undo returns the item to Review. */
 export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {

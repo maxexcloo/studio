@@ -1050,8 +1050,6 @@ export async function fixtures(page: Page) {
     // Dream paused, as a new account sees it; serveDream replaces this for Dream's own specs.
     if (path === "/api/dream/history") return respond({ items: [] });
     if (path === "/api/dream/keep-rates") return respond(noKeepRates);
-    if (path === "/api/gallery/library-review")
-      return respond({ items: [], remaining: 0, nextCursor: "" });
     if (path === "/api/dream/count")
       return respond({ unseen: 0, images: 0, videos: 0, active: false });
     if (path === "/api/dream")
@@ -1601,7 +1599,6 @@ export async function serveDream(
     history?: import("../../shared/taste").DreamActivity[];
     /** The settings an administrator forces, which the account can't change. */
     locked?: (keyof typeof dreamDefaults)[];
-    library?: any[];
     /** Why Dream can't run, which makes it unavailable. */
     reason?: string;
     /** What `/api/taste` serves as learnt (likes, models…), with `preferences`, `loraScores` and `signals`. */
@@ -1629,12 +1626,10 @@ export async function serveDream(
     },
     unseen: options.unseen ?? [],
     discarded: options.discarded ?? [],
-    library: options.library ?? [],
     today: { images: 12, videos: 1 },
     usage: undefined as import("../../shared/dream").DreamCounts | undefined,
     admitted: undefined as import("../../shared/dream").DreamCounts | undefined,
     limits: { ...defaultDreamLimits },
-    reviewed: new Set<string>(),
     /** Every Dream result served, so Undo can bring one back. */
     known: new Map<string, any>(),
     projects: options.projects ?? [],
@@ -1709,37 +1704,6 @@ export async function serveDream(
       }
     }
     return route.fulfill({ json: taste });
-  });
-  await page.route(/\/api\/gallery\/library-review(?:\/[^/?]+)?(?:\?.*)?$/, (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() === "POST") {
-      const body = request.postDataJSON();
-      const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
-      const item = state.library.find((entry) => entry.id === id);
-      if (!item) return route.fulfill({ status: 404, json: { error: "Result not found" } });
-      state.requests.push({ method: "POST", path: url.pathname, body });
-      if (body.reviewed) state.reviewed.add(id);
-      else state.reviewed.delete(id);
-      if (body.rating !== undefined) item.rating = body.rating ?? undefined;
-      return route.fulfill({ json: { ok: true } });
-    }
-    const offset = Number(url.searchParams.get("cursor") || 0);
-    const media = url.searchParams.get("media");
-    const entries = state.library
-      .slice(offset)
-      .filter(
-        (item) => (!media || item.type === media) && !item.rating && !state.reviewed.has(item.id),
-      );
-    const items = entries.slice(0, 2);
-    const next = items.length ? state.library.indexOf(items.at(-1)) + 1 : 0;
-    return route.fulfill({
-      json: {
-        items,
-        remaining: entries.length,
-        nextCursor: entries.length > 2 ? String(next) : "",
-      },
-    });
   });
   await page.route(/\/api\/dream(?:\/.*)?$/, (route) => {
     const request = route.request();
@@ -1964,8 +1928,6 @@ export async function serveDream(
     const body = route.request().postDataJSON();
     state.requests.push({ method: "POST", path: "/api/gallery/favorite", body });
     for (const item of state.unseen) state.known.set(item.id, item);
-    for (const item of state.library)
-      if (body.ids.includes(item.id)) item.rating = body.rating ?? undefined;
     if (body.rating) state.unseen = state.unseen.filter((item) => !body.ids.includes(item.id));
     return route.fulfill({ json: { ok: true, items: [] } });
   });

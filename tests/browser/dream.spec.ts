@@ -320,94 +320,44 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   expect(dream.requests[6].body).toEqual({});
 });
 
-test("Dream and Library Review keep separate Images and Videos, with paged review and Undo", async ({
+test("Dream keeps separate Images and Videos with Undo, and Review opens Gallery Review", async ({
   page,
 }) => {
   await fixtures(page);
-  const library = [
-    dreamItem("library-old", {
-      dream: undefined,
-      settings: undefined,
-      title: "Older Library Image",
-    }),
-    dreamItem("library-video", { dream: undefined, title: "Library Video", type: "video" }),
-    dreamItem("library-image", { dream: undefined, title: "Library Image" }),
-    dreamItem("library-third", { dream: undefined, title: "Third Library Image" }),
-  ];
-  const dream = await serveDream(page, {
+  await serveDream(page, {
     unseen: [dreamItem("last-image"), dreamItem("last-video", { type: "video" })],
-    library,
   });
   await page.goto("/dream");
   await expect(current(page)).toBeVisible();
   await expect(current(page).getByText("Dream Prompt Last-Image", { exact: true })).toBeVisible();
   await expect(page.getByRole("radio", { name: "Images (1)", exact: true })).toBeChecked();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  const video = page.getByRole("group", { name: "Current Gallery Video" });
-  const image = page.getByRole("group", { name: "Current Gallery Image" });
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
-  await expect(image).toHaveCount(0);
 
   await showMedia(page, "Videos");
   await expect(current(page).getByText("Dream Prompt Last-Video", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await showView(page, "Library Review");
-  await expect(page).toHaveURL(/\/dream\/library$/);
-  await expect(page.getByRole("radio", { name: "Videos (1)", exact: true })).toBeChecked();
-  await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
-  await expect(undo).toBeDisabled();
-  await page.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(page.getByText("Library review is complete.")).toBeVisible();
-  await expect.poll(() => dream.library[1].rating).toBe("liked");
-
-  await showMedia(page, "Images");
-  await expect(page.getByRole("radio", { name: "Images (3)", exact: true })).toBeChecked();
-  await expect(image.getByText("Older Library Image", { exact: true })).toBeVisible();
-  await expect(undo).toBeDisabled();
-
-  await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(image.getByText("Library Image", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.reviewed.has("library-old")).toBe(true);
-  await page.getByRole("button", { name: "Like", exact: true }).click();
-  await expect(image.getByText("Third Library Image", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.library[2].rating).toBe("liked");
-  await page.getByRole("button", { name: "Pass", exact: true }).press("Shift+F10");
-  await confirmPass(page);
-  await expect(page.getByText("Library review is complete.")).toBeVisible();
-  await expect.poll(() => dream.library[3].rating).toBe("disliked");
-
-  await undo.click();
-  await expect(image.getByText("Third Library Image", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.library[3].rating).toBeUndefined();
-  await undo.click();
-  await expect(image.getByText("Library Image", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.library[2].rating).toBeUndefined();
-  await undo.click();
-  await expect(image.getByText("Older Library Image", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.reviewed.has("library-old")).toBe(false);
-  await showMedia(page, "Videos");
-  await undo.click();
-  await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
-  await expect.poll(() => dream.library[1].rating).toBeUndefined();
-
-  await showView(page, "Dream");
+  await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await undo.click();
   await expect(current(page).getByText("Dream Prompt Last-Video", { exact: true })).toBeVisible();
   await showMedia(page, "Images");
   await undo.click();
   await expect(current(page).getByText("Dream Prompt Last-Image", { exact: true })).toBeVisible();
+
+  await showMedia(page, "Videos");
+  await showView(page, "Review");
+  await expect(page).toHaveURL(/\/videos\/review$/);
+  await expect(page.getByRole("region", { name: "Review", exact: true })).toBeVisible();
 });
 
-test("Library Review scopes templates and applies the saved Review Prompt choice", async ({
+test("Gallery Review scopes templates and applies the saved Review Prompt choice", async ({
   page,
 }) => {
-  await fixtures(page);
-  await serveDream(page, {
-    library: [
-      dreamItem("bird", { dream: undefined, settings: { profileId: "image:test", seed: 717 } }),
-    ],
-  });
+  const state = await fixtures(page);
+  state.gallery.push(
+    dreamItem("bird", { dream: undefined, settings: { profileId: "image:test", seed: 717 } }),
+  );
   const choices = [
     { id: "edit-light", label: "Edit the Light", actions: ["edit"], group: "Lighting & Weather" },
     { id: "recreate-scene", label: "Recreate the Scene", actions: ["recreate"], group: "Reframe" },
@@ -438,9 +388,9 @@ test("Library Review scopes templates and applies the saved Review Prompt choice
             },
     });
   });
-  await page.goto("/dream/library");
+  await page.goto("/images/review");
   const suggest = page
-    .getByRole("group", { name: "Dream Actions" })
+    .getByRole("group", { name: "Rating Actions" })
     .getByRole("button", { name: "AI", exact: true });
   for (const choice of choices) {
     await suggest.click();
@@ -486,13 +436,12 @@ test("Library Review scopes templates and applies the saved Review Prompt choice
 test("Suggest can queue a variation of a library import without a job or prompt @shared", async ({
   page,
 }) => {
-  await fixtures(page);
-  await serveDream(page, {
-    library: [dreamItem("harbour", { dream: undefined, jobId: undefined, prompt: "" })],
-  });
+  const state = await fixtures(page);
+  state.gallery.push(dreamItem("harbour", { dream: undefined, jobId: undefined, prompt: "" }));
   const asked: any[] = [];
   await page.route("**/api/suggestions", (route) => {
     const body = route.request().postDataJSON();
+    if (body.surface === "composer") return route.fallback();
     asked.push(body);
     return route.fulfill({
       json: {
@@ -506,8 +455,8 @@ test("Suggest can queue a variation of a library import without a job or prompt 
       },
     });
   });
-  await page.goto("/dream/library");
-  const actions = page.getByRole("group", { name: "Dream Actions" });
+  await page.goto("/images/review");
+  const actions = page.getByRole("group", { name: "Rating Actions" });
   await expect(actions.getByRole("button").first()).toHaveAccessibleName("Undo");
   const suggest = actions.getByRole("button").last();
   await expect(suggest).toHaveAccessibleName("AI");
@@ -594,68 +543,6 @@ test("Dream video Suggestions can stage an extension from the current clip @shar
   await expect(page.getByRole("combobox", { name: "Model", exact: true })).toBeVisible();
   expect(state.jobs).toHaveLength(0);
   expect(dream.requests).toHaveLength(0);
-});
-
-test("Dream Library shows result details and preloads the next five Suggestions across pages @shared", async ({
-  page,
-}) => {
-  await fixtures(page);
-  const library = Array.from({ length: 7 }, (_, index) =>
-    dreamItem(`review-${index}`, {
-      dream: undefined,
-      title: `Library Result ${index}`,
-      settings: { profileName: "Archipelago", steps: 16 },
-    }),
-  );
-  await serveDream(page, { library });
-  const asked: string[] = [];
-  await page.route("**/api/suggestions", (route) => {
-    const { itemId, includeMenus, action, surface } = route.request().postDataJSON();
-    if (surface === "composer") return route.fallback();
-    asked.push(`${itemId}:${includeMenus ? "prepared" : action || surface}`);
-    const suggestions = [
-      {
-        label: "Closer Crop",
-        brief: "Fill the frame with the subject",
-        request: "crop closer",
-      },
-    ];
-    return route.fulfill({
-      json: {
-        suggestions,
-        ...(includeMenus && {
-          resultMenus: {
-            viewer: suggestions,
-            edit: suggestions,
-            recreate: suggestions,
-            animate: suggestions,
-          },
-        }),
-      },
-    });
-  });
-  await page.goto("/dream/library");
-  const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
-  await expect(card.getByText("Library Result 0", { exact: true })).toBeVisible();
-  await expect(card.getByText(/^Archipelago( · |$)/)).toBeVisible();
-  await expect(card.locator("time")).toHaveAttribute("datetime", stamp);
-  const warmed = (count: number, visited: number) =>
-    [
-      ...library.slice(0, count).map(({ id }) => `${id}:viewer`),
-      ...library.slice(0, visited).map(({ id }) => `${id}:prepared`),
-    ].sort();
-  await expect.poll(() => [...asked].sort()).toEqual(warmed(6, 1));
-  expect(asked.slice(0, 2)).toEqual(["review-0:viewer", "review-1:viewer"]);
-
-  const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
-  await actions.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(card.getByText("Library Result 1", { exact: true })).toBeVisible();
-  await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  await actions.getByRole("button", { name: "AI", exact: true }).click();
-  await expect(
-    page.getByRole("menuitem", { name: "Closer Crop", exact: true }),
-  ).toHaveAccessibleDescription("Fill the frame with the subject");
-  expect([...asked].sort()).toEqual(warmed(7, 2));
 });
 
 test("Undo steps back through Pass, Like and Accept @shared", async ({ page }) => {
@@ -811,10 +698,10 @@ test("On a phone held sideways, the card and its verdicts fit the short screen",
   page,
 }, testInfo) => {
   test.skip(!testInfo.project.use.isMobile, "Only touch screens hold a phone sideways.");
-  await fixtures(page);
-  await serveDream(page, { library: [dreamItem("one", { dream: undefined })] });
+  const state = await fixtures(page);
+  state.gallery.push(dreamItem("one", { dream: undefined }));
   await page.setViewportSize({ width: 844, height: 390 });
-  await page.goto("/dream/library");
+  await page.goto("/images/review");
   await expect(page.locator(":root")).toHaveAttribute("data-phone", "sideways");
   const current = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   const media = (await current.getByRole("img", { name: "Dream prompt one" }).boundingBox())!;
@@ -978,20 +865,6 @@ test("An empty disabled video deck counts no held results, then counts verdicts 
   await undo.click();
   await expect(view).toHaveAccessibleDescription("0 images and 1 video waiting");
   await expect(current(page)).toBeVisible();
-});
-
-test("Library Review stays available while Dream is off @shared", async ({ page }) => {
-  await fixtures(page);
-  await serveDream(page, {
-    enabled: false,
-    unseen: [dreamItem("fox")],
-    library: [dreamItem("library-image", { dream: undefined, title: "Library Image" })],
-  });
-  await page.goto("/dream");
-  await expect(page.getByText("Dream is off.", { exact: true })).toBeVisible();
-  await showView(page, "Library Review");
-  const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
-  await expect(card.getByText("Library Image", { exact: true })).toBeVisible();
 });
 
 test("Settings › Taste shows what Studio learnt and saves the person's own taste separately", async ({
@@ -1212,8 +1085,8 @@ test("Dream navigation orders its views and History shows retained activity and 
   await page.getByRole("button", { name: "Dream View", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Dream",
-    "Library Review",
     "Projects",
+    "Review",
     "This Week",
     "Discards",
     "History",

@@ -204,7 +204,6 @@ export function VerdictPill({
   act,
   undo,
   canUndo,
-  quickRating,
   assistant,
 }: {
   card?: DeckCard;
@@ -214,14 +213,13 @@ export function VerdictPill({
   act: (verdict: DeckVerdict, reason?: DreamPassReason) => void;
   undo: () => void;
   canUndo: boolean;
-  quickRating: boolean;
   assistant?: ReactNode;
 }) {
   const phone = usePhone();
   return (
     <div
       role="group"
-      aria-label={quickRating ? "Rating Actions" : "Dream Actions"}
+      aria-label={card?.kind === "library" ? "Rating Actions" : "Dream Actions"}
       className={classes.pill}
     >
       <div className={classes.supporting} data-side="lead">
@@ -230,7 +228,7 @@ export function VerdictPill({
       </div>
       {card && (
         <div className={classes.answers}>
-          {passTakesReason(card, quickRating) ? (
+          {passTakesReason(card) ? (
             <PassButton
               cardKey={card.key}
               label={names.pass}

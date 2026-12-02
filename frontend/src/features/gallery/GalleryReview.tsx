@@ -210,7 +210,6 @@ function GalleryReviewDeck({
   return (
     <DreamDeck
       key={JSON.stringify([sort, listing.filters])}
-      quickRating
       items={[]}
       setDecided={setDecided}
       history={history}

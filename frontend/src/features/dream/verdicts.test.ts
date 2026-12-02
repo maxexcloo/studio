@@ -22,10 +22,11 @@ const set: DeckCard = {
   items: items("1", "2", "3"),
 };
 const single: DeckCard = { kind: "dream", key: "d", item: items("d")[0] };
+const library: DeckCard = { kind: "library", key: "l", item: items("l")[0] };
 
 test("verdict names follow the picks and the side shown", () => {
   assert.deepEqual(verdictNames(single, 0, []), { pass: "Pass", like: "Like", accept: "Accept" });
-  assert.equal(verdictNames(single, 0, [], true).pass, "Dislike");
+  assert.equal(verdictNames(library, 0, []).pass, "Dislike");
   assert.deepEqual(verdictNames(pair, 1, []), {
     pass: "Pass Both",
     like: "Like B",
@@ -62,5 +63,5 @@ test("Accept keeps the picks and Like keeps and rates them, passing the rest", (
   assert.equal("likedId" in shown && shown.likedId, "2");
   assert.equal("overrides" in shown, false);
   assert.equal(deckJudgement(single, "pass", {}).passReason, "skip");
-  assert.equal(deckJudgement(single, "pass", { quickRating: true }).passReason, undefined);
+  assert.equal(deckJudgement(library, "pass", {}).passReason, undefined);
 });

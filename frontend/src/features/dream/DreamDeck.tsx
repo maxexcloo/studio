@@ -75,7 +75,7 @@ export function useJudge(
   const { setDraft } = useGenerationActions();
   return useMutation({
     mutationFn: async (judgement: Judgement) => {
-      if (judgement.passReason && judgement.card.kind !== "library")
+      if (judgement.passReason)
         return post("/api/dream/pass", {
           ids: cardIds(judgement.card),
           reason: judgement.passReason,
@@ -99,10 +99,7 @@ export function useJudge(
       if (judgement.card.kind === "library")
         return post(libraryReviewPath(item), {
           reviewed: true,
-          ...(verdict !== "keep" &&
-            (!judgement.passReason || judgement.passReason === "taste") && {
-              rating: verdict === "like" ? "liked" : "disliked",
-            }),
+          ...(verdict !== "keep" && { rating: verdict === "like" ? "liked" : "disliked" }),
         });
       if (verdict === "discard") return post(dreamItemPath(item, "discard"));
       if (verdict === "more") return post(dreamItemPath(item, "more"));
@@ -150,12 +147,11 @@ const refresh = (client: QueryClient) =>
 function useUndo(onFailed: (judgement: Judgement) => void, onGone: (card: DeckCard) => void) {
   const client = useQueryClient();
   return useMutation({
-    mutationFn: async ({ card, verdict, passReason }: Judgement) => {
+    mutationFn: async ({ card, verdict }: Judgement) => {
       if (card.kind === "library")
         return post(libraryReviewPath(card.item), {
           reviewed: false,
-          ...(verdict !== "keep" &&
-            (!passReason || passReason === "taste") && { rating: card.item.rating ?? null }),
+          ...(verdict !== "keep" && { rating: card.item.rating ?? null }),
         });
       await post("/api/dream/undo", {
         ids: cardIds(card),
@@ -194,15 +190,16 @@ const swipeVerdicts: Record<Direction, DeckVerdict> = { left: "pass", right: "ac
 const keyVerdicts: Record<string, DeckVerdict> = { x: "pass", f: "like", a: "accept" };
 
 /** What each verdict does to the card as it stands, for its tooltip. */
-function verdictDescriptions(card: DeckCard, picked: number[], quickRating: boolean) {
+function verdictDescriptions(card: DeckCard, picked: number[]) {
   const multi = card.kind === "pair" || card.kind === "set";
+  const rating = card.kind === "library";
   return {
-    pass: passTakesReason(card, quickRating)
+    pass: passTakesReason(card)
       ? "Hold to Add a Reason"
-      : quickRating
+      : rating
         ? "Rate Disliked"
         : "Dislike Every Image",
-    like: quickRating
+    like: rating
       ? "Rate Liked"
       : !multi
         ? "Keep, Like and Teach Dream"
@@ -211,7 +208,7 @@ function verdictDescriptions(card: DeckCard, picked: number[], quickRating: bool
           : card.kind === "pair"
             ? "Keep & Like the Side Shown, Pass the Rest"
             : "Keep the Set & Like the Image Shown",
-    accept: quickRating
+    accept: rating
       ? "Keep Unrated"
       : !multi
         ? "Keep Unrated and Teach Dream"
@@ -224,7 +221,7 @@ function verdictDescriptions(card: DeckCard, picked: number[], quickRating: bool
 /**
  * The Dream view: the top card on a black stage, the next one waiting behind it, and the verdict
  * pill below. Buttons, keys and swipes judge the top card; Undo steps back through the session.
- * Library and Gallery Review rate existing results through the same view.
+ * Gallery Review rates existing results through the same view.
  */
 export function DreamDeck({
   items,
@@ -237,7 +234,6 @@ export function DreamDeck({
   libraryWaiting,
   media,
   empty,
-  quickRating = false,
 }: {
   items: DreamItem[];
   setDecided: Dispatch<SetStateAction<Set<string>>>;
@@ -246,11 +242,9 @@ export function DreamDeck({
   returnItems: (items: DreamItem[]) => void;
   libraryItems?: MediaItem[];
   onLibraryJudged?: () => void;
-  libraryWaiting: boolean;
+  libraryWaiting?: boolean;
   media: DreamMedia;
   empty: ReactNode;
-  /** Gallery Review uses Dislike as its left verdict. */
-  quickRating?: boolean;
 }) {
   const phone = usePhone();
   const touch = useTouch();
@@ -398,8 +392,7 @@ export function DreamDeck({
     busy.current = true;
     try {
       await fly.current?.(directions[verdict]);
-      const judgement =
-        custom ?? deckJudgement(top, verdict, { side, picked, quickRating, reason });
+      const judgement = custom ?? deckJudgement(top, verdict, { side, picked, reason });
       decide(top);
       judge.mutate(judgement);
       setHistory((previous) => [...previous, judgement]);
@@ -464,15 +457,11 @@ export function DreamDeck({
   if (!top)
     return (
       <>
-        {libraryWaiting ? (
-          <LoadingState fill label={quickRating ? "Loading Results" : "Loading Library"} />
-        ) : (
-          empty
-        )}
+        {libraryWaiting ? <LoadingState fill label="Loading Results" /> : empty}
         {history.length > 0 && (
           <div
             role="group"
-            aria-label={quickRating ? "Rating Actions" : "Dream Actions"}
+            aria-label={libraryItems ? "Rating Actions" : "Dream Actions"}
             className={classes.emptyUndo}
           >
             <DeckUndo disabled={false} onClick={undo} />
@@ -480,7 +469,7 @@ export function DreamDeck({
         )}
       </>
     );
-  const names = verdictNames(top, side, picked, quickRating);
+  const names = verdictNames(top, side, picked);
   const multi = members.length > 1;
   const solo = phone || cardView.solo || !multi;
   const count = members.length;
@@ -513,7 +502,6 @@ export function DreamDeck({
   const detailsItem = (showingOriginal ? original! : shownItem!) as DreamItem;
   const cardProps = {
     phone,
-    quickRating,
     setSide,
     togglePick,
     setSolo: (index: number) => update({ side: index, solo: true }),
@@ -537,7 +525,7 @@ export function DreamDeck({
                 key={next.key}
                 card={next}
                 top={false}
-                names={verdictNames(next, 0, [], quickRating)}
+                names={verdictNames(next, 0, [])}
                 label={cardLabel(next, false)}
                 {...cardProps}
               />
@@ -592,11 +580,10 @@ export function DreamDeck({
             card={top}
             item={shownItem}
             names={names}
-            descriptions={verdictDescriptions(top, picked, quickRating)}
+            descriptions={verdictDescriptions(top, picked)}
             act={(verdict, reason) => void act(verdict, reason)}
             undo={undo}
             canUndo={history.length > 0}
-            quickRating={quickRating}
             assistant={
               <DreamSuggestions
                 card={top}

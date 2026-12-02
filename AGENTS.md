@@ -192,10 +192,10 @@ recur across features.
   verdicts that tilt the card and stamp its answer while the next card waits
   behind: left Pass, right Accept, up Like; down opens Details. A tap or C
   shows the media alone. Nothing in the view moves from side to side or card
-  to card. Undo steps back through the session's judgements. Library and
-  Gallery Review rate existing results in the same view; Dream shows one card
-  per unseen idea, set or comparison, and both use the same Images and Videos
-  selector.
+  to card. Undo steps back through the session's judgements. Dream shows one
+  card per unseen idea, set or comparison. Gallery Review rates existing
+  results in the same view, and Dream's Review opens it rather than repeating
+  it.
 - A comparison or set shows its sides side by side on desktop, as does the
   gallery viewer's Side by Side for a comparison, each side sized to its media
   with its name on the corner: a click, 1–3 or Space picks one, ←/→ move
@@ -308,7 +308,7 @@ recur across features.
   changed words below the field. Proposal Undo uses Clear in the composer
   and comes first in the viewer's AI menu. Suggestions
   never act on their own, and nothing floats over the text. They preload for
-  the viewer and for upcoming Library review cards, with the current card's
+  the viewer and for upcoming Gallery Review cards, with the current card's
   secondary menus warmed after upcoming cards' Suggestions. Result menus read
   prepared suggestions on open and offer Get Suggestions on a cold result. An
   empty composer prompt's ideas load once the page is idle and again after one

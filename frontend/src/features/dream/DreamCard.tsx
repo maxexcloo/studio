@@ -121,7 +121,6 @@ export function DreamCard({
   phone,
   names,
   label,
-  quickRating,
   original,
   showOriginal,
   swipe,
@@ -141,7 +140,6 @@ export function DreamCard({
   phone: boolean;
   names: Record<DeckVerdict, string>;
   label: string;
-  quickRating: boolean;
   /** A recreated image's source, offered beside it. */
   original?: MediaItem;
   showOriginal?: { shown: boolean; set: (shown: boolean) => void };
@@ -283,11 +281,6 @@ export function DreamCard({
     >
       <div className={classes.media}>
         <div className={classes.panes}>{members.map(pane)}</div>
-        {card.kind === "library" && !quickRating && (
-          <Badge className={classes.label} variant="default" radius="sm">
-            Rate Your Library
-          </Badge>
-        )}
         {top && (
           <>
             <span className={classes.stamp} data-stamp="left" aria-hidden>
