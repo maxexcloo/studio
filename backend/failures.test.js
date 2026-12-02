@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { normalizeComfyError } from "./comfy/comfy.js";
 import { describeFailure, failureTitles } from "./failures.js";
 
 test("configuration documents every generation failure headline", () => {
@@ -69,6 +70,37 @@ test("known failures get their headline", () => {
     describeFailure({ message: "The operation was aborted due to timeout" }).title,
     "Lost the connection to ComfyUI",
   );
+});
+
+test("a rejected workflow input names its node and input", () => {
+  const raw = JSON.stringify({
+    error: {
+      type: "prompt_outputs_failed_validation",
+      message: "Prompt outputs failed validation",
+    },
+    node_errors: {
+      12: {
+        class_type: "LoadImage",
+        errors: [
+          {
+            type: "custom_validation_failed",
+            message: "Custom validation failed for node",
+            details: "image - Invalid image file: ref.png",
+            extra_info: { input_name: "image" },
+          },
+        ],
+      },
+    },
+  });
+  const friendly = normalizeComfyError(raw);
+  assert.equal(
+    friendly,
+    "Prompt outputs failed validation: LoadImage (image): Custom validation failed for node: image - Invalid image file: ref.png",
+  );
+  const failure = describeFailure({ message: raw, friendly });
+  assert.equal(failure.title, "A workflow input was missing or invalid");
+  assert.match(failure.hint, /the LoadImage node's image input/);
+  assert.ok(failure.permanent);
 });
 
 test("an unrelated memory message is not called out of memory", () => {
