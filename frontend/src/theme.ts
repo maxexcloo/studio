@@ -615,6 +615,11 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-ease-exit": easing.exit,
       "--studio-scroll-behavior": theme.other.motionDuration ? "smooth" : "auto",
       "--studio-glass-filter": transparency ? "blur(24px) saturate(1.5)" : "none",
+      // Page layers under Mantine's header (app), dialogs (modal) and popups (popover): sticky
+      // toolbars, then controls floating over the page, then the composer dock over the header.
+      "--studio-z-sticky": "5",
+      "--studio-z-float": "6",
+      "--studio-z-dock": "calc(var(--mantine-z-index-app) + 1)",
       "--mantine-primary-color-filled-hover": alpha("var(--mantine-primary-color-filled)", 0.9),
     },
     // Mantine sets its placeholder per scheme, so each scheme restates it.
