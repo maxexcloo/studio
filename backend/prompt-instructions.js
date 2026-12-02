@@ -10,7 +10,7 @@ import { promptInstructionUsedBy } from "./prompt-instruction-used-by.js";
 
 const maxInstructionLength = 24_000;
 
-function createPromptInstructionStore({ dataDir = currentDataDir() } = {}) {
+export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}) {
   const root = path.join(dataDir, "history", "prompt-instructions");
   const dir = (id) => path.join(root, id);
   const defaultsFile = path.join(root, "defaults.json");
@@ -58,7 +58,7 @@ function createPromptInstructionStore({ dataDir = currentDataDir() } = {}) {
       );
     if (typeof text !== "string" || !text.trim() || text.length > maxInstructionLength)
       throw failure(`Enter prompt text of up to ${maxInstructionLength} characters.`);
-    const required = promptVariables(saved.initial);
+    const required = promptVariables(definition(id).text);
     if (JSON.stringify(promptVariables(text)) !== JSON.stringify(required))
       throw failure(
         `Keep the placeholders from the default prompt: ${required.map((name) => `{{${name}}}`).join(", ") || "(none)"}.`,

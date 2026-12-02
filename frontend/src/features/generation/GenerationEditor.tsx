@@ -81,6 +81,8 @@ export function useSubmitState({
   };
 }
 
+const emptyPromptReason = "Describe what you want to create.";
+
 /** Why a run can't be submitted yet, if it can't; Compare checks each variant with it. */
 export function submitBlockedReason({
   input,
@@ -122,7 +124,7 @@ export function submitBlockedReason({
         ? `${backend.label} isn't ready: ${backend.reason}`
         : "This model isn't ready."
       : !input.prompt.trim()
-        ? "Describe what you want to create."
+        ? emptyPromptReason
         : referenceCount > referenceMaximum
           ? `This model takes at most ${referenceMaximum} reference images. Remove references or choose another model.`
           : unused.length
@@ -336,7 +338,8 @@ export function GenerationEditor({
         }}
       >
         <div className={classes.fields} data-generation-fields aria-label="Generation Fields">
-          {phone && blockedReason && (
+          {/* An empty prompt only greys Generate out; phones name every other reason. */}
+          {phone && blockedReason && blockedReason !== emptyPromptReason && (
             <Text size="xs" c="dimmed">
               {blockedReason}
             </Text>

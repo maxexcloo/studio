@@ -133,19 +133,21 @@ export function nextReferenceTarget(
   return groups.length === 1 && slotCapacity(groups[0]) === 1 ? { slot: groups[0][0].id } : null;
 }
 
-/** Whether a role taking `media` has an empty place left. */
-export function hasReferenceRoom(
+/** How many more references taking `media` the roles have empty places for. */
+export function referenceRoom(
   references: ReferenceAsset[],
   profile?: SlotLayout,
   media: SlotMedia = "image",
 ) {
   const all = referenceGroups(profile);
   const { placed } = splitReferenceSlots(references, all.flat());
-  return all.some(
-    (group) =>
-      slotMedia(group[0]) === media &&
-      referenceGroupAssets(placed, group).length < slotCapacity(group),
-  );
+  return all
+    .filter((group) => slotMedia(group[0]) === media)
+    .reduce(
+      (room, group) =>
+        room + Math.max(0, slotCapacity(group) - referenceGroupAssets(placed, group).length),
+      0,
+    );
 }
 
 export function placeReference(
@@ -333,7 +335,7 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
     const added: GalleryReference[] = [];
     for (const item of items) {
       const { get, profile } = latest.current;
-      if (!hasReferenceRoom(get(), profile)) break;
+      if (!referenceRoom(get(), profile)) break;
       try {
         await gallery.mutateAsync({ item });
       } catch {
@@ -361,22 +363,34 @@ export function useReferenceFiles() {
 
 /**
  * The composer's model for references: its own where it takes them, else one that does (the
- * account's default first), which `choose` selects. `available` is false while no model can.
+ * account's default first). `choose(count)` selects one with room for `count` more images: the
+ * composer's own where it has it, else the first with the most room. `available` is false while no
+ * model can.
  */
 export function useReferenceModel() {
-  const { profile, profiles, models, selectProfile } = useGeneration();
+  const { profile, profiles, models, selectProfile, getDraft } = useGeneration();
   const { kind } = useDraft().input;
   const takes = takesReferences(profile);
-  const fallback = takes
-    ? undefined
-    : [defaultProfile(models.data, kind), ...profiles].find(
-        (candidate) =>
-          candidate?.kind === kind && candidate.ready !== false && takesReferences(candidate),
-      );
+  const candidates = [profile, defaultProfile(models.data, kind), ...profiles].filter(
+    (candidate): candidate is Profile =>
+      candidate?.kind === kind && candidate.ready !== false && takesReferences(candidate),
+  );
   return {
     ready: Boolean(profile),
-    available: takes || Boolean(fallback),
-    choose: () => fallback && selectProfile(fallback),
+    available: takes || candidates.length > 0,
+    choose: (count = 0) => {
+      const { references, input } = getDraft();
+      const room = (candidate: Profile) => {
+        const run = profileForRun(candidate, true);
+        return referenceRoom(referenceDetails(references, input, run), run);
+      };
+      const best = candidates.reduce<Profile | undefined>(
+        (chosen, candidate) =>
+          !chosen || (room(chosen) < count && room(candidate) > room(chosen)) ? candidate : chosen,
+        undefined,
+      );
+      if (best && best !== profile) selectProfile(best);
+    },
   };
 }
 
