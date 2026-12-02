@@ -77,7 +77,7 @@ export function promptInstructionExamples(): Record<string, string> {
     maxCardName: "40",
     maxIssues: "3",
     maxProjectBrief: "1200",
-    maxSuggestions: "6",
+    maxSuggestions: "10",
     media: "image",
     missAt: "the hands",
     model: "Krea 2 Turbo",

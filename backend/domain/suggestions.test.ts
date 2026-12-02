@@ -234,7 +234,7 @@ async function serve(t: TestContext, suggestions: ReturnType<typeof fixture>["su
   };
 }
 
-test("each suggestion picker caps an oversized reply at six distinct ideas", async () => {
+test("each suggestion picker caps an oversized reply at ten distinct ideas", async () => {
   for (const surface of ["composer", "viewer", "animate", "draft"]) {
     const labels = [
       "Wind",
@@ -262,11 +262,11 @@ test("each suggestion picker caps an oversized reply at six distinct ideas", asy
       jobId: "job-a",
       prompt: "A harbour",
     });
-    assert.equal(result.suggestions.length, 6, surface);
-    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 6);
+    assert.equal(result.suggestions.length, 10, surface);
+    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 10);
     assert.match(
       calls[0][0].content,
-      /(?:Write|Suggest) 6 useful, distinct|Offer 6 ideas|three groups of ideas/,
+      /(?:Write|Suggest) 10 useful, distinct|Offer 10 ideas|three groups of ideas/,
     );
   }
 });
@@ -425,7 +425,7 @@ test("Animate's ideas and a draft's changes asked again offer different ones fro
   const { calls, suggestions } = fixture();
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", fresh: true });
-  assert.match(calls[0][0].content, /a different kind of moment built from this frame/);
+  assert.match(calls[0][0].content, /different kinds of moment built from this frame/);
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
   assert.doesNotMatch(calls[2][1].content, /Already suggested/);

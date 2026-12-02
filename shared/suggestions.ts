@@ -12,7 +12,7 @@ export interface NextStep {
   prompt?: string;
 }
 /** The number of distinct ideas requested for a generated suggestion picker. */
-export const maxSuggestions = 6;
+export const maxSuggestions = 10;
 /** Maximum length of the line under a suggestion or template name. */
 export const maxMenuBrief = 60;
 /** A brief within the limit, cut at a word with an ellipsis rather than mid-word. */
