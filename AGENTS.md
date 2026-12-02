@@ -166,10 +166,10 @@ recur across features.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
-  Suggestions and Templates are separate submenus with their own icons,
-  listed inline when only one is offered (an empty prompt offers only its
-  ideas), with Custom… and Refresh at the top level. Within each, groups come
-  before single entries. They open, apply, Undo
+  after any settings, one section lists the templates, each inside a group
+  submenu (General for ungrouped ones) with the groups A–Z, followed directly
+  by the suggestions as plain items; Custom… and Refresh follow the divider.
+  An empty prompt offers only its ideas. They open, apply, Undo
   and close the same on every surface, the phone editor included.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
@@ -277,7 +277,7 @@ recur across features.
   shared full-screen editor, and AI tools stay beside the text before it
   opens. That editor shares the same heading, tools row and Done, and keeps its
   close button. In both, Reset returns to the text the box had when typing
-  began. The viewer offers Suggestions and Templates beside the prompt and in
+  began. The viewer offers suggestions and templates beside the prompt and in
   its editor. The tools menu stays
   an anchored menu on phones, fitted to the visual viewport. A box without
   tools has no ⋯, Copy or Clear.

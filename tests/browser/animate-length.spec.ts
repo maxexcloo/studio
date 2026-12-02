@@ -2,9 +2,9 @@ import { expect, test } from "@playwright/test";
 
 import {
   backToActionMenu,
-  expandAssistantMenu,
   fixtures,
   image,
+  openTemplateGroup,
   profiles,
   serveProfiles,
   stamp,
@@ -116,12 +116,13 @@ for (const review of [false, true]) {
     await expect.poll(() => state.preferences.preferences.animateModifiers).toEqual(["slow"]);
     await backToActionMenu(menu);
     await expect(modifiers).toHaveAccessibleDescription("1 selected");
-    await expandAssistantMenu(menu, "Templates");
     const dialogue = menu.getByRole("menuitem", { name: "Short Dialogue", exact: true });
     if (review) await expect(dialogue).toHaveCount(0);
-    else await expect(dialogue).toBeVisible();
-    const group = menu.getByRole("menuitem", { name: "Subject Movement", exact: true });
-    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+    else {
+      await openTemplateGroup(menu, "General");
+      await expect(dialogue).toBeVisible();
+    }
+    await openTemplateGroup(menu, "Subject Movement");
     await expect(menu.getByRole("menuitem", { name: "Candid", exact: true })).toBeVisible();
     const template = menu.getByRole("menuitem", { name: "Action", exact: true });
     await expect(template).toHaveAccessibleDescription("One action and its follow-through.");
