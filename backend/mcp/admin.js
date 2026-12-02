@@ -709,8 +709,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     server,
     "catalogue_edit",
     "edit catalogue entry",
-    "Change one catalogue entry when the user asks: title, triggers, strength {default, min, max, step} (the whole range: a part left out is cleared), uncensored, hidden (left out of pickers, chats and Dream), links or notes; null clears a field's edit. Returns the new entry and the previous values; undo: true reverts its newest change. remove: true deletes the entry and its installed file when no profile uses it, taking a LoRA out of every account's stacks and presets first, only when the user asks; while ComfyUI is parked an installed file stays (fileRemoved says whether it went, note why); undo brings the entry back (download the file again). Recorded as from chat.",
+    "Change one catalogue entry when the user asks: title, triggers, strength {default, min, max, step} (the whole range: a part left out is cleared), uncensored, hidden (left out of pickers, chats and Dream), links or notes; null clears a field's edit. action edit applies patch and returns the new entry and the previous values; undo reverts its newest change. remove deletes the entry and its installed file when no profile uses it, taking a LoRA out of every account's stacks and presets first, only when the user asks; while ComfyUI is parked an installed file stays (fileRemoved says whether it went, note why); undo brings the entry back (download the file again). Recorded as from chat.",
     {
+      action: z.enum(["edit", "undo", "remove"]),
       key,
       patch: z
         .object({
@@ -724,23 +725,21 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         })
         .strict()
         .optional(),
-      undo: z.boolean().default(false),
-      remove: z.boolean().default(false),
     },
-    async ({ key: target, patch, undo, remove }, signal) => {
-      if ([Boolean(patch), undo, remove].filter(Boolean).length !== 1)
-        throw new Error("Pass one of patch (the fields to change), undo: true or remove: true.");
-      if (remove)
-        return mcpJson(await api("POST", "/api/library/catalogue/remove", { key: target }, signal));
-      if (undo)
-        return mcpJson(await api("POST", "/api/library/catalogue/undo", { key: target }, signal));
+    async ({ action, key: target, patch }, signal) => {
+      if ((action === "edit") !== Boolean(patch))
+        throw new Error("Pass patch (the fields to change) with edit, and only with edit.");
+      if (action !== "edit")
+        return mcpJson(
+          await api("POST", `/api/library/catalogue/${action}`, { key: target }, signal),
+        );
       if (!Object.keys(patch).length) throw new Error("patch names no field to change.");
       const saved = await api("PATCH", "/api/library/catalogue", { key: target, patch }, signal);
       return mcpJson({
         key: saved.key,
         entry: saved.entry,
         previous: saved.previous,
-        note: "Call catalogue_edit with undo: true to revert this change.",
+        note: "Call catalogue_edit with action undo to revert this change.",
       });
     },
   );
