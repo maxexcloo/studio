@@ -717,6 +717,7 @@ export function DreamDeck({
         quickRating={quickRating}
         act={(choice, reason) => void act(choice, reason)}
         hidden={!!viewing}
+        steady={!libraryItems}
         leading={undoButton}
         trailing={
           !viewing && (
