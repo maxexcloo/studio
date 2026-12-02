@@ -145,7 +145,8 @@ recur across features.
   field when there is room, otherwise open it from an icon. A Library or Settings list's Filter
   popover shows each filter's choices inline as chips (`FilterChoices`), All
   first, never a dropdown; its sections sort alphabetically.
-- Named controls that open a picker or menu show ▾ (Animate ▾, Copy ▾), small
+- Named controls that open a picker or menu show ▾ (Animate ▾, Copy ▾), except
+  the gallery's Import, small
   beside an action bar's icon; ⋯ already means more, so it never carries one.
   Icon-only controls use accessible names and tooltips.
 - Every menu has one shape: settings (segmented choices, switches, checked
