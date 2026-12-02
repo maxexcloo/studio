@@ -256,9 +256,12 @@ function gpuPresets({ workloads, pools }: RuntimeStatus) {
 /** Settings › Workers: which GPU deployments run, a previewed switch and restarts. */
 export function RuntimeWorkloads({
   reasons,
+  details,
   workerStatus,
 }: {
   reasons: Record<string, string>;
+  /** Each workload's media worker in brief, by workload ID. */
+  details: Record<string, string>;
   workerStatus?: ReactNode;
 }) {
   const client = useQueryClient();
@@ -479,6 +482,11 @@ export function RuntimeWorkloads({
                   <Text size="sm" fw={500}>
                     {item.label}
                   </Text>
+                  {details[item.id] && (
+                    <Text size="xs" c="dimmed">
+                      {details[item.id]}
+                    </Text>
+                  )}
                   {note && (
                     <Text
                       size="xs"
