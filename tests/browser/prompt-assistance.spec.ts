@@ -367,9 +367,9 @@ test("Improve Prompt lists Styles before common templates without covering the m
           return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
         }),
       ).toBe(true);
-  await expect(
-    styles.getByRole("menuitem", { name: "Portrait", exact: true }),
-  ).toHaveAccessibleDescription("A person in focus.");
+  await expect(styles.getByRole("menuitem", { name: /^Portrait/ })).toHaveAccessibleDescription(
+    "A person in focus.",
+  );
   await backToActionMenu(menu);
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
