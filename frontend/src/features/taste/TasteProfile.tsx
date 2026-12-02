@@ -46,7 +46,7 @@ import { LoadingState } from "../../ui/LoadingState";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
-import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -668,16 +668,14 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           label="Taste"
           actions={
             data?.writer && (
-              <Button
-                size="compact-sm"
+              <ToolbarAction
+                label="Refresh"
+                icon={icons.refresh}
                 variant="default"
-                leftSection={<icons.refresh size={16} />}
                 aria-label="Refresh Taste Summary"
                 disabled={refresh.isPending || !data.signals}
                 onClick={() => refresh.mutate()}
-              >
-                Refresh
-              </Button>
+              />
             )
           }
         />
