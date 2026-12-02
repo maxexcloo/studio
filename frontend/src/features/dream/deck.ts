@@ -1,3 +1,4 @@
+import { letter } from "../../../../shared/compare.ts";
 import { dreamSet } from "../../../../shared/dream.ts";
 import type { MediaItem } from "../../types";
 import { mediaSource, playbackUrl } from "../gallery/mediaSource.ts";
@@ -134,8 +135,12 @@ export function deckCards(
   return active && depth > 0 ? [active, ...unseen] : unseen;
 }
 
-const cardItems = (card: DeckCard): MediaItem[] =>
+export const cardMembers = (card: DeckCard): MediaItem[] =>
   card.kind === "pair" || card.kind === "set" ? card.items : [card.item];
+
+/** A comparison side's letter and the variant it tries. */
+export const sideLabel = (card: PairDeckCard, index: number) =>
+  `${letter(index)}${card.labels ? ` · ${card.labels[index]}` : ""}`;
 
 /**
  * What to load ahead of the deck, the next card first: the pictures of the cards under the top one
@@ -145,14 +150,14 @@ const cardItems = (card: DeckCard): MediaItem[] =>
 export function deckPrefetch([top, ...next]: DeckCard[]) {
   const picture = (item: MediaItem) =>
     item.type === "video" ? mediaSource(item).thumbnailUrl : mediaSource(item).displayUrl;
-  const [following, ...rest] = next.map(cardItems);
+  const [following, ...rest] = next.map(cardMembers);
   const members =
     top?.kind === "set" ? top.items.slice(1).filter((item) => item.type === "image") : [];
   const ahead = (following || []).concat(members, ...rest);
   return {
     images: [...new Set(ahead.map(picture).filter((url) => url !== undefined))],
     videos: next
-      .flatMap(cardItems)
+      .flatMap(cardMembers)
       .filter((item) => item.type === "video")
       .slice(0, 2)
       .map((item) => playbackUrl(mediaSource(item).url)),
