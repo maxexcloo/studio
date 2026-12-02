@@ -36,7 +36,11 @@ test("a creator or a narrowed search can be bookmarked; the plain listing can't"
   assert.equal(civitaiBookmarkTarget(civitaiSearch("models")), undefined);
   assert.deepEqual(
     civitaiBookmarkTarget(civitaiSearch("images", { username: "alice", sort: "Newest" })),
-    { name: "alice's Images", path: "/images?username=alice", creator: true },
+    {
+      name: "alice's Images",
+      path: "/images?sort=Newest&period=AllTime&username=alice",
+      creator: true,
+    },
   );
   const search = civitaiBookmarkTarget(
     civitaiSearch("models", { query: "fox", types: ["LORA"], period: "AllTime" }),

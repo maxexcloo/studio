@@ -1,4 +1,4 @@
-import { ActionIcon, Tooltip } from "@mantine/core";
+import { ActionIcon, Group, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
@@ -7,6 +7,8 @@ import { type ReactNode, useEffect, useState } from "react";
 import {
   type CivitaiPage,
   type CivitaiSearch,
+  civitaiBookmarkTarget,
+  civitaiCreator,
   civitaiFilterCount,
   civitaiImageSorts,
   civitaiModelSorts,
@@ -20,6 +22,7 @@ import { BrowserFrame } from "../../ui/BrowserFrame";
 import { FilterChoices, SectionToolbar } from "../../ui/SectionToolbar";
 import { SortMenu } from "../../ui/SortMenu";
 import { useIsAdmin } from "../auth/AccountGate";
+import { CivitaiBookmarks } from "./CivitaiBookmarks";
 import { CivitaiGrid } from "./CivitaiGrid";
 import { CivitaiMedia } from "./CivitaiMedia";
 import { CivitaiModel } from "./CivitaiModel";
@@ -28,6 +31,7 @@ import {
   type CivitaiModelSummary,
   civitaiEnumsQuery,
   civitaiListingQuery,
+  civitaiModelQuery,
 } from "./queries";
 import { useCivitaiLink } from "./useCivitaiLink";
 
@@ -69,11 +73,21 @@ function Browser({
   const [typed] = useDebouncedValue(text.trim(), 500);
   useEffect(() => {
     if (page.view === "model" || typed !== text.trim() || typed === searched(page)) return;
-    onPage({ ...page, ...(page.view === "models" ? { query: typed } : { username: typed }) });
+    onPage(
+      page.view === "models"
+        ? { ...page, query: typed }
+        : typed
+          ? { ...civitaiCreator(page.view, typed), baseModels: page.baseModels }
+          : { ...page, username: "" },
+    );
   }, [typed, text, page, onPage]);
   const [opened, setOpened] = useState<CivitaiImage>();
 
   const baseModels = useQuery(civitaiEnumsQuery).data?.baseModels ?? [];
+  const creator = useQuery({
+    ...civitaiModelQuery(page.view === "model" ? page.id : 0),
+    enabled: page.view === "model",
+  }).data?.model.creator;
   const change = (patch: Partial<CivitaiSearch>) => onPage({ ...search, ...patch });
   const filters: ReactNode[] = [
     search.view === "models" && (
@@ -124,17 +138,25 @@ function Browser({
   const sorts = search.view === "models" ? civitaiModelSorts : civitaiImageSorts;
   const bar =
     page.view === "model" ? (
-      <Tooltip label="Back">
-        <ActionIcon
-          variant="subtle"
-          color="gray"
-          aria-label="Back"
-          me="auto"
-          onClick={() => onPage(listing)}
-        >
-          <ChevronLeft size={18} />
-        </ActionIcon>
-      </Tooltip>
+      <Group gap={4} wrap="nowrap" style={{ flex: 1 }}>
+        <Tooltip label="Back">
+          <ActionIcon
+            variant="subtle"
+            color="gray"
+            aria-label="Back"
+            me="auto"
+            onClick={() => onPage(listing)}
+          >
+            <ChevronLeft size={18} />
+          </ActionIcon>
+        </Tooltip>
+        {/* A model page saves its creator. */}
+        <CivitaiBookmarks
+          target={creator ? civitaiBookmarkTarget(civitaiCreator("models", creator)) : undefined}
+          current={civitaiPath(page)}
+          onPage={onPage}
+        />
+      </Group>
     ) : (
       <div style={{ flex: 1, minWidth: 0 }}>
         <SectionToolbar
@@ -164,12 +186,19 @@ function Browser({
             )
           }
           actions={
-            <SortMenu
-              label="Sort"
-              groups={[Object.fromEntries(sorts.map((sort) => [sort, sort]))]}
-              value={search.sort}
-              onChange={(sort) => change({ sort })}
-            />
+            <>
+              <SortMenu
+                label="Sort"
+                groups={[Object.fromEntries(sorts.map((sort) => [sort, sort]))]}
+                value={search.sort}
+                onChange={(sort) => change({ sort })}
+              />
+              <CivitaiBookmarks
+                target={civitaiBookmarkTarget(search)}
+                current={civitaiPath(search)}
+                onPage={onPage}
+              />
+            </>
           }
         />
       </div>
