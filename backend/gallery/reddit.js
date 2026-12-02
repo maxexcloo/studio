@@ -94,7 +94,7 @@ const htmlText = (text) =>
       .trim(),
   );
 
-/** A Redlib post page's title and its own media paths. */
+/** A Redlib post page's title, author and its own media paths. */
 function redditPostMedia(html) {
   const heading = html.match(/<h1 class="post_title">([\s\S]*?)<\/h1>/)?.[1] || "";
   const title = htmlText(heading.replace(/<a\b[\s\S]*?<\/a>/g, ""));
@@ -123,6 +123,7 @@ function redditPostMedia(html) {
     .find(Boolean);
   return {
     title,
+    author: html.match(/<a class="post_author[^"]*" href="\/u(?:ser)?\/([\w-]{1,20})"/)?.[1],
     images,
     gallery: figures.length > 0 || images.length > 1,
     video: video && decode(video),
@@ -265,8 +266,8 @@ export async function inspectRedditPost(
 ) {
   const timeout = AbortSignal.timeout(12_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
-  const { images, video } = await readPost(link, fetcher, signal);
-  const media = { images: images.length, videos: Number(Boolean(video)) };
+  const { author, images, video } = await readPost(link, fetcher, signal);
+  const media = { author, images: images.length, videos: Number(Boolean(video)) };
   let checked = 0;
   if (checkMetadata)
     for (const { path } of images.slice(0, maxMetadataImages)) {

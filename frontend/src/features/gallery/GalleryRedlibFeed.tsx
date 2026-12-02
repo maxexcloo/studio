@@ -10,6 +10,7 @@ import {
   redlibFeedPath,
   redlibFeedSubreddits,
   redlibSubreddits,
+  redlibUser,
 } from "../../../../shared/redlib";
 import { post } from "../../api";
 import { menuWidth } from "../../theme";
@@ -71,6 +72,7 @@ export function GalleryRedlibFeed({
   const current = draft.find(({ id }) => id === feed.id) ?? feed;
   const subreddits = redlibFeedSubreddits(current.path);
   const others = draft.filter(({ id }) => id !== feed.id);
+  const targets = others.filter(({ path }) => !redlibUser(path));
   const statuses = useQueries({
     queries: subreddits.map((name) => ({ ...redlibStatusQuery(name), enabled: false })),
   }).map((result) => result.data?.status);
@@ -133,14 +135,14 @@ export function GalleryRedlibFeed({
         <Button
           variant="default"
           size="compact-sm"
-          disabled={!others.length}
+          disabled={!targets.length}
           rightSection={<ChevronDown size={12} />}
         >
           {label}
         </Button>
       </Menu.Target>
       <Menu.Dropdown>
-        {others.map((target) => (
+        {targets.map((target) => (
           <Menu.Item key={target.id} onClick={() => transfer(target, move)}>
             {target.name}
           </Menu.Item>
