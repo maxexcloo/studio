@@ -1,10 +1,10 @@
 import { Badge } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
 import { plural } from "../../../../shared/plural";
 import { isCloudProfile, slotCapacity } from "../../../../shared/profiles";
+import { failure } from "../../api";
 import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
 import { AiFlag } from "../../ui/NameWithFlags";
@@ -197,12 +197,12 @@ export function ProfilePicker({
   const admin = useIsAdmin();
   const runtime = useWorkloadStart(admin && startParked);
   const readinessOf = useReadiness();
-  const failure = runtime.starting?.error;
+  const startError = runtime.starting?.error;
   useEffect(() => {
-    if (!failure) return;
-    notifications.show({ color: "red", message: failure });
+    if (!startError) return;
+    failure(startError);
     runtime.dismiss();
-  }, [failure]);
+  }, [startError]);
   const draft = useDraft();
   const input = value || draft.input;
   const workers = context.models.data?.workers;

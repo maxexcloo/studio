@@ -75,31 +75,26 @@ export function useGalleryUpload(onUploaded: () => void) {
       }>("/api/gallery/import/link", { url: url.trim() }),
     onSuccess: (result) => {
       if (result.import) {
-        notifications.show({
-          color: result.import.state === "failed" ? "red" : undefined,
-          message:
-            result.import.state === "failed"
-              ? "The import failed. Library › Imports says why."
-              : `${result.import.title || "The link"} is in Library › Imports.`,
-        });
+        if (result.import.state === "failed")
+          failure("The import failed. Library › Imports says why.");
+        else
+          notifications.show({
+            message: `${result.import.title || "The link"} is in Library › Imports.`,
+          });
         return;
       }
       added();
       if (result.failed?.length)
-        notifications.show({
-          color: "red",
-          message: `${plural(result.imported || 0, "image")} added to Uploads. ${result.failed.map((entry) => `Image ${entry.image}: ${entry.error}`).join(" ")}`,
-        });
+        failure(
+          `${plural(result.imported || 0, "image")} added to Uploads. ${result.failed.map((entry) => `Image ${entry.image}: ${entry.error}`).join(" ")}`,
+        );
     },
   });
   async function upload(files: File[]) {
     const chosen = files.filter((file) => uploadTypes.includes(file.type));
     const skipped = files.length - chosen.length;
     if (!chosen.length) {
-      notifications.show({
-        color: "red",
-        message: "Choose PNG, JPEG or WebP images, or MP4 or WebM videos.",
-      });
+      failure("Choose PNG, JPEG or WebP images, or MP4 or WebM videos.");
       return;
     }
     setUploading(true);
@@ -121,21 +116,8 @@ export function useGalleryUpload(onUploaded: () => void) {
       .filter(Boolean)
       .join(" ");
     // The uploads show in the gallery; only what didn't arrive needs saying, with the first reason.
-    if (failed.length || skipped)
-      notifications.show({
-        color: failed.length ? "red" : undefined,
-        autoClose: failed.length ? 8000 : 4000,
-        message: (
-          <Stack gap={2}>
-            <Text size="sm">{summary}</Text>
-            {failed.length > 0 && (
-              <Text size="xs" c="dimmed" lineClamp={2}>
-                {failed[0]}
-              </Text>
-            )}
-          </Stack>
-        ),
-      });
+    if (failed.length) failure(`${summary} ${failed[0]}`);
+    else if (skipped) notifications.show({ message: summary });
     if (!uploaded) return;
     added();
   }
@@ -175,7 +157,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     void readClipboard().then(({ files, text }) => {
       if (files.length) void upload.upload(files);
       else if (/^https?:\/\/\S+$/i.test(text)) upload.link.mutate(text, { onError: failure });
-      else notifications.show({ message: "The clipboard has no image or link." });
+      else failure("The clipboard has no image or link.");
     }, failure);
   return (
     <>
