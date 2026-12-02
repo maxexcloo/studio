@@ -67,7 +67,7 @@ export const backgrounds = {
 } as const satisfies Record<Background, { label: string; light: string; dark: string }>;
 /** Every action and row menu's width; their icons are 16px. */
 export const menuWidth = 220;
-/** Like's tint wherever a rating is coloured: Super Like, a set member's Like and a LoRA's Like. */
+/** Like's tint wherever a rating is coloured: Dream's Like, a set member's Like and a LoRA's Like. */
 export const likeColour = "pink";
 /** Popups flip and shift to stay 12 px inside the screen. */
 export const popupMiddlewares = { flip: true, shift: { padding: 12, crossAxis: true } };
