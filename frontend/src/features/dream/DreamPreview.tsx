@@ -459,10 +459,10 @@ export function DreamPreview({
                   >
                     {phone ? (
                       <>
-                        <Text span size="sm" aria-hidden="true">
+                        <Text span size="sm">
                           {letter(index)}
                         </Text>
-                        <VisuallyHidden>{label}</VisuallyHidden>
+                        <VisuallyHidden>{label.slice(letter(index).length)}</VisuallyHidden>
                       </>
                     ) : (
                       <Text span size="sm" truncate title={label}>

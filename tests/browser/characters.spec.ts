@@ -435,7 +435,7 @@ test("New Character saves a visual description and primary reference from the Re
   // Preview opens above the popup, and Escape closes only the preview.
   await picker
     .getByRole("listitem")
-    .filter({ has: page.getByRole("button", { name: "Add image: Portrait of a ranger" }) })
+    .filter({ has: page.getByRole("button", { name: "Add image: Ranger", exact: true }) })
     .getByRole("button", { name: "Preview", exact: true })
     .click();
   const preview = page.getByRole("dialog", { name: "Preview", exact: true });
@@ -443,10 +443,8 @@ test("New Character saves a visual description and primary reference from the Re
   await page.keyboard.press("Escape");
   await expect(preview).toBeHidden();
   await expect(picker).toBeVisible();
-  await picker
-    .getByRole("button", { name: "Add image: Portrait of a ranger", exact: true })
-    .click();
-  await picker.getByRole("button", { name: "Add image: Ranger in profile", exact: true }).click();
+  await picker.getByRole("button", { name: "Add image: Ranger", exact: true }).click();
+  await picker.getByRole("button", { name: "Add image: Ranger in Profile", exact: true }).click();
   await picker.getByRole("button", { name: "Done", exact: true }).click();
   await expect(picker).toBeHidden();
   await expect(
@@ -995,7 +993,7 @@ test("Outfits and scenes go into the prompt in order from the References sheet, 
     .fill("an emerald gown and gold heels");
   await editor.getByRole("button", { name: "Add Cover", exact: true }).click();
   const cover = page.getByRole("dialog", { name: "Add Cover", exact: true });
-  await cover.getByRole("button", { name: "Add image: An emerald dress", exact: true }).click();
+  await cover.getByRole("button", { name: "Add image: Emerald Dress", exact: true }).click();
   await cover.getByRole("button", { name: "Done", exact: true }).click();
   await expect(cover).toBeHidden();
   await editor.getByRole("button", { name: "Create", exact: true }).click();

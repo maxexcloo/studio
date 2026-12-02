@@ -74,7 +74,7 @@ test("Reference browsing keeps its scroll, query and filters in the gallery edit
   await expect(filters).toBeHidden();
   await expect(references).toBeVisible();
   await references
-    .getByRole("button", { name: "Use reference: Copper bird reference", exact: true })
+    .getByRole("button", { name: "Use reference: Copper Bird Reference", exact: true })
     .click();
   // Picking the only reference closes the picker.
   await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
