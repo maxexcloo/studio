@@ -1,18 +1,30 @@
+/** A saved Redlib feed: subreddits combined (`/r/a+b`) or a bookmarked user's posts. */
 export interface RedlibFeed {
   id: string;
   name: string;
   path: string;
 }
 
-export const maxRedlibFeeds = 30;
+export const maxRedlibFeeds = 100;
 
 export function isRedlibFeedPath(path: unknown): path is string {
   return (
     typeof path === "string" &&
     path.length <= 7000 &&
-    /^\/r\/[a-z0-9_]{2,21}(?:\+[a-z0-9_]{2,21})*$/i.test(path)
+    (/^\/r\/[a-z0-9_]{2,21}(?:\+[a-z0-9_]{2,21})*$/i.test(path) ||
+      /^\/user\/[\w-]{1,20}\/submitted$/.test(path))
   );
 }
+
+/** The user a Redlib page belongs to (`/u/name`, `/user/name/…`), as Reddit spells the name. */
+export const redlibUser = (path: string) =>
+  path.match(/^\/u(?:ser)?\/([\w-]{1,20})(?=[/?#]|$)/)?.[1];
+
+/** A bookmarked user's feed: the posts they submitted. */
+export const redlibUserFeed = (user: string) => ({
+  name: `u/${user}`,
+  path: `/user/${user}/submitted`,
+});
 
 export type RedlibStatus = "available" | "banned" | "private" | "restricted" | "unknown";
 
