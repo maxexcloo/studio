@@ -90,13 +90,19 @@ test("each theme asks for its own motion and camera", () => {
     animateInstructions({ ...shapes.grok, writing: { theme: name } }).split("Theme: ")[1];
   assert.match(
     theme("cinematic"),
-    /one camera move that keeps the subject readable.*where it stops/,
+    /one camera move this frame earns.*a reason, a speed and an end framing/,
   );
-  assert.match(theme("living"), /activity already underway.*a contact and its consequence/);
-  assert.match(theme("action"), /what takes the impact or weight.*one viewpoint/);
-  assert.match(theme("atmosphere"), /Hold the composition.*part of the surroundings/);
-  assert.match(theme("dialogue"), /established speaker a brief line.*listener's reaction/);
-  assert.match(theme("reaction"), /eyes, ears or head.*respond visibly/);
+  assert.match(
+    theme("living"),
+    /continue what the subject is already doing.*one visible contact and its result/,
+  );
+  assert.match(
+    theme("action"),
+    /what takes the weight or impact.*recovery the last frame lands on/,
+  );
+  assert.match(theme("atmosphere"), /Hold the composition.*already in motion carries the clip/);
+  assert.match(theme("dialogue"), /a short line.*listener's reply, nod or reaction/);
+  assert.match(theme("reaction"), /through the eyes and head.*end on that response/);
   assert.match(theme("uncensored"), /already in the frame[\s\S]*Explicit content is allowed/);
   assert.match(theme("custom"), /instruction decides what happens.*without changing it\./);
 });
@@ -204,11 +210,17 @@ test("quiet source motion and explicit dialogue keep their own scope within a sh
     assert.match(system.content, /shortening it for physical action and pauses/);
     assert.match(system.content, /only 5 seconds long/);
   }
-  assert.match(requests[0][0].content, /activity already underway.*a contact and its consequence/);
-  assert.match(requests[1][0].content, /listener's reaction if time permits/);
+  assert.match(
+    requests[0][0].content,
+    /continue what the subject is already doing.*one visible contact and its result/,
+  );
+  assert.match(requests[1][0].content, /listener's reply, nod or reaction if time allows/);
   assert.match(requests[2][0].content, /Name any requested camera behavior/);
   assert.ok(requests[2][1].content.includes(`Instruction: ${instruction}`));
-  assert.match(requests[3][0].content, /energetic movement the space and existing objects support/);
+  assert.match(
+    requests[3][0].content,
+    /one energetic action the space and the things within reach allow/,
+  );
 });
 
 test("the beats and their pacing scale with the clip's length", () => {
@@ -337,7 +349,7 @@ test("the writing stage streams the motion prompt and its thinking with room to 
     ["thinking", "A push-in suits a bird."],
     ["prompt", '"The camera slowly pushes in."'],
   ]);
-  assert.match(calls[0].messages[0].content, /Specify its direction and where it stops/);
+  assert.match(calls[0].messages[0].content, /a reason, a speed and an end framing/);
   assert.match(calls[0].messages[0].content, /only 5 seconds long at 24 fps/);
   assert.match(calls[0].messages[1].content, /An amber bird/);
   // The story an MCP chat gave its set reaches the writer, then Prompt Writing's taste.
