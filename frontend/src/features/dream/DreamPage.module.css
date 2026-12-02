@@ -1,21 +1,18 @@
-/* The page fills the space below the header, so empty states centre in it. */
+/* The page fills the space below the header, so empty states centre in it, and runs to the
+   screen's bottom edge, using the shell's bottom padding for the pill. */
 .page {
   display: flex;
   flex-direction: column;
   gap: var(--mantine-spacing-sm);
-  height: calc(100dvh - var(--app-shell-header-offset, 68px) - 2 * var(--app-shell-padding, 1rem));
+  height: calc(100dvh - var(--app-shell-header-offset, 68px) - var(--app-shell-padding, 1rem));
   min-height: 0;
+  margin-bottom: calc(-1 * var(--app-shell-padding, 1rem));
 }
 /* Mantine's scroll content is an inline table. Let loading and empty states fill the body. */
 .workspace > div {
   display: flex !important;
   flex-direction: column;
   min-height: 100%;
-}
-/* The phone view runs to the screen's edges and uses the shell's bottom padding for the pill. */
-:where(:root[data-phone]) .page {
-  height: calc(100dvh - var(--app-shell-header-offset, 68px) - var(--app-shell-padding, 1rem));
-  margin-bottom: calc(-1 * var(--app-shell-padding, 1rem));
 }
 
 /* One view on a black stage in either scheme: the cards, then the verdict pill. Nothing in it
@@ -27,7 +24,7 @@
   flex-direction: column;
   background: var(--mantine-color-black);
   color: var(--mantine-color-text);
-  border-radius: var(--mantine-radius-lg);
+  border-radius: var(--mantine-radius-lg) var(--mantine-radius-lg) 0 0;
   overflow: hidden;
   user-select: none;
   -webkit-user-select: none;
@@ -35,8 +32,9 @@
 .view:focus {
   outline: none;
 }
+/* Phones run it to the screen's edges, from the toolbar down. */
 :where(:root[data-phone]) .view {
-  margin-inline: calc(-1 * var(--app-shell-padding, 1rem));
+  margin: calc(-1 * var(--mantine-spacing-sm)) calc(-1 * var(--app-shell-padding, 1rem)) 0;
   border-radius: 0;
 }
 /* Media alone: everything but the media gives its room to it, over the whole screen. */
@@ -56,7 +54,10 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  margin: var(--mantine-spacing-xs) var(--mantine-spacing-xs) 0;
+}
+/* The card fills the view on desktop; phones keep it inset from the screen's sides. */
+:where(:root[data-phone]) .stage {
+  margin-inline: var(--mantine-spacing-xs);
 }
 .view[data-bare] .stage {
   margin: 0;
@@ -245,20 +246,17 @@
    and video controls, at one height for every card. */
 .cap {
   flex: none;
-  height: 64px;
+  height: 52px;
   display: flex;
   align-items: center;
   gap: var(--mantine-spacing-sm);
   padding: 0 var(--mantine-spacing-xs) 0 var(--mantine-spacing-sm);
   border-top: 1px solid var(--mantine-color-default-border);
 }
-:where(:root[data-phone]) .cap {
-  height: 60px;
-}
 .caption {
   flex: 1;
   min-width: 0;
-  padding: 6px;
+  padding: 4px 6px;
   margin-left: -6px;
   border-radius: var(--mantine-radius-sm);
 }
@@ -284,8 +282,8 @@
 }
 .thumb {
   position: relative;
-  width: 42px;
-  height: 42px;
+  width: 36px;
+  height: 36px;
   border-radius: var(--mantine-radius-sm);
   overflow: hidden;
   outline: 2px solid transparent;
@@ -348,7 +346,7 @@
   flex: none;
   display: grid;
   place-items: center;
-  padding: var(--mantine-spacing-xs) var(--mantine-spacing-xs)
+  padding: 6px var(--mantine-spacing-xs)
     calc(var(--mantine-spacing-xs) + env(safe-area-inset-bottom));
 }
 .dock[hidden] {
@@ -364,7 +362,7 @@
   align-items: center;
   width: fit-content;
   max-width: 100%;
-  padding: 6px 8px;
+  padding: 4px 8px;
   border-radius: 999px;
   border: 1px solid var(--mantine-color-default-border);
   background: var(--studio-glass-raised);
