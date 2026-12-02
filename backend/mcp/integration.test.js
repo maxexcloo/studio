@@ -4141,7 +4141,7 @@ test("negative prompts reach the submission only where they take effect", async 
   assert.equal(f.submitted[2].negative, undefined);
 });
 
-test("prompts run as sent with LoRAs, and a guide's recommended negative fills in unless the caller gives one", async (t) => {
+test("prompts run as sent with LoRAs, and a caller's negative goes through", async (t) => {
   const f = await fixture(t);
   const saved = loraInfo["fixture-unknown.safetensors"];
   loraInfo["fixture-unknown.safetensors"] = {
@@ -4150,7 +4150,6 @@ test("prompts run as sent with LoRAs, and a guide's recommended negative fills i
     triggers: ["inkstyle"],
     note: "Put the trigger first.",
     tags: ["ink wash", "lighthouse", "monochrome"],
-    negative: "colour bleed",
   };
   t.after(() => {
     loraInfo["fixture-unknown.safetensors"] = saved;
@@ -4172,7 +4171,7 @@ test("prompts run as sent with LoRAs, and a guide's recommended negative fills i
   const client = await f.client();
   await call(client, "models", { profile_id: imageProfile.id });
   const loras = [{ name: "fixture-effect" }, { name: "fixture-unknown" }];
-  // The prompt runs as sent; the guide's negative plus the LoRA's fills in.
+  // The prompt runs as sent; submit validation fills a recommended negative.
   await call(client, "generate", {
     profile_id: imageProfile.id,
     request: "A lighthouse at dusk in ink",
@@ -4180,8 +4179,7 @@ test("prompts run as sent with LoRAs, and a guide's recommended negative fills i
     loras,
   });
   assert.equal(f.submitted.at(-1).prompt, "A lighthouse at dusk in ink");
-  assert.equal(f.submitted.at(-1).negative, "blurry, low quality, colour bleed");
-  // The caller's own negative wins.
+  assert.equal(f.submitted.at(-1).negative, undefined);
   await call(client, "generate", {
     profile_id: imageProfile.id,
     prompts: ["A lighthouse at dusk"],
@@ -4198,12 +4196,6 @@ test("prompts run as sent with LoRAs, and a guide's recommended negative fills i
     loras,
   });
   assert.equal(f.submitted.at(-1).prompt, "glowfx, a lighthouse");
-  // Nothing fills at cfg 1, nor where the guide calls a negative optional.
-  await call(client, "generate", { profile_id: imageProfile.id, prompts: ["A tree"], cfg: 1 });
-  assert.equal(f.submitted.at(-1).negative, undefined);
-  await f.profiles([guided("optional")]);
-  await call(client, "generate", { profile_id: imageProfile.id, prompts: ["A tree"] });
-  assert.equal(f.submitted.at(-1).negative, undefined);
   // "none": Models never suggests one, and none is written.
   await f.profiles([guided("none")]);
   assert.equal(
