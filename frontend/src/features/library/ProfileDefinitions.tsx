@@ -343,7 +343,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
               <ToolbarAction
                 label="Import"
                 icon={icons.import}
-                loading={importing.isPending}
+                disabled={importing.isPending}
                 onClick={workflowFile.open}
               />
             </>

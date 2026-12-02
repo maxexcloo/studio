@@ -655,9 +655,7 @@ test("A delayed automatic change runs on its source without closing the next ima
     const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(picture).toBeVisible();
     await expect(prompt).toHaveValue("An ivory fox");
-    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).not.toHaveAttribute(
-      "data-loading",
-    );
+    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeEnabled();
     release();
     await expect.poll(() => state.jobs.length).toBe(2);
     expect(state.jobs[1]).toMatchObject({
@@ -1487,14 +1485,13 @@ test("An Animate run stays with the image it started on while the viewer moves b
   await expandAssistantMenu(page, "Templates");
   await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   await move(bird, fox);
-  await expect(animate).not.toHaveAttribute("data-loading");
   await expect(animate).toBeEnabled();
 
   await move(fox, bird);
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   // Released while the fox shows, the video still joins the bird's versions, not the fox's.
   await move(bird, fox);
@@ -1512,7 +1509,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   const versions = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(versions).toHaveCount(0);
   await move(fox, bird);
-  await expect(animate).not.toHaveAttribute("data-loading");
+  await expect(animate).toBeEnabled();
   await showViewerThumbnails(viewer);
   await expect(versions.getByRole("listitem")).toHaveCount(2);
 });

@@ -7,7 +7,6 @@ import {
   Group,
   Image,
   InputBase,
-  Loader,
   Menu,
   Popover,
   ScrollArea,
@@ -244,8 +243,7 @@ export function UploadTile({
           label={label}
           title="Upload"
           placeholder={icons.upload}
-          disabled={disabled}
-          loading={loading}
+          disabled={disabled || loading}
           onToggle={onClick}
         />
       )}
@@ -264,7 +262,6 @@ export function PickerTile({
   selected,
   onToggle,
   disabled = false,
-  loading = false,
   image,
   placeholder: Placeholder,
   aspect = "1",
@@ -279,7 +276,6 @@ export function PickerTile({
   selected?: boolean;
   onToggle: () => void;
   disabled?: boolean;
-  loading?: boolean;
   image?: string;
   placeholder?: LucideIcon;
   /** The picture's aspect ratio, such as "4 / 3". */
@@ -339,8 +335,7 @@ export function PickerTile({
             className={classes.toggle}
             aria-label={label}
             aria-pressed={selected}
-            aria-busy={loading || undefined}
-            disabled={loading || (disabled && !selected)}
+            disabled={disabled && !selected}
             onClick={onToggle}
             draggable={!!drag}
             onDragStart={dragStart}
@@ -362,11 +357,7 @@ export function PickerTile({
             onKeyUp={(event) => preview && event.key === " " && event.preventDefault()}
           >
             <div className={classes.media} style={{ aspectRatio: aspect }}>
-              {loading ? (
-                <Loader size="sm" />
-              ) : (
-                Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />
-              )}
+              {Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />}
               {image && (
                 <Image
                   className={classes.image}

@@ -90,7 +90,7 @@ function NewAccount({
         </Stack>
         {create.error && <Alert color="red">{create.error.message}</Alert>}
         <DialogFooter pending={create.isPending} onCancel={onCancel}>
-          <Button type="submit" loading={create.isPending}>
+          <Button type="submit" disabled={create.isPending}>
             Create
           </Button>
         </DialogFooter>
@@ -213,7 +213,7 @@ function ResetPassword({
         </Group>
         {reset.error && <Alert color="red">{reset.error.message}</Alert>}
         <DialogFooter pending={reset.isPending} onCancel={onCancel}>
-          <Button type="submit" loading={reset.isPending} disabled={password.length < 8}>
+          <Button type="submit" disabled={password.length < 8 || reset.isPending}>
             Reset Password
           </Button>
         </DialogFooter>

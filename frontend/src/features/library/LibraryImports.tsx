@@ -450,8 +450,7 @@ export function LibraryImports({
                     <Button
                       {...props}
                       variant="default"
-                      loading={uploading.isPending}
-                      disabled={importing.isPending}
+                      disabled={importing.isPending || uploading.isPending}
                     >
                       Upload Image
                     </Button>
@@ -461,8 +460,7 @@ export function LibraryImports({
             >
               <Button
                 type="submit"
-                loading={importing.isPending}
-                disabled={!url.trim() || uploading.isPending}
+                disabled={!url.trim() || uploading.isPending || importing.isPending}
               >
                 Import
               </Button>
@@ -497,8 +495,7 @@ export function LibraryImports({
                   <Button
                     size="compact-sm"
                     variant="default"
-                    loading={accept.isPending}
-                    disabled={deciding || !selectedSubstitutes.length}
+                    disabled={deciding || !selectedSubstitutes.length || accept.isPending}
                     onClick={() => accept.mutate(selectedSubstitutes)}
                   >
                     Accept Selected
@@ -578,7 +575,6 @@ export function LibraryImports({
                   <Button
                     size="compact-sm"
                     variant="default"
-                    loading={download.isPending && !download.variables}
                     disabled={download.isPending}
                     onClick={() => download.mutate(undefined)}
                   >

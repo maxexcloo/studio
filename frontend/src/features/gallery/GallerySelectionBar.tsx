@@ -504,8 +504,7 @@ export function GallerySelectionBar({
               size="compact-sm"
               variant="subtle"
               color="gray"
-              disabled={action.disabled}
-              loading={action.loading}
+              disabled={action.disabled || action.loading}
               onClick={action.onClick}
             >
               {action.label}

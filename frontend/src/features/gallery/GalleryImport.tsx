@@ -168,7 +168,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
               {...chipProps}
               px={phone ? 4 : undefined}
               aria-label="Import"
-              loading={upload.uploading || (upload.link.isPending && !importing)}
+              disabled={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
               rightSection={phone ? undefined : <ChevronDown size={14} />}
             >
@@ -284,7 +284,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
             />
             {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
             <DialogFooter onCancel={closeImport} pending={upload.link.isPending}>
-              <Button type="submit" loading={upload.link.isPending} disabled={!url.trim()}>
+              <Button type="submit" disabled={!url.trim() || upload.link.isPending}>
                 Import
               </Button>
             </DialogFooter>
