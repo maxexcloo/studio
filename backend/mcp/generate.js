@@ -2103,9 +2103,7 @@ export function registerGenerateTools({
           ...(plan?.estimatedWidth
             ? { size: `${plan.estimatedWidth}×${plan.estimatedHeight}` }
             : {}),
-          link: upload
-            ? `${media.publicUrl}/${item.type === "video" ? "videos" : "images"}/${encodeURIComponent(item.id)}`
-            : media.pageUrl(owner, id, output_index),
+          link: upload ? media.itemUrl(owner, item.id) : media.pageUrl(owner, id, output_index),
           note: "Queued. The upscale shows on this result in the gallery when it finishes; share the link and end your turn.",
         });
       }
