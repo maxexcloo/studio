@@ -75,7 +75,7 @@ test("profile health uses queue outcomes while gallery outputs supply ratings an
     output("failure", "broken", undefined, undefined, "failed"),
   ])
     insert.run(item.id, JSON.stringify(item));
-  const stats = await profileStats(store, now);
+  const stats = profileStats(store, now);
   assert.deepEqual(stats.steady, {
     runs: 2,
     failed: 1,
