@@ -116,12 +116,13 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
   if (!(await search.isVisible()))
     await browser.getByRole("button", { name: "Search Civitai" }).click();
   await search.fill("ink");
-  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink");
+  // A search opens in its own remembered view, over all time by default.
+  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&period=AllTime");
   // A phone's open search fills the bar; leaving it keeps the query.
   await search.press("Escape");
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
-  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA");
+  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA&period=AllTime");
   await page.keyboard.press("Escape");
 
   await browser.getByRole("button", { name: "Ink Wash" }).click();
