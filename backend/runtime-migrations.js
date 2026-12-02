@@ -1,12 +1,5 @@
-import { reloadAccountPreferences } from "./account-preferences.js";
-import { migrateCivitaiPresets } from "./civitai/preset-migration.js";
-import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
-import { reloadDeploymentSettings } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { projectsSimplify } from "./projects-simplify.js";
-import { tasteSimplify } from "./taste-simplify.js";
-import { uncensoredNames } from "./uncensored-names.js";
 
 /**
  * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.mjs)
@@ -17,40 +10,7 @@ import { uncensoredNames } from "./uncensored-names.js";
  * and cannot reload, so it needs Studio stopped.
  */
 // Applied steps are removed once the live data folder has them; Git history keeps them.
-const steps = [
-  {
-    name: "cloudModelsPreference",
-    run: cloudModelsPreference,
-    changes: (plan) => plan.accounts,
-    online: true,
-    reload: reloadAccountPreferences,
-  },
-  {
-    name: "uncensoredNames",
-    run: uncensoredNames,
-    changes: (plan) =>
-      Object.values(plan.rows).reduce((total, count) => total + count, plan.styleFiles),
-    online: true,
-    reload: reloadDeploymentSettings,
-  },
-  {
-    name: "tasteSimplify",
-    run: tasteSimplify,
-    changes: (plan) => plan.accounts.length,
-    online: true,
-  },
-  {
-    name: "projectsSimplify",
-    run: projectsSimplify,
-    changes: (plan) => plan.projects.length + plan.proposals.length,
-    online: true,
-  },
-  {
-    name: "civitaiPresets",
-    run: migrateCivitaiPresets,
-    changes: (plan) => plan.presets.length,
-  },
-];
+const steps = [];
 
 const stopped =
   "Needs Studio stopped: run migrate-runtime against the data folder (CONFIGURATION.md, Data & Migrations).";
