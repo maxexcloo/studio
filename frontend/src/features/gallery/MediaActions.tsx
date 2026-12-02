@@ -643,8 +643,13 @@ export function useMediaActions(
             ),
     }),
     upscale,
-    discovery.length > 0 && itemAction("discover", { menu: [discovery] }),
-    image && people && itemAction("savePerson", { onClick: onSavePerson }),
+    (discovery.length > 0 || (image && people)) &&
+      itemAction("discover", {
+        menu: [
+          discovery,
+          ...(image && people ? [[itemAction("savePerson", { onClick: onSavePerson })]] : []),
+        ].filter((group) => group.length > 0),
+      }),
     ready && itemAction("titleNotes", { onClick: onTitleNotes }),
     ready &&
       itemAction("like", {
@@ -851,16 +856,21 @@ export function MediaActionMenu({
   usePrefetchResultSuggestions(item);
   const groups = useMediaActions(item, options).flatMap((group) =>
     group.some(({ id }) => id === "discover" || id === "share")
-      ? group.map((action) => action.menu?.flat() ?? [action])
+      ? group.flatMap((action) =>
+          action.id === "discover" ? (action.menu ?? []) : [action.menu?.flat() ?? [action]],
+        )
       : [group],
   );
   return (
     <ActionMenuItems
-      groups={
-        onSelect
-          ? [[{ id: "select", label: "Select", icon: icons.select, onClick: onSelect }], ...groups]
-          : groups
-      }
+      groups={(onSelect
+        ? [[{ id: "select", label: "Select", icon: icons.select, onClick: onSelect }], ...groups]
+        : groups
+      ).map((group) =>
+        group.map((action) =>
+          action.id === "titleNotes" ? { ...action, label: `${action.label}…` } : action,
+        ),
+      )}
     />
   );
 }
