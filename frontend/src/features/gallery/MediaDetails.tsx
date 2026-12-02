@@ -23,6 +23,7 @@ import {
   profileForRun,
   profileOnBackend,
 } from "../../../../shared/profiles";
+import type { FallbackFrom } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
@@ -195,6 +196,11 @@ function generationDetails(
       Boolean(reference?.assetId),
   );
   const listed = profiles.find((profile) => isProfile(profile, settings.profileId));
+  // The cloud model that refused this run before it moved to a local one.
+  const fallback = settings.fallbackFrom as FallbackFrom | undefined;
+  const refusedBy =
+    fallback &&
+    (profiles.find((profile) => isProfile(profile, fallback.profileId))?.label || fallback.model);
   // The backend the run recorded, else the one Studio routes it to.
   const recorded =
     typeof settings.profileBackend === "string"
@@ -247,6 +253,7 @@ function generationDetails(
       // A picture's mode, named as the composer's Reference Role chips name it; plain Generate is
       // left out.
       ["Mode", video || !staged.length ? "" : inpaint ? "Inpaint" : guides ? "Reference" : "Edit"],
+      ["Retried From", refusedBy],
       ["Steps", settings.steps],
       ["CFG", settings.cfg],
       ["Sampler", comfyui(settings.sampler)],

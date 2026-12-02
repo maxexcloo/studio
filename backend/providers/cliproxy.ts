@@ -31,6 +31,13 @@ interface ProviderVideo {
   output_url?: string;
 }
 
+/**
+ * A refusal for the provider's quota, rate or billing limits, or its credentials (CLIProxyAPI has
+ * answered an exhausted Grok account with HTTP 401): the cloud can't run it for now.
+ */
+export const quotaRefusal =
+  /\b(?:401|402|403|429)\b|quota|unauthori[sz]ed|forbidden|insufficient|credit|billing|rate.?limit|exhausted/i;
+
 const prefixes = { image: "grok-imagine-image", video: "grok-imagine-video" };
 function gcd(a: number, b: number): number {
   return b ? gcd(b, a % b) : a;

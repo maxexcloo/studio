@@ -1,6 +1,8 @@
 import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
+import { visibleGenerationProfiles } from "./account-policy.js";
 import { accountAccessForId } from "./account-store.js";
+import { localFallbackInput, localFallbackProfile } from "./cloud-fallback.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
@@ -364,6 +366,27 @@ export function createGenerationQueue({
           ? { status: "failed", reason: refusal, permanent: true }
           : generationAdapter.submit(job, residentModel);
       },
+      // A cloud job refused for quota or moderation continues on a local model the account may use.
+      fallBack: async (job) => {
+        const account = job.ownerId ? accountAccessForId(job.ownerId) : undefined;
+        if (job.operation === "upscale" || (job.ownerId && !account?.authenticated)) return;
+        // Recently failing profiles are passed over, as MCP's pick does.
+        const models = catalogue.withFailing((await mediaModels(false, { wait: false })).models);
+        const profiles = account
+          ? visibleGenerationProfiles(models.profiles || [], account)
+          : models.profiles || [];
+        const profile = localFallbackProfile(job.input, profiles, models.defaults);
+        if (!profile) return;
+        const input = localFallbackInput(job.input, profile, {
+          provider: "cliproxyapi",
+          model: store.providerRecord(job.ownerId, job.id)?.request?.model || modelOf(job.input),
+          profileId: modelOf(job.input),
+          reason: job.reason,
+        });
+        const checked = await validateGeneration(input, account);
+        if (checked.status >= 400) throw new Error(checked.payload.error);
+        return { input, resource: await queueResourceFor(input, job.priority) };
+      },
       // A local generation may move to another idle worker that runs it until it starts.
       alternatives: (job) => {
         if (job.dream && dream().useLoadedProfile(job.ownerId) && dream().idleWaitForJob(job))
@@ -469,6 +492,8 @@ export function createGenerationQueue({
     wake: () => void generationQueue.tick(),
   });
   async function validateGenerationInput(input, account) {
+    // Only the queue records a fallback (fallBack above).
+    delete input.fallbackFrom;
     if (input.writing === undefined) return validateGeneration(input, account);
     if (typeof input.writing?.prompt === "string") {
       // Already written (a Dream variation): the record goes with the prompt it explains.

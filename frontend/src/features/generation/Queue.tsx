@@ -27,6 +27,7 @@ import { Link } from "react-router";
 import { plural } from "../../../../shared/plural";
 import { loraName } from "../../../../shared/profiles";
 import {
+  type FallbackFrom,
   type QueueCancelAllResponse,
   type QueuePause,
   type QueueResponse,
@@ -569,6 +570,7 @@ function QueueRow({
   const reason = jobReason(job);
   const explained = failed ? explainedFailure(job.items) : undefined;
   const status = [jobStatus(job, { model }), paused && reason].filter(Boolean).join(" · ");
+  const fallback = job.input?.fallbackFrom as FallbackFrom | undefined;
   const summary = (
     <Stack gap={2}>
       <NameWithFlags
@@ -582,6 +584,11 @@ function QueueRow({
       <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
         {status}
       </Text>
+      {fallback && (
+        <Text size="xs" c="dimmed" lineClamp={1} title={fallback.reason}>
+          Retried on {model || "a local model"}
+        </Text>
+      )}
       {reason && !paused && (
         <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2} title={reason}>
           {explained ? `${explained.title}. ${explained.hint}` : reason}

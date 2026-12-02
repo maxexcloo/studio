@@ -53,6 +53,16 @@ export interface PromptWriting {
   title?: string;
   [request: string]: unknown;
 }
+/**
+ * The cloud model that refused a run for quota or moderation before Studio moved it to a local one
+ * (`input.fallbackFrom`, kept in its results' settings), with the provider's reason.
+ */
+export interface FallbackFrom {
+  provider: string;
+  model: string;
+  profileId: string;
+  reason: string;
+}
 /** Whether an input still waits for its prompt to be written. */
 export const awaitsWriting = (input: GenerationInput) => {
   const writing = input.writing as PromptWriting | undefined;

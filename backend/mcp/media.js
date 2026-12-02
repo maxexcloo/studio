@@ -35,6 +35,7 @@ import { maxMaskBytes } from "../inpaint.js";
 import { compatibleLoras } from "../lora/policy.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { quotaRefusal } from "../providers/cliproxy.ts";
 import { imageMimes } from "../reference-names.js";
 import {
   assertAdjustable,
@@ -185,8 +186,6 @@ export function assertJobCount(prompts = 1, count = 1, max = maxJobsPerCall) {
 // A cloud provider that refused for authorisation or quota is skipped this long, so cloud video the user asks for doesn't queue doomed jobs.
 const cloudPauseMilliseconds = 10 * 60 * 1000;
 const cloudQuotaMessage = "Cloud video unavailable (quota).";
-const cloudRefusal =
-  /\b(?:401|402|403|429)\b|quota|unauthori[sz]ed|forbidden|insufficient|credit|billing|rate.?limit|exhausted/i;
 const aborted = () => {
   const error = new Error(
     "The wait ended because the request was cancelled. The generation continues; collect it later with result.",
@@ -651,7 +650,7 @@ export class McpMedia {
    * the same failure again never extends the pause; returns whether this was one.
    */
   noteCloudRefusal(text, at = Date.now()) {
-    if (!cloudRefusal.test(String(text || ""))) return false;
+    if (!quotaRefusal.test(String(text || ""))) return false;
     this.cloudUnavailableUntil = Math.max(this.cloudUnavailableUntil, at + cloudPauseMilliseconds);
     return true;
   }
