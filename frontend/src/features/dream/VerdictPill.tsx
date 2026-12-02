@@ -32,7 +32,7 @@ const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLab
 
 const looks: Record<DeckVerdict, { glyph: ReactNode; color: MantineColor }> = {
   pass: { glyph: <X size={28} strokeWidth={2.5} />, color: "red" },
-  like: { glyph: <icons.likeVerdict size={26} strokeWidth={2.5} />, color: likeColour },
+  like: { glyph: <icons.like size={26} strokeWidth={2.5} />, color: likeColour },
   accept: { glyph: <Check size={28} strokeWidth={2.5} />, color: "green" },
 };
 
