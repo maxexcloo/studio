@@ -284,7 +284,7 @@ export function GalleryRedlib({
               feed, search and what applies to the page shown. */}
           <Modal.Header>
             <Modal.Title>
-              {phone ? <VisuallyHidden>Browse Redlib</VisuallyHidden> : "Browse Redlib"}
+              {phone ? <VisuallyHidden>Browse Reddit</VisuallyHidden> : "Browse Reddit"}
             </Modal.Title>
             {phone && searching ? (
               search

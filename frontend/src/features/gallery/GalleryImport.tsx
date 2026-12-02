@@ -18,6 +18,7 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { chipProps } from "../generation/chip";
 import { uploadTypes } from "../generation/references";
 import { GalleryRedlib } from "./GalleryRedlib";
@@ -125,7 +126,7 @@ export function useGalleryUpload(onUploaded: () => void) {
 }
 
 /**
- * The gallery toolbar's Import ▾: files and folders uploaded, a link (a Reddit post, an image or
+ * The gallery toolbar's Import ▾: Civitai and Reddit to browse, files and folders uploaded, a link (a Reddit post, an image or
  * video, or for administrators a Civitai or Hugging Face model) or the clipboard's images or link,
  * saved as the account's private uploads.
  */
@@ -141,6 +142,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     else next.delete("redlib");
     void setParams(next, { replace: true, state: location.state });
   };
+  const civitai = useCivitaiLink();
   const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
@@ -187,11 +189,17 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <ActionMenuItems
             groups={[
               [
+                {
+                  id: "browse-civitai",
+                  label: "Browse Civitai…",
+                  icon: icons.browse,
+                  onClick: () => civitai.open("models"),
+                },
                 ...(separateRedlib
                   ? [
                       {
-                        id: "browse-redlib",
-                        label: "Browse Redlib…",
+                        id: "browse-reddit",
+                        label: "Browse Reddit…",
                         icon: icons.browse,
                         onClick: () => {
                           upload.link.reset();
@@ -200,6 +208,8 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                       },
                     ]
                   : []),
+              ],
+              [
                 ...(canReadClipboard()
                   ? [
                       {

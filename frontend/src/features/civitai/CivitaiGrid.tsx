@@ -1,0 +1,101 @@
+import { Badge, Text, UnstyledButton } from "@mantine/core";
+import type { UseInfiniteQueryResult } from "@tanstack/react-query";
+import { useRef, useState } from "react";
+
+import { EmptyState } from "../../ui/EmptyState";
+import { icons } from "../../ui/icons";
+import { LoadFailed } from "../../ui/LoadFailed";
+import { LoadingState } from "../../ui/LoadingState";
+import { useGridRows } from "../gallery/MediaGrid";
+import { MorePages } from "../gallery/MorePages";
+import type { CivitaiPicture } from "./queries";
+
+import classes from "./Civitai.module.css";
+
+export interface CivitaiTile {
+  key: number;
+  /** The tile's accessible name, which says what opening it shows. */
+  label: string;
+  picture?: CivitaiPicture;
+  title: string;
+  detail: string;
+}
+
+/** A thumbnail that loads as it nears the view and plays nothing; a video shows its first frame. */
+export function CivitaiThumbnail({ picture }: { picture?: CivitaiPicture }) {
+  return (
+    <span className={classes.picture}>
+      {picture && (
+        <img
+          src={picture.thumbnailUrl}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        />
+      )}
+      {picture?.type === "video" && (
+        <Badge className={classes.badge} variant="default" leftSection={<icons.video size={12} />}>
+          Video
+        </Badge>
+      )}
+    </span>
+  );
+}
+
+/**
+ * One Civitai listing: equal tiles in a virtualised grid that scrolls on its own, loading further
+ * pages as its end nears.
+ */
+export function CivitaiGrid({
+  label,
+  listing,
+  results,
+  tiles,
+  empty,
+  onOpen,
+}: {
+  label: string;
+  listing: UseInfiniteQueryResult;
+  /** The listing's search and filters, which reset a failed page's Retry. */
+  results: string;
+  tiles: CivitaiTile[];
+  empty: string;
+  onOpen: (index: number) => void;
+}) {
+  const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
+  const grid = useRef<HTMLDivElement>(null);
+  const { columns, first, last, style } = useGridRows(grid, tiles.length, scroller);
+  const start = first * columns;
+  const morePages = (
+    <MorePages listing={listing} results={results} root={tiles.length ? scroller : null} />
+  );
+  if (listing.isPending) return <LoadingState fill label={`Loading ${label}`} />;
+  if (listing.error && !listing.data)
+    return <LoadFailed error={listing.error}>{label} couldn't be loaded.</LoadFailed>;
+  if (!tiles.length) return <EmptyState action={morePages}>{empty}</EmptyState>;
+  return (
+    <div ref={setScroller} className={classes.scroller}>
+      <div ref={grid} className={classes.grid} role="list" aria-label={label} style={style}>
+        {tiles.slice(start, last * columns).map((tile, offset) => (
+          <div key={tile.key} role="listitem">
+            <UnstyledButton
+              className={classes.tile}
+              aria-label={tile.label}
+              onClick={() => onOpen(start + offset)}
+            >
+              <CivitaiThumbnail picture={tile.picture} />
+              <Text size="sm" fw={500} truncate>
+                {tile.title}
+              </Text>
+              <Text size="xs" c="dimmed" truncate>
+                {tile.detail}
+              </Text>
+            </UnstyledButton>
+          </div>
+        ))}
+      </div>
+      {morePages}
+    </div>
+  );
+}

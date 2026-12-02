@@ -77,6 +77,10 @@ export function civitaiSearch(
   };
 }
 
+/** A creator's page: everything they posted, newest first. */
+export const civitaiCreator = (view: CivitaiSearch["view"], username: string) =>
+  civitaiSearch(view, { username, sort: "Newest", period: "AllTime" });
+
 /** The page a path names, or nothing for a path the browser doesn't show. */
 export function civitaiPage(value: unknown): CivitaiPage | undefined {
   if (typeof value !== "string" || value.length > 2000 || !/^\/[^/]/.test(value)) return;
@@ -156,7 +160,7 @@ export function civitaiBookmarkTarget(page: CivitaiSearch) {
   if (page.username)
     return {
       name: `${page.username}'s ${view}`,
-      path: civitaiPath(civitaiSearch(page.view, { username: page.username })),
+      path: civitaiPath(civitaiCreator(page.view, page.username)),
       creator: true,
     };
   const path = civitaiPath(page);

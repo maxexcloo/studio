@@ -8,14 +8,12 @@ import {
   Image,
   InputBase,
   Menu,
-  Popover,
   ScrollArea,
   Stack,
   Text,
   Tooltip,
   UnstyledButton,
   VisuallyHidden,
-  getDefaultZIndex,
   useCombobox,
 } from "@mantine/core";
 import { Check, type LucideIcon } from "lucide-react";
@@ -24,9 +22,10 @@ import {
   type DragEvent,
   type ReactNode,
   type Ref,
+  createContext,
+  use,
   useCallback,
   useEffect,
-  useId,
   useMemo,
   useRef,
   useState,
@@ -196,6 +195,18 @@ export function dragPicture(data: DataTransfer, picture: HTMLImageElement) {
   requestAnimationFrame(() => ghost.remove());
 }
 
+interface Floating {
+  target: HTMLElement;
+  /** The picture to show larger beside a tile, rather than the Preview button's name. */
+  peek?: { src: string; alt: string; aspect?: string };
+}
+
+/** A grid's one tooltip or picture beside a tile, so a tile carries no popup of its own. */
+const FloatingContext = createContext({
+  show: (_floating: Floating) => {},
+  hide: (_target: HTMLElement) => {},
+});
+
 /** Tiles in a responsive grid, or roomy rows on phones where each tile has text. */
 export function PickerGrid({
   label,
@@ -210,6 +221,16 @@ export function PickerGrid({
   style?: CSSProperties;
   children: ReactNode;
 }) {
+  const [floating, setFloating] = useState<Floating & { opened: boolean }>();
+  const float = useMemo(
+    () => ({
+      show: (next: Floating) => setFloating({ ...next, opened: true }),
+      hide: (target: HTMLElement) =>
+        setFloating((last) => (last?.target === target ? { ...last, opened: false } : last)),
+    }),
+    [],
+  );
+  const peek = floating?.peek;
   return (
     <div
       ref={ref}
@@ -219,7 +240,32 @@ export function PickerGrid({
       aria-label={label}
       style={style}
     >
-      {children}
+      <FloatingContext value={float}>{children}</FloatingContext>
+      {floating && (
+        <Tooltip
+          target={floating.target}
+          opened={floating.opened}
+          label={
+            peek ? (
+              <Image
+                src={peek.src}
+                alt={peek.alt}
+                radius="sm"
+                style={{ aspectRatio: peek.aspect }}
+              />
+            ) : (
+              "Preview"
+            )
+          }
+          {...(peek && {
+            position: "right",
+            w: 320,
+            p: 4,
+            className: classes.peek,
+            "data-peek": true,
+          })}
+        />
+      )}
     </div>
   );
 }
@@ -295,14 +341,21 @@ export function PickerTile({
   };
   row?: boolean;
 }) {
-  // Mantine omits target IDs withRoles=false; outside presses still need the preview's target.
-  const previewId = useId();
+  const floating = use(FloatingContext);
+  const root = useRef<HTMLDivElement>(null);
   // A picture shown before, as a tile scrolled back in, never fades in again.
   const [state, setState] = useState<"loaded" | "failed" | undefined>(() =>
     image && shownPictures.has(image) ? "loaded" : undefined,
   );
   const peekable = !useTouch() && Boolean(preview?.image);
   const [peek, setPeek] = useState(false);
+  const peekImage = peekable && peek ? preview?.image : undefined;
+  useEffect(() => {
+    const target = root.current;
+    if (!peekImage || !target) return;
+    floating.show({ target, peek: peekImage });
+    return () => floating.hide(target);
+  }, [peekImage, floating]);
   const peekTimer = useRef(0);
   const openedAt = useRef("");
   const hover = (on: boolean) => {
@@ -318,127 +371,107 @@ export function PickerTile({
     if (picture?.complete && picture.naturalWidth) dragPicture(event.dataTransfer, picture);
   }
   return (
-    <Popover
-      id={previewId}
-      opened={peekable && peek}
-      onChange={setPeek}
-      position="right"
-      width={320}
-      withRoles={false}
-      returnFocus={false}
-      zIndex={getDefaultZIndex("max")}
+    <div
+      ref={root}
+      className={classes.tile}
+      role="listitem"
+      data-row={row || undefined}
+      data-selected={selected || undefined}
     >
-      <Popover.Target>
-        <div
-          id={previewId}
-          className={classes.tile}
-          role="listitem"
-          data-row={row || undefined}
-          data-selected={selected || undefined}
-        >
-          <UnstyledButton
-            className={classes.toggle}
-            aria-label={label}
-            aria-pressed={selected}
-            disabled={disabled && !selected}
-            onClick={onToggle}
-            draggable={!!drag}
-            onDragStart={dragStart}
-            onKeyDown={(event) => {
-              // Escape closes only the image beside the tile, leaving the picker open.
-              if (event.key === "Escape" && peek) {
-                event.preventDefault();
-                event.stopPropagation();
-                setPeek(false);
-              }
-              if (event.key !== " " || !preview) return;
-              event.preventDefault();
-              if (event.repeat) return;
-              if (peekable) setPeek(!peek);
-              else preview.open();
-            }}
-            onBlur={() => setPeek(false)}
-            // Space previews rather than toggling, which a button does as the key comes up.
-            onKeyUp={(event) => preview && event.key === " " && event.preventDefault()}
-          >
-            <div className={classes.media} style={{ aspectRatio: aspect }}>
-              {Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />}
-              {image && (
-                <Image
-                  className={classes.image}
-                  src={image}
-                  alt=""
-                  loading="lazy"
-                  decoding="async"
-                  draggable={false}
-                  data-loaded={state === "loaded" || undefined}
-                  data-failed={state === "failed" || undefined}
-                  onLoad={() => {
-                    shownPictures.add(image);
-                    setState("loaded");
-                  }}
-                  onError={() => setState("failed")}
-                />
-              )}
-              <span className={classes.check} aria-hidden>
-                <Check size={14} strokeWidth={3} />
-              </span>
-            </div>
-            {title && (
-              <div className={classes.text}>
-                <Text size="sm" fw={500} truncate>
-                  {title}
-                </Text>
-                {detail && (
-                  <Text size="xs" c="dimmed" truncate>
-                    {detail}
-                  </Text>
-                )}
-              </div>
-            )}
-          </UnstyledButton>
-          {(action || preview) && (
-            <Group className={classes.action} gap={4} wrap="nowrap">
-              {preview && (
-                <Tooltip label="Preview" disabled={peek}>
-                  <ActionIcon
-                    variant="default"
-                    aria-label={preview.label}
-                    // Expanded, a press on it opens the preview rather than only closing the image.
-                    aria-expanded={peekable ? peek : undefined}
-                    // The pointer still resting where it opened the preview does not peek as it closes.
-                    onMouseEnter={(event) =>
-                      peekable &&
-                      `${event.clientX},${event.clientY}` !== openedAt.current &&
-                      hover(true)
-                    }
-                    onMouseLeave={() => hover(false)}
-                    onClick={(event) => {
-                      openedAt.current = `${event.clientX},${event.clientY}`;
-                      hover(false);
-                      preview.open();
-                    }}
-                  >
-                    <icons.preview size={14} />
-                  </ActionIcon>
-                </Tooltip>
-              )}
-              {action}
-            </Group>
+      <UnstyledButton
+        className={classes.toggle}
+        aria-label={label}
+        aria-pressed={selected}
+        disabled={disabled && !selected}
+        onClick={onToggle}
+        draggable={!!drag}
+        onDragStart={dragStart}
+        onKeyDown={(event) => {
+          // Escape closes only the image beside the tile, leaving the picker open.
+          if (event.key === "Escape" && peek) {
+            event.preventDefault();
+            event.stopPropagation();
+            setPeek(false);
+          }
+          if (event.key !== " " || !preview) return;
+          event.preventDefault();
+          if (event.repeat) return;
+          if (peekable) setPeek(!peek);
+          else preview.open();
+        }}
+        onBlur={() => setPeek(false)}
+        // Space previews rather than toggling, which a button does as the key comes up.
+        onKeyUp={(event) => preview && event.key === " " && event.preventDefault()}
+      >
+        <div className={classes.media} style={{ aspectRatio: aspect }}>
+          {Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />}
+          {image && (
+            <Image
+              className={classes.image}
+              src={image}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              draggable={false}
+              data-loaded={state === "loaded" || undefined}
+              data-failed={state === "failed" || undefined}
+              onLoad={() => {
+                shownPictures.add(image);
+                setState("loaded");
+              }}
+              onError={() => setState("failed")}
+            />
           )}
+          <span className={classes.check} aria-hidden>
+            <Check size={14} strokeWidth={3} />
+          </span>
         </div>
-      </Popover.Target>
-      {preview?.image && (
-        <Popover.Dropdown p={4} className={classes.peek}>
-          <Image
-            src={preview.image.src}
-            alt={preview.image.alt}
-            radius="sm"
-            style={{ aspectRatio: preview.image.aspect }}
-          />
-        </Popover.Dropdown>
+        {title && (
+          <div className={classes.text}>
+            <Text size="sm" fw={500} truncate>
+              {title}
+            </Text>
+            {detail && (
+              <Text size="xs" c="dimmed" truncate>
+                {detail}
+              </Text>
+            )}
+          </div>
+        )}
+      </UnstyledButton>
+      {(action || preview) && (
+        <Group className={classes.action} gap={4} wrap="nowrap">
+          {preview && (
+            <ActionIcon
+              variant="default"
+              aria-label={preview.label}
+              // Expanded, a press on it opens the preview rather than only closing the image.
+              aria-expanded={peekable ? peek : undefined}
+              onMouseEnter={(event) => {
+                if (!peek) floating.show({ target: event.currentTarget });
+                // The pointer still resting where it opened the preview does not peek as it
+                // closes.
+                if (peekable && `${event.clientX},${event.clientY}` !== openedAt.current)
+                  hover(true);
+              }}
+              onMouseLeave={(event) => {
+                floating.hide(event.currentTarget);
+                hover(false);
+              }}
+              onClick={(event) => {
+                openedAt.current = `${event.clientX},${event.clientY}`;
+                floating.hide(event.currentTarget);
+                hover(false);
+                preview.open();
+              }}
+            >
+              <icons.preview size={14} />
+            </ActionIcon>
+          )}
+          {action}
+        </Group>
       )}
-    </Popover>
+    </div>
   );
 }
 

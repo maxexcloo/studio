@@ -8,6 +8,7 @@ import { ChatPage } from "./features/chat/ChatPage";
 import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
 import { loadZoomImage } from "./features/gallery/lazyZoomImage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
+import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
 import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
@@ -17,10 +18,14 @@ import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
 import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
+import { useHeldWhile } from "./ui/useHeldWhile";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [CivitaiBrowser] = lazyLoaded(() =>
+  import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
+);
 const [ComparePage, loadCompare] = lazyLoaded(() =>
   import("./features/compare/ComparePage").then((module) => module.ComparePage),
 );
@@ -86,6 +91,11 @@ function Workspace() {
   };
   const mode = (overlay ? background : location).pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
+  // The viewer covers the header, which keeps its last render while the viewer steps.
+  const header = useHeldWhile(
+    <AppHeader mode={mode} />,
+    !overlay && Boolean(viewerPathId(location.pathname)),
+  );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   return (
     <AppShell
@@ -95,9 +105,7 @@ function Workspace() {
       // The header and the page's sticky controls follow one inset in the same frame.
       transitionDuration={0}
     >
-      <AppShell.Header withBorder={!gallery}>
-        <AppHeader mode={mode} />
-      </AppShell.Header>
+      <AppShell.Header withBorder={!gallery}>{header}</AppShell.Header>
       <AppShell.Main>
         <div
           className="studio-page studio-content"
@@ -187,6 +195,12 @@ function Workspace() {
           )
         )}
       </PhoneModal>
+      {/* Browse Civitai opens over any page, Library included, from its link. */}
+      {new URLSearchParams(location.search).has("civitai") && (
+        <Suspense fallback={null}>
+          <CivitaiBrowser />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

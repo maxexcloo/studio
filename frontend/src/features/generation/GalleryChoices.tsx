@@ -23,7 +23,7 @@ import {
   emptyGalleryFilters,
   useActiveFilters,
 } from "../gallery/GalleryFilters";
-import { useWindowSpan } from "../gallery/MediaGrid";
+import { useGridRows } from "../gallery/MediaGrid";
 import { mediaTitle } from "../gallery/mediaLabels";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { MorePages } from "../gallery/MorePages";
@@ -78,7 +78,7 @@ export function GalleryChoices({
   tile: TileChoice;
   onLayer?: (open: boolean) => void;
 }) {
-  const { query, filters, originalsOnly } = browser.state;
+  const { filters, originalsOnly } = browser.state;
   const tab = galleryTabs.some((item) => item.value === browser.state.tab)
     ? browser.state.tab
     : "gallery";
@@ -109,7 +109,17 @@ export function GalleryChoices({
         ]
       : []),
   ]);
+  // Typing renders only the choices; the editor that keeps the browsing takes the query once it
+  // settles.
+  const [query, setQuery] = useState(browser.state.query);
   const [search] = useDebouncedValue(query, 250);
+  const { setState, scroll } = browser;
+  const kept = browser.state.query;
+  useEffect(() => {
+    if (search === kept) return;
+    scroll.current = 0;
+    setState((previous) => ({ ...previous, query: search }));
+  }, [search, kept, scroll, setState]);
   const { listing, items: loaded } = useGalleryMedia(
     search,
     applied,
@@ -121,33 +131,14 @@ export function GalleryChoices({
   const items = grouped ? versionGroups(loaded, queue || []).map((group) => group[0]) : loaded;
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  // Tiles are square in a CSS grid: its columns and one row's height place every row unmeasured.
-  const [rows, setRows] = useState({ columns: 1, pitch: 0 });
-  useLayoutEffect(() => {
-    const element = grid.current;
-    if (!element) return;
-    const measure = () => {
-      const style = getComputedStyle(element);
-      const columns = style.gridTemplateColumns.split(" ").length;
-      const tile = element.querySelector<HTMLElement>('[role="listitem"]');
-      const pitch = tile ? tile.offsetHeight + (parseFloat(style.rowGap) || 0) : 0;
-      setRows((last) =>
-        last.columns === columns && last.pitch === pitch ? last : { columns, pitch },
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [viewport]);
-  const { columns, pitch } = rows;
   const leadingTile = uploads && uploadTile;
   const leadingCount = leadingTile ? 1 : 0;
-  const rowCount = Math.ceil((items.length + leadingCount) / columns);
-  const span = useWindowSpan(grid, rowCount * pitch, viewport);
-  // Until a tile is measured, the first page shows.
-  const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
-  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 60 / columns;
+  // Tiles are square, so every row has one height.
+  const { columns, pitch, first, last, style } = useGridRows(
+    grid,
+    items.length + leadingCount,
+    viewport,
+  );
   const start = Math.max(0, first * columns - leadingCount);
   const shown = items.slice(start, Math.max(0, last * columns - leadingCount));
   const restoreScroll = useRef(true);
@@ -179,7 +170,7 @@ export function GalleryChoices({
         onTabChange={(tab) => browse({ tab })}
         searched={searched}
         query={query}
-        onQueryChange={(query) => browse({ query })}
+        onQueryChange={setQuery}
         filterCount={activeFilters.length}
         onClearFilters={() => browse({ filters: emptyGalleryFilters, originalsOnly: false })}
         actions={
@@ -230,17 +221,7 @@ export function GalleryChoices({
             if (!restoreScroll.current) browser.scroll.current = y;
           }}
         >
-          <PickerGrid
-            label={`${label} Choices`}
-            ref={grid}
-            // Padding stands in for unrendered rows; WebKit's scroll anchoring would otherwise
-            // follow a tile as the rows swap and move the scroll position.
-            style={{
-              paddingTop: first * pitch,
-              paddingBottom: Math.max(0, rowCount - last) * pitch,
-              overflowAnchor: "none",
-            }}
-          >
+          <PickerGrid label={`${label} Choices`} ref={grid} style={style}>
             {first === 0 && leadingTile}
             {shown.map((item, offset) => {
               const index = start + offset;

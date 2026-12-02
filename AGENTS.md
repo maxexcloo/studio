@@ -65,7 +65,10 @@ recur across features.
 ### Theme & Layout
 
 - Keep the theme independent of app features: tokens and component defaults
-  only. Follow the system colour scheme by default. Shared glass surfaces
+  only. Follow the system colour scheme by default. Chrome (header, toolbars,
+  docks, viewer controls), small chip popups, popovers and tooltips are glass;
+  menus, wide chip popups and centred dialogs take the solid raised surface,
+  since a blur under content that scrolls or animates costs frames. Glass
   must remain readable over media in both schemes.
 - Follow the theme's size and emphasis scale. Give each view one filled
   primary action; use secondary and subtle treatments for other actions.

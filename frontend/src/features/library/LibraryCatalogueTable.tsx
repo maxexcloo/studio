@@ -150,6 +150,7 @@ export function LibraryCatalogueTable({
   onInstall,
   installingKey,
   onCheckUpdates,
+  onBrowse,
   onTest,
   canTest,
   onUpdateAll,
@@ -169,6 +170,8 @@ export function LibraryCatalogueTable({
   onInstall?: (item: LibraryItem) => void;
   installingKey?: string;
   onCheckUpdates?: () => void;
+  /** Browse Civitai for more of what the table lists. */
+  onBrowse?: () => void;
   /** Test LoRA: a strength sweep in Compare; greyed out where `canTest` finds no model to run it. */
   onTest?: (item: LibraryItem) => void;
   canTest?: (item: LibraryItem) => boolean;
@@ -283,32 +286,42 @@ export function LibraryCatalogueTable({
             setModelType(null);
           }}
           actions={
-            onCheckUpdates && (
-              <Menu position="bottom-end" width={menuWidth}>
-                <Menu.Target>
-                  {/* Filled while free updates wait to be applied. */}
-                  <ToolbarAction
-                    label="Updates"
-                    icon={icons.download}
-                    variant={onUpdateAll ? undefined : "default"}
-                    rightSection={<ChevronDown size={14} />}
-                    disabled={updatePending}
-                  />
-                </Menu.Target>
-                <Menu.Dropdown>
-                  <Menu.Item leftSection={<icons.refresh size={16} />} onClick={onCheckUpdates}>
-                    Check
-                  </Menu.Item>
-                  <Menu.Item
-                    leftSection={<icons.download size={16} />}
-                    disabled={!onUpdateAll}
-                    onClick={onUpdateAll}
-                  >
-                    Update All
-                  </Menu.Item>
-                </Menu.Dropdown>
-              </Menu>
-            )
+            <>
+              {onBrowse && (
+                <ToolbarAction
+                  label="Browse Civitai"
+                  icon={icons.browse}
+                  variant="default"
+                  onClick={onBrowse}
+                />
+              )}
+              {onCheckUpdates && (
+                <Menu position="bottom-end" width={menuWidth}>
+                  <Menu.Target>
+                    {/* Filled while free updates wait to be applied. */}
+                    <ToolbarAction
+                      label="Updates"
+                      icon={icons.download}
+                      variant={onUpdateAll ? undefined : "default"}
+                      rightSection={<ChevronDown size={14} />}
+                      disabled={updatePending}
+                    />
+                  </Menu.Target>
+                  <Menu.Dropdown>
+                    <Menu.Item leftSection={<icons.refresh size={16} />} onClick={onCheckUpdates}>
+                      Check
+                    </Menu.Item>
+                    <Menu.Item
+                      leftSection={<icons.download size={16} />}
+                      disabled={!onUpdateAll}
+                      onClick={onUpdateAll}
+                    >
+                      Update All
+                    </Menu.Item>
+                  </Menu.Dropdown>
+                </Menu>
+              )}
+            </>
           }
         />
       </SectionHeader>

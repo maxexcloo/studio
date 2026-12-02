@@ -498,7 +498,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     await expect(preview).toBeHidden();
   } else {
     const beside = (name: string) =>
-      page.locator("[data-popup]").getByRole("img", { name, exact: true });
+      page.locator("[data-peek]").getByRole("img", { name, exact: true });
     await expect(beside("Result 148")).toBeVisible();
     await expect(preview).toHaveCount(0);
     await page.keyboard.press("Escape");

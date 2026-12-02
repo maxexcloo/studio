@@ -355,6 +355,8 @@ test("Improve Prompt lists Styles before common templates without covering the m
     menu.getByRole("group", { name: "General", exact: true }).getByRole("menuitem"),
   ).toHaveText(["Enhance", "Follow Guide", "One Prompt", "Concise", "Fix Issues"]);
   await backToActionMenu(menu);
+  // The pointer leaves General, which would open again under it as the menu lays out Styles.
+  await page.mouse.move(0, 0);
   await menu.getByRole("menuitem", { name: "Styles", exact: true }).press("Enter");
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
