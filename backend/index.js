@@ -35,7 +35,7 @@ import {
   verifyAccountMcpToken,
 } from "./account-store.js";
 import { listenForAgentSignIn } from "./agent-sign-in.js";
-import { dreamVideoProfile } from "./animate-profile.js";
+import { animatedSourceId, dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
 import { isTargeted } from "./assistant.js";
@@ -746,10 +746,18 @@ const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) =>
     strict,
   );
 };
+// Animating someone's own finished image likes it, whatever its rating was.
+const likeAnimated = (job) => {
+  const id = animatedSourceId(job);
+  const source = id && galleryItem(id, job.ownerId);
+  if (source?.type === "image" && source.status === "done" && source.rating !== "liked")
+    itemsRated(job.ownerId, setGalleryRatings([source.id], "liked", job.ownerId));
+};
 // A manual or chat iteration teaches taste.
 const jobAdmitted = (job) => {
   if (job.priority !== queuePriority.dream && (job.parentJobId || job.parentItemId))
     taste.record(job.ownerId, [tasteSignal("iterate", job.id, job.input)]);
+  if (job.priority !== queuePriority.dream && job.input.kind === "video") likeAnimated(job);
   captioner.interrupt();
   selfReview.interrupt();
   imageSearch.interrupt();

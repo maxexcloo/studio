@@ -283,3 +283,10 @@ export function uncensoredDreamProfile(profile) {
     profile.uncensored || profile.backendOptions?.some(({ profile }) => profile?.uncensored),
   );
 }
+
+/** The result an admitted video job animates: its first reference, else the result it came from. */
+export const animatedSourceId = (job) =>
+  String(job.input.referenceAssets?.[0]?.assetId || job.parentItemId || "").replace(
+    /:last-frame$/,
+    "",
+  );
