@@ -69,7 +69,7 @@ export function LibraryCards({
               }
             >
               {card.description && (
-                <Text size="sm" c="dimmed" lineClamp={2}>
+                <Text size="sm" c="dimmed" lineClamp={1}>
                   {card.description}
                 </Text>
               )}

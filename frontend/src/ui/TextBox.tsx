@@ -33,6 +33,7 @@ import { type Action, type ActionGroups, ActionMenuItems, useActionMenuBounds } 
 import { useCopy } from "./clipboard";
 import { icons } from "./icons";
 import { keepFocus } from "./keepFocus";
+import { type MentionOption, useMentions } from "./MentionList";
 import { layerAbove, popupLayer } from "./popupClicks";
 import { PopupTooltip } from "./PopupTooltip";
 import { useKeyboardDrop, useVisibleRect } from "./useKeyboard";
@@ -64,6 +65,7 @@ export function TextBox({
   submit,
   rightSection,
   onClick,
+  mentions,
   ...props
 }: Omit<TextareaProps, "value" | "onChange"> & {
   ref?: Ref<HTMLTextAreaElement>;
@@ -94,6 +96,8 @@ export function TextBox({
   expandWithin?: string;
   /** The text Clear returns to on desktop, as Reset, where the box starts from a text of its own. */
   reset?: string;
+  /** Names offered after `@` at the caret, such as saved people (MentionList). */
+  mentions?: MentionOption[];
   /** An in-place phone box's sends, above the keyboard beside its tools; the last is primary. */
   submit?: {
     label: string;
@@ -103,6 +107,15 @@ export function TextBox({
 }) {
   const mobile = usePhone();
   const bar = useContext(TextToolsBar);
+  const mention = useMentions({ options: mentions, onChange });
+  const mentionProps = mentions?.length
+    ? {
+        ...mention.inputProps,
+        onKeyDown: (event: KeyboardEvent<HTMLTextAreaElement>) => {
+          if (!mention.inputProps.onKeyDown(event)) props.onKeyDown?.(event);
+        },
+      }
+    : {};
   // Only a box in the bar's own surface, not one in a dialog opened from it, joins the bar. Such a
   // box shows its tools there while typing. Its surface is known once it has mounted, before paint.
   const [barred, setBarred] = useState(() => mobile && inline && bar !== null);
@@ -471,6 +484,7 @@ export function TextBox({
   const textarea = (
     <Textarea
       {...props}
+      {...mentionProps}
       ref={ref}
       description={description}
       variant={inPlace ? "unstyled" : props.variant}
@@ -602,6 +616,7 @@ export function TextBox({
   return (
     <>
       {busy && spins && <VisuallyHidden role="status">{busy}</VisuallyHidden>}
+      {mention.list}
       {/* AI tools remain available beside the summary before its phone editor opens. */}
       {inPlace && submit ? (
         editor(textarea)
@@ -705,6 +720,7 @@ export function TextBox({
                   placeholder={props.placeholder}
                   maxLength={props.maxLength}
                   spellCheck={props.spellCheck}
+                  {...mentionProps}
                   variant="unstyled"
                   classNames={{ root: classes.field, wrapper: classes.field, input: classes.input }}
                   value={value}

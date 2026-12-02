@@ -34,7 +34,7 @@ function useCardIdeas({
   const [picked, setPicked] = useState<{ before: string; after: string; how: string } | null>(null);
   const assetIds = images.map((asset) => asset.id);
   const ask = (body: { request?: string; avoid?: string[] }) =>
-    post<{ options: string[] }>("/api/assistant/cards/ideas", { field: "name", assetIds, ...body });
+    post<{ options: string[] }>("/api/assistant/cards/ideas", { assetIds, ...body });
   const queryKey = ["card-ideas", "name", ...assetIds];
   const ideas = useQuery({
     queryKey,

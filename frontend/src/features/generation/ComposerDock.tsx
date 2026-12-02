@@ -232,6 +232,7 @@ export const ComposerDock = memo(function ComposerDock({
           tabbing.current = event.key === "Tab";
           if (
             !opened &&
+            !event.defaultPrevented &&
             event.target instanceof HTMLTextAreaElement &&
             event.key === "Enter" &&
             !event.metaKey &&
