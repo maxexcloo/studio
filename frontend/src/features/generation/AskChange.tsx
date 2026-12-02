@@ -460,7 +460,8 @@ export const requestTool = (
 });
 
 /**
- * The proposed action and the words it changes, below the prompt it fills.
+ * The proposed action and what it changes, below the prompt it fills: the writer's summary, or
+ * the changed words where it gave none.
  */
 export function ProposalLabel({
   proposal,
@@ -472,13 +473,13 @@ export function ProposalLabel({
   /** Names an action differently where it means something else, such as the composer's Recreate. */
   labels?: Partial<Record<ChangeAction, string>>;
 }) {
-  const { action, label, prompt } = proposal;
+  const { action, label, prompt, summary } = proposal;
   const changed = useMemo(
-    () => (action !== "upscale" && changeSummary(before, prompt, 160)) || label,
-    [action, before, label, prompt],
+    () => summary || (action !== "upscale" && changeSummary(before, prompt, 160)) || label,
+    [action, before, label, prompt, summary],
   );
   return (
-    <Text component="span" size="xs" className={classes.change}>
+    <Text component="span" size="xs" c="dimmed" className={classes.change}>
       <Badge component="span" size="xs" aria-label="Proposed Action">
         {labels?.[action] ?? actionLabels[action]}
       </Badge>

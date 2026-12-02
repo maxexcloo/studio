@@ -76,7 +76,7 @@ async function suggest(page: Page) {
           body.surface === "composer"
             ? ideas
             : body.request
-              ? [{ ...steps[0], action: "recreate" }]
+              ? [{ ...steps[0], action: "recreate", summary: "Warmed the light on the bird." }]
               : steps,
       },
     });
@@ -186,6 +186,8 @@ test("The composer groups ideas and draft suggestions in its compact and expande
   await suggestions.getByRole("menuitem", { name: steps[0].label, exact: true }).click();
   await expect(prompt).toHaveValue(steps[0].prompt);
   await expect(page.getByLabel("Proposed Action", { exact: true })).toHaveText("Generate");
+  // The writer's summary says what changed, in place of the changed words.
+  await expect(page.getByText("Warmed the light on the bird.", { exact: true })).toBeVisible();
   expect(state.jobs).toHaveLength(0);
   await finishTyping(page);
   await page.getByRole("button", { name: "Undo", exact: true }).click();

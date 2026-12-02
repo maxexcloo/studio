@@ -12,7 +12,6 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { proposalUndo } from "../generation/AskChange";
-import { changeSummary } from "../generation/changeSummary";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { inspectImage } from "../taste/suggestions";
 import { itemAction } from "./itemActions";
@@ -210,7 +209,7 @@ export function ReportIssueDialog({
             below={
               current ? (
                 <Text size="xs" c="dimmed">
-                  {changeSummary(current.before, current.after, 160) || current.after}
+                  Inspect Image added the issue it found.
                 </Text>
               ) : (
                 note && (

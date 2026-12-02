@@ -413,6 +413,7 @@ test("Report can inspect the displayed image before sending a reviewed fix", asy
   // The finding fills the details in place, with Undo.
   const details = report.getByRole("textbox", { name: "Details", exact: true });
   await expect(details).toHaveValue("six toes");
+  await expect(report.getByText("Inspect Image added the issue it found.")).toBeVisible();
   if (testInfo.project.use.isMobile) {
     await details.click();
     const editor = page.getByRole("dialog", { name: "Details", exact: true });

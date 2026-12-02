@@ -38,6 +38,8 @@ export type ChangeRequest = string | { templateId: string };
 export interface Change extends NextStep {
   action: ChangeAction;
   prompt: string;
+  /** What changed and why, in a sentence or two for the person. */
+  summary?: string;
 }
 export type ResultSuggestionMenus = Record<"viewer" | ImageChangeAction | "animate", NextStep[]>;
 /** `POST /api/suggestions`: none, with the reason, where the account or the text model can't. */
