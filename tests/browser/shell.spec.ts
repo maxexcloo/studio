@@ -106,9 +106,16 @@ test("A phone text menu stays a menu and a tap outside returns to the composer u
 
 test("Chat frames the deployment's chat site edge to edge and offers it in its own tab", async ({
   page,
+  isMobile,
 }) => {
+  // The site scrolls its own list to the top on Studio's `studio:scroll-top`.
+  const site = `<h1>Chat</h1><script>
+    addEventListener("message", ({ data }) => {
+      if (data?.type === "studio:scroll-top") document.querySelector("h1").textContent = "Top";
+    });
+  </script>`;
   await page.route("https://chat.example.test/**", (route) =>
-    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+    route.fulfill({ contentType: "text/html", body: site }),
   );
   await fixtures(page);
   await page.goto("/images");
@@ -136,6 +143,10 @@ test("Chat frames the deployment's chat site edge to edge and offers it in its o
   expect(box.width).toBe(viewport.width);
   expect(box.y).toBeCloseTo(header.y + header.height, 0);
   expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
+  // A phone's tap on the header's empty space takes the framed chat to its top.
+  if (!isMobile) return;
+  await page.getByRole("banner").tap({ position: { x: viewport.width / 2, y: 2 } });
+  await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
 });
 
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {
