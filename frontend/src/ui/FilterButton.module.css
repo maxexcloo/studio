@@ -3,10 +3,9 @@
   font-weight: 500;
 }
 
-/* Two classes outrank Mantine's own Button padding, which would leave a phone icon a sliver. */
+/* A phone chip holds its icon and a small ▾; two classes outrank Mantine's own Button padding. */
 .button.icon {
-  aspect-ratio: 1;
-  padding-inline: 0;
+  padding-inline: 4px;
 }
 
 .icon svg {

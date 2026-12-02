@@ -18,7 +18,7 @@ import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
-import { chipProps, iconChipProps } from "../generation/chip";
+import { chipProps } from "../generation/chip";
 import { uploadTypes } from "../generation/references";
 import { GalleryRedlib } from "./GalleryRedlib";
 import { galleryKey } from "./queries";
@@ -165,13 +165,21 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         <PopupTooltip label="Import" disabled={!phone}>
           <Menu.Target>
             <Button
-              {...(phone ? iconChipProps : chipProps)}
+              {...chipProps}
+              px={phone ? 4 : undefined}
               aria-label="Import"
               loading={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
               rightSection={phone ? undefined : <ChevronDown size={14} />}
             >
-              {phone ? <icons.import size={16} /> : "Import"}
+              {phone ? (
+                <>
+                  <icons.import size={16} />
+                  <ChevronDown size={12} />
+                </>
+              ) : (
+                "Import"
+              )}
             </Button>
           </Menu.Target>
         </PopupTooltip>
