@@ -267,9 +267,7 @@ export function registerDreamRoutes(
     inboxAnswer(() => inbox.clear(owner(account), reason(body))),
   );
   route("POST", "/api/dream/inbox/:proposalId/accept", (account, { params, body }) =>
-    inboxAnswer(() =>
-      inbox.accept(owner(account), account || undefined, params.proposalId, body?.change),
-    ),
+    inboxAnswer(() => inbox.accept(owner(account), params.proposalId, body?.change)),
   );
   route("POST", "/api/dream/inbox/:proposalId/dismiss", (account, { params, body }) =>
     inboxAnswer(() => inbox.dismiss(owner(account), params.proposalId, reason(body))),

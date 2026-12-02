@@ -26,7 +26,6 @@ function fixture(
     picked?: string;
     fixed?: Record<string, string[]>;
     edits?: "instruction" | "description";
-    cards?: Parameters<typeof createSuggestions>[0]["cards"];
     target?: Parameters<typeof createSuggestions>[0]["target"];
     draftReferences?: Parameters<typeof createSuggestions>[0]["draftReferences"];
     preparingSteps?: Parameters<typeof createSuggestions>[0]["preparingSteps"];
@@ -121,7 +120,6 @@ function fixture(
       }),
       exclusions: (owner) => records[owner]?.exclusions ?? [],
     },
-    cards: options.cards,
     draftReferences: options.draftReferences,
     writer: (owner) => ((options.writer || (() => true))(owner) ? model : null),
     online: async () => options.online ?? true,
@@ -420,57 +418,6 @@ test("composer ideas use the selected guide and the owner's references without n
   );
   assert.equal(user.images, 1);
   await suggestions.suggest("carol", { ...request, referenceIds: [second, "first"] });
-  assert.equal(calls.length, 2);
-});
-
-test("composer ideas keep applied cards and the full draft, even before Studio learns taste", async () => {
-  const card = (id: string, name: string, description: string) => ({
-    id,
-    name,
-    description,
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
-  const { calls, suggestions } = fixture({
-    cards: (owner) =>
-      owner === "carol"
-        ? {
-            characters: [card("chr-ranger", "Mara", "a ranger with red hair")],
-            outfits: [card("out-coat", "Raincoat", "a yellow raincoat")],
-            scenes: [card("scn-harbour", "Harbour", "a foggy harbour")],
-          }
-        : owner === "alice"
-          ? { characters: [], outfits: [], scenes: [] }
-          : null,
-    reply: () =>
-      JSON.stringify({ ideas: [{ label: "lantern light", prompt: "She raises a lantern." }] }),
-  });
-  const prompt = "The person from the reference image.  She wears a raincoat.\nFacing the harbour.";
-  const body = {
-    surface: "composer",
-    kind: "image",
-    cardIds: ["chr-ranger", "out-coat", "scn-harbour"],
-    prompt,
-  };
-
-  await assert.rejects(suggestions.suggest("alice", body), { status: 404 });
-  await assert.rejects(suggestions.suggest("bob", body), { status: 403 });
-  assert.equal(calls.length, 0);
-  assert.deepEqual(await suggestions.suggest("carol", body), {
-    suggestions: [{ label: "Lantern Light", prompt: `${prompt}\n\nShe raises a lantern.` }],
-  });
-  const [system, user] = calls[0];
-  assert.match(system.content, /Keep the same character, any specified outfit or scene/);
-  assert.match(user.content, /character: Mara.*ranger with red hair/);
-  assert.match(user.content, /outfit: Raincoat.*yellow raincoat/);
-  assert.match(user.content, /scene: Harbour.*foggy harbour/);
-  assert.match(user.content, /Facing the harbour/);
-
-  await suggestions.suggest("carol", body);
-  assert.equal(calls.length, 1, "the same draft reuses its ideas");
-  const next = await suggestions.suggest("carol", { ...body, prompt: `${prompt} At noon.` });
-  assert.match(next.suggestions[0].prompt || "", /At noon/);
   assert.equal(calls.length, 2);
 });
 

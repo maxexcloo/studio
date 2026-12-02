@@ -101,7 +101,7 @@ export function VariationDialog({
     mutationFn: async (): Promise<Draft> => {
       const { draft, profile, seed } = await mediaDraft(item, "image", client);
       const cards =
-        characters && (draft.references.length || item.resultSet?.character || item.identity)
+        characters && (draft.references.length || item.resultSet?.character)
           ? await client.ensureQueryData(charactersQuery)
           : [];
       const answer = await post<Suggestions<Change>>("/api/suggestions", {

@@ -40,17 +40,13 @@ const cached = {
 /** Every suggestion list, which taste and preference changes make stale. */
 export const suggestionsKey = ["suggestions"] as const;
 
-export const promptIdeasQuery = (
-  context: DraftContext,
-  cards?: { cardIds: string[]; prompt: string },
-  fresh = false,
-) =>
+export const promptIdeasQuery = (context: DraftContext, fresh = false) =>
   queryOptions({
-    queryKey: [...suggestionsKey, "composer", context, cards],
+    queryKey: [...suggestionsKey, "composer", context],
     queryFn: ({ signal }) =>
       post<Suggestions<PromptIdea>>(
         "/api/suggestions",
-        { surface: "composer", ...context, ...cards, fresh },
+        { surface: "composer", ...context, fresh },
         signal,
       ),
     ...cached,

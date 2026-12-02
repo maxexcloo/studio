@@ -1,6 +1,6 @@
 /** The parts of a draft a preset may hold, by their input fields; Model & Settings has the rest. */
 export const presetParts = [
-  { value: "prompt", label: "Prompt", noun: "prompt", keys: ["prompt", "cardParts"] },
+  { value: "prompt", label: "Prompt", noun: "prompt", keys: ["prompt"] },
   { value: "negative", label: "Negative", noun: "negative prompt", keys: ["negative"] },
   { value: "settings", label: "Model & Settings", noun: "model and settings", keys: [] },
   {
@@ -33,11 +33,5 @@ export function loadPresetInput<Input extends Record<string, unknown>>(
   preset: { input: Input; parts?: readonly string[] },
   current: Input,
 ): Input {
-  return preset.parts
-    ? {
-        ...current,
-        ...(preset.parts.includes("prompt") ? { cardParts: undefined } : {}),
-        ...preset.input,
-      }
-    : preset.input;
+  return preset.parts ? { ...current, ...preset.input } : preset.input;
 }

@@ -234,7 +234,7 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   await expect(page.getByText("Signed out.", { exact: true })).toBeVisible();
 });
 
-for (const path of ["/", "/library?card=outfits#cards"]) {
+for (const path of ["/", "/library#characters"]) {
   test(`Single sign-on opens Studio from ${path} without a reload`, async ({ page }) => {
     const state = await fixtures(page);
     if (path === "/")
@@ -278,9 +278,9 @@ for (const path of ["/", "/library?card=outfits#cards"]) {
         page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
       ).toBeVisible();
     } else {
-      await expect(page).toHaveURL(/\/library#outfits$/);
+      await expect(page).toHaveURL(/\/library#characters$/);
       await expect(
-        page.getByRole("region", { name: "Library: Outfits", exact: true }),
+        page.getByRole("region", { name: "Library: People", exact: true }),
       ).toBeVisible();
     }
   });
@@ -308,10 +308,10 @@ test("Administrators save and verify per-user cloud and uncensored access throug
   await expect(page.getByRole("textbox", { name: "Group ID", exact: true })).toHaveValue(
     "member-cloud",
   );
-  const cards = page.getByRole("checkbox", { name: "Cards", exact: true });
-  await expect(cards).toBeChecked();
-  await expect(cards).toHaveAccessibleDescription(
-    "Save and use Characters, Outfits and Scenes in Library and Composer",
+  const people = page.getByRole("checkbox", { name: "People", exact: true });
+  await expect(people).toBeChecked();
+  await expect(people).toHaveAccessibleDescription(
+    "Save people and use them in Library and Composer",
   );
   await page.getByRole("checkbox", { name: "Cloud Models", exact: true }).check();
   await page.getByRole("checkbox", { name: "Uncensored", exact: true }).check();

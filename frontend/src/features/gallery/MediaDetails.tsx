@@ -17,7 +17,7 @@ import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
-import { characterViewLabels, characterViews } from "../../../../shared/characters";
+import type { ResultContext } from "../../../../shared/characters";
 import {
   guidingRoles,
   pictureSlots,
@@ -34,7 +34,6 @@ import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { type CharacterCard, charactersQuery } from "../characters/queries";
-import { itemCardContext } from "../characters/useCardFrom";
 import { chatPath } from "../chat/links";
 import {
   type ComparisonLocationState,
@@ -558,14 +557,14 @@ const gallerySearch = (item: MediaItem, words: string) => ({
   state: { q: words } satisfies GalleryState,
 });
 
-/** Named cards recorded on a result, linked to the other Gallery results that share them. */
-function ContextCards({
-  item,
-  context,
-}: {
-  item: MediaItem;
-  context: ReturnType<typeof itemCardContext>;
-}) {
+/** What a chat said a result shows, with the character it was made with. */
+const itemContext = (item: MediaItem): ResultContext => ({
+  ...(item.resultSet?.character && { character: { name: item.resultSet.character.name } }),
+  ...item.resultSet?.context,
+});
+
+/** Named subjects recorded on a result, linked to the other Gallery results that share them. */
+function ContextCards({ item, context }: { item: MediaItem; context: ResultContext }) {
   return contextCards.map(({ key, noun }) => {
     const named = context[key];
     if (!named) return null;
@@ -581,17 +580,13 @@ function ContextCards({
   });
 }
 
-/** Which of a character's images a reference is: an approved view, a sheet panel or another image. */
+/** Which of a character's images a reference is: its primary or another. */
 function characterViewName(card: CharacterCard, id: string) {
-  const view = characterViews.find((key) => card.views?.[key] === id);
-  if (view) return characterViewLabels[view];
-  const panel = card.sheet?.panels.find((image) => image.id === id);
-  if (panel) return panel.role === "sheet" ? "Sheet" : `Sheet ${titleCase(panel.role)}`;
   if (card.references[0]?.id === id) return "Primary Reference";
   if (card.references.some((image) => image.id === id)) return "Reference";
 }
 
-/** The character images a run took, each by its character and view. */
+/** The character images a run took, each by its character. */
 function CharacterViews({ references }: { references: RanReference[] }) {
   const characters = useQuery({ ...charactersQuery, enabled: useGroupFeature("characters") });
   const views = (characters.data || []).flatMap((card) => {
@@ -601,7 +596,7 @@ function CharacterViews({ references }: { references: RanReference[] }) {
   if (!views.length) return null;
   return (
     <Stack gap={2}>
-      <PartLabel>Character Views</PartLabel>
+      <PartLabel>People</PartLabel>
       {views.map((line) => (
         <DetailText key={line}>{line}</DetailText>
       ))}
@@ -932,7 +927,7 @@ export function MediaDetails({
   const size = useMediaSize(url);
   const details = useGenerationDetails(item, url && size.isPending ? null : size.data, source);
   const set = item.resultSet;
-  const context = itemCardContext(item);
+  const context = itemContext(item);
   const chatUrl = useAccount().data?.chatUrl;
   const { conversationId: conversation, turnId: turn } = item.chat || {};
   // LibreChat conversations have UUIDs; MCP session and placeholder IDs are not routable chats.

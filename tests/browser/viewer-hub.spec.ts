@@ -1130,7 +1130,7 @@ test("Details shows the source, exact set, original chat and applied reference",
         seed: 25,
         loras: [{ name: "Detail.safetensors", strength: 0.8 }],
         referenceAssets: [
-          { slot: "identity", assetId: "my-ref", name: "Heron Upload", strength: 0.7 },
+          { slot: "style", assetId: "my-ref", name: "Heron Upload", strength: 0.7 },
         ],
       },
     },
@@ -1140,8 +1140,8 @@ test("Details shows the source, exact set, original chat and applied reference",
           ...profiles[0],
           mediaInputs: [
             {
-              id: "identity",
-              role: "identity",
+              id: "style",
+              role: "style",
               strength: { min: 0, max: 1, step: 0.1, default: 1 },
             },
           ],
@@ -1171,7 +1171,7 @@ test("Details shows the source, exact set, original chat and applied reference",
     page.getByRole("link", { name: "Results From This Chat", exact: true }),
   ).toBeVisible();
   // References show their thumbnails alone, named by their role.
-  await expect(page.getByRole("link", { name: "Open Identity", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Style", exact: true })).toBeVisible();
   await expect(page.getByText("Strength 0.7", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Bird Studies", exact: true }).click();
   await expect(page.getByRole("button", { name: "Remove Set: Bird Studies Filter" })).toBeVisible();

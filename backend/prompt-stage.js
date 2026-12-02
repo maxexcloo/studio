@@ -6,7 +6,6 @@
  *   animate   the viewer's Animate menu and MCP reuse's themes (prompt-animate.js)
  *   dream     Dream's ideas (domain/dream.ts)
  *   set       More Like This Set's new variations of an MCP result set (prompt-set.js)
- *   sheet     Make Sheet's character design sheet (prompt-sheet.js)
  *
  * Admission keeps only the request (writingRequest) and refuses one the account can't have written
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
@@ -20,7 +19,6 @@ import { tasteLines } from "./domain/taste.ts";
 import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { writeSetPrompt } from "./prompt-set.js";
-import { sheetRequest, writeSheetPrompt } from "./prompt-sheet.js";
 import { resolveImageMode } from "./workflow-modes.js";
 
 const noTaste = { on: false, guidance: "", prefer: "", learnt: "", exclusions: [] };
@@ -31,7 +29,6 @@ export function writingRequest(value) {
   if (value.kind === "animate") return animateRequest(value);
   if (value.kind === "set")
     return { kind: "set", ...(value.scope === "image" ? { scope: "image" } : {}) };
-  if (value.kind === "sheet") return sheetRequest(value);
   if (value.kind === "dream") return dreamRequest(value);
   return null;
 }
@@ -40,7 +37,7 @@ export function writingRequest(value) {
 export function writingIssue(writing, { engine, account }) {
   const allowed = (feature) => !account || mayUseFeature(account, feature);
   if (!writing) return { status: 400, error: "Choose a known way to write the prompt." };
-  // Animate's themes, a set's variations and a sheet are written for the person; Dream's writing
+  // Animate's themes and a set's variations are written for the person; Dream's writing
   // follows the Dream feature.
   if (writing.kind !== "dream" && !allowed("promptAssistant"))
     return { status: 403, error: promptAssistantOff };
@@ -104,19 +101,6 @@ export function createPromptStage({
         onDelta,
       });
     const references = job.input.referenceAssets || [];
-    if (writing.kind === "sheet") {
-      const source = references[0]?.assetId;
-      return writeSheetPrompt({
-        engine,
-        writing,
-        writer,
-        frame: () => frame(access, source),
-        caption: () => caption(access, source),
-        signal,
-        onThinking,
-        onDelta,
-      });
-    }
     const writingTaste = taste(job.ownerId || "");
     const video = { ...profile, ...resolveImageMode(profile, job.input) };
     const startSlot = video.mediaInputs?.find((slot) => slot.role === "start");

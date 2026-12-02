@@ -9,7 +9,7 @@ import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
 import { loadZoomImage } from "./features/gallery/lazyZoomImage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
-import { LibraryTitle, libraryCardsRedirect } from "./features/library/LibraryNavigation";
+import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
@@ -54,22 +54,13 @@ function Workspace() {
       <Route path="*" element={element} />
     </Routes>
   );
-  // The personal Inbox is a temporary stop. Opening Library resumes the last regular section.
+  // Opening Library or Settings resumes the last section.
   const [sections, setSections] = useRemembered("sections", noSections);
-  const rememberSection = overlay === "library" && location.hash === "#inbox" ? "" : location.hash;
   useEffect(() => {
-    if (overlay && rememberSection)
-      setSections((saved) => ({ ...saved, [overlay]: rememberSection }));
-  }, [overlay, rememberSection, setSections]);
-  const remembered = overlay && sections[overlay];
-  const resumeSection =
-    !location.hash && (overlay !== "library" || remembered !== "#inbox") && remembered;
-  const sectionRedirect =
-    overlay === "library" && (location.hash || resumeSection) === "#cards"
-      ? libraryCardsRedirect(location.search)
-      : resumeSection
-        ? { hash: resumeSection, search: location.search }
-        : null;
+    if (overlay && location.hash) setSections((saved) => ({ ...saved, [overlay]: location.hash }));
+  }, [overlay, location.hash, setSections]);
+  const resumeSection = !location.hash && overlay && sections[overlay];
+  const sectionRedirect = resumeSection ? { hash: resumeSection, search: location.search } : null;
   // Warm the other modes, panels and media tools once the signed-in workspace is idle.
   useEffect(() => {
     const preload = () => {

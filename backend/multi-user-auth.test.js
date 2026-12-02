@@ -353,9 +353,8 @@ test("gateway identities map to accounts only through administrator links, and S
     mcpAccount(artist.id, { internal: true }, method, routePath);
   assert.equal(internal("POST", "/api/generate").userId, artist.id);
   assert.equal(internal("POST", "/api/jobs/job-1/cancel").userId, artist.id);
-  // generate's character and shots read the account's cards.
+  // generate's character reads the account's characters.
   assert.equal(internal("GET", "/api/characters").userId, artist.id);
-  assert.equal(internal("GET", "/api/outfits").userId, artist.id);
   // status, generate's estimate, the prompt assistant, the cards tool, variants and result numbers.
   for (const [method, routePath] of [
     ["GET", "/api/comparisons"],
@@ -367,7 +366,7 @@ test("gateway identities map to accounts only through administrator links, and S
     ["GET", "/api/estimate"],
     ["POST", "/api/assistant/rewrite"],
     ["POST", "/api/assistant/cards/describe"],
-    ["PUT", "/api/outfits/out-1"],
+    ["PUT", "/api/characters/chr-1"],
     // The taste tool's edit and the preferences tool.
     ["PUT", "/api/taste"],
     ["GET", "/api/preferences"],
@@ -721,11 +720,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const app = {};
   const reviewedRoutes = [
     ["GET", "/api/assistant"],
-    ["GET", "/api/card-inbox"],
-    ["POST", "/api/card-inbox/:id/accept"],
-    ["POST", "/api/card-inbox/:id/dismiss"],
-    ["PATCH", "/api/characters/:id"],
-    ["DELETE", "/api/outfits/:id"],
+    ["DELETE", "/api/characters/:id"],
     ["GET", "/api/comparisons/:id"],
     ["PUT", "/api/comparisons/:id/rating"],
     ["POST", "/api/comparisons/recreate"],
@@ -754,8 +749,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["POST", "/api/dream/notes"],
     ["DELETE", "/api/dream/notes/:id"],
     ["PATCH", "/api/gallery/items/:id/metadata"],
-    ["POST", "/api/characters/references"],
-    ["POST", "/api/assistant/cards/improve"],
+    ["POST", "/api/assistant/cards/describe"],
     ...reviewedRoutes,
   ])
     directRoute(app, method, route, (account, { params, query, body }) => ({
@@ -799,8 +793,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["POST", "/api/dream/notes"],
     ["DELETE", "/api/dream/notes/note-1"],
     ["PATCH", "/api/gallery/items/output-2/metadata"],
-    ["POST", "/api/characters/references"],
-    ["POST", "/api/assistant/cards/improve"],
+    ["POST", "/api/assistant/cards/describe"],
     ...reviewedRoutes.map(([method, route]) => [method, route.replace(":id", "test-1")]),
   ]) {
     for (const credential of [{ token }, { internal: true }]) {

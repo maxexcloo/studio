@@ -1,4 +1,3 @@
-import type { CardKind } from "./characters.ts";
 import { type Resolution, imageAspects } from "./resolution.ts";
 
 /**
@@ -104,8 +103,8 @@ export interface ProjectContent {
   name: string;
   brief: ProjectBrief;
   constraints: ProjectConstraints;
-  /** Account-owned cards that stay fixed when Dream varies an idea. */
-  cards?: Partial<Record<CardKind, string>>;
+  /** The account's pinned character, which stays fixed when Dream varies an idea. */
+  cards?: { characters?: string };
   /** Verdicts stay within this project. */
   localTaste?: boolean;
   /** A paused project takes no turns. */

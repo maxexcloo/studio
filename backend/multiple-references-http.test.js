@@ -11,14 +11,10 @@ import sharp from "sharp";
 
 import { fixtureObjectInfo, startFakeComfy } from "./fixtures/fake-comfy.js";
 import { testVideoProfile } from "./fixtures/test-workflows.js";
-import {
-  closeRuntimeDatabase,
-  ownerDocumentName,
-  writeRuntimeDocument,
-} from "./persistence/runtime.ts";
+import { closeRuntimeDatabase } from "./persistence/runtime.ts";
 
 test(
-  "declared references and explicit character selections reach the requested Comfy graph bindings",
+  "declared references reach the requested Comfy graph bindings",
   { timeout: 30_000 },
   async (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-ten-references-"));
@@ -176,79 +172,5 @@ test(
         `fixture-input-${index + 1}.png`,
       );
     assert.equal(worker.prompts.length, 1);
-
-    // A saved character sheet has a different image for the view the prompt asks for.
-    writeRuntimeDocument(directory, ownerDocumentName("characters"), {
-      characters: [
-        {
-          id: "chr-mara",
-          name: "Mara",
-          description: "red-haired ranger",
-          referenceIds: [assetIds[0]],
-          sheet: {
-            jobId: "saved-sheet",
-            panels: [
-              { role: "back", referenceId: assetIds[1] },
-              { role: "sheet", referenceId: assetIds[1] },
-            ],
-          },
-        },
-      ],
-    });
-    const finish = (job) => {
-      const save = Object.entries(job.prompt).find(
-        ([, node]) => node.class_type === "SaveImage",
-      )[0];
-      worker.finish(job.id, {
-        outputs: {
-          [save]: { images: [{ filename: "fixture.png", type: "output", subfolder: "" }] },
-        },
-      });
-      worker.send(job.client_id, { type: "execution_success", data: { prompt_id: job.id } });
-    };
-    finish(actual);
-
-    const session = (await api("/api/sessions", {})).body.session.id;
-    const [first, slot] = profile.mediaInputs;
-    const selected = { slot: slot.id, assetId: assetIds[0] };
-    const placed = [{ slot: first.id, assetId: assetIds[2] }, selected];
-    const run = async (input, target, selectedReferenceId, expected) => {
-      const next = worker.nextPrompt();
-      const accepted = await api(`/api/sessions/${session}/generations`, {
-        ...input,
-        cardParts: { "chr-mara": { kind: "characters", selectedReferenceId } },
-      });
-      assert.equal(accepted.status, 202, JSON.stringify(accepted.body));
-      const actual = await next;
-      const binding = actual.prompt[target.control.node].inputs[target.control.input];
-      // The character's other images may follow the one bound here.
-      const at = worker.uploads.findLastIndex((upload) => upload.includes(expected));
-      assert.equal(binding, `fixture-input-${at + 1}.png`);
-      return actual;
-    };
-    const scene = {
-      ...input,
-      prompt: "Back view of the red-haired ranger",
-      referenceAssets: placed,
-    };
-    // A stale selection in a saved draft does not disable normal sheet substitution.
-    finish(await run(scene, slot, assetIds[1], panel));
-    finish(await run(scene, slot, selected.assetId, image));
-    await run(
-      {
-        ...video.defaults,
-        kind: "video",
-        operation: "animate",
-        profileId: video.id,
-        model: video.model,
-        workflow: video.workflow,
-        prompt: "The red-haired ranger steps forward",
-        referenceAssets: [{ slot: subject.id, assetId: selected.assetId }],
-      },
-      subject,
-      selected.assetId,
-      image,
-    );
-    assert.equal(worker.prompts.length, 4);
   },
 );

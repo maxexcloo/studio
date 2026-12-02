@@ -3,11 +3,9 @@ import { Check, Loader, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
 import { profileForRun } from "../../../../shared/profiles.ts";
 import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
-import { titleCase } from "../../../../shared/titles";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
@@ -15,8 +13,6 @@ import { copyText } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
-import { useGroupFeature } from "../auth/AccountGate";
-import { useStartCard } from "../characters/useCardFrom";
 import { useChatAbout } from "../chat/links";
 import {
   type ComparisonLocationState,
@@ -194,34 +190,6 @@ function useReferenceAction(
   };
 }
 
-function useSaveToLibrary(
-  item: MediaItem,
-  onApplied: (destination: "route") => void,
-): Action | null {
-  const allowed = useGroupFeature("characters");
-  const start = useStartCard();
-  if (!allowed || item.type !== "image") return null;
-  return {
-    id: "save-to-library",
-    label: "Save to Library",
-    icon: icons.library,
-    menu: [
-      (Object.keys(cardKinds) as CardKind[]).map((kind) => {
-        const { name } = cardKinds[kind];
-        return {
-          id: kind,
-          label: titleCase(name),
-          icon: icons[name],
-          onClick: () => {
-            onApplied("route");
-            start(kind, item);
-          },
-        };
-      }),
-    ],
-  };
-}
-
 interface MediaActionOptions {
   transfer: MediaTransferActions;
   compare?: boolean;
@@ -298,7 +266,6 @@ export function useMediaActions(
   const settingsText = useSettingsText(item);
   const retry = useRetryAction(item, retryInStage, onRetried);
   const reference = useReferenceAction(item, onApplied);
-  const saveToLibrary = useSaveToLibrary(item, onApplied);
   const recreate = useRecreateAction(item, onApplied);
   const variationPrompt = changedPrompt ?? (typedPrompt(item) || item.prompt || "");
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
@@ -589,7 +556,7 @@ export function useMediaActions(
         menu: image
           ? changeMenu(
               "edit",
-              [[saveToLibrary, reference].filter((action): action is Action => Boolean(action))],
+              [[reference].filter((action): action is Action => Boolean(action))],
               [
                 {
                   id: "edit-image",

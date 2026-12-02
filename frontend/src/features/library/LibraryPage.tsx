@@ -2,12 +2,11 @@ import { Alert } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
-import type { CardKind } from "../../../../shared/characters";
 import { failure, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
 import { LibraryCards } from "../characters/LibraryCards";
-import { charactersQuery, promptCardsQuery } from "../characters/queries";
+import { charactersQuery } from "../characters/queries";
 import { loraTestProfile, useStageComparison } from "../compare/variants";
 import { modelsQuery, useGenerationActions } from "../generation/GenerationProvider";
 import { loraLibraryQuery } from "../generation/loraLibrary";
@@ -21,7 +20,6 @@ import {
   libraryItemCategory,
 } from "./LibraryCatalogueTable";
 import { LibraryImports } from "./LibraryImports";
-import { LibraryInbox } from "./LibraryInbox";
 import { librarySections, useLibraryNavigation } from "./LibraryNavigation";
 import { LibraryPresets } from "./LibraryPresets";
 import { GuideDefinitions, ProfileDefinitions, guidesQuery } from "./ProfileDefinitions";
@@ -47,15 +45,6 @@ export function LibraryPage() {
   const [deleting, setDeleting] = useState<LibraryItem | null>(null);
   const client = useQueryClient();
   const { active: activeSection } = useWorkspaceSection(options);
-  const cardSection = (kind: CardKind) => (heading: ReactNode) => (
-    <LibraryCards
-      kind={kind}
-      heading={heading}
-      active={activeSection === kind}
-      query={cardSearch}
-      onQueryChange={setCardSearch}
-    />
-  );
   const catalogueActive = ["files", "loras"].includes(activeSection);
   const catalogue = useQuery({
     ...catalogueQuery,
@@ -176,18 +165,15 @@ export function LibraryPage() {
           characters: [charactersQuery],
           guides: [guidesQuery],
           imports: [importsQuery],
-          outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
-          scenes: [promptCardsQuery("scenes")],
           templates: [promptStylesQuery],
           instructions: [promptInstructionsQuery],
         }}
         content={{
-          characters: cardSection("characters"),
-          inbox: (heading) => <LibraryInbox heading={heading} active={activeSection === "inbox"} />,
-          outfits: cardSection("outfits"),
-          scenes: cardSection("scenes"),
+          characters: (heading) => (
+            <LibraryCards heading={heading} query={cardSearch} onQueryChange={setCardSearch} />
+          ),
           imports: (heading) => (
             <LibraryImports heading={heading} active={activeSection === "imports"} admin={admin} />
           ),

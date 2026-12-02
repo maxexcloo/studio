@@ -72,19 +72,13 @@ const mcpBearerRoutes = [
   ["PATCH", /^\/api\/user-presets\/[\w-]+$/],
   ["DELETE", /^\/api\/user-presets\/[\w-]+$/],
   ["GET", /^\/api\/loras\/info$/],
-  // generate's character, shots' outfit and scene cards and models' card lists; character_sheet
-  // makes its sheet.
-  ["GET", /^\/api\/(?:characters|outfits|scenes)$/],
-  ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],
-  // The cards tool's create, update, describe and rate.
-  ["POST", /^\/api\/(?:characters|outfits|scenes)$/],
-  ["POST", /^\/api\/(?:characters|outfits|scenes)\/references$/],
-  ["PUT", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
-  ["PATCH", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
-  ["DELETE", /^\/api\/(?:characters|outfits|scenes)\/[\w-]+$/],
-  ["GET", /^\/api\/card-inbox$/],
-  ["POST", /^\/api\/card-inbox\/[\w-]+\/(?:accept|dismiss)$/],
-  ["POST", /^\/api\/assistant\/cards\/(?:describe|improve|rate)$/],
+  // generate's character and models' character list.
+  ["GET", /^\/api\/characters$/],
+  // The cards tool's create, update, describe and delete.
+  ["POST", /^\/api\/characters$/],
+  ["PUT", /^\/api\/characters\/[\w-]+$/],
+  ["DELETE", /^\/api\/characters\/[\w-]+$/],
+  ["POST", /^\/api\/assistant\/cards\/describe$/],
   // rewrite_prompt, suggest_negative and suggest_loras.
   ["POST", /^\/api\/assistant\/(?:loras|negative|rewrite)$/],
   ["POST", /^\/api\/suggestions(?:\/inspect)?$/],

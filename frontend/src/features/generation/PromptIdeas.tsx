@@ -6,13 +6,12 @@ import type { GenerationInput, ReferenceAsset } from "../../types";
 import type { Action } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { useGroupFeature } from "../auth/AccountGate";
-import { appliedCardIds } from "../characters/cardParts";
 import { draftSuggestionContext, promptIdeasQuery } from "../taste/suggestions";
 import { recordUsage } from "../usage/recordUsage";
 import { suggested } from "./AskChange";
 import { assistantQuery } from "./PromptAssistant";
 
-/** Taste-led ideas for an empty prompt or a draft with cards, applied only on selection. */
+/** Taste-led ideas for an empty prompt, applied only on selection. */
 export function usePromptIdeas({
   input,
   references,
@@ -25,7 +24,7 @@ export function usePromptIdeas({
   enabled: boolean;
 }) {
   const client = useQueryClient();
-  const { prompt, cardParts } = input;
+  const { prompt } = input;
   const context = draftSuggestionContext(input, references);
   const [picked, setPicked] = useState<{ before: string; after: string; label: string } | null>(
     null,
@@ -36,19 +35,15 @@ export function usePromptIdeas({
 
   const assistant = useQuery(assistantQuery);
   const mayUseAssistant = useGroupFeature("promptAssistant");
-  const mayUseCards = useGroupFeature("characters");
-  const cardIds = mayUseCards ? appliedCardIds(cardParts, base, references) : [];
-  const cards = cardIds.length ? { cardIds, prompt: base } : undefined;
-  const query = promptIdeasQuery(context, cards);
+  const query = promptIdeasQuery(context);
   const ideas = useQuery({ ...query, enabled: false });
   function load(fresh = false) {
-    const next = promptIdeasQuery(context, cards, fresh);
+    const next = promptIdeasQuery(context, fresh);
     void client.fetchQuery({ ...next, ...(fresh && { staleTime: 0 }) }).catch(() => {});
   }
-  const offered =
-    enabled && mayUseAssistant && assistant.data?.available && (cards || !prompt.trim());
+  const offered = enabled && mayUseAssistant && assistant.data?.available && !prompt.trim();
   // An empty prompt's ideas load once the page is idle, so its menu opens with them ready.
-  const prewarm = offered && !cards && !prompt.trim();
+  const prewarm = offered;
   const key = hashKey(query.queryKey);
   useEffect(() => {
     if (!prewarm) return;
@@ -74,7 +69,7 @@ export function usePromptIdeas({
         setPicked({ before: base, after: idea.prompt, label: idea.label });
         onChange(idea.prompt);
         // The next empty prompt opens with a new set.
-        if (!cards) (window.requestIdleCallback ?? setTimeout)(() => load(true));
+        (window.requestIdleCallback ?? setTimeout)(() => load(true));
       },
     }));
   return {

@@ -1,22 +1,18 @@
 /**
  * MCP's tools for an account's own Studio, beside generation (mcp.js): its gallery, queue, Dream,
- * cards and taste. Each action calls the route the UI calls with the account's own credential,
- * so the route's owner scoping and group features (Dream, Characters, LoRAs) apply exactly as in
+ * people and taste. Each action calls the route the UI calls with the account's own credential,
+ * so the route's owner scoping and group features (Dream, People, LoRAs) apply exactly as in
  * the app. Results are named by refs or job ids this MCP owner already holds (from generate,
  * search or queue list).
  */
 import { z } from "zod";
 
 import {
-  cardKinds,
-  characterTraits,
-  characterViews,
   maxCardDescription,
   maxCardName,
   maxCharacterImages,
   maxContextNotes,
 } from "../../shared/characters.ts";
-import { letter } from "../../shared/compare.ts";
 import {
   dreamPairVerdicts,
   dreamPassReasons,
@@ -29,7 +25,7 @@ import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shar
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
-import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
+import { mcpJson, outputIndex } from "./media.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
 
 const maxResults = 50;
@@ -55,7 +51,7 @@ const short = (value, max = 120) => {
   return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
 };
 
-/** The card named by `value`: its id, or its name in any case. */
+/** The person named by `value`: its id, or its name in any case. */
 export const findCard = (cards, value) => {
   const wanted = value.trim();
   return (
@@ -673,7 +669,7 @@ export function registerManageTools({
     const named = handles([...new Set(shown.map((item) => item.jobId))]);
     return shown.map((item) => dreamItem(item, named));
   };
-  const showInbox = ({ proposals = [], savedCards, accepted }) => ({
+  const showInbox = ({ proposals = [], accepted }) => ({
     proposals: proposals.map(({ id, kind, title, why, projectId, change, evidence, drafts }) => ({
       id,
       kind,
@@ -684,7 +680,6 @@ export function registerManageTools({
       evidence: dreamItems(evidence ?? []),
       ...(drafts?.length ? { drafts: dreamItems(drafts) } : {}),
     })),
-    ...(savedCards?.length ? { saved_cards: savedCards } : {}),
     ...(accepted ? { accepted } : {}),
   });
   const proposalActions = {
@@ -857,262 +852,70 @@ export function registerManageTools({
     },
   );
 
-  /** A card's images that still exist, as the route lists them. */
+  /** A person's images that still exist, as the route lists them, the primary first. */
   const imageIds = (card) => (card.references || []).map((asset) => asset.id);
-  const story = (card) =>
-    Object.fromEntries(
-      ["age", ...characterTraits].filter((key) => card[key]).map((key) => [key, card[key]]),
-    );
   const shownCard = (card) => ({
     id: card.id,
     name: card.name,
     ...(card.description ? { description: card.description } : {}),
-    ...story(card),
     image_ids: imageIds(card),
-    ...(card.rating !== undefined ? { rating: card.rating } : {}),
-    ...(card.views ? { views: card.views } : {}),
-    ...(card.layout ? { layout: card.layout } : {}),
-    ...(card.angles
-      ? {
-          angles: card.angles.map(({ name, camera, referenceId }) => ({
-            name,
-            camera,
-            ...(referenceId ? { image_id: referenceId } : {}),
-          })),
-        }
-      : {}),
-    ...(card.viewCandidates
-      ? {
-          view_candidates: Object.fromEntries(
-            Object.entries(card.viewCandidates).map(([view, id]) => [
-              view,
-              media.compareUrl(owner, id),
-            ]),
-          ),
-        }
-      : {}),
-    ...(card.portrait ? { portrait: card.portrait.status } : {}),
-    ...(card.candidates ? { candidates: media.compareUrl(owner, card.candidates) } : {}),
   });
   tool(
     server,
     "cards",
-    "manage cards",
-    "Cards and Inbox. image_ids: assets or #refs. views: card asset IDs. Shots may name a scene's angles.",
+    "manage people",
+    "People: list, create, update, describe (a person's looks from an image) or delete. image_ids: assets or #refs, the first the primary.",
     {
-      action: z.enum([
-        "list",
-        "create",
-        "update",
-        "describe",
-        "improve",
-        "rate",
-        "references",
-        "inbox",
-        "accept",
-        "dismiss",
-        "set_rating",
-        "delete",
-      ]),
-      kind: z.enum(Object.keys(cardKinds)).optional(),
+      action: z.enum(["list", "create", "update", "describe", "delete"]),
       id: z.string().trim().min(1).max(200).optional(),
-      source_id: z.string().min(1).optional(),
       name: z.string().trim().min(1).max(maxCardName).optional(),
       description: z.string().trim().max(maxCardDescription).optional(),
       image_ids: z.array(z.string().trim().min(1)).max(maxCharacterImages).optional(),
-      rating: z.enum(["liked", "disliked"]).nullable().optional(),
-      view: z.enum(characterViews).optional(),
-      views: z.record(z.string(), z.string()).optional(),
-      // A scene's; lengths and the angle count are checked where it is saved (cards.js).
-      layout: z.string().optional(),
-      angles: z
-        .array(z.object({ name: z.string(), camera: z.string(), image_id: z.string().optional() }))
-        .optional(),
-      // A character's own; lengths and the age's range are checked where it is saved (cards.js).
-      age: z.number().int().optional(),
-      ...Object.fromEntries(characterTraits.map((key) => [key, z.string().optional()])),
     },
-    async (
-      {
-        action,
-        kind,
-        id,
-        source_id,
-        name,
-        description,
-        image_ids: named,
-        rating,
-        view,
-        views,
-        layout,
-        angles,
-        ...traits
-      },
-      signal,
-    ) => {
-      if (action === "inbox" || action === "accept" || action === "dismiss") {
-        const path = "/api/card-inbox";
-        if (action === "inbox") {
-          const { suggestions } = await api("GET", path, undefined, signal);
-          const matches = kind ? suggestions.filter((entry) => entry.kind === kind) : suggestions;
-          return mcpJson({
-            suggestions: matches.map(({ source, ...entry }) => ({
-              ...entry,
-              source_id: source.id,
-              source: media.itemUrl(owner, source.id),
-            })),
-          });
-        }
-        if (!id || !source_id) throw new Error("Pass id and source_id from cards inbox.");
-        return mcpJson(
-          await api(
-            "POST",
-            `${path}/${encodeURIComponent(id)}/${action}`,
-            { sourceId: source_id, ...(action === "accept" ? { name, description } : {}) },
-            signal,
-          ),
-        );
-      }
-      if (!kind) throw new Error("Choose characters, outfits or scenes.");
-      if (rating !== undefined && action !== "set_rating")
-        throw new Error("Use set_rating to rate a saved card.");
-      if (
-        (view !== undefined && (action !== "references" || kind !== "characters")) ||
-        (views !== undefined &&
-          (kind !== "characters" || !["create", "update", "references"].includes(action)))
-      )
-        throw new Error("Choose views when editing a character or generating its references.");
-      if ((layout !== undefined || angles !== undefined) && kind !== "scenes")
-        throw new Error("Only scenes take layout and angles.");
-      const noun = cardKinds[kind].name;
-      const list = async () => (await api("GET", `/api/${kind}`, undefined, signal))[kind] || [];
-      if (action === "list") {
-        const cards = await list();
-        const card = id ? findCard(cards, id) : undefined;
-        if (id && !card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
-        const visible = card ? [card] : cards;
-        const assets = visible.flatMap(imageIds);
-        if (assets.length) media.adopt(owner, refs, { assets });
-        return mcpJson(card ? { [noun]: shownCard(card) } : { [kind]: visible.map(shownCard) });
-      }
-      if (action === "set_rating" || action === "delete") {
-        if (!id) throw new Error(`Pass the ${noun}'s id or name from cards list.`);
+    async ({ action, id, name, description, image_ids: named }, signal) => {
+      const list = async () =>
+        (await api("GET", "/api/characters", undefined, signal)).characters || [];
+      const found = async () => {
+        if (!id) throw new Error("Pass the person's id or name from cards list.");
         const card = findCard(await list(), id);
-        if (!card) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
-        const path = `/api/${kind}/${encodeURIComponent(card.id)}`;
-        if (action === "delete") {
-          await api("DELETE", path, undefined, signal);
-          return mcpJson({ deleted: card.name });
-        }
-        if (rating === undefined) throw new Error("Pass liked, disliked or null to clear.");
-        const saved = await api("PATCH", path, { rating }, signal);
-        return mcpJson({ [noun]: shownCard(saved[noun]) });
+        if (!card) throw new Error(`No person "${id}". Call cards list to see them.`);
+        return card;
+      };
+      if (action === "list") {
+        const cards = id ? [await found()] : await list();
+        const assets = cards.flatMap(imageIds);
+        if (assets.length) media.adopt(owner, refs, { assets });
+        return mcpJson(id ? { person: shownCard(cards[0]) } : { people: cards.map(shownCard) });
       }
-      if (action === "improve") {
-        const card = id ? findCard(await list(), id) : null;
-        const draft = description ?? card?.description;
-        if (!draft) throw new Error("Pass description, or id of a described card, to improve.");
-        const { description: improved } = await api(
-          "POST",
-          "/api/assistant/cards/improve",
-          { kind, name: name ?? card?.name ?? "", description: draft },
-          signal,
-        );
-        return mcpJson({ description: improved });
+      if (action === "delete") {
+        const card = await found();
+        await api("DELETE", `/api/characters/${encodeURIComponent(card.id)}`, undefined, signal);
+        return mcpJson({ deleted: card.name });
       }
       const image_ids =
         named && (await Promise.all(named.map((value) => referenceAsset(value, signal))));
-      if (action === "describe" || action === "rate") {
-        if (!image_ids?.length) throw new Error(`Pass image_ids to ${action}.`);
-        if (action === "describe") {
-          const { description: written } = await api(
-            "POST",
-            "/api/assistant/cards/describe",
-            { kind, assetId: image_ids[0] },
-            signal,
-          );
-          return mcpJson({ description: written });
-        }
-        const { ratings = [] } = await api(
+      if (action === "describe") {
+        if (!image_ids?.length) throw new Error("Pass image_ids to describe.");
+        const { description: written } = await api(
           "POST",
-          "/api/assistant/cards/rate",
-          { kind, assetIds: image_ids },
+          "/api/assistant/cards/describe",
+          { assetId: image_ids[0] },
           signal,
         );
-        return mcpJson({
-          ratings: ratings.map((item, index) => ({ image_id: image_ids[index], ...item })),
-        });
+        return mcpJson({ description: written });
       }
-      let current = null;
-      if (action === "update" || (action === "references" && id)) {
-        if (!id) throw new Error(`Pass id: the ${noun}'s id or name from list.`);
-        current = findCard(await list(), id);
-        if (!current) throw new Error(`No ${noun} "${id}". Call cards list to see them.`);
-      }
-      const fields = {
-        name: name ?? current?.name,
-        description: description ?? current?.description ?? "",
-        ...(current ? story(current) : {}),
-        ...(kind === "characters" ? traits : {}),
-        referenceIds: image_ids ?? (current ? imageIds(current) : []),
-        ...(views !== undefined ? { views } : {}),
-        ...(layout !== undefined ? { layout } : {}),
-        ...(angles !== undefined
-          ? {
-              angles: await Promise.all(
-                angles.map(async ({ image_id, ...angle }) => ({
-                  ...angle,
-                  ...(image_id ? { referenceId: await referenceAsset(image_id, signal) } : {}),
-                })),
-              ),
-            }
-          : {}),
-      };
-      if (action === "references") {
-        const { profile } = await media.choose(owner, { kind: "image" });
-        const made = await api(
-          "POST",
-          `/api/${kind}/references`,
-          {
-            ...fields,
-            ...(current ? { id: current.id } : {}),
-            ...(view ? { view } : {}),
-            profileId: profile.id,
-            ...(chat ? { chat: { conversationId: chat } } : {}),
-          },
-          signal,
-        );
-        const { comparison, profile: submittedProfile } = made;
-        const jobs = comparison.variants.map(({ jobId }) => jobId);
-        media.adopt(owner, refs, { jobs });
-        media.noteNumbers(comparison.variants.map((variant) => variant.item).filter(Boolean));
-        media.offer(owner, refs, comparison.id, jobs);
-        const link = media.compareUrl(owner, comparison.id);
-        const lines = jobs.map(
-          (jobId, index) =>
-            `[${letter(index)}](${media.pageUrl(owner, jobId)}) ${media.refOf(jobId) || ""}`,
-        );
-        return {
-          content: [
-            {
-              type: "text",
-              text: `Saved ${made[noun].name} and queued ${jobs.length} reference candidates on ${submittedProfile.label}. Share the comparison link, ask the user to pick a letter (variants pick ${view ? "approves that view" : "adds it to the card's images"}), and end your turn.\n\n[Compare Side by Side](${link})\n${lines.join("\n")}\n${scopeMarkdown(media.scopeLinks(owner, "image", jobs, chat), "image")}`,
-            },
-          ],
-          structuredContent: {
-            [noun]: shownCard(made[noun]),
-            compare: link,
-            profile_id: submittedProfile.id,
-          },
-        };
-      }
+      const current = action === "update" ? await found() : null;
       const saved = await api(
         current ? "PUT" : "POST",
-        current ? `/api/${kind}/${encodeURIComponent(current.id)}` : `/api/${kind}`,
-        fields,
+        current ? `/api/characters/${encodeURIComponent(current.id)}` : "/api/characters",
+        {
+          name: name ?? current?.name,
+          description: description ?? current?.description ?? "",
+          referenceIds: image_ids ?? (current ? imageIds(current) : []),
+        },
         signal,
       );
-      return mcpJson({ [noun]: shownCard(saved[noun]) });
+      return mcpJson({ person: shownCard(saved.character) });
     },
     { destructiveHint: true },
   );

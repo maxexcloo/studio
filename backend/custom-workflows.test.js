@@ -97,9 +97,9 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
           strength: { node: "3", input: "strength" },
         },
         {
-          id: "face",
-          label: "Face",
-          role: "identity",
+          id: "look",
+          label: "Look",
+          role: "style",
           control: { node: "4", input: "image" },
           strength: { node: "5", input: "weight", min: 0, max: 1.5 },
         },
@@ -109,7 +109,7 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
           control: { node: "6", input: "image" },
           strength: { node: "3", input: "strength" },
         },
-        { id: "clothes", role: "outfit", control: { node: "7", input: "image" } },
+        // Roles Studio doesn't know are plain references.
         { id: "stance", role: "pose", control: { node: "8", input: "image" } },
       ],
     },
@@ -118,13 +118,12 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
       2: { class_type: "LoadImage", inputs: { image: "b.png" } },
       3: { class_type: "StyleModelApply", inputs: { strength: 0.6 } },
       4: { class_type: "LoadImage", inputs: { image: "c.png" } },
-      5: { class_type: "ApplyPulid", inputs: { weight: 0.9 } },
+      5: { class_type: "IPAdapterAdvanced", inputs: { weight: 0.9 } },
       6: { class_type: "LoadImage", inputs: { image: "d.png" } },
-      7: { class_type: "LoadImage", inputs: { image: "outfit.png" } },
       8: { class_type: "LoadImage", inputs: { image: "pose.png" } },
     },
   });
-  const [start, style, face, extra, outfit, pose] = workflow.mediaInputs;
+  const [start, style, look, extra, pose] = workflow.mediaInputs;
   assert.equal(start.role, "start");
   assert.equal(start.strength, undefined);
   // An unlabelled guiding slot reads as its role; its default is the graph's saved value.
@@ -137,8 +136,8 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
     step: 0.05,
     default: 0.6,
   });
-  assert.equal(face.label, "Face");
-  assert.deepEqual(face.strength, {
+  assert.equal(look.label, "Look");
+  assert.deepEqual(look.strength, {
     node: "5",
     input: "weight",
     min: 0,
@@ -148,10 +147,8 @@ test("a guiding reference slot keeps its role and strength input; other slots ta
   });
   assert.equal(extra.role, "reference");
   assert.equal(extra.strength, undefined);
-  assert.equal(outfit.role, "outfit");
-  assert.equal(outfit.label, "Outfit");
-  assert.equal(pose.role, "pose");
-  assert.equal(pose.label, "Pose");
+  assert.equal(pose.role, undefined);
+  assert.equal(pose.strength, undefined);
 });
 
 test("prepared recipe metadata preserves conditioning and exact adapter identities", () => {

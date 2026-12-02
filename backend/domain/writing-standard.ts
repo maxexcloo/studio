@@ -145,13 +145,12 @@ export function generationStory(
   context: unknown,
   source?: {
     resultSet?: { context?: unknown };
-    dream?: { cardContext?: unknown };
     resultMetadata?: ResultMetadata;
   },
   { setWide = false } = {},
 ) {
   return [
-    storyContext(context ?? source?.resultSet?.context ?? source?.dream?.cardContext),
+    storyContext(context ?? source?.resultSet?.context),
     !setWide && resultEditorialContext(source?.resultMetadata),
   ]
     .filter(Boolean)

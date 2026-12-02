@@ -285,8 +285,8 @@ test("Model classification saves and reads back while definition administration 
     "Original",
   );
   administrator = false;
-  // Without Characters an ordinary account's Library holds only its Presets (characters.spec.ts
-  // covers the cards a member gets with it).
+  // Without People an ordinary account's Library holds only its Presets (characters.spec.ts
+  // covers the People a member gets with it).
   await signIn(page, { id: "account-a", role: "user", features: { characters: false } });
   await serveProfiles(page, profiles);
   await page.goto("/library#presets");

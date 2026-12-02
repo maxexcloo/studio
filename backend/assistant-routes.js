@@ -1,6 +1,6 @@
 import sharp from "sharp";
 
-import { cardKinds, cardsOff } from "../shared/characters.ts";
+import { cardsOff, maxCharacterImages } from "../shared/characters.ts";
 import { profileForRun } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
@@ -533,9 +533,9 @@ export function registerAssistantRoutes(
     }
   });
 
-  // A card's assistant work from its images: name and description ideas and Rate Images in the
-  // card editors, and the MCP `cards` tool. Each needs a text model that reads images.
-  async function cardImages(account, assetIds, stop, work) {
+  // A character's assistant work from its images: its description and name ideas (Save Person
+  // and the MCP `cards` tool). Each needs a text model that reads images.
+  async function characterImages(account, assetIds, stop, work) {
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
     if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
@@ -554,66 +554,24 @@ export function registerAssistantRoutes(
       return failure(error);
     }
   }
-  const cardKind = (kind) => (Object.hasOwn(cardKinds, kind) ? kind : null);
-  directRoute(app, "POST", "/api/assistant/cards/describe", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    return cardImages(account, [body?.assetId], stop, ([image], explicit) =>
-      engine.character({ kind, image, explicit, signal: stop }),
-    );
-  });
+  directRoute(app, "POST", "/api/assistant/cards/describe", (account, { body, stop }) =>
+    characterImages(account, [body?.assetId], stop, ([image], explicit) =>
+      engine.character({ image, explicit, signal: stop }),
+    ),
+  );
   directRoute(app, "POST", "/api/assistant/cards/ideas", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    if (!["name", "description"].includes(body?.field))
-      return refuse(400, "Ask for names or descriptions.").refusal;
     const ids = Array.isArray(body?.assetIds) ? body.assetIds : [];
-    if (!ids.length || ids.length > cardKinds[kind].images.max)
-      return refuse(400, `Send 1 to ${cardKinds[kind].images.max} images.`).refusal;
+    if (!ids.length || ids.length > maxCharacterImages)
+      return refuse(400, `Send 1 to ${maxCharacterImages} images.`).refusal;
     const avoid = Array.isArray(body?.avoid) ? body.avoid.map(String).slice(0, 20) : [];
-    return cardImages(account, ids, stop, (images, explicit) =>
-      engine.cardIdeas({
-        kind,
-        field: body.field,
+    return characterImages(account, ids, stop, (images, explicit) =>
+      engine.nameIdeas({
         images,
         request: String(body?.request || ""),
         avoid,
         explicit,
         signal: stop,
       }),
-    );
-  });
-  // Improve: a card's typed description rewritten to its kind's rules, no image needed.
-  directRoute(app, "POST", "/api/assistant/cards/improve", async (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    const description = String(body?.description || "").trim();
-    if (!description) return refuse(400, "Write a description to improve.").refusal;
-    if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
-    if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
-    try {
-      const result = await engine.improveCard({
-        kind,
-        name: String(body?.name || "").trim(),
-        description,
-        request: String(body?.request || ""),
-        explicit: allowed(account, "uncensoredModels"),
-        signal: stop,
-      });
-      return { status: 200, payload: { ok: true, ...result } };
-    } catch (error) {
-      return failure(error);
-    }
-  });
-  directRoute(app, "POST", "/api/assistant/cards/rate", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    const ids = Array.isArray(body?.assetIds) ? body.assetIds : [];
-    if (!ids.length || ids.length > cardKinds[kind].images.max)
-      return refuse(400, `Rate 1 to ${cardKinds[kind].images.max} images.`).refusal;
-    return cardImages(account, ids, stop, (images, explicit) =>
-      engine.rateCardImages({ kind, images, explicit, signal: stop }),
     );
   });
 

@@ -1,6 +1,5 @@
 import { randomInt, randomUUID } from "node:crypto";
 
-import type { CharacterView } from "../../shared/characters.ts";
 import {
   type ComparisonRating,
   compareVariants,
@@ -163,13 +162,6 @@ export function registerCompareRoutes(
     numbered(items: GalleryItem[]): GalleryItem[];
     /** Hears the winning image and other finished variants, for the taste profile; must not throw. */
     voted?(ownerId: string, winner: GalleryItem, others: GalleryItem[], projectId?: string): void;
-    /** The card waiting on a comparison's pick (Generate References), which a vote adds it to. */
-    card?(
-      ownerId: string,
-      comparisonId: string,
-    ): { kind: string; id: string; name: string; view?: CharacterView } | null;
-    /** Adds a card's comparison's pick to its images; must not throw. */
-    pickedReference?(ownerId: string, comparisonId: string, itemId: string): void;
     /**
      * Proposes an axis comparison's pick for its project's brief in Dream's Inbox, answering the
      * project, or null where nothing would change.
@@ -235,20 +227,17 @@ export function registerCompareRoutes(
         : {};
     const sets = new Set(variants.map((variant) => variant.item?.resultSet?.id));
     const [set] = sets;
-    const card = options.card?.(record.ownerId, record.id);
     const savedTitle = variants
       .map(({ item }) => item?.resultSet)
       .find((set) => set?.id === record.id && set.title && set.title !== comparisonSetTitle)?.title;
     const subject = variants.map(({ item }) => comparisonSubject(item)).find(Boolean);
     const title =
-      card?.name ||
       usefulComparisonTitle(record.title) ||
       usefulComparisonTitle(savedTitle) ||
       comparisonTitle(subject, record.axis);
     return {
       id: record.id,
       title,
-      ...(card ? { card } : {}),
       createdAt: record.createdAt,
       seed: record.seed,
       // The result set every variant belongs to, which the gallery shows together.
@@ -567,7 +556,7 @@ export function registerCompareRoutes(
     account: RouteAccount,
     items: GalleryItem[],
     body: Record<string, any>,
-    exactReferences = false,
+    keepReferences = false,
     repeat?: { id: string; sources: { job: OwnedJob; item: GalleryItem; choice: string }[] },
   ): Promise<DomainResponse> {
     const { variants, sessionId, parentJobId, parentItemId, axis, projectId, preview } = body || {};
@@ -643,7 +632,7 @@ export function registerCompareRoutes(
           prompt: input.prompt,
           profileId: input.profileId,
           ...(source ? { sourceItemId: source.item.id, sourceChoice: source.choice } : {}),
-          ...(exactReferences && Array.isArray(input.referenceAssets)
+          ...(keepReferences && Array.isArray(input.referenceAssets)
             ? { referenceAssets: input.referenceAssets }
             : {}),
           ...(input.seed ? { seed: input.seed } : {}),
@@ -690,7 +679,6 @@ export function registerCompareRoutes(
         },
         {
           queueSet: id,
-          ...(exactReferences ? { exactReferences: true } : {}),
           ...(account?.credential === "mcp-token" ? { priority: queuePriority.mcp } : {}),
         },
       );
@@ -718,14 +706,13 @@ export function registerCompareRoutes(
     save(record);
     return { status: 201, payload: { ...show(record, items), sessionId: session } };
   }
-  /** Queues a comparison as `/api/comparisons/run` does, for other routes such as Generate References. */
-  async function queue(account: RouteAccount, body: Record<string, any>, exactReferences = false) {
+  async function queue(account: RouteAccount, body: Record<string, any>) {
     const source = body?.parentItemId;
     const items = galleryFor(
       account,
       typeof source === "string" ? { itemIds: [source], unseenSourceId: source } : {},
     );
-    return items ? run(account, items, body || {}, exactReferences) : galleryOff;
+    return items ? run(account, items, body || {}) : galleryOff;
   }
   directRoute(app, "POST", "/api/comparisons/run", (account, { body }) => queue(account, body));
   directRoute(app, "POST", "/api/comparisons/:id/again", async (account, { params, body }) => {
@@ -983,7 +970,6 @@ export function registerCompareRoutes(
         Boolean(item && item.id !== winner.id && item.status === "done"),
       );
       options.voted?.(record.ownerId, winner, others, record.projectId);
-      options.pickedReference?.(record.ownerId, record.id, String(winner.id));
       // The letter variants of a result lead with stays out of the brief.
       const label = record.labels?.[variants.indexOf(winner)]?.replace(/^[A-Z] · /, "");
       if (record.axis && record.projectId && label)
@@ -997,5 +983,4 @@ export function registerCompareRoutes(
       },
     };
   });
-  return { queue };
 }

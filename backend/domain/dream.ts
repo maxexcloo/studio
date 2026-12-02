@@ -1,14 +1,6 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
-import {
-  type CardKind,
-  type Character,
-  type ResultContext,
-  cardKinds,
-  identitySlot,
-  keepsIdentity,
-  suggestedCards,
-} from "../../shared/characters.ts";
+import { type Character, type ResultContext, keepsIdentity } from "../../shared/characters.ts";
 import {
   type ChatNote,
   type DreamCounts,
@@ -128,8 +120,6 @@ export interface DreamOrigin {
   brief?: string;
   at: string;
   uncensored?: true;
-  /** Named card details quoted from the written prompt. */
-  cardContext?: ResultContext;
   /** A new idea's optional motifs, paused for later ideas once it is passed as too similar. */
   motifs?: string[];
   pair?: DreamPair;
@@ -332,13 +322,7 @@ const text = (value: unknown, limit = maxPromptCharacters) =>
 /** A Dream job's writing request as admission keeps it (prompt-stage.js): only its own fields. */
 export function dreamRequest(value: Record<string, unknown>): DreamWriting {
   const series = value.series as Record<string, unknown> | undefined;
-  const rawPins = value.pins as Record<string, unknown> | undefined;
-  const pins = Object.fromEntries(
-    Object.keys(cardKinds).flatMap((kind) => {
-      const id = text(rawPins?.[kind], 100);
-      return id ? [[kind, id]] : [];
-    }),
-  );
+  const pinned = text((value.pins as Record<string, unknown> | undefined)?.characters, 100);
   const strings = Object.fromEntries(
     (
       [
@@ -359,7 +343,7 @@ export function dreamRequest(value: Record<string, unknown>): DreamWriting {
     ...(value.uncensored === true ? { uncensored: true } : {}),
     ...(value.explore === true ? { explore: true as const } : {}),
     ...strings,
-    ...(Object.keys(pins).length ? { pins } : {}),
+    ...(pinned ? { pins: { characters: pinned } } : {}),
     ...(series && typeof series === "object" && text(series.id, 64)
       ? {
           series: {
@@ -532,7 +516,7 @@ const handOffMs = 3_600_000;
 /** A handed-off project continues from its latest few chat images and its newest few picks. */
 const seedLatest = 6;
 const seedPicks = 6;
-/** Where a series is set, where the account has no scene card to set it in. */
+/** Where a series is set. */
 const seriesPlaces: [string, string][] = [
   ["Rooftop Bar", "a rooftop bar above the city"],
   ["Back Street", "a neon-lit back street in the rain"],
@@ -956,14 +940,14 @@ export function createDream(options: {
     size?: { width: number; height: number };
     length: { frames?: number; duration?: number };
   }>;
-  /** The account's character, outfit and scene cards, or null where it may not use Characters. */
-  cards(ownerId: string): Record<CardKind, Character[]> | null;
+  /** The account's characters, or null where it may not use People. */
+  characters(ownerId: string): Character[] | null;
   /**
    * The Inbox (domain/inbox.ts): it proposes while Studio is idle (answering whether it asked the
    * text model), and lists the new projects it proposes, which Dream samples.
    */
   inbox?: {
-    propose(ownerId: string, account?: GenerationAccount): Promise<boolean>;
+    propose(ownerId: string): Promise<boolean>;
     drafts(ownerId: string): { id: string; project: ProjectContent }[];
   };
   admit(
@@ -1557,8 +1541,8 @@ export function createDream(options: {
   }
   /**
    * The series to continue, or for a share of images a new one following a drawn liked or kept
-   * image (`seedPick`) through a night or a day (`seriesOutings`): from a drawn time on, through places from the account's
-   * scene cards and drawn ones. Null otherwise; a series whose image is no longer liked or kept,
+   * image (`seedPick`) through a night or a day (`seriesOutings`): from a drawn time on, through
+   * drawn places. Null otherwise; a series whose image is no longer liked or kept,
    * or whose profile is gone, ends.
    */
   async function seriesNext(ownerId: string, record: DreamRecord, profiles: DreamProfile[]) {
@@ -1576,22 +1560,10 @@ export function createDream(options: {
     const seed = await seedPick(ownerId, record, profiles);
     if (!seed || !chance(seriesShare)) return null;
     const outing = pick(seriesOutings);
-    const scenes = suggestedCards(options.cards(ownerId)?.scenes || []).filter(
-      (scene) => scene.description,
-    );
-    const placeOf = (scene: Character): [string, string] => [
-      scene.name,
-      `${scene.name}: ${scene.description}`,
-    ];
-    const favourites = scenes.filter((scene) => scene.rating === "liked").map(placeOf);
-    const places = [
-      ...scenes.filter((scene) => scene.rating !== "liked").map(placeOf),
-      ...outing.places,
-    ];
+    const places = [...outing.places];
     const first = random(outing.times.length - dreamSeriesLength + 1);
     const stops = outing.times.slice(first, first + dreamSeriesLength).map(([timeTitle, night]) => {
-      const pool = favourites.length ? favourites : places;
-      const [placeTitle, place] = pool.splice(random(pool.length), 1)[0];
+      const [placeTitle, place] = places.splice(random(places.length), 1)[0];
       return { title: `${placeTitle}, ${timeTitle}`, place, night };
     });
     const series: DreamSeries = {
@@ -1623,34 +1595,25 @@ export function createDream(options: {
       handedOff: (project: Project) => latest.has(project.id),
     };
   }
-  function projectCards(ownerId: string, pins: ProjectContent["cards"]) {
-    if (!pins) return { character: undefined, outfit: undefined, scene: undefined };
-    const owned = options.cards(ownerId);
-    const character = owned?.characters.find((card) => card.id === pins.characters);
-    const outfit = owned?.outfits.find((card) => card.id === pins.outfits);
-    const scene = owned?.scenes.find((card) => card.id === pins.scenes);
-    if (
-      (pins.characters && !character?.referenceIds.length) ||
-      (pins.outfits && !outfit) ||
-      (pins.scenes && !scene)
-    )
-      return null;
-    return { character, outfit, scene };
+  /** A project's pinned character: undefined without a pin, null once it is gone or has no image. */
+  function pinnedCharacter(ownerId: string, pins: ProjectContent["cards"]) {
+    if (!pins?.characters) return undefined;
+    const character = options.characters(ownerId)?.find((entry) => entry.id === pins.characters);
+    return character?.referenceIds.length ? character : null;
   }
   /**
    * Up to two notes the account's chats gave (MCP) as soft hints for an idea: a project's own, or
-   * else standing notes and those that came with a liked result or a pinned card.
+   * else standing notes and those that came with a liked result or the pinned character.
    */
   /** Up to two chat notes that fit the idea, shortened. */
   function chatNotes(
     ownerId: string,
     projectId: string | undefined,
     project: ProjectContent | undefined,
-    pinned: NonNullable<ReturnType<typeof projectCards>>,
+    pinned: Character | undefined,
   ) {
     const notes = options.notes?.(ownerId) ?? [];
     if (!notes.length || (project && !projectId)) return [];
-    const pins = Object.values(pinned).map((card) => card?.id);
     const jobIds = notes.flatMap((note) => note.results ?? []);
     const liked = new Set(
       jobIds.length
@@ -1662,7 +1625,7 @@ export function createDream(options: {
         ? note.project === projectId
         : !note.project &&
           ((!note.results && !note.card) ||
-            (note.card && pins.includes(note.card)) ||
+            (note.card && note.card === pinned?.id) ||
             note.results?.some((id) => liked.has(id))),
     );
     return shuffled(relevant)
@@ -1671,8 +1634,7 @@ export function createDream(options: {
   }
   const characterSlot = (profile: DreamProfile) =>
     keepsIdentity(profile)
-      ? identitySlot(profile) ||
-        profile.mediaInputs?.find((slot) => !slot.role || slot.role === "reference")?.id
+      ? profile.mediaInputs?.find((slot) => !slot.role || slot.role === "reference")?.id
       : undefined;
   /**
    * The sizes a profile can draw within the project's aspects and resolutions: each allowed
@@ -1699,14 +1661,14 @@ export function createDream(options: {
     );
   }
   function projectProfiles(ownerId: string, project: ProjectContent, profiles: DreamProfile[]) {
-    const cards = projectCards(ownerId, project.cards);
-    if (!cards) return [];
+    const character = pinnedCharacter(ownerId, project.cards);
+    if (character === null) return [];
     const allowed = project.constraints.profiles;
     return profiles.filter(
       (profile) =>
         kindOf(profile) === "image" &&
         (!allowed.length || allowed.includes(profile.id)) &&
-        (!cards.character || characterSlot(profile)) &&
+        (!character || characterSlot(profile)) &&
         projectSizes(profile, project.constraints).length > 0,
     );
   }
@@ -2237,24 +2199,17 @@ export function createDream(options: {
       : draft
         ? options.inbox?.drafts(ownerId).find((entry) => entry.id === draft)?.project
         : undefined;
-    const pinned = projectCards(ownerId, pins);
-    if (!pinned) throw new Error("A pinned card is no longer available in the Library.");
-    const { character, outfit, scene } = pinned;
+    const character = pinnedCharacter(ownerId, pins);
+    if (character === null)
+      throw new Error("The pinned person is no longer available in the Library.");
     if (
       character &&
       (!Array.isArray(job.input.referenceAssets) ||
         !job.input.referenceAssets.some(({ assetId }) => character.referenceIds.includes(assetId)))
     )
       throw new Error(
-        "The pinned character's reference changed. Dream will use the new one next time.",
+        "The pinned person's reference changed. Dream will use the new one next time.",
       );
-    const pinnedContext: ResultContext = {};
-    for (const [kind, card] of Object.entries(pinned))
-      if (card)
-        pinnedContext[kind as "character" | "outfit" | "scene"] = {
-          name: card.name,
-          description: card.description,
-        };
     const brief = project
       ? (
           [
@@ -2265,9 +2220,7 @@ export function createDream(options: {
               project.brief.loras?.filter((name) => loraAllowed(project, name)).join(", "),
             ],
             ["Avoid", project.brief.avoid],
-            ["Pinned Character", character && `${character.name}: ${character.description}`],
-            ["Pinned Outfit", outfit && `${outfit.name}: ${outfit.description}`],
-            ["Pinned Scene", scene && `${scene.name}: ${scene.description}`],
+            ["Pinned Person", character && `${character.name}: ${character.description}`],
           ] as const
         ).filter(([, value]) => value)
       : [];
@@ -2321,7 +2274,7 @@ export function createDream(options: {
       progress,
       context: () => {
         const guide = options.guide(profile);
-        const notes = chatNotes(ownerId, projectId, project, pinned);
+        const notes = chatNotes(ownerId, projectId, project, character);
         // A series' earlier prompts give each shot continuity and a distinct moment.
         const set = job.input.resultSet as DreamResultSet | undefined;
         const shots = series
@@ -2353,7 +2306,7 @@ export function createDream(options: {
           guide,
           uncensored: Boolean(uncensored),
           visualDraw: createHash("sha256").update(job.id).digest().readUInt32BE(),
-          pinnedContext,
+          ...(character ? { pinnedCharacter: character.description } : {}),
           projectName: project?.name,
           brief,
           projectIdeas:
@@ -2397,23 +2350,6 @@ export function createDream(options: {
                   !similar.some((item) => similarPrompt(prompt, item.prompt || item.dream?.prompt)),
               )
               .slice(0, least + random(most - least + 1));
-            const library = options.cards(ownerId);
-            // A project draws only on the cards it pins.
-            const openCards =
-              library && !project
-                ? (["outfits", "scenes"] as const).flatMap((kind) =>
-                    pins?.[kind]
-                      ? []
-                      : shuffled(suggestedCards(library[kind]))
-                          .filter((card) => card.description)
-                          .slice(0, 2)
-                          .map(({ name, description }) => ({
-                            label: cardKinds[kind].name,
-                            name,
-                            description: clean(description, 160),
-                          })),
-                  )
-                : [];
             // A fresh idea varies renders from its own project or from outside projects.
             const rendered = (newConcept ? (projectItems ?? dreamResults(ownerId)) : [])
               .filter(
@@ -2434,7 +2370,7 @@ export function createDream(options: {
               .gallery(ownerId, { rating: "disliked", limit: avoidDislikes })
               .map((item) => subjectOf(item.title, item.prompt || item.dream?.prompt))
               .filter(Boolean);
-            return { likedPrompts, openCards, repeats, observations, passed };
+            return { likedPrompts, repeats, observations, passed };
           },
         };
       },
@@ -2725,7 +2661,7 @@ export function createDream(options: {
       const possible = target
         ? projectProfiles(ownerId, target, catalogue.profiles)
         : catalogue.profiles;
-      const cards = target && projectCards(ownerId, target.cards);
+      const character = target && pinnedCharacter(ownerId, target.cards);
       // Familiar images continue a handed-off project's chat work, else a drawn liked or kept
       // image, changing one thing in turn.
       familiar &&= !draft;
@@ -2856,10 +2792,10 @@ export function createDream(options: {
       }
       // One of the sizes the project allows, at random.
       const allowedSize = target && shuffled(projectSizes(profile, target.constraints))[0];
-      if (cards && cards.character)
+      if (character)
         references = [
           {
-            assetId: cards.character.referenceIds[0],
+            assetId: character.referenceIds[0],
             slot: characterSlot(profile),
             source: "character",
           },
@@ -2928,7 +2864,7 @@ export function createDream(options: {
           : {}),
         loras,
         referenceAssets: references,
-        ...(cards && cards.character ? { referenceRole: "reference" } : {}),
+        ...(character ? { referenceRole: "reference" } : {}),
         ...allowedSize?.size,
         ...(allowedSize?.resolution
           ? profile.options?.resolutions?.includes(allowedSize.resolution)
@@ -3694,7 +3630,6 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       { sessionId: session(ownerId, record), operation: "animate", parentItemId: String(item.id) },
       {
         priority: queuePriority.dream,
-        ...(extend ? { exactReferences: true as const } : {}),
         dream: {
           prompt: "",
           why: "",
@@ -4395,8 +4330,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             const { enabled, paused } = read(ownerId).settings;
             const access = options.access(ownerId);
             if (!enabled || paused || !access) continue;
-            if (await tracked("Dream: proposals", () => inbox.propose(ownerId, access.account)))
-              break;
+            if (await tracked("Dream: proposals", () => inbox.propose(ownerId))) break;
           } catch (error) {
             tickFailed(error);
           }
