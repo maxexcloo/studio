@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Flex,
   Group,
   Loader,
   Menu,
@@ -63,11 +62,19 @@ const phaseLabel = (phase: WorkloadPhase) =>
     unknown: "Unknown",
   })[phase];
 const operationColour = (status: RuntimeOperation["status"]) =>
-  ({ running: "blue", completed: "green", failed: "red", interrupted: "yellow" })[status];
+  ({
+    running: "blue",
+    completed: "green",
+    failed: "red",
+    interrupted: "yellow",
+  })[status];
 const operationLabel = (status: RuntimeOperation["status"]) =>
-  ({ running: "Running", completed: "Completed", failed: "Failed", interrupted: "Interrupted" })[
-    status
-  ];
+  ({
+    running: "Running",
+    completed: "Completed",
+    failed: "Failed",
+    interrupted: "Interrupted",
+  })[status];
 const holding = (phase: WorkloadPhase) => phase === "running" || phase === "starting";
 const unfinished = (entry?: RuntimeOperation) =>
   entry?.status === "failed" || entry?.status === "interrupted" ? entry : undefined;
@@ -231,7 +238,10 @@ function gpuPresets({ workloads, pools }: RuntimeStatus) {
         const next = used.map((gpus, index) => (index === pool ? gpus + workload.gpus : gpus));
         const key = next.join(",");
         if (next[pool] <= pools[pool]?.capacity && !combinations.has(key))
-          combinations.set(key, { used: next, target: [...target, workload.id] });
+          combinations.set(key, {
+            used: next,
+            target: [...target, workload.id],
+          });
       }
     }
     const counts = new Map<number, string[]>();
@@ -264,7 +274,10 @@ export function RuntimeWorkloads({
   const phone = usePhone();
   const active = useSettingsSection() === "workers";
   const status = useQuery(runtimeStatusQuery);
-  const live = useQuery({ ...runtimeQueueQuery, enabled: active && status.isSuccess });
+  const live = useQuery({
+    ...runtimeQueueQuery,
+    enabled: active && status.isSuccess,
+  });
   const [selection, setSelection] = useState<string[] | null>(null);
   const [custom, setCustom] = useState(false);
   const [preview, setPreview] = useState<RuntimePreview | null>(null);
@@ -304,7 +317,10 @@ export function RuntimeWorkloads({
   // Radiance restarts without waiting for its accepted work, which ends.
   const restart = useMutation({
     mutationFn: ({ id, radiance }: { id: string; radiance?: true }) =>
-      post<RuntimeOperation>("/api/runtime/restart", { workload: id, force: radiance === true }),
+      post<RuntimeOperation>("/api/runtime/restart", {
+        workload: id,
+        force: radiance === true,
+      }),
     meta: { inlineError: true },
     onSuccess: () => {
       setRestarting(null);
@@ -328,23 +344,11 @@ export function RuntimeWorkloads({
       void refresh();
     },
   });
-  const placement = (picker?: ReactNode) =>
-    (workerStatus || picker) && (
-      <Flex
-        component="section"
-        aria-label="Placement"
-        direction={phone ? "column" : "row"}
-        align={phone ? "stretch" : "center"}
-        justify="flex-end"
-        gap="xs"
-      >
-        {workerStatus && (
-          <Box flex={1} miw={0}>
-            {workerStatus}
-          </Box>
-        )}
-        {picker}
-      </Flex>
+  const placement = () =>
+    workerStatus && (
+      <Box component="section" aria-label="Placement">
+        {workerStatus}
+      </Box>
     );
   if (status.isPending || status.error)
     return (
@@ -389,43 +393,7 @@ export function RuntimeWorkloads({
         : { doing: "Stopping", verb: "stop", ids: shown.stop });
   return (
     <Stack gap="md">
-      {placement(
-        workloads.length > 0 && (
-          // On phones the picker fills its row and its buttons wrap below it.
-          <Group gap="xs" wrap={phone ? "wrap" : "nowrap"} justify="flex-end" flex="none">
-            <Select
-              aria-label="GPU Placement"
-              w={phone ? "100%" : 240}
-              allowDeselect={false}
-              value={individual ? "custom" : preset?.value}
-              data={[...options, { value: "custom", label: "Custom" }]}
-              disabled={Boolean(operation)}
-              onChange={(value) => {
-                setCustom(value === "custom");
-                if (value !== "custom")
-                  setSelection(options.find((option) => option.value === value)?.target ?? null);
-              }}
-            />
-            <Button
-              variant="default"
-              disabled={Boolean(operation) || (!selection && !custom)}
-              onClick={() => {
-                setSelection(null);
-                setCustom(false);
-              }}
-            >
-              Reset
-            </Button>
-            <Button
-              disabled={Boolean(operation) || !selection || samePlacement(chosen, placed)}
-              loading={previewing.isPending}
-              onClick={() => previewing.mutate(chosen)}
-            >
-              Preview Changes
-            </Button>
-          </Group>
-        ),
-      )}
+      {placement()}
       <DataTable
         label="GPU Workloads"
         rows={workloads}
@@ -588,6 +556,43 @@ export function RuntimeWorkloads({
           </>
         )}
       />
+      {workloads.length > 0 && (
+        // On phones the picker fills its row, with the buttons right-aligned below it.
+        <Group gap="xs" wrap={phone ? "wrap" : "nowrap"} justify="space-between">
+          <Select
+            aria-label="GPU Placement"
+            w={phone ? "100%" : 240}
+            allowDeselect={false}
+            value={individual ? "custom" : preset?.value}
+            data={[...options, { value: "custom", label: "Custom" }]}
+            disabled={Boolean(operation)}
+            onChange={(value) => {
+              setCustom(value === "custom");
+              if (value !== "custom")
+                setSelection(options.find((option) => option.value === value)?.target ?? null);
+            }}
+          />
+          <Group gap="xs" wrap="nowrap" ml="auto">
+            <Button
+              variant="default"
+              disabled={Boolean(operation) || (!selection && !custom)}
+              onClick={() => {
+                setSelection(null);
+                setCustom(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              disabled={Boolean(operation) || !selection || samePlacement(chosen, placed)}
+              loading={previewing.isPending}
+              onClick={() => previewing.mutate(chosen)}
+            >
+              Preview Changes
+            </Button>
+          </Group>
+        </Group>
+      )}
       <Group justify="space-between" gap="xs">
         {shown && line ? (
           <Group gap="xs" wrap="nowrap" role="status" miw={0}>
