@@ -171,6 +171,7 @@ function Browser({
               }),
             )
           }
+          searchName={search.view === "models" ? undefined : "Creators"}
           query={text}
           onQueryChange={setText}
           filters={filters}
