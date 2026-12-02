@@ -19,6 +19,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
 
+import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import { lineDiff } from "../line-diff.js";
 import { imageMimes } from "../reference-names.js";
 import { promptInstruction } from "./../prompt-instructions.js";
@@ -1140,4 +1141,62 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     },
     { destructiveHint: true },
   );
+
+  tool(
+    server,
+    "settings",
+    "studio settings",
+    "Read or change Studio-wide settings for everyone, only when asked: Where Work Runs (default models, Dream's sides, starting clip length), the Background AI and Gallery Metadata switches, and Dream Policy. Read first; change each by its key. null returns a value to its default.",
+    {
+      changes: z
+        .array(
+          z.object({
+            key: z.string().trim().min(1).max(100),
+            value: z.union([z.string().max(256), z.number(), z.boolean(), z.null()]),
+          }),
+        )
+        .min(1)
+        .max(10)
+        .optional()
+        .describe("Omit to read."),
+    },
+    async ({ changes = [] }, signal) => {
+      const read = () => api("GET", "/api/settings/deployment", undefined, signal);
+      const allowed = new Set(Object.keys(settingsView(await read()).settings));
+      const other = changes.find((change) => !allowed.has(change.key));
+      if (other) throw new Error(`${other.key} isn't a setting this tool changes. Read first.`);
+      for (const change of changes) await api("POST", "/api/settings/deployment", change, signal);
+      return mcpJson(settingsView(await read()));
+    },
+    { destructiveHint: false },
+  );
+}
+
+/**
+ * Studio-wide settings as the settings tool shows them, by key: Where Work Runs, the switches
+ * (without Usage Statistics and Taste Updates, which it leaves to Settings) and Dream Policy.
+ */
+function settingsView({ defaults, catalogue, dream, work }) {
+  const entry = ({ value, locked, bound, label }) => ({
+    ...(label ? { label } : {}),
+    value,
+    ...(bound !== undefined ? { max: bound } : {}),
+    ...(locked ? { locked: true } : {}),
+  });
+  const models = [defaults.image, defaults.video, defaults.text].map((setting) => [
+    setting.key,
+    { ...entry({ ...setting, value: setting.configured || null }), effective: setting.effective },
+  ]);
+  const switches = catalogue
+    .filter(({ key }) => !["STUDIO_TASTE_UPDATES", usageStatisticsSetting].includes(key))
+    .map((flag) => [flag.key, entry(flag)]);
+  return {
+    settings: Object.fromEntries([
+      ...models,
+      ...Object.values(work).map((setting) => [setting.key, entry(setting)]),
+      ...switches,
+      ...Object.values(dream).map((setting) => [setting.key, entry(setting)]),
+    ]),
+    text_models: defaults.textModels,
+  };
 }
