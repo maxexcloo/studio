@@ -227,9 +227,10 @@ function firstAt(tiles: { top: number }[], top: number) {
 const gridTop = (host: HTMLElement) => host.getBoundingClientRect().top + window.scrollY;
 
 /**
- * A virtualised masonry of every loaded item. In time order, it heads each day and adds the date scrubber.
+ * A virtualised masonry of every loaded item. In time order, it heads each day and adds the date
+ * scrubber. Memoised: the gallery renders with each viewer step, the grid only as its values change.
  */
-export function MediaGrid({
+export const MediaGrid = memo(function MediaGrid({
   items,
   comparisonMembers,
   results,
@@ -455,7 +456,7 @@ export function MediaGrid({
       )}
     </>
   );
-}
+});
 
 /**
  * One placed tile. Memoised: a scroll changes which tiles are placed, not the tiles themselves, so
