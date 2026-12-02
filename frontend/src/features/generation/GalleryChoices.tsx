@@ -78,7 +78,7 @@ export function GalleryChoices({
   tile: TileChoice;
   onLayer?: (open: boolean) => void;
 }) {
-  const { query, filters, originalsOnly } = browser.state;
+  const { filters, originalsOnly } = browser.state;
   const tab = galleryTabs.some((item) => item.value === browser.state.tab)
     ? browser.state.tab
     : "gallery";
@@ -109,7 +109,17 @@ export function GalleryChoices({
         ]
       : []),
   ]);
+  // Typing renders only the choices; the editor that keeps the browsing takes the query once it
+  // settles.
+  const [query, setQuery] = useState(browser.state.query);
   const [search] = useDebouncedValue(query, 250);
+  const { setState, scroll } = browser;
+  const kept = browser.state.query;
+  useEffect(() => {
+    if (search === kept) return;
+    scroll.current = 0;
+    setState((previous) => ({ ...previous, query: search }));
+  }, [search, kept, scroll, setState]);
   const { listing, items: loaded } = useGalleryMedia(
     search,
     applied,
@@ -160,7 +170,7 @@ export function GalleryChoices({
         onTabChange={(tab) => browse({ tab })}
         searched={searched}
         query={query}
-        onQueryChange={(query) => browse({ query })}
+        onQueryChange={setQuery}
         filterCount={activeFilters.length}
         onClearFilters={() => browse({ filters: emptyGalleryFilters, originalsOnly: false })}
         actions={
