@@ -503,8 +503,7 @@ test("Account menu names the account by its email and opens the account workspac
   await expect(page.getByRole("tooltip", { name: "Actions", exact: true })).toBeHidden();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Account",
-    ...(testInfo.project.use.isMobile ? ["Install Studio"] : []),
-    "Library",
+    ...(testInfo.project.use.isMobile ? ["Install Studio", "Library"] : []),
     "Settings",
     "Sign Out",
   ]);
