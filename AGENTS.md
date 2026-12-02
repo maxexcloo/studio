@@ -228,7 +228,8 @@ recur across features.
   reacts. On phones the first outside tap consumes the pointer and click,
   leaving the control beneath for the next tap. A closing layer no longer
   counts while it fades out. In the viewer, Escape first leaves a text box,
-  keeping its edit, then closes the docked Details, then the viewer.
+  keeping its edit, then leaves media alone, then closes the docked Details,
+  then the viewer.
   `ui/popupClicks.ts` owns this: custom handlers defer to `layerAbove(owner)`,
   and dialogs that can have another dialog above use `closeWhenTop`.
 - A trigger's tooltip is a `PopupTooltip` wrapping `Popover.Target` or
@@ -323,7 +324,8 @@ recur across features.
   The header keeps its title and metadata to one line each, leaving the full
   text to Details, so media stays put between items. Desktop controls float
   on the viewer backdrop, and phone controls use a separate bottom dock. A
-  touch tap cycles through actions, actions with thumbnails and media alone.
+  touch tap cycles through actions, actions with thumbnails and media alone;
+  on desktop C shows the media alone or brings the controls back.
   Hiding the chrome gives its space back to
   the media. Swipe up opens Details, except in Dream, where up is Like and
   down opens Details. A video's play/pause and sound share `VideoControls`,
