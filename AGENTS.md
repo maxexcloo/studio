@@ -194,7 +194,8 @@ recur across features.
   they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the media are
   verdicts that tilt the card and stamp its answer while the next card waits
   behind: left Pass, right Accept, up Like; down opens Details. A tap or C
-  shows the media alone. Nothing in the view moves from side to side or card
+  shows the media alone, where left and right still Pass and Accept, up
+  opens Details and down brings the card back. Nothing in the view moves from side to side or card
   to card. Undo steps back through the session's judgements. Dream shows one
   card per unseen idea, set or comparison. Gallery Review rates existing
   results in the same view, and Dream's Review opens it rather than repeating
@@ -337,8 +338,8 @@ recur across features.
   touch tap cycles through actions, actions with thumbnails and media alone;
   on desktop C shows the media alone or brings the controls back.
   Hiding the chrome gives its space back to
-  the media. Swipe up opens Details, except in Dream, where up is Like and
-  down opens Details. A video's play/pause and sound share `VideoControls`,
+  the media. Swipe up opens Details, except on Dream's card, where up is Like
+  and down opens Details. A video's play/pause and sound share `VideoControls`,
   shown over a media corner or at the trailing end of Dream's caption row.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
