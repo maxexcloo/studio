@@ -18,9 +18,13 @@ import {
 } from "../shared/characters.ts";
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
-import { inferredCards, isCardSource } from "./domain/card-inference.ts";
 import { directRoute } from "./domain/direct-route.ts";
-import { eachGalleryItem, filterVisibleGallery, galleryJobItems } from "./gallery/store.js";
+import {
+  filterVisibleGallery,
+  findGalleryItem,
+  galleryItems,
+  galleryJobItems,
+} from "./gallery/store.js";
 import {
   ownerDocumentName,
   runtimeTransaction,
@@ -388,7 +392,6 @@ const recentImages = (ownerId) => ({
 });
 
 function* cardSuggestions(item) {
-  const inferred = isCardSource(item) && inferredCards(item.cardSuggestions);
   for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
     const context = item.dream?.cardContext?.[noun] ?? item.resultSet?.context?.[noun];
     const name = context?.name?.trim();
@@ -399,16 +402,7 @@ function* cardSuggestions(item) {
       name.length <= maxCardName &&
       description.length <= maxCardDescription
     )
-      yield { id: suggestionId(kind, name), kind, name, description, provenance: "explicit" };
-    else if (inferred?.[noun]) {
-      const fields = inferred[noun];
-      yield {
-        id: suggestionId(kind, fields.name),
-        kind,
-        ...fields,
-        provenance: "inferred",
-      };
-    }
+      yield { id: suggestionId(kind, name), kind, name, description };
   }
 }
 
@@ -421,24 +415,16 @@ function listSuggestions(ownerId) {
     for (const card of listCards(kind, ownerId)) seen.add(suggestionId(kind, card.name));
   }
   const suggestions = [];
-  const images = recentImages(ownerId);
-  for (const [provenance, query] of [
-    ["explicit", { withCardContext: true }],
-    ["inferred", { withInferredCards: true }],
-  ]) {
-    for (const item of eachGalleryItem({ ...images, ...query })) {
-      const candidates = [...cardSuggestions(item)].filter(
-        (candidate) => candidate.provenance === provenance && !seen.has(candidate.id),
-      );
-      if (!candidates.length || !canSuggestFrom(item)) continue;
-      for (const candidate of candidates) {
-        seen.add(candidate.id);
-        suggestions.push({
-          ...candidate,
-          source: { id: item.id, thumbnailUrl: item.thumbnailUrl || item.url },
-        });
-        if (suggestions.length === 30) return suggestions;
-      }
+  for (const item of galleryItems({ ...recentImages(ownerId), withCardContext: true })) {
+    const candidates = [...cardSuggestions(item)].filter(({ id }) => !seen.has(id));
+    if (!candidates.length || !canSuggestFrom(item)) continue;
+    for (const candidate of candidates) {
+      seen.add(candidate.id);
+      suggestions.push({
+        ...candidate,
+        source: { id: item.id, thumbnailUrl: item.thumbnailUrl || item.url },
+      });
+      if (suggestions.length === 30) return suggestions;
     }
   }
   return suggestions;
@@ -459,21 +445,10 @@ function reviewSuggestion(account, ownerId, { params, body }, action) {
             status: 409,
             payload: { ok: false, error: "That suggestion has already been reviewed." },
           };
-    const [source] = eachGalleryItem({ ...recentImages(ownerId), ids: [body.sourceId] });
+    const source = findGalleryItem({ ...recentImages(ownerId), ids: [body.sourceId] });
     if (!canSuggestFrom(source)) return missing;
     const suggestion = [...cardSuggestions(source)].find(({ id }) => id === params.id);
     if (!suggestion) return missing;
-    // An explicit suggestion may have arrived while the inferred proposal was open.
-    if (
-      suggestion.provenance === "inferred" &&
-      eachGalleryItem({ ...recentImages(ownerId), withCardContext: true }).some(
-        (item) =>
-          [...cardSuggestions(item)].some(
-            ({ id, provenance }) => id === suggestion.id && provenance === "explicit",
-          ) && canSuggestFrom(item),
-      )
-    )
-      return missing;
     const { kind } = suggestion;
     const name = typeof body.name === "string" ? body.name : suggestion.name;
     if (action === "accept") {

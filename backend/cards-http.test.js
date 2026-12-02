@@ -335,7 +335,7 @@ test(
     }
 
     await t.test(
-      "Library Inbox reviews only visible owned generations with explicit or inferred card context",
+      "Library Inbox reviews only visible owned generations with card context",
       async () => {
         const artist = cookies.artist;
         const other = cookies.other;
@@ -450,85 +450,6 @@ test(
           200,
         );
         assert.deepEqual(await inbox(), []);
-
-        const proposed = (name, evidence = "A fur collar and brass buttons") => ({
-          name,
-          description: "A dark double-breasted coat with a fur collar and brass buttons.",
-          evidence,
-        });
-        const proposedOutfit = proposed("Brass-Button Greatcoat");
-        const proposedCharacter = {
-          name: "Copper Bob",
-          description: "A round face with a short copper bob and straight bangs.",
-          evidence: "Copper hair frames a round face",
-        };
-        const proposedScene = {
-          name: "Brick Signal Box",
-          description: "A narrow brick building with a glazed upper floor beside railway points.",
-          evidence: "Railway points run beside the brick base",
-        };
-        seed("inferred", {
-          cardSuggestions: {
-            character: proposedCharacter,
-            outfit: proposedOutfit,
-            scene: proposedScene,
-          },
-        });
-        seed("inferred-again", {
-          cardSuggestions: {
-            outfit: { ...proposedOutfit, name: "brass-button   GREATCOAT" },
-          },
-        });
-        seed("declared", chat({ scene: named(proposedScene.name, "An explicitly named setting") }));
-        seed("inferred-generic", { cardSuggestions: { character: proposed("A Person") } });
-        seed("inferred-missing", { cardSuggestions: { scene: proposed("Missing Steps") } }, false);
-        seed("inferred-foreign", {
-          ownerId: otherId,
-          cardSuggestions: { outfit: proposed("Velvet Riding Coat") },
-        });
-        seed("inferred-limited", {
-          ownerId: await owner(cookies.limited),
-          cardSuggestions: { outfit: proposed("Silk Riding Coat") },
-        });
-        const proposals = await inbox();
-        assert.deepEqual(proposals.map(({ kind, provenance }) => [kind, provenance]).sort(), [
-          ["characters", "inferred"],
-          ["outfits", "inferred"],
-          ["scenes", "explicit"],
-        ]);
-        const [declared] = proposals;
-        assert.equal(declared.description, "An explicitly named setting");
-        const inferredCharacter = proposals.find(({ kind }) => kind === "characters");
-        assert.equal(inferredCharacter.evidence, proposedCharacter.evidence);
-        assert.equal(inferredCharacter.source.id, "inferred");
-        assert.equal(
-          (await review({ ...declared, source: inferredCharacter.source }, "accept")).status,
-          404,
-        );
-        assert.deepEqual(
-          (await inbox(other)).map(({ name }) => name),
-          ["Other Scene", "Velvet Riding Coat"],
-        );
-        assert.equal((await call("/api/card-inbox", { cookie: cookies.limited })).status, 403);
-        assert.equal((await review(inferredCharacter, "accept", other)).status, 404);
-        assert.equal((await review(inferredCharacter, "dismiss", other)).status, 404);
-        assert.equal((await call("/api/characters", { cookie: artist })).body.characters.length, 1);
-        assert.equal((await review(inferredCharacter, "accept")).status, 200);
-        const created = (await call("/api/characters", { cookie: artist })).body.characters.find(
-          ({ name }) => name === proposedCharacter.name,
-        );
-        assert.equal(created.references[0].galleryItemId, "inferred");
-        const inferredOutfit = proposals.find(({ kind }) => kind === "outfits");
-        assert.equal((await review(inferredOutfit, "dismiss")).status, 200);
-        assert.deepEqual(
-          (await inbox()).map(({ id }) => id),
-          [declared.id],
-        );
-        assert.equal(
-          (await call(`/api/characters/${created.id}`, { method: "DELETE", cookie: artist }))
-            .status,
-          200,
-        );
       },
     );
 

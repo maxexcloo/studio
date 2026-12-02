@@ -14,6 +14,7 @@ import { createResultNumbers } from "../domain/result-numbers.ts";
 import { generationRecord } from "../generation-record.js";
 import { mediaFile, mediaParams, mediaPath, mediaUrls, videoPattern } from "../media-paths.js";
 import {
+  cardContext,
   chatConversation,
   chatTurn,
   dreamArm,
@@ -95,7 +96,6 @@ const listVersionFor = (query) =>
     : listVersion;
 const enrichment = new Set([
   "caption",
-  "cardSuggestions",
   "editSteps",
   "motionIdeas",
   "nextSteps",
@@ -185,11 +185,7 @@ function where(query = {}) {
     );
   }
   if (query.setId) add("set_id = ?", query.setId);
-  if (query.withCardContext)
-    add(
-      "(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')",
-    );
-  if (query.withInferredCards) add("json_type(value, '$.cardSuggestions') = 'object'");
+  if (query.withCardContext) add(cardContext);
   if (query.withoutResultMenus)
     add(`(
       coalesce(json_array_length(value, '$.nextSteps.steps'), 0) = 0
@@ -284,6 +280,7 @@ function where(query = {}) {
  * status is common (most items are done), and for Dream states the Dream index.
  */
 function indexFor(query) {
+  if (query.withCardContext) return "INDEXED BY studio_gallery_card_context";
   if (query.dreamProject !== undefined) return "INDEXED BY studio_gallery_dream_project";
   if (query.dreamState !== undefined) return "INDEXED BY studio_gallery_dream";
   if (query.ownGeneration && query.rating && !query.ids)

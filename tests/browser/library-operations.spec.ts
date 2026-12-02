@@ -69,7 +69,6 @@ test("Inbox applies quick decisions immediately and restores only failed selecti
     kind: "scenes",
     name,
     description: `A quiet ${name.toLowerCase()}.`,
-    provenance: "explicit",
     source: { id: `source-${name}`, thumbnailUrl: image },
   }));
   let release!: () => void;
@@ -130,7 +129,6 @@ test("Inbox applies quick decisions immediately and restores only failed selecti
     kind: "scenes",
     name: "Garden",
     description: "A courtyard garden.",
-    provenance: "explicit",
     source: { id: "source-Garden", thumbnailUrl: image },
   });
   await openNav(page, "Library");

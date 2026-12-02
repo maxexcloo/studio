@@ -2058,7 +2058,6 @@ test("cards reviews owned Library Inbox suggestions with their exact sources", a
     kind: "outfits",
     name: "Workshop Coat",
     description: "Grey canvas coat.",
-    provenance: "inferred",
   };
   const owns = (req, res, next) =>
     req.headers.authorization === `Bearer ${userToken}`

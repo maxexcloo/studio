@@ -22,6 +22,7 @@ export const dreamPair = field("dream.pair");
 export const dreamProject = field("dream.projectId");
 export const chatConversation = field("chat.conversationId");
 export const chatTurn = field("chat.turnId");
+export const cardContext = `(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')`;
 export const listedChatSet =
   "set_id IS NOT NULL AND unlisted = 0 AND uploaded = 0 AND status = 'done'";
 
@@ -76,8 +77,8 @@ const galleryOrderIndex = `uploaded, unlisted, ${galleryOrder}, status, type, ra
 
 /** The indexes over `galleryColumns`: gallery order with and without an owner, jobs, ids, sets,
  * states, Dream states (with arms and comparison sides, so Dream's counts read the index alone),
- * an owner's prompts (a repeated prompt's title), times (recent work) and runs (profile feedback,
- * read from the index alone). */
+ * an owner's prompts (a repeated prompt's title), times (recent work), runs (profile feedback,
+ * read from the index alone) and card context (the Library Inbox). */
 const galleryIndexes: [name: string, keys: string, condition?: string][] = [
   ["studio_gallery_order", galleryOrderIndex],
   ["studio_gallery_owner_order", `owner_id, ${galleryOrderIndex}`],
@@ -101,6 +102,7 @@ const galleryIndexes: [name: string, keys: string, condition?: string][] = [
   ["studio_gallery_dream_project", `owner_id, ${dreamProject}`],
   ["studio_gallery_prompt", "owner_id, json_extract(value, '$.prompt')"],
   ["studio_gallery_created", "created_ms"],
+  ["studio_gallery_card_context", "owner_id, created_ms", cardContext],
   [
     "studio_gallery_runs",
     "created_ms, key, unlisted, status, rating, json_extract(value, '$.settings.profileId'), json_extract(value, '$.timing.queueMs'), json_extract(value, '$.timing.runMs')",

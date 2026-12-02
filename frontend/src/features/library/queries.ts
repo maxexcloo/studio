@@ -12,7 +12,7 @@ export type CardSuggestion = {
   name: string;
   description: string;
   source: { id: string; thumbnailUrl: string };
-} & ({ provenance: "explicit" } | { provenance: "inferred"; evidence: string });
+};
 
 export const cardInboxQuery = queryOptions({
   queryKey: ["card-inbox"],
