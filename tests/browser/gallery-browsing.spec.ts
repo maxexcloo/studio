@@ -1035,7 +1035,7 @@ test("Selection extends with Shift, picks in-progress or failed work and acts fr
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Delete");
-  const confirm = page.getByRole("dialog", { name: "Delete Selected Items", exact: true });
+  const confirm = page.getByRole("dialog", { name: "Delete Items", exact: true });
   await expect(confirm).toContainText("Delete 2 items");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect
@@ -1268,7 +1268,7 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   await page.getByRole("button", { name: "All", exact: true }).click();
   await selectionAction(page, "Delete").click();
   await page
-    .getByRole("dialog", { name: "Delete Selected Items", exact: true })
+    .getByRole("dialog", { name: "Delete Items", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect.poll(() => state.gallery.map((item) => item.id)).toEqual(["selection-2"]);

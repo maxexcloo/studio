@@ -170,6 +170,16 @@ test("forged, mismatched or stale identity tokens are refused", async () => {
   const { client } = provider(() => "");
   const { state } = await client.start();
   await assert.rejects(client.finish(callback(state, "a-different-browser")), /started elsewhere/);
+
+  // One client's repeated starts replace only its own oldest, never another's.
+  const theirs = await client.start("client:198.51.100.2");
+  const mine = [];
+  for (let index = 0; index < 6; index++) mine.push(await client.start("client:198.51.100.1"));
+  await assert.rejects(client.finish(callback(mine[0].state)), /expired/);
+  await assert.rejects(
+    client.finish(callback(theirs.state)),
+    (error) => !/expired/.test(error.message),
+  );
 });
 
 test("verified emails link to matching accounts; other identities become new accounts on the default group", async () => {

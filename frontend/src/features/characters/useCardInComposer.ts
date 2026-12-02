@@ -1,3 +1,4 @@
+import { profileForRun } from "../../../../shared/profiles.ts";
 import {
   type Draft,
   defaultProfile,
@@ -5,7 +6,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { useOpenComposer } from "../generation/openComposer";
-import { isProfile, profileForRun, referenceDetails, referencePatch } from "../generation/payload";
+import { isProfile, referenceDetails, referencePatch } from "../generation/payload";
 import { orderedReferences } from "../generation/references";
 import { promptCardApplied, rememberCard, withPromptCard } from "./cardParts";
 import { characterEditor } from "./CharacterChoices";

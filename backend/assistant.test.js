@@ -704,6 +704,7 @@ test("LoRA suggestions require shot evidence for sliders and concepts, and a non
     { name: "face.safetensors", info: { type: "slider", tags: ["eyes"] } },
     { name: "buttons.safetensors", info: { type: "slider", tags: ["coat"] } },
     { name: "bust.safetensors", info: { type: "concept", tags: ["portrait"] } },
+    { name: "coatcut.safetensors", info: { type: "concept", tags: ["coat"] } },
   ];
   const seen = fakeGateway(() =>
     json(
@@ -715,6 +716,8 @@ test("LoRA suggestions require shot evidence for sliders and concepts, and a non
           { name: "face.safetensors", strength: 0, evidence: "Both eyes clearly visible" },
           { name: "buttons.safetensors", strength: 0.5, evidence: "a coat" },
           { name: "bust.safetensors", strength: 0.8 },
+          // A concept's evidence may use its own words, unlike a slider's.
+          { name: "coatcut.safetensors", strength: 0.8, evidence: "a coat" },
         ],
       }),
     ),
@@ -729,7 +732,7 @@ test("LoRA suggestions require shot evidence for sliders and concepts, and a non
   const result = await engine.matchLoras(options);
   assert.deepEqual(
     result.loras.map(({ name }) => name),
-    ["eyelid.safetensors"],
+    ["eyelid.safetensors", "coatcut.safetensors"],
   );
   const [system, user] = seen.calls[0].body.messages;
   assert.match(system.content, /the target is covered, hidden, out of frame/);

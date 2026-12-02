@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 
 import { maxModifiers } from "../../../../shared/animate";
-import { isCloudProfile, pictureSlots } from "../../../../shared/profiles";
+import { isCloudProfile, pictureSlots, profileForRun } from "../../../../shared/profiles";
 import type { StudioSession } from "../../../../shared/queue";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api, post } from "../../api";
@@ -29,7 +29,6 @@ import {
   generationInput,
   isProfile,
   profileForLoras,
-  profileForRun,
   profileName,
   takesReferences,
 } from "../generation/payload";

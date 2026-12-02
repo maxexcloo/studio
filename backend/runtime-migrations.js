@@ -4,6 +4,7 @@ import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
 import { reloadDeploymentSettings } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { loraRename } from "./lora-rename.js";
 import { projectsSimplify } from "./projects-simplify.js";
 import { tasteSimplify } from "./taste-simplify.js";
 import { uncensoredNames } from "./uncensored-names.js";
@@ -54,6 +55,16 @@ const steps = [
       plan.accounts.length +
       plan.dreams.length +
       plan.retiredOverrides.length,
+    online: true,
+    reload: () => {
+      reloadDeploymentSettings();
+      reloadAccountPreferences();
+    },
+  },
+  {
+    name: "loraRename",
+    run: loraRename,
+    changes: (plan) => plan.documents.length + plan.presets,
     online: true,
     reload: () => {
       reloadDeploymentSettings();

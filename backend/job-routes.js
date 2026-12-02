@@ -88,11 +88,4 @@ export function registerJobRoutes(app, { store, queue }) {
       payload: { ok: true, ...(after && after !== "cancelled" ? { status: after } : {}) },
     };
   });
-
-  app.post("/api/queue/cancel", async (req, res) => {
-    const ownerId = ownerIdForRequest(req);
-    // A cancel the worker can't confirm yet stays recorded; recovery finishes it.
-    await Promise.allSettled(store.openJobs(ownerId).map((job) => queue.cancel(ownerId, job.id)));
-    res.json({ ok: true });
-  });
 }

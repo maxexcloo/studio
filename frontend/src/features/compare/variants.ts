@@ -6,6 +6,7 @@ import {
   isCloudProfile,
   loraName,
   loraStrengthSweep,
+  profileForRun,
   profileNameParts,
 } from "../../../../shared/profiles";
 import { selectedResolution } from "../../../../shared/resolution";
@@ -32,7 +33,6 @@ import {
   generationInput,
   generationLoras,
   isProfile,
-  profileForRun,
   profileName,
   referenceAsset,
   referenceDetails,

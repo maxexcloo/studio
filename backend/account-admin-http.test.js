@@ -97,6 +97,15 @@ after(async () => {
   fs.rmSync(directory, { recursive: true, force: true });
 });
 
+test("a signed-out request is refused before its body is read", async () => {
+  const response = await fetch(base + "/api/preferences", {
+    method: "PATCH",
+    headers: { "content-type": "application/json", "x-studio": "1" },
+    body: "{ not json",
+  });
+  assert.equal(response.status, 401);
+});
+
 test(
   "a member turns granted LoRAs and Uncensored Models off for itself",
   { timeout: 30_000 },

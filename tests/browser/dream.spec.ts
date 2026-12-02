@@ -1107,7 +1107,7 @@ test("Settings › Taste shows what Studio learnt and saves the person's own tas
   await expect(learnt.getByText("Still harbours in soft light.", { exact: true })).toBeVisible();
   await learnt.getByRole("button", { name: "Show Details", exact: true }).click();
   await expect(learnt.getByRole("button", { name: "Portrait 2:3", exact: true })).toBeVisible();
-  const mine = page.getByRole("region", { name: "Preferences", exact: true });
+  const mine = page.getByRole("region", { name: "Your Rules", exact: true });
   await expect(mine.getByText("Model: Image Quality", { exact: true })).toBeVisible();
 
   // Learnt words are steered from their menus: Prefer Less appears under the matching preference until removed.
@@ -1242,7 +1242,7 @@ test("Taste shows keep rates by model and tag kind, and marks values from their 
   await expect(row("Colours", "golden light")).toHaveCount(0);
   await expect(
     page
-      .getByRole("region", { name: "Preferences", exact: true })
+      .getByRole("region", { name: "Your Rules", exact: true })
       .getByText("Tag: golden light", { exact: true }),
   ).toBeVisible();
   // Exclusions are for words and tags; a model can only be a favourite or less of.

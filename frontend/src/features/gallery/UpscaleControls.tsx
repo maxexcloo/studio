@@ -27,7 +27,7 @@ import { usePhone } from "../../ui/usePhone";
 import { useIsAdmin } from "../auth/AccountGate";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { queueQuery } from "../generation/Queue";
-import { downloadsQuery } from "../library/queries";
+import { useDownloadAction } from "../library/useModelDownloads";
 import { useActionSetting } from "../settings/accountPreferences";
 import { itemAction } from "./itemActions";
 import { galleryKey } from "./queries";
@@ -125,15 +125,12 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const faceDetail = face && faceAvailable;
   // An administrator can fetch the catalogue's face detector from here; Library › Imports shows it.
   const admin = useIsAdmin();
-  const faceDownload = useMutation({
-    mutationFn: (id: string) => post("/api/models/downloads", { id }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: downloadsQuery.queryKey }),
-  });
+  const faceDownload = useDownloadAction();
   const download = admin && detector?.nodesInstalled ? detector.download : undefined;
   const downloadFaceDetector = download && {
     label: download.label,
     pending: faceDownload.isPending,
-    run: () => faceDownload.mutate(download.id),
+    run: () => faceDownload.mutate({ item: download, action: "start" }),
   };
   const request = {
     ...(engine && { engine }),

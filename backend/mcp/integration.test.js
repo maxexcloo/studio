@@ -824,18 +824,26 @@ test("account signed result links survive restart without persisting bearer toke
   assert.ok(link);
 
   let available = true;
+  const file = path.join(first.dataDir, "signed.png");
+  fs.writeFileSync(file, png);
   const restarted = await fixture(t, {
     dataDir: first.dataDir,
     enabled: false,
     accountMode: true,
     resolveSignedResult: async (owner, jobId, index) =>
       available && owner === account.userId && jobId === id && index === 0
-        ? { content: png, mime: "image/png" }
+        ? { file, mime: "image/png" }
         : null,
   });
   const response = await fetch(localLink(restarted, link));
   assert.equal(response.status, 200);
+  assert.equal(response.headers.get("content-type"), "image/png");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), png);
+  // The file streams, answering a player's byte ranges.
+  const part = await fetch(localLink(restarted, link), { headers: { range: "bytes=0-3" } });
+  assert.equal(part.status, 206);
+  assert.equal(part.headers.get("content-range"), `bytes 0-3/${png.length}`);
+  assert.deepEqual(Buffer.from(await part.arrayBuffer()), png.subarray(0, 4));
   available = false;
   assert.equal((await fetch(localLink(restarted, link))).status, 404);
 });
@@ -8060,6 +8068,7 @@ test("admin tools register only for an administrator's own token, and for a gate
     "placement",
     "accounts",
     "maintenance",
+    "settings",
   ];
   const has = (names) => adminToolNames.filter((name) => names.includes(name));
   const direct = await toolNames(await f.client("", adminToken));
@@ -8410,6 +8419,7 @@ test("admin tools go through the Library and profile routes with the administrat
 
   const edited = data(
     await call(client, "catalogue_edit", {
+      action: "edit",
       key: "loras/glow.safetensors",
       patch: { title: "Glow FX" },
     }),
@@ -8418,6 +8428,7 @@ test("admin tools go through the Library and profile routes with the administrat
   assert.equal(
     (
       await call(client, "catalogue_edit", {
+        action: "edit",
         key: "loras/glow.safetensors",
         patch: { sha256: "f".repeat(64) },
       })
@@ -10216,6 +10227,51 @@ test("admin tools chain a Library search, a one-call install and a named update 
   assert.deepEqual(seen.at(-1).body, { hash: "dup-hash" });
   await failure(admin, "maintenance", { action: "pause_all", apply: true });
 
+  // Settings reads Studio-wide values by key and changes only those it shows.
+  const deployment = {
+    defaults: {
+      image: { key: "STUDIO_DEFAULT_IMAGE_PROFILE", configured: "", effective: "image:a" },
+      video: { key: "STUDIO_DEFAULT_VIDEO_PROFILE", configured: "video:b", effective: "video:b" },
+      text: { key: "STUDIO_DEFAULT_TEXT_PROFILE", configured: "", effective: "", locked: true },
+      textModels: ["local/auto"],
+      profiles: [],
+    },
+    work: { videoSeconds: { key: "STUDIO_VIDEO_SECONDS", value: 5 } },
+    catalogue: [
+      { key: "STUDIO_GALLERY_TITLES", label: "Gallery Titles", value: true },
+      { key: "STUDIO_USAGE_STATISTICS", label: "Collect Usage Statistics", value: false },
+    ],
+    dream: {
+      dailyImagesLimit: { key: "STUDIO_DREAM_MAX_DAILY_IMAGES", value: 500, bound: 10000 },
+    },
+  };
+  f.app.get("/api/settings/deployment", (_req, res) => res.json({ ok: true, ...deployment }));
+  f.app.post("/api/settings/deployment", record({ ok: true }));
+  assert.deepEqual(data(await call(admin, "settings", {})).settings, {
+    STUDIO_DEFAULT_IMAGE_PROFILE: { value: null, effective: "image:a" },
+    STUDIO_DEFAULT_VIDEO_PROFILE: { value: "video:b", effective: "video:b" },
+    STUDIO_DEFAULT_TEXT_PROFILE: { value: null, locked: true, effective: "" },
+    STUDIO_VIDEO_SECONDS: { value: 5 },
+    STUDIO_GALLERY_TITLES: { label: "Gallery Titles", value: true },
+    STUDIO_DREAM_MAX_DAILY_IMAGES: { value: 500, max: 10000 },
+  });
+  await call(admin, "settings", {
+    changes: [
+      { key: "STUDIO_GALLERY_TITLES", value: false },
+      { key: "STUDIO_VIDEO_SECONDS", value: null },
+    ],
+  });
+  assert.deepEqual(
+    seen.slice(-2).map((entry) => entry.body),
+    [
+      { key: "STUDIO_GALLERY_TITLES", value: false },
+      { key: "STUDIO_VIDEO_SECONDS", value: null },
+    ],
+  );
+  const changed = seen.length;
+  await failure(admin, "settings", { changes: [{ key: "STUDIO_USAGE_STATISTICS", value: true }] });
+  assert.equal(seen.length, changed);
+
   // An ordinary account's token has none of these and reaches none of their routes.
   const user = await f.client("", userToken);
   const before = seen.length;
@@ -10225,6 +10281,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
     ["import", { url: "https://civitai.com/models/1", install: true }],
     ["imports", { action: "remove", id: "imp-glow" }],
     ["updates", { action: "check", query: "glow" }],
+    ["settings", { changes: [{ key: "STUDIO_GALLERY_TITLES", value: false }] }],
   ])
     await failure(user, name, args);
   assert.equal(seen.length, before);

@@ -5,6 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
+import { profileForRun } from "../../../../shared/profiles.ts";
 import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
 import { titleCase } from "../../../../shared/titles";
 import { post } from "../../api";
@@ -34,12 +35,7 @@ import { CustomDialog } from "../generation/CustomDialog";
 import { defaultProfile, useDraft, useGeneration } from "../generation/GenerationProvider";
 import { failedForGood } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
-import {
-  generationCountLimit,
-  isProfile,
-  profileForRun,
-  takesReferences,
-} from "../generation/payload";
+import { generationCountLimit, isProfile, takesReferences } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
 import { useGalleryReference } from "../generation/references";
@@ -210,7 +206,7 @@ function useSaveToLibrary(
   if (!allowed || item.type !== "image") return null;
   return {
     id: "save-to-library",
-    label: "Save to Library…",
+    label: "Save to Library",
     icon: icons.library,
     menu: [
       (Object.keys(cardKinds) as CardKind[]).map((kind) => {

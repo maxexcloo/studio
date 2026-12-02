@@ -7,6 +7,7 @@ const definitions = {
   discover: { label: "Discover", icon: icons.similar },
   dislike: { label: "Dislike", icon: icons.dislike },
   edit: { label: "Edit", icon: icons.edit },
+  keepAndVary: { label: "Keep & Vary", icon: icons.vary },
   like: { label: "Like", icon: icons.like },
   recreate: { label: "Recreate", icon: icons.recreate },
   report: { label: "Report", icon: icons.report },

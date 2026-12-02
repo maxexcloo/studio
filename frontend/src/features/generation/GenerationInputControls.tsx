@@ -2,14 +2,14 @@ import { Button, ComboboxPopover, SegmentedControl, Tooltip } from "@mantine/cor
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, memo } from "react";
 
-import { isCloudVideoProfile } from "../../../../shared/profiles";
+import { isCloudVideoProfile, profileForRun } from "../../../../shared/profiles";
 import type { GenerationInput, Profile } from "../../types";
 import { icons } from "../../ui/icons";
 import { chipProps, iconChipProps } from "./chip";
 import { GenerationSettings } from "./GenerationSettings";
 import { lengthChoices } from "./length";
 import { LoraPicker, type LoraPickerState, type LoraSuggestions } from "./LoraPicker";
-import { generationCountLimit, profileForLoras, profileForRun } from "./payload";
+import { generationCountLimit, profileForLoras } from "./payload";
 import { ProfilePicker } from "./ProfilePicker";
 import { SizePicker } from "./SizePicker";
 import { SongGuide } from "./SongGuide";

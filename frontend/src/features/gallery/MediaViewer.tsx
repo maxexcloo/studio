@@ -345,8 +345,9 @@ export function MediaViewer({
   const [sheet, setSheet] = useState(false);
   const detailsOpen = phone ? sheet : details;
   const [chrome, setChrome] = useState<"standard" | "full" | "image">("standard");
+  // Phones cycle actions, thumbnails and media alone; desktop C shows the media alone or not.
   const cycling = phone && quiet;
-  const immersive = cycling && chrome === "image";
+  const immersive = quiet && chrome === "image";
   const actionsOpen = !immersive && !sheet;
   const thumbnailsOpen = !cycling || chrome === "full";
   // Navigation replaces the media, and focus on it would fall out of the viewer beyond its keys.
@@ -488,6 +489,7 @@ export function MediaViewer({
   );
   // Escape closes the docked Details first, as the layer over the media, then the viewer.
   function dismiss() {
+    if (immersive && !phone) return setChrome("standard");
     dismissViewer(!phone && details, stage.current, () => setDetails(false), close);
   }
   const toggleDetails = () => {
@@ -654,9 +656,11 @@ export function MediaViewer({
           } else if (event.key === "ArrowUp") {
             event.preventDefault();
             showDetails();
-          } else if (cycling && event.key.toLowerCase() === "c") {
+          } else if (quiet && event.key.toLowerCase() === "c") {
             event.preventDefault();
-            if (!event.repeat) cycleChrome();
+            if (event.repeat) return;
+            if (cycling) cycleChrome();
+            else setChrome(immersive ? "standard" : "image");
           } else if (showNavigation && (event.key === "ArrowLeft" || event.key === "ArrowRight")) {
             event.preventDefault();
             move(event.key === "ArrowLeft" ? -1 : 1);
@@ -691,7 +695,7 @@ export function MediaViewer({
           <div
             className={classes.main}
             data-docked={!bare || undefined}
-            data-viewer-chrome={quiet ? (cycling ? chrome : "full") : undefined}
+            data-viewer-chrome={quiet ? (cycling || immersive ? chrome : "full") : undefined}
           >
             <ViewerChrome
               item={displayed}

@@ -9,7 +9,7 @@ import { SettingRow } from "../../ui/SettingRows";
 import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { queueQuery } from "../generation/Queue";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountAdminQuery } from "./accounts";
 
 const failedItemsQuery = queryOptions({
   queryKey: ["gallery-error-counts"],

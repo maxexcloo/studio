@@ -233,7 +233,8 @@
   background: rgb(0 0 0 / 0.62);
 }
 
-:where(:root[data-phone]) :global([data-by-day]) .timestampDate {
+/* Under a day's heading a tile shows only its time. */
+:global([data-by-day]) .timestampDate {
   display: none;
 }
 

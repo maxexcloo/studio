@@ -167,7 +167,7 @@ export function StatusAction() {
       <div className={classes.panel}>
         {overall}
         <div className={classes.list}>
-          <Queue downloads={downloads} />
+          <Queue downloads={downloads} onOpenItem={close} />
         </div>
         <Divider />
         {status}

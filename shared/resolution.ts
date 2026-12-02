@@ -231,6 +231,10 @@ export function profileStartingSize(profile: DefaultSizedProfile): {
   return { ...size, resolutionTier };
 }
 
+/** Large image draws decode in tiles: a 2K long edge, or as many pixels as 2048 × 1152. */
+export const decodesTiled = (kind: unknown, width: number, height: number) =>
+  kind === "image" && (Math.max(width, height) >= 2048 || width * height >= 2048 * 1152);
+
 /** Apply an explicit native tier; requests without a tier retain their pixel dimensions. */
 export function withResolution<T extends SizedInput>(input: T, profile?: SizedProfile): T {
   if (!resolutionApplies(input, profile) || !isResolution(input.resolutionTier)) return input;

@@ -135,7 +135,7 @@ test("MCP reads current ratings through the production gallery route without exp
   const token = media.token(alice.id, jobId, 1);
   const claims = media.claims(token);
   assert.deepEqual(
-    (await media.signedResult(claims.owner, claims.jobId, claims.index)).content,
+    fs.readFileSync((await media.signedResult(claims.owner, claims.jobId, claims.index)).file),
     png,
   );
   assert.deepEqual((await media.download(alice.id, jobId, 1)).content, png);

@@ -1,4 +1,4 @@
-import { activeLora, runBackend } from "../shared/profiles.ts";
+import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { accountAccessForId } from "./account-store.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
@@ -37,7 +37,6 @@ import {
   listWorkers,
   workerById,
 } from "./workers.js";
-import { runProfile } from "./workflow-modes.js";
 
 /**
  * Studio's generation queue (domain/queue.ts) and its adapters: local workers, with their GPU
@@ -516,7 +515,7 @@ export function createGenerationQueue({
       const listed = (await mediaModels().catch(() => null))?.models?.profiles?.find(
         (profile) => profile.id === input.profileId,
       );
-      const sized = runProfile(listed, input.profileBackend);
+      const sized = profileOnBackend(listed, input.profileBackend);
       try {
         Object.assign(input, withResolution(input, sized));
       } catch (error) {

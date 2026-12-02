@@ -24,6 +24,7 @@ import { Link, useLocation, useNavigate } from "react-router";
 
 import { LoadingState } from "./LoadingState";
 import { SectionErrorBoundary } from "./SectionErrorBoundary";
+import { toolbarHeight } from "./SectionToolbar";
 import { TitleSelect } from "./TitleSelect";
 import { usePhone } from "./usePhone";
 
@@ -243,7 +244,13 @@ const SectionPane = memo(
   }) {
     // Phones name the section in the header's Section Select already.
     const heading = !phone && (
-      <Title order={3} size="h4">
+      <Title
+        order={3}
+        size="h4"
+        mih={toolbarHeight}
+        display="flex"
+        style={{ alignItems: "center" }}
+      >
         {section.label}
       </Title>
     );

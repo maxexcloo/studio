@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { comparisonTitle, isComparisonSet } from "./compare.ts";
-import { queueJobTitle, queueSetTitle } from "./queueLabels.ts";
+import { queueJobTitle, queueSetTitle } from "./queue-labels.ts";
 
 test("queueJobTitle names actions clearly when prompts are empty or being written", () => {
   assert.equal(

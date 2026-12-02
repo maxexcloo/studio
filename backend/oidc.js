@@ -1,7 +1,10 @@
 import * as oauth from "oauth4webapi";
 
 const flowLifetimeMs = 10 * 60 * 1000;
-const maxPendingFlows = 500;
+// Each client's newest unfinished sign-ins, so one client can't push out another's; past the
+// overall ceiling, new sign-ins wait for older ones to finish or expire.
+const maxClientFlows = 5;
+const maxPendingFlows = 10_000;
 
 export function oidcConfigFromEnv(env = process.env) {
   const issuer = String(env.STUDIO_OIDC_ISSUER || "");
@@ -58,7 +61,8 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
     return value;
   }
 
-  async function start() {
+  /** A sign-in for `client` (the caller's rate-limit lane), replacing its oldest past its cap. */
+  async function start(client = "") {
     const provider = await discover();
     const state = oauth.generateRandomState();
     const nonce = oauth.generateRandomNonce();
@@ -78,8 +82,10 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
     }))
       url.searchParams.set(key, value);
     for (const [key, flow] of flows) if (now() - flow.createdAt > flowLifetimeMs) flows.delete(key);
-    if (flows.size >= maxPendingFlows) flows.delete(flows.keys().next().value);
-    flows.set(state, { nonce, verifier, createdAt: now() });
+    const own = [...flows].filter(([, flow]) => flow.client === client);
+    for (const [key] of own.slice(0, own.length - maxClientFlows + 1)) flows.delete(key);
+    if (flows.size >= maxPendingFlows) throw new Error("Too many sign-ins are under way.");
+    flows.set(state, { nonce, verifier, client, createdAt: now() });
     return { url: url.href, state };
   }
 

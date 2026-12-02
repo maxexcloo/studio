@@ -14,6 +14,7 @@ type JobState = {
   backend?: QueueJob["backend"];
   cancelling?: boolean;
   retrying?: boolean;
+  permanent?: boolean;
   reason?: string;
 };
 
@@ -80,7 +81,10 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
 }
 
 /** Failed for good: Studio isn't about to run it again by itself. */
-export const failedForGood = (job: JobState) => job.status === "failed" && !job.retrying;
+export const failedForGood = (job: JobState) =>
+  job.status === "failed" && (job.permanent || !job.retrying);
+/** Failed for good, but running it again may work. */
+export const retryable = (job: JobState) => failedForGood(job) && !job.permanent;
 
 /** A failure Studio recognised, with a headline and what to do; others show the worker's words. */
 export const explainedFailure = (items: MediaItem[] = []) =>

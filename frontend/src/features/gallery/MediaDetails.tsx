@@ -18,7 +18,12 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
 import { characterViewLabels, characterViews } from "../../../../shared/characters";
-import { guidingRoles, pictureSlots } from "../../../../shared/profiles";
+import {
+  guidingRoles,
+  pictureSlots,
+  profileForRun,
+  profileOnBackend,
+} from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
@@ -38,7 +43,7 @@ import {
 } from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
-import { backendLabel, isProfile, profileForRun, profileOnBackend } from "../generation/payload";
+import { backendLabel, isProfile } from "../generation/payload";
 import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";

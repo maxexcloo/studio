@@ -525,7 +525,7 @@ test("A character written from a name and description is improved in place, then
 });
 
 async function saveToLibrary(page: Page, kind: "Character" | "Outfit" | "Scene") {
-  await page.getByRole("menuitem", { name: "Save to Library…", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Save to Library", exact: true }).click();
   await page.getByRole("menuitem", { name: kind, exact: true }).click();
 }
 
@@ -585,7 +585,7 @@ test("Save to Library opens a Character from a Gallery image, named and describe
   const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
   if (isMobile) await edit.click();
   else await edit.press("ArrowRight");
-  const save = page.getByRole("menuitem", { name: "Save to Library…", exact: true });
+  const save = page.getByRole("menuitem", { name: "Save to Library", exact: true });
   await save.scrollIntoViewIfNeeded();
   await expect(save).toBeInViewport();
   await saveToLibrary(page, "Character");

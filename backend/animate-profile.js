@@ -1,4 +1,4 @@
-import { isCloudProfile, pictureSlots } from "../shared/profiles.ts";
+import { isCloudProfile, pictureSlots, withReferenceMode } from "../shared/profiles.ts";
 import { profileImageSize } from "../shared/resolution.ts";
 import { referenceImageSize } from "./generation-defaults.js";
 import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tiers.js";
@@ -8,7 +8,7 @@ import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tier
  * count and within its limits. Grok takes the first frame's aspect directly.
  */
 export function frameSize(profile, width, height, { preserve = false } = {}) {
-  const mode = { ...profile, ...profile.imageModes?.reference };
+  const mode = withReferenceMode(profile);
   if (preserve)
     return isCloudProfile(profile)
       ? { width, height }
@@ -257,7 +257,7 @@ export function dreamFrames(profile, seconds = 0) {
   return (fitted - offset) % step ? frames : fitted;
 }
 function dreamVideoLength(profile, seconds) {
-  const run = { ...profile, ...profile.imageModes?.reference };
+  const run = withReferenceMode(profile);
   if (run.capabilities?.duration === true) {
     const { min = 1, max = Infinity, step = 1, offset = min } = run.constraints?.duration ?? {};
     const value = seconds

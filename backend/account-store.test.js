@@ -65,6 +65,14 @@ test("local account passwords and bearer sessions are stored only as verifiers",
   store.revokeAccountMcpToken(account.id);
   assert.equal(store.verifyAccountMcpToken(rotated.token), null);
   assert.equal(savedText().includes(rotated.token), false);
+
+  // Agents' day-long sign-ins replace only each other, never the person's own sessions.
+  const own = store.createAccountSession(account.id);
+  const agents = Array.from({ length: 12 }, () => store.createEmailSession("artist.one"));
+  assert.equal(agents[0].maxAge, 24 * 60 * 60);
+  assert.equal(store.accountSession(own.token).userId, account.id);
+  assert.equal(store.accountSession(agents[0].token), null);
+  assert.equal(store.accountSession(agents.at(-1).token).userId, account.id);
 });
 
 test("profile assignment, duplicate names and account disabling fail closed", async () => {

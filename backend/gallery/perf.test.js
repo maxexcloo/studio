@@ -19,6 +19,7 @@ const {
   galleryItems,
   galleryProfileOutputs,
   galleryRevisionValue,
+  hideGalleryItems,
   pageGallery,
   updateGalleryJob,
   visibleForResultMetadata,
@@ -285,7 +286,7 @@ test("a search's list is kept across pages and enrichment, and rebuilt when item
   assert.equal(tested, 4000, "a status change rebuilds it");
 });
 
-test("profile feedback pages through recent finished outputs including dislikes", () => {
+test("profile feedback reads recent finished outputs including dislikes, less deleted ones", () => {
   const at = (days) => new Date(Date.now() - days * 86_400_000).toISOString();
   const run = (id, fields) => ({
     id,
@@ -306,14 +307,15 @@ test("profile feedback pages through recent finished outputs including dislikes"
     run("old", { createdAt: at(40) }),
     run("dream", { dream: { state: "unseen" } }),
   ]);
-  const pages = [...galleryProfileOutputs(Date.now() - 30 * 86_400_000, 2)];
-  assert.equal(pages.length, 2);
+  hideGalleryItems([{ id: "a" }]);
   assert.deepEqual(
-    pages.flat().map((item) => [item.profileId, item.rating]),
+    galleryProfileOutputs(Date.now() - 30 * 86_400_000).map((item) => [
+      item.profileId,
+      item.rating,
+    ]),
     [
       ["profile-c", "liked"],
       ["profile-b", "disliked"],
-      ["profile-a", null],
     ],
   );
 });

@@ -296,7 +296,9 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
       </ConfirmDialog>
       <ConfirmDialog
         opened={!!deleting}
-        title={deleting === "selected" ? "Delete Presets" : "Delete Preset"}
+        title={
+          deleting === "selected" && selected.length !== 1 ? "Delete Presets" : "Delete Preset"
+        }
         action="Delete"
         pending={bulkDelete.isPending}
         disabled={deleting === "selected" && !selected.length}

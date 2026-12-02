@@ -45,20 +45,17 @@ export function recentProfileRuns(store, now = Date.now()) {
   );
 }
 
-/** Add the saved outputs' ratings and timings, one gallery page per event loop turn. */
-export async function profileStats(store, now = Date.now()) {
+/** Add the saved outputs' ratings and timings. */
+export function profileStats(store, now = Date.now()) {
   const stats = recentProfileRuns(store, now);
   const feedback = new Map();
-  for (const page of galleryProfileOutputs(now - 30 * dayMs)) {
-    for (const { profileId, rating, queueMs, runMs } of page) {
-      const entry = feedback.get(profileId) || { liked: 0, rated: 0, queued: [], ran: [] };
-      if (rating === "liked") entry.liked += 1;
-      if (rating === "liked" || rating === "disliked") entry.rated += 1;
-      if (Number.isFinite(queueMs) && queueMs >= 0) entry.queued.push(queueMs);
-      if (runMs > 0) entry.ran.push(runMs);
-      feedback.set(profileId, entry);
-    }
-    await new Promise((resolve) => setImmediate(resolve));
+  for (const { profileId, rating, queueMs, runMs } of galleryProfileOutputs(now - 30 * dayMs)) {
+    const entry = feedback.get(profileId) || { liked: 0, rated: 0, queued: [], ran: [] };
+    if (rating === "liked") entry.liked += 1;
+    if (rating === "liked" || rating === "disliked") entry.rated += 1;
+    if (Number.isFinite(queueMs) && queueMs >= 0) entry.queued.push(queueMs);
+    if (runMs > 0) entry.ran.push(runMs);
+    feedback.set(profileId, entry);
   }
   const profiles = new Set([...stats.keys(), ...feedback.keys()]);
   return Object.fromEntries(

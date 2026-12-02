@@ -49,6 +49,9 @@ const stateLabel = {
   finished: "Finished",
   unavailable: "Unavailable",
 };
+// Every pass's pickers share one width, wide enough for an account name and its count.
+const pickerWidth = 200;
+
 const scopeLabels: Record<PassScope, string> = {
   all: "All",
   missing: "Missing",
@@ -110,7 +113,6 @@ export function GalleryPass({
   return (
     <SettingRow
       label={label}
-      wide={Boolean(users || scopeLabel)}
       description={
         <>
           {description}
@@ -128,6 +130,7 @@ export function GalleryPass({
       {users && (
         <Select
           aria-label={`${label} Users`}
+          w={pickerWidth}
           size="xs"
           data={users.map(({ value, label, ownerId }) => {
             const total =
@@ -153,6 +156,7 @@ export function GalleryPass({
       {scopeLabel && (
         <Select
           aria-label={scopeLabel}
+          w={pickerWidth}
           size="xs"
           data={(["all", "missing", "outdated"] as const).map((value) => ({
             value,

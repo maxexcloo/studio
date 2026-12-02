@@ -172,7 +172,7 @@ import {
   loraInfos,
   uncensoredLoraNames,
 } from "./lora/info.js";
-import { recommendedNegative } from "./lora/prompts.js";
+import { recommendedNegative, withLoraTriggers } from "./lora/prompts.js";
 import { registerLoraRoutes } from "./lora/routes.js";
 import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
@@ -366,7 +366,6 @@ const mcp = registerMcpRoutes(app, {
   chatTaste: (ownerId) => tasteLines(taste.area(ownerId, "chats")),
   accountPreferences,
 });
-app.use(express.json({ limit: "25mb" }));
 const cloudProvider = configuredCliProxy();
 const directCloud =
   cloudProvider &&
@@ -493,6 +492,8 @@ function requireSignedIn(req, res, next) {
 }
 
 app.use(requireSignedIn);
+// Bodies are read only once the gate lets a request through.
+app.use(express.json({ limit: "25mb" }));
 const runtimeRequester = (req) =>
   req.studioAccount?.userId ? `account:${req.studioAccount.userId}` : "local";
 registerRuntimeStatus(
@@ -873,6 +874,10 @@ app.post("/api/generate", async (req, res) => {
   const result = await admitGeneration(req.body || {}, req.studioAccount);
   res.status(result.status).json(result.payload);
 });
+const ownsItem = (ownerId, id) => {
+  const item = galleryItem(id);
+  return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
+};
 registerQueueRoutes(app, {
   store,
   queue: generationQueue,
@@ -883,10 +888,7 @@ registerQueueRoutes(app, {
     galleryJobItems(jobId)
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),
 });
@@ -1177,18 +1179,24 @@ const dream = createDream({
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
   loraDescription: (name) => catalogueLoraInfo(name).description,
   loraTargeted: (name) => isTargeted({ name, info: catalogueLoraInfo(name) }),
-  visibleLoras: async (ownerId, profile, caption, negative, names) =>
-    (
-      await assistantEngine?.matchLoras({
-        profile,
-        prompt: caption,
-        negative,
-        loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
-        limit: names.length,
-        writer: textWriter(ownerId),
-        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
-      })
-    )?.loras.map(({ name }) => name) ?? [],
+  // With the trigger words a run adds, since a concept's trigger puts its target in the shot.
+  visibleLoras: async (ownerId, profile, text, negative, names) => {
+    const infos = Object.fromEntries(names.map((name) => [name, catalogueLoraInfo(name)]));
+    const stack = names.map((name) => ({ name, strength: 1 }));
+    return (
+      (
+        await assistantEngine?.matchLoras({
+          profile,
+          prompt: withLoraTriggers(text, stack, infos),
+          negative,
+          loras: names.map((name) => ({ name, info: infos[name] })),
+          limit: names.length,
+          writer: textWriter(ownerId),
+          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+        })
+      )?.loras.map(({ name }) => name) ?? []
+    );
+  },
   // Library imports and their Inspiration are administration, shared across Studio, so only an
   // administrator's Dream, or single-user mode's, draws on them. A saved Civitai image is listed
   // once, by its gallery copy; files that are not installed drop out where Dream fits the LoRAs to
@@ -1490,10 +1498,7 @@ registerJobRoutes(app, { store, queue: generationQueue });
 const mcpDomainRequest = createMcpDomainRequest({
   app,
   admit: admitGeneration,
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  ownsItem,
 });
 registerGalleryErrorRoutes(app);
 
@@ -1541,6 +1546,7 @@ server.once("error", (error) => {
   process.exit(1);
 });
 const agentSignIn = multiUserEnabled ? listenForAgentSignIn() : undefined;
+await imageSearch.warm();
 let warmup;
 let galleryRecovery;
 let jobRecovery;
