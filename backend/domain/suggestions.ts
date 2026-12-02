@@ -189,16 +189,6 @@ const recreateAreas = [
   "a different visual medium or photographic process",
   "a contrasting light or color treatment",
 ];
-const openingFrameAngles = [
-  "a gesture that uses the opening pose",
-  "an interaction with a nearby subject or prop",
-  "motion of a visible object or its material",
-  "a change in the weather, water or light already present",
-  "a camera move that follows or reveals a specific detail",
-  "a contrast between motion and stillness across the frame",
-  "a near-to-far change in focus that shifts attention",
-  "an expression or eye-line change with a clear payoff",
-];
 const variety = () => promptInstruction("suggestion-variety");
 // Image change suggestions swap the source's own named parts; motion ideas have their own angles.
 const specifics = (kind: "image" | "video") =>
@@ -695,7 +685,7 @@ export function createSuggestions({
   async function write(
     model: Writer,
     ownerId: string,
-    surface: Exclude<SuggestionSurface, "change">,
+    surface: Exclude<SuggestionSurface, "change" | "animate">,
     kind: "image" | "video",
     context: string,
     {
@@ -767,33 +757,12 @@ export function createSuggestions({
           avoidFiller: avoidFiller(),
           data: draftData,
         }),
-      // Animate's instruction says what happens; its writer turns the instruction into the prompt.
-      animate: () =>
-        promptInstruction("suggest-motion", {
-          availableImages: images.length
-            ? "what the attached image shows"
-            : "the source caption, then the source prompt",
-          maxSuggestions,
-          contentRule: contentRule(uncensored),
-          suggestionChoices: [
-            suggestionChoices("video", uncensored),
-            openingFrameGrounding,
-            promptInstruction("opening-frame-idea-directions", {
-              angles: angleReference,
-            }),
-          ].join("\n"),
-          americanEnglish,
-          avoidFiller: avoidFiller(),
-          data,
-        }),
       viewer: () => viewerInstruction(kind, images.length > 0, uncensored, action, hasDraft),
     }[surface]();
     const sampledAngles =
       surface === "viewer"
         ? viewerAngles(kind, action)
-        : surface === "animate"
-          ? angles(openingFrameAngles, 6)
-          : angles(kind === "video" ? motionAngles : imageAngles, maxSuggestions);
+        : angles(kind === "video" ? motionAngles : imageAngles, maxSuggestions);
     let text: string;
     try {
       ({ text } = await model.chat({
@@ -853,7 +822,7 @@ export function createSuggestions({
         .slice(0, maxSuggestions) as PromptIdea[];
       return ideas.length ? { suggestions: ideas } : empty("The text model's reply was unusable.");
     }
-    const steps = readSteps(reply, offered, surface === "animate").filter(allowedIdea(exclusions));
+    const steps = readSteps(reply, offered).filter(allowedIdea(exclusions));
     return steps.length ? { suggestions: steps } : empty("The text model's reply was unusable.");
   }
 
@@ -1166,21 +1135,30 @@ export function createSuggestions({
       return {
         instructions: withBrief(
           [
-            'For the "steps" task write up to four ideas in each group. Give each a Title Case label of up to four words.',
-            '"edit": bounded changes that preserve the framing and main subject.',
-            '"recreate": distinct versions that develop the framing, setting, action or visual treatment.',
-            `"motion": what an existing subject, object or visible relationship does when this image becomes a short video. Give each a plausible trigger or first motion and a visible end state. ${openingFrameGrounding}`,
-            "Ground the choices in what the attached image shows, or in its caption and prompt.",
+            'For the "steps" task write three groups of ideas, each with a Title Case label of up to four words.',
+            '"edit": up to four bounded changes that preserve the framing and main subject.',
+            '"recreate": up to four distinct versions that develop the framing, setting, action or visual treatment.',
+            "Ground the edit and recreate choices in what the attached image shows, or in its caption and prompt.",
             `Choose compatible angles from ${angleReference}.`,
             specifics("image"),
             promptInstruction("image-mixed-ideas"),
-            promptInstruction("opening-frame-idea-directions", { angles: angleReference }),
             variety(),
             changeChoices("image", uncensored),
             resultGrounding,
-            contentRule(uncensored),
-            americanEnglish,
-            data,
+            // Animate's own instruction, editable in Library, last so its rules close the task.
+            '"motion": the Animate menu\'s ideas, written as follows; the list it asks for becomes the value of "motion".',
+            promptInstruction("suggest-motion", {
+              availableImages: "the attached image, or its caption and prompt",
+              maxSuggestions,
+              contentRule: contentRule(uncensored),
+              suggestionChoices: [
+                suggestionChoices("video", uncensored),
+                openingFrameGrounding,
+              ].join("\n"),
+              americanEnglish,
+              avoidFiller: avoidFiller(),
+              data,
+            }),
           ].join("\n"),
           viewerAngles("image"),
         ),
@@ -1627,7 +1605,8 @@ export function createSuggestions({
         ]);
         if (drafted && profileId && !writing) return empty("The selected model is unavailable.");
         if (signal?.aborted) return empty("Suggestion writing was interrupted.");
-        if (source && surface === "viewer")
+        // Only the viewer reaches here with a result: Animate's image menus are written above.
+        if (source)
           return stepsFor(model, ownerId, source, exclusions, {
             image: picture,
             save: !edited,
@@ -1638,34 +1617,23 @@ export function createSuggestions({
             refreshing: fresh,
           });
         const notes = referenceNotes(draftContext);
-        const context = source
-          ? [
-              "Opening frame:",
-              `Prompt: ${sourcePrompt(source)}`,
-              ...resultNotes(source),
-              exclusionLine(exclusions),
-            ].join("\n")
-          : [
-              ...(surface === "draft"
-                ? [`The draft prompt: ${prompt}`]
-                : prompt
-                  ? [`They have started this prompt: ${prompt}`]
-                  : []),
-              ...(appliedCards.length ? ["Applied cards:", ...appliedCards] : []),
-              ...notes,
-              "",
-              ...(prompt || notes.length
-                ? preferences
-                : ((examples ?? (guidance && tasteExamples(guidance)))?.lines ?? [])),
-            ].join("\n");
+        const context = [
+          ...(surface === "draft"
+            ? [`The draft prompt: ${prompt}`]
+            : prompt
+              ? [`They have started this prompt: ${prompt}`]
+              : []),
+          ...(appliedCards.length ? ["Applied cards:", ...appliedCards] : []),
+          ...notes,
+          "",
+          ...(prompt || notes.length
+            ? preferences
+            : ((examples ?? (guidance && tasteExamples(guidance)))?.lines ?? [])),
+        ].join("\n");
         const menu = JSON.stringify([
           ownerId,
           surface,
-          surface === "composer"
-            ? [kind, appliedCards, cardDraft ?? prompt]
-            : surface === "draft"
-              ? [kind, prompt]
-              : [source?.jobId, source?.id, sourceMetadata],
+          surface === "composer" ? [kind, appliedCards, cardDraft ?? prompt] : [kind, prompt],
           uncensored,
           profileId ?? "",
           referenceIds,
@@ -1675,13 +1643,13 @@ export function createSuggestions({
         const ideas = await write(
           model,
           ownerId,
-          source ? "animate" : surface,
-          source ? "image" : kind,
+          surface as "composer" | "draft",
+          kind,
           latest.length
             ? `${context}\n\nAlready suggested (offer different ones): ${latest.map(describeIdea).join("; ")}`
             : context,
           {
-            images: picture ? [picture] : referenceImages(draftContext),
+            images: referenceImages(draftContext),
             hasReferences: notes.length > 0,
             hasDraft: Boolean(prompt),
             writing,
@@ -1693,8 +1661,6 @@ export function createSuggestions({
         );
         if (ideas.reason || signal?.aborted) return ideas;
         const result = finishChoices(menu, ideas.suggestions, savedChoices, fresh);
-        if (source && surface === "animate" && !result.notice)
-          saveSteps(source, "motionIdeas", result.suggestions, uncensored);
         return {
           ...result,
           suggestions:
