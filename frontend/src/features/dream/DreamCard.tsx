@@ -22,12 +22,21 @@ import classes from "./DreamPage.module.css";
 export interface CardView {
   side: number;
   picked: number[];
+  /** Sides liked on their own, in the order liked, so Undo takes the last back. */
+  liked: number[];
   solo: boolean;
   bare: boolean;
   keyboard: boolean;
 }
 
-const restingView: CardView = { side: 0, picked: [], solo: false, bare: false, keyboard: false };
+const restingView: CardView = {
+  side: 0,
+  picked: [],
+  liked: [],
+  solo: false,
+  bare: false,
+  keyboard: false,
+};
 
 /** A comparison or set's sides as thumbnails: tap one to show it, the shown one again to pick it, or scrub across. */
 function Thumbnails({
@@ -35,6 +44,7 @@ function Thumbnails({
   members,
   side,
   picked,
+  liked,
   names,
   setSide,
   togglePick,
@@ -44,6 +54,7 @@ function Thumbnails({
   members: MediaItem[];
   side: number;
   picked?: number[];
+  liked?: number[];
   names: string[];
   setSide: (side: number) => void;
   togglePick?: (side: number) => void;
@@ -76,6 +87,7 @@ function Thumbnails({
     >
       {members.map((item, index) => {
         const isPicked = picked?.includes(index) ?? false;
+        const isLiked = liked?.includes(index) ?? false;
         return (
           <button
             key={item.id}
@@ -85,7 +97,7 @@ function Thumbnails({
             data-thumb={index}
             data-picked={isPicked || undefined}
             aria-selected={index === side}
-            aria-label={`${names[index]}${isPicked ? ", Picked" : ""}`}
+            aria-label={`${names[index]}${isPicked ? ", Picked" : ""}${isLiked ? ", Liked" : ""}`}
             onClick={() => {
               if (scrub.current?.moved) return;
               if (index === side && togglePick) togglePick(index);
@@ -99,6 +111,11 @@ function Thumbnails({
             {isPicked && (
               <span className={classes.thumbTick} aria-hidden>
                 <Check size={11} strokeWidth={3.5} />
+              </span>
+            )}
+            {isLiked && (
+              <span className={classes.thumbLike} aria-hidden>
+                <icons.like size={10} />
               </span>
             )}
           </button>
@@ -131,6 +148,7 @@ export function DreamCard({
   setSide,
   togglePick,
   pickAll,
+  toggleLike,
   setSolo,
   toggleBare,
   details,
@@ -153,6 +171,7 @@ export function DreamCard({
   togglePick: (side: number) => void;
   /** Picks every side, or none once all are picked. */
   pickAll?: () => void;
+  toggleLike?: (side: number) => void;
   setSolo: (side: number) => void;
   toggleBare: () => void;
   details: { opened: boolean; toggle: () => void };
@@ -241,6 +260,23 @@ export function DreamCard({
             </span>
           </UnstyledButton>
         )}
+        {multi && top && toggleLike && (!solo || current) && (
+          <UnstyledButton
+            className={classes.pick}
+            data-like
+            aria-label={`Like ${memberLabel(index)}`}
+            aria-pressed={view.liked.includes(index)}
+            onClick={(event) => {
+              event.stopPropagation();
+              toggleLike(index);
+            }}
+            onDoubleClick={(event) => event.stopPropagation()}
+          >
+            <span>
+              <icons.like size={15} />
+            </span>
+          </UnstyledButton>
+        )}
       </section>
     );
   };
@@ -251,6 +287,7 @@ export function DreamCard({
         members={members}
         side={side}
         picked={view.picked}
+        liked={view.liked}
         names={members.map((_, index) =>
           card.kind === "pair" ? `Side ${memberName(card, index)}` : memberName(card, index),
         )}

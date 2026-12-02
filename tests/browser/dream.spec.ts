@@ -1178,6 +1178,39 @@ test("Dream Set Animate uses the cover or the member shown without a verdict @sh
   expect(verdicts(dream)).toEqual([]);
 });
 
+test("A Dream Set member liked on its own stays liked when the rest are passed @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const member = (id: string, index: number) =>
+    dreamItem(id, {
+      resultSet: { id: "night-out", index, title: "Night Out", source: "dream" },
+    });
+  const dream = await serveDream(page, {
+    unseen: [member("cover", 0), member("middle", 1), member("last", 2)],
+  });
+  await page.goto("/dream");
+  const set = page.getByRole("group", { name: "Night Out", exact: true });
+  const actions = page.getByRole("group", { name: "Dream Actions", exact: true });
+  const like = set.getByRole("button", { name: "Like 2", exact: true });
+  await like.click();
+  await expect(like).toHaveAttribute("aria-pressed", "true");
+  await expect(actions.getByRole("button", { name: "Pass Rest", exact: true })).toBeVisible();
+  // Undo takes the side's Like back before any verdict.
+  await actions.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(like).toHaveAttribute("aria-pressed", "false");
+  await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
+  await like.click();
+  await actions.getByRole("button", { name: "Pass Rest", exact: true }).click();
+  await expect
+    .poll(() => dream.requests.at(-1)?.body)
+    .toEqual({
+      ids: ["cover", "middle", "last"],
+      verdict: "discard",
+      overrides: { middle: "like" },
+    });
+});
+
 test("Picking a Dream Set member likes it and passes the rest, and Undo brings the pick back", async ({
   page,
 }) => {

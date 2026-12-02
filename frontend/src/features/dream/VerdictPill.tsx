@@ -19,7 +19,7 @@ import {
   sideIconSize,
   useDreamAnimate,
 } from "./DreamReviewActions";
-import { type DeckVerdict, passTakesReason } from "./verdicts";
+import type { DeckVerdict } from "./verdicts";
 
 import classes from "./DreamPage.module.css";
 
@@ -204,6 +204,7 @@ export function VerdictPill({
   act,
   undo,
   canUndo,
+  takesReason,
   assistant,
 }: {
   card?: DeckCard;
@@ -213,6 +214,8 @@ export function VerdictPill({
   act: (verdict: DeckVerdict, reason?: DreamPassReason) => void;
   undo: () => void;
   canUndo: boolean;
+  /** Whether Pass can carry a reason, held or from its menu. */
+  takesReason: boolean;
   assistant?: ReactNode;
 }) {
   const phone = usePhone();
@@ -228,7 +231,7 @@ export function VerdictPill({
       </div>
       {card && (
         <div className={classes.answers}>
-          {passTakesReason(card) ? (
+          {takesReason ? (
             <PassButton
               cardKey={card.key}
               label={names.pass}

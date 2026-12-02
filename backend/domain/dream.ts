@@ -6,6 +6,7 @@ import {
   type DreamCounts,
   type DreamInputs,
   type DreamLimits,
+  type DreamPairSide,
   type DreamPassReason,
   type DreamResultSet,
   type DreamSettings,
@@ -4724,8 +4725,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           planContinuations(ownerId, options.items(ownerId, ids));
       });
     },
-    /** Keeps the chosen sides and passes the rest. */
-    answer(ownerId: string, pairId: string, answer: PairVerdict, like = false) {
+    /** Keeps the chosen sides and passes the rest, liking every kept side with `like`, or those in `liked`. */
+    answer(
+      ownerId: string,
+      pairId: string,
+      answer: PairVerdict,
+      like = false,
+      likedSides: DreamPairSide[] = [],
+    ) {
       const sides = orderedSides(unseen(ownerId).filter((item) => item.dream?.pair?.id === pairId));
       if (!completeComparison(sides)) throw failure("That comparison is unavailable.", 404);
       const selected = dreamPairSides.slice(0, sides.length);
@@ -4735,8 +4742,10 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           : answer === "neither"
             ? []
             : dreamPairSides.filter((side) => answer.includes(side));
-      if (marked.some((side) => !selected.includes(side)))
+      if ([...marked, ...likedSides].some((side) => !selected.includes(side)))
         throw failure("That side is unavailable.", 400);
+      if (likedSides.some((side) => !marked.includes(side)))
+        throw failure("Keep the sides you like.", 400);
       const kept = selected.map((side) => marked.includes(side));
       return runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
@@ -4746,7 +4755,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         const decidedAt = stamp();
         const items = sides.map((item, index) => {
           const keep = kept[index];
-          const liked = like && keep;
+          const liked = keep && (like || likedSides.includes(selected[index]));
           const rating = keep && item.rating !== "disliked" ? item.rating : undefined;
           const dream: DreamMark = {
             ...item.dream!,
