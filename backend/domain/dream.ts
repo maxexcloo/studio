@@ -133,6 +133,8 @@ export interface DreamOrigin {
   arm?: string;
   /** Maximum joined playback length of a verdict-driven video continuation. */
   videoTotalSeconds?: number;
+  /** A clip's variety slot, where Dream's own motion instruction wrote it. */
+  motion?: MotionSlot;
   /** The project whose brief the idea follows. */
   projectId?: string;
   /** What fed it, merged with what its writing stage drew (`WrittenPrompt`). */
@@ -647,31 +649,101 @@ const visitGapMs = 30 * 60_000;
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 /** Added to a recommended negative prompt, where the profile uses one. */
 const faceNegative = () => promptInstruction("dream-negative");
-/** Camera techniques, actions and tones Dream's clips rotate through, so consecutive ones differ. */
-const motionTechniques = [
-  "a tracking shot that moves alongside the subject",
-  "a handheld follow that stays close to the action",
-  "a low-angle hold that lets the action rise into frame",
-  "a rack focus from the foreground to the subject as the action starts",
-  "an arc around the subject as they move",
-  "a quick pan to whatever they react to",
-  "a locked-off frame that the action crosses",
-  "a pull-back that reveals more of the place as the action lands",
+/**
+ * A Dream clip's variety slot, recorded on its card as `dream.motion`: its energy, number of shots,
+ * camera, event and tone.
+ */
+export interface MotionSlot {
+  energy: string;
+  shots: number;
+  camera: string;
+  event: string;
+  tone: string;
+}
+/** Each part's choices as [value, target share, what the writer is told]. */
+type MotionChoices<T> = [T, number, string][];
+const motionEnergies: MotionChoices<string> = [
+  ["calm", 25, "calm: unhurried real-time movement around one small but visible event"],
+  ["moderate", 40, "moderate: purposeful real-time movement, a clear event and a reaction"],
+  [
+    "high",
+    35,
+    "high action: fast, physical, full-body movement with visible momentum, such as running, jumping, dancing, throwing, catching, a collision or a chase",
+  ],
 ];
-const motionActions = [
-  "a full-body move: they stand, walk, turn or change position",
-  "handling a prop that is in the frame",
-  "an exchange with someone in the frame, or someone stepping in from out of frame",
-  "a small surprise or mishap in the scene and how they deal with it",
-  "a quiet moment: a glance, a breath or a small gesture that shifts the mood",
-  "a reveal: they show, open or uncover something in the scene",
-  "the weather, light or something in the place changes and they respond",
+const motionShots: MotionChoices<number> = [
+  [1, 50, "one continuous take"],
+  [2, 35, "two shots: cut on the action at about the middle to a new angle or shot size"],
+  [3, 15, "three shots: cut on the action at about each third to a new angle or shot size"],
 ];
-const motionTones = ["playful", "tender", "confident", "tense", "wistful"];
-/** The `turn`th clip's camera technique, action and tone; consecutive turns differ in each. */
-export function motionBeat(turn: number) {
-  const at = <T>(items: T[]) => items[turn % items.length];
-  return `${at(motionActions)}, filmed as ${at(motionTechniques)}, with a ${at(motionTones)} tone.`;
+/** A clip this long or longer may cut once; one at least `threeShotSeconds` long, twice. */
+const twoShotSeconds = 6;
+const threeShotSeconds = 8;
+const motionCameras: MotionChoices<string> = [
+  ["handheld", 1, "handheld, close to the action, with a slight shake"],
+  ["orbit", 1, "an arc around the subject as they move"],
+  ["pull-back", 1, "a pull-back that reveals more of the place as the event lands"],
+  ["push-in", 1, "a push-in at medium speed, timed to the event"],
+  ["static", 1, "a locked-off frame that the action crosses or fills"],
+  ["tracking", 1, "a tracking shot that moves alongside the subject"],
+];
+const motionEvents: MotionChoices<string> = [
+  ["exchange", 1, "an exchange with someone in frame, or someone stepping in from out of frame"],
+  ["mishap", 1, "a surprise or mishap in the scene and how they deal with it"],
+  ["move", 1, "a full-body move: they get up, walk, run, turn or change position"],
+  ["place", 1, "something in the place changes and they respond"],
+  ["prop", 1, "they use a prop that is in the frame, and it does something"],
+  ["reveal", 1, "a reveal: they show, open or uncover something in the scene"],
+];
+const motionTones: MotionChoices<string> = [
+  "confident",
+  "playful",
+  "tender",
+  "tense",
+  "wistful",
+].map((tone) => [tone, 1, tone]);
+/** The clips a new clip's slot balances against. */
+const motionSlotHistory = 20;
+/**
+ * The next clip's slot: in each part, the choice furthest below its target share among the `recent`
+ * slots (oldest first), ties drawn by `random`, cutting only where the clip's `seconds` allow it.
+ */
+export function motionSlot(
+  recent: Partial<MotionSlot>[],
+  seconds: number,
+  random: (size: number) => number,
+): MotionSlot {
+  const window = recent.slice(-motionSlotHistory);
+  const choose = <T>(choices: MotionChoices<T>, part: keyof MotionSlot) => {
+    const total = choices.reduce((sum, [, share]) => sum + share, 0);
+    const behind = ([value, share]: MotionChoices<T>[number]) =>
+      (share / total) * (window.length + 1) - window.filter((slot) => slot[part] === value).length;
+    const most = Math.max(...choices.map(behind));
+    const tied = choices.filter((choice) => behind(choice) > most - 1e-9);
+    return tied[random(tied.length)][0];
+  };
+  const shots = motionShots.filter(
+    ([count]) => count === 1 || seconds >= (count === 2 ? twoShotSeconds : threeShotSeconds),
+  );
+  return {
+    energy: choose(motionEnergies, "energy"),
+    shots: choose(shots, "shots"),
+    camera: choose(motionCameras, "camera"),
+    event: choose(motionEvents, "event"),
+    tone: choose(motionTones, "tone"),
+  };
+}
+/** What the writer is told of a clip's `slot`. */
+export function motionBeat(slot: MotionSlot) {
+  const told = <T>(choices: MotionChoices<T>, value: T) =>
+    choices.find(([choice]) => choice === value)![2];
+  return [
+    `Energy: ${told(motionEnergies, slot.energy)}.`,
+    `Shots: ${told(motionShots, slot.shots)}.`,
+    `Camera: ${told(motionCameras, slot.camera)}.`,
+    `Event: ${told(motionEvents, slot.event)}.`,
+    `Tone: ${slot.tone}.`,
+  ].join(" ");
 }
 /** Dream's recent clip prompts shown to the writer, so a new clip doesn't repeat them. */
 const recentMotionPrompts = 5;
@@ -713,12 +785,13 @@ export function motionRepeats(prompts: string[]) {
   ].filter(Boolean);
 }
 /**
- * Animate's Custom instruction for Dream's clips (prompt-animate.js): one shot that tells a small
- * story in its `turn`'s beat, knowing what the still was made for and the clips Dream made lately.
+ * Animate's Custom instruction for Dream's clips (prompt-animate.js): a clip in which something
+ * happens, following its variety `slot`, knowing what the still was made for and the clips Dream
+ * made lately.
  */
-const motionInstruction = (uncensored: boolean, turn: number, context: string) =>
+const motionInstruction = (uncensored: boolean, slot: MotionSlot, context: string) =>
   promptInstruction("dream-motion", {
-    beat: motionBeat(turn),
+    beat: motionBeat(slot),
     expressions: naturalFaces(),
     extendedThemes: uncensored ? promptInstruction("extended-themes-motion") : "",
     context,
@@ -3569,6 +3642,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     ]
       .filter(Boolean)
       .join("\n");
+    const { frames, duration } = choice.length;
+    const motion =
+      extend || theme
+        ? undefined
+        : motionSlot(
+            recentClips.map((job) => job.dream?.motion ?? {}),
+            duration ?? Number(frames) / Number(profile.defaults?.fps),
+            random,
+          );
     const writing = {
       kind: "animate",
       theme: (!extend && theme?.id) || "custom",
@@ -3579,9 +3661,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ]
             .filter(Boolean)
             .join("\n")
-        : theme
-          ? context
-          : motionInstruction(Boolean(uncensored), recentClips.length, context),
+        : motion
+          ? motionInstruction(Boolean(uncensored), motion, context)
+          : context,
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(modifier ? { modifiers: [modifier.id] } : {}),
       ...(extend ? { extend: true } : {}),
@@ -3638,6 +3720,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           arm: extend ? "extend" : "animate",
           ...(continuation && { videoTotalSeconds: continuation.target }),
           ...(item.dream?.projectId ? { projectId: item.dream.projectId } : {}),
+          ...(motion && { motion }),
         },
       },
     );
