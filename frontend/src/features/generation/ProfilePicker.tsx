@@ -231,12 +231,12 @@ export function ProfilePicker({
             );
           }
         }}
-        swatch={runtime.starting && !failure ? "yellow" : readiness?.color}
+        swatch={runtime.starting && !startError ? "yellow" : readiness?.color}
         title={
           selectedLabel &&
           [
             selectedLabel,
-            runtime.starting && !failure
+            runtime.starting && !startError
               ? `Starting: ${runtime.starting.progress}`
               : readiness?.label === "Stopped" && !admin
                 ? "Stopped by an Administrator"
