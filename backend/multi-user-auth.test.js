@@ -117,7 +117,7 @@ test("local password sign-in sets an HttpOnly session and sign-out revokes it", 
   const cookie = [].concat(signedIn.headers["Set-Cookie"])[0];
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
-  assert.match(cookie, /Max-Age=2592000/);
+  assert.match(cookie, /Max-Age=34560000/);
   const token = cookie.match(/studio_account=([^;]+)/)[1];
   const req = { ...local(), headers: { ...local().headers, cookie: `studio_account=${token}` } };
   assert.equal(accountForRequest(req).role, "administrator");
@@ -708,6 +708,36 @@ test("behind the proxy, one client's wrong passwords lock out only that client",
     via("198.51.100.2", "a secure recovery password"),
   );
   assert.equal(other.statusCode, 200, other.body.error);
+});
+
+test("tailnet clients are never locked out, even behind one proxy address", async () => {
+  const via = (headers, password) => ({
+    socket: { remoteAddress: "10.42.0.7" },
+    headers: { host: "studio.example.test", ...headers },
+    body: { username: "recovery", password },
+  });
+  const tailnet = [
+    { "x-forwarded-for": "100.101.102.103" },
+    { "x-forwarded-for": "fd7a:115c:a1e0::5" },
+  ];
+  for (const headers of tailnet) {
+    for (let index = 0; index < 8; index += 1)
+      await call(routes["POST /api/accounts/sign-in"], via(headers, "not the password"));
+    const signedIn = await call(
+      routes["POST /api/accounts/sign-in"],
+      via(headers, "a secure recovery password"),
+    );
+    assert.equal(signedIn.statusCode, 200, signedIn.body.error);
+  }
+  // Cloudflare naming a tailnet-looking address is still someone on the internet.
+  const internet = { "x-forwarded-for": "100.64.0.9", "cf-connecting-ip": "100.64.0.9" };
+  for (let index = 0; index < 5; index += 1)
+    await call(routes["POST /api/accounts/sign-in"], via(internet, "not the password"));
+  const locked = await call(
+    routes["POST /api/accounts/sign-in"],
+    via(internet, "a secure recovery password"),
+  );
+  assert.equal(locked.statusCode, 429);
 });
 
 test("MCP's in-process calls meet the gate a request with the same credential meets", async () => {

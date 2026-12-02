@@ -1,3 +1,5 @@
+import { BlockList, isIP } from "node:net";
+
 import { accountCookieName, canAdmin, clientOf, cookieToken } from "./access.js";
 import {
   accountAccessForId,
@@ -18,6 +20,7 @@ import {
   listAccounts,
   listGatewayIdentities,
   ownAccount,
+  renewAccountSession,
   resetAccountPassword,
   revokeAccountMcpToken,
   revokeAccountSession,
@@ -40,26 +43,47 @@ import { directRoute } from "./domain/direct-route.ts";
 import { createGuessLimiter, waitWords } from "./guess-limit.js";
 import { queueGroupMutation } from "./multi-user-gate.js";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";
+import { hostnameOf } from "./request-guard.js";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";
 const oidcStateCookie = `${accountCookieName}_oidc`;
 const limiter = createGuessLimiter();
 
+// Tailscale's address ranges: people on the owner's own network.
+const tailnet = new BlockList();
+tailnet.addSubnet("100.64.0.0", 10, "ipv4");
+tailnet.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
+const onTailnet = (address) => {
+  const type = isIP(address);
+  return type > 0 && tailnet.check(address, type === 4 ? "ipv4" : "ipv6");
+};
+
 /**
  * Whose guesses these are. Behind Traefik every request comes from the proxy's address, so a proxied
  * request counts against the client Cloudflare names, else the one the nearest proxy appended to
- * X-Forwarded-For. A client can choose its own bucket with these headers, so they serve only
- * rate limiting, never a trust decision (that stays with clientOf).
+ * X-Forwarded-For. Tailnet clients (by address, or a MagicDNS name the host guard admitted) and this
+ * computer are trusted: never locked out. A client can choose its own bucket with these headers,
+ * so they serve only rate limiting, never another trust decision (that stays with clientOf).
  */
-function guessLane(req) {
+function guesser(req) {
   const client = clientOf(req);
-  if (!client.proxied) return client.address;
+  const tailnetHost = hostnameOf(req.headers?.host).endsWith(".ts.net");
+  if (!client.proxied)
+    return {
+      lane: client.address,
+      trusted: client.thisComputer || onTailnet(client.address) || tailnetHost,
+    };
   const forwarded = String(req.headers?.["x-forwarded-for"] || "")
     .split(",")
     .map((item) => item.trim())
     .filter(Boolean);
-  const named = String(req.headers?.["cf-connecting-ip"] || "").trim() || forwarded.at(-1);
-  return named ? `client:${named.slice(0, 64)}` : client.address;
+  const cloudflare = String(req.headers?.["cf-connecting-ip"] || "").trim();
+  const named = cloudflare || forwarded.at(-1);
+  return {
+    lane: named ? `client:${named.slice(0, 64)}` : client.address,
+    // Cloudflare names only clients from the internet.
+    trusted: !cloudflare && (onTailnet(named) || tailnetHost),
+  };
 }
 
 // Personal MCP tokens reach only the routes MCP itself calls, never account or studio administration.
@@ -394,7 +418,11 @@ export function registerMultiUserAuthRoutes(
   // Whoever asks, so the status finds the caller's account itself (MCP passes the one it found).
   app.get("/api/accounts/status", (req, res, next) => {
     res.setHeader("Cache-Control", "no-store");
-    if (multiUserEnabled) accountForRequest(req);
+    if (multiUserEnabled && accountForRequest(req)) {
+      // Each visit keeps a person signed in for another full session.
+      const renewed = renewAccountSession(cookieToken(req));
+      if (renewed) appendCookie(res, accountCookie(req, renewed.token, renewed.maxAge));
+    }
     next();
   });
   directRoute(app, "GET", "/api/accounts/status", (account) => ({
@@ -449,7 +477,8 @@ export function registerMultiUserAuthRoutes(
 
   post("/api/accounts/sign-in", async (req, res) => {
     if (!multiUserEnabled) return res.status(404).json({ error: "Account sign-in is disabled." });
-    const result = await limiter.attempt(guessLane(req), false, () =>
+    const { lane, trusted } = guesser(req);
+    const result = await limiter.attempt(lane, trusted, () =>
       verifyLocalAccount(req.body?.username, req.body?.password),
     );
     if (result.reason === "busy") {
@@ -496,7 +525,7 @@ export function registerMultiUserAuthRoutes(
   get("/api/accounts/oidc/start", async (req, res) => {
     if (!oidc) return res.status(404).json({ error: "Single sign-on is not configured." });
     try {
-      const { url, state } = await oidc.start(guessLane(req));
+      const { url, state } = await oidc.start(guesser(req).lane);
       appendCookie(res, stateCookie(req, state, 600));
       res.setHeader("Cache-Control", "no-store");
       res.redirect(302, url);
@@ -600,7 +629,8 @@ export function registerMultiUserAuthRoutes(
     };
     validateOwnAccountChange(access.userId, changes);
     // Checking the current password is a guess like a sign-in, so it shares the client's lane.
-    const result = await limiter.attempt(guessLane(req), false, async () => {
+    const { lane, trusted } = guesser(req);
+    const result = await limiter.attempt(lane, trusted, async () => {
       try {
         return await updateOwnAccount(access.userId, changes, {
           keepSessionToken: cookieToken(req),

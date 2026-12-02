@@ -14,7 +14,9 @@ import { dataDir } from "./data-dir.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { digest } from "./values.js";
 
-const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
+// The longest browsers keep a cookie; each visit renews a person's session (renewAccountSession).
+const sessionLifetimeMs = 400 * 24 * 60 * 60 * 1000;
+const renewAfterMs = 24 * 60 * 60 * 1000;
 const agentSessionLifetimeMs = 24 * 60 * 60 * 1000;
 // Each account's newest sessions; an agent's sign-ins (agent-sign-in.js) count apart, so they never
 // sign the person out.
@@ -371,6 +373,21 @@ export function accountSession(token) {
   if (!account) return null;
   const access = accessFor(account);
   return access.authenticated ? access : null;
+}
+
+/** Rolls a person's session forward to a full lifetime, at most daily; null for agents and unknown tokens. */
+export function renewAccountSession(token) {
+  if (!token) return null;
+  const now = Date.now();
+  const session = readStore().sessions.find(
+    (item) => item.tokenHash === tokenHash(token) && Number(item.expiresAt) > now,
+  );
+  if (!session || session.agent) return null;
+  if (now + sessionLifetimeMs - Number(session.expiresAt) >= renewAfterMs) {
+    session.expiresAt = now + sessionLifetimeMs;
+    saveStore();
+  }
+  return { token, maxAge: Math.floor((session.expiresAt - now) / 1000) };
 }
 
 export function verifyAccountMcpToken(token) {
