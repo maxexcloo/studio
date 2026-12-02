@@ -39,6 +39,7 @@ import {
   dreamRequest,
   motionBeat,
   motionRepeats,
+  motionSlot,
   remasterTargets,
   turnShares,
 } from "./dream.ts";
@@ -709,11 +710,25 @@ test("Dream applies shared delays to the owner's manual and MCP generation reque
   assert.equal(live("alice")[0]?.input.kind, "video");
 });
 
-test("Consecutive Dream clips change their action, camera technique and tone", () => {
-  const beats = Array.from({ length: 12 }, (_, turn) => motionBeat(turn).split(", "));
-  for (let turn = 1; turn < beats.length; turn++)
-    for (let part = 0; part < 3; part++)
-      assert.notEqual(beats[turn].at(-3 + part), beats[turn - 1].at(-3 + part));
+test("Dream clips mix energy, shots and camera by their target shares, cutting only where the clip allows", () => {
+  const slots: ReturnType<typeof motionSlot>[] = [];
+  for (let clip = 0; clip < 20; clip++) slots.push(motionSlot(slots, 8, () => 0));
+  const count = (part: keyof (typeof slots)[number], value: unknown) =>
+    slots.filter((slot) => slot[part] === value).length;
+  assert.deepEqual(
+    ["calm", "moderate", "high"].map((energy) => count("energy", energy)),
+    [5, 8, 7],
+  );
+  assert.deepEqual(
+    [1, 2, 3].map((shots) => count("shots", shots)),
+    [10, 7, 3],
+  );
+  assert.ok(slots.every((slot, index) => !index || slot.camera !== slots[index - 1].camera));
+  assert.ok(
+    Array.from({ length: 10 }, (_, clip) => motionSlot([], 5, (size) => clip % size)).every(
+      (slot) => slot.shots === 1,
+    ),
+  );
 });
 
 test("A Dream clip leaves out the stock beats and spoken lines recent clips repeated", () => {
@@ -786,14 +801,15 @@ test("Dream stops at today's cap per kind, however much waits unseen, and animat
   assert.deepEqual(video?.input.referenceAssets, [
     { assetId: `asset-${second.id}`, source: "gallery", slot: "start" },
   ]);
-  // Animate's writer sees the frame: Dream asks for one shot with a story beat, its first in the
-  // rotation, knowing what the still was made for, with natural faces.
+  // Animate's writer sees the frame: Dream asks for a clip with an event, following the variety
+  // slot it records on the card, knowing what the still was made for, with natural faces.
   const writing = video?.input.writing as Record<string, string>;
   assert.deepEqual([writing.kind, writing.theme, writing.source], ["animate", "custom", "dream 2"]);
-  assert.match(writing.instruction, /tells a small story/);
-  assert.match(writing.instruction, /no cuts, scene changes/);
-  assert.ok(writing.instruction.includes(`This clip's beat: ${motionBeat(0)}`));
-  assert.match(writing.instruction, /rather than a slow push-in or zoom/);
+  assert.match(writing.instruction, /something happens/);
+  assert.match(writing.instruction, /no slow motion/);
+  const motion = video?.dream?.motion;
+  assert.ok(motion);
+  assert.ok(writing.instruction.includes(`This clip's plan: ${motionBeat(motion)}`));
   assert.ok(writing.instruction.includes(`Dream made it for: ${second.dream?.why}`));
   assert.match(writing.instruction, /believable expressions that suit the moment/);
   assert.equal(await dreamOnce(), undefined);
