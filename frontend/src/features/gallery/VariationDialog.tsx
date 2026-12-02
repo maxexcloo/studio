@@ -32,16 +32,14 @@ import { useOpenComposer } from "../generation/openComposer";
 import { generationInput, profileForRun } from "../generation/payload";
 import { presetsQuery } from "../generation/PresetPicker";
 import { presetReplacesUnsaved } from "../generation/presets";
+import { itemAction } from "./itemActions";
 import { mediaDraft } from "./useMediaAction";
 import { directionLabels, variationVariants } from "./variationDraft";
 
 export function keepAndVaryAction(
   choose: (direction: VariationDirection | "explore") => void,
 ): Action {
-  return {
-    id: "keep-and-vary",
-    label: "Keep & Vary",
-    icon: icons.assistant,
+  return itemAction("keepAndVary", {
     menu: [
       variationDirections.map((direction) => ({
         id: `vary-${direction}`,
@@ -57,7 +55,7 @@ export function keepAndVaryAction(
         },
       ],
     ],
-  };
+  });
 }
 
 export function VariationDialog({

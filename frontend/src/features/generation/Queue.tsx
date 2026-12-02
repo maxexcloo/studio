@@ -20,7 +20,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronDown, CircleAlert, GripVertical, type LucideIcon } from "lucide-react";
+import { ChevronDown, GripVertical, type LucideIcon } from "lucide-react";
 import { type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
@@ -466,7 +466,7 @@ function RowLead({
 }
 
 const kindIcon = (job: QueueJob, failed: boolean) =>
-  failed ? CircleAlert : job.input?.kind === "video" ? icons.video : icons.image;
+  failed ? icons.failed : job.input?.kind === "video" ? icons.video : icons.image;
 
 function queueProfile(job: QueueJob, profiles: Profile[]) {
   const recorded = job.items?.[0]?.settings;
@@ -722,7 +722,7 @@ function QueueSetRow({
           drag={drag}
           fixed={fixed}
           icon={Kind}
-          alert={Kind === CircleAlert}
+          alert={Kind === icons.failed}
         />
         <UnstyledButton
           className={classes.toggle}
