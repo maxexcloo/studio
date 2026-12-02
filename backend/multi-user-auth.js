@@ -151,6 +151,9 @@ const mcpBearerRoutes = [
   // The preferences tool: the account's own, where its group's grants allow (preference-routes.js).
   ["GET", /^\/api\/preferences$/],
   ["PATCH", /^\/api\/preferences$/],
+  // Its Keep Recent Prompts (prompt-history-routes.js).
+  ["GET", /^\/api\/prompts$/],
+  ["POST", /^\/api\/prompts\/enabled$/],
   ["POST", /^\/api\/loras\/library\/ops$/],
   ["POST", /^\/api\/upscale(?:\/toggle)?$/],
 ];

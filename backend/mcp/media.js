@@ -144,6 +144,7 @@ const galleryFilters = ({
   strictness,
   before,
   after,
+  viewFilters,
 }) => ({
   q: query,
   type: kind,
@@ -164,6 +165,7 @@ const galleryFilters = ({
   strictness,
   before: before && `${before}T23:59:59.999Z`,
   since: after,
+  viewFilters,
 });
 const maxShownResults = 8;
 /** Refuses prompts × count over `max` (the schemas cap each alone), saying how to split. */
@@ -1244,11 +1246,15 @@ export class McpMedia {
       ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
     };
   }
-  /** One page of the account's finished gallery items that match `filters` (GET /api/gallery). */
-  async galleryPage(owner, filters, limit, cursor, signal) {
+  /**
+   * One page of the account's finished gallery items that match `filters` (GET /api/gallery),
+   * with a saved view's parameters (`viewFilters`) added as they are.
+   */
+  async galleryPage(owner, { viewFilters = [], ...filters }, limit, cursor, signal) {
     const params = new URLSearchParams({ q: filters.q, includeFailed: "0", limit: String(limit) });
     for (const [key, value] of Object.entries({ ...filters, q: undefined, cursor }))
       if (value) params.set(key, value);
+    for (const [key, value] of viewFilters) params.append(key, value);
     const page = await this.request("GET", `/api/gallery?${params}`, undefined, owner, { signal });
     return { ...page, items: page.items || [] };
   }

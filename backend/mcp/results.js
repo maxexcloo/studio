@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { appendGalleryFilters } from "../../shared/gallery-filters.ts";
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
 import {
   galleryCollectionSortLabels,
@@ -158,6 +159,7 @@ export function registerResultTools({
       cursor: z.string().trim().optional(),
       similar: z.string().trim().min(1).max(200).optional().describe("Image ref to rank by."),
       strictness: z.enum(Object.keys(similarThresholds)).optional(),
+      view: z.string().trim().max(80).optional().describe("Saved view name."),
     },
     async (
       {
@@ -171,11 +173,32 @@ export function registerResultTools({
         viewed,
         similar,
         strictness,
+        view: viewName,
         ...args
       },
       signal,
     ) => {
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
+      // A saved view brings its search, sort and filters; other arguments narrow it further.
+      if (viewName) {
+        if (group || review || similar)
+          throw new Error("view lists individual results. Omit group, review and similar.");
+        const { preferences } = await media.request("GET", "/api/preferences", undefined, owner, {
+          signal,
+        });
+        const views = preferences.galleryViews || [];
+        const saved = views.find((entry) => entry.name.toLowerCase() === viewName.toLowerCase());
+        if (!saved)
+          throw new Error(
+            `No saved view is named ${viewName}. Saved views: ${views.map((entry) => entry.name).join(", ") || "none"}.`,
+          );
+        args.query ||= saved.search;
+        sort ??= summary || saved.filters.uploads ? undefined : saved.sort;
+        args.uploads ||= Boolean(saved.filters.uploads);
+        args.viewFilters = [
+          ...appendGalleryFilters(new URLSearchParams(), saved.filters).entries(),
+        ].filter(([key]) => key !== "uploads");
+      }
       if (strictness && !similar) throw new Error("strictness is for similar.");
       if (similar && (group || summary || review || sort || args.uploads))
         throw new Error(
