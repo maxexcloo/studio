@@ -185,8 +185,8 @@ test("Review keeps the media in place between short and long titles", async ({
   await page.goto("/images/review");
   await reviewFilters(page, ["Viewed Status", "All"]);
   const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
-  const caption = card.getByRole("group", { name: "Result Caption", exact: true });
-  const shown = (await caption.locator("strong").textContent())!;
+  const header = card.getByRole("group", { name: "Result Header", exact: true });
+  const shown = (await header.locator("strong").textContent())!;
   const next = titles.find((title) => title !== shown)!;
   // The zoomable picture, not the still that stands in while its code loads.
   const picture = (title: string) =>
@@ -200,7 +200,7 @@ test("Review keeps the media in place between short and long titles", async ({
   await expect(picture(shown)).toBeVisible();
   const before = await mediaBox(shown);
   await page.getByRole("button", { name: "Accept", exact: true }).click();
-  await expect(caption.locator("strong")).toHaveText(next);
+  await expect(header.locator("strong")).toHaveText(next);
   await expect.poll(() => mediaBox(next)).toEqual(before);
 });
 

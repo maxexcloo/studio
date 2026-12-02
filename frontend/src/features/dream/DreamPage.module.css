@@ -166,9 +166,20 @@
 .view[data-bare] .backdrop {
   display: none;
 }
-.label {
+/* The title and metadata over the media's top left, clear of a side's Pick. */
+.info {
   position: absolute;
   top: var(--mantine-spacing-sm);
+  left: var(--mantine-spacing-sm);
+  z-index: 4;
+  display: flex;
+  max-width: min(40rem, calc(100% - var(--mantine-spacing-sm) - 52px));
+  pointer-events: none;
+}
+/* A side's name sits on its bottom corner, under the title and above a video's progress. */
+.label {
+  position: absolute;
+  bottom: calc(var(--mantine-spacing-lg) + var(--mantine-spacing-xs));
   left: var(--mantine-spacing-sm);
   z-index: 2;
   max-width: calc(100% - 4rem);
@@ -207,7 +218,7 @@
 .pick[data-like] > span {
   color: var(--mantine-color-white);
 }
-.view[data-bare] :is(.label, .pick, .cap) {
+.view[data-bare] :is(.info, .label, .pick, .cap) {
   display: none;
 }
 /* The answer a swipe will give, fading in with the drag like a stamp. */
@@ -249,8 +260,8 @@
 :where(:root[data-phone]) .stamp {
   font-size: var(--mantine-font-size-xl);
 }
-/* The caption row under the media: one line of title, one of metadata, then the side switcher
-   and video controls, at one height for every card. */
+/* The caption row under the media: one line on what the card is and up to two on why Dream made
+   it, then the side switcher and video controls, at one height for every card. */
 .cap {
   flex: none;
   height: 52px;
@@ -263,7 +274,7 @@
 .caption {
   flex: 1;
   min-width: 0;
-  padding: 4px 6px;
+  padding: 2px 6px;
   margin-left: -6px;
   border-radius: var(--mantine-radius-sm);
 }
