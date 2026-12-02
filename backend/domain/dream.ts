@@ -899,11 +899,15 @@ export function createDream(options: {
   loraStrengths(name: string, current: number): number[];
   /** A LoRA's readable name, as the Library shows it. */
   loraName(name: string): string;
-  loraSlider(name: string): boolean;
-  visibleSliders(
+  /** What a LoRA does, from its catalogue description. */
+  loraDescription(name: string): string | undefined;
+  /** Whether a LoRA is a slider or concept, whose one target must be visible to show. */
+  loraTargeted(name: string): boolean;
+  /** Of `names`, those whose target the shot `text` describes visibly (the assistant's LoRA check). */
+  visibleLoras(
     ownerId: string,
     profile: DreamProfile,
-    caption: string,
+    text: string,
     negative: GenerationInput["negative"],
     names: string[],
   ): Promise<string[]>;
@@ -2036,7 +2040,7 @@ export function createDream(options: {
    * a like adds one) less its recent share (`spread`), at the strength that scored best, else
    * its recommended strength; never a disliked one, and none without LoRA access. Where the person
    * set their favourite LoRAs, it is one of those, drawn evenly. A profile whose LoRA results keep
-   * well loads one more often (`keptLoras`).
+   * well loads one more often (`keptLoras`), and one whose comparisons looked alike less often.
    */
   function exploitLoras(
     ownerId: string,
@@ -2058,11 +2062,13 @@ export function createDream(options: {
         .filter((name) => library.ratings[name] !== "disliked" && loraAllowed(target, name))
         .map((name) => ({ name, strength: learnt.get(name)?.strength, enabled: true as const })),
     );
+    const verdicts = effectVerdicts(ownerId, comparedHistory(ownerId));
     const lora = drawn(
       candidates.map((lora): [DreamLora, number] => [
         lora,
         ((learnt.get(lora.name)?.score ?? 0) + (library.ratings[lora.name] === "liked" ? 1 : 0)) *
-          weigh(`lora:${lora.name}`),
+          weigh(`lora:${lora.name}`) *
+          tieShare(verdicts, lora.name),
       ]),
     );
     return lora ? [lora] : [];
@@ -2303,7 +2309,14 @@ export function createDream(options: {
     const { written, idea, conceptMotifs } = await writeDreamPrompt({
       writer,
       textWriter: text(ownerId),
-      request,
+      // The writer reads what each LoRA does, so it can keep that in the shot.
+      request: {
+        ...request,
+        loras: request.loras?.map((name) => {
+          const about = options.loraDescription(name);
+          return `${options.loraName(name)}${about ? ` (${about})` : ""}`;
+        }),
+      },
       progress,
       context: () => {
         const guide = options.guide(profile);
@@ -2446,7 +2459,39 @@ export function createDream(options: {
       }
       write(ownerId, latest);
     }
-    return written;
+    // A comparison's sides keep the stack its caption was checked against (comparison).
+    const loaded = job.dream?.pair ? [] : requestedLoras(job.input).map(({ name }) => name);
+    const shown = await shownLoras(ownerId, profile, written.prompt, job.input.negative, loaded);
+    const hidden = loaded.filter((name) => !shown.includes(name));
+    if (!hidden.length) return written;
+    return {
+      ...written,
+      loras: (job.input.loras as { name: string }[]).filter(({ name }) => !hidden.includes(name)),
+      inputs: {
+        ...written.inputs,
+        choice: `${job.dream?.inputs?.choice ?? "Runs"} · Left out ${hidden.map(options.loraName).join(", ")}, which wouldn't show in this shot`,
+      },
+    };
+  }
+
+  /**
+   * Of `names`, those whose effect can show in the shot `text` describes: a slider or concept
+   * needs its target visible, and counts as hidden without text or when the check fails; others
+   * always show.
+   */
+  async function shownLoras(
+    ownerId: string,
+    profile: DreamProfile,
+    text: string,
+    negative: GenerationInput["negative"],
+    names: string[],
+  ) {
+    const targeted = names.filter(options.loraTargeted);
+    if (!targeted.length) return names;
+    const visible = text.trim()
+      ? await options.visibleLoras(ownerId, profile, text, negative, targeted).catch(() => [])
+      : [];
+    return names.filter((name) => !targeted.includes(name) || visible.includes(name));
   }
 
   function session(ownerId: string, record: DreamRecord) {
@@ -3042,21 +3087,33 @@ export function createDream(options: {
     }
   }
 
-  function recreatedLora(
+  /** A liked image's stack with one more LoRA that shows in its `shot`, else one strength changed. */
+  async function recreatedLora(
     ownerId: string,
     profile: DreamProfile,
     stack: DreamLora[],
     input: GenerationInput,
+    shot: string,
   ) {
     const library = options.loraLibrary(ownerId);
     if (!library || input.inpaint) return;
     if (!fittingStack(profile, stack)) return;
-    const available = [...libraryLoras(ownerId, profile), ...libraryLoras(ownerId, profile, true)];
-    const added = available.find(
+    const available = [
+      ...libraryLoras(ownerId, profile),
+      ...libraryLoras(ownerId, profile, true),
+    ].filter(
       (lora) =>
         !stack.some((existing) => existing.name === lora.name) &&
         fittingStack(profile, [...stack, lora]),
     );
+    const shown = await shownLoras(
+      ownerId,
+      profile,
+      shot,
+      input.negative,
+      available.map(({ name }) => name),
+    );
+    const added = available.find(({ name }) => shown.includes(name));
     if (added)
       return {
         input: { ...input, loras: [...(Array.isArray(input.loras) ? input.loras : []), added] },
@@ -3184,6 +3241,7 @@ export function createDream(options: {
         base,
         profile,
         prompt,
+        shot: item.caption?.text || prompt,
         seed: hasSeed ? seed : undefined,
         size,
         target,
@@ -3198,6 +3256,7 @@ export function createDream(options: {
         base,
         profile,
         prompt,
+        shot,
         seed,
         size,
         target,
@@ -3209,7 +3268,7 @@ export function createDream(options: {
         let variant;
         if (axis === "profile") variant = recreatedModel(profile, ready, base, stack, size);
         else if (axis === "lora")
-          variant = recreatedLora(ownerId, profile, stack, { ...base, resolutionTier });
+          variant = await recreatedLora(ownerId, profile, stack, { ...base, resolutionTier }, shot);
         else if (target) {
           const { label, ...resolution } = target;
           variant = {
@@ -3870,12 +3929,28 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     settings?: GenerationInput;
     reword?: boolean;
   };
-  /** Complete, settled trials show whether changing one adapter's strength affected the choice. */
-  function strengthVerdicts(ownerId: string, history: DreamItem[]) {
+  /** The latest judged comparisons. */
+  const comparedHistory = (ownerId: string) =>
+    options.gallery(ownerId, {
+      dreamState: poolStates,
+      dreamPair: true,
+      type: "image",
+      limit: diversity.results,
+    });
+  /** A LoRA's share of its draw weight after its verdicts: a single tie means little, and it keeps
+   * at least a quarter, so exploration never settles on a few LoRAs. */
+  const tieShare = (verdicts: Map<string, number>, name: string) =>
+    1 / Math.max(1, Math.min(4, verdicts.get(name) || 0));
+  /**
+   * Complete, settled trials show whether adding one adapter or changing its strength affected the
+   * choice: positive where the sides looked alike (Too Similar, or all kept together), negative
+   * where one was chosen.
+   */
+  function effectVerdicts(ownerId: string, history: DreamItem[]) {
     const pairs = new Map<string, DreamItem[]>();
     for (const item of history) {
       const pair = item.dream?.pair;
-      if (pair?.axis !== "strength" || item.status !== "done") continue;
+      if ((pair?.axis !== "strength" && pair?.axis !== "lora") || item.status !== "done") continue;
       const sides = pairs.get(pair.id) ?? [];
       sides.push(item);
       pairs.set(pair.id, sides);
@@ -3900,15 +3975,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         ({ settings }) =>
           new Map(requestedLoras(settings || {}).map(({ name, strength }) => [name, strength])),
       );
-      const names = [...baseline.keys()];
-      if (
-        others.some(
-          (stack) => stack.size !== names.length || names.some((name) => !stack.has(name)),
-        )
-      )
-        continue;
-      const changed = names.filter((name) =>
-        others.some((stack) => stack.get(name) !== baseline.get(name)),
+      const names = new Set([baseline, ...others].flatMap((stack) => [...stack.keys()]));
+      const changed = [...names].filter((name) =>
+        others.some((stack) => (stack.get(name) ?? 0) !== (baseline.get(name) ?? 0)),
       );
       if (changed.length !== 1) continue;
       const [adapter] = changed;
@@ -3993,13 +4062,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         return alternatives.length ? [pick(alternatives)] : [];
       });
     if (loras.length || added.length) {
-      const history = options.gallery(ownerId, {
-        dreamState: poolStates,
-        dreamPair: true,
-        type: "image",
-        limit: diversity.results,
-      });
-      const verdicts = strengthVerdicts(ownerId, history);
+      const history = comparedHistory(ownerId);
+      const verdicts = effectVerdicts(ownerId, history);
       const tested = new Map<string, number>();
       for (const item of history)
         for (const { name } of requestedLoras(item.settings || {}))
@@ -4085,8 +4149,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           question: "Which LoRA Strength?",
           axis: "strength",
           trials: [lora.name],
-          // A single tie means little. Keep at least a quarter of the draw weight.
-          weight: pairWeights.strength / Math.max(1, Math.min(4, verdicts.get(lora.name) || 0)),
+          weight: pairWeights.strength * tieShare(verdicts, lora.name),
           sides: [
             same(`${options.loraName(lora.name)} ${lora.strength}`, lora.strength, {
               loras: stack,
@@ -4152,19 +4215,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const draw = (offered: typeof choices) =>
       drawn(offered.map((choice) => [choice, choice.weight ?? pairWeights[choice.axis]]))!;
     let picked = draw(choices);
-    const sliders = (picked.trials ?? []).filter(options.loraSlider);
-    if (sliders.length) {
-      const caption = base.item.caption?.text?.trim();
-      const visible = caption
-        ? await options
-            .visibleSliders(ownerId, base.profile, caption, base.input.negative, sliders)
-            .catch(() => [])
-        : [];
-      if (sliders.some((name) => !visible.includes(name)))
+    const trials = picked.trials ?? [];
+    if (trials.some(options.loraTargeted)) {
+      const caption = base.item.caption?.text ?? "";
+      const shown = await shownLoras(ownerId, base.profile, caption, base.input.negative, trials);
+      if (trials.some((name) => !shown.includes(name)))
         picked = draw(
           choices.filter(
             (choice) =>
-              !choice.trials?.some((name) => options.loraSlider(name) && !visible.includes(name)),
+              !choice.trials?.some((name) => options.loraTargeted(name) && !shown.includes(name)),
           ),
         );
     }
