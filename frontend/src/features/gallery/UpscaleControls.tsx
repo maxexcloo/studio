@@ -194,51 +194,23 @@ export function useUpscaleMany(items: MediaItem[]) {
     settings: upscaleSettings(quick, true),
   };
 }
-/** Upscale's remembered settings as menu options: Quality, Size and Face Detail (images). */
+/**
+ * Upscale's remembered settings as menu options, in Animate's order: Quality and Size, the Model
+ * where the worker offers more than one, then Face Detail where the worker can run it.
+ */
 function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boolean): Action[] {
   const status = quick.status.data;
   const engines = status?.engines || [];
+  const qualities = status?.qualities ?? upscaleQualities;
   return [
-    ...(engines.length > 1
-      ? [
-          {
-            id: "upscale-engine",
-            label: "Upscale Model",
-            icon: icons.upscale,
-            menu: [
-              engines.map((engine) => ({
-                id: engine,
-                label: upscaleEngines[engine].label,
-                icon: icons.upscale,
-                selected: quick.engine === engine,
-                onClick: () => quick.setEngine(engine),
-              })),
-            ],
-          },
-        ]
-      : engines.length === 1
-        ? [
-            {
-              id: "upscale-engine",
-              label: upscaleEngines[engines[0]].label,
-              icon: icons.upscale,
-              selected: true,
-              disabled: true,
-            },
-          ]
-        : []),
-    ...((status?.qualities ?? upscaleQualities).length > 1
+    ...(qualities.length > 1
       ? [
           {
             id: "upscale-quality",
             label: "Upscale Quality",
-            icon: icons.upscale,
             choice: {
               value: quick.quality,
-              options: (status?.qualities ?? upscaleQualities).map((value) => ({
-                value,
-                label: titleCase(value),
-              })),
+              options: qualities.map((value) => ({ value, label: titleCase(value) })),
               onChange: (value: string) => quick.setQuality(value as typeof quick.quality),
             },
           },
@@ -249,7 +221,6 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
           {
             id: "upscale-size",
             label: "Upscale Size",
-            icon: icons.upscale,
             choice: {
               value: String(quick.target),
               options: [
@@ -264,31 +235,47 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
           },
         ]
       : []),
-    // Face Detail joins every run from here once checked; disabled where the worker can't.
-    ...(image && quick.engine === "seedvr2"
+    ...(engines.length > 1
+      ? [
+          {
+            id: "upscale-engine",
+            label: "Model",
+            description: upscaleEngines[quick.engine].label,
+            menu: [
+              engines.map((engine) => ({
+                id: engine,
+                label: upscaleEngines[engine].label,
+                selected: quick.engine === engine,
+                keepOpen: true,
+                onClick: () => quick.setEngine(engine),
+              })),
+            ],
+          },
+        ]
+      : []),
+    // Face Detail joins every run from here once checked.
+    ...(quick.faceAvailable
       ? [
           {
             id: "upscale-face",
             label: "Face Detail",
             icon: icons.faceDetail,
             checked: quick.faceDetail,
-            disabled: !quick.faceAvailable,
             keepOpen: true,
             onClick: () => quick.setFaceDetail(!quick.faceDetail),
           },
-          ...(quick.downloadFaceDetector
-            ? [
-                {
-                  id: "upscale-face-download",
-                  label: "Download Face Detector",
-                  icon: icons.download,
-                  disabled: quick.downloadFaceDetector.pending,
-                  onClick: quick.downloadFaceDetector.run,
-                },
-              ]
-            : []),
         ]
-      : []),
+      : image && quick.engine === "seedvr2" && quick.downloadFaceDetector
+        ? [
+            {
+              id: "upscale-face-download",
+              label: "Download Face Detector",
+              icon: icons.download,
+              disabled: quick.downloadFaceDetector.pending,
+              onClick: quick.downloadFaceDetector.run,
+            },
+          ]
+        : []),
   ];
 }
 /**
