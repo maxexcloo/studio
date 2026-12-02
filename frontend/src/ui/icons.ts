@@ -50,6 +50,7 @@ import {
   Inbox,
   Info,
   KeyRound,
+  Keyboard,
   Layers,
   LayoutDashboard,
   Library,
@@ -255,7 +256,7 @@ export const icons = {
   pin: Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Bookmark,
-  /** Seeing a choice full screen before choosing it. */
+  /** Seeing a choice full screen before choosing it, or media alone without its controls. */
   preview: Maximize2,
   /** Moving to the previous item, as `next`. */
   previous: ChevronLeft,
@@ -306,6 +307,8 @@ export const icons = {
   select: SquareCheck,
   settings: Settings,
   share: Share,
+  /** A surface's keyboard shortcuts. */
+  shortcuts: Keyboard,
   /** A character's design sheet (Make Sheet). */
   sheet: LayoutDashboard,
   /** Revealing something hidden: the MCP token, or the upscale in place of the original. */
