@@ -16,7 +16,7 @@ import {
 import type { StudioSession } from "../../../../shared/queue";
 import { usageWait } from "../../../../shared/usage-statistics";
 import { post } from "../../api";
-import type { GenerationInput, MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
+import type { GenerationInput, MediaKind, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
 import { CompareMenu } from "../compare/ComposerCompare";
@@ -34,7 +34,6 @@ import {
   type DraftSubmission,
   defaultProfile,
   draftForInput,
-  draftForProfile,
   initialInput,
   inputForProfile,
   useDraft,
@@ -286,11 +285,6 @@ export function GenerationForm({
       })),
     [setDraft, profile],
   );
-  const characterProfile = useCallback(
-    (editor: Profile, next: Parameters<typeof draftForProfile>[2]) =>
-      setDraft((previous) => draftForProfile(previous, editor, next)),
-    [setDraft],
-  );
   const presets = useMemo(
     () => (
       <PresetPicker
@@ -357,7 +351,6 @@ export function GenerationForm({
       profile={profile}
       onChange={update}
       onReferencesChange={setReferences}
-      onCharacterProfile={characterProfile}
       onKindChange={onKindChange}
       onUndoClear={cleared ? () => setDraft(cleared) : undo}
       recent={recent}

@@ -167,7 +167,6 @@ export function GenerationEditor({
   profile: listedProfile,
   onChange,
   onReferencesChange,
-  onCharacterProfile,
   onKindChange,
   onClear,
   onUndoClear,
@@ -193,15 +192,6 @@ export function GenerationEditor({
   profile?: Profile;
   onChange: (patch: Partial<GenerationInput>) => void;
   onReferencesChange: (references: ReferenceAsset[]) => void;
-  /** The composer's: a picked character moves the draft to a model that keeps faces. */
-  onCharacterProfile: (
-    profile: Profile,
-    next: {
-      references: ReferenceAsset[];
-      prompt: string;
-      cardParts?: GenerationInput["cardParts"];
-    },
-  ) => void;
   /** Receives the profile the gallery would choose for that output, if any. */
   onKindChange: (kind: MediaKind, profile?: Profile) => void;
   onClear: () => void;
@@ -290,19 +280,9 @@ export function GenerationEditor({
         onInputChange={onChange}
         value={references}
         onChange={onReferencesChange}
-        onCharacterProfile={onCharacterProfile}
       />
     ),
-    [
-      referenceOpen,
-      referenceBrowser,
-      profile,
-      settled,
-      onChange,
-      references,
-      onReferencesChange,
-      onCharacterProfile,
-    ],
+    [referenceOpen, referenceBrowser, profile, settled, onChange, references, onReferencesChange],
   );
   const settings = useMemo(
     () => ({ opened: settingsOpen, onOpenedChange: setSettingsOpen }),

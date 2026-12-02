@@ -2831,7 +2831,7 @@ test("New Project suggests an empty brief field and Undo restores it", async ({
   // The empty view explains projects; New Project stays in the toolbar.
   await expect(
     page.getByText(
-      "Create a project to steer Dream with a brief, pinned cards, and generation limits.",
+      "Create a project to steer Dream with a brief, a pinned person and generation limits.",
       { exact: true },
     ),
   ).toBeVisible();
@@ -2984,58 +2984,6 @@ test("The Inbox accepts, edits then accepts, declines with or without a reason a
     path: "/api/dream/inbox/clear",
     body: {},
   });
-});
-
-test("Projects shows and accepts new card proposals while the Inbox stays open @shared", async ({
-  page,
-}) => {
-  await page.clock.install();
-  await fixtures(page);
-  const dream = await serveDream(page);
-  await page.goto("/dream/projects");
-  await expect(
-    page.getByText(
-      "Create a project to steer Dream with a brief, pinned cards, and generation limits.",
-      { exact: true },
-    ),
-  ).toBeVisible();
-
-  const cards = [
-    { kind: "characters", name: "Mara", description: "Red hair and freckles" },
-    { kind: "outfits", name: "Green Cloak", description: "A long wool cloak" },
-    { kind: "scenes", name: "Harbour", description: "A harbour at dusk" },
-  ];
-  dream.proposals = cards.map((card) => ({
-    id: card.kind,
-    kind: "card",
-    title: card.name,
-    why: "In two images you liked",
-    at: stamp,
-    change: { card },
-    evidence: [dreamItem("first"), dreamItem("second")],
-  }));
-  await page.clock.fastForward("02:00");
-  const inbox = page.getByRole("region", { name: "Dream Suggestions (3)", exact: true });
-  await expect(inbox).toBeVisible();
-
-  for (const card of cards) {
-    const proposal = page.getByRole("article", { name: card.name, exact: true });
-    await expect(proposal).toContainText(card.description);
-    await expect(proposal.getByRole("button", { name: /^Preview / })).toHaveCount(2);
-    await proposal.getByRole("button", { name: "Accept", exact: true }).click();
-    await expect(proposal).toBeHidden();
-    expect(dream.requests.at(-1)).toEqual({
-      method: "POST",
-      path: `/api/dream/inbox/${card.kind}/accept`,
-      body: {},
-    });
-  }
-  await expect(
-    page.getByText(
-      "Create a project to steer Dream with a brief, pinned cards, and generation limits.",
-      { exact: true },
-    ),
-  ).toBeVisible();
 });
 
 test("Dream autoplays silently when sound is blocked and lets the viewer choose a comparison side", async ({

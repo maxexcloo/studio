@@ -6,8 +6,7 @@ import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
 import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
-import { listCards } from "./cards.js";
-import { characterPrompt, sheetReferences } from "./character-sheets.js";
+import { characterPrompt, characterReferences, listCharacters } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -18,12 +17,7 @@ import {
   storedResultSet,
   storedWritingRecord,
 } from "./gallery/records.js";
-import {
-  galleryItem,
-  galleryItems,
-  galleryRevisionValue,
-  putGalleryItems,
-} from "./gallery/store.js";
+import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
 import { inpaintInputNames, prepareInpaint } from "./inpaint.js";
 import { jobs, runJob } from "./jobs.js";
@@ -453,31 +447,26 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // A character's view closest to the shot and the card's other images, or the whole
-    // sheet for a video model that animates subjects (character-sheets.js); never in the run that
-    // makes the sheet.
-    if (body.referenceAssets?.length && !job.exactReferences && input.writing?.kind !== "sheet") {
-      const ownerId = body.ownerId || "";
-      const cards = listCards("characters", ownerId);
+    // A character's other images where its stack has room, and each character's lead naming the
+    // images it is drawn from (cards.js).
+    if (body.referenceAssets?.length) {
+      const characters = listCharacters(body.ownerId || "");
       const profile = runProfile(
         (await mediaModels().catch(() => null))?.models?.profiles?.find(
           (item) => item.id === body.profileId,
         ),
         body.profileBackend,
       );
-      body.referenceAssets = sheetReferences({
+      body.referenceAssets = characterReferences({
         references: body.referenceAssets,
-        prompt: body.prompt,
-        cards,
+        characters,
         profile,
-        madeWith: (id) =>
-          galleryItem(id, ownerId)?.settings?.referenceAssets?.map((asset) => asset.assetId) || [],
       });
       // Reuse restores what was typed; the run names which reference images show each character.
       const prompt = characterPrompt({
         prompt: body.prompt,
         references: body.referenceAssets,
-        cards,
+        characters,
         profile,
       });
       if (prompt !== body.prompt) {

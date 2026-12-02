@@ -47,11 +47,9 @@ import {
   ImageUp,
   ImageUpscale,
   Import,
-  Inbox,
   Info,
   KeyRound,
   Layers,
-  LayoutDashboard,
   Library,
   Link,
   List,
@@ -62,7 +60,6 @@ import {
   LockKeyhole,
   LogOut,
   type LucideIcon,
-  MapPinned,
   Maximize2,
   MessageCircle,
   Minus,
@@ -97,7 +94,6 @@ import {
   Shield,
   ShieldCheck,
   ShieldUser,
-  Shirt,
   Shuffle,
   SlidersHorizontal,
   SlidersVertical,
@@ -157,7 +153,7 @@ export const icons = {
   bookmarkUser: UserRoundPlus,
   /** Browsing a site for media to import, such as Redlib. */
   browse: Globe,
-  /** Character cards: their tab, section and Use as Character. */
+  /** People: Library › People. */
   character: ContactRound,
   /** The chat site (LibreChat): its page and Chat About This. */
   chat: MessageCircle,
@@ -214,7 +210,6 @@ export const icons = {
   image: Image,
   /** Bringing something in from elsewhere: Library › Imports and the gallery's Import ▾. */
   import: Import,
-  inbox: Inbox,
   /** Keeping something: Dream's Accept. */
   keep: CircleCheck,
   /** Keeping every side of a comparison: its Accept Both or All. */
@@ -240,8 +235,6 @@ export const icons = {
   next: ChevronRight,
   /** Opening every result of a run in the viewer. */
   openAll: GalleryHorizontalEnd,
-  /** An outfit card (Library › Outfits). */
-  outfit: Shirt,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Activity,
   /** Passing every side of a comparison: its Pass Both or All. */
@@ -299,15 +292,11 @@ export const icons = {
   sameSeed: Repeat,
   /** Saving a video's frame as an image. */
   saveFrame: ImageDown,
-  /** A scene card (Library › Scenes). */
-  scene: MapPinned,
   /** A random seed. */
   seed: Dices,
   select: SquareCheck,
   settings: Settings,
   share: Share,
-  /** A character's design sheet (Make Sheet). */
-  sheet: LayoutDashboard,
   /** Revealing something hidden: the MCP token, or the upscale in place of the original. */
   show: Eye,
   shuffle: Shuffle,

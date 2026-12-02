@@ -731,9 +731,6 @@ export class McpMedia {
       guide_frame,
       // Set by generate only, never by a caller: the slot each reference fills, by place.
       reference_slots = [],
-      // Set by generate only: each prompt's own references after those, `{ assetId, slot }` (a shot's
-      // outfit and scene card images, shared/characters.ts cardImageSlots).
-      prompt_references = [],
       count = mcpGenerationCount,
       seed,
       negative_prompt,
@@ -795,11 +792,7 @@ export class McpMedia {
     }
     if (allSlots.some((slot) => slot.required && !placed.some((item) => item.slot === slot.id)))
       throw new Error("Supply the references required by this profile.");
-    for (const id of [
-      ...reference_asset_ids,
-      ...prompt_references.flat().map((item) => item.assetId),
-    ])
-      this.own(owner, id, "assets");
+    for (const id of reference_asset_ids) this.own(owner, id, "assets");
     if (reference_role !== undefined) {
       if (!reference_asset_ids.length || profile.aspectPolicy !== "reference")
         throw new Error(
@@ -992,9 +985,6 @@ export class McpMedia {
               clientJobId: id,
               ...(resultSet ? { resultSet } : {}),
               prompt: ran ?? "",
-              ...(prompt_references[position]?.length
-                ? { referenceAssets: [...placed, ...prompt_references[position]] }
-                : {}),
               ...(vary
                 ? {
                     loras: varyLoras(stack, infos, (result_set.first ?? 0) + position).map(

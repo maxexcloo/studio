@@ -1,12 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
 
-import {
-  type Card,
-  type CardKind,
-  cardKinds,
-  cardsOff,
-  maxCards,
-} from "../../shared/characters.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
@@ -458,7 +451,6 @@ export function createSuggestions({
   save,
   ideas,
   preparingSteps,
-  cards = () => null,
   target = async () => null,
   draftReferences = async () => [],
   promptWriter = () => undefined,
@@ -483,7 +475,6 @@ export function createSuggestions({
   preparingSteps?: (item: SuggestionItem) => Promise<void> | undefined;
   /** The Settings › Studio switch for the composer's prompt ideas (STUDIO_PROMPT_IDEAS). */
   ideas: () => boolean;
-  cards?: (ownerId: string) => Record<CardKind, Card[]> | null;
   /** The owner's selected Edit model or the one the result was made with. */
   target?: (
     ownerId: string,
@@ -694,7 +685,6 @@ export function createSuggestions({
       writing,
       hasReferences,
       uncensored = false,
-      cardDraft,
       hasDraft,
       action,
       exclusions = [],
@@ -704,7 +694,6 @@ export function createSuggestions({
       writing?: WritingTarget | null;
       hasReferences?: boolean;
       uncensored?: boolean;
-      cardDraft?: string;
       hasDraft?: boolean;
       action?: ImageChange;
       exclusions?: string[];
@@ -714,17 +703,14 @@ export function createSuggestions({
     const system = {
       composer: () =>
         promptInstruction("suggest-composer", {
-          request: (cardDraft === undefined
-            ? [
-                hasReferences
-                  ? promptInstruction("ideas-from-references", { maxSuggestions, kind })
-                  : promptInstruction("new-prompt-ideas", { maxSuggestions, kind }),
-                promptInstruction("prompt-idea-variety", {
-                  angles: angleReference,
-                }),
-              ]
-            : [promptInstruction("ideas-with-applied-cards", { maxSuggestions, kind })]
-          ).join("\n"),
+          request: [
+            hasReferences
+              ? promptInstruction("ideas-from-references", { maxSuggestions, kind })
+              : promptInstruction("new-prompt-ideas", { maxSuggestions, kind }),
+            promptInstruction("prompt-idea-variety", {
+              angles: angleReference,
+            }),
+          ].join("\n"),
           contentRule: contentRule(uncensored),
           guide: targetLines(writing).join("\n"),
           withoutGuide: !writing?.guide && promptInstruction("ideas-without-model-guide"),
@@ -732,7 +718,6 @@ export function createSuggestions({
           standalonePrompt: standalonePrompt(),
           suggestionChoices: suggestionChoices(kind, uncensored),
           variety: variety(),
-          draftContext: cardDraft !== undefined && promptInstruction("keep-applied-cards"),
           americanEnglish,
           avoidFiller: avoidFiller(),
           data: hasDraft ? draftData : data,
@@ -813,8 +798,6 @@ export function createSuggestions({
           const title = sameLabel(label);
           const words = sameLabel(prompt);
           if (!title || !words || labels.has(title) || prompts.has(words)) return false;
-          if (cardDraft !== undefined && cardDraft.length + 2 + prompt.length > maxPromptCharacters)
-            return false;
           labels.add(title);
           prompts.add(words);
           return true;
@@ -1296,7 +1279,6 @@ export function createSuggestions({
         directions?: unknown;
         actions?: unknown;
         action?: unknown;
-        cardIds?: unknown;
         savedOnly?: unknown;
         includeMenus?: unknown;
       },
@@ -1537,36 +1519,11 @@ export function createSuggestions({
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
       if (surface === "draft" && !prompt) return empty("Write a prompt to change first.");
-      let cardDraft: string | undefined;
-      let appliedCards: string[] = [];
-      if (surface === "composer" && body.cardIds !== undefined) {
-        const ids = body.cardIds;
-        if (
-          !Array.isArray(ids) ||
-          ids.length > maxCards ||
-          ids.some((id) => typeof id !== "string" || !id || id.length > 80)
-        )
-          throw failure("Choose the cards applied to the draft.", 400);
-        if (ids.length) {
-          const owned = cards(ownerId);
-          if (!owned) throw failure(cardsOff, 403);
-          const requested = new Set(ids);
-          appliedCards = (Object.keys(cardKinds) as CardKind[]).flatMap((kind) =>
-            owned[kind]
-              .filter((card) => requested.delete(card.id))
-              .map((card) => `${cardKinds[kind].name}: ${card.name} — ${card.description}`),
-          );
-          if (requested.size) throw failure("Card not found.", 404);
-          if (!prompt) throw failure("Apply the cards to the draft first.", 400);
-          cardDraft = body.prompt as string;
-        }
-      }
       const key = JSON.stringify([
         ownerId,
         surface,
         kind,
-        cardDraft ?? prompt,
-        appliedCards,
+        prompt,
         profileId ?? "",
         referenceIds,
         source?.jobId ?? jobId ?? "",
@@ -1623,7 +1580,6 @@ export function createSuggestions({
             : prompt
               ? [`They have started this prompt: ${prompt}`]
               : []),
-          ...(appliedCards.length ? ["Applied cards:", ...appliedCards] : []),
           ...notes,
           "",
           ...(prompt || notes.length
@@ -1633,7 +1589,7 @@ export function createSuggestions({
         const menu = JSON.stringify([
           ownerId,
           surface,
-          surface === "composer" ? [kind, appliedCards, cardDraft ?? prompt] : [kind, prompt],
+          [kind, prompt],
           uncensored,
           profileId ?? "",
           referenceIds,
@@ -1654,23 +1610,12 @@ export function createSuggestions({
             hasDraft: Boolean(prompt),
             writing,
             uncensored,
-            cardDraft,
             signal,
             exclusions,
           },
         );
         if (ideas.reason || signal?.aborted) return ideas;
-        const result = finishChoices(menu, ideas.suggestions, savedChoices, fresh);
-        return {
-          ...result,
-          suggestions:
-            cardDraft === undefined
-              ? result.suggestions
-              : result.suggestions.map((idea) => ({
-                  ...idea,
-                  prompt: `${cardDraft}\n\n${idea.prompt}`,
-                })),
-        };
+        return finishChoices(menu, ideas.suggestions, savedChoices, fresh);
       })();
       remember(key, answer, signal);
       return answer;

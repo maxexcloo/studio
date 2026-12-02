@@ -7,7 +7,6 @@ import {
   Paper,
   Stack,
   Text,
-  TextInput,
   Tooltip,
   UnstyledButton,
 } from "@mantine/core";
@@ -15,13 +14,11 @@ import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
-import { cardKinds, maxCardName } from "../../../../shared/characters";
 import {
   type Accepted,
   type Inbox,
   type Proposal,
   type ProposalChange,
-  type SavedCard,
   maxDismissReason,
 } from "../../../../shared/inbox";
 import type { Project } from "../../../../shared/projects";
@@ -31,12 +28,12 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { SettingGroup } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
 import { useHold } from "../../ui/useHold";
 import { useTouch } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
-import { CardDescription, CardDialog, CardForm, CardThumbnails } from "../characters/CardImages";
+import { CardDialog, CardForm, CardThumbnails } from "../characters/CardImages";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { tasteQuery } from "../taste/TasteProfile";
 import { type BriefText, ProjectForm, briefFields } from "./ProjectForm";
@@ -44,31 +41,25 @@ import { type DreamItem, inboxQuery, proposalPath } from "./queries";
 import { wordDiff } from "./wordDiff";
 
 type Shown = Proposal<DreamItem>;
-const cardIcons = { characters: icons.character, outfits: icons.outfit, scenes: icons.scene };
 const kindIcon = (proposal: Shown) =>
-  proposal.change.card
-    ? cardIcons[proposal.change.card.kind]
-    : {
-        project: icons.project,
-        brief: icons.edit,
-        rule: icons.rule,
-        pacing: icons.pacing,
-        card: icons.character,
-      }[proposal.kind];
+  ({
+    project: icons.project,
+    brief: icons.edit,
+    rule: icons.rule,
+    pacing: icons.pacing,
+  })[proposal.kind];
 const briefLabel = (key: string) => briefFields.find(([field]) => field === key)?.[1] ?? key;
 /** Whether Edit then Accept has anything to edit: pausing or giving turns has not. */
 const editable = ({ change }: Shown) =>
-  Boolean(change.project || change.brief || change.rule !== undefined || change.card);
+  Boolean(change.project || change.brief || change.rule !== undefined);
 
-/** Everything a settled proposal changes: the Inbox, projects, the deck, rules and cards. */
+/** Everything a settled proposal changes: the Inbox, projects, the deck and rules. */
 function useSettled() {
   const client = useQueryClient();
   return (inbox: Inbox<DreamItem>, proposal?: Shown) => {
     client.setQueryData(inboxQuery.queryKey, inbox);
     void client.invalidateQueries({ queryKey: ["dream"] });
     if (proposal?.kind === "rule") void client.invalidateQueries({ queryKey: tasteQuery.queryKey });
-    if (proposal?.change.card)
-      void client.invalidateQueries({ queryKey: [proposal.change.card.kind] });
   };
 }
 
@@ -197,7 +188,7 @@ function ProposalEditor({
         onClose={onClose}
       />
     );
-  const { brief, rule, card } = change;
+  const { brief, rule } = change;
   const fields = Object.keys(brief || {}) as BriefText[];
   return (
     <CardForm onSubmit={() => onAccept(change)}>
@@ -226,33 +217,9 @@ function ProposalEditor({
           onChange={(value) => setChange({ ...change, rule: value })}
         />
       )}
-      {card && (
-        <>
-          <TextInput
-            label="Name"
-            required
-            maxLength={maxCardName}
-            value={card.name}
-            onChange={(event) =>
-              setChange({ ...change, card: { ...card, name: event.currentTarget.value } })
-            }
-          />
-          <CardDescription
-            kind={card.kind}
-            name={card.name}
-            images={[]}
-            value={card.description}
-            onChange={(description) => setChange({ ...change, card: { ...card, description } })}
-          />
-        </>
-      )}
       {error && <Alert color="red">{error}</Alert>}
       <DialogFooter pending={pending} onCancel={onClose}>
-        <Button
-          type="submit"
-          loading={pending}
-          disabled={(rule !== undefined && !rule.trim()) || (card && !card.name.trim())}
-        >
+        <Button type="submit" loading={pending} disabled={rule !== undefined && !rule.trim()}>
           Accept
         </Button>
       </DialogFooter>
@@ -383,14 +350,6 @@ function ProposalCard({
             />
           ))}
         {change.rule && <Text size="sm">{change.rule}</Text>}
-        {change.card && (
-          <Text size="sm">
-            <Text span size="sm" fw={500}>
-              {change.card.name}:{" "}
-            </Text>
-            {change.card.description}
-          </Text>
-        )}
         {change.project &&
           (["description", "styles"] as const).map(
             (key) =>
@@ -543,7 +502,6 @@ export function ProposalList({ proposals, projects }: { proposals: Shown[]; proj
 /** Dream › Projects' Inbox: what Dream proposes, below the projects; nothing shows when empty. */
 export function ProjectInbox({ projects }: { projects: Project[] }) {
   const inbox = useQuery(inboxQuery);
-  const client = useQueryClient();
   const settled = useSettled();
   const [clearing, setClearing] = useState(false);
   const clear = useMutation({
@@ -555,37 +513,10 @@ export function ProjectInbox({ projects }: { projects: Project[] }) {
       setClearing(false);
     },
   });
-  const undoSave = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (card: SavedCard) => post<Inbox<DreamItem>>(proposalPath(card, "undo"), {}),
-    onSuccess: (next, card) => {
-      settled(next);
-      void client.invalidateQueries({ queryKey: [card.kind] });
-    },
-  });
   const proposals = inbox.data?.proposals || [];
-  const saved = inbox.data?.savedCards || [];
   if (inbox.isError) return <Alert color="red">{inbox.error.message}</Alert>;
   return (
     <>
-      {!!saved.length && (
-        <SettingGroup title="Saved Cards">
-          {saved.map((card) => (
-            <SettingRow key={card.id} label={card.title} description={cardKinds[card.kind].name}>
-              <Button
-                variant="subtle"
-                size="compact-sm"
-                disabled={undoSave.isPending}
-                aria-label={`Undo saving ${card.title}`}
-                onClick={() => undoSave.mutate(card)}
-              >
-                Undo
-              </Button>
-            </SettingRow>
-          ))}
-          {undoSave.error && <Alert color="red">{undoSave.error.message}</Alert>}
-        </SettingGroup>
-      )}
       {!!proposals.length && (
         <SettingGroup
           title={`Dream Suggestions (${proposals.length})`}

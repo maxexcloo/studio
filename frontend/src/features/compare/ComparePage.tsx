@@ -27,7 +27,6 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
-import { characterViewLabels } from "../../../../shared/characters";
 import { plural } from "../../../../shared/plural";
 import { modelKeyName } from "../../../../shared/profiles";
 import { api } from "../../api";
@@ -174,8 +173,6 @@ export function ComparePage() {
           comparisonsQuery.queryKey,
           galleryKey,
           ["gallery-filters"],
-          // A card's Generate References: the winner joined its images.
-          ...(comparison.data?.card ? [[comparison.data.card.kind]] : []),
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       ),
   });
@@ -241,7 +238,7 @@ export function ComparePage() {
         </Stack>
       </Alert>
     );
-  const { variants, seed, prompt, negative, set, title, axis, dream, card, sourceComparisonId } =
+  const { variants, seed, prompt, negative, set, title, axis, dream, sourceComparisonId } =
     comparison.data;
   const gallerySet = comparisonSearch === undefined ? set : undefined;
   const kind = items[0]?.type ?? "image";
@@ -463,13 +460,6 @@ export function ComparePage() {
         >
           Source Comparison
         </Anchor>
-      )}
-      {card && (
-        <Text size="sm" c="dimmed">
-          {card.view
-            ? `Picking a winner approves it as ${card.name}'s ${characterViewLabels[card.view]} in Library.`
-            : `The winner joins ${card.name}'s images in Library.`}
-        </Text>
       )}
       <Variants
         key={`${location.key}:${layout}`}

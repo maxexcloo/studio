@@ -159,7 +159,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_ASSISTANT_URL`              | Prompt assistant Chat Completions endpoint                                                  | none: no assistant                           |                        |
 | `STUDIO_BENCHMARK_IMAGE`            | BetterBench image for text speed benchmarks ([Runtime Control](#runtime-control))           | none: no BetterBench                         |                        |
 | `STUDIO_BENCHMARK_SECRET`           | Secret holding the benchmarked workload's key in `API_KEY`                                  | none                                         |                        |
-| `STUDIO_CARD_IMAGES`                | MCP `generate` also sends the images of the outfit and scene cards its shots name           | `0`                                          |                        |
 | `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.js` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.js`                |                        |
 | `STUDIO_CHAT_URL`                   | Chat site the Chat page frames                                                              | none: no Chat page                           |                        |
 | `STUDIO_CLIPROXYAPI_IMAGE_MODEL`    | Image model for a cloud profile that names none ([Cloud Models](#cloud-models))             | the provider's advertised Grok image model   |                        |

@@ -60,21 +60,16 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/reference-assets\/[^/]+(\/(media|thumbnail))?$/],
   ["POST", /^\/api\/reference-assets\/(upload|from-gallery)$/],
   ["POST", /^\/api\/reference-assets\/[^/]+\/subject-mask$/],
-  // Character, outfit and scene cards are the requester's own, behind the Characters feature (cards.js).
-  ["GET", /^\/api\/card-inbox$/],
-  ["POST", /^\/api\/card-inbox\/[\w-]+\/(accept|dismiss)$/],
-  ["GET", /^\/api\/(characters|outfits|scenes)$/],
-  ["POST", /^\/api\/(characters|outfits|scenes)$/],
-  ["POST", /^\/api\/(characters|outfits|scenes)\/references$/],
-  ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],
-  ["PUT", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
-  ["PATCH", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
-  ["DELETE", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
+  // Characters are the requester's own, behind the Characters feature (cards.js).
+  ["GET", /^\/api\/characters$/],
+  ["POST", /^\/api\/characters$/],
+  ["PUT", /^\/api\/characters\/[\w-]+$/],
+  ["DELETE", /^\/api\/characters\/[\w-]+$/],
   // The prompt assistant works only with the requester's profiles, LoRAs and references.
   ["GET", /^\/api\/assistant$/],
   [
     "POST",
-    /^\/api\/assistant\/(animate|cards\/(describe|ideas|improve|rate)|loras|negative|project-brief|rewrite)$/,
+    /^\/api\/assistant\/(animate|cards\/(describe|ideas)|loras|negative|project-brief|rewrite)$/,
   ],
   // Comparisons, the taste profile, suggestions and Dream use only the requester's own records.
   [

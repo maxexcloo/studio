@@ -3,7 +3,6 @@ import { execFileSync } from "node:child_process";
 import { type Locator, type Page, expect } from "@playwright/test";
 import sharp from "sharp";
 
-import { referencePrompt } from "../../shared/characters";
 import {
   type KeepRates,
   defaultDreamLimits,
@@ -139,9 +138,6 @@ export async function fixtures(page: Page) {
   const gallery: any[] = [];
   const referenceRequests: any[] = [];
   const characters: any[] = [];
-  const outfits: any[] = [];
-  const scenes: any[] = [];
-  const cards = { characters, outfits, scenes };
   const galleryRequests: string[] = [];
   const loraLibrary = {
     strengths: {},
@@ -171,7 +167,6 @@ export async function fixtures(page: Page) {
       ? { prompt: comparison.requests[0].input.prompt }
       : {}),
     ...(comparison.itemIds ? {} : { set: comparison.id }),
-    ...(comparison.card ? { card: comparison.card } : {}),
     variants: comparison.jobIds.map((jobId: string, index: number) => ({
       jobId,
       label: comparison.labels[index],
@@ -301,7 +296,6 @@ export async function fixtures(page: Page) {
     if (path === "/api/accounts/admin") return respond(administration);
     if (path === "/api/runtime/benchmarks") return respond({ configured: false, runs: [] });
     if (path === "/api/runtime/queue") return respond({ workloads: {} });
-    if (path === "/api/card-inbox") return respond({ suggestions: [] });
     if (path === "/api/chat-choices") return respond({ chats: [] });
     if (path === "/api/gallery/owners") return respond({ ok: true, owners: galleryOwners });
     if (path.startsWith("/api/gallery/owners/") && method === "DELETE") {
@@ -726,30 +720,6 @@ export async function fixtures(page: Page) {
       const winner = gallery.find((item) => item.id === body.itemId);
       comparison.vote = winner?.jobId || null;
       comparison.winnerItemId = winner?.id || null;
-      // Generate References: the winner joins the card's images.
-      const waiting =
-        comparison.card &&
-        cards[comparison.card.kind as "characters"].find(
-          (card: any) => card.id === comparison.card.id,
-        );
-      if (waiting && winner && !waiting.referenceIds.includes(winner.id)) {
-        const view = comparison.card.view;
-        const slot = waiting.referenceIds.indexOf(waiting.views?.[view]);
-        const asset = {
-          id: winner.id,
-          name: "Reference",
-          thumbnailUrl: image,
-          url: image,
-        };
-        if (slot === -1) {
-          waiting.referenceIds.push(winner.id);
-          waiting.references.push(asset);
-        } else {
-          waiting.referenceIds[slot] = winner.id;
-          waiting.references[slot] = asset;
-        }
-        if (view) waiting.views = { ...waiting.views, [view]: winner.id };
-      }
       return respond(showComparison(comparison));
     }
     if (comparison && method === "GET") return respond(showComparison(comparison));
@@ -886,23 +856,14 @@ export async function fixtures(page: Page) {
         items.sort((a, b) => Number(b.rating === sort) - Number(a.rating === sort));
       return respond({ items, hasMore: false, nextCursor: "", totalApprox: items.length });
     }
-    // Character, outfit and scene cards, their images shown as reference assets.
-    const cardKind = path.match(/^\/api\/(characters|outfits|scenes)\b/)?.[1] as
-      | "characters"
-      | "outfits"
-      | "scenes"
-      | undefined;
-    if (cardKind) {
-      const list = cards[cardKind];
-      const noun = cardKind.slice(0, -1);
-      const card = (fields: any, id: string) => ({
-        ...fields,
+    // Characters, their images shown as reference assets.
+    if (/^\/api\/characters\b/.test(path)) {
+      const character = (fields: any, id: string) => ({
         id,
         name: fields.name,
         description: fields.description,
         createdAt: stamp,
         updatedAt: stamp,
-        rating: null,
         referenceIds: fields.referenceIds,
         references: fields.referenceIds.map((asset: string) => ({
           id: asset,
@@ -915,87 +876,23 @@ export async function fixtures(page: Page) {
         missing: 0,
       });
       const id = decodeURIComponent(path.split("/")[3] || "");
-      const index = list.findIndex((item) => item.id === id);
-      // Make Sheet's job, which the card follows until a test gives it panels.
-      if (path.endsWith("/sheet")) {
-        characters[index].sheet = { jobId: "sheet-job", at: stamp, status: "making", panels: [] };
-        return respond({ ok: true, jobId: "sheet-job", profile: "Qwen-Image 2.1" });
-      }
-      // Generate References: the card saved waiting on a comparison of its candidates.
-      if (path.endsWith("/references")) {
-        const comparisonId = `compare-${comparisons.length + 1}`;
-        const previous = list.find((item) => item.id === body.id);
-        const saved = {
-          ...previous,
-          ...card(body, body.id || `${noun}-${list.length + 1}`),
-          ...(body.view
-            ? { viewCandidates: { ...previous?.viewCandidates, [body.view]: comparisonId } }
-            : { candidates: comparisonId }),
-        };
-        if (body.id) list[list.findIndex((item) => item.id === body.id)] = saved;
-        else list.push(saved);
-        const labels = ["Seed 1", "Seed 2", "Seed 3", "Seed 4"];
-        const requests = labels.map(() => ({
-          input: {
-            kind: "image",
-            profileId: body.profileId,
-            prompt: referencePrompt(cardKind, body.description, body.view),
-          },
-        }));
-        const comparison = {
-          id: comparisonId,
-          seed: "",
-          requests,
-          labels,
-          card: { kind: cardKind, id: saved.id, name: saved.name, view: body.view },
-          jobIds: requests.map(
-            ({ input }, index) =>
-              recordGeneration(
-                {
-                  ...input,
-                  resultSet: {
-                    id: comparisonId,
-                    title: "Comparison",
-                    index,
-                    variation: labels[index],
-                  },
-                  seed: String(index + 1),
-                  operation: "image",
-                },
-                "session-references",
-              ).id,
-          ),
-          vote: null,
-        };
-        comparisons.push(comparison);
-        return respond({ ok: true, [noun]: saved, comparison: showComparison(comparison) }, 201);
-      }
+      const index = characters.findIndex((item) => item.id === id);
       if (method === "POST") {
-        list.push(card(body, `${noun}-${list.length + 1}`));
-        return respond({ ok: true, [noun]: list.at(-1) }, 201);
+        characters.push(character(body, `character-${characters.length + 1}`));
+        return respond({ ok: true, character: characters.at(-1) }, 201);
       }
       if (method === "PUT") {
-        list[index] = {
-          ...list[index],
-          ...card(
-            cardKind === "characters"
-              ? { referenceIds: list[index].referenceIds ?? [], ...body }
-              : body,
-            id,
-          ),
-          rating: list[index].rating,
-        };
-        return respond({ ok: true, [noun]: list[index] });
-      }
-      if (method === "PATCH") {
-        list[index] = { ...list[index], rating: body.rating };
-        return respond({ ok: true, [noun]: list[index] });
+        characters[index] = character(
+          { referenceIds: characters[index].referenceIds, ...body },
+          id,
+        );
+        return respond({ ok: true, character: characters[index] });
       }
       if (method === "DELETE") {
-        list.splice(index, 1);
+        characters.splice(index, 1);
         return respond({ ok: true });
       }
-      return respond({ [cardKind]: list });
+      return respond({ characters });
     }
     if (method === "GET" && path.startsWith("/api/reference-assets/")) {
       const id = decodeURIComponent(path.split("/")[3]);
@@ -1173,8 +1070,6 @@ export async function fixtures(page: Page) {
     preferences,
     referenceRequests,
     characters,
-    outfits,
-    scenes,
     galleryRequests,
     loraLibrary,
     loraOperations,

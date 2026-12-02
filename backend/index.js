@@ -10,7 +10,6 @@ import path from "node:path";
 import express from "express";
 import sharp from "sharp";
 
-import { cardKinds } from "../shared/characters.ts";
 import {
   isCloudProfile,
   loraDefaultStrength,
@@ -40,17 +39,7 @@ import { dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
 import { isTargeted } from "./assistant.js";
-import { registerCardReferenceRoutes } from "./card-references.js";
-import {
-  addPickedReference,
-  cardOf,
-  refusal as cardRefusal,
-  createCard,
-  deleteCard,
-  listCards,
-  registerCardRoutes,
-} from "./cards.js";
-import { createCharacterSheets } from "./character-sheets.js";
+import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
   comfy,
@@ -828,7 +817,6 @@ const queueRuntime = createGenerationQueue({
   completed: (items) => {
     void enrichCompleted(items);
     void imageSearch.completed(items);
-    void characterSheets.completed(items);
     if (items.some((item) => item.dream)) dream.wake();
   },
   directCloud,
@@ -858,17 +846,6 @@ const admitGeneration = createGenerationAdmission({
   imageBatchSize: (input) => (input.kind === "image" ? customImageBatchSize(input) : undefined),
   admitted: jobAdmitted,
 });
-// Make Sheet (character-sheets.js): a character's design sheet, cut into its views once made.
-const characterSheets = createCharacterSheets({
-  admit: admitGeneration,
-  profiles: (account) => assistant.profiles({ studioAccount: account }),
-  account: (ownerId) => {
-    if (!multiUserEnabled) return undefined;
-    const account = ownerId ? accountAccessForId(ownerId) : null;
-    return account?.authenticated ? account : null;
-  },
-});
-characterSheets.register(app);
 app.post("/api/generate", async (req, res) => {
   const result = await admitGeneration(req.body || {}, req.studioAccount);
   res.status(result.status).json(result.payload);
@@ -909,7 +886,7 @@ registerMigrationRoutes(app, {
   dataDir,
   adminRefusal,
 });
-const comparisons = registerCompareRoutes(app, {
+registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
   validate: validateGenerationInput,
@@ -973,23 +950,6 @@ const comparisons = registerCompareRoutes(app, {
   // A pick proposes the project's new styles in Dream's Inbox; nothing changes until accepted.
   picked: ({ ownerId, projectId, axis }, choice, by) =>
     inbox.picked(ownerId, projectId, axis, choice, by),
-  card: (ownerId, comparisonId) => {
-    const found = cardOf(ownerId, comparisonId);
-    if (!found) return null;
-    const { kind, card, view } = found;
-    return { kind, id: card.id, name: card.name, ...(view ? { view } : {}) };
-  },
-  pickedReference: (ownerId, comparisonId, itemId) => {
-    try {
-      addPickedReference(ownerId, comparisonId, itemId);
-    } catch (error) {
-      logWarning(`Generate References: the pick of ${comparisonId} was not kept: ${error.message}`);
-    }
-  },
-});
-registerCardReferenceRoutes(app, {
-  profiles: (account) => assistant.profiles({ studioAccount: account }),
-  queue: comparisons.queue,
 });
 registerTasteRoutes(app, { taste, adminRefusal });
 registerChatChoiceRoutes(app, { dataDir });
@@ -1016,18 +976,15 @@ registerReflectionRoutes(app, {
 /** Whether what the owner is offered may be worded explicitly: Uncensored Models, always in single-user mode. */
 const explicitFor = (ownerId) =>
   !ownerId || mayUseFeature(accountAccessForId(ownerId), "uncensoredModels");
-/** The account's cards of each kind, or null where it may not use Characters. */
-const accountCards = (ownerId) => {
-  if (cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined)) return null;
-  return Object.fromEntries(Object.keys(cardKinds).map((kind) => [kind, listCards(kind, ownerId)]));
-};
+/** The account's characters, or null where it may not use Characters. */
+const accountCharacters = (ownerId) =>
+  cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined) ? null : listCharacters(ownerId);
 // Suggestions (domain/suggestions.ts): composer ideas from taste and next steps from each result.
 const suggestions = createSuggestions({
   taste,
   writer: tasteWriter,
   online: textOnline,
   explicit: explicitFor,
-  cards: accountCards,
   item: (ownerId, jobId, itemId) =>
     (itemId ? unseenDreamItem(ownerId, itemId, jobId) : undefined) ??
     filterVisibleGallery(
@@ -1071,7 +1028,7 @@ registerSuggestionRoutes(app, {
 });
 // Dream (domain/dream.ts): idle-time results from each account's taste and resolved settings.
 // It only queues work; it never places GPU workloads.
-const projects = createProjects({ cards: accountCards, dataDir });
+const projects = createProjects({ characters: accountCharacters, dataDir });
 const chatNotes = createChatNotes({ dataDir });
 const dream = createDream({
   dataDir,
@@ -1246,9 +1203,9 @@ const dream = createDream({
       localParked: models.backends?.video?.parked === true,
     });
   },
-  cards: accountCards,
+  characters: accountCharacters,
   inbox: {
-    propose: (ownerId, account) => inbox.propose(ownerId, account),
+    propose: (ownerId) => inbox.propose(ownerId),
     drafts: (ownerId) => inbox.drafts(ownerId),
   },
   admit: admitGeneration,
@@ -1263,10 +1220,6 @@ const inbox = createInbox({
   writer: assistantEngine,
   text: dream.text,
   online: textOnline,
-  cards: accountCards,
-  createCard,
-  deleteCard,
-  reference: (account, itemId) => referenceAssetForAccount(account, itemId),
   likeness: (a, b) => imageSearch.likeness(a, b),
   dream,
   items: (ownerId, ids) => resultNumbers.numbered(galleryItems({ ownerId, ids })),

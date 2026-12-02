@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import type { ResultContext } from "../../shared/characters.ts";
 import { type DreamInputs, type DreamResultSet, dreamTimingSettings } from "../../shared/dream.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import {
@@ -128,7 +127,6 @@ export interface WrittenPrompt {
   brief?: string;
   title?: string;
   motifs?: string[];
-  cardContext?: ResultContext;
   /** The LoRAs the job loads instead, where writing left some out. */
   loras?: GenerationInput["loras"];
   /** What fed a Dream idea, added to what admission recorded (`DreamOrigin`). */
@@ -185,7 +183,6 @@ export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
             ...(written.why ? { why: written.why } : {}),
             ...(written.brief ? { brief: written.brief } : {}),
             ...(written.motifs ? { motifs: written.motifs } : {}),
-            ...(written.cardContext ? { cardContext: written.cardContext } : {}),
             ...(written.inputs ? { inputs: { ...job.dream.inputs, ...written.inputs } } : {}),
           },
         }
@@ -1359,7 +1356,6 @@ export class GenerationQueue {
             priority: job.priority,
             dream: job.dream,
             faceRedo: job.faceRedo,
-            exactReferences: job.exactReferences,
           }
         : {}),
       queueBatch: (replaces && job.queueBatch) || firstId,

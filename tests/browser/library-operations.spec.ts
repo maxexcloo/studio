@@ -20,15 +20,15 @@ async function updates(page: Page, action: "Check" | "Update All") {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-test("The Library opens on Presets and groups Cards, Model Setup and Prompting", async ({
+test("The Library opens on Presets and groups Model Setup, Prompting and People", async ({
   page,
 }) => {
   await fixtures(page);
   await page.goto("/library");
   const groups = {
-    Cards: ["Inbox", "Characters", "Outfits", "Scenes"],
     "Model Setup": ["Files", "Imports", "LoRAs", "Models"],
     Prompting: ["Guides", "Instructions", "Presets", "Templates"],
+    Yours: ["People"],
   };
   const order = Object.values(groups).flat();
   if ((page.viewportSize()?.width || 1440) < 768) {
@@ -52,109 +52,8 @@ test("The Library opens on Presets and groups Cards, Model Setup and Prompting",
       ).toHaveText(links);
     await expect(nav.getByRole("link")).toHaveText(order);
   }
-  for (const label of groups.Cards) {
-    await section(page, "Library", label);
-    await expect(
-      page.getByRole("region", { name: `Library: ${label}`, exact: true }),
-    ).toBeVisible();
-  }
-});
-
-test("Inbox applies quick decisions immediately and restores only failed selections", async ({
-  page,
-}) => {
-  await fixtures(page);
-  const suggestions = ["Harbour", "Workshop"].map((name) => ({
-    id: name.toLowerCase(),
-    kind: "scenes",
-    name,
-    description: `A quiet ${name.toLowerCase()}.`,
-    provenance: "explicit",
-    source: { id: `source-${name}`, thumbnailUrl: image },
-  }));
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/card-inbox", (route) => route.fulfill({ json: { suggestions } }));
-  await page.route("**/api/card-inbox/*/*", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/accept")) await held;
-    if (path.endsWith("/workshop/accept"))
-      return route.fulfill({ status: 400, json: { error: "The workshop could not be accepted." } });
-    const index = suggestions.findIndex(({ id }) => path.includes(`/${id}/`));
-    if (index >= 0) suggestions.splice(index, 1);
-    return route.fulfill({ json: { ok: true } });
-  });
-  await page.goto("/library");
-  await section(page, "Library", "Inbox");
-  const inbox = page.getByRole("region", { name: "Library: Inbox", exact: true });
-  const harbour = page.getByRole("checkbox", { name: "Select Harbour", exact: true });
-  const workshop = page.getByRole("checkbox", { name: "Select Workshop", exact: true });
-  await expect(harbour).toBeVisible();
-  await inbox.getByText("A quiet harbour.", { exact: true }).click();
-  await expect(harbour).toBeChecked();
-  await expect(workshop).not.toBeChecked();
-  await page.getByRole("checkbox", { name: "Select All", exact: true }).check();
-  await page.getByRole("button", { name: "Accept Selected", exact: true }).click();
-  try {
-    await expect(harbour).toHaveCount(0);
-    await expect(workshop).toHaveCount(0);
-    await expect(inbox).toBeVisible();
-  } finally {
-    release();
-  }
-  await expect(workshop).toBeChecked();
-  await expect(page.getByText("The workshop could not be accepted.")).toBeVisible();
-  await expect(harbour).toHaveCount(0);
-  const confirmed = page.waitForResponse(
-    (response) => response.url().endsWith("/api/card-inbox") && response.ok(),
-  );
-  await inbox.getByRole("button", { name: "Decline", exact: true }).click();
-  await expect(workshop).toHaveCount(0);
-  await confirmed;
-  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/library#inbox$/);
-
-  const close = page.getByRole("button", { name: "Close Library", exact: true });
-  await close.click();
-  await expect(close).toBeHidden();
-  await openNav(page, "Library");
-  await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/library$/);
-  await page.goto("/library#inbox");
-  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
-  await close.click();
-  await expect(close).toBeHidden();
-
-  suggestions.push({
-    id: "garden",
-    kind: "scenes",
-    name: "Garden",
-    description: "A courtyard garden.",
-    provenance: "explicit",
-    source: { id: "source-Garden", thumbnailUrl: image },
-  });
-  await openNav(page, "Library");
-  await section(page, "Library", "Inbox");
-  await expect(inbox.getByRole("checkbox", { name: "Select Garden", exact: true })).toBeVisible();
-});
-
-test("The Library Inbox stays reachable after a failed read and offers retry @shared", async ({
-  page,
-}) => {
-  await fixtures(page);
-  let available = false;
-  await page.route("**/api/card-inbox", (route) =>
-    available
-      ? route.fulfill({ json: { suggestions: [] } })
-      : route.fulfill({ status: 500, json: { error: "Inbox is temporarily unavailable." } }),
-  );
-  await page.goto("/library");
-  await section(page, "Library", "Inbox");
-  const inbox = page.getByRole("region", { name: "Library: Inbox", exact: true });
-  await expect(inbox.getByText("Inbox is temporarily unavailable.", { exact: true })).toBeVisible();
-  available = true;
-  await inbox.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(inbox.getByText("No suggestions.", { exact: true })).toBeVisible();
+  await section(page, "Library", "People");
+  await expect(page.getByRole("region", { name: "Library: People", exact: true })).toBeVisible();
 });
 
 test("The queue lists model downloads to stop, resume, retry or discard one at a time", async ({

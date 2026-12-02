@@ -1,9 +1,4 @@
-import {
-  cardKinds,
-  maxCardDescription,
-  maxCardName,
-  maxContextNotes,
-} from "../shared/characters.ts";
+import { maxCardDescription, maxCardName, maxContextNotes } from "../shared/characters.ts";
 import {
   loraCompatibility,
   loraName,
@@ -72,52 +67,20 @@ const titleInstructions = () =>
     plainWords,
     titleRule,
   });
-// A character card's description (Make Character), which leads a prompt with the card's images.
-// Clothing stays out: a card's character changes outfits, and a described one fights the prompt's.
+// A character's description, which leads a prompt with its images. Clothing stays out: a
+// character changes outfits, and a described one fights the prompt's.
 const characterInstructions = () =>
   promptInstruction("describe-character", {
     maxCardDescription,
   });
-// The same for outfit and scene cards (shared/characters.ts cardKinds): only what the card adds.
-const cardInstructions = {
-  characters: characterInstructions,
-  outfits: () =>
-    promptInstruction("describe-outfit", {
-      maxCardDescription,
-    }),
-  scenes: () =>
-    promptInstruction("describe-scene", {
-      maxCardDescription,
-    }),
-};
-// A card's name and description ideas from its images (the card editors' ▾ beside each field).
-const cardIdeaInstructions = {
-  name: (kind, count) =>
-    promptInstruction("card-name-ideas", {
-      count,
-      cardKind: cardKinds[kind].name,
-      media:
-        kind === "characters"
-          ? "a proper first name that suits them, never a real person's name or identity or a description of their looks"
-          : "two to four words naming it, fitting how it looks",
-      maxCardName,
-    }),
-  description: (kind, count) =>
-    promptInstruction("card-description-ideas", {
-      description: cardInstructions[kind](),
-      count,
-    }),
-};
-// What makes an image a good reference for each card kind, for rating a card's images.
-const cardRatings = {
-  characters: "rate-character-reference",
-  outfits: "rate-outfit-reference",
-  scenes: "rate-scene-reference",
-};
-const rateInstructions = (kind, count) =>
-  promptInstruction("rate-card-reference", {
+// Name ideas for a character from its images (Save Person).
+const nameIdeaInstructions = (count) =>
+  promptInstruction("card-name-ideas", {
     count,
-    criteria: promptInstruction(cardRatings[kind]),
+    cardKind: "character",
+    media:
+      "a proper first name that suits them, never a real person's name or identity or a description of their looks",
+    maxCardName,
   });
 // The calls idle work makes on its own, and how many of them run at once.
 const backgroundCalls = new Set(["caption", "enrich", "review", "title"]);
@@ -136,10 +99,8 @@ const reasoningEfforts = {
   loras: "none",
   negative: null,
   profile: "none",
-  rate: "none",
   review: "none",
   rewrite: null,
-  sheet: null,
   suggestions: "none",
   taste: "none",
   title: "none",
@@ -1415,11 +1376,8 @@ Prompt: ${context}`
     return read;
   }
 
-  /**
-   * A card's description from its image, for a character (the default), outfit or scene card; the
-   * caller checks the model reads images.
-   */
-  async function character({ kind = "characters", image, explicit = false, signal } = {}) {
+  /** A character's description from its image; the caller checks the model reads images. */
+  async function character({ image, explicit = false, signal } = {}) {
     const model = await modelFor("character", explicit);
     const reply = await chat({
       call: "character",
@@ -1428,15 +1386,12 @@ Prompt: ${context}`
         {
           role: "system",
           content: promptInstruction("describe-card", {
-            description: cardInstructions[kind](),
+            description: characterInstructions(),
             americanEnglish,
             contentRule: contentRule(explicit),
           }),
         },
-        {
-          role: "user",
-          content: userContent(`Describe this ${cardKinds[kind].name}.`, [image], true),
-        },
+        { role: "user", content: userContent("Describe this character.", [image], true) },
       ],
       temperature: 0.3,
       signal,
@@ -1447,50 +1402,11 @@ Prompt: ${context}`
   }
 
   /**
-   * A card's draft description, written without an image, rewritten to its kind's rules (Improve
-   * in the card editors and the MCP `cards` tool), keeping what it says.
+   * Names for a character from its images, or one for a custom `request`, unlike those already
+   * shown (`avoid`); the caller checks the model reads images.
    */
-  async function improveCard({ kind, name, description, request = "", explicit = false, signal }) {
-    const model = await modelFor("character", explicit);
-    const reply = await chat({
-      call: "character",
-      model,
-      messages: [
-        {
-          role: "system",
-          content: promptInstruction("improve-card", {
-            cardKind: cardKinds[kind].name,
-            description: cardInstructions[kind](),
-            americanEnglish,
-            contentRule: contentRule(explicit),
-          }),
-        },
-        {
-          role: "user",
-          content: [
-            name && `Name: ${one(name, maxCardName)}`,
-            `Draft: ${one(description, maxCardDescription)}`,
-            request && `What the person wants: ${one(request, 300)}`,
-          ]
-            .filter(Boolean)
-            .join("\n"),
-        },
-      ],
-      temperature: 0.4,
-      signal,
-    });
-    const improved = one(reply.text, maxCardDescription).replace(/^["'“]+|["'”.\s]+$/g, "");
-    if (!improved) throw new AssistantError("unusable reply");
-    return { description: improved, model };
-  }
-
-  /**
-   * Names or descriptions (`field`) for a card from its images, or one for a custom `request`,
-   * unlike those already shown (`avoid`); the caller checks the model reads images.
-   */
-  async function cardIdeas({ kind, field, images, request = "", avoid = [], explicit, signal }) {
+  async function nameIdeas({ images, request = "", avoid = [], explicit, signal }) {
     const model = await modelFor("card-ideas", explicit);
-    const limit = field === "name" ? maxCardName : maxCardDescription;
     const count = request ? 1 : maxCardIdeas;
     const reply = await chat({
       call: "card-ideas",
@@ -1499,7 +1415,7 @@ Prompt: ${context}`
         {
           role: "system",
           content: promptInstruction("card-ideas", {
-            suggestion: cardIdeaInstructions[field](kind, count),
+            suggestion: nameIdeaInstructions(count),
             americanEnglish,
             contentRule: contentRule(explicit),
             suggestionChoices: suggestionChoices("card", explicit),
@@ -1509,10 +1425,10 @@ Prompt: ${context}`
           role: "user",
           content: userContent(
             [
-              `Suggest ${field === "name" ? "names" : "descriptions"} for this ${cardKinds[kind].name}.`,
+              "Suggest names for this character.",
               request && `What the person wants: ${one(request, 300)}`,
               avoid.length &&
-                `Offer different ones from: ${avoid.map((idea) => one(idea, limit)).join(" | ")}`,
+                `Offer different ones from: ${avoid.map((idea) => one(idea, maxCardName)).join(" | ")}`,
             ]
               .filter(Boolean)
               .join("\n"),
@@ -1527,43 +1443,12 @@ Prompt: ${context}`
     const options = [
       ...new Set(
         (Array.isArray(replyJson(reply.text)?.options) ? replyJson(reply.text).options : [])
-          .map((idea) => one(idea, limit).replace(/^["'“]+|["'”.\s]+$/g, ""))
+          .map((idea) => one(idea, maxCardName).replace(/^["'“]+|["'”.\s]+$/g, ""))
           .filter(Boolean),
       ),
     ].slice(0, count);
     if (!options.length) throw new AssistantError("unusable reply");
     return { options, model };
-  }
-
-  /**
-   * How well each image serves as a card's reference, from 1 to 5 with a few words why, in the
-   * images' order; the caller checks the model reads images.
-   */
-  async function rateCardImages({ kind, images, explicit = false, signal } = {}) {
-    const model = await modelFor("rate", explicit);
-    const reply = await chat({
-      call: "rate",
-      model,
-      messages: [
-        { role: "system", content: rateInstructions(kind, images.length) },
-        {
-          role: "user",
-          content: userContent(`Rate these ${cardKinds[kind].name} images.`, images, true),
-        },
-      ],
-      temperature: 0.2,
-      signal,
-    });
-    const ratings = replyJson(reply.text)?.ratings;
-    if (!Array.isArray(ratings) || ratings.length !== images.length)
-      throw new AssistantError("unusable reply");
-    return {
-      ratings: ratings.map((item) => ({
-        rating: Math.min(5, Math.max(1, Math.round(Number(item?.rating) || 1))),
-        note: one(String(item?.note || ""), 120),
-      })),
-      model,
-    };
   }
 
   /** A gallery item's title of a few words, summarised from its prompt; throws on an unusable reply. */
@@ -1689,9 +1574,7 @@ Prompt: ${context}`
     enrich,
     review,
     character,
-    cardIdeas,
-    improveCard,
-    rateCardImages,
+    nameIdeas,
     title,
     draftGuide,
     draftProfile,

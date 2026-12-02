@@ -43,8 +43,8 @@ import { ChatGateway, type GatewayAccounts, useGatewayChange } from "./ChatGatew
 
 const featureLabels: Record<string, { label: string; description: string }> = {
   characters: {
-    label: "Cards",
-    description: "Save and use Characters, Outfits and Scenes in Library and Composer",
+    label: "People",
+    description: "Save people and use them in Library and Composer",
   },
   cloudModels: { label: "Cloud Models", description: "Every cloud-provider model" },
   dream: { label: "Dream", description: "The Dream deck of drawn ideas" },

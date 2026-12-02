@@ -12,7 +12,7 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import express from "express";
 import sharp from "sharp";
 
-import { composePrompt, withCharacter } from "../../shared/characters.ts";
+import { withCharacter } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
 import { pausedReason } from "../../shared/queue.ts";
 import { registerQueueRoutes } from "../domain/routes.ts";
@@ -418,17 +418,9 @@ async function fixture(
   );
   app.get("/api/reference-assets/:id/media", (_req, res) => res.type("png").send(png));
   app.post("/api/reference-assets/:id/subject-mask", (_req, res) => res.type("png").send(png));
-  // The account's character cards (backend/cards.js), set by a test.
+  // The account's characters (backend/cards.js), set by a test.
   const characters = [];
-  const outfits = [];
-  const scenes = [];
   app.get("/api/characters", (_req, res) => res.json({ characters }));
-  app.get("/api/outfits", (_req, res) => res.json({ outfits }));
-  app.get("/api/scenes", (_req, res) => res.json({ scenes }));
-  app.post("/api/characters/:id/sheet", (req, res) => {
-    characters.find((card) => card.id === req.params.id).sheet = { status: "making" };
-    res.json({ ok: true, jobId: "sheet-job", profile: "Qwen-Image 2.1" });
-  });
   app.get("/comfy/view", (req, res) => {
     downloads.push(req.originalUrl);
     res.type("png").send(png);
@@ -496,8 +488,6 @@ async function fixture(
     app,
     assets,
     characters,
-    outfits,
-    scenes,
     uploads,
     base,
     mcp,
@@ -996,7 +986,6 @@ test("media and administrator credentials discover only their own friendly tools
   assert.deepEqual(tools.map((tool) => tool.name).sort(), [
     "cancel",
     "cards",
-    "create_characters",
     "dream",
     "gallery",
     "generate",
@@ -1019,8 +1008,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Hosts that show MCP titles name each call in plain words.
   assert.deepEqual(Object.fromEntries(tools.map((tool) => [tool.name, tool.title])), {
     cancel: "cancel",
-    cards: "manage cards",
-    create_characters: "create characters",
+    cards: "manage people",
     dream: "dream",
     gallery: "manage gallery",
     generate: "generate",
@@ -1951,14 +1939,13 @@ test("uploaded references belong to their uploader and map to declared profile s
   ]);
 });
 
-test("cards updates a card named by name, keeping the fields and images left out that still exist", async (t) => {
+test("cards updates a person named by name, keeping the fields and images left out that still exist", async (t) => {
   const f = await fixture(t);
   const client = await f.client("alice");
   f.characters.push({
     id: "chr-mara",
     name: "Mara",
     description: "red-haired ranger",
-    job: "Scout",
     referenceIds: ["kept", "deleted"],
     references: [{ id: "kept" }],
   });
@@ -1967,40 +1954,21 @@ test("cards updates a card named by name, keeping the fields and images left out
     saved.push([req.params.id, req.body]);
     res.json({ character: { id: req.params.id, ...req.body, references: [{ id: "kept" }] } });
   });
-  // A character's story changes beside its looks; what isn't passed is kept.
-  const args = {
-    action: "update",
-    kind: "characters",
-    id: "mara",
-    description: "ranger, cloak",
-    backstory: "Raised on the coast",
-  };
-  assert.deepEqual(data(await call(client, "cards", args)).character, {
+  const args = { action: "update", id: "mara", description: "ranger, cloak" };
+  assert.deepEqual(data(await call(client, "cards", args)).person, {
     id: "chr-mara",
     name: "Mara",
     description: "ranger, cloak",
-    job: "Scout",
-    backstory: "Raised on the coast",
     image_ids: ["kept"],
   });
   assert.deepEqual(saved, [
-    [
-      "chr-mara",
-      {
-        name: "Mara",
-        description: "ranger, cloak",
-        job: "Scout",
-        backstory: "Raised on the coast",
-        referenceIds: ["kept"],
-      },
-    ],
+    ["chr-mara", { name: "Mara", description: "ranger, cloak", referenceIds: ["kept"] }],
   ]);
   await failure(client, "cards", { ...args, id: "Ivo" });
-  // list reads one card by name or id.
+  // list reads one person by name or id.
   assert.equal(
-    data(await call(client, "cards", { action: "list", kind: "characters", id: "MARA" })).character
-      .job,
-    "Scout",
+    data(await call(client, "cards", { action: "list", id: "MARA" })).person.description,
+    "red-haired ranger",
   );
   // A result's number names its image.
   const created = [];
@@ -2010,267 +1978,23 @@ test("cards updates a card named by name, keeping the fields and images left out
   });
   await generate(client, { prompts: ["Ivo by the fire"], count: 1 });
   finish(f);
-  await call(client, "cards", {
-    action: "create",
-    kind: "characters",
-    name: "Ivo",
-    image_ids: ["#1"],
-  });
+  await call(client, "cards", { action: "create", name: "Ivo", image_ids: ["#1"] });
   assert.equal(created.length, 1);
   assert.match(created[0].referenceIds[0], /\S/);
   assert.notEqual(created[0].referenceIds[0], "#1");
-  const copy = { action: "create", kind: "characters", name: "Nora", image_ids: ["kept"] };
+  const copy = { action: "create", name: "Nora", image_ids: ["kept"] };
   await failure(await f.client("bob"), "cards", copy);
   await call(client, "cards", copy);
   assert.deepEqual(created[1].referenceIds, ["kept"]);
-  const assets = { portrait: "kept" };
-  const approved = data(await call(client, "cards", { ...args, views: assets }));
-  assert.deepEqual(approved.character.views, assets);
-  assert.deepEqual(saved.at(-1)[1].views, assets);
-  f.app.patch("/api/characters/:id", (req, res) =>
-    res.json({ character: { ...f.characters[0], rating: req.body.rating } }),
-  );
-  const rate = (rating) =>
-    call(client, "cards", { action: "set_rating", kind: "characters", id: "Mara", rating });
-  assert.equal(data(await rate("liked")).character.rating, "liked");
-  assert.equal(data(await rate(null)).character.rating, null);
   f.app.delete("/api/characters/:id", (req, res) => {
     assert.equal(req.params.id, "chr-mara");
     res.json({ ok: true });
   });
-  const remove = { action: "delete", kind: "characters" };
+  const remove = { action: "delete" };
   await failure(client, "cards", remove);
   assert.deepEqual(data(await call(client, "cards", { ...remove, id: "chr-mara" })), {
     deleted: "Mara",
   });
-});
-
-test("cards reviews owned Library Inbox suggestions with their exact sources", async (t) => {
-  const f = await fixture(t, {
-    accountMode: true,
-    enabled: false,
-    authenticateAccountToken: (value) =>
-      value === userToken ? plainAccount : value === adminToken ? adminAccount : null,
-  });
-  const source = { id: "source-4", thumbnailUrl: "/thumbnail" };
-  const suggestion = {
-    id: "outfit-suggestion",
-    kind: "outfits",
-    name: "Workshop Coat",
-    description: "Grey canvas coat.",
-    provenance: "inferred",
-  };
-  const owns = (req, res, next) =>
-    req.headers.authorization === `Bearer ${userToken}`
-      ? next()
-      : res.status(404).json({ error: "That suggestion is no longer available." });
-  f.app.get("/api/card-inbox", owns, (_req, res) =>
-    res.json({ suggestions: [{ ...suggestion, source }] }),
-  );
-  const actions = [];
-  f.app.post("/api/card-inbox/:id/:review", owns, (req, res) => {
-    actions.push([req.params.id, req.params.review, req.body]);
-    res.json({ ok: true });
-  });
-  const mine = await f.client("", userToken);
-  const other = await f.client("", adminToken);
-  const inbox = { action: "inbox" };
-  const [listed] = data(await call(mine, "cards", inbox)).suggestions;
-  assert.deepEqual(listed, { ...suggestion, source_id: source.id, source: listed.source });
-  assert.equal(itemOf(f, listed.source), source.id);
-  assert.deepEqual(data(await call(mine, "cards", { ...inbox, kind: "scenes" })).suggestions, []);
-  const selected = { id: suggestion.id, source_id: source.id };
-  await failure(other, "cards", { ...selected, action: "accept" });
-  await failure(mine, "cards", { id: suggestion.id, action: "dismiss" });
-  assert.equal(data(await call(mine, "cards", { ...selected, action: "dismiss" })).ok, true);
-  assert.equal(
-    data(await call(mine, "cards", { ...selected, action: "accept", name: "Canvas Coat" })).ok,
-    true,
-  );
-  assert.deepEqual(actions, [
-    [suggestion.id, "dismiss", { sourceId: source.id }],
-    [suggestion.id, "accept", { sourceId: source.id, name: "Canvas Coat" }],
-  ]);
-});
-
-test("cards improves a typed description, then saves a new card with lettered reference candidates the chat picks from", async (t) => {
-  const f = await fixture(t);
-  const client = await chat(t, f, "alice", "mara-chat", "mara-turn");
-  const improved = [];
-  f.app.post("/api/assistant/cards/improve", (req, res) => {
-    improved.push(req.body);
-    res.json({ ok: true, description: "red-haired woman in her thirties, freckles" });
-  });
-  const draft = { kind: "characters", name: "Mara", description: "red hair, freckles" };
-  assert.deepEqual(data(await call(client, "cards", { action: "improve", ...draft })), {
-    description: "red-haired woman in her thirties, freckles",
-  });
-  assert.deepEqual(improved, [
-    { kind: "characters", name: "Mara", description: "red hair, freckles" },
-  ]);
-  // Like Studio's: the card saved waiting on a comparison of candidates, each numbered as it queues.
-  const made = [];
-  const votes = [];
-  f.app.post("/api/characters/references", (req, res) => {
-    made.push(req.body);
-    const variants = [0, 1, 2, 3].map((index) => {
-      const id = `candidate-${index}`;
-      const job = { id, owner: f.owner(req), status: "running", kind: "image", outputs: [] };
-      job.settings = { prompt: "Full-body reference photo", profileId: req.body.profileId };
-      f.jobs.set(id, job);
-      return {
-        jobId: id,
-        label: `Seed ${index}`,
-        item: { jobId: id, index: 0, number: f.numbered(job) },
-      };
-    });
-    res.status(201).json({
-      ok: true,
-      character: {
-        id: "chr-mara",
-        ...req.body,
-        references: [],
-        ...(req.body.view
-          ? { viewCandidates: { [req.body.view]: "mara-candidates" } }
-          : { candidates: "mara-candidates" }),
-      },
-      comparison: { id: "mara-candidates", variants },
-      profile: req.body.view
-        ? { id: "different-profile", label: "Compatible Reference Model" }
-        : { id: imageProfile.id, label: imageProfile.label },
-    });
-  });
-  f.app.put("/api/comparisons/:id/vote", (req, res) => {
-    votes.push([req.params.id, req.body]);
-    res.json({ vote: req.body.jobId, variants: [{ jobId: req.body.jobId, label: "Seed 2" }] });
-  });
-  const reply = await call(client, "cards", {
-    action: "references",
-    kind: "characters",
-    name: "Mara",
-    description: "red-haired woman in her thirties",
-  });
-  assert.notEqual(reply.isError, true, texts(reply));
-  assert.deepEqual(made, [
-    {
-      name: "Mara",
-      description: "red-haired woman in her thirties",
-      referenceIds: [],
-      profileId: imageProfile.id,
-      chat: { conversationId: "mara-chat" },
-    },
-  ]);
-  const { candidates } = data(reply).character;
-  assert.equal(comparisonOf(f, candidates), "mara-candidates");
-  assert.ok(texts(reply).includes(`[Compare Side by Side](${candidates})`));
-  assert.match(texts(reply), /\[A\]\([^)]+\) #1\n\[B\]\([^)]+\) #2/);
-  // The user's letter picks a candidate, which Studio adds to the card's images.
-  data(await call(client, "variants", { pick: "C" }));
-  assert.deepEqual(votes, [["mara-candidates", { jobId: "candidate-2", by: "chat" }]]);
-  const portrait = await call(client, "cards", {
-    action: "references",
-    kind: "characters",
-    name: "Mara",
-    description: "red-haired woman in her thirties",
-    view: "portrait",
-  });
-  assert.equal(made.at(-1).view, "portrait");
-  assert.equal(data(portrait).character.view_candidates.portrait, candidates);
-  assert.equal(data(portrait).profile_id, "different-profile");
-  assert.match(
-    texts(portrait),
-    /on Compatible Reference Model[.] .*variants pick approves that view/,
-  );
-});
-
-test("create_characters saves each card with its story and queues its portrait, refusing a name in use before queueing", async (t) => {
-  const f = await fixture(t);
-  const client = await f.client("alice");
-  const created = [];
-  f.app.post("/api/characters", (req, res) => {
-    created.push(req.body);
-    res.json({ character: { id: `chr-${created.length}`, ...req.body, references: [] } });
-  });
-  const reply = await call(client, "create_characters", {
-    characters: [
-      {
-        name: "Mara",
-        description: "Red-haired ranger",
-        portrait: "Portrait of a red-haired ranger",
-        age: 31,
-        job: "Scout",
-        likes: "Rain",
-      },
-      { name: "Ivo", description: "Tall smith", portrait: "Portrait of a tall smith" },
-    ],
-    sheets: true,
-  });
-  assert.notEqual(reply.isError, true, texts(reply));
-  assert.deepEqual(
-    f.submitted.map((body) => [body.prompt, body.resultSet.variation]),
-    [
-      ["Portrait of a red-haired ranger", "Mara"],
-      ["Portrait of a tall smith", "Ivo"],
-    ],
-  );
-  const jobs = data(reply).jobs.map((job) => job.job_id);
-  assert.deepEqual(created, [
-    {
-      name: "Mara",
-      description: "Red-haired ranger",
-      age: 31,
-      job: "Scout",
-      likes: "Rain",
-      referenceIds: [],
-      portrait: { jobId: jobs[0], sheet: true },
-    },
-    {
-      name: "Ivo",
-      description: "Tall smith",
-      referenceIds: [],
-      portrait: { jobId: jobs[1], sheet: true },
-    },
-  ]);
-  assert.match(texts(reply), /^Saved Mara, Ivo in Library › Characters/);
-  // A name already in use queues nothing.
-  f.characters.push({
-    id: "chr-1",
-    name: "Mara",
-    description: "",
-    referenceIds: [],
-    references: [],
-  });
-  const before = f.submitted.length;
-  await failure(client, "create_characters", {
-    characters: [{ name: "mara", description: "Ranger", portrait: "A ranger" }],
-  });
-  // So is the same name with a word added, or the same looks under another name.
-  const renamed = await call(client, "create_characters", {
-    characters: [{ name: "Her Mara", description: "Ranger", portrait: "A ranger" }],
-  });
-  assert.equal(renamed.isError, true);
-  assert.match(texts(renamed), /Her Mara looks like Mara/);
-  await failure(client, "create_characters", {
-    characters: [
-      { name: "Cora", description: "Ranger", portrait: "A ranger" },
-      { name: "Wren", description: " ranger", portrait: "A smith" },
-    ],
-  });
-  await failure(client, "create_characters", {
-    characters: [
-      { name: "Cora", description: "Ranger", portrait: "A ranger" },
-      { name: " cora ", description: "Smith", portrait: "A smith" },
-    ],
-  });
-  await failure(client, "create_characters", {
-    characters: [{ name: "Cora", description: "", portrait: "A ranger" }],
-  });
-  // A child's age is kept as given.
-  const young = await call(client, "create_characters", {
-    characters: [{ name: "Kit", description: "Ranger", portrait: "A ranger", age: 16 }],
-  });
-  assert.notEqual(young.isError, true, texts(young));
-  assert.equal(f.submitted.length, before + 1);
 });
 
 test("models lists the account's characters, and generate applies one by name: its first image goes in and its lead starts each prompt", async (t) => {
@@ -2349,27 +2073,6 @@ test("models lists the account's characters, and generate applies one by name: i
       ["Mara by Firelight & Cliffside Watch", "Cliffside Watch"],
     ],
   );
-  // Make Sheet queues in Studio, which writes its prompt; the reply links its one result.
-  const before = f.submitted.length;
-  const preview = await call(client, "generate", {
-    character: ["Mara"],
-    character_sheet: true,
-    preview: true,
-  });
-  assert.equal(preview.isError, true);
-  assert.match(texts(preview), /Character sheets can't be previewed/);
-  assert.equal(f.characters[0].sheet, undefined);
-  const sheet = await call(client, "generate", { character: ["Mara"], character_sheet: true });
-  assert.notEqual(sheet.isError, true, sheet.content?.[0]?.text);
-  assert.equal(f.submitted.length, before);
-  assert.equal(f.characters[0].sheet.status, "making");
-  assert.equal(data(sheet).jobs[0].job_id, "sheet-job");
-  assert.match(sheet.content[0].text, /^Queued Mara's character sheet on Qwen-Image 2\.1/);
-  await failure(client, "generate", {
-    character: ["Mara"],
-    character_sheet: true,
-    prompts: ["A tree"],
-  });
   // Models that edit with references take the card's image for new scenes, a family that keeps
   // characters before any other.
   const editor = (id, extra) => ({
@@ -2395,7 +2098,7 @@ test("models lists the account's characters, and generate applies one by name: i
     withCharacter("At the harbour", "red-haired ranger, green cloak"),
   );
   // Two characters share a run on a model with room for both: each first image in order and each
-  // lead, Mara's first, which the run numbers (character-sheets.js characterPrompt).
+  // lead, Mara's first, which the run numbers (cards.js characterPrompt).
   f.characters.push({
     id: "chr-ivo",
     name: "Ivo",
@@ -2425,258 +2128,6 @@ test("models lists the account's characters, and generate applies one by name: i
   );
   assert.equal(f.submitted[both].resultSet.title, "Mara & Ivo");
   assert.equal(f.submitted[both].resultSet.character, undefined);
-  f.characters.pop();
-  // Shots: Studio writes each prompt itself, an outfit card by name giving its own description and
-  // other words staying as they are; models lists the cards.
-  f.outfits.push({
-    id: "out-1",
-    name: "Raincoat",
-    description: "a yellow raincoat and black boots",
-  });
-  f.outfits.push(
-    { id: "out-suit", name: "Suit", description: "a grey suit", rating: "disliked" },
-    { id: "out-cloak", name: "Cloak", description: "a blue cloak", rating: "liked" },
-  );
-  assert.deepEqual(data(await call(client, "models", { include_cards: true })).outfits, [
-    { id: "out-cloak", name: "Cloak", description: "a blue cloak", rating: "liked" },
-    { id: "out-1", name: "Raincoat", description: "a yellow raincoat and black boots" },
-  ]);
-  const shot = { scene: "a rainy street at night", action: "walking", camera: "full-length shot" };
-  const shots = await call(client, "generate", {
-    character: ["Mara"],
-    shots: [
-      { ...shot, outfit: "raincoat" },
-      { ...shot, outfit: "a green gown" },
-    ],
-  });
-  assert.notEqual(shots.isError, true, shots.content?.[0]?.text);
-  const description = "red-haired ranger, green cloak";
-  assert.deepEqual(
-    f.submitted.slice(-2).map((job) => [job.profileId, job.prompt]),
-    [
-      [
-        "keeper",
-        composePrompt({
-          character: description,
-          ...shot,
-          outfit: "a yellow raincoat and black boots",
-        }),
-      ],
-      ["keeper", composePrompt({ character: description, ...shot, outfit: "a green gown" })],
-    ],
-  );
-  await failure(client, "generate", { prompts: ["A tree"], shots: [shot] });
-});
-
-test("a character's image goes into an Identity slot, on a profile Studio picks first for it", async (t) => {
-  const f = await fixture(t);
-  const client = await f.client("alice");
-  const upload = async (filename) => {
-    const uploaded = data(
-      await call(client, "upload", { content_base64: png.toString("base64"), filename }),
-    );
-    return uploaded.asset?.id || uploaded.id || uploaded.asset_id;
-  };
-  const face = await upload("mara.png");
-  const pose = await upload("pose.png");
-  const alternate = `gallery:${"a".repeat(320)}`;
-  f.characters.push({
-    id: "chr-mara",
-    name: "Mara",
-    description: "red-haired ranger, green cloak",
-    referenceIds: [face, alternate],
-    references: [{ id: face }, { id: alternate }],
-  });
-  // Neither edits with references; only the second keeps a face, through its Identity slot.
-  await f.profiles([
-    structuredClone(imageProfile),
-    {
-      ...structuredClone(imageProfile),
-      id: "pulid",
-      label: "pulid",
-      mediaInputs: [
-        { id: "start", kind: "image", min: 0, max: 1, required: false },
-        { id: "face", kind: "image", role: "identity", min: 0, max: 1, required: false },
-      ],
-    },
-  ]);
-  const reply = await call(client, "generate", {
-    prompts: ["At the harbour"],
-    character: ["Mara"],
-    reference_asset_ids: [pose],
-  });
-  assert.notEqual(reply.isError, true, reply.content?.[0]?.text);
-  assert.equal(f.submitted[0].profileId, "pulid");
-  assert.deepEqual(f.submitted[0].referenceAssets, [
-    { slot: "start", assetId: pose },
-    { slot: "face", assetId: face },
-  ]);
-  const useAlternate = {
-    prompts: ["Reading beside a window"],
-    character: ["Mara"],
-    character_reference: alternate,
-    reference_asset_ids: [pose],
-  };
-  const preview = await call(client, "generate", { ...useAlternate, preview: true });
-  assert.match(texts(preview), new RegExp(`Character reference: ${alternate}`));
-  assert.equal(f.submitted.length, 1);
-  await failure(client, "generate", { ...useAlternate, character_reference: pose });
-  await failure(client, "generate", { ...useAlternate, character: undefined });
-  await failure(client, "generate", {
-    ...useAlternate,
-    profile_id: imageProfile.id,
-    any_model: true,
-  });
-  assert.equal(f.submitted.length, 1);
-  const used = await call(client, "generate", useAlternate);
-  assert.notEqual(used.isError, true, used.content?.[0]?.text);
-  assert.deepEqual(f.submitted.at(-1).referenceAssets, [
-    { slot: "start", assetId: pose },
-    { slot: "face", assetId: alternate },
-  ]);
-  assert.deepEqual(f.characters[0].referenceIds, [face, alternate]);
-});
-
-test("behind STUDIO_CARD_IMAGES a shot's outfit and scene images follow the character's where slots take them, else stay words", async (t) => {
-  const f = await fixture(t);
-  const client = await f.client("alice");
-  const upload = async (filename) => {
-    const uploaded = data(
-      await call(client, "upload", { content_base64: png.toString("base64"), filename }),
-    );
-    return uploaded.asset?.id || uploaded.id || uploaded.asset_id;
-  };
-  const [face, coat, harbour] = [
-    await upload("mara.png"),
-    await upload("coat.png"),
-    await upload("harbour.png"),
-  ];
-  f.characters.push({
-    id: "chr-mara",
-    name: "Mara",
-    description: "red-haired ranger",
-    referenceIds: [face],
-    references: [{ id: face }],
-  });
-  f.outfits.push({
-    id: "out-1",
-    name: "Raincoat",
-    description: "a yellow raincoat",
-    references: [{ id: coat }],
-  });
-  f.scenes.push({
-    id: "scn-1",
-    name: "Harbour",
-    description: "a harbour at dawn",
-    references: [{ id: harbour }],
-  });
-  const slot = (id, role) => ({
-    id,
-    kind: "image",
-    ...(role ? { role } : {}),
-    min: 0,
-    max: 1,
-    required: false,
-  });
-  // Guiding roles (#474): the face to Identity, the outfit to Style, the scene to Pose/Layout.
-  await f.profiles([
-    {
-      ...structuredClone(imageProfile),
-      id: "guided",
-      label: "guided",
-      mediaInputs: [
-        slot("start", "start"),
-        slot("face", "identity"),
-        slot("look", "style"),
-        slot("pose", "layout"),
-      ],
-    },
-  ]);
-  const shoot = async (action) => {
-    const before = f.submitted.length;
-    const reply = await call(client, "generate", {
-      character: ["Mara"],
-      shots: [{ outfit: "Raincoat", scene: "Harbour", action }],
-    });
-    assert.notEqual(reply.isError, true, reply.content?.[0]?.text);
-    return { text: reply.content[0].text, job: f.submitted[before] };
-  };
-  // Off by default: the cards are words only, as before.
-  const off = await shoot("walking");
-  assert.deepEqual(off.job.referenceAssets, [{ slot: "face", assetId: face }]);
-  process.env.STUDIO_CARD_IMAGES = "1";
-  t.after(() => delete process.env.STUDIO_CARD_IMAGES);
-  const on = await shoot("walking slowly");
-  assert.deepEqual(on.job.referenceAssets, [
-    { slot: "face", assetId: face },
-    { slot: "look", assetId: coat },
-    { slot: "pose", assetId: harbour },
-  ]);
-  assert.doesNotMatch(on.text, /described in words/);
-  const beforeChunks = f.submitted.length;
-  data(
-    await call(client, "generate", {
-      character: ["Mara"],
-      count: 2,
-      shots: Array.from({ length: 6 }, (_, index) => ({
-        outfit: index === 5 ? "a green gown" : "Raincoat",
-        scene: "Harbour",
-        action: `walking past dock ${index + 1}`,
-      })),
-    }),
-  );
-  const chunks = f.submitted.slice(beforeChunks);
-  assert.equal(chunks.length, 6);
-  assert.equal(new Set(chunks.map((job) => job.queueSet)).size, 1);
-  for (const [index, job] of chunks.entries())
-    assert.deepEqual(job.referenceAssets, [
-      { slot: "face", assetId: face },
-      ...(index === 5 ? [] : [{ slot: "look", assetId: coat }]),
-      { slot: "pose", assetId: harbour },
-    ]);
-  // A named angle sends its camera and image; another camera is a new viewpoint, kept by the layout.
-  const pier = await upload("pier.png");
-  Object.assign(f.scenes[0], {
-    references: [{ id: harbour }, { id: pier }],
-    layout: "boats moored on the left, lighthouse at the end of the pier",
-    angles: [{ name: "Pier", camera: "From the end of the pier", referenceId: pier }],
-  });
-  const angled = async (camera) => {
-    const before = f.submitted.length;
-    data(
-      await call(client, "generate", {
-        character: ["Mara"],
-        shots: [{ scene: "Harbour", action: "waiting", camera }],
-      }),
-    );
-    return f.submitted[before];
-  };
-  const named = await angled("pier");
-  assert.deepEqual(named.referenceAssets.at(-1), { slot: "pose", assetId: pier });
-  assert.match(
-    named.prompt,
-    /Boats moored on the left, lighthouse at the end of the pier\. Waiting\. From the end of the pier\.$/,
-  );
-  const fresh = await angled("Low angle from the water");
-  assert.deepEqual(fresh.referenceAssets, [{ slot: "face", assetId: face }]);
-  assert.match(fresh.prompt, /Waiting\. Low angle from the water\.$/);
-  // An editing model with one spare slot takes the outfit's image; the scene stays words.
-  await f.profiles([
-    {
-      ...structuredClone(imageProfile),
-      id: "editor",
-      label: "editor",
-      editReferences: true,
-      keepsCharacters: true,
-      mediaInputs: [slot("image1"), slot("image2")],
-    },
-  ]);
-  const tight = await shoot("running");
-  assert.deepEqual(tight.job.referenceAssets, [
-    { slot: "image1", assetId: face },
-    { slot: "image2", assetId: coat },
-  ]);
-  assert.match(tight.text, /Scene described in words; this model takes 2 references\./);
 });
 
 test("image Result returns one short linked preview that opens the unchanged original", async (t) => {
@@ -7967,7 +7418,6 @@ test("MCP works with the Composer's owner-scoped partial presets", async (t) => 
     input: {
       prompt: "Draft",
       width: 500,
-      cardParts: { character: "old" },
       referenceAssets: [{ assetId: "same" }],
     },
   });
@@ -10026,7 +9476,7 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
     change: { brief: { description: "See the orchard from several angles." } },
     evidence: [{ id: "evidence-1", jobId: "orchard-job", type: "image", number: 7 }],
   };
-  const inbox = { proposals: [proposal], savedCards: [{ id: "saved-1", title: "The Orchard" }] };
+  const inbox = { proposals: [proposal] };
   const needsOwner = (req, res, next) =>
     req.headers.authorization === `Bearer ${userToken}`
       ? next()
@@ -10049,7 +9499,6 @@ test("Dream Inbox uses the owner's credential to list, edit, dismiss and undo pr
   assert.deepEqual(listed.proposals[0].change, proposal.change);
   assert.equal(listed.proposals[0].project_id, proposal.projectId);
   assert.equal(listed.proposals[0].evidence[0].ref, "#7");
-  assert.equal(listed.saved_cards[0].id, "saved-1");
   const change = { brief: { description: "Show the orchard from the hill." } };
   const apply = { action: "accept_proposal", proposal_id: proposal.id, change };
   assert.match(texts(await call(other, "dream", apply)), /Dream is off for this account/);

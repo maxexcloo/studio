@@ -37,17 +37,13 @@ const cached = {
 } as const;
 
 /** The composer's AI menu offers ideas for an empty prompt or a draft with applied cards. */
-export const promptIdeasQuery = (
-  context: DraftContext,
-  cards?: { cardIds: string[]; prompt: string },
-  fresh = false,
-) =>
+export const promptIdeasQuery = (context: DraftContext, fresh = false) =>
   queryOptions({
-    queryKey: ["suggestions", "composer", context, cards],
+    queryKey: ["suggestions", "composer", context],
     queryFn: ({ signal }) =>
       post<Suggestions<PromptIdea>>(
         "/api/suggestions",
-        { surface: "composer", ...context, ...cards, fresh },
+        { surface: "composer", ...context, fresh },
         signal,
       ),
     ...cached,
