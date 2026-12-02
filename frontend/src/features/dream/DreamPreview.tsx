@@ -9,6 +9,7 @@ import {
   Text,
   Tooltip,
   VisuallyHidden,
+  useMantineTheme,
 } from "@mantine/core";
 import { useElementSize } from "@mantine/hooks";
 import type { LucideIcon } from "lucide-react";
@@ -28,7 +29,7 @@ import {
 
 import { letter } from "../../../../shared/compare";
 import type { DreamPairSide, DreamPassReason } from "../../../../shared/dream";
-import { likeColour, menuWidth } from "../../theme";
+import { darkScheme, likeColour, menuWidth } from "../../theme";
 import type { MediaItem } from "../../types";
 import { useActionMenuBounds } from "../../ui/ActionBar";
 import { icons } from "../../ui/icons";
@@ -263,6 +264,7 @@ export function DreamPreview({
   const id = useId();
   const closeIfTop = closeWhenTop(id, close);
   const phone = usePhone();
+  const theme = useMantineTheme();
   const recordView = useRecordGalleryView();
   const [details, setDetails] = useState(false);
   const [comparisonMenu, setComparisonMenu] = useState(false);
@@ -522,7 +524,11 @@ export function DreamPreview({
       styles={{ content: { overflow: "clip" }, body: { overflow: "clip" } }}
       onKeyDown={onKeyDown}
     >
-      <div className={viewerClasses.layout}>
+      <div
+        className={`${viewerClasses.layout} ${classes.previewLayout}`}
+        data-mantine-color-scheme="dark"
+        style={darkScheme(theme)}
+      >
         <div className={`${viewerClasses.main} ${classes.previewMain}`}>
           <div
             ref={stageRef}
