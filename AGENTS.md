@@ -196,8 +196,10 @@ recur across features.
   black stage, dark in either scheme, its caption row under the media (title,
   metadata, side thumbnails, video controls), and one floating verdict pill:
   Undo and Report, large round Pass (✕), Like (👍) and Accept (✓), then Animate
-  and AI; phones fold Animate and Report into one menu. Verdict names say what
-  they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the media are
+  ▾ and AI, the four side controls one size and never folded into a menu at any
+  width; video cards keep Report, and their Animate continues the clip. Verdict
+  names say what they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the
+  media are
   verdicts that tilt the card and stamp its answer while the next card waits
   behind: left Pass, right Accept, up Like; down opens Details. A tap or C
   shows the media alone, where left and right still Pass and Accept, up

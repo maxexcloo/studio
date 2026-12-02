@@ -229,10 +229,17 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
 
   // Undo stands before the card’s round verdict buttons.
   const bar = page.getByRole("group", { name: "Dream Actions" });
-  const dreamActions = isMobile
-    ? ["Undo", "Pass", "Like", "Accept", "Animate & Report", "AI"]
-    : ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"];
-  await expectActions(bar, dreamActions);
+  await expectActions(bar, ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"]);
+  // The controls either side of the verdicts share one size.
+  const sizes = await bar.getByRole("button").evaluateAll((buttons) =>
+    buttons
+      .filter((button) => !button.closest("[data-verdict]"))
+      .map((button) => {
+        const { width, height } = button.getBoundingClientRect();
+        return `${Math.round(width)}×${Math.round(height)}`;
+      }),
+  );
+  expect(new Set(sizes).size).toBe(1);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeDisabled();
   // The square card after the wide one keeps the same box, so neither it nor the buttons move.
@@ -1274,7 +1281,6 @@ test("Picking a Dream Set member likes it and passes the rest, and Undo brings t
 
 test("A Dream comparison asks its question and answers with swipes, keys, picks and buttons", async ({
   page,
-  isMobile,
 }) => {
   await fixtures(page);
   const side = (id: string, pair: string, index: 0 | 1, label: string) =>
@@ -1302,12 +1308,15 @@ test("A Dream comparison asks its question and answers with swipes, keys, picks 
   await expect(pair.getByText("Which Steps?", { exact: true })).toBeVisible();
   await expect(pair).toContainText("A · 20 Steps");
   const actions = page.getByRole("group", { name: "Dream Actions" });
-  await expectActions(
-    actions,
-    isMobile
-      ? ["Undo", "Pass Both", "Like A", "Accept Both", "Animate & Report", "AI"]
-      : ["Undo", "Report", "Pass Both", "Like A", "Accept Both", "Animate", "AI"],
-  );
+  await expectActions(actions, [
+    "Undo",
+    "Report",
+    "Pass Both",
+    "Like A",
+    "Accept Both",
+    "Animate",
+    "AI",
+  ]);
 
   // A drag left passes both, and A accepts both.
   const { width } = (await pair.boundingBox())!;

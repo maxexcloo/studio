@@ -117,11 +117,11 @@ export function useAnimateAction(
           : [],
       last: [
         {
-          id: video ? "extend" : manualPrompt ? "animate-prompt" : "animate-composer",
-          label: video
-            ? "Extend in Composer"
-            : manualPrompt
-              ? "Motion Prompt…"
+          id: manualPrompt ? "animate-prompt" : video ? "extend" : "animate-composer",
+          label: manualPrompt
+            ? "Motion Prompt…"
+            : video
+              ? "Extend in Composer"
               : "Animate in Composer",
           icon: video ? icons.extend : icons.animate,
           disabled,

@@ -10,6 +10,8 @@ import { ReportIssueDialog, useReportAction } from "../gallery/ReportIssueDialog
 import { useAnimateAction } from "../gallery/useAnimateAction";
 import { type AnimateRequest, useMediaIteration } from "../gallery/useMediaAction";
 
+import classes from "./DreamPage.module.css";
+
 export const sideControl = { variant: "subtle", color: "gray", size: "lg", radius: "xl" } as const;
 export const sideIconSize = 20;
 
@@ -24,15 +26,14 @@ function DeckActionMenu({ action }: { action: Action }) {
           <Menu.Target>
             <ActionIcon
               {...sideControl}
-              w="auto"
-              px="xs"
+              className={classes.menuControl}
               data-touch-target
               aria-label={label}
               disabled={disabled}
               loading={loading}
             >
               {Icon && <Icon size={sideIconSize} />}
-              <ChevronDown size={12} aria-hidden />
+              <ChevronDown size={10} className={classes.menuMark} aria-hidden />
             </ActionIcon>
           </Menu.Target>
         </PopupTooltip>
@@ -41,7 +42,10 @@ function DeckActionMenu({ action }: { action: Action }) {
   );
 }
 
-/** Animate stays on this result so the deck's verdicts, Undo and ordering are kept. */
+/**
+ * Animate stays on this result so the deck's verdicts, Undo and ordering are kept. An image
+ * animates; a clip's themes continue it.
+ */
 export function useDreamAnimate(item: MediaItem) {
   const [review, setReview] = useState<{
     id: string;
@@ -60,7 +64,7 @@ export function useDreamAnimate(item: MediaItem) {
       open({ theme: "custom", manual: true, profileId, instruction }),
   });
   return {
-    action: item.type === "image" ? animate : null,
+    action: animate,
     dialog: review?.id === item.id && (
       <AnimateDialog item={item} {...review.request} onClose={() => setReview(undefined)} />
     ),
