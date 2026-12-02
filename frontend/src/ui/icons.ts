@@ -101,7 +101,6 @@ import {
   SlidersVertical,
   Snail,
   SpellCheck,
-  Split,
   Square,
   SquareCheck,
   TextCursorInput,
@@ -332,8 +331,6 @@ export const icons = {
   upscale: ImageUpscale,
   /** Accounts as an administrator manages them (Settings › Users). */
   users: UsersRound,
-  /** Keep & Vary: variations that keep an image and vary one direction. */
-  vary: Split,
   versions: Layers,
   /** Video mode and video work, as against image. */
   video: Video,

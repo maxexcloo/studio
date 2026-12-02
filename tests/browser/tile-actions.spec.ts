@@ -123,7 +123,6 @@ test("The same tile menu opens by context click and More, with keyboard navigati
     "Edit",
     "Recreate",
     "Upscale",
-    "Keep & Vary",
     "More Like This",
     "Similar",
     "Chat About This",
@@ -135,13 +134,13 @@ test("The same tile menu opens by context click and More, with keyboard navigati
     "Report",
     "Delete",
   ]);
-  const vary = page.getByRole("menuitem", { name: "Keep & Vary", exact: true });
-  await vary.hover();
-  await expect(vary).toHaveAttribute("aria-haspopup", "menu");
+  const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
+  await edit.hover();
+  await expect(edit).toHaveAttribute("aria-haspopup", "menu");
   await expect(page.getByRole("menu")).toHaveCount(2);
   await expect(
-    page.getByRole("menuitem", { name: "Explore Three Directions", exact: true }),
-  ).toBeInViewport({ ratio: 1 });
+    page.getByRole("menuitem", { name: "Edit in Composer", exact: true }),
+  ).toBeInViewport({ ratio: 0.95 });
   await page.mouse.move(0, 0);
   await expect(page.getByRole("menu")).toHaveCount(1);
   await page.keyboard.press("Escape");

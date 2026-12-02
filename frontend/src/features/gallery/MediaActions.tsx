@@ -5,7 +5,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { recreationPrompt } from "../../../../shared/media";
 import { profileForRun } from "../../../../shared/profiles.ts";
-import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
+import type { ChangeRequest } from "../../../../shared/suggestions";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
@@ -62,7 +62,6 @@ import { useMediaRating } from "./useMediaRating";
 import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
 import { useRecreateAction } from "./useRecreate";
 import { useTryAgain } from "./useTryAgain";
-import { VariationDialog, keepAndVaryAction } from "./VariationDialog";
 import { type VideoEdit, useVideoEdit } from "./videoEdits";
 import { type GalleryState, galleryKind, viewerPath, viewerPathId } from "./viewerLink";
 import type { ViewerAsk, ViewerChange, ViewerDraftActions } from "./ViewerPrompt";
@@ -205,11 +204,6 @@ interface MediaActionOptions {
   ) => void;
   /** Opens Custom Edit/Recreate from a tile without opening the viewer when Review Prompt is off. */
   onCustomChange?: (mode: ViewerChange, profileId?: string, count?: number) => void;
-  onVary: (
-    direction: VariationDirection | "explore",
-    prompt: string,
-    onApplied: (destination?: "composer") => void,
-  ) => void;
   onDelete: () => void;
   /** Opens Report's Other Issue… dialog. */
   onReport: () => void;
@@ -236,7 +230,6 @@ export function useMediaActions(
     onAnimate,
     onChange,
     onCustomChange,
-    onVary,
     onDelete,
     onReport,
     onReportQueued,
@@ -261,7 +254,6 @@ export function useMediaActions(
   const retry = useRetryAction(item, retryInStage, onRetried);
   const reference = useReferenceAction(item, onApplied);
   const recreate = useRecreateAction(item, onApplied);
-  const variationPrompt = changedPrompt ?? (typedPrompt(item) || item.prompt || "");
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
   const recreateAction = item.uploaded
     ? recreate
@@ -501,9 +493,6 @@ export function useMediaActions(
   // Discovery from this image, A–Z: More Like This, the gallery ranked by likeness to it
   // (GalleryPage reads `similar`), and its comparisons.
   const discovery: Action[] = [
-    ...(image && assistedChanges && variationPrompt.trim()
-      ? [keepAndVaryAction((direction) => onVary(direction, variationPrompt, onApplied))]
-      : []),
     ...moreLike,
     ...(image
       ? [
@@ -736,11 +725,6 @@ export function useMediaDialogs(
     count?: number;
   } | null>(null);
   const [customRequest, setCustomRequest] = useState("");
-  const [varying, setVarying] = useState<{
-    direction: VariationDirection | "explore";
-    prompt: string;
-    onApplied: (destination?: "composer") => void;
-  }>();
   const iteration = useMediaIteration(item);
   const run = iterate ?? ((next: Iteration) => iteration.mutate(next));
   const change = useItemChange<string>(item, {
@@ -782,11 +766,6 @@ export function useMediaDialogs(
       onCustomChange: (mode: ViewerChange, profileId?: string, count?: number) =>
         setCustomChange({ mode, profileId, count }),
       onReport: () => setReporting(true),
-      onVary: (
-        direction: VariationDirection | "explore",
-        prompt: string,
-        onApplied: (destination?: "composer") => void,
-      ) => setVarying({ direction, prompt, onApplied }),
       onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
     },
@@ -831,9 +810,6 @@ export function useMediaDialogs(
         )}
         {reporting && (
           <ReportIssueDialog item={item} onQueued={onQueued} onClose={() => setReporting(false)} />
-        )}
-        {varying && (
-          <VariationDialog item={item} {...varying} onClose={() => setVarying(undefined)} />
         )}
       </>
     ),

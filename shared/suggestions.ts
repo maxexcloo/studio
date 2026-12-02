@@ -39,12 +39,6 @@ export interface Change extends NextStep {
   action: ChangeAction;
   prompt: string;
 }
-export const variationDirections = ["light", "outfit", "pose", "scene", "style"] as const;
-export type VariationDirection = (typeof variationDirections)[number];
-/** Explore Three Directions: one variation each. */
-export const exploreDirections: VariationDirection[] = ["scene", "outfit", "style"];
-/** Varying one direction alone writes this many variations of it, to compare. */
-export const directionVariants = 4;
 export type ResultSuggestionMenus = Record<"viewer" | ImageChangeAction | "animate", NextStep[]>;
 /** `POST /api/suggestions`: none, with the reason, where the account or the text model can't. */
 export type Suggestions<T = PromptIdea> =
