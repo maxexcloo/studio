@@ -1,12 +1,13 @@
+import type { Shortcut } from "../../ui/Shortcuts";
+import { sideShortcuts } from "../gallery/shortcuts";
+
 /** The keys the Dream view answers, as its shortcuts popover and Settings › About list them. */
-export const dreamShortcuts: { keys: string[][]; action: string }[] = [
+export const dreamShortcuts: Shortcut[] = [
   { keys: [["X"]], action: "Pass" },
   { keys: [["F"]], action: "Like" },
   { keys: [["A"]], action: "Accept" },
   { keys: [["U"]], action: "Undo" },
-  { keys: [["←"], ["→"]], action: "Previous or Next Side" },
-  { keys: [["1–3"], ["Space"]], action: "Pick a Side" },
-  { keys: [["Z"]], action: "One Side at a Time" },
+  ...sideShortcuts,
   { keys: [["+"], ["−"], ["0"]], action: "Zoom In, Out or Fit" },
   { keys: [["C"]], action: "Media Alone" },
   { keys: [["D"]], action: "Details" },

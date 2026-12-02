@@ -1,19 +1,10 @@
-import {
-  ActionIcon,
-  Badge,
-  Group,
-  Kbd,
-  Popover,
-  Text,
-  Tooltip,
-  UnstyledButton,
-} from "@mantine/core";
+import { ActionIcon, Badge, Group, Tooltip, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
-import { Fragment, type ReactNode, Suspense, useRef } from "react";
+import { type ReactNode, Suspense, useRef } from "react";
 
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
-import { PopupTooltip } from "../../ui/PopupTooltip";
+import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyZoomImage";
 import { mediaSource } from "../gallery/mediaSource";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
@@ -26,32 +17,6 @@ import type { useCardSwipe } from "./useCardSwipe";
 import { type DeckVerdict, memberName } from "./verdicts";
 
 import classes from "./DreamPage.module.css";
-
-export function ShortcutList({ shortcuts }: { shortcuts: typeof dreamShortcuts }) {
-  return (
-    <dl className={classes.shortcuts}>
-      {shortcuts.map(({ keys, action }) => (
-        <Fragment key={`${keys.join()}:${action}`}>
-          <dt>
-            {keys.map((combination, index) => (
-              <Fragment key={combination.join("+")}>
-                {index > 0 && " "}
-                {combination.map((key) => (
-                  <Kbd key={key} size="xs">
-                    {key}
-                  </Kbd>
-                ))}
-              </Fragment>
-            ))}
-          </dt>
-          <Text component="dd" size="sm">
-            {action}
-          </Text>
-        </Fragment>
-      ))}
-    </dl>
-  );
-}
 
 /** What the top card shows: its side, its picks, one side at a time, and media alone. */
 export interface CardView {
@@ -376,23 +341,12 @@ export function CardExtras({
 }) {
   return (
     <Group gap={2} wrap="nowrap" data-no-swipe>
-      <Popover position="top-end" width={300} opened={shortcuts} onChange={setShortcuts}>
-        <PopupTooltip label="Shortcuts (?)">
-          <Popover.Target>
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              aria-label="Shortcuts"
-              onClick={() => setShortcuts(!shortcuts)}
-            >
-              <icons.shortcuts size={18} />
-            </ActionIcon>
-          </Popover.Target>
-        </PopupTooltip>
-        <Popover.Dropdown aria-label="Shortcuts">
-          <ShortcutList shortcuts={dreamShortcuts} />
-        </Popover.Dropdown>
-      </Popover>
+      <ShortcutsPopover
+        shortcuts={dreamShortcuts}
+        opened={shortcuts}
+        setOpened={setShortcuts}
+        position="top-end"
+      />
       <Tooltip label="Media Alone (C)">
         <ActionIcon variant="subtle" color="gray" aria-label="Media Alone" onClick={toggleBare}>
           <icons.preview size={18} />

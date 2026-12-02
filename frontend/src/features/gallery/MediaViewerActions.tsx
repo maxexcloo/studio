@@ -2,7 +2,12 @@ import { Box } from "@mantine/core";
 import { type RefObject } from "react";
 
 import type { MediaItem } from "../../types";
-import { ActionBarGroups, ActionBarSurface, type ActionGroups } from "../../ui/ActionBar";
+import {
+  type Action,
+  ActionBarGroups,
+  ActionBarSurface,
+  type ActionGroups,
+} from "../../ui/ActionBar";
 import { usePhone } from "../../ui/usePhone";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions, useMediaDialogs } from "./MediaActions";
@@ -57,6 +62,8 @@ interface ItemActionsProps {
   onVersionChange: (id: string, active: boolean) => void;
   /** Holds the current actions for the viewer's keyboard shortcuts. */
   shortcuts?: RefObject<ActionGroups>;
+  /** The viewer's own action, named, before the item's (a comparison's Side by Side). */
+  lead?: Action;
 }
 
 /**
@@ -92,6 +99,7 @@ function ItemActions({
   onRetried,
   onVersionChange,
   shortcuts,
+  lead,
 }: ItemActionsProps) {
   const transfer = useMediaTransfer(item, true);
   const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
@@ -117,7 +125,10 @@ function ItemActions({
           <ViewerPrompt state={prompt} iterate={iterate} pending={pending} />
         </Box>
       )}
-      <ViewerActionGroups groups={groups} labelled={namedItemActions} />
+      <ViewerActionGroups
+        groups={lead ? [[lead], ...groups] : groups}
+        labelled={lead ? [lead.id, ...namedItemActions] : namedItemActions}
+      />
       {dialogs}
     </>
   );
