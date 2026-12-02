@@ -1164,8 +1164,7 @@ test("Details shows the source, exact set, original chat and applied reference",
   await expect(page.getByText("Detail: 0.4 → 0.8", { exact: true })).toBeVisible();
   await expect(page.getByText("Prompt changed", { exact: true })).toBeVisible();
   const chat = page.getByRole("link", { name: "Continue in Chat", exact: true });
-  await expect(chat).toHaveAttribute("href", `https://chat.example.test/c/${conversationId}`);
-  await expect(chat).toHaveAttribute("target", "_blank");
+  await expect(chat).toHaveAttribute("href", `/chat/c/${conversationId}`);
   await expect(
     page.getByRole("link", { name: "Results From This Chat", exact: true }),
   ).toBeVisible();
@@ -1855,6 +1854,26 @@ test("With neither local video nor Grok, Animate is disabled @shared", async ({ 
   // Nothing can animate it, so the whole Animate menu is greyed out.
   await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeDisabled();
   expect(state.jobs).toHaveLength(1);
+});
+
+test("Chat About This opens a new chat holding the result's public link @shared", async ({
+  page,
+}) => {
+  const link = "https://studio.example.test/mcp/results/AbCdEfGhIj";
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+  );
+  await seed(page, {}, (page) =>
+    page.route("**/api/gallery/items/hub/link", (route) => route.fulfill({ json: { link } })),
+  );
+  await viewerAction(page, "Share", "Chat About This");
+  await expect(page).toHaveURL(/\/chat\/c\/new\?/);
+  expect(new URL(page.url()).searchParams.get("prompt")).toBe(link);
+  // The prompt waits in the chat's composer: nothing asks to send it.
+  const framed = new URL((await page.getByTitle("Chat", { exact: true }).getAttribute("src"))!);
+  expect(framed.pathname).toBe("/c/new");
+  expect(framed.searchParams.get("prompt")).toBe(link);
+  expect(framed.searchParams.has("submit")).toBe(false);
 });
 
 test("Copy ▾ lists Details then Prompt, and each copies its text", async ({ page }) => {
