@@ -44,6 +44,7 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
+    "Browse Civitai…",
     "From Clipboard",
     "From URL…",
     "Upload Files…",
