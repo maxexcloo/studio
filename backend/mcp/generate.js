@@ -4,12 +4,11 @@ import crypto from "node:crypto";
 import { z } from "zod";
 
 import {
-  characterImages,
+  characterMentions,
   characterProfiles,
   keepsIdentity,
   maxContextNotes,
   startImageSlot,
-  withCharacter,
 } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
 import {
@@ -205,6 +204,18 @@ export function createGuideLog({ dataDir }) {
   };
 }
 /** Registers models, generate and reuse; returns namedInTier for the assistant tools' profile lookup. */
+/**
+ * The prompt naming each person as `@Name`, which the run expands (cards.js withPeople): its own
+ * mention, else its name's first use, else at its start.
+ */
+function mentioning(prompt, people) {
+  return people.reduceRight((text, { name }) => {
+    if (characterMentions(text, [{ name }]).length) return text;
+    const word = new RegExp(`(?<![\\p{L}\\p{N}_@])${RegExp.escape(name)}(?![\\p{L}\\p{N}_])`, "iu");
+    return word.test(text) ? text.replace(word, `@${name}`) : `@${name} ${text}`;
+  }, prompt);
+}
+
 export function registerGenerateTools({
   tool,
   server,
@@ -495,7 +506,7 @@ export function registerGenerateTools({
     server,
     "generate",
     "generate",
-    `Queue at most ${maxGenerationImages} images per call. Preview. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked.`,
+    `Queue at most ${maxGenerationImages} images per call. Preview. upscale_quality only when the user asks to upscale or enlarge. Cloud profiles only if asked. Name saved people as @Name in prompts, or in character.`,
     z.strictObject({
       request: z
         .string()
@@ -584,7 +595,7 @@ export function registerGenerateTools({
       mask_selection: z.enum(["subject", "background"]).optional(),
       // In reference_asset_ids order, where models lists the profile's reference_strengths.
       reference_strengths: z.array(z.number().finite().nullable()).max(16).optional(),
-      // One or two characters by name or id (models with include_cards lists them).
+      // One or two saved people by name or id, named as @Name in each prompt (models with include_cards lists them).
       character: z.array(z.string()).max(2).optional(),
       // The user insists on a model that can't hold the character's face (the refusal says so).
       any_model: z.boolean().optional(),
@@ -694,9 +705,7 @@ export function registerGenerateTools({
     });
     const card = findCard(characters, value);
     if (!card)
-      throw new Error(
-        `No character "${value}". Call models with include_cards: true to list them.`,
-      );
+      throw new Error(`No person "${value}". Call models with include_cards: true to list them.`);
     const referenceIds = card.references.map((asset) => asset.id);
     if (!referenceIds.length)
       throw new Error(`${card.name} has no images left. Ask the user to add some in Studio.`);
@@ -1182,42 +1191,19 @@ export function registerGenerateTools({
         : await Promise.all(
             targets.map(async ({ profile, note, chosen }) => {
               const sized = runSize(profile, aspect);
-              // A character sends its first image (characterImages; the run adds its others where
-              // there is room) only to a model that edits with it, after the named references,
-              // a pair in order (the run numbers them, cards.js). As an img2img start image its
-              // pose and layout would carry over.
+              // The run sends each person's image (its others too for one person, where there is
+              // room) to a model that edits with it, and numbers a pair (cards.js withPeople); as
+              // an img2img start image its pose and layout would carry over.
               const room = keepsIdentity(profile)
-                ? Math.min(
-                    Math.max(0, referenceCount(profile).max - named.length),
-                    characterImages * cards.length,
-                  )
+                ? Math.max(0, referenceCount(profile).max - named.length)
                 : 0;
-              if (pair && room && room < cards.length)
-                throw new Error("Choose a model with room for both characters' images.");
+              if (room && room < cards.length)
+                throw new Error("Choose a model with room for both people's images.");
               const plan = {
                 ...args,
                 ...sized,
                 ...(card
-                  ? {
-                      reference_asset_ids: [
-                        ...named,
-                        ...cards
-                          .flatMap((item) => item.referenceIds.slice(0, characterImages))
-                          .slice(0, room),
-                      ],
-                    }
-                  : {}),
-                // With its image, each character's lead starts each prompt verbatim, in order;
-                // without, the chat's prompts run as written, so its own edits to looks hold.
-                ...(card && room
-                  ? {
-                      prompts: args.prompts.map((prompt) =>
-                        cards.reduceRight(
-                          (text, item) => withCharacter(text, item.description),
-                          prompt,
-                        ),
-                      ),
-                    }
+                  ? { prompts: args.prompts.map((prompt) => mentioning(prompt, cards)) }
                   : {}),
                 ...(length !== undefined && videoLength(profile, length)),
                 profile_id: profile.id,

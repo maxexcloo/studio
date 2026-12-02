@@ -3,13 +3,14 @@ import crypto from "node:crypto";
 import {
   cardsOff,
   characterLead,
+  characterMentions,
   keepsIdentity,
   maxCardDescription,
   maxCardName,
   maxCards,
   maxCharacterImages,
 } from "../shared/characters.ts";
-import { slotCapacity, slotGroups } from "../shared/profiles.ts";
+import { pictureSlots } from "../shared/profiles.ts";
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
 import { directRoute } from "./domain/direct-route.ts";
@@ -119,58 +120,81 @@ export const refusal = (account) => {
 };
 
 /**
- * The run's references with each character's other images after the one placed, in the free
- * places of its slot's linked stack (slotGroups) on a `profile` that keeps faces from its
- * references; never a start or end frame. Only for a run with one character, whose images are
- * all it shows.
+ * A run's prompt and references for the people its prompt names as `@Name` (characterMentions).
+ * On a `profile` that keeps faces from its references (keepsIdentity), each person's primary image
+ * joins the free plain reference slots, then a lone person's other images where there is room; a
+ * lead per person names the images it is drawn from, by number in the profile's slot order where
+ * several people share the run, and each mention becomes that person. Elsewhere a mention becomes
+ * the person's name and looks. Images already placed are not added again, so a rerun of the typed
+ * prompt with its run's references comes out the same. Throws a CardError where a primary image
+ * finds no slot.
  */
-export function characterReferences({ references, characters, profile }) {
-  const present = characters.filter((character) =>
-    references.some((asset) => asset.assetId === character.referenceIds[0]),
-  );
-  if (present.length !== 1 || !profile || !keepsIdentity(profile)) return references;
-  const [character] = present;
-  const { slot } = references.find((asset) => asset.assetId === character.referenceIds[0]);
-  const group = slotGroups(profile.mediaInputs).find((slots) =>
-    slots.some((input) => input.id === slot),
-  );
-  if (!group || slotCapacity(group) < 2 || ["start", "end"].includes(group[0].role))
-    return references;
-  const free = group.flatMap((input) =>
-    Array.from(
-      { length: (input.max || 1) - references.filter((asset) => asset.slot === input.id).length },
-      () => input.id,
-    ),
-  );
-  const others = character.referenceIds
-    .filter((id) => !references.some((asset) => asset.assetId === id))
-    .slice(0, free.length);
-  return [...references, ...others.map((assetId, index) => ({ assetId, slot: free[index] }))];
-}
-
-/**
- * The run's prompt with each character's lead naming the images the run sends of it: in the
- * plural where it sends several, and by number, in the `profile`'s slot order, where several
- * characters share the run, so each person is drawn from their own images.
- */
-export function characterPrompt({ prompt, references, characters, profile }) {
-  const ordered = profile?.mediaInputs?.length
-    ? profile.mediaInputs.flatMap((slot) => references.filter((asset) => asset.slot === slot.id))
-    : references;
-  const sent = characters.flatMap((character) => {
+export function withPeople({ prompt, references, characters, profile }) {
+  const named = characterMentions(prompt, characters);
+  if (!named.length) return { prompt, references };
+  let placed = references;
+  const images = Boolean(profile && keepsIdentity(profile));
+  if (images) {
+    const free = pictureSlots(profile.mediaInputs)
+      .filter((slot) => !slot.role || slot.role === "reference")
+      .flatMap((slot) =>
+        Array.from(
+          {
+            length: Math.max(
+              0,
+              (slot.max || 1) - placed.filter((asset) => asset.slot === slot.id).length,
+            ),
+          },
+          () => slot.id,
+        ),
+      );
+    const wanted = [
+      ...named.map(({ character }) => [character, character.referenceIds[0]]),
+      ...(named.length === 1
+        ? named[0].character.referenceIds.slice(1).map((id) => [named[0].character, id])
+        : []),
+    ];
+    for (const [character, assetId] of wanted) {
+      if (placed.some((asset) => asset.assetId === assetId)) continue;
+      const slot = free.shift();
+      if (slot) placed = [...placed, { assetId, slot }];
+      else if (assetId === character.referenceIds[0])
+        throw new CardError(
+          `There's no reference slot left for ${character.name}: remove a reference or choose a model that takes more.`,
+        );
+    }
+  }
+  const ordered = images
+    ? profile.mediaInputs.flatMap((slot) => placed.filter((asset) => asset.slot === slot.id))
+    : [];
+  const shown = named.map(({ character, mentions }) => {
     const own = new Set(character.referenceIds);
     const numbers = ordered.flatMap((asset, index) => (own.has(asset.assetId) ? [index + 1] : []));
-    const lead = characterLead(character.description);
-    return numbers.length && prompt.includes(lead) ? [{ character, lead, numbers }] : [];
+    const source = named.length > 1 ? numbers : numbers.length;
+    return { character, mentions, numbers, source };
   });
-  return sent.reduce(
-    (text, { character, lead, numbers }) =>
-      text.replace(
-        lead,
-        characterLead(character.description, true, sent.length > 1 ? numbers : numbers.length),
-      ),
-    prompt,
-  );
+  const lookOf = (description) => description.trim().replace(/[\s.,;:]+$/, "");
+  let text = prompt;
+  const replacements = shown
+    .flatMap(({ character, mentions, numbers, source }) =>
+      mentions.map(({ at, length }) => ({
+        at,
+        length,
+        with: numbers.length
+          ? characterLead("", true, source).replace(/ with the same face, hair and build\.$/, "")
+          : [character.name, lookOf(character.description)].filter(Boolean).join(", "),
+      })),
+    )
+    .sort((a, b) => b.at - a.at);
+  for (const { at, length, with: words } of replacements) {
+    const opens = !text.slice(0, at).trim() || /[.!?]\s*$/.test(text.slice(0, at));
+    const phrase = opens ? words : words.replace(/^The /, "the ");
+    text = text.slice(0, at) + phrase + text.slice(at + length);
+  }
+  const leads = shown
+    .filter(({ numbers }) => numbers.length)
+    .map(({ character, source }) => characterLead(character.description, true, source));
+  return { prompt: [...leads, text.trim()].filter(Boolean).join(" "), references: placed };
 }
 
 /**
