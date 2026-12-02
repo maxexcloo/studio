@@ -131,7 +131,7 @@ export function referenceDetails(
   }));
 }
 type ReferenceSlot = NonNullable<Profile["mediaInputs"]>[number];
-/** The reference slots a profile declares, or a card's images (CardImages). */
+/** The reference slots a profile declares, or a character's images (CardImages). */
 export type SlotLayout = Pick<Profile, "mediaInputs">;
 
 const implicitReferenceSlot = { id: "image", label: "Image", max: 1 };

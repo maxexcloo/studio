@@ -57,7 +57,7 @@ const fieldNames: Record<string, string> = {
   ...Object.fromEntries(briefFields.map(([key, label]) => [key, label])),
   name: "Name",
   loras: "Favourite LoRAs",
-  cards: "Pinned Cards",
+  cards: "Pinned Person",
   constraints: "Generation Limits",
   paused: "Status",
   favoured: "Higher Priority",

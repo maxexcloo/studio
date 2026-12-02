@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 
 import express from "express";
 
-import type { CardKind, Character, ResultContext } from "../../shared/characters.ts";
+import type { Character } from "../../shared/characters.ts";
 import {
   type DreamSettings,
   defaultDreamLimits,
@@ -95,7 +95,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     areas: () => ({ dream: { taste: state.tasteOn } }),
   });
   const projects = createProjects({
-    cards: (ownerId) => (ownerId === "alice" ? state.cards : null),
+    characters: (ownerId) => (ownerId === "alice" ? state.characters : null),
     dataDir,
     now: () => state.clock,
   });
@@ -136,7 +136,6 @@ function fixture(t: TestContext, catalogue = profiles) {
       prompt: string;
       title?: string;
       motifs?: string[];
-      cardContext?: ResultContext;
     }[],
     calls: [] as { model: string; system: string; user: string }[],
     logs: [] as string[],
@@ -146,8 +145,8 @@ function fixture(t: TestContext, catalogue = profiles) {
     rolls: [] as number[],
     /** The next draws out of other sizes; every other draw is 0. */
     draws: {} as Record<number, number[]>,
-    /** The account's cards, or null without Characters. */
-    cards: { characters: [], outfits: [], scenes: [] } as Record<CardKind, Character[]> | null,
+    /** The account's characters, or null without People. */
+    characters: [] as Character[] | null,
     /** The local video profile Dream would choose, or why none can. */
     video: "wan",
     animateModifiers: {} as Record<string, string[]>,
@@ -167,8 +166,8 @@ function fixture(t: TestContext, catalogue = profiles) {
     ): Promise<string[]> => [],
     /** How alike two images are, as Image Search's vectors would say. */
     likeness: (_a: DreamItem, _b: DreamItem): number | undefined => undefined,
-    /** The text model's reply when asked for new projects and cards, and for brief edits. */
-    ideas: { projects: [], cards: [] } as unknown,
+    /** The text model's reply when asked for new projects, and for brief edits. */
+    ideas: { projects: [] } as unknown,
     edits: { edits: [] } as unknown,
     /** Recurring issues and their rules (domain/issues.ts). */
     issues: [] as Issue[],
@@ -362,9 +361,9 @@ function fixture(t: TestContext, catalogue = profiles) {
         defaultId: state.video,
       });
     },
-    cards: () => state.cards,
+    characters: () => state.characters,
     inbox: {
-      propose: (ownerId, account) => inbox.propose(ownerId, account),
+      propose: (ownerId) => inbox.propose(ownerId),
       drafts: (ownerId) => inbox.drafts(ownerId),
     },
     // Like the queue's writing stage, then the generation route: a Dream job's pending tile
@@ -412,16 +411,6 @@ function fixture(t: TestContext, catalogue = profiles) {
     writer,
     text: () => ({ side: "cloud", uncensored: false }),
     online: async () => state.online.text === true,
-    cards: () => state.cards,
-    createCard: (_account, kind, fields) => {
-      const card = { id: `${kind}-${state.cards![kind].length + 1}`, ...fields } as Character;
-      state.cards![kind].push(card);
-      return card;
-    },
-    deleteCard: (_ownerId, kind, id) => {
-      state.cards![kind] = state.cards![kind].filter((card) => card.id !== id);
-    },
-    reference: (_account, itemId) => ({ id: `asset-${itemId}` }),
     likeness: (a, b) => state.likeness(a, b),
     dream,
     items: (ownerId, ids) =>
@@ -2548,32 +2537,27 @@ test("Discard pagination counts only the chosen media and retains owner scope", 
   assert.ok([...first.items, ...second.items].every((item) => item.ownerId === "alice"));
 });
 
-test("Dream pins account-owned cards and uses the project's model, size and LoRA constraints", async (t) => {
+test("Dream pins an account-owned person and uses the project's model, size and LoRA constraints", async (t) => {
   const { dream, dreamOnce, projects, state } = fixture(t, [
     ...profiles,
     {
       id: "identity",
       kind: "image",
-      mediaInputs: [{ id: "face", role: "identity" }],
+      editReferences: true,
+      mediaInputs: [{ id: "face" }],
       defaults: { width: 1024, height: 1024, steps: 30 },
       constraints: { width: { max: 2048 }, height: { max: 2048 } },
     },
   ]);
-  const card = (id: string, name: string, description: string): Character => ({
-    id,
-    name,
-    description,
-    referenceIds: [],
+  state.characters!.push({
+    id: "ivy",
+    name: "Ivy March",
+    description: "a photographer with auburn curls and grey eyes",
+    referenceIds: ["ivy-reference"],
     createdAt: "",
     updatedAt: "",
   });
-  state.cards!.characters.push({
-    ...card("ivy", "Ivy March", "a photographer with auburn curls and grey eyes"),
-    referenceIds: ["ivy-reference"],
-  });
-  state.cards!.outfits.push(card("coat", "Olive Coat", "an olive wool coat over black trousers"));
-  state.cards!.scenes.push(card("station", "Snowy Station", "inside a snowy railway station"));
-  const pins = { characters: "ivy", outfits: "coat", scenes: "station" };
+  const pins = { characters: "ivy" };
   assert.throws(() => projects.create("bob", { name: "Station", cards: pins }), /no longer exists/);
   const project = projects.create("alice", {
     name: "Station",
@@ -2598,12 +2582,11 @@ test("Dream pins account-owned cards and uses the project's model, size and LoRA
   assert.deepEqual(job.input.referenceAssets, [
     { assetId: "ivy-reference", slot: "face", source: "character" },
   ]);
-  assert.match(String(job.input.prompt), /auburn curls.*olive wool coat.*snowy railway station/);
+  assert.match(String(job.input.prompt), /^The person from the reference image, .*auburn curls/);
   assert.match(
-    state.calls.find((call) => call.system.includes("pinned card"))!.user,
-    /Pinned Character: Ivy March/,
+    state.calls.find((call) => call.system.includes("pinned person"))!.user,
+    /Pinned Person: Ivy March/,
   );
-  assert.equal(job.dream?.cardContext?.outfit?.name, "Olive Coat");
   projects.update("alice", project.id, { cards: {} }, "you");
   assert.equal(projects.list("alice")[0].cards, undefined);
   assert.deepEqual(projects.undo("alice", project.id).cards, pins);
@@ -2629,7 +2612,7 @@ test("The Inbox offers liked chat work from separate generations and attaches it
   assert.equal(proposal.evidence.length, 2);
   assert.equal(inbox.drafts("alice").length, 0);
   assert.deepEqual(projects.chats("alice"), {});
-  await inbox.accept("alice", { userId: "alice", role: "user" }, proposal.id);
+  await inbox.accept("alice", proposal.id);
   assert.equal(projects.chats("alice")["recent-chat"].projectId, projects.list("alice")[0].id);
   await inbox.undo("alice", proposal.id);
   assert.deepEqual(projects.chats("alice"), {});
@@ -3883,7 +3866,7 @@ test("A Dream job's writing request keeps its own fields through admission", () 
     kind: "dream",
     project: "beach",
     draft: "draft-beach",
-    pins: { scenes: "scene-beach", unknown: "ignored" },
+    pins: { characters: "chr-mara", scenes: "scene-beach" },
     seed: "a red kite",
     vary: "scene",
     note: "Continuing Beach",
@@ -3908,7 +3891,7 @@ test("A Dream job's writing request keeps its own fields through admission", () 
     draft: "draft-beach",
     seed: "a red kite",
     vary: "scene",
-    pins: { scenes: "scene-beach" },
+    pins: { characters: "chr-mara" },
     series: {
       id: "set-1",
       place: "a diner",
@@ -3920,7 +3903,7 @@ test("A Dream job's writing request keeps its own fields through admission", () 
   });
 });
 
-test("Ideas recur in liked results, cards in two and projects in three, within limits, never repeating what the account has", () => {
+test("Project ideas recur in three liked results, within limits, never repeating what the account has", () => {
   const liked = [{ id: "a" }, { id: "b" }, { id: "c" }];
   const found = ideasFrom(
     {
@@ -3935,19 +3918,10 @@ test("Ideas recur in liked results, cards in two and projects in three, within l
         { name: "Teens", description: "a 16 year old", styles: "", results: [1, 2, 3] },
         { name: "Beach", description: "the sea", styles: "", results: [1, 2, 3] },
       ],
-      cards: [
-        { kind: "Character", name: "Mara", description: "red hair, freckles", results: [1, 3, 3] },
-        { kind: "outfit", name: "Green Cloak", description: "a long green cloak", results: [2] },
-        { kind: "character", name: "Kid", description: "a 16 year old", results: [1, 2] },
-        { kind: "scene", name: "Harbour", description: "a harbour at dusk", results: [2, 3] },
-        { kind: "scene", name: "harbour", description: "the same harbour", results: [1, 2] },
-        { kind: "character", name: "Ava", description: "dark hair", results: [1, 2] },
-        { kind: "prop", name: "Lamp", description: "a brass lamp", results: [1, 2] },
-      ],
     },
     {
       liked,
-      taken: new Set(["card:characters:ava", "project:beach"]),
+      taken: new Set(["project:beach"]),
       at: "now",
     },
   );
@@ -3956,9 +3930,6 @@ test("Ideas recur in liked results, cards in two and projects in three, within l
     [
       ["project", "Neon Rooftops", ["a", "b", "c"]],
       ["project", "Teens", ["a", "b", "c"]],
-      ["card", "Mara", ["a", "c"]],
-      ["card", "Kid", ["a", "b"]],
-      ["card", "Harbour", ["b", "c"]],
     ],
   );
   assert.deepEqual(ideasFrom(null, { liked, taken: new Set(), at: "" }), []);
@@ -3986,21 +3957,12 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
       context: { outfit: { name: "Green Wool Coat", description: "Green boiled wool" } },
     },
   });
-  state.cards!.outfits.push({
-    id: "outfit",
-    name: "Green Wool Coat",
-    description: "Green boiled wool",
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
   await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
   state.ideas = {
     projects: [
       { name: "Rooftops", description: "Mara on rooftops", styles: "neon", results: [1, 2, 3] },
       { name: "Harbours", description: "harbours at dusk", styles: "film", results: [4, 5, 6] },
     ],
-    cards: [{ kind: "character", name: "Mara", description: "red hair", results: [1, 2] }],
   };
   await dreamOnce();
   const asked = state.calls.filter((call) => call.system.startsWith("You find what recurs"));
@@ -4015,14 +3977,9 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     [
       ["project", "Rooftops"],
       ["project", "Harbours"],
-      ["card", "Mara"],
     ],
   );
-  const [rooftops, harbours, mara] = proposals();
-  assert.deepEqual(
-    mara.evidence.map((item) => item.id),
-    ["1", "2"],
-  );
+  const [rooftops, harbours] = proposals();
   // Each proposed project gets its samples, written to its brief, before Dream returns to its own work.
   state.replies = [
     ...["neon", "rain", "dawn"].map((look) => ({ prompt: `Mara on a rooftop in ${look}` })),
@@ -4054,11 +4011,9 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
   const titles = (answer: { body: { proposals: { title: string }[] } }) =>
     answer.body.proposals.map((proposal) => proposal.title);
   const drafted = () => state.items.filter((item) => item.dream?.state === "draft").length;
-  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/dismiss`, { reason: "dull" })), [
-    "Mara",
-  ]);
+  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/dismiss`, { reason: "dull" })), []);
   assert.equal(drafted(), 3);
-  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/undo`, {})), ["Harbours", "Mara"]);
+  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/undo`, {})), ["Harbours"]);
   assert.equal(proposals()[0].drafts!.length, 3);
   // Then its samples go once Undo has passed, and its reason teaches the next batch.
   await request(`/inbox/${harbours.id}/dismiss`, { reason: "too quiet" });
@@ -4079,32 +4034,6 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     assert.equal(item.dream?.state, "unseen");
   }
   assert.equal((await request(`/inbox/${rooftops.id}/undo`, {})).status, 409);
-  // A card proposal makes the card from the results it recurs in.
-  state.cards!.characters.push({
-    id: "existing",
-    name: "ｍＡＲＡ",
-    description: "Someone already saved earlier",
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
-  assert.equal((await request(`/inbox/${mara.id}/accept`, {})).status, 409);
-  assert.equal(state.cards!.characters.length, 1);
-  state.cards!.characters.pop();
-  await request(`/inbox/${mara.id}/accept`, {
-    change: { card: { name: "Mara", description: "red hair, freckles" } },
-  });
-  assert.deepEqual(state.cards!.characters, [
-    {
-      id: "characters-1",
-      name: "Mara",
-      description: "red hair, freckles",
-      referenceIds: ["asset-1", "asset-2"],
-    },
-  ]);
-  state.cards!.characters[0].description = "red hair, freckles, glasses";
-  assert.equal((await request(`/inbox/${mara.id}/undo`, {})).status, 409);
-  assert.equal(state.cards!.characters[0].description, "red hair, freckles, glasses");
   // A batch waits six hours; then a dismissed idea stays snoozed and the writer hears why.
   await dream.tick();
   assert.equal(state.calls.filter((call) => call.system.startsWith("You find")).length, 1);
@@ -4125,157 +4054,6 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
   assert.equal(projects.list("alice")[0].name, "Terraces");
   // Clear Inbox dismisses everything.
   assert.deepEqual((await request("/inbox/clear", {})).body.proposals, []);
-});
-
-test("Independent matching named results save a card with Undo, while weaker evidence waits", async (t) => {
-  const { state, generated, inbox } = fixture(t);
-  const source = (id: string, set: string, ownerId = "alice", place?: string) => ({
-    id,
-    ownerId,
-    type: "image",
-    status: "done",
-    prompt: "Walking outside a ferry terminal",
-    rating: "liked",
-    resultSet: {
-      id: set,
-      title: "Ferryside",
-      index: 0,
-      context: {
-        outfit: { name: "Green Wool Coat", description: "Green boiled wool" },
-        ...(place && { scene: { name: "Night Ferry", description: place } }),
-      },
-    },
-  });
-  const account = state.access.alice!.account!;
-  generated(
-    source("first", "same-set", "alice", "A dark ferry terminal"),
-    source("second", "same-set"),
-    source("different-owner", "other", "bob"),
-  );
-  await inbox.propose("alice", account);
-  const initial = inbox.read("alice");
-  assert.equal(initial.savedCards, undefined);
-  assert.deepEqual(
-    initial.proposals.map((entry) => entry.title),
-    ["Green Wool Coat", "Night Ferry"],
-  );
-  assert.deepEqual(state.cards!.outfits, []);
-
-  state.clock += 6 * 3_600_000;
-  generated(
-    source("third", "another-set", "alice", "A dark ferry terminal"),
-    source("fourth", "fourth-set", "alice", "An open-air terminal in daylight"),
-  );
-  await inbox.propose("alice", account);
-  const settled = inbox.read("alice");
-  assert.deepEqual(
-    settled.proposals.map((entry) => entry.title),
-    ["Night Ferry"],
-  );
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name, referenceIds }) => [name, referenceIds]),
-    [["Green Wool Coat", ["asset-first"]]],
-  );
-  assert.equal(settled.savedCards?.[0].title, "Green Wool Coat");
-  assert.deepEqual(state.cards!.scenes, []);
-  await inbox.undo("alice", settled.savedCards![0].id);
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", account);
-  assert.deepEqual(state.cards!.outfits, []);
-  assert.equal(inbox.read("alice").savedCards, undefined);
-});
-
-test("A saved card stays gone once deleted, its images under another name wait, and a bare dismissal teaches", async (t) => {
-  const { state, generated, inbox } = fixture(t);
-  const account = state.access.alice!.account!;
-  const liked = (id: string, outfit?: string) => ({
-    id,
-    ownerId: "alice",
-    type: "image",
-    status: "done",
-    prompt: `By the ferry ${id}`,
-    rating: "liked",
-    jobId: `job-${id}`,
-    ...(outfit && {
-      resultSet: {
-        id: `set-${id}`,
-        title: "Ferryside",
-        index: 0,
-        context: { outfit: { name: outfit, description: "Green boiled wool" } },
-      },
-    }),
-  });
-  generated(
-    liked("1", "Green Wool Coat"),
-    liked("2", "Green Wool Coat"),
-    ...["3", "4", "5", "6"].map((id) => liked(id)),
-  );
-  state.online.text = true;
-  const mara = [
-    { kind: "character", name: "Mara", description: "red hair", results: [3, 4] },
-    { kind: "character", name: "Her Mara", description: "red-haired woman", results: [4, 5] },
-  ];
-  state.ideas = {
-    projects: [],
-    cards: [{ kind: "outfit", name: "Wool Coat", description: "green", results: [1, 2] }, ...mara],
-  };
-  await inbox.propose("alice", account);
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name }) => name),
-    ["Green Wool Coat"],
-  );
-  const [proposal] = inbox.read("alice").proposals;
-  assert.deepEqual(
-    inbox.read("alice").proposals.map(({ title }) => title),
-    ["Mara"],
-  );
-  await inbox.dismiss("alice", proposal.id);
-  state.cards!.outfits = [];
-  state.ideas = { projects: [], cards: mara };
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", account);
-  assert.deepEqual(state.cards!.outfits, []);
-  assert.deepEqual(inbox.read("alice").proposals, []);
-  const asked = state.calls.filter((call) => call.system.startsWith("You find")).at(-1)!;
-  assert.match(asked.user, /turned these down.*\n- Mara$/m);
-});
-
-test("Dream keeps card evidence quoted from its prompts and learns from two kept runs", async (t) => {
-  const { dream, state, dreamOnce, inbox } = fixture(t);
-  const outfit = { name: "Green Wool Coat", description: "heavy wool with three brass toggles" };
-  state.owners = ["alice"];
-  state.replies.push(
-    {
-      prompt:
-        "The Green Wool Coat, heavy wool with three brass toggles, hangs beside a clock in a bright photo studio.",
-      cardContext: {
-        outfit,
-        scene: { name: "Night Ferry Terminal", description: "bright photo studio" },
-      },
-    },
-    {
-      prompt:
-        "A sailor folds the Green Wool Coat, heavy wool with three brass toggles, as fog swallows the harbour.",
-      cardContext: { outfit },
-    },
-  );
-  await dream.save("alice", { enabled: true, dailyImages: 2 });
-  const first = await dreamOnce();
-  const second = await dreamOnce();
-  assert.deepEqual(first?.dream?.cardContext, { outfit });
-  assert.deepEqual(second?.dream?.cardContext, { outfit });
-  assert.equal(
-    first?.input.prompt,
-    "The Green Wool Coat, heavy wool with three brass toggles, hangs beside a clock in a bright photo studio.",
-  );
-  for (const item of dream.unseen("alice")) dream.keep("alice", String(item.id));
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", state.access.alice!.account);
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name }) => name),
-    [outfit.name],
-  );
-  assert.deepEqual(state.cards!.scenes, []);
 });
 
 test("Brief edits, pacing and rules wait in the Inbox; Accept changes a project as Dream, with one Undo", async (t) => {
@@ -4396,24 +4174,9 @@ test("Brief edits, pacing and rules wait in the Inbox; Accept changes a project 
   );
 });
 
-test("A series follows a Super Liked concept, visiting liked scene cards first", async (t) => {
+test("A series follows a Super Liked concept through drawn places and times", async (t) => {
   const fx = fixture(t);
   const { dream, state, store, dreamOnce, taste } = fx;
-  const scene = {
-    createdAt: new Date(state.clock).toISOString(),
-    updatedAt: new Date(state.clock).toISOString(),
-    referenceIds: [],
-  };
-  state.cards!.scenes.push(
-    {
-      ...scene,
-      id: "shed",
-      name: "Shed",
-      description: "a corrugated iron shed",
-      rating: "disliked",
-    },
-    { ...scene, id: "pier", name: "Pier", description: "a pier over dark water", rating: "liked" },
-  );
   const input = {
     kind: "image",
     profileId: "flux",
@@ -4468,14 +4231,13 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   assert.match(written[0].system, /You write result 1 of 4/);
   assert.match(
     written[0].user,
-    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: fox\nPlace: Pier: a pier over dark water\nTime: dusk/,
+    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: fox\nPlace: a rooftop bar above the city\nTime: dusk/,
   );
-  assert.match(written[1].user, /Place: a rooftop bar above the city\nTime: early evening/);
-  assert.ok(written.every(({ user }) => !user.includes("a corrugated iron shed")));
+  assert.match(written[1].user, /Place: a neon-lit back street in the rain\nTime: early evening/);
   assert.match(written[3].user, /Results so far:\n- dream 1\n- dream 2\n- dream 3/);
   assert.match(
     store.job("alice", jobs[0].id)!.dream!.why,
-    /^Mara · Night Out \(1 of 4\): Pier, Dusk/,
+    /^Mara · Night Out \(1 of 4\): Rooftop Bar, Dusk/,
   );
   const request = await serve(t, fx);
   const setId = sets[0].id;
@@ -4793,7 +4555,6 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
     { assetId: "last-frame-clip", source: "gallery", slot: "first" },
   ]);
   assert.equal(extension?.dream?.arm, "extend");
-  assert.equal(extension?.exactReferences, true);
   const { extend, source, instruction } = extension!.input.writing as {
     extend?: boolean;
     source?: string;

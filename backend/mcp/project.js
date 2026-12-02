@@ -1,7 +1,6 @@
 // A chat's project (domain/projects.ts): the project tool, and how generate keeps to its brief and constraints.
 import { z } from "zod";
 
-import { cardKinds } from "../../shared/characters.ts";
 import {
   briefSummary,
   fitProjectInput,
@@ -554,7 +553,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       local_taste: z.boolean().optional().describe("Project-only ratings."),
       animation_theme: z.string().optional().describe('Theme ID, or "" for Automatic.'),
       cards: z
-        .partialRecord(z.enum(Object.keys(cardKinds)), z.string().min(1))
+        .partialRecord(z.enum(["characters"]), z.string().min(1))
         .optional()
         .describe("Library IDs. {} clears."),
       description: z.string().optional(),

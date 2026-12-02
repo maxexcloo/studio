@@ -1,4 +1,4 @@
-import type { CardKind, ResultContext } from "../../shared/characters";
+import type { ResultContext } from "../../shared/characters";
 import type { DreamInputs } from "../../shared/dream";
 import type { LoraBase, SlotMedia } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
@@ -113,18 +113,6 @@ export interface GenerationInput extends Record<string, unknown> {
   kind: MediaKind;
   profileId: string;
   prompt: string;
-  /** Exact card contributions, so reapplying an edited card can replace what was inserted. */
-  cardParts?: Record<
-    string,
-    {
-      kind: CardKind;
-      text: string;
-      ownsText: boolean;
-      cardReferenceIds?: string[];
-      selectedReferenceId?: string;
-      references?: Pick<ReferenceAsset, "id" | "slot">[];
-    }
-  >;
   negative: string;
   width: number;
   height: number;
@@ -179,8 +167,6 @@ export interface MediaItem {
   resultMetadata?: ResultMetadata;
   /** What the image shows, from Gallery Captions; older captions have no tags. */
   caption?: { text: string; tags?: string[]; model?: string; at?: string };
-  /** The character recorded on a previously checked result. */
-  identity?: { characterId: string };
   /** A prompt that would recreate an item made without one (an upload); Recreate uses it. */
   suggestedPrompt?: string;
   /** Self-review against its project's brief (backend/domain/review.ts). */
@@ -222,7 +208,6 @@ export interface MediaItem {
     prompt: string;
     why: string;
     brief?: string;
-    cardContext?: ResultContext;
     at: string;
     state: "unseen" | "kept" | "discarded";
     decidedAt?: string;

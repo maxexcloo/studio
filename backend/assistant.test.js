@@ -891,7 +891,7 @@ test("idle work's captions run two at a time", async () => {
   assert.equal(most, 2);
 });
 
-test("character describes a card's image as one short phrase of lasting details", async () => {
+test("character describes a person's image as one short phrase of lasting details", async () => {
   const seen = fakeGateway(() => json('  "Red-haired woman, green cloak,\nscar over left eye."'));
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
   assert.deepEqual(await engine.character({ image: { mime: "image/jpeg", data: "AAAA" } }), {
@@ -904,16 +904,14 @@ test("character describes a card's image as one short phrase of lasting details"
   assert.equal(seen.calls[0].body.reasoning_effort, "none");
 });
 
-test("cardIdeas offers distinct names from a card's images, unlike those already shown", async () => {
+test("nameIdeas offers distinct names from a person's images, unlike those already shown", async () => {
   const seen = fakeGateway(() =>
     json('{"options":["Mara","\\"Mara\\"","Wren.","",' + '"Ash","Ivy","Rook","Sloane"]}'),
   );
   const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
   const image = { mime: "image/jpeg", data: "AAAA" };
   assert.deepEqual(
-    await engine.cardIdeas({
-      kind: "characters",
-      field: "name",
+    await engine.nameIdeas({
       images: [image, image],
       avoid: ["Juno"],
     }),
@@ -927,77 +925,27 @@ test("cardIdeas offers distinct names from a card's images, unlike those already
   assert.equal(user.content.filter((part) => part.type === "image_url").length, 2);
 });
 
-test("Uncensored card ideas describe the reference without proposing body edits", async () => {
-  const seen = fakeGateway(() =>
-    json('{"options":["Broad build, grey hair, scar over left eye"]}'),
-  );
-  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
-  await engine.cardIdeas({
-    kind: "characters",
-    field: "description",
-    images: [{ mime: "image/jpeg", data: "AAAA" }],
-    explicit: true,
-  });
-  const system = seen.calls[0].body.messages[0].content;
-  assert.match(system, /without inventing or changing bodies/);
-  assert.match(system, /Keep each card kind's scope/);
-  assert.doesNotMatch(system, /include a non-graphic body-shape/);
-});
-
-test("card ideas offer up to ten suggestions, while a custom request returns one result", async () => {
-  for (const field of ["name", "description"]) {
-    for (const request of ["", "make it shorter"]) {
-      const seen = fakeGateway(() =>
-        json(
-          JSON.stringify({
-            options: [
-              "Wind",
-              "Wind",
-              "Rain",
-              "Fog",
-              "Snow",
-              "Cloud",
-              "Sun",
-              "Moon",
-              "Stars",
-              "Dawn",
-              "Dusk",
-              "Hail",
-            ],
-          }),
-        ),
-      );
-      const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
-      const result = await engine.cardIdeas({ kind: "scenes", field, images: [], request });
-      assert.equal(result.options.length, request ? 1 : 10);
-      assert.match(
-        seen.calls[0].body.messages[0].content,
-        request ? /1 useful, distinct/ : /10 useful, distinct/,
-      );
-    }
+test("name ideas offer up to ten suggestions, while a custom request returns one result", async () => {
+  for (const request of ["", "make it shorter"]) {
+    const seen = fakeGateway(() =>
+      json(
+        JSON.stringify({
+          options: ["Wind", "Wind", "Rain", "Fog", "Snow", "Cloud", "Sun", "Moon", "Stars"].concat([
+            "Dawn",
+            "Dusk",
+            "Hail",
+          ]),
+        }),
+      ),
+    );
+    const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
+    const result = await engine.nameIdeas({ images: [], request });
+    assert.equal(result.options.length, request ? 1 : 10);
+    assert.match(
+      seen.calls[0].body.messages[0].content,
+      request ? /1 useful, distinct/ : /10 useful, distinct/,
+    );
   }
-});
-
-test("rateCardImages scores each image as the card kind's reference, in order", async () => {
-  const seen = fakeGateway(() =>
-    json('{"ratings":[{"rating":5,"note":"Sharp face"},{"rating":9,"note":"Clear"}]}'),
-  );
-  const engine = createAssistant(gateway(), { fetchImpl: seen.fetchImpl, log: quiet });
-  const image = { mime: "image/jpeg", data: "AAAA" };
-  assert.deepEqual(await engine.rateCardImages({ kind: "outfits", images: [image, image] }), {
-    ratings: [
-      { rating: 5, note: "Sharp face" },
-      { rating: 5, note: "Clear" },
-    ],
-    model: "cloud/auto",
-  });
-  const [system, user] = seen.calls[0].body.messages;
-  assert.match(system.content, /2 images.*whole outfit.*footwear/s);
-  assert.equal(user.content.filter((part) => part.type === "image_url").length, 2);
-  // A reply that doesn't rate every image is unusable.
-  const short = fakeGateway(() => json('{"ratings":[{"rating":3}]}'));
-  const failing = createAssistant(gateway(), { fetchImpl: short.fetchImpl, log: quiet });
-  await assert.rejects(failing.rateCardImages({ kind: "scenes", images: [image, image] }));
 });
 
 test("title summarises the prompt in a few words, with reasoning off", async () => {

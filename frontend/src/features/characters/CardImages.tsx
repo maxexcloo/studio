@@ -1,16 +1,13 @@
 import {
-  Anchor,
   AspectRatio,
   Box,
   Button,
   Card,
-  Checkbox,
   FocusTrap,
   Group,
   Image,
   Input,
   Modal,
-  Paper,
   Stack,
   Text,
   TextInput,
@@ -20,28 +17,17 @@ import {
 import { useFocusReturn } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useId, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router";
 
-import {
-  type CardKind,
-  type CharacterView,
-  cardKinds,
-  characterViewLabels,
-  maxCardDescription,
-  maxCardName,
-} from "../../../../shared/characters";
+import { maxCardDescription, maxCardName } from "../../../../shared/characters";
 import type { ReferenceAsset } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
-import { icons } from "../../ui/icons";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
-import { selectable } from "../../ui/selectable";
 import { TextBox } from "../../ui/TextBox";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { GalleryChoices } from "../generation/GalleryChoices";
-import { defaultProfile, modelsQuery } from "../generation/GenerationProvider";
 import { UploadTile } from "../generation/Picker";
 import { assistantQuery } from "../generation/PromptAssistant";
 import {
@@ -54,9 +40,7 @@ import {
 } from "../generation/references";
 import { ReferenceSlots, referenceCellType } from "../generation/ReferenceSlots";
 import { useReferenceBrowser } from "../generation/useReferenceBrowser";
-import { CardIdeas, useCardIdeas } from "./CardIdeas";
-import { useGenerateReferences } from "./queries";
-import type { CardSelection } from "./useCardSelection";
+import { CardIdeas } from "./CardIdeas";
 
 /**
  * A card's editor: a dialog, full screen on phones, whose body scrolls. Above the desktop
@@ -114,38 +98,25 @@ export function CardForm({ onSubmit, children }: { onSubmit: () => void; childre
   );
 }
 
-/**
- * Every card's fields, one column sharing its edges: Name and Description, each with ideas written
- * from the images (CardIdeas), and Images, so Character, Outfit and Scene stay alike.
- */
+/** A character's fields: Name, with ideas written from the images (CardIdeas), Description and Images. */
 export function CardFields({
-  kind,
   name,
   onName,
   description,
   onDescription,
-  hint,
-  placeholder,
   max,
-  note,
   images,
   onImages,
 }: {
-  kind: CardKind;
   name: string;
   onName: (name: string) => void;
   description: string;
   onDescription: (description: string) => void;
-  /** What the description should hold, in a line. */
-  hint: string;
-  placeholder: string;
   max: number;
-  /** What the images are for, in a line. */
-  note: string;
   images: ReferenceAsset[];
   onImages: (images: ReferenceAsset[]) => void;
 }) {
-  const assistant = useCardAssistant();
+  const { data } = useQuery(assistantQuery);
   return (
     <>
       <TextInput
@@ -156,138 +127,36 @@ export function CardFields({
         value={name}
         onChange={(event) => onName(event.currentTarget.value)}
         rightSection={
-          assistant.vision &&
-          images.length > 0 && (
-            <CardIdeas kind={kind} field="name" images={images} value={name} onChange={onName} />
-          )
+          data?.available &&
+          data.vision &&
+          images.length > 0 && <CardIdeas images={images} value={name} onChange={onName} />
         }
         rightSectionWidth="auto"
         rightSectionPointerEvents="all"
       />
-      <CardDescription
-        kind={kind}
-        name={name}
-        images={images}
-        value={description}
-        onChange={onDescription}
-        label={kind === "characters" ? "Visual Description" : "Prompt"}
-        hint={hint}
-        placeholder={placeholder}
-      />
-      <CardImages kind={kind} max={max} note={note} value={images} onChange={onImages} />
-    </>
-  );
-}
-
-/**
- * A card's Description, whose AI menu improves the typed text and, from `images` the text model
- * reads, suggests others (useCardIdeas).
- */
-export function CardDescription({
-  label = "Description",
-  hint,
-  placeholder,
-  images,
-  ...props
-}: Omit<Parameters<typeof useCardIdeas>[0], "field"> & {
-  label?: string;
-  hint?: string;
-  placeholder?: string;
-}) {
-  const assistant = useCardAssistant();
-  const ideas = useCardIdeas({
-    ...props,
-    images: assistant.vision ? images : [],
-    field: "description",
-  });
-  return (
-    <>
       <TextBox
-        label={label}
-        description={hint}
-        placeholder={placeholder}
+        label="Visual Description"
+        description="Describe lasting features such as build, hair and skin."
+        placeholder="Red hair, freckles, scar over left eye"
         autosize
         minRows={2}
         maxLength={maxCardDescription}
-        value={props.value}
-        onChange={props.onChange}
-        tools={assistant.text ? [ideas.action] : []}
-        busy={ideas.busy}
-        below={ideas.below}
+        value={description}
+        onChange={onDescription}
       />
-      {ideas.error && (
-        <Text size="xs" c="red">
-          {ideas.error}
-        </Text>
-      )}
-      {ideas.dialog}
+      <CardImages max={max} value={images} onChange={onImages} />
     </>
   );
-}
-
-/**
- * Generate References, a card editor's footer action that adds content: saves the card as typed and
- * opens Compare on candidates drawn from its description, whose pick joins its images
- * (useGenerateReferences). `onDone` closes the editor first.
- */
-export function useReferenceAction(
-  kind: CardKind,
-  id: string | undefined,
-  fields: () => Parameters<ReturnType<typeof useGenerateReferences>["mutate"]>[0],
-  onDone: () => void,
-) {
-  const generate = useGenerateReferences(kind, id);
-  // Without an image model to draw them, Generate References greys out.
-  const drawable = Boolean(defaultProfile(useQuery(modelsQuery).data, "image"));
-  const navigate = useNavigate();
-  const { name, description, referenceIds, views } = fields();
-  const { max } = cardKinds[kind].images;
-  // A full character has no room for the pick; a one-image card's pick replaces its image.
-  const full = max > 1 && referenceIds.length >= max;
-  return {
-    button: (view?: CharacterView, unavailable = false) => (
-      <Button
-        variant="default"
-        leftSection={view ? undefined : <icons.compare size={16} />}
-        aria-label={view ? `Generate ${characterViewLabels[view]}` : undefined}
-        disabled={
-          generate.isPending ||
-          !drawable ||
-          !name.trim() ||
-          !description.trim() ||
-          unavailable ||
-          (full && (!view || !views?.[view]))
-        }
-        onClick={() =>
-          generate.mutate(
-            { ...fields(), ...(view ? { view } : {}) },
-            {
-              onSuccess: (comparison) => {
-                onDone();
-                void navigate(`/compare/${encodeURIComponent(comparison)}`);
-              },
-            },
-          )
-        }
-      >
-        {view ? "Generate" : "Generate References"}
-      </Button>
-    ),
-    error: generate.error,
-  };
 }
 
 /** A card's thumbnails, each opening them all full size from itself. */
 export function CardThumbnails({
   label,
   images,
-  views = false,
 }: {
-  /** Names the row, such as Mara's Sheet. */
+  /** Names the row, such as a proposal's evidence. */
   label: string;
   images: { key: string; src: string; thumbnailUrl?: string; alt: string }[];
-  /** A sheet's views, in their own shapes rather than squares. */
-  views?: boolean;
 }) {
   const preview = useMediaPreview();
   return (
@@ -315,8 +184,8 @@ export function CardThumbnails({
             src={image.thumbnailUrl || image.src}
             alt={image.alt}
             h={56}
-            w={views ? "auto" : 56}
-            fit={views ? "contain" : "cover"}
+            w={56}
+            fit="cover"
             radius="md"
             fallbackSrc=""
           />
@@ -335,19 +204,12 @@ export function CardThumbnails({
 export function LibraryCard({
   name,
   images,
-  candidates,
   menu,
-  onUse,
-  selection,
   children,
 }: {
   name: string;
   images: ReferenceAsset[];
-  /** The comparison of its Generate References candidates, linked while it has no image. */
-  candidates?: string;
   menu: ReactNode;
-  onUse?: () => void;
-  selection?: CardSelection;
   children: ReactNode;
 }) {
   const preview = useMediaPreview();
@@ -362,102 +224,45 @@ export function LibraryCard({
       fallbackSrc=""
     />
   );
-  const check = selection && (
-    <Checkbox
-      aria-label={`Select ${name}`}
-      checked={selection.checked}
-      disabled={selection.disabled}
-      onChange={(event) => selection.onChange(event.currentTarget.checked)}
-    />
-  );
   return (
-    <Card
-      withBorder
-      padding="sm"
-      role="listitem"
-      aria-label={name}
-      {...(selection &&
-        selectable(
-          selection.checked,
-          () => selection.onChange(!selection.checked),
-          selection.disabled,
-        ))}
-    >
+    <Card withBorder padding="sm" role="listitem" aria-label={name}>
       {cover ? (
         <Card.Section pos="relative">
           <AspectRatio ratio={1}>
-            {selection ? (
-              coverImage
-            ) : (
-              <UnstyledButton
-                aria-label={`Preview ${name}`}
-                onClick={() =>
-                  preview.open(
-                    images.map((asset, index) =>
-                      pictureItem({
-                        ...asset,
-                        url: asset.url || asset.thumbnailUrl,
-                        name: `${name} ${index + 1}`,
-                      }),
-                    ),
-                  )
-                }
-              >
-                {coverImage}
-              </UnstyledButton>
-            )}
+            <UnstyledButton
+              aria-label={`Preview ${name}`}
+              onClick={() =>
+                preview.open(
+                  images.map((asset, index) =>
+                    pictureItem({
+                      ...asset,
+                      url: asset.url || asset.thumbnailUrl,
+                      name: `${name} ${index + 1}`,
+                    }),
+                  ),
+                )
+              }
+            >
+              {coverImage}
+            </UnstyledButton>
           </AspectRatio>
           <Box pos="absolute" top={8} right={8}>
-            {check ? (
-              <Paper p={4} radius="sm" withBorder>
-                {check}
-              </Paper>
-            ) : (
-              menu
-            )}
+            {menu}
           </Box>
         </Card.Section>
       ) : null}
       <Stack gap={4} mt={cover ? "sm" : 0}>
         <Group justify="space-between" wrap="nowrap" align="flex-start">
-          {onUse ? (
-            <Anchor
-              component="button"
-              type="button"
-              size="sm"
-              fw={500}
-              ta="left"
-              aria-label={`Use ${name} in Composer`}
-              onClick={onUse}
-            >
-              {name}
-            </Anchor>
-          ) : (
-            <Text size="sm" fw={500}>
-              {name}
-            </Text>
-          )}
-          {!cover && (check || menu)}
+          <Text size="sm" fw={500}>
+            {name}
+          </Text>
+          {!cover && menu}
         </Group>
-        {!cover && candidates && (
-          <Anchor component={Link} to={`/compare/${encodeURIComponent(candidates)}`} size="sm">
-            Pick a Reference
-          </Anchor>
-        )}
         {children}
       </Stack>
       {preview.element}
     </Card>
   );
-}
-
-/**
- * Whether the account's text model writes (`text`, for Improve) and reads a card's images
- * (`vision`, for its ideas).
- */
-function useCardAssistant() {
-  const { data } = useQuery(assistantQuery);
-  return { text: Boolean(data?.available), vision: Boolean(data?.available && data.vision) };
 }
 
 /**
@@ -467,23 +272,17 @@ function useCardAssistant() {
  * the chosen slot, else the next empty one, and a chosen image's tile removes it.
  */
 function CardImages({
-  kind,
   max,
-  note,
   value,
   onChange,
 }: {
-  kind: CardKind;
   max: number;
-  note: string;
   value: ReferenceAsset[];
   onChange: (images: ReferenceAsset[]) => void;
 }) {
   const phone = usePhone();
-  const character = kind === "characters";
-  const noun = character ? "References" : max > 1 ? "Images" : "Cover";
-  const imageName = (index: number) =>
-    character ? characterReferenceLabel(index) : max > 1 ? `Image ${index + 1}` : "Cover";
+  const noun = "References";
+  const imageName = characterReferenceLabel;
   const layout = { mediaInputs: [{ id: "image", label: noun, max }] };
   const images = value.map((asset) =>
     asset.slot === "image" ? asset : { ...asset, slot: "image" },
@@ -535,7 +334,7 @@ function CardImages({
       aria-label={noun}
       label={noun}
       labelElement="div"
-      description={max > 1 ? `${images.length} of ${max}. ${note}` : note}
+      description={`${images.length} of ${max}. The primary reference is picked first.`}
     >
       <Stack gap="xs" mt={6}>
         <ReferenceSlots
@@ -544,8 +343,8 @@ function CardImages({
           // Only a slot chosen to fill or replace stands out; the next empty one is plain.
           target={chosen}
           caption={false}
-          primaryFirst={character}
-          emptyLabel={character ? "Add Reference" : max > 1 ? "Add Image" : `Add ${noun}`}
+          primaryFirst
+          emptyLabel="Add Reference"
           onChoose={(next) => {
             setChosen(next);
             // Choosing an empty slot, or one to replace, picks its image.
@@ -579,7 +378,7 @@ function CardImages({
           setPicking(false);
           setChosen(null);
         })}
-        title={character ? "Choose Character References" : `Add ${noun}`}
+        title="Choose References"
         size="xl"
         returnFocus={false}
         onExitTransitionEnd={() => {

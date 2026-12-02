@@ -95,7 +95,6 @@ const listVersionFor = (query) =>
     : listVersion;
 const enrichment = new Set([
   "caption",
-  "cardSuggestions",
   "editSteps",
   "motionIdeas",
   "nextSteps",
@@ -185,11 +184,6 @@ function where(query = {}) {
     );
   }
   if (query.setId) add("set_id = ?", query.setId);
-  if (query.withCardContext)
-    add(
-      "(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')",
-    );
-  if (query.withInferredCards) add("json_type(value, '$.cardSuggestions') = 'object'");
   if (query.withoutResultMenus)
     add(`(
       coalesce(json_array_length(value, '$.nextSteps.steps'), 0) = 0

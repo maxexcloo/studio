@@ -42,7 +42,6 @@ export const galleryTabs: { value: Tab; label: string }[] = [
 export function GalleryChoices({
   label,
   kind = "image",
-  more = [],
   uploadTile,
   browser,
   enabled,
@@ -54,7 +53,6 @@ export function GalleryChoices({
   /** Names the picker and its grid, such as "References". */
   label: string;
   kind?: "image" | "video";
-  more?: { value: Tab; label: string }[][];
   uploadTile?: ReactNode;
   browser: ReferenceBrowser;
   enabled: boolean;
@@ -67,9 +65,8 @@ export function GalleryChoices({
   ) => { label: string; selected: boolean; disabled: boolean; onToggle: () => void };
   onLayer?: (open: boolean) => void;
 }) {
-  const tabs = [galleryTabs, ...more];
   const { query, filters, originalsOnly } = browser.state;
-  const tab = tabs.flat().some((item) => item.value === browser.state.tab)
+  const tab = galleryTabs.some((item) => item.value === browser.state.tab)
     ? browser.state.tab
     : "gallery";
   const searched = galleryTabs.find((item) => item.value === tab)?.label;
@@ -163,7 +160,7 @@ export function GalleryChoices({
     <>
       <PickerHeader
         label={label}
-        tabs={tabs}
+        tabs={[galleryTabs]}
         tab={tab}
         onTabChange={(tab) => browse({ tab })}
         searched={searched}

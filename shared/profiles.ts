@@ -367,9 +367,5 @@ export const isCloudVideoProfile = (
  * and only these slots may map a `strength` input.
  */
 export const guidingRoles: Readonly<Record<string, string>> = Object.freeze({
-  identity: "Identity",
-  layout: "Pose/Layout",
-  outfit: "Outfit",
-  pose: "Pose",
   style: "Style",
 });

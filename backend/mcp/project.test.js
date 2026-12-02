@@ -252,11 +252,7 @@ function projectTool(t, chat = "chat-a") {
   const projects = createProjects({
     dataDir: directory,
     now: () => clock.now,
-    cards: (owner) => ({
-      characters: [{ id: `${owner}-character` }],
-      outfits: [],
-      scenes: [],
-    }),
+    characters: (owner) => [{ id: `${owner}-character` }],
   });
   const owner = "alice";
   const adopted = [];

@@ -474,7 +474,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
       ["w-0", run.body.seed, "flux", queuePriority.mcp, "Variant B"],
     ],
   );
-  assert.ok(repeats.every(([job]) => job.exactReferences && job.queueSet === saved.id));
+  assert.ok(repeats.every(([job]) => job.queueSet === saved.id));
   assert.equal((await request(`/${importComparison.body.id}/again`, {})).status, 400);
   const changedVote = await request(`/${batch.body.id}/vote`, { itemId: "w-0" }, "PUT");
   assert.equal(changedVote.body.winnerItemId, "w-0");
@@ -522,11 +522,11 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.deepEqual(
     selectedAgain.body.variants.map(({ jobId }: { jobId: string }) => {
       const rerun = store.job("alice", jobId)!;
-      return [rerun.parentJobId, rerun.parentItemId, rerun.input.seed, rerun.exactReferences];
+      return [rerun.parentJobId, rerun.parentItemId, rerun.input.seed];
     }),
     [
-      [winner.jobId, "w-1", "8", true],
-      [winner.jobId, "w-0", run.body.seed, true],
+      [winner.jobId, "w-1", "8"],
+      [winner.jobId, "w-0", run.body.seed],
     ],
   );
 
@@ -766,9 +766,9 @@ test("compare runs queue one seeded set, read back per owner and record the star
   assert.deepEqual(
     stackRun.body.variants.map(({ jobId }: { jobId: string }) => {
       const job = store.job("alice", jobId)!;
-      return [job.input.loras, job.input.negative, job.input.referenceAssets, job.exactReferences];
+      return [job.input.loras, job.input.negative, job.input.referenceAssets];
     }),
-    stacks.map((loras) => [loras, "Strong backlighting", referenceAssets, true]),
+    stacks.map((loras) => [loras, "Strong backlighting", referenceAssets]),
   );
 
   // Sized and seeded comparisons keep the saved image's exact references and actual canvas.
@@ -827,7 +827,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
     assert.equal(queued.body.seed, requestBody.axis === "Seed" ? "" : run.body.seed);
     assert.deepEqual(
       queued.body.variants.map(({ jobId }: { jobId: string }) => {
-        const { input, parentJobId, parentItemId, exactReferences } = store.job("alice", jobId)!;
+        const { input, parentJobId, parentItemId } = store.job("alice", jobId)!;
         return [
           input.seed,
           input.width,
@@ -835,10 +835,9 @@ test("compare runs queue one seeded set, read back per owner and record the star
           input.referenceAssets,
           parentJobId,
           parentItemId,
-          exactReferences,
         ];
       }),
-      expected.map((values) => [...values, referenceAssets, winner.jobId, "w-0", true]),
+      expected.map((values) => [...values, referenceAssets, winner.jobId, "w-0"]),
     );
   }
   const unsupported = {

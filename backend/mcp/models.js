@@ -1,6 +1,5 @@
 import { z } from "zod";
 
-import { cardKinds, suggestedCards } from "../../shared/characters.ts";
 import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../shared/profiles.ts";
 import { accessFeatures } from "../account-policy.js";
 import { profileAspectSize } from "../generation-defaults.js";
@@ -267,27 +266,12 @@ export function registerModelTool({ tool, server, media, owner, review }) {
           });
         }
         const access = await media.access(owner);
-        // Cards are an extra here: a failed listing leaves them out rather than the models.
-        const cards = async (cardKind) =>
-          !access || access.features.characters
-            ? suggestedCards(
-                (
-                  await media.request("GET", `/api/${cardKind}`, undefined, owner).catch(() => ({}))
-                )[cardKind] ?? [],
-              )
+        // People are an extra here: a failed listing leaves them out rather than the models.
+        const characters =
+          include_cards && (!access || access.features.characters)
+            ? ((await media.request("GET", "/api/characters", undefined, owner).catch(() => ({})))
+                .characters ?? [])
             : [];
-        const [characters, outfits, scenes] = include_cards
-          ? await Promise.all(Object.keys(cardKinds).map(cards))
-          : [[], [], []];
-        // Each card's gist: generate reads the whole description by name.
-        const cardList = (items) =>
-          items.map(({ id, name, description, rating, angles }) => ({
-            id,
-            name,
-            description: clip(description, 120),
-            ...(rating && { rating }),
-            ...(angles?.length && { angles: angles.map((angle) => angle.name) }),
-          }));
         const services = catalogue.backends
           ? Object.fromEntries(
               ["image", "video"]
@@ -332,18 +316,15 @@ export function registerModelTool({ tool, server, media, owner, review }) {
             : {}),
           ...(characters.length
             ? {
+                // Each person's gist: generate reads the whole description by name.
                 characters: characters.map((card) => ({
                   id: card.id,
                   name: card.name,
                   description: clip(card.description, 120),
-                  ...(card.rating && { rating: card.rating }),
                   images: card.references.length,
-                  ...(card.sheet ? { sheet: card.sheet.status } : {}),
                 })),
               }
             : {}),
-          ...(outfits.length ? { outfits: cardList(outfits) } : {}),
-          ...(scenes.length ? { scenes: cardList(scenes) } : {}),
         });
       }
       /** One profile's guide gist, defaults, controls and LoRAs, or the profiles its words name. */
