@@ -1,4 +1,5 @@
 import { Button, Divider, Menu, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
@@ -6,6 +7,7 @@ import { useLocation, useNavigate } from "react-router";
 
 import { maxCharacterImages } from "../../../../shared/characters";
 import { compareVariants } from "../../../../shared/compare";
+import { plural } from "../../../../shared/plural";
 import { failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionBarGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
@@ -233,14 +235,20 @@ export function GallerySelectionBar({
   const referenceModel = useReferenceModel();
   const references = useGalleryReference();
   const referenceImages = ready.filter((item) => item.type === "image");
-  // The images fill the composer's free reference places in order, up to the model's limit, and
-  // the composer opens; when none could go in, the selection stays.
+  // The images fill the free reference places of a model with room for them all, else the most
+  // room, and the composer opens; what didn't fit is said, and when none could go in, the
+  // selection stays.
   async function placeReferences() {
     setBusy("references");
     try {
-      referenceModel.choose();
+      referenceModel.choose(referenceImages.length);
       const added = await references.addAll(referenceImages);
       if (!added.length) return settle(referenceImages.map((item) => item.id));
+      const left = referenceImages.length - added.length;
+      if (left)
+        notifications.show({
+          message: `Left out ${plural(left, "image")}: the model has no room for more references.`,
+        });
       settle();
       const kind = galleryKind(location.pathname);
       if (kind) openComposer(kind, { returnToSource: true });
