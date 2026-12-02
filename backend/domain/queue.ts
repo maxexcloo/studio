@@ -129,6 +129,8 @@ export interface WrittenPrompt {
   title?: string;
   motifs?: string[];
   cardContext?: ResultContext;
+  /** The LoRAs the job loads instead, where writing left some out. */
+  loras?: GenerationInput["loras"];
   /** What fed a Dream idea, added to what admission recorded (`DreamOrigin`). */
   inputs?: DreamInputs;
 }
@@ -165,6 +167,7 @@ export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
     input: {
       ...job.input,
       prompt: written.prompt,
+      ...(written.loras ? { loras: written.loras } : {}),
       ...(setTitle && { resultSet: { ...set, title: setTitle } }),
       writing: {
         ...(job.input.writing as PromptWriting),

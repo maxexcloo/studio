@@ -54,6 +54,8 @@ const uncensoredTheme = () => promptInstruction("dream-extended");
 export const naturalFaces = () => promptInstruction("dream-expressions");
 export const likedExampleCharacters = 600;
 const writerHistory = { subjects: 30, prompts: 10, characters: 320, openings: 12 };
+const loraLine = (loras: string[]) =>
+  `It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ${loras.join("; ")}`;
 const visualDirections = [
   "Lead with an action and its immediate visible consequence.",
   "Compose around the setting, with distinct foreground and background planes.",
@@ -333,7 +335,7 @@ export async function writeDreamPrompt({
         role: "user",
         content: [
           `Seed prompt: ${seed}`,
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
           ...ruleLines,
           `Place: ${series.place}`,
           `Time: ${series.night}`,
@@ -377,7 +379,7 @@ export async function writeDreamPrompt({
                 ...shots.slice(1).map((shot) => `- ${clean(shot, 300)}`),
               ]
             : []),
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
         ].join("\n"),
       },
     ];
@@ -506,7 +508,7 @@ export async function writeDreamPrompt({
             : []),
           ...(like ? [`More like this one: ${clean(like, 1000)}`] : []),
           ...(inspiration ? [`Inspiration prompt: ${inspiration}`] : []),
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
         ].join("\n"),
       },
     ];

@@ -453,6 +453,8 @@ function captionReply(parsed, raw = "") {
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
 export const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
+/** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
+export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";
 const loraKeywords = (name, info) =>
   new Set([
     ...meaningful(loraName(name, info)),
@@ -1083,7 +1085,7 @@ export function createAssistant(
   /**
    * LoRA suggestions for a prompt: the deterministic pre-filter, ranked by the model as JSON (at
    * most `limit`, only from the candidates). Without candidates there is no call; without a usable
-   * reply only non-slider keyword matches come back.
+   * reply only untargeted keyword matches come back.
    */
   async function matchLoras({
     profile = {},
@@ -1119,10 +1121,10 @@ export function createAssistant(
     const positive = one(prompt, maxPromptCharacters);
     const excluded =
       profile.capabilities?.negativePrompt !== false && one(negative, maxPromptCharacters);
-    const sliderRule = listed.some(({ type }) => type === "slider")
+    const targetRule = candidates.some(isTargeted)
       ? `
-Check each slider's exact target against the full positive and negative prompts. Omit it if any sentence says the target is covered, hidden, out of frame, too small to see, or the effect itself should be avoided. An eyelid slider needs visible eyes. A skin-detail slider needs bare skin at the exact spot. A coat covering the shoulders rules out a skin-detail slider for those shoulders. A negative prompt excluding shoulder freckles rules out that effect even on bare shoulders. A mention of the same area is insufficient. Leave the shot unchanged.
-For sliders, use this exact entry shape: {"name": "candidate name", "evidence": "bare shoulders", "strength": 0.8, "reason": "short reason"}. Evidence must be a verbatim phrase from the positive prompt establishing that the target itself is visible. If you cannot quote that evidence, omit the slider. Use a nonzero strength.`
+Sliders and concepts change one target. Check each one's exact target against the full positive and negative prompts. Omit it if any sentence says the target is covered, hidden, out of frame, too small to see, or the effect itself should be avoided. An eyelid slider needs visible eyes. A skin-detail slider needs bare skin at the exact spot. A body-part slider or concept needs that part in frame: a close-up of the face rules out one for the chest, hips or legs. A size or shape target still shows through fitted clothing, but not under loose or bulky layers. A coat covering the shoulders rules out a skin-detail slider for those shoulders. A negative prompt excluding shoulder freckles rules out that effect even on bare shoulders. A mention of the same area is insufficient. Leave the shot unchanged.
+For sliders and concepts, use this exact entry shape: {"name": "candidate name", "evidence": "bare shoulders", "strength": 0.8, "reason": "short reason"}. Evidence must be a verbatim phrase from the positive prompt establishing that the target itself is visible. If you cannot quote that evidence, omit it. Use a nonzero strength.`
       : "";
     const system = promptInstruction("suggest-loras", {
       model: profile.label || profile.id || "in use",
@@ -1135,7 +1137,7 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
         call: "loras",
         model,
         messages: [
-          { role: "system", content: system + sliderRule },
+          { role: "system", content: system + targetRule },
           {
             role: "user",
             content: `Prompt: ${positive}${excluded ? `\nNegative prompt: ${excluded}` : ""}`,
@@ -1157,7 +1159,7 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
         if (!found || result.some((entry) => entry.name === found.name)) continue;
         const slider = isSlider(found);
         const evidence = typeof item.evidence === "string" ? one(item.evidence, 240) : "";
-        if (slider) {
+        if (isTargeted(found)) {
           const keywords = loraKeywords(found.name, found.info);
           if (
             !evidence ||
@@ -1181,7 +1183,7 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
       rethrowCancel(error);
       return {
         loras: candidates
-          .filter((item) => !isSlider(item))
+          .filter((item) => !isTargeted(item))
           .slice(0, limit)
           .map((item) => suggestion(item, "Matches words in your prompt")),
         source: "prefilter",
