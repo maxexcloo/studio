@@ -6,6 +6,8 @@ import {
   Blend,
   BookOpen,
   Bookmark,
+  BookmarkCheck,
+  BookmarkPlus,
   Boxes,
   Brush,
   Check,
@@ -153,6 +155,9 @@ export const icons = {
   backAndForth: ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
+  /** A subreddit bookmarked as a Redlib feed, and bookmarking one. */
+  bookmarkedFeed: BookmarkCheck,
+  bookmarkFeed: BookmarkPlus,
   /** A Reddit user bookmarked as a Redlib feed, and bookmarking one. */
   bookmarkedUser: UserRoundCheck,
   bookmarkUser: UserRoundPlus,
