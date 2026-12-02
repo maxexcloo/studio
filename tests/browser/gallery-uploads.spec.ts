@@ -52,10 +52,11 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Upload Files…", exact: true }).click();
   await (await chooser).setFiles([png("one.png"), png("broken.png"), png("two.png")]);
-  const notice = page.getByText("Uploaded 2 files to Uploads. 1 file failed.", { exact: true });
-  await expect(notice).toBeVisible();
   await expect(
-    page.getByText("broken.png: That image can't be read.", { exact: true }),
+    page.getByText(
+      "Uploaded 2 files to Uploads. 1 file failed. broken.png: That image can't be read.",
+      { exact: true },
+    ),
   ).toBeVisible();
   expect(sent).toEqual(["one.png", "broken.png", "two.png"]);
   // A failure is a timed banner, dismissed sooner here.

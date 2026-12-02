@@ -9,13 +9,12 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
 import { titleCase } from "../../../../shared/titles";
-import { api, post } from "../../api";
+import { api, failure, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, filterTableRows } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
@@ -208,8 +207,7 @@ export function LibraryImports({
       ),
     onSuccess: (result) => {
       refresh();
-      if (result.failures?.length)
-        notifications.show({ color: "yellow", message: result.failures.join(" ") });
+      if (result.failures?.length) failure(result.failures.join(" "));
     },
   });
   const substitute = useMutation({
@@ -237,10 +235,7 @@ export function LibraryImports({
       setSelected(new Set(failed.keys()));
       refresh();
       if (failed.size)
-        notifications.show({
-          color: "red",
-          message: `Couldn't accept substitutes: ${[...new Set(failed.values())].join(" ")}`,
-        });
+        failure(`Couldn't accept substitutes: ${[...new Set(failed.values())].join(" ")}`);
     },
   });
   const deciding = substitute.isPending || accept.isPending;
