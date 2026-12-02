@@ -75,18 +75,6 @@ export const discardedQuery = (media: DreamMedia) =>
     initialPageParam: "",
     getNextPageParam: (page) => page.nextCursor || undefined,
   });
-export const libraryReviewQuery = (seed: string, media: DreamMedia) =>
-  infiniteQueryOptions({
-    queryKey: ["dream-library-review", seed, media],
-    queryFn: ({ pageParam }) =>
-      api<{ items: MediaItem[]; nextCursor: string; remaining: number }>(
-        `/api/gallery/library-review?seed=${seed}&media=${media}&cursor=${pageParam}`,
-      ),
-    initialPageParam: "",
-    getNextPageParam: (page) => page.nextCursor || undefined,
-    staleTime: Infinity,
-    gcTime: 0,
-  });
 export const libraryReviewPath = (item: MediaItem) =>
   `/api/gallery/library-review/${encodeURIComponent(item.id)}`;
 

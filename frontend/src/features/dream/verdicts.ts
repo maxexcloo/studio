@@ -31,10 +31,9 @@ export function verdictNames(
   card: DeckCard,
   side: number,
   picked: number[],
-  quickRating = false,
 ): Record<DeckVerdict, string> {
   if (card.kind !== "pair" && card.kind !== "set")
-    return { pass: quickRating ? "Dislike" : "Pass", like: "Like", accept: "Accept" };
+    return { pass: card.kind === "library" ? "Dislike" : "Pass", like: "Like", accept: "Accept" };
   const every = card.items.length === 2 ? "Both" : "All";
   const names = (members: number[]) =>
     members.length === card.items.length
@@ -50,8 +49,7 @@ export function verdictNames(
 }
 
 /** Whether Pass on this card can carry a reason (held, or from its menu). */
-export const passTakesReason = (card: DeckCard, quickRating = false) =>
-  !quickRating && card.kind !== "set";
+export const passTakesReason = (card: DeckCard) => card.kind !== "set" && card.kind !== "library";
 
 /**
  * What a verdict sends. Pass passes the whole card. Accept keeps the picks and passes the rest, or
@@ -61,16 +59,10 @@ export const passTakesReason = (card: DeckCard, quickRating = false) =>
 export function deckJudgement(
   card: DeckCard,
   verdict: DeckVerdict,
-  {
-    side = 0,
-    picked = [],
-    quickRating = false,
-    reason,
-  }: { side?: number; picked?: number[]; quickRating?: boolean; reason?: DreamPassReason },
+  { side = 0, picked = [], reason }: { side?: number; picked?: number[]; reason?: DreamPassReason },
 ): Judgement {
   const restore = { side, picked };
-  const passReason =
-    verdict === "pass" && passTakesReason(card, quickRating) ? (reason ?? "skip") : undefined;
+  const passReason = verdict === "pass" && passTakesReason(card) ? (reason ?? "skip") : undefined;
   if (card.kind === "pair") {
     const sides = (members: number[]) =>
       sorted(members)

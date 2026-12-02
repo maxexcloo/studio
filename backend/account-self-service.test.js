@@ -156,7 +156,6 @@ test("an account reads itself and its MCP token in one request, and ordinary acc
     ["POST", "/api/dream/item-1/super-like"],
     ["POST", "/api/dream/sets/set-1/answer"],
     ["GET", "/api/gallery/chat-sets"],
-    ["GET", "/api/gallery/library-review"],
     ["POST", "/api/gallery/library-review/item-1"],
     ["GET", "/api/gallery/results/12"],
     ["POST", "/api/assistant/project-brief"],

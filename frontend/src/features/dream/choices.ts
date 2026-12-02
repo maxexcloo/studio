@@ -26,9 +26,9 @@ export interface Choice {
  * A card's verdicts as every surface names them: Pass dislikes it (Deny All on a set, Dislike when
  * rating the gallery), Accept keeps it unrated and Like accepts and rates it.
  */
-export function verdictLabels(card: DeckCard, quickRating = false) {
+export function verdictLabels(card: DeckCard) {
   return {
-    discard: quickRating ? "Dislike" : card.kind === "set" ? "Deny All" : "Pass",
+    discard: card.kind === "library" ? "Dislike" : card.kind === "set" ? "Deny All" : "Pass",
     like: "Like",
     keep: "Accept",
   };
@@ -41,7 +41,6 @@ export function verdictLabels(card: DeckCard, quickRating = false) {
 export function dreamChoices(
   card: DeckCard,
   singleImageComparison = false,
-  quickRating = false,
   marked = false,
 ): Choice[][] {
   if (card.kind === "pair" && !singleImageComparison && !marked)
@@ -57,7 +56,7 @@ export function dreamChoices(
         { choice: "both", id: "both", label: "Accept", icon: icons.keepAll },
       ],
     ];
-  const labels = verdictLabels(card, quickRating);
+  const labels = verdictLabels(card);
   const ratings: Choice[] = [
     { choice: "discard", id: "discard", label: labels.discard, icon: icons.dislike, main: true },
     { choice: "like", id: "like", label: labels.like, icon: icons.like, main: true },

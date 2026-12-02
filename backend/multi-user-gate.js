@@ -42,7 +42,7 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/queue\/cancel$/],
   [
     "GET",
-    /^\/api\/(gallery(\/chat-sets|\/collections|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/library-review|\/results\/\d+|\/timeline)?|results\/\d+)$/,
+    /^\/api\/(gallery(\/chat-sets|\/collections|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/results\/\d+|\/timeline)?|results\/\d+)$/,
   ],
   [
     "POST",
