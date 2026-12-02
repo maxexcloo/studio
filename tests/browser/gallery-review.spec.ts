@@ -155,7 +155,7 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await deck.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => second.rating).toBeUndefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
-  await deck.getByRole("button", { name: "Super Like", exact: true }).click();
+  await deck.getByRole("button", { name: "Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
   await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
@@ -381,7 +381,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
     "Undo",
     "Report",
     "Dislike",
-    "Super Like",
+    "Like",
     "Accept",
     "Animate",
     "AI",

@@ -321,8 +321,8 @@ export const icons = {
   stop: filled(Square),
   /** Studio-wide settings an administrator sets (Settings › Studio). */
   studio: SlidersVertical,
-  /** Super Like: accepting a Dream result and rating it Liked. */
-  superLike: Heart,
+  /** Like as a Dream verdict: accepting a result and rating it Liked. */
+  likeVerdict: Heart,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Fingerprint,
   templates: PanelsTopLeft,

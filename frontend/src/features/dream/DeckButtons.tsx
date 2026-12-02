@@ -24,7 +24,7 @@ const passReasons = Object.keys(passReasonLabels) as (keyof typeof passReasonLab
 /** Each answer's round button: its glyph, or a comparison side's letter, and its tint. */
 const looks: Record<string, { glyph: ReactNode; color: MantineColor }> = {
   discard: { glyph: <X size={30} strokeWidth={2.5} />, color: "red" },
-  like: { glyph: <icons.superLike size={28} strokeWidth={2.5} />, color: likeColour },
+  like: { glyph: <icons.likeVerdict size={28} strokeWidth={2.5} />, color: likeColour },
   keep: { glyph: <Check size={30} strokeWidth={2.5} />, color: "green" },
   neither: { glyph: <icons.passAll size={28} strokeWidth={2.5} />, color: "red" },
   both: { glyph: <icons.keepAll size={28} strokeWidth={2.5} />, color: "green" },
