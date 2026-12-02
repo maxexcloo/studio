@@ -172,7 +172,7 @@ import {
   loraInfos,
   uncensoredLoraNames,
 } from "./lora/info.js";
-import { recommendedNegative } from "./lora/prompts.js";
+import { recommendedNegative, withLoraTriggers } from "./lora/prompts.js";
 import { registerLoraRoutes } from "./lora/routes.js";
 import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
@@ -1179,18 +1179,24 @@ const dream = createDream({
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
   loraDescription: (name) => catalogueLoraInfo(name).description,
   loraTargeted: (name) => isTargeted({ name, info: catalogueLoraInfo(name) }),
-  visibleLoras: async (ownerId, profile, caption, negative, names) =>
-    (
-      await assistantEngine?.matchLoras({
-        profile,
-        prompt: caption,
-        negative,
-        loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
-        limit: names.length,
-        writer: textWriter(ownerId),
-        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
-      })
-    )?.loras.map(({ name }) => name) ?? [],
+  // With the trigger words a run adds, since a concept's trigger puts its target in the shot.
+  visibleLoras: async (ownerId, profile, text, negative, names) => {
+    const infos = Object.fromEntries(names.map((name) => [name, catalogueLoraInfo(name)]));
+    const stack = names.map((name) => ({ name, strength: 1 }));
+    return (
+      (
+        await assistantEngine?.matchLoras({
+          profile,
+          prompt: withLoraTriggers(text, stack, infos),
+          negative,
+          loras: names.map((name) => ({ name, info: infos[name] })),
+          limit: names.length,
+          writer: textWriter(ownerId),
+          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+        })
+      )?.loras.map(({ name }) => name) ?? []
+    );
+  },
   // Library imports and their Inspiration are administration, shared across Studio, so only an
   // administrator's Dream, or single-user mode's, draws on them. A saved Civitai image is listed
   // once, by its gallery copy; files that are not installed drop out where Dream fits the LoRAs to
