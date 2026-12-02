@@ -141,11 +141,11 @@ test("a node that declares fewer H3 frames than the model can render sets the li
     ...info,
     RadianceVideoGenerate: node({
       prompt: ["STRING"],
-      frames: ["INT", { default: 192, min: 124, max: 345, step: 17 }],
+      frames: ["INT", { default: 192, min: 124, max: 243, step: 17 }],
     }),
   };
   const profile = inferModels(radiance).profiles.find((item) => item.id === "custom:radiance-h3");
-  assert.equal(profile.constraints.frames.max, 345);
+  assert.equal(profile.constraints.frames.max, 243);
   assert.equal(profile.constraints.frames.min, 124);
 });
 
