@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useLocation, useNavigate } from "react-router";
+import { type Location, useLocation, useNavigate } from "react-router";
 
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
@@ -8,15 +8,21 @@ import { useAccount } from "../auth/AccountGate";
 /** Studio's page for a chat site path (`/c/new?prompt=…`), as `/chat/c/new?prompt=…`. */
 export const chatPath = (path: string) => `/chat${path}`;
 
-/** The chat site's page for the current `/chat…` location, or null elsewhere or without one. */
-export function useChatPage() {
-  const chatUrl = useAccount().data?.chatUrl;
-  const { pathname, search } = useLocation();
-  if (!chatUrl || !/^\/chat(?:\/|$)/.test(pathname)) return null;
+export const isChatPath = (pathname: string) => /^\/chat(?:\/|$)/.test(pathname);
+
+/** The chat site's page for a Studio chat link. */
+export function chatSitePage(chatUrl: string, { pathname, search, hash }: Location) {
   const page = new URL(chatUrl);
   page.pathname = `${page.pathname.replace(/\/+$/, "")}${pathname.slice("/chat".length)}`;
   page.search = search;
+  page.hash = hash;
   return page;
+}
+
+export function useChatPage() {
+  const chatUrl = useAccount().data?.chatUrl;
+  const location = useLocation();
+  return chatUrl && isChatPath(location.pathname) ? chatSitePage(chatUrl, location) : null;
 }
 
 // A signed-out frame can't sign in (the identity provider refuses frames), so Open Chat signs in

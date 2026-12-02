@@ -20,6 +20,7 @@ import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
+import { isChatPath } from "../chat/links";
 import { dreamCountQuery, dreamQuery } from "../dream/queries";
 import { prefetchGalleryHome } from "../gallery/queries";
 import {
@@ -56,6 +57,7 @@ function ModeSwitcher({ mode }: { mode: string }) {
   const [selected, setSelected] = useState<HTMLElement | null>(null);
   const shown = { "/dream": useGroupFeature("dream") };
   const chatUrl = useAccount().data?.chatUrl;
+  const chatActive = isChatPath(mode);
   // Dream's results waiting for a verdict, counted on its tab.
   const unseen =
     useQuery({
@@ -83,18 +85,14 @@ function ModeSwitcher({ mode }: { mode: string }) {
       {/* People chat on the deployment's chat site (LibreChat), which reaches Studio over MCP. */}
       {chatUrl && (
         <Tooltip label="Chat" disabled={!phone}>
-          <Box
-            ref={mode.startsWith("/chat") ? setSelected : undefined}
-            component="span"
-            display="inline-flex"
-          >
+          <Box ref={chatActive ? setSelected : undefined} component="span" display="inline-flex">
             <Button
               component={Link}
               to="/chat"
               aria-label="Chat"
-              aria-current={mode.startsWith("/chat") ? "page" : undefined}
+              aria-current={chatActive ? "page" : undefined}
               variant="subtle"
-              color={mode.startsWith("/chat") ? undefined : "gray"}
+              color={chatActive ? undefined : "gray"}
               className={classes.mode}
               px={phone ? 8 : 12}
               size="sm"
@@ -165,7 +163,7 @@ function toTop() {
     getComputedStyle(document.documentElement).getPropertyValue("--studio-scroll-behavior") ===
       "smooth" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
   window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
-  for (const frame of document.querySelectorAll("iframe"))
+  for (const frame of document.querySelectorAll<HTMLIFrameElement>("iframe:not([hidden])"))
     frame.contentWindow?.postMessage({ type: "studio:scroll-top" }, "*");
 }
 /** `mode` is the creative-mode path, which stays behind Library and Settings. */

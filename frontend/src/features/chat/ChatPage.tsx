@@ -1,10 +1,11 @@
 import { type CSSProperties, useEffect, useState } from "react";
-import { Navigate } from "react-router";
+import { type Location, Navigate } from "react-router";
 
 import { useAppearance } from "../../ui/Appearance";
 import { useKeyboard } from "../../ui/useKeyboard";
 import { usePhone } from "../../ui/usePhone";
-import { backFromChat, useChatPage } from "./links";
+import { useAccount } from "../auth/AccountGate";
+import { backFromChat, chatSitePage, isChatPath } from "./links";
 
 import classes from "./ChatPage.module.css";
 
@@ -12,13 +13,22 @@ import classes from "./ChatPage.module.css";
  * The deployment's chat site (LibreChat) framed edge to edge below the header, at the path after
  * `/chat`; the header's ⋯ menu offers Open Chat for the same page in its own tab.
  */
-export function ChatPage() {
-  const page = useChatPage();
+export function ChatPage({ location }: { location: Location }) {
+  const chatUrl = useAccount().data?.chatUrl;
+  const active = isChatPath(location.pathname);
+  const { key, pathname, search, hash } = location;
+  const explicit = pathname.replace(/\/$/, "") !== "/chat" || search || hash;
+  const [page, setPage] = useState<{ site: string; href: string; key: string }>();
+  // Keep the frame's own navigation and drafts when the Chat tab opens its bare route.
+  if (chatUrl && active && (page?.site !== chatUrl || (explicit && page.key !== key))) {
+    setPage({ site: chatUrl, href: chatSitePage(chatUrl, location).href, key });
+  }
   const scheme = useAppearance().appearance.colourScheme;
   const phone = usePhone();
-  const keyboard = useKeyboard(phone);
+  const keyboard = useKeyboard(active && phone);
   const [opened, setOpened] = useState(0);
   useEffect(() => {
+    if (!active) return;
     const back = () => {
       if (document.visibilityState === "visible" && backFromChat()) setOpened((count) => count + 1);
     };
@@ -28,13 +38,15 @@ export function ChatPage() {
       document.removeEventListener("visibilitychange", back);
       window.removeEventListener("focus", back);
     };
-  }, []);
-  if (!page) return <Navigate to="/images" replace />;
-  const framed = new URL(page);
+  }, [active]);
+  if (active && !chatUrl) return <Navigate to="/images" replace />;
+  if (!page || page.site !== chatUrl) return null;
+  const framed = new URL(page.href);
   framed.searchParams.set("theme", scheme === "auto" ? "system" : scheme);
   return (
     <iframe
-      key={opened}
+      key={`${page.key}:${opened}`}
+      hidden={!active}
       title="Chat"
       src={framed.href}
       allow="clipboard-write; microphone"

@@ -1,6 +1,6 @@
 /* The page around the chat never scrolls or bounces: the chat scrolls inside its frame. */
-:global(html):has(.frame),
-:global(body):has(.frame) {
+:global(html):has(.frame:not([hidden])),
+:global(body):has(.frame:not([hidden])) {
   overflow: hidden;
   overscroll-behavior: none;
 }

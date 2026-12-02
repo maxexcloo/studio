@@ -149,6 +149,32 @@ test("Chat frames the deployment's chat site edge to edge and offers it in its o
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
 });
 
+test("Returning to Chat keeps the open conversation and draft @shared", async ({ page }) => {
+  await fixtures(page);
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: new URL(route.request().url()).pathname.startsWith("/c/")
+        ? '<h1>Open Conversation</h1><textarea aria-label="Message"></textarea>'
+        : '<a href="/c/conversation">Open Conversation</a>',
+    }),
+  );
+  await page.goto("/images");
+  const modes = page.getByRole("navigation", { name: "Creative Modes" });
+  const chat = modes.getByRole("link", { name: "Chat", exact: true });
+  await chat.click();
+  const frame = page.frameLocator('iframe[title="Chat"]');
+  await frame.getByRole("link", { name: "Open Conversation" }).click();
+  const draft = frame.getByRole("textbox", { name: "Message" });
+  await draft.fill("An unsent draft");
+
+  await modes.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
+  await chat.click();
+  await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
+  await expect(draft).toHaveValue("An unsent draft");
+});
+
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {
   await fixtures(page);
   await page.route("**/api/gallery?**", (route) =>
