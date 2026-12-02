@@ -171,6 +171,36 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await expect(search).toHaveValue("Bird");
 });
 
+test("Review fullscreen keeps the media in place between short and long titles", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phones only");
+  const state = await fixtures(page);
+  const titles = [
+    "Bird",
+    "A long-tailed bird crossing a wide frozen lake at dawn beneath a pale sky and distant mountains",
+  ];
+  state.gallery.push(result("short", titles[0]), result("long", titles[1]));
+  await page.goto("/images/review");
+  await reviewFilters(page, ["Viewed Status", "All"]);
+  const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
+  await card.getByRole("button", { name: "View", exact: true }).click();
+  const preview = page.getByRole("dialog", { name: "Generation", exact: true });
+  const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
+  const shown = (await header.locator("strong").textContent())!;
+  const next = titles.find((title) => title !== shown)!;
+  const mediaBox = async (title: string) => {
+    const box = await preview.getByRole("img", { name: title, exact: true }).boundingBox();
+    return box && [box.x, box.y, box.width, box.height].map(Math.round);
+  };
+  await expect.poll(() => mediaBox(shown)).not.toBeNull();
+  const before = await mediaBox(shown);
+  await preview.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(header.locator("strong")).toHaveText(next);
+  await expect.poll(() => mediaBox(next)).toEqual(before);
+});
+
 test("Gallery and Review filter for Chat, Dream and neither source", async ({ page, isMobile }) => {
   const { gallery } = await fixtures(page);
   gallery.push(
