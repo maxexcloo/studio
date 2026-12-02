@@ -688,7 +688,7 @@ test("LoRA matching pre-filters by family, role and words, then ranks with the m
   );
 });
 
-test("LoRA suggestions require shot evidence and a nonzero strength for sliders", async () => {
+test("LoRA suggestions require shot evidence for sliders and concepts, and a nonzero slider strength", async () => {
   const loras = [
     {
       name: "eyelid.safetensors",
@@ -703,6 +703,7 @@ test("LoRA suggestions require shot evidence and a nonzero strength for sliders"
     { name: "freckles.safetensors", info: { type: "slider", tags: ["coat"] } },
     { name: "face.safetensors", info: { type: "slider", tags: ["eyes"] } },
     { name: "buttons.safetensors", info: { type: "slider", tags: ["coat"] } },
+    { name: "bust.safetensors", info: { type: "concept", tags: ["portrait"] } },
   ];
   const seen = fakeGateway(() =>
     json(
@@ -713,6 +714,7 @@ test("LoRA suggestions require shot evidence and a nonzero strength for sliders"
           { name: "freckles.safetensors", strength: 0.5, evidence: "bare shoulders" },
           { name: "face.safetensors", strength: 0, evidence: "Both eyes clearly visible" },
           { name: "buttons.safetensors", strength: 0.5, evidence: "a coat" },
+          { name: "bust.safetensors", strength: 0.8 },
         ],
       }),
     ),
@@ -731,6 +733,7 @@ test("LoRA suggestions require shot evidence and a nonzero strength for sliders"
   );
   const [system, user] = seen.calls[0].body.messages;
   assert.match(system.content, /the target is covered, hidden, out of frame/);
+  assert.match(system.content, /Sliders and concepts change one target/);
   assert.match(system.content, /"title":"Catchlight Slider","type":"slider"/);
   assert.match(user.content, /Negative prompt: glasses/);
 

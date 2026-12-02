@@ -158,8 +158,9 @@ function fixture(t: TestContext, catalogue = profiles) {
     negatives: {} as Record<string, string>,
     /** Gallery items deleted or hidden since Dream listed them, which can't be referenced. */
     gone: new Set<string>(),
-    sliders: new Set<string>(),
-    visibleSliders: async (
+    targeted: new Set<string>(),
+    descriptions: {} as Record<string, string>,
+    visibleLoras: async (
       _caption: string,
       _negative: unknown,
       _names: string[],
@@ -337,9 +338,10 @@ function fixture(t: TestContext, catalogue = profiles) {
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
     loraName: (name) => name.replace(/\.safetensors$/, ""),
-    loraSlider: (name) => state.sliders.has(name),
-    visibleSliders: (_ownerId, _profile, caption, negative, names) =>
-      state.visibleSliders(caption, negative, names),
+    loraDescription: (name) => state.descriptions[name],
+    loraTargeted: (name) => state.targeted.has(name),
+    visibleLoras: (_ownerId, _profile, caption, negative, names) =>
+      state.visibleLoras(caption, negative, names),
     inspiration: () => state.inspiration,
     reference: (_account, itemId, frame) => {
       if (state.gone.has(itemId)) throw new Error("That image is no longer in the gallery.");
@@ -1415,7 +1417,15 @@ test("Dream rotates a liked Gallery image through size, model and LoRA recreatio
   assert.deepEqual([model?.input.prompt, model?.input.seed], [input.prompt, "17"]);
   assert.deepEqual([model?.input.width, model?.input.height], [768, 1024]);
   nineImages(1);
+  // An added slider or concept must show in the liked image.
+  state.targeted.add("ink.safetensors");
+  const shots: string[] = [];
+  state.visibleLoras = async (text, _negative, names) => {
+    shots.push(text);
+    return names;
+  };
   const lora = await dreamOnce();
+  assert.deepEqual(shots, [input.prompt]);
   assert.equal(lora?.parentItemId, liked.id);
   assert.equal(lora?.input.profileId, native.id);
   assert.deepEqual(lora?.input.loras, [
@@ -2855,8 +2865,9 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
       loras: [{ name: "film.safetensors", strength: 0.8 }],
     }),
   ]);
+  state.descriptions["film.safetensors"] = "Analogue film grain";
   assert.deepEqual(loras((await dreamOnce())!), [["film.safetensors", 0.8]]);
-  assert.match(state.calls.at(-1)!.user, /loads these LoRAs: film\.safetensors/);
+  assert.match(state.calls.at(-1)!.user, /stays clearly visible: film \(Analogue film grain\)$/m);
   // An explored idea tries an unrated LoRA no result has taught yet, and the why line says so.
   delete state.loras.alice.ratings["ink.safetensors"];
   state.rolls = [99];
@@ -2866,6 +2877,22 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
   assert.match(state.calls.at(-1)!.system, /change at least two/i);
   assert.equal((tried.input.writing as { explore?: boolean }).explore, true);
   assert.match(String(tried.dream?.why), /^Testing ink · /);
+  // A slider or concept whose target the written shot doesn't show is left out before it runs.
+  state.targeted.add("film.safetensors");
+  const checked: string[] = [];
+  state.visibleLoras = async (text) => {
+    checked.push(text);
+    return [];
+  };
+  const hidden = store.job("alice", (await dreamOnce())!.id)!;
+  assert.deepEqual(hidden.input.loras, []);
+  assert.equal(checked.at(-1), hidden.input.prompt);
+  assert.match(
+    String(hidden.dream?.inputs?.choice),
+    / · Left out film, which wouldn't show in this shot$/,
+  );
+  state.visibleLoras = async (_text, _negative, names) => names;
+  assert.deepEqual(loras((await dreamOnce())!), [["film.safetensors", 0.8]]);
   // Without LoRA access nothing is added.
   state.loras = {};
   const next = (await dreamOnce())!;
@@ -3087,8 +3114,8 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
   ) => {
     const { dream, state, store, live, dreamOnce } = fixture(t, catalogue);
     if (slider) {
-      state.sliders.add("fox.safetensors");
-      state.visibleSliders = async (caption, negative, names) => {
+      state.targeted.add("fox.safetensors");
+      state.visibleLoras = async (caption, negative, names) => {
         slider.checks.push({ caption, negative, names });
         return slider.visible ? names : [];
       };
@@ -4441,7 +4468,7 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   assert.match(written[0].system, /You write result 1 of 4/);
   assert.match(
     written[0].user,
-    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs: fox.safetensors\nPlace: Pier: a pier over dark water\nTime: dusk/,
+    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: fox\nPlace: Pier: a pier over dark water\nTime: dusk/,
   );
   assert.match(written[1].user, /Place: a rooftop bar above the city\nTime: early evening/);
   assert.ok(written.every(({ user }) => !user.includes("a corrugated iron shed")));
