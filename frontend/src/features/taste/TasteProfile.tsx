@@ -685,7 +685,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       {error && <Alert color="red">{error.message}</Alert>}
       {taste.isPending && <LoadingState label="Loading Taste" />}
       {data && (
-        <SettingGroup title="Preferences">
+        <SettingGroup title="Your Rules">
           <SettingRow
             label="Exclusions"
             description={
