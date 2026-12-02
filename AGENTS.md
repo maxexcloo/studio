@@ -304,8 +304,10 @@ recur across features.
   itself; there is no worker choice. Trigger words apply when submitting,
   without altering the typed prompt.
 - Replacing unsaved work with a preset asks first. Assistant proposals replace
-  text in place, leaving the box's look unchanged, and show the action and
-  changed words below the field. Proposal Undo uses Clear in the composer
+  text in place, leaving the box's look unchanged, and show the action below
+  the field with a quiet sentence or two on what changed and why, from the
+  writer's `summary` (the changed words where it gave none), never a copy of
+  the field. Proposal Undo uses Clear in the composer
   and comes first in the viewer's AI menu. Suggestions
   never act on their own, and nothing floats over the text. They preload for
   the viewer and for upcoming Gallery Review cards, with the current card's

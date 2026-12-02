@@ -1286,7 +1286,12 @@ test("the composer ideas switch keeps the assistant from writing prompt ideas", 
 });
 
 test("a requested change picks one of the offered actions and rewrites the prompt", async () => {
-  let answer = { action: "edit", label: "night version", prompt: "A harbour at night" };
+  let answer: Record<string, string> = {
+    action: "edit",
+    label: "night version",
+    prompt: "A harbour at night",
+    summary: "Moved the harbour from dawn to night.",
+  };
   const { calls, suggestions } = fixture({ reply: () => JSON.stringify(answer) });
   const ask = (actions: string[], jobId = "job-a") =>
     suggestions.suggest("alice", { surface: "change", jobId, request: "make it night", actions });
@@ -1297,10 +1302,12 @@ test("a requested change picks one of the offered actions and rewrites the promp
         label: "Night Version",
         request: "make it night",
         prompt: "A harbour at night",
+        summary: "Moved the harbour from dawn to night.",
       },
     ],
   });
   const [system, user] = calls[0];
+  assert.match(system.content, /"summary": [^\n]*Australian English/);
   assert.match(system.content, /- edit: [\s\S]*- recreate: [\s\S]*- upscale: /);
   assert.doesNotMatch(system.content, /animate:|teleport/);
   // The prompt follows the result's model: its guide, and its edits worded as instructions.

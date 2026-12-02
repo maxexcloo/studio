@@ -27,6 +27,7 @@ import { type PromptWriter, type Taste, type TasteWriter, tasteLines } from "./t
 import {
   americanEnglish,
   applyChange,
+  australianEnglish,
   avoidFiller,
   contentRule,
   fidelity,
@@ -994,7 +995,7 @@ export function createSuggestions({
       contentRule: contentRule(explicit(ownerId)),
       americanEnglish,
       avoidFiller: avoidFiller(),
-      replyFormat: `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
+      replyFormat: `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>", "summary": "<one or two plain sentences, at most 30 words, on what changed and why>"}. Write "summary" in ${australianEnglish} for the person; only "prompt" uses American English.`,
     });
     let text: string;
     try {
@@ -1037,11 +1038,12 @@ export function createSuggestions({
         ? promptText(source.prompt || (!("draft" in source) && source.suggestedPrompt))
         : promptText(reply?.prompt);
     const label = shortTitle(clean(reply?.label, 40), 4);
+    const summary = clean(reply?.summary, 300);
     if (!action || !label || (!prompt && action !== "upscale"))
       return empty("The text model's reply was unusable.");
 
     return {
-      suggestions: [{ action, label, request, prompt }],
+      suggestions: [{ action, label, request, prompt, ...(summary && { summary }) }],
     };
   }
 
