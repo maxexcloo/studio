@@ -15,7 +15,7 @@ import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { statusLabels } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountAdminQuery } from "./accounts";
 
 const unfinishedQuery = queryOptions({
   queryKey: ["unfinished-jobs"],

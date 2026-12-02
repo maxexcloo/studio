@@ -20,7 +20,6 @@ import type { Account } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { StudioLogo } from "../../ui/StudioLogo";
-import type { McpTokenStatus } from "../settings/PersonalMcpToken";
 
 interface AccountStatus {
   mode: string;
@@ -51,10 +50,6 @@ export function useGroupFeature(
 ) {
   return useAccount().data?.account?.features?.[feature] !== false;
 }
-export const ownAccountQuery = queryOptions({
-  queryKey: ["own-account"],
-  queryFn: () => api<{ account: Account; mcp?: McpTokenStatus }>("/api/accounts/me"),
-});
 // Remember the page in this tab through the sign-in redirect.
 const oidcAttempt = "studio-oidc-attempt";
 const oidcStart = "/api/accounts/oidc/start";

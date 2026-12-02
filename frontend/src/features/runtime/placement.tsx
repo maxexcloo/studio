@@ -12,6 +12,10 @@ export const runtimeStatusQuery = queryOptions({
 });
 
 /** Applies a previewed placement; the signature proves nothing changed since the preview. */
+/** What starting `start` beside the running workloads, or placing exactly `workloads`, would change. */
+export const previewPlacement = (body: { start: string[] } | { workloads: string[] }) =>
+  post<RuntimePreview>("/api/runtime/preview", body);
+
 export const applyPlacement = (plan: RuntimePreview) =>
   post<RuntimeOperation>("/api/runtime/apply", {
     workloads: plan.target,

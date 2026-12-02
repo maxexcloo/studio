@@ -32,13 +32,8 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { benchmarksQuery } from "./queries";
 import { LogDialog, PodLog, useRequester } from "./RuntimeLogs";
-
-export const benchmarksQuery = queryOptions({
-  queryKey: ["runtime-benchmarks"],
-  queryFn: () => api<BenchmarkStatus>("/api/runtime/benchmarks"),
-  refetchInterval: (query) => (query.state.data?.runs.some(activeBenchmark) ? 10000 : false),
-});
 
 const benchmarkModelsQuery = (workload: string, suite: BenchmarkSuite) =>
   queryOptions({
