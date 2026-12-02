@@ -221,9 +221,12 @@ export function GalleryChoices({
           <PickerGrid
             label={`${label} Choices`}
             ref={grid}
+            // Padding stands in for unrendered rows; WebKit's scroll anchoring would otherwise
+            // follow a tile as the rows swap and move the scroll position.
             style={{
               paddingTop: first * pitch,
               paddingBottom: Math.max(0, rowCount - last) * pitch,
+              overflowAnchor: "none",
             }}
           >
             {first === 0 && leadingTile}
