@@ -5,7 +5,7 @@
 
 /* A phone chip holds its icon and a small ▾; two classes outrank Mantine's own Button padding. */
 .button.icon {
-  padding-inline: 6px;
+  padding-inline: 4px;
 }
 
 .icon svg {

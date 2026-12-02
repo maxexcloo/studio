@@ -166,7 +166,7 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <Menu.Target>
             <Button
               {...chipProps}
-              px={phone ? 6 : undefined}
+              px={phone ? 4 : undefined}
               aria-label="Import"
               loading={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
