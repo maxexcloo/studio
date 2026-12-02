@@ -38,6 +38,7 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { SelectToggle } from "../../ui/SelectToggle";
 import { useFailureBanner } from "../../ui/useFailureBanner";
+import { useHeldWhile } from "../../ui/useHeldWhile";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useRemembered } from "../auth/useRemembered";
@@ -989,6 +990,138 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       onChange={showView}
     />
   );
+  const collectionBack = collection && (
+    <Button
+      variant="subtle"
+      color="gray"
+      size="compact-sm"
+      leftSection={<ArrowLeft size={14} />}
+      onClick={() => void routerNavigate(-1)}
+    >
+      Back to {chat ? "Chats" : "Sets"}
+    </Button>
+  );
+  // The viewer covers the toolbar, which keeps its last render while the viewer steps.
+  const toolbarControls = useHeldWhile(
+    <GalleryMediaToolbar
+      view={
+        <>
+          {phone && collectionBack}
+          {view}
+        </>
+      }
+      query={query}
+      onQueryChange={setQuery}
+      kind={kind}
+      value={filters}
+      onChange={setFilters}
+      sort={sort}
+      onSortChange={(next) => {
+        setSort(next);
+        if (similar) removeSimilar();
+        window.scrollTo({ top: 0 });
+      }}
+      count={gallery.data?.pages.at(-1)?.totalApprox}
+      chipTools={
+        chat && (
+          <ChatSetPicker
+            kind={kind}
+            chat={chat}
+            turn={turn}
+            setId={setId}
+            onChange={(id) => {
+              if ((id || "") === setId) return;
+              void routerNavigate(base, {
+                replace: true,
+                state: { ...latest.current.state, set: id } satisfies PageState,
+              });
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )
+      }
+      extraChips={[
+        ...(similar
+          ? [
+              {
+                key: "similar",
+                label: `${similarChipLabels[strictness]} ${similarSource ? mediaTitle(similarSource) : "Image"}`,
+                remove: removeSimilar,
+                choice: {
+                  label: "Strictness",
+                  value: strictness,
+                  options: similarStrictnessOptions,
+                  onChange: (value: string) => setStrictness(value as SimilarStrictness),
+                },
+              },
+            ]
+          : []),
+        ...(setId
+          ? [
+              {
+                key: "set",
+                label: `Set: ${loaded[0]?.resultSet?.id === setId ? loaded[0].resultSet.title || "Untitled Set" : "Selected Set"}`,
+                remove: () => dropState("set"),
+              },
+            ]
+          : []),
+        ...(chat
+          ? [
+              {
+                key: "chat",
+                label: turn
+                  ? "This Turn"
+                  : collection && !setId
+                    ? `Chat: ${collection}`
+                    : "This Chat",
+                remove: () => {
+                  dropState("show");
+                  dropState("turn");
+                  dropState("chat");
+                },
+                ...(chatTurn
+                  ? {
+                      choice: {
+                        label: "Chat Results",
+                        value: turn ? "turn" : "chat",
+                        options: [
+                          { value: "turn", label: "This Turn" },
+                          { value: "chat", label: "This Chat" },
+                        ],
+                        onChange: (value: string) =>
+                          void routerNavigate(location.pathname, {
+                            replace: true,
+                            state: {
+                              ...location.state,
+                              set: undefined,
+                              show: value === "chat" ? "chat" : undefined,
+                            } satisfies PageState,
+                          }),
+                      },
+                    }
+                  : {}),
+              },
+            ]
+          : []),
+      ]}
+      toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
+      actions={
+        <>
+          <GalleryImport upload={upload} />
+          {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
+          <SelectToggle
+            chip
+            {...(phone ? iconChipProps : chipProps)}
+            ref={selectionButton}
+            selecting={selection.selecting}
+            disabled={!loaded.length && !selection.selecting}
+            onClick={selection.selecting ? doneSelecting : selection.start}
+          />
+        </>
+      }
+    />,
+    Boolean(itemId),
+  );
   // While a view's code loads, its toolbar and loading state already sit where the view puts them.
   const loadingView = (label: string) => (
     <Stack gap="sm" className={classes.page}>
@@ -1041,17 +1174,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     );
   }
   if (routeView === "comparisons") return <ComparisonList view={view} />;
-  const collectionBack = collection && (
-    <Button
-      variant="subtle"
-      color="gray"
-      size="compact-sm"
-      leftSection={<ArrowLeft size={14} />}
-      onClick={() => void routerNavigate(-1)}
-    >
-      Back to {chat ? "Chats" : "Sets"}
-    </Button>
-  );
   return (
     <Stack
       ref={page}
@@ -1094,123 +1216,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         }
       >
         {!phone && collectionBack}
-        <GalleryMediaToolbar
-          view={
-            <>
-              {phone && collectionBack}
-              {view}
-            </>
-          }
-          query={query}
-          onQueryChange={setQuery}
-          kind={kind}
-          value={filters}
-          onChange={setFilters}
-          sort={sort}
-          onSortChange={(next) => {
-            setSort(next);
-            if (similar) removeSimilar();
-            window.scrollTo({ top: 0 });
-          }}
-          count={gallery.data?.pages.at(-1)?.totalApprox}
-          chipTools={
-            chat && (
-              <ChatSetPicker
-                kind={kind}
-                chat={chat}
-                turn={turn}
-                setId={setId}
-                onChange={(id) => {
-                  if ((id || "") === setId) return;
-                  void routerNavigate(base, {
-                    replace: true,
-                    state: { ...latest.current.state, set: id } satisfies PageState,
-                  });
-                  window.scrollTo({ top: 0 });
-                }}
-              />
-            )
-          }
-          extraChips={[
-            ...(similar
-              ? [
-                  {
-                    key: "similar",
-                    label: `${similarChipLabels[strictness]} ${similarSource ? mediaTitle(similarSource) : "Image"}`,
-                    remove: removeSimilar,
-                    choice: {
-                      label: "Strictness",
-                      value: strictness,
-                      options: similarStrictnessOptions,
-                      onChange: (value: string) => setStrictness(value as SimilarStrictness),
-                    },
-                  },
-                ]
-              : []),
-            ...(setId
-              ? [
-                  {
-                    key: "set",
-                    label: `Set: ${loaded[0]?.resultSet?.id === setId ? loaded[0].resultSet.title || "Untitled Set" : "Selected Set"}`,
-                    remove: () => dropState("set"),
-                  },
-                ]
-              : []),
-            ...(chat
-              ? [
-                  {
-                    key: "chat",
-                    label: turn
-                      ? "This Turn"
-                      : collection && !setId
-                        ? `Chat: ${collection}`
-                        : "This Chat",
-                    remove: () => {
-                      dropState("show");
-                      dropState("turn");
-                      dropState("chat");
-                    },
-                    ...(chatTurn
-                      ? {
-                          choice: {
-                            label: "Chat Results",
-                            value: turn ? "turn" : "chat",
-                            options: [
-                              { value: "turn", label: "This Turn" },
-                              { value: "chat", label: "This Chat" },
-                            ],
-                            onChange: (value: string) =>
-                              void routerNavigate(location.pathname, {
-                                replace: true,
-                                state: {
-                                  ...location.state,
-                                  set: undefined,
-                                  show: value === "chat" ? "chat" : undefined,
-                                } satisfies PageState,
-                              }),
-                          },
-                        }
-                      : {}),
-                  },
-                ]
-              : []),
-          ]}
-          toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
-          actions={
-            <>
-              <GalleryImport upload={upload} />
-              {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
-              <SelectToggle
-                chip
-                {...(phone ? iconChipProps : chipProps)}
-                ref={selectionButton}
-                selecting={selection.selecting}
-                disabled={!loaded.length && !selection.selecting}
-                onClick={selection.selecting ? doneSelecting : selection.start}
-              />
-            </>
-          }
-        />
+        {toolbarControls}
         {selectionBar}
       </div>
       {itemId &&
