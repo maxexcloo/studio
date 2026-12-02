@@ -8,7 +8,7 @@ import { CopyButton } from "../../ui/CopyButton";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { ownAccountQuery } from "../auth/AccountGate";
+import { ownAccountQuery } from "./accounts";
 import { useSettingsSection } from "./SettingsNavigation";
 
 export interface McpTokenStatus {

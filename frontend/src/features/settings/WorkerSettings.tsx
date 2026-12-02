@@ -6,8 +6,8 @@ import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { textCreditsQuery } from "../runtime/CloudCredits";
 import { runtimeStatusQuery } from "../runtime/placement";
+import { runtimeQueueQuery } from "../runtime/queries";
 import { RuntimePanel } from "../runtime/RuntimePanel";
-import { runtimeQueueQuery } from "../runtime/RuntimeWorkloads";
 import { servicesStatusQuery } from "../runtime/ServiceHealth";
 
 const workerQueries = [
