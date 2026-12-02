@@ -341,6 +341,11 @@
   z-index: 2;
   background-position: center bottom;
 }
+/* Media alone puts it on the bottom of the video's own picture. */
+.view[data-bare] .card > .media > .videoProgress {
+  inset: auto var(--frame-right, 0px) var(--frame-bottom, 0px) var(--frame-left, 0px);
+  width: auto;
+}
 /* The verdicts: one floating pill at the same place for every card. */
 .dock {
   flex: none;

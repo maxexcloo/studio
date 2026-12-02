@@ -43,7 +43,7 @@ import { type Iteration, useMediaIteration } from "./useMediaAction";
 import { useMediaRating } from "./useMediaRating";
 import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
 import { useVideoSound } from "./useVideoSound";
-import { playVideo, videoLifecycle } from "./videoPlayback";
+import { playVideo, useVideoFrame, videoLifecycle } from "./videoPlayback";
 import { VideoControls, VideoPlayButton } from "./VideoPlayButton";
 import { VideoProgress } from "./VideoProgress";
 import { ViewerChrome } from "./ViewerChrome";
@@ -124,6 +124,8 @@ function ViewerVideo({
   const { muted, setMuted, onVolumeChange } = useVideoSound(hideControls);
   const player = useRef<HTMLVideoElement>(null);
   const [video, setVideo] = useState<HTMLVideoElement>();
+  const [playback, setPlayback] = useState<HTMLDivElement | null>(null);
+  useVideoFrame(video, playback);
   const [showProgress, setShowProgress] = useState(false);
   const [refused, setRefused] = useState(false);
   const [silent, setSilent] = useState(false);
@@ -224,6 +226,7 @@ function ViewerVideo({
       {refused && <VideoPlayButton {...swipe} play={play} />}
       {!hideControls && (
         <div
+          ref={setPlayback}
           className={classes.playback}
           data-progress-hidden={(!showProgress && !refused) || undefined}
           onFocus={reveal}

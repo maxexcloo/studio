@@ -154,11 +154,18 @@
   touch-action: none;
 }
 
+/* Over the bottom of the video's own picture, at least 16rem wide around its centre. */
 .playback {
   position: absolute;
-  inset-inline: calc(var(--mantine-spacing-sm) + env(safe-area-inset-left))
-    calc(var(--mantine-spacing-sm) + env(safe-area-inset-right));
-  bottom: var(--mantine-spacing-sm);
+  inset-inline: max(
+      min(var(--frame-left, 0px), 50% - 8rem) + var(--mantine-spacing-sm),
+      var(--mantine-spacing-sm) + env(safe-area-inset-left)
+    )
+    max(
+      min(var(--frame-right, 0px), 50% - 8rem) + var(--mantine-spacing-sm),
+      var(--mantine-spacing-sm) + env(safe-area-inset-right)
+    );
+  bottom: calc(var(--frame-bottom, 0px) + var(--mantine-spacing-sm));
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
