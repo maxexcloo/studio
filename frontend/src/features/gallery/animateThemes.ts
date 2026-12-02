@@ -5,7 +5,6 @@ import type { AssistantOption } from "../generation/PromptAssistant";
 
 const themeGroups = [
   { id: "camera", label: "Camera & Reveals", themes: ["cinematic", "reveal"] },
-  { id: "motion", label: "Light & Surroundings", themes: ["atmosphere", "changing-light"] },
   { id: "subject", label: "Subject Movement", themes: ["action", "living"] },
 ];
 
