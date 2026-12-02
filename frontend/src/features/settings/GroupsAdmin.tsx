@@ -52,7 +52,7 @@ const featureLabels: Record<string, { label: string; description: string }> = {
     description: "Improve, Suggestions, prompt ideas and other written help",
   },
   uncensoredModels: {
-    label: "Uncensored Models",
+    label: "Uncensored",
     description: "Models marked uncensored, and uncensored templates and Dream themes",
   },
 };

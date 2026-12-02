@@ -74,9 +74,10 @@ test("saving writes SQLite, refuses deployment values and clears back to the def
 
 test("Dream overrides force only what is set, off included, and deployment locks apply", () => {
   assert.deepEqual(settings.dreamOverrides(), {});
-  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_UNCENSORED", "0");
-  assert.deepEqual(settings.dreamOverrides(), { uncensored: false });
-  assert.equal(settings.describeDreamPolicy().uncensored.source, "studio");
+  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_ENABLED", "0");
+  assert.deepEqual(settings.dreamOverrides(), { enabled: false });
+  assert.equal(settings.describeDreamPolicy().enabled.source, "studio");
+  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_ENABLED", "");
   assert.equal(settings.describeDreamPolicy().enabled.value, null);
   process.env.STUDIO_DREAM_OVERRIDE_ENABLED = "1";
   try {
