@@ -233,7 +233,7 @@ test("Edit framing uses the portrait reference while Reference mode retains the 
   await size.click();
   await openReferenceChoices(page);
   await page
-    .getByRole("button", { name: "Use reference: Portrait framing source", exact: true })
+    .getByRole("button", { name: "Use reference: Portrait Framing Source", exact: true })
     .click();
   await closeReferences(page);
   await expect(size).toHaveText("Reference · 2:3");
@@ -320,7 +320,7 @@ test("Grok video uses the source framing, keeps resolution selectable and expose
   await resolution.getByText("1080P", { exact: true }).click();
   await aspect.click();
   await openReferenceChoices(page);
-  await page.getByRole("button", { name: "Use reference: Thin portrait", exact: true }).click();
+  await page.getByRole("button", { name: "Use reference: Thin Portrait", exact: true }).click();
   await closeReferences(page);
   await expect(aspect).toHaveText("Reference · 1:2 · 1080P");
   await aspect.click();
@@ -371,7 +371,7 @@ test("A saved End-only preset restores its explicit slot without creating a Star
   await page.getByRole("button", { name: "Choose References", exact: true }).click();
   await showReferenceStack(page);
   await page.getByRole("button", { name: "Slot 2 · End", exact: true }).click();
-  await page.getByRole("button", { name: "Use reference: Closing frame", exact: true }).click();
+  await page.getByRole("button", { name: "Use reference: Closing Frame", exact: true }).click();
   await closeReferences(page);
   await page.getByRole("button", { name: "Presets", exact: true }).click();
   await saveCurrent(page, "End Frame Only", ["References"]);
@@ -638,7 +638,7 @@ test("Generation actions stay in place while the prompt grows and pickers open",
   await openReferenceChoices(page);
   await page
     .getByRole("button", {
-      name: "Use reference: A reference for the pinned generation actions",
+      name: "Use reference: Reference",
       exact: true,
     })
     .click();

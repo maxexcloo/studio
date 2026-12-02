@@ -1,3 +1,5 @@
+import { titleCase } from "./titles.ts";
+
 /** The most LoRAs a stack runs: a loader holds up to this many (rgthree stacks and Radiance take 4). */
 export const maxLoras = 8;
 /** What a LoRA does to a picture, as the catalogue classifies it. */
@@ -226,6 +228,33 @@ export function loraName(file: string, info?: { title?: unknown } | null) {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/(^|\s)([a-z])/g, (_, space, letter) => space + letter.toUpperCase());
+}
+
+/**
+ * A recorded model no profile names (a file or a removed profile's ID), read as words without its
+ * folder, extension, kind, backend or quantisation: "flux1-dev-fp8_e4m3fn.safetensors" reads
+ * "Flux1 Dev" and "custom:image-z-image-turbo-fast" "Z Image Turbo Fast".
+ */
+export function modelKeyName(key: string) {
+  const words = (
+    key
+      .replace(/^custom:/, "")
+      .split(/[\\/]/)
+      .pop() || key
+  )
+    .replace(/\.(safetensors|gguf|ckpt|pth?|bin|sft|rad)$/i, "")
+    .split(/[-_\s]+/)
+    .filter(
+      (word) =>
+        word &&
+        !/^(comfyui|radiance|bf16(dit)?|fp(4|8|16|32)|iq\d+r|i8|nvfp4|mxfp4|e4m3fn|e5m2|scaled|convrot|gguf|nf4|int[48]|w\d+a\d+|q\d(_k)?(_[a-z0-9]+)?)$/i.test(
+          word,
+        ),
+    );
+  // A profile ID leads with its namespace and kind (bento-image-…).
+  if (key.startsWith("custom:"))
+    while (words.length > 1 && /^(bento|image|video)$/i.test(words[0])) words.shift();
+  return titleCase(words.join(" ")) || key;
 }
 
 type LoraStrengthInfo =

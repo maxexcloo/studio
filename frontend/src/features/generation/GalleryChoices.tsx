@@ -16,6 +16,7 @@ import {
   useActiveFilters,
 } from "../gallery/GalleryFilters";
 import { useWindowSpan } from "../gallery/MediaGrid";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { MorePages } from "../gallery/MorePages";
 import { versionGroups } from "../gallery/versions";
@@ -150,7 +151,7 @@ export function GalleryChoices({
   const preview = useMediaPreview();
   useEffect(() => onLayer?.(preview.opened), [preview.opened, onLayer]);
   const name = (item: MediaItem, index: number) =>
-    item.uploaded ? `Upload ${index + 1}` : item.prompt || "Result";
+    item.uploaded ? `Upload ${index + 1}` : mediaTitle(item);
   const morePages = (
     <MorePages
       listing={listing}
@@ -241,7 +242,7 @@ export function GalleryChoices({
                   image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
                   drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
                   preview={{
-                    // A result's prompt names its tile already.
+                    // A result's title names its tile already.
                     label: item.uploaded ? `Preview ${title}` : "Preview",
                     image: {
                       src: kind === "video" ? item.thumbnailUrl || item.url : item.url,

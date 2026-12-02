@@ -388,6 +388,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     type: "image",
     status: "done",
     prompt: index === 147 ? fullPrompt : `Result ${index}`,
+    title: `Result ${index}`,
     settings: { profileName: "Reference Model" },
     url: image,
     thumbnailUrl: image,
@@ -443,7 +444,8 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
   const previewButton = grid
     .getByRole("listitem")
     .filter({
-      has: page.getByRole("button", { name: `Use reference: ${fullPrompt}`, exact: true }),
+      // A tile is named by its result's title, never its whole prompt.
+      has: page.getByRole("button", { name: "Use reference: Result 147", exact: true }),
     })
     .getByRole("button", { name: "Preview", exact: true });
   await previewButton.click();
@@ -505,7 +507,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     await page.mouse.move(0, 0);
     // Away from where the click opened the preview, which a resting pointer does not peek from.
     await previewButton.hover({ position: { x: 4, y: 4 } });
-    await expect(beside(fullPrompt)).toBeVisible();
+    await expect(beside("Result 147")).toBeVisible();
     // Pressing Preview while the image shows opens it full screen.
     await previewButton.click();
     await expect(preview).toBeVisible();
