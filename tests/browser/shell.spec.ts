@@ -104,7 +104,7 @@ test("A phone text menu stays a menu and a tap outside returns to the composer u
   await expect.poll(() => state.jobs.length).toBe(1);
 });
 
-test("Chat frames the deployment's chat site and always offers it in its own tab", async ({
+test("Chat frames the deployment's chat site edge to edge and offers it in its own tab", async ({
   page,
 }) => {
   await page.route("https://chat.example.test/**", (route) =>
@@ -122,15 +122,20 @@ test("Chat frames the deployment's chat site and always offers it in its own tab
   const frame = page.getByTitle("Chat", { exact: true });
   await expect(frame).toHaveAttribute("src", "https://chat.example.test/?theme=system");
   await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Chat");
-  // A signed-out frame can't sign in, so the same page opens at the top level too.
-  const open = page.getByRole("link", { name: "Open Chat", exact: true });
+  // A signed-out frame can't sign in, so the header's menu opens the same page at the top level.
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const open = page.getByRole("menuitem", { name: "Open Chat", exact: true });
   await expect(open).toHaveAttribute("href", "https://chat.example.test/");
   await expect(open).toHaveAttribute("target", "_blank");
-  // The frame fills the page below the header.
+  await page.keyboard.press("Escape");
+  // The frame fills the page below the header, edge to edge.
   const box = (await frame.boundingBox())!;
+  const header = (await page.getByRole("banner").boundingBox())!;
   const viewport = page.viewportSize()!;
-  expect(box.width).toBeGreaterThan(viewport.width * 0.8);
-  expect(box.y + box.height).toBeGreaterThan(viewport.height * 0.85);
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(viewport.width);
+  expect(box.y).toBeCloseTo(header.y + header.height, 0);
+  expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
 });
 
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {
