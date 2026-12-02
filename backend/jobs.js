@@ -4,7 +4,6 @@ import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
-import { withFixes } from "./failure-fixes.js";
 import { describeFailure } from "./failures.js";
 import { generationSettings, outputsFrom } from "./gallery/records.js";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
@@ -432,16 +431,13 @@ function watchProgress(id, run, socket, graph = {}) {
         run.wake?.();
       }
       if (message.type === "execution_error") {
-        const failure = withFixes(
-          describeFailure({
-            message: data.exception_message,
-            nodeType: data.node_type,
-            nodeId: data.node_id,
-            exceptionType: data.exception_type,
-            traceback: data.traceback,
-          }),
-          jobBodies.get(id),
-        );
+        const failure = describeFailure({
+          message: data.exception_message,
+          nodeType: data.node_type,
+          nodeId: data.node_id,
+          exceptionType: data.exception_type,
+          traceback: data.traceback,
+        });
         setTerminalJob(id, { status: "failed", error: failure.summary, failure });
         updateGalleryJob(id, { status: "failed", filename: failure.title, failure });
       }
@@ -794,17 +790,14 @@ async function runJob(id, body, { prepare = null, store } = {}) {
     const failure =
       known ||
       (error.noOutput ? describeFailure({ message: error.message, noOutput: true }) : null) ||
-      withFixes(
-        describeFailure({
-          message: raw,
-          friendly: friendly !== raw ? friendly : "",
-          nodeType: from.node_type,
-          nodeId: from.node_id,
-          exceptionType: from.exception_type,
-          traceback: from.traceback,
-        }),
-        body,
-      );
+      describeFailure({
+        message: raw,
+        friendly: friendly !== raw ? friendly : "",
+        nodeType: from.node_type,
+        nodeId: from.node_id,
+        exceptionType: from.exception_type,
+        traceback: from.traceback,
+      });
     setTerminalJob(id, { status: "failed", error: failure.summary, failure });
     updateGalleryJob(id, { status: "failed", filename: failure.title, failure });
     socket?.close();
