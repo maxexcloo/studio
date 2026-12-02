@@ -190,11 +190,16 @@ test("Review fullscreen keeps the media in place between short and long titles",
   const header = preview.getByRole("group", { name: "Viewer Header", exact: true });
   const shown = (await header.locator("strong").textContent())!;
   const next = titles.find((title) => title !== shown)!;
+  // The zoomable picture, not the still that stands in while its code loads.
+  const picture = (title: string) =>
+    preview
+      .getByRole("button", { name: "Change Image Zoom", exact: true })
+      .getByRole("img", { name: title, exact: true });
   const mediaBox = async (title: string) => {
-    const box = await preview.getByRole("img", { name: title, exact: true }).boundingBox();
+    const box = await picture(title).boundingBox();
     return box && [box.x, box.y, box.width, box.height].map(Math.round);
   };
-  await expect.poll(() => mediaBox(shown)).not.toBeNull();
+  await expect(picture(shown)).toBeVisible();
   const before = await mediaBox(shown);
   await preview.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(header.locator("strong")).toHaveText(next);
