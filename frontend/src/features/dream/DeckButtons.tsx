@@ -122,7 +122,11 @@ function PassButton({
   );
 }
 
-/** The deck's verdicts, with its smaller Undo and Suggestions controls on either side. */
+/**
+ * The deck's verdicts, large and centred, with smaller supporting controls on either side: Undo and
+ * Report before them, Animate and AI after. A fullscreen image comparison judges the image shown
+ * here and leaves its whole-comparison answers to the selector's menu.
+ */
 export function DeckButtons({
   card,
   item,
@@ -147,7 +151,9 @@ export function DeckButtons({
   quickRating?: boolean;
 }) {
   const comparison = card.kind === "pair" && !singleImageComparison && !marked;
-  const answers = dreamChoices(card, singleImageComparison, quickRating, marked).at(-1)!;
+  const answers = dreamChoices(card, singleImageComparison, quickRating, marked)
+    .at(-1)!
+    .filter(({ id }) => !(singleImageComparison && !marked && (id === "neither" || id === "both")));
   const rate = expanded ? "Rate This Image & Keep Set" : "Rate Cover & Keep Set";
   return (
     <div
@@ -156,71 +162,84 @@ export function DeckButtons({
         comparison ? "Comparison Answers" : quickRating ? "Rating Actions" : "Dream Actions"
       }
       className={classes.buttons}
-      data-comparison-size={card.kind === "pair" ? card.items.length : undefined}
       aria-hidden={hidden}
       inert={hidden}
     >
-      {leading}
-      {!hidden && <DreamReport key={`report:${item.id}`} item={item} />}
-      {answers.map(({ choice, id, label: title }) => {
-        const side = id === "a" || id === "b" || id === "c";
-        const pass =
-          !quickRating && (id === "neither" || (id === "discard" && card.kind !== "set"));
-        const description = pass
-          ? "Hold to Add a Reason"
-          : marked
-            ? id === "like"
-              ? "Like Marked & Pass the Rest"
-              : "Keep Marked & Pass the Rest"
-            : id === "like" && card.kind === "set"
-              ? rate
-              : !quickRating && id === "like"
-                ? "Keep, Like and Teach Dream"
-                : !quickRating && (id === "keep" || id === "both")
-                  ? "Keep Unrated and Teach Dream"
-                  : undefined;
-        if (pass)
-          return (
-            <PassButton
-              key={id}
-              cardKey={card.key}
-              choice={choice}
-              id={id}
-              title={title}
-              description={description!}
-              act={act}
-            />
-          );
-        return (
-          <Fragment key={id}>
-            <Tooltip label={description ?? title}>
-              <ActionIcon
-                className={classes.answer}
-                data-touch-target
-                variant="light"
-                color={side ? "blue" : looks[id].color}
-                radius="50%"
-                data-size={
-                  side && card.kind === "pair" && card.items.length === 2 ? "large" : undefined
-                }
-                aria-label={title}
-                aria-description={description}
-                onClick={() => act(choice)}
-              >
-                {side ? (
-                  <Text fw={700} fz={26}>
-                    {title}
-                  </Text>
-                ) : (
-                  looks[id].glyph
-                )}
-              </ActionIcon>
-            </Tooltip>
-          </Fragment>
-        );
-      })}
-      {!hidden && item.type === "image" && <DreamAnimate key={`animate:${item.id}`} item={item} />}
-      {trailing}
+      <div
+        className={classes.buttonRow}
+        data-answers={answers.length}
+        data-comparison-size={comparison && card.kind === "pair" ? card.items.length : undefined}
+      >
+        <div className={classes.supporting} data-side="lead">
+          {leading}
+          {!hidden && <DreamReport key={`report:${item.id}`} item={item} />}
+        </div>
+        <div className={classes.answers}>
+          {answers.map(({ choice, id, label: title, primary }) => {
+            const side = id === "a" || id === "b" || id === "c";
+            const pass =
+              !quickRating && (id === "neither" || (id === "discard" && card.kind !== "set"));
+            const description = pass
+              ? "Hold to Add a Reason"
+              : marked
+                ? id === "like"
+                  ? "Like Marked & Pass the Rest"
+                  : "Keep Marked & Pass the Rest"
+                : id === "like" && card.kind === "set"
+                  ? rate
+                  : !quickRating && id === "like"
+                    ? "Keep, Like and Teach Dream"
+                    : !quickRating && (id === "keep" || id === "both")
+                      ? "Keep Unrated and Teach Dream"
+                      : undefined;
+            if (pass)
+              return (
+                <PassButton
+                  key={id}
+                  cardKey={card.key}
+                  choice={choice}
+                  id={id}
+                  title={title}
+                  description={description!}
+                  act={act}
+                />
+              );
+            return (
+              <Fragment key={id}>
+                <Tooltip label={description ?? title}>
+                  <ActionIcon
+                    className={classes.answer}
+                    data-touch-target
+                    variant={primary ? "filled" : "light"}
+                    color={side ? "blue" : looks[id].color}
+                    radius="50%"
+                    data-size={
+                      side && card.kind === "pair" && card.items.length === 2 ? "large" : undefined
+                    }
+                    aria-label={title}
+                    aria-description={description}
+                    onClick={() => act(choice)}
+                  >
+                    {side ? (
+                      <Text fw={700} fz={26}>
+                        {title}
+                      </Text>
+                    ) : (
+                      looks[id].glyph
+                    )}
+                  </ActionIcon>
+                </Tooltip>
+              </Fragment>
+            );
+          })}
+        </div>
+        <div className={classes.supporting} data-side="trail">
+          {!hidden && item.type === "image" && (
+            <DreamAnimate key={`animate:${item.id}`} item={item} />
+          )}
+          {trailing}
+        </div>
+      </div>
     </div>
   );
 }

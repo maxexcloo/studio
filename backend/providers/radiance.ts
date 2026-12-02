@@ -56,9 +56,12 @@ export function radianceNodeSizeStep(classType: unknown, model: unknown) {
 }
 
 const fps = 24;
+/** H3 Quality, the 50-step H3 that Kubelab caps at a 192-frame clip. */
+const isH3Quality = (model: string) => /^minimax-h3/i.test(model);
+
 /**
  * Each video model's canvas and frame grid at 24 fps: H3 makes up to 1344 × 768 of area in 17n + 5
- * frames (5.17 to 14.4 s); LTX-2.5 makes up to 1920 × 1088 in 8n + 1 frames (0.71 to 6.7 s).
+ * frames (5.17 to 14.4 s, H3 Quality to 8 s); LTX-2.5 makes up to 1920 × 1088 in 8n + 1 frames (0.71 to 6.7 s).
  */
 export function radianceVideoLimits(model: string) {
   return isLtx(model)
@@ -67,7 +70,10 @@ export function radianceVideoLimits(model: string) {
         frames: { min: 17, max: 161, step: 8, offset: 1 },
         ...(isDistilledLtx(model) ? { upscale: { abovePixels: 960 * 544, step: 64 } } : {}),
       }
-    : { maxPixels: 1344 * 768, frames: { min: 124, max: 345, step: 17, offset: 5 } };
+    : {
+        maxPixels: 1344 * 768,
+        frames: { min: 124, max: isH3Quality(model) ? 192 : 345, step: 17, offset: 5 },
+      };
 }
 const maxVideoReferences = 9;
 const maxClipReferences = 3;
@@ -575,6 +581,25 @@ export class RadianceClient {
         Boolean(live?.cards?.length) &&
         live.cards.every((card: Values) => card.busy < 0.2) &&
         !(live.models || []).some((model: Values) => model.in_flight || model.waiting)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether Radiance's live view runs or waits on no model but `models` (an adapter counts as its
+   * base). Returns false when that can't be checked within two seconds.
+   */
+  async onlyBusyWith(models: string[]) {
+    try {
+      const route = `/history?since=${Date.now() / 1000}`;
+      const { live } = await (
+        await this.call("GET", route, undefined, AbortSignal.timeout(2000))
+      ).json();
+      return (live?.models || []).every(
+        (model: Values) =>
+          !(model.in_flight || model.waiting) || models.includes(String(model.parent || model.id)),
       );
     } catch {
       return false;

@@ -193,6 +193,18 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
   assert.equal((body as Record<string, unknown>).size, "992x992");
 });
 
+test("H3 Quality stops at a 192-frame clip while FastH3 keeps its longest", () => {
+  const video = { prompt: "Waves", width: 1344, height: 768, steps: 8, seed: 1 };
+  assert.throws(
+    () => videoRequest({ ...video, model: "minimax-h3-i8", frames: 209 }),
+    /from 124 to 192/,
+  );
+  const seconds = (model: string, frames: number) =>
+    (videoRequest({ ...video, model, frames }).body as Record<string, unknown>).seconds;
+  assert.equal(seconds("minimax-h3-i8", 192), "8");
+  assert.equal(seconds("fasth3-8-step-v2-i8", 345), "14.375");
+});
+
 test("H3 opens a clip pinned to frames with MiniMax's alignment line, once", () => {
   const values = {
     model: "minimax-h3-i8",
@@ -433,6 +445,24 @@ test("Radiance counts as idle only while its live view shows every card free and
     throw new Error("unreachable");
   }) as typeof fetch);
   assert.equal(await failing.idle(), false);
+});
+
+test("Radiance counts as busy only with given models while nothing else runs or waits", async () => {
+  const live = (models: object[]) =>
+    new RadianceClient("http://radiance:8000", (async () =>
+      Response.json({
+        live: { cards: [{ busy: 1 }], models },
+      })) as unknown as typeof fetch).onlyBusyWith(["kromafine", "kromafine-fast"]);
+  assert.equal(await live([{ id: "kromafine-fast", in_flight: 1, waiting: 2 }]), true);
+  assert.equal(
+    await live([
+      { id: "qwen", in_flight: 0, waiting: 0 },
+      { id: "kromafine", in_flight: 1 },
+    ]),
+    true,
+  );
+  assert.equal(await live([{ id: "qwen", in_flight: 0, waiting: 1 }]), false);
+  assert.equal(await live([{ id: "kromafine:lora", parent: "kromafine", in_flight: 1 }]), true);
 });
 
 test("one-GPU Qwen and Noct fit their actual conditioning limits without constraining FLUX3", () => {

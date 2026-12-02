@@ -13,7 +13,7 @@ const { loraCatalogue } = await import("./lora/info.js");
 const { prepareLoras } = await import("./mcp/controls.js");
 const { inferModels } = await import("./model/models.js");
 const { radianceInfo } = await import("./providers/radiance.ts");
-const { fastTwin, sanitizeGenerateBody } = await import("./validation.js");
+const { fastTwin, sameModelPeers, sanitizeGenerateBody } = await import("./validation.js");
 
 const prompt = "A lighthouse at dusk";
 const raw = (loraStack, id = "radiance-loras") => ({
@@ -319,6 +319,15 @@ test("two or more pictures may take the model's two-GPU copy where the worker li
   assert.equal(twin(1, listed), "");
   assert.equal(twin(4, ["krea-2-turbo-iq8r"]), "");
   assert.equal(twin(4, ["krea-2-turbo-iq8r", "krea-2-turbo-iq8r-refs"]), "krea-2-turbo-iq8r-refs");
+});
+
+test("a run shares Radiance only with jobs of the same profile and LoRAs", () => {
+  const job = (profileId, loras) => ({ input: { profileId, profileBackend: "radiance", loras } });
+  const run = job("custom:kromafine");
+  assert.equal(sameModelPeers(run, []), true);
+  assert.equal(sameModelPeers(run, [job("custom:kromafine"), job("custom:kromafine")]), true);
+  assert.equal(sameModelPeers(run, [job("custom:kromafine"), job("custom:qwen")]), false);
+  assert.equal(sameModelPeers(run, [job("custom:kromafine", [{ name: "a", strength: 1 }])]), false);
 });
 
 test("rebalance runs at the profile's default where it maps one, and nowhere else", async () => {

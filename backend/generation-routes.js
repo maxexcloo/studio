@@ -358,9 +358,14 @@ export function createGenerationSubmission({
         .map((item) => item.name);
       if (requested.length) await loraInfos(backend, requested.slice(0, 32)).catch(() => null);
       const body = sanitizeGenerateBody(input, context.info, context.stats, prompting);
-      // A burst alone in Studio's queue takes the two-card copy only while Radiance shows itself idle too.
-      const twin = options?.alone && fastTwin(body, context.info);
-      if (twin && (await new RadianceClient(workerById(backend).url).idle())) body.modelName = twin;
+      // A run takes the two-card copy only while Studio's other jobs and Radiance's own work there
+      // are this model, so other work gets a card back as soon as it arrives.
+      const twin = options?.sameModelOnly && fastTwin(body, context.info);
+      if (
+        twin &&
+        (await new RadianceClient(workerById(backend).url).onlyBusyWith([body.modelName, twin]))
+      )
+        body.modelName = twin;
       const enabledLoras = (body.loras || []).filter(activeLora);
       if (enabledLoras.length) {
         const issue = optionalLoraIssue(

@@ -295,9 +295,10 @@ Choose the medium, framing, palette, garments and light the scene calls for. Whe
   "dream-motion": {
     label: "Dream Motion",
     area: "Dream",
-    text: `One continuous shot that tells a small story with this frame's people and place: a setup already moving in the first second, one clear action, whether a full-body move or something quiet (a glance, a breath, a small gesture, a shift in expression), and a visible payoff or reaction that the last frame lands on. The same subjects, faces, outfits, place and style throughout: no cuts, scene changes, transitions or new locations, and no people or objects appearing from nowhere or transforming; someone may enter from out of frame where the scene suggests it.
+    text: `One continuous shot that tells a small story with this frame's people and place: a setup already moving in the first second, one clear action, whether a full-body move or something quiet (a glance, a breath, a small gesture, a shift in expression), and a visible payoff that the last frame lands on. The same subjects, faces, outfits, place and style throughout: no cuts, scene changes, transitions or new locations, and no people or objects appearing from nowhere or transforming; someone may enter from out of frame where the scene suggests it.
 This clip's beat: {{beat}}
 Film it with intent: the camera technique above, timed to the action, rather than a slow push-in or zoom toward a still subject. Where the model makes sound, use sounds from the action and the place. If speech fits the moment, use one short natural line from an established speaker, or continue the voices already established in the source. Where it is silent, carry the moment through lips, eyes and gesture.
+Skip stock beats unless the beat, brief or source calls for them: laughing or giggling, grinning or smiling at the camera, turning to the lens, touching or flipping hair, rocking back on the heels. Let the payoff come from the action itself, in what it changes in the place, an object or another person.
 {{expressions}} {{extendedThemes}}
 {{context}}`,
   },

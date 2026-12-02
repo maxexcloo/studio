@@ -15,7 +15,7 @@ import {
   slotMedia,
 } from "../../shared/profiles.ts";
 import {
-  isResolution,
+  availableResolutions,
   maxImageCount,
   selectedResolution,
   withResolution,
@@ -896,8 +896,13 @@ export class McpMedia {
         );
       body.resolution = native;
     } else {
-      if (resolution && !isResolution(resolution))
-        throw new Error("This model does not offer that resolution.");
+      const offered = availableResolutions(profile);
+      if (resolution && !offered.includes(resolution))
+        throw new Error(
+          offered.length
+            ? `Choose a native resolution for this model: ${offered.join(", ")}.`
+            : `${profile.label || profile.id} has no resolution choice; leave resolution out.`,
+        );
       body.resolutionTier = resolution || selectedResolution(body, profile);
     }
     Object.assign(body, withResolution(body, profile));

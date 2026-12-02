@@ -20,6 +20,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
 import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
+import { selectable } from "../../ui/selectable";
 import { TextBox } from "../../ui/TextBox";
 import { CardDialog, CardForm } from "../characters/CardImages";
 import { followed, viewerPath } from "../gallery/viewerLink";
@@ -236,74 +237,80 @@ export function LibraryInbox({ heading, active }: { heading: ReactNode; active: 
         )
       ) : (
         <Stack gap="sm">
-          {suggestions.map((suggestion) => (
-            <Paper key={suggestion.id} p="sm" withBorder>
-              <Group gap="sm" align="flex-start" wrap="nowrap">
-                <Checkbox
-                  aria-label={`Select ${suggestion.name}`}
-                  checked={selection.includes(suggestion.id)}
-                  onChange={({ currentTarget }) =>
-                    setSelection((current) =>
-                      currentTarget.checked
-                        ? [...current, suggestion.id]
-                        : current.filter((id) => id !== suggestion.id),
-                    )
-                  }
-                />
-                <Image
-                  src={suggestion.source.thumbnailUrl}
-                  alt=""
-                  loading="lazy"
-                  w={72}
-                  h={72}
-                  radius="sm"
-                  fit="cover"
-                />
-                <Stack gap="xs" flex={1} miw={0}>
-                  <div>
-                    <Text size="xs" c="dimmed" tt="capitalize">
-                      {cardKinds[suggestion.kind].name}
-                      {suggestion.provenance === "inferred" && " · Inferred"}
-                    </Text>
-                    <Text fw={600}>{suggestion.name}</Text>
-                    <Text size="sm">{suggestion.description}</Text>
-                  </div>
-                  <Group gap="xs" justify="flex-end">
-                    <Button
-                      component={Link}
-                      to={viewerPath({ id: suggestion.source.id, type: "image" })}
-                      state={followed}
-                      variant="subtle"
-                      size="compact-sm"
-                    >
-                      View Source
-                    </Button>
-                    <Button
-                      size="compact-sm"
-                      variant="subtle"
-                      onClick={() => setReviewing(suggestion)}
-                    >
-                      Review
-                    </Button>
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      onClick={() => review.mutate({ cards: [suggestion], action: "dismiss" })}
-                    >
-                      Decline
-                    </Button>
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      onClick={() => review.mutate({ cards: [suggestion], action: "accept" })}
-                    >
-                      Accept
-                    </Button>
-                  </Group>
-                </Stack>
-              </Group>
-            </Paper>
-          ))}
+          {suggestions.map((suggestion) => {
+            const checked = selection.includes(suggestion.id);
+            const choose = (next: boolean) =>
+              setSelection((current) =>
+                next ? [...current, suggestion.id] : current.filter((id) => id !== suggestion.id),
+              );
+            return (
+              <Paper
+                key={suggestion.id}
+                p="sm"
+                withBorder
+                {...selectable(checked, () => choose(!checked))}
+              >
+                <Group gap="sm" align="flex-start" wrap="nowrap">
+                  <Checkbox
+                    aria-label={`Select ${suggestion.name}`}
+                    checked={checked}
+                    onChange={({ currentTarget }) => choose(currentTarget.checked)}
+                  />
+                  <Image
+                    src={suggestion.source.thumbnailUrl}
+                    alt=""
+                    loading="lazy"
+                    w={72}
+                    h={72}
+                    radius="sm"
+                    fit="cover"
+                  />
+                  <Stack gap="xs" flex={1} miw={0}>
+                    <div>
+                      <Text size="xs" c="dimmed" tt="capitalize">
+                        {cardKinds[suggestion.kind].name}
+                        {suggestion.provenance === "inferred" && " · Inferred"}
+                      </Text>
+                      <Text fw={600}>{suggestion.name}</Text>
+                      <Text size="sm">{suggestion.description}</Text>
+                    </div>
+                    <Group gap="xs" justify="flex-end">
+                      <Button
+                        component={Link}
+                        to={viewerPath({ id: suggestion.source.id, type: "image" })}
+                        state={followed}
+                        variant="subtle"
+                        size="compact-sm"
+                      >
+                        View Source
+                      </Button>
+                      <Button
+                        size="compact-sm"
+                        variant="subtle"
+                        onClick={() => setReviewing(suggestion)}
+                      >
+                        Review
+                      </Button>
+                      <Button
+                        size="compact-sm"
+                        variant="default"
+                        onClick={() => review.mutate({ cards: [suggestion], action: "dismiss" })}
+                      >
+                        Decline
+                      </Button>
+                      <Button
+                        size="compact-sm"
+                        variant="default"
+                        onClick={() => review.mutate({ cards: [suggestion], action: "accept" })}
+                      >
+                        Accept
+                      </Button>
+                    </Group>
+                  </Stack>
+                </Group>
+              </Paper>
+            );
+          })}
         </Stack>
       )}
       <CardDialog
