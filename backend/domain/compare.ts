@@ -8,13 +8,13 @@ import {
   comparisonTitle,
   letter,
 } from "../../shared/compare.ts";
-import { activeLora, runBackend } from "../../shared/profiles.ts";
+import { activeLora, profileForRun } from "../../shared/profiles.ts";
 import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
 import { availableResolutions, isResolution, withResolution } from "../../shared/resolution.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
-import { hasReferenceImage, resolveImageMode, runProfile } from "../workflow-modes.js";
+import { hasReferenceImage, resolveImageMode } from "../workflow-modes.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";
@@ -894,15 +894,11 @@ export function registerCompareRoutes(
       };
       let seedless = false;
       if (listed) {
-        const backend = listed.backend
-          ? runBackend(
-              listed.backendOptions ?? [],
-              listed.backend,
-              hasReferenceImage(next),
-              Array.isArray(next.loras) && next.loras.length > 0,
-            )
-          : undefined;
-        const profile: VariantProfile = runProfile(listed, backend);
+        const profile: VariantProfile = profileForRun(
+          listed,
+          hasReferenceImage(next),
+          Array.isArray(next.loras) && next.loras.length > 0,
+        )!;
         const mode: VariantProfile = { ...profile, ...resolveImageMode(profile, next) };
         seedless = !mode.capabilities?.seed;
         try {

@@ -12,7 +12,7 @@ import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
 import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { activeLora, maxLoras, slotCapacity } from "../../../../shared/profiles";
+import { activeLora, maxLoras, profileForRun, slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, MediaKind, Profile, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { icons } from "../../ui/icons";
@@ -28,7 +28,6 @@ import { loraInfoQuery, useLoraPicker } from "./LoraPicker";
 import {
   generationLoras,
   primaryReference,
-  profileForRun,
   referenceDetails,
   runReferenceSlots,
   splitReferenceSlots,

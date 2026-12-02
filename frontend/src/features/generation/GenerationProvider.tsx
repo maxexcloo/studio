@@ -11,13 +11,14 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { profileForRun } from "../../../../shared/profiles.ts";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api } from "../../api";
 import type { GenerationInput, MediaKind, Models, Profile, ReferenceAsset } from "../../types";
 import { useRememberedKey } from "../auth/useRemembered";
 import { withLength } from "./length";
 import { setFamilyLabels } from "./modelFamily";
-import { isProfile, profileForRun, referencePatch } from "./payload";
+import { isProfile, referencePatch } from "./payload";
 
 export async function fetchModels(cached: boolean) {
   const models = await api<Models>(cached ? "/api/models?cached=1" : "/api/models");
