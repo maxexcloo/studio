@@ -14,17 +14,18 @@ const definitions = {
   savePerson: { label: "Save Person", icon: icons.savePerson },
   share: { label: "Share", icon: icons.share },
   stop: { label: "Stop", icon: icons.stop },
+  titleNotes: { label: "Title & Notes…", icon: icons.rename },
   upscale: { label: "Upscale", icon: icons.upscale },
 };
 type ItemActionId = keyof typeof definitions;
 const menus: ItemActionId[] = ["animate", "edit", "recreate", "upscale"];
 // Retry and Stop lead in their own section, for unfinished work and running upscales; Like comes
 // before Dislike and Delete last.
-const assist: ItemActionId[] = ["discover", "savePerson", "share"];
+const assist: ItemActionId[] = ["discover", "savePerson", "titleNotes", "share"];
 const rating: ItemActionId[] = ["like", "dislike"];
 const others: ItemActionId[] = ["report", "delete"];
 /**
- * Bars and menus: Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Save Person, Share |
+ * Bars and menus: Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Save Person, Title & Notes, Share |
  * Like, Dislike | Report, Delete.
  */
 const sections: ItemActionId[][] = [["retry", "stop"], menus, assist, rating, others];
