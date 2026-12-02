@@ -155,6 +155,19 @@ function ModeSwitcher({ mode }: { mode: string }) {
     </Group>
   );
 }
+/**
+ * Returns the page, and any site framed in it, to the top. Phones also take a tap on the header's
+ * empty space for it, as iOS's status-bar tap does only for a page that scrolls itself; a framed
+ * site scrolls its own list on `studio:scroll-top`.
+ */
+function toTop() {
+  const smooth =
+    getComputedStyle(document.documentElement).getPropertyValue("--studio-scroll-behavior") ===
+      "smooth" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
+  window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
+  for (const frame of document.querySelectorAll("iframe"))
+    frame.contentWindow?.postMessage({ type: "studio:scroll-top" }, "*");
+}
 /** `mode` is the creative-mode path, which stays behind Library and Settings. */
 export function AppHeader({ mode }: { mode: string }) {
   const { appearance } = useAppearance();
@@ -170,6 +183,11 @@ export function AppHeader({ mode }: { mode: string }) {
       className={`${classes.bar} ${classes.header}`}
       mx="auto"
       maw={appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined}
+      onClick={(event) => {
+        const target = event.target as Element;
+        // Clicks in the header's popups bubble here through their portals.
+        if (phone && event.currentTarget.contains(target) && !target.closest("a, button")) toTop();
+      }}
     >
       <FinishedAway />
       <Group gap={phone ? 4 : "sm"} wrap="nowrap">
@@ -181,11 +199,7 @@ export function AppHeader({ mode }: { mode: string }) {
             // Already on the gallery: the logo returns to its top rather than navigating.
             if (location.pathname !== "/images") return;
             event.preventDefault();
-            const smooth =
-              getComputedStyle(document.documentElement).getPropertyValue(
-                "--studio-scroll-behavior",
-              ) === "smooth" && !matchMedia("(prefers-reduced-motion: reduce)").matches;
-            window.scrollTo({ top: 0, behavior: smooth ? "smooth" : "instant" });
+            toTop();
           }}
         >
           <StudioLogo order={2} />

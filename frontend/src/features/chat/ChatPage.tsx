@@ -39,7 +39,12 @@ export function ChatPage() {
       src={framed.href}
       allow="clipboard-write; microphone"
       className={classes.frame}
-      style={{ "--chat-keyboard": `${keyboard.inset}px` } as CSSProperties}
+      style={
+        {
+          "--chat-keyboard": `${keyboard.inset}px`,
+          "--chat-keyboard-top": `${keyboard.top}px`,
+        } as CSSProperties
+      }
     />
   );
 }
