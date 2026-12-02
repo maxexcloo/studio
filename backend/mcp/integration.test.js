@@ -466,7 +466,11 @@ async function fixture(
               visibleTo(req.headers["x-ai-user-id"] || req.headers.authorization, profile),
             )
           : profiles,
-        defaults: { imageModel: defaults.image, videoModel: defaults.video },
+        defaults: {
+          editModel: defaults.edit,
+          imageModel: defaults.image,
+          videoModel: defaults.video,
+        },
         ...(backends ? { backends } : {}),
       }),
     ),
@@ -1356,6 +1360,26 @@ test("Models and Generate follow the run's backend: its sizes, reference limit a
   assert.match(texts(lora), /Qwen · Fast runs on ComfyUI with LoRAs, which isn't ready/);
   assert.equal(f.submitted.at(-1).profileBackend, "comfyui");
   assert.deepEqual([f.submitted.at(-1).width, f.submitted.at(-1).height], [2048, 1152]);
+});
+
+test("Generate with references starts on Studio's default edit model", async (t) => {
+  const f = await fixture(t);
+  const editor = {
+    ...structuredClone(imageProfile),
+    id: "fixture-editor",
+    label: "Fixture Editor",
+  };
+  await f.profiles([structuredClone(imageProfile), editor], {
+    defaults: { image: imageProfile.id, edit: editor.id },
+  });
+  const client = await f.client();
+  const asset = data(await call(client, "upload", { content_base64: png.toString("base64") })).asset
+    .id;
+  const args = { prompts: ["A landscape"], count: 1 };
+  await call(client, "generate", { ...args, reference_asset_ids: [asset] });
+  assert.equal(f.submitted.at(-1).profileId, editor.id);
+  await call(client, "generate", args);
+  assert.equal(f.submitted.at(-1).profileId, imageProfile.id);
 });
 
 test("Generate says a plain img2img reference sets the size", async (t) => {
@@ -9691,6 +9715,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
   // Settings reads Studio-wide values by key and changes only those it shows.
   const deployment = {
     defaults: {
+      edit: { key: "STUDIO_DEFAULT_EDIT_PROFILE", configured: "image:e", effective: "image:e" },
       image: { key: "STUDIO_DEFAULT_IMAGE_PROFILE", configured: "", effective: "image:a" },
       video: { key: "STUDIO_DEFAULT_VIDEO_PROFILE", configured: "video:b", effective: "video:b" },
       text: { key: "STUDIO_DEFAULT_TEXT_PROFILE", configured: "", effective: "", locked: true },
@@ -9709,6 +9734,7 @@ test("admin tools chain a Library search, a one-call install and a named update 
   f.app.get("/api/settings/deployment", (_req, res) => res.json({ ok: true, ...deployment }));
   f.app.post("/api/settings/deployment", record({ ok: true }));
   assert.deepEqual(data(await call(admin, "settings", {})).settings, {
+    STUDIO_DEFAULT_EDIT_PROFILE: { value: "image:e", effective: "image:e" },
     STUDIO_DEFAULT_IMAGE_PROFILE: { value: null, effective: "image:a" },
     STUDIO_DEFAULT_VIDEO_PROFILE: { value: "video:b", effective: "video:b" },
     STUDIO_DEFAULT_TEXT_PROFILE: { value: null, locked: true, effective: "" },

@@ -1,7 +1,8 @@
 import { profileImageSize, profileStartingCanvas } from "../shared/resolution.ts";
 
-/** Each kind's default model for everyone; its side is where that kind runs (Settings › Where Work Runs). */
+/** Each kind's default model for everyone; its side is where that kind runs (Settings › Where Work Runs); `edit` is the image model edits with references start on. */
 export const mediaDefaultProfileKeys = {
+  edit: "STUDIO_DEFAULT_EDIT_PROFILE",
   image: "STUDIO_DEFAULT_IMAGE_PROFILE",
   video: "STUDIO_DEFAULT_VIDEO_PROFILE",
 };

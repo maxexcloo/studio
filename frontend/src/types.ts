@@ -280,7 +280,7 @@ export interface Models {
   familyLabels?: Record<string, string>;
   profiles: Profile[];
   /** The account's defaults, on the side its Images and Videos preferences choose. */
-  defaults?: { imageModel?: string; videoModel?: string };
+  defaults?: { editModel?: string; imageModel?: string; videoModel?: string };
   /** Why a default runs on the other side from the account's preference. */
   defaultNotes?: Partial<Record<MediaKind, string>>;
   backends?: Record<

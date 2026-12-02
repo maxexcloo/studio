@@ -167,7 +167,9 @@ export async function mediaDraft(
     selected ||
     retained ||
     (choice && profiles.find((profile) => isProfile(profile, choice.profileId))) ||
-    (operation === "refine" ? automaticEditProfile(profiles, item) : undefined) ||
+    (operation === "refine"
+      ? automaticEditProfile(profiles, item, models.defaults?.editModel)
+      : undefined) ||
     original ||
     fallback ||
     compatible.find((profile) => profile.ready !== false);

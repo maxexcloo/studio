@@ -169,6 +169,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_CLOUD_USAGE_LIMIT`          | Percent of Grok's weekly credits past which Dream and chats run new work locally            | `80`                                         |                        |
 | `STUDIO_CONTROL_MCP_API_KEY`        | Key for the MCP GPU control tools                                                           | none                                         |                        |
 | `STUDIO_DATA_DIR`                   | Data folder                                                                                 | `/data` in the image, else `data/`           |                        |
+| `STUDIO_DEFAULT_EDIT_PROFILE`       | Image profile ID edits with references start on when no model is chosen                     | the best ready editor for the image          | Where Work Runs        |
 | `STUDIO_DEFAULT_IMAGE_PROFILE`      | Profile ID new image drafts, chat runs and Dream start on; its side is where images run     | the first ready profile                      | Where Work Runs        |
 | `STUDIO_DEFAULT_TEXT_PROFILE`       | Text model for prompt writing and other text work; a `local/` one runs text locally         | the gateway's default                        | Where Work Runs        |
 | `STUDIO_DEFAULT_VIDEO_PROFILE`      | Profile ID new video drafts, chat runs and Dream start on; its side is where videos run     | the first ready profile                      | Where Work Runs        |

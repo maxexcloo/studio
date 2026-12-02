@@ -515,7 +515,10 @@ export class McpMedia {
     const ready = eligible ? listed.filter(eligible) : listed;
     if (eligible && listed.length && !ready.length)
       throw new Error("No available model offers the requested controls.");
-    const defaultId = models.defaults?.[kind === "video" ? "videoModel" : "imageModel"];
+    const editId = references && kind === "image" ? models.defaults?.editModel : "";
+    const defaultId = ready.some((profile) => profile.id === editId)
+      ? editId
+      : models.defaults?.[kind === "video" ? "videoModel" : "imageModel"];
     const defaultSide = isCloudProfile(ready.find((profile) => profile.id === defaultId));
     // Near the cloud's usage limit a cloud default gives way to a local profile; asked for, it still runs.
     const held =

@@ -350,7 +350,12 @@ export function useMediaActions(
             : []),
         ]
       : [];
-  const { menu: editProfiles, profileId: selectedEdit, profiles } = useActionProfile("image");
+  const {
+    menu: editProfiles,
+    profileId: selectedEdit,
+    profiles,
+    editModel,
+  } = useActionProfile("image");
   // Recreate makes as many as the original did until a count is chosen.
   const [savedCount, setRecreateCount] = useActionSetting("recreate-count");
   const original = profiles?.find((profile) =>
@@ -365,7 +370,7 @@ export function useMediaActions(
   );
   const countLimit = generationCountLimit(recreateProfile, item.type);
   const recreateCount = Math.min(savedCount ?? (Number(item.settings?.count) || 1), countLimit);
-  const automaticEdit = image && automaticEditProfile(profiles || [], item);
+  const automaticEdit = image && automaticEditProfile(profiles || [], item, editModel);
   const editProfileId =
     selectedEdit ||
     (automaticEdit &&

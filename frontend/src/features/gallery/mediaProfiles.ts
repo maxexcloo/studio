@@ -13,7 +13,8 @@ import { referenceProfilePriority } from "./editProfile";
 
 export function useActionProfile(kind: MediaKind) {
   const [saved, select] = useActionSetting(kind === "image" ? "edit-profile" : "animate-profile");
-  const profiles = useQuery(modelsQuery).data?.profiles;
+  const models = useQuery(modelsQuery).data;
+  const profiles = models?.profiles;
   const options = useMemo(() => {
     const eligible = (profiles || []).filter((profile) => {
       const run = profileForRun(profile, true);
@@ -60,5 +61,5 @@ export function useActionProfile(kind: MediaKind) {
         },
       ]
     : [];
-  return { menu, profileId: current?.value, profiles };
+  return { menu, profileId: current?.value, profiles, editModel: models?.defaults?.editModel };
 }

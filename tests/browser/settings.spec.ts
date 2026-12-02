@@ -1002,6 +1002,7 @@ test("Settings › Studio switches follow at once and settle back after a failed
     return route.fulfill({
       json: {
         defaults: {
+          edit: setting("STUDIO_DEFAULT_EDIT_PROFILE"),
           image: setting("STUDIO_DEFAULT_IMAGE_PROFILE"),
           video: setting("STUDIO_DEFAULT_VIDEO_PROFILE"),
           text: setting("STUDIO_DEFAULT_TEXT_PROFILE"),
