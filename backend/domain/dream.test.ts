@@ -3938,8 +3938,8 @@ test("A Dream job's writing request keeps its own fields through admission", () 
   });
 });
 
-test("Project ideas recur in three liked results, within limits, never repeating what the account has", () => {
-  const liked = [{ id: "a" }, { id: "b" }, { id: "c" }];
+test("Project ideas recur in three liked results, never repeating a project, suggestion or each other", () => {
+  const liked = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ id }));
   const found = ideasFrom(
     {
       projects: [
@@ -3950,24 +3950,22 @@ test("Project ideas recur in three liked results, within limits, never repeating
           results: [1, 2, 3],
         },
         { name: "Diners", description: "all-night diners", styles: "", results: [1, 2] },
-        { name: "Teens", description: "a 16 year old", styles: "", results: [1, 2, 3] },
-        { name: "Beach", description: "the sea", styles: "", results: [1, 2, 3] },
+        { name: "Rainy Rooftops", description: "rooftops in rain", styles: "", results: [5, 6, 7] },
+        { name: "Night Ferries", description: "Mara on ferries", styles: "", results: [1, 2, 4] },
+        { name: "Misty Harbours", description: "harbours", styles: "", results: [4, 5, 6] },
+        { name: "The Beach", description: "the sea", styles: "", results: [1, 4, 7] },
       ],
     },
-    {
-      liked,
-      taken: new Set(["project:beach"]),
-      at: "now",
-    },
+    { liked, names: ["Beach", "Sunny Piers"], at: "now" },
   );
   assert.deepEqual(
     found.map(({ kind, title, evidence }) => [kind, title, evidence]),
     [
       ["project", "Neon Rooftops", ["a", "b", "c"]],
-      ["project", "Teens", ["a", "b", "c"]],
+      ["project", "Misty Harbours", ["d", "e", "f"]],
     ],
   );
-  assert.deepEqual(ideasFrom(null, { liked, taken: new Set(), at: "" }), []);
+  assert.deepEqual(ideasFrom(null, { liked, names: [], at: "" }), []);
 });
 
 test("The Inbox proposes from likes while idle; a proposed project runs draft samples that Accept keeps and Dismiss deletes", async (t) => {
@@ -4069,23 +4067,31 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     assert.equal(item.dream?.state, "unseen");
   }
   assert.equal((await request(`/inbox/${rooftops.id}/undo`, {})).status, 409);
-  // A batch waits six hours; then a dismissed idea stays snoozed and the writer hears why.
+  // A batch waits six hours; then the writer hears why an idea was dismissed and what was
+  // suggested lately, and nothing suggested lately comes back.
   await dream.tick();
   assert.equal(state.calls.filter((call) => call.system.startsWith("You find")).length, 1);
+  state.ideas = {
+    projects: [
+      { name: "Rooftops", description: "Mara on rooftops", styles: "neon", results: [1, 2, 3] },
+      { name: "Lighthouses", description: "lighthouses at night", styles: "", results: [4, 5, 6] },
+    ],
+  };
   state.clock += 6 * 3_600_000;
   await dream.tick();
   const again = state.calls.filter((call) => call.system.startsWith("You find")).at(-1)!;
   assert.match(again.user, /- Harbours: too quiet/);
   assert.doesNotMatch(again.user, /dull/);
+  assert.match(again.user, /Recently suggested:\n- Harbours: harbours at dusk\n- Rooftops: Mara/);
   assert.deepEqual(
     proposals().map((proposal) => proposal.title),
-    ["Rooftops"],
+    ["Lighthouses"],
   );
-  const [againRooftops] = proposals();
-  await request(`/inbox/${againRooftops.id}/accept`, {});
+  const [lighthouses] = proposals();
+  await request(`/inbox/${lighthouses.id}/accept`, {});
   const [edited] = projects.list("alice");
   projects.update("alice", edited.id, { name: "Terraces" }, "you");
-  assert.equal((await request(`/inbox/${againRooftops.id}/undo`, {})).status, 409);
+  assert.equal((await request(`/inbox/${lighthouses.id}/undo`, {})).status, 409);
   assert.equal(projects.list("alice")[0].name, "Terraces");
   // Clear Inbox dismisses everything.
   assert.deepEqual((await request("/inbox/clear", {})).body.proposals, []);

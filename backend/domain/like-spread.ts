@@ -5,6 +5,7 @@ type LikePurpose =
   | "animate"
   | "compare"
   | "extend"
+  | "project"
   | "prompt"
   | "recreate"
   | "remaster"

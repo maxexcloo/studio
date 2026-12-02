@@ -20,6 +20,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
+import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
@@ -199,16 +200,6 @@ export function DreamPage() {
           {waiting && <VisuallyHidden id={waitingId}>{waiting}</VisuallyHidden>}
           {selector}
           <Group gap={4} wrap="nowrap" ml="auto">
-            {view === "projects" && (
-              <Button
-                size="compact-sm"
-                variant="default"
-                leftSection={<icons.add size={14} />}
-                onClick={() => setCreatingProject(true)}
-              >
-                New Project
-              </Button>
-            )}
             {data && <DreamAllocation dream={data} />}
             {data?.settings.enabled && (
               <Tooltip label={data.settings.paused ? "Resume Dream" : "Pause Dream"}>
@@ -222,6 +213,13 @@ export function DreamPage() {
                   {data.settings.paused ? <icons.resume size={18} /> : <icons.pause size={18} />}
                 </ActionIcon>
               </Tooltip>
+            )}
+            {view === "projects" && (
+              <ToolbarAction
+                label="New Project"
+                icon={icons.add}
+                onClick={() => setCreatingProject(true)}
+              />
             )}
           </Group>
         </Group>

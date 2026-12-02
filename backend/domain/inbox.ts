@@ -67,6 +67,8 @@ interface InboxRecord {
   reasons: { title: string; reason: string }[];
   /** Proposals declined within `limits.declinedMs`, newest first, with their drafts kept for Undo. */
   declined?: { proposal: Stored; index: number; at: string; reason: string }[];
+  /** The projects Dream proposed lately, newest first, which the text model reads to avoid repeats. */
+  suggested?: { name: string; description: string }[];
   /** When the latest batch began, and how many proposals Dream made on its latest day. */
   batchAt?: string;
   made?: { day: string; count: number };
@@ -98,8 +100,12 @@ const limits = {
   declinedMs: 60_000,
   accepted: 20,
   reasons: 20,
+  suggested: 30,
 };
-/** Ideas come from the newest `from` liked images, once there are `after`. */
+/**
+ * Chats come from the newest `from` liked images, and ideas from `from` drawn across their history,
+ * once there are `after`.
+ */
 const likes = { from: 40, after: 6 };
 /**
  * Pacing weighs projects with at least `judged` judged results: keeping under `low` of them
@@ -147,22 +153,37 @@ function imageEvidence(item: DreamItem) {
   );
 }
 
+const nameWords = (name: string) =>
+  new Set(
+    lower(name)
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 2 && !["and", "for", "the", "with"].includes(word)),
+  );
+/** Whether two sets share at least half of the smaller one. */
+const overlaps = (a: Set<string>, b: Set<string>) => {
+  const shared = [...a].filter((entry) => b.has(entry)).length;
+  return shared > 0 && shared * 2 >= Math.min(a.size, b.size);
+};
+
 /**
  * The usable ideas in the text model's reply: projects recurring in at least three of the `liked`
- * results it numbered from 1; none the account has (`taken`, as keys).
+ * results it numbered from 1. An idea goes when half its name's words are in one of `names`
+ * (the account's projects and recent suggestions) or an earlier idea's, or half its images are
+ * an earlier idea's.
  */
 export function ideasFrom(
   reply: Record<string, unknown> | null,
-  { liked, taken, at }: { liked: { id?: string }[]; taken: Set<string>; at: string },
+  { liked, names, at }: { liked: { id?: string }[]; names: string[]; at: string },
 ): Stored[] {
-  const seen = new Set(taken);
+  const named = names.map(nameWords);
+  const shown: Set<string>[] = [];
   const list = (key: string) => (Array.isArray(reply?.[key]) ? (reply![key] as any[]) : []);
   const projects = list("projects").flatMap((entry): Stored[] => {
     const name = clean(entry?.name, maxProjectName + 1);
     const description = clean(entry?.description, maxProjectBrief + 1);
     const styles = clean(entry?.styles, maxProjectBrief + 1);
     const evidence = numbered(entry?.results, liked);
-    const key = `project:${lower(name)}`;
+    const words = nameWords(name);
     if (
       !name ||
       name.length > maxProjectName ||
@@ -170,14 +191,16 @@ export function ideasFrom(
       description.length > maxProjectBrief ||
       styles.length > maxProjectBrief ||
       evidence.length < 3 ||
-      seen.has(key)
+      named.some((other) => overlaps(words, other)) ||
+      shown.some((other) => overlaps(new Set(evidence), other))
     )
       return [];
-    seen.add(key);
+    named.push(words);
+    shown.push(new Set(evidence));
     return [
       {
         id: randomUUID(),
-        key,
+        key: `project:${lower(name)}`,
         kind: "project",
         title: name,
         why: clean(entry?.why, whyCharacters) || `A theme in ${evidence.length} images you liked`,
@@ -265,6 +288,8 @@ export function createInbox(options: {
   /** Dream's results and samples (domain/dream.ts). */
   dream: {
     liked(ownerId: string, limit: number): DreamItem[];
+    /** `limit` liked images drawn across their ages and past use. */
+    likedSpread(ownerId: string, limit: number): Promise<DreamItem[]>;
     projectStats(ownerId: string): Record<string, ProjectStats<DreamItem>>;
     projectResults(
       ownerId: string,
@@ -352,6 +377,14 @@ export function createInbox(options: {
       );
       if (sameProject.length >= limits.perProject) continue;
       record.proposals.push(proposal);
+      if (proposal.change.project)
+        record.suggested = [
+          {
+            name: proposal.change.project.name,
+            description: proposal.change.project.brief.description,
+          },
+          ...(record.suggested ?? []),
+        ].slice(0, limits.suggested);
       record.made.count++;
       added++;
     }
@@ -516,19 +549,20 @@ export function createInbox(options: {
           ...record.reasons.map(({ title, reason }) => `- ${title}${reason ? `: ${reason}` : ""}`),
         ]
       : [];
-  /** New projects from what recurs in the newest liked images. */
-  async function ideasFor(
-    ownerId: string,
-    record: InboxRecord,
-    writer: InboxWriter,
-    liked: DreamItem[],
-  ) {
+  /** New projects from what recurs in liked images drawn across the account's history. */
+  async function ideasFor(ownerId: string, record: InboxRecord, writer: InboxWriter) {
+    const liked = await options.dream.likedSpread(ownerId, likes.from);
     if (liked.length < likes.after) return null;
     const list = projects.list(ownerId);
-    const taken = new Set([
-      ...list.map((project) => `project:${lower(project.name)}`),
-      ...record.proposals.map((entry) => entry.key),
-    ]);
+    const suggested = [
+      ...record.proposals.flatMap(({ change: { project } }) =>
+        project ? [{ name: project.name, description: project.brief.description }] : [],
+      ),
+      ...(record.suggested ?? []),
+    ].filter(
+      (entry, index, all) =>
+        all.findIndex((other) => lower(other.name) === lower(entry.name)) === index,
+    );
     const { text } = await writer.chat({
       call: "dream",
       model: await writer.model("dream", false, options.text(ownerId)),
@@ -546,14 +580,24 @@ export function createInbox(options: {
             ...(list.length
               ? list.map((project) => `- ${project.name}: ${briefSummary(project.brief)}`)
               : ["(none yet)"]),
+            ...(suggested.length
+              ? [
+                  "Recently suggested:",
+                  ...suggested.map(({ name, description }) => `- ${name}: ${description}`),
+                ]
+              : []),
             ...declined(record),
           ].join("\n"),
         },
       ],
-      temperature: 0.4,
+      temperature: 0.8,
       maxTokens: 2500,
     });
-    return ideasFrom(parsed(text), { liked, taken, at: stamp() });
+    return ideasFrom(parsed(text), {
+      liked,
+      names: [...list.map((project) => project.name), ...suggested.map((entry) => entry.name)],
+      at: stamp(),
+    });
   }
   /** Brief edits for projects whose results keep missing, or whose keeps share something. */
   async function editsFor(ownerId: string, record: InboxRecord, writer: InboxWriter) {
@@ -760,7 +804,7 @@ export function createInbox(options: {
         save(ownerId, latest);
         return true;
       };
-      const ideas = await asked((owner, latest, writer) => ideasFor(owner, latest, writer, liked));
+      const ideas = await asked(ideasFor);
       const briefs = await asked(editsFor);
       return ideas || briefs;
     },
