@@ -861,6 +861,31 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [location.key, routeView, setFilters, dropState]);
+  // Images and Videos each keep their own scroll position; a kind not yet shown opens at the top.
+  const kindTops = useRef<Partial<Record<MediaKind, number>>>({});
+  const shownKind = useRef(kind);
+  const kindReturn = useRef<number | null>(null);
+  useEffect(() => {
+    if (routeView) return;
+    const save = () => (kindTops.current[kind] = window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [kind, routeView]);
+  useLayoutEffect(() => {
+    if (shownKind.current === kind) return;
+    shownKind.current = kind;
+    if (routeView) return;
+    kindReturn.current = kindTops.current[kind] ?? 0;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [kind, routeView]);
+  useEffect(() => {
+    if (kindReturn.current === null || !listingReady) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: kindReturn.current ?? 0, behavior: "instant" });
+      kindReturn.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [kind, listingReady]);
   const leaveView = (keepFilters = false, clearSimilar = false) => {
     if (viewScroll.current) Object.assign(viewScroll.current, { keepFilters, clearSimilar });
     if (state?.viewFrom) void routerNavigate(-1);
