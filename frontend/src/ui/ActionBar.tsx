@@ -145,6 +145,43 @@ function useSideMenus() {
   return !phone && !touch;
 }
 
+/** Whether a side menu where it was placed, flipped or shifted would cover a menu it opens from. */
+function coversParents({
+  x,
+  y,
+  rects,
+  elements,
+}: {
+  x: number;
+  y: number;
+  rects: Record<"floating" | "reference", { x: number; y: number; width: number; height: number }>;
+  elements: { reference: unknown };
+}) {
+  const trigger = elements.reference as Element;
+  const { left, top } = trigger.getBoundingClientRect();
+  const box = {
+    left: left + x - rects.reference.x,
+    top: top + y - rects.reference.y,
+    width: rects.floating.width,
+    height: rects.floating.height,
+  };
+  for (
+    let menu = trigger.closest("[data-menu-dropdown]");
+    menu;
+    menu = menu.parentElement?.closest("[data-menu-dropdown]") ?? null
+  ) {
+    const parent = menu.getBoundingClientRect();
+    if (
+      box.left < parent.right - 1 &&
+      box.left + box.width > parent.left + 1 &&
+      box.top < parent.bottom - 1 &&
+      box.top + box.height > parent.top + 1
+    )
+      return true;
+  }
+  return false;
+}
+
 /** The groups as Menu items. Render inside a Menu.Dropdown. */
 export function ActionMenuItems({
   groups,
@@ -333,17 +370,19 @@ function MenuRows({
                   ...popupMiddlewares,
                   size: {
                     padding: 12,
-                    ...(!leaf &&
-                      onOversized && {
-                        apply({ availableHeight, elements }) {
-                          if (
-                            open &&
+                    ...(onOversized && {
+                      apply(state) {
+                        const { availableHeight, elements } = state;
+                        if (!open) return;
+                        if (
+                          (!leaf &&
                             availableHeight > 0 &&
-                            elements.floating.scrollHeight > availableHeight + 1
-                          )
-                            onOversized([id]);
-                        },
-                      }),
+                            elements.floating.scrollHeight > availableHeight + 1) ||
+                          coversParents(state)
+                        )
+                          onOversized([id]);
+                      },
+                    }),
                   },
                 }}
               >
