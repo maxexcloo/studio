@@ -225,7 +225,7 @@ export function GroupsAdmin({ heading }: { heading: ReactNode }) {
         columns={[
           {
             key: "group",
-            header: "Group",
+            header: "Name",
             sortValue: (group) => group.name,
             cell: (group) => (
               <>

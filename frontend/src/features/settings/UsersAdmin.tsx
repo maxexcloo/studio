@@ -121,7 +121,7 @@ const usageLine = (usage?: GalleryOwner) =>
     usage?.images && plural(usage.images, "Image"),
     usage?.videos && plural(usage.videos, "Video"),
     usage?.cloudJobs && plural(usage.cloudJobs, "Cloud Job"),
-    usage?.gpuMs && `${Math.max(1, Math.round(usage.gpuMs / 60_000))} GPU min`,
+    usage?.gpuMs && `${Math.max(1, Math.round(usage.gpuMs / 60_000)).toLocaleString()} GPU min`,
   ]
     .filter(Boolean)
     .join(" · ") || "None";
@@ -283,6 +283,10 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
     data.accessProfiles.find((group) => group.id === account.accessProfileId);
   const identitiesOf = (account: Account) =>
     (data.gateway?.links || []).filter((link) => link.accountId === account.id);
+  const signIns = (account: Account) =>
+    [account.signInLinked && "Single Sign-On", identitiesOf(account).length > 0 && "Chat Gateway"]
+      .filter(Boolean)
+      .join(" · ");
   const defaultGroup = data.accessProfiles.find(
     (group) => group.id === data.defaultAccessProfileId,
   );
@@ -329,12 +333,12 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
         columns={[
           {
             key: "account",
-            header: "Account",
+            header: "Name",
             main: true,
             sortValue: (account) => account.username,
             cell: (account) => (
               <>
-                {/* Its badges follow the name; phones keep the group on the same line. */}
+                {/* Its flags follow the name; phones keep the group on the same line. */}
                 <Group gap="xs" wrap="nowrap" justify="space-between">
                   <NameWithFlags
                     name={
@@ -343,32 +347,20 @@ export function UsersAdmin({ heading }: { heading: ReactNode }) {
                       </Text>
                     }
                     flags={
-                      (account.disabled ||
-                        account.role === "administrator" ||
-                        account.signInLinked ||
-                        identitiesOf(account).length > 0) && (
-                        <>
-                          {(account.disabled || account.role === "administrator") && (
-                            <Badge miw="max-content" color={account.disabled ? "red" : "gray"}>
-                              {account.disabled ? "Disabled" : "Administrator"}
-                            </Badge>
-                          )}
-                          {account.signInLinked && (
-                            <Badge miw="max-content" color="gray">
-                              Single Sign-On
-                            </Badge>
-                          )}
-                          {identitiesOf(account).length > 0 && (
-                            <Badge miw="max-content" color="gray">
-                              Chat Gateway
-                            </Badge>
-                          )}
-                        </>
+                      (account.disabled || account.role === "administrator") && (
+                        <Badge miw="max-content" color={account.disabled ? "red" : "gray"}>
+                          {account.disabled ? "Disabled" : "Administrator"}
+                        </Badge>
                       )
                     }
                   />
                   {phone && groupCell(account)}
                 </Group>
+                {signIns(account) && (
+                  <Text size="xs" c="dimmed">
+                    {signIns(account)}
+                  </Text>
+                )}
               </>
             ),
           },

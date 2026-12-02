@@ -320,7 +320,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           filters={
             includedMenus.length > 1 && (
               <FilterChoices
-                label="Used In"
+                label="Used By"
                 data={includedMenus}
                 value={menuFilter}
                 onChange={setMenu}
@@ -432,7 +432,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
             },
             {
               key: "menu",
-              header: "Used In",
+              header: "Used By",
               sortValue: usedInLabel,
               cell: (style) => (
                 <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
