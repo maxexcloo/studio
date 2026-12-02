@@ -1786,7 +1786,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await page.getByRole("menuitem", { name: "Save Frame as Image", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Saved to Uploads", exact: true })).toBeVisible();
   expect(state.referenceRequests.at(-1)).toEqual({ save: true, galleryItemId: "clip", frame: 0 });
-  await page.getByRole("menuitem", { name: "Use Frame as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect
     .poll(() => state.referenceRequests.at(-1))
     .toEqual({ galleryItemId: "clip", frame: 0 });

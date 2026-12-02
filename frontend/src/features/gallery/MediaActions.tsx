@@ -150,7 +150,7 @@ function useSaveFrame(item: MediaItem): Action {
 }
 
 /**
- * Edit › Use as Reference: adds the image to the composer's references, on a model that takes them
+ * Edit › Reference in Composer: adds the image to the composer's references, on a model that takes them
  * (useReferenceModel). A video gives the frame showing in the viewer, or its last frame from
  * elsewhere.
  */
@@ -166,7 +166,7 @@ function useReferenceAction(
   const video = item.type === "video";
   return {
     id: "use-reference",
-    label: video ? "Use Frame as Reference" : "Use as Reference",
+    label: "Reference in Composer",
     icon: icons.reference,
     disabled: !model.available || reference.isPending,
     keepOpen: true,
@@ -546,7 +546,7 @@ export function useMediaActions(
         menu: image
           ? changeMenu(
               "edit",
-              [[reference].filter((action): action is Action => Boolean(action))],
+              [],
               [
                 {
                   id: "edit-image",
@@ -560,6 +560,7 @@ export function useMediaActions(
                       profileId: editProfileId,
                     }),
                 },
+                ...(reference ? [reference] : []),
               ],
             )
           : [
