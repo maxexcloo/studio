@@ -867,7 +867,11 @@ function QueueSetRow({
               )}
               {(waiting || paused) && unfinished && <Menu.Divider />}
               {waiting && active && (
-                <Menu.Item color="red" onClick={() => setConfirming("cancel-waiting")}>
+                <Menu.Item
+                  color="red"
+                  leftSection={<icons.cancelWaiting size={16} />}
+                  onClick={() => setConfirming("cancel-waiting")}
+                >
                   Cancel Waiting
                 </Menu.Item>
               )}

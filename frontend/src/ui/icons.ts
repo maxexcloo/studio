@@ -108,6 +108,7 @@ import {
   TextQuote,
   ThumbsDown,
   ThumbsUp,
+  TimerOff,
   Trash2,
   Trophy,
   Undo2,
@@ -159,6 +160,8 @@ export const icons = {
   /** A Reddit user or Civitai creator bookmarked, and bookmarking one. */
   bookmarkedUser: UserRoundCheck,
   bookmarkUser: UserRoundPlus,
+  /** Cancel Waiting: queued work that hasn't started leaves the queue. */
+  cancelWaiting: TimerOff,
   /** Browsing a site for media to import, such as Redlib. */
   browse: Globe,
   /** People: Library › People. */
