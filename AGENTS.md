@@ -194,7 +194,8 @@ recur across features.
   does nothing until a theme runs.
 - Like and Dislike rate an item and teach taste. A Dislike never deletes: it
   hides the item with Undo, and the gallery's Disliked filter shows it again.
-  Dream's Accept keeps a result unrated. Like accepts and rates it.
+  Dream's Accept keeps a result unrated. Like accepts and rates it. Animating
+  your own image likes it, server-side, whatever its rating was.
 - Dream is one view, with its own look as dating apps have it: the card on a
   black stage, dark in either scheme, the gallery viewer's title and metadata
   panel over the media's top left (title up to two lines, metadata wrapping),

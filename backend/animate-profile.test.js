@@ -3,6 +3,7 @@ import test from "node:test";
 
 import {
   animateProfile,
+  animatedSourceId,
   dreamFrames,
   dreamVideoProfile,
   startFrameSize,
@@ -272,4 +273,12 @@ test("Dream favours models that can reach the requested length and applies durat
   assert.deepEqual(extended.length, { frames: 161 });
   const cloudPick = dreamVideoProfile([short, long, cloud], { ...choices, backend: "cloud" });
   assert.deepEqual(cloudPick.length, { duration: 15 });
+});
+
+test("an animation's source is its first reference, else its parent result", () => {
+  const input = (referenceAssets) => ({ input: { kind: "video", referenceAssets } });
+  assert.equal(animatedSourceId({ ...input([{ assetId: "a" }]), parentItemId: "b" }), "a");
+  assert.equal(animatedSourceId({ ...input([{ assetId: "a:last-frame" }]) }), "a");
+  assert.equal(animatedSourceId({ ...input([]), parentItemId: "b" }), "b");
+  assert.equal(animatedSourceId(input(undefined)), "");
 });
