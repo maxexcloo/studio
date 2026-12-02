@@ -5,7 +5,6 @@ import {
   Box,
   Button,
   Menu,
-  Select,
   Stack,
   Text,
   TextInput,
@@ -25,6 +24,7 @@ import {
   maxRedlibFeeds,
   redlibDefaultViews,
   redlibFeedPath,
+  redlibFeedSubreddits,
   redlibPagePath,
   redlibPeriods,
   redlibPlace,
@@ -42,6 +42,7 @@ import {
 import { post } from "../../api";
 import { menuWidth } from "../../theme";
 import { BrowserFrame } from "../../ui/BrowserFrame";
+import { type BrowserList, BrowserLists } from "../../ui/BrowserLists";
 import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
@@ -88,9 +89,10 @@ function placeName(place: RedlibPlace | undefined, post: boolean) {
 }
 
 // Redlib's pages take Studio's colours and font (its bridge applies them), so the frame reads as
-// part of the page, and keep the room the frame's floating actions need at their end.
+// part of the page, keep the room the frame's floating actions need at their end, and link
+// listings in the account's views.
 let font: Promise<ArrayBuffer | undefined> | undefined;
-function redlibLook(frame: HTMLElement) {
+function redlibLook(frame: HTMLElement, views: Record<RedlibPlace["kind"], RedlibView>) {
   const root = document.documentElement;
   const style = getComputedStyle(root);
   const token = (name: string) => style.getPropertyValue(name).trim();
@@ -99,6 +101,12 @@ function redlibLook(frame: HTMLElement) {
     .catch(() => undefined);
   return font.then((data) => ({
     font: data,
+    // What follows a bare path to open it in its view.
+    views: {
+      front: redlibViewPath({ kind: "front", base: "/" }, views.front),
+      subreddit: redlibViewPath({ kind: "subreddit", base: "" }, views.subreddit),
+      user: redlibViewPath({ kind: "user", base: "" }, views.user),
+    },
     theme: {
       scheme: root.dataset.mantineColorScheme ?? "light",
       accent: token("--mantine-primary-color-filled"),
@@ -139,8 +147,8 @@ export function GalleryRedlib({
   const [currentPath, setCurrentPath] = useState<string>();
   const [metadataFor, setMetadataFor] = useState<string>();
   const [creating, setCreating] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [editing, setEditing] = useState<RedlibFeed>();
+  const [removing, setRemoving] = useState<RedlibFeed>();
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [imported, flash] = useFlash<string>();
@@ -149,9 +157,6 @@ export function GalleryRedlib({
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
-  const users = feeds
-    .filter((feed) => redlibUser(feed.path))
-    .sort((a, b) => a.name.localeCompare(b.name));
   let path: string | undefined;
   let linkError: string | undefined;
   try {
@@ -204,7 +209,6 @@ export function GalleryRedlib({
     place &&
     (feeds.find((feed) => feed.path.toLowerCase() === place.base.toLowerCase()) ?? bookmark);
   const current = shownFeed ?? (postId ? selected : undefined);
-  const editable = current && !redlibUser(current.path);
   const BookmarkIcon = user
     ? bookmark
       ? icons.bookmarkedUser
@@ -216,7 +220,7 @@ export function GalleryRedlib({
   const sendLook = () => {
     const element = frame.current;
     if (!element) return;
-    void redlibLook(element).then((look) =>
+    void redlibLook(element, views).then((look) =>
       element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
     );
   };
@@ -230,11 +234,89 @@ export function GalleryRedlib({
     setFeedId(id);
     navigate(redlibViewed(feeds.find((feed) => feed.id === id)?.path ?? "/", views));
   };
+  // Feeds of several subreddits are lists of their own; single subreddits and users list together.
+  const byName = (a: RedlibFeed, b: RedlibFeed) => a.name.localeCompare(b.name);
+  const subredditsOf = (feed: RedlibFeed) =>
+    redlibUser(feed.path) ? [] : redlibFeedSubreddits(feed.path);
+  const without = (feed: RedlibFeed, name: string) => {
+    const rest = subredditsOf(feed).filter((other) => other !== name);
+    saveFeeds(
+      rest.length
+        ? feeds.map((other) => (other === feed ? { ...feed, path: redlibFeedPath(rest) } : other))
+        : feeds.filter((other) => other !== feed),
+    );
+  };
+  const bookmarks = (name: string, items: RedlibFeed[]): BrowserList[] =>
+    items.length
+      ? [
+          {
+            id: name,
+            name,
+            current: items.includes(shownFeed!),
+            entries: items.sort(byName).map((feed) => ({
+              id: feed.id,
+              name: feed.name,
+              current: feed === shownFeed,
+              onOpen: () => browse(feed.id),
+              onRemove: () => saveFeeds(feeds.filter((other) => other !== feed)),
+            })),
+          },
+        ]
+      : [];
+  const lists: BrowserList[] = [
+    {
+      id: "front",
+      name: "Front Page",
+      current: place?.kind === "front",
+      onOpen: () => navigate(redlibViewed("/", views)),
+    },
+    ...feeds
+      .filter((feed) => subredditsOf(feed).length > 1)
+      .sort(byName)
+      .map((feed) => ({
+        id: feed.id,
+        name: feed.name,
+        current: feed === shownFeed,
+        entries: subredditsOf(feed).map((name) => ({
+          id: name,
+          name: `r/${name}`,
+          current: subreddit === name,
+          onOpen: () => navigate(redlibViewed(`/r/${name}`, views)),
+          onRemove: () => without(feed, name),
+        })),
+        onOpen: () => browse(feed.id),
+        actions: [
+          {
+            label: "Edit",
+            onClick: () => {
+              save.reset();
+              setEditing(feed);
+            },
+          },
+          {
+            label: "Remove",
+            color: "red" as const,
+            onClick: () => {
+              save.reset();
+              setRemoving(feed);
+            },
+          },
+        ],
+      })),
+    ...bookmarks(
+      "Subreddits",
+      feeds.filter((feed) => subredditsOf(feed).length === 1),
+    ),
+    ...bookmarks(
+      "Users",
+      feeds.filter((feed) => redlibUser(feed.path)),
+    ),
+  ];
   const view = (kind: RedlibPlace["kind"], next: RedlibView) =>
     setViews({ ...views, [kind]: next });
 
   // An open page follows Studio between light and dark.
-  useEffect(sendLook, [scheme]);
+  useEffect(sendLook, [scheme, views]);
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
@@ -284,29 +366,9 @@ export function GalleryRedlib({
       <BrowserFrame
         title="Browse Reddit"
         where={
-          <Select
-            aria-label="Redlib Feed"
-            data={[
-              { value: "", label: "Front Page" },
-              ...[
-                { group: "Feeds", items: feeds.filter((feed) => !users.includes(feed)) },
-                { group: "Users", items: users },
-              ]
-                .filter(({ items }) => items.length)
-                .map(({ group, items }) => ({
-                  group,
-                  items: items.map(({ id, name }) => ({ value: id, label: name })),
-                })),
-            ]}
-            allowDeselect={false}
-            value={current?.id ?? (place?.kind === "front" ? "" : null)}
-            placeholder={placeName(place, Boolean(postId))}
-            onOptionSubmit={browse}
-            size="sm"
-            flex={1}
-            miw={0}
-            maw={phone ? undefined : 280}
-          />
+          <Text fw={500} truncate>
+            {current?.name ?? placeName(place, Boolean(postId))}
+          </Text>
         }
         search={{
           label: "Search Reddit",
@@ -368,6 +430,23 @@ export function GalleryRedlib({
                 </ActionIcon>
               </Tooltip>
             )}
+            <BrowserLists
+              lists={lists}
+              pending={!preferences.data || save.isPending}
+              leading={
+                feeds.length < maxRedlibFeeds
+                  ? {
+                      label: "New Feed",
+                      onClick: () => {
+                        save.reset();
+                        setName("");
+                        setLink("");
+                        setCreating(true);
+                      },
+                    }
+                  : undefined
+              }
+            />
             {status && (
               <Text c="dimmed" size="xs" role="status" px="xs" truncate>
                 {status}
@@ -400,71 +479,29 @@ export function GalleryRedlib({
                   {imported === postId ? "Imported" : "Import"}
                 </Button>
               ))}
-            <Menu position="top-end" width={menuWidth}>
-              <PopupTooltip label="Actions">
-                <Menu.Target>
-                  <ActionIcon variant="subtle" color="gray" aria-label="Actions">
-                    <icons.more size={18} />
-                  </ActionIcon>
-                </Menu.Target>
-              </PopupTooltip>
-              <Menu.Dropdown>
-                {Boolean(postId && inspected?.images) && (
-                  <>
-                    <Menu.Item
-                      leftSection={<icons.details size={16} />}
-                      disabled={metadata.isFetching || Boolean(metadataLabel)}
-                      onClick={() =>
-                        metadata.isError ? void metadata.refetch() : setMetadataFor(postId)
-                      }
-                    >
-                      {metadataLabel ??
-                        (metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata")}
-                    </Menu.Item>
-                    <Menu.Divider />
-                  </>
-                )}
-                <Menu.Item
-                  leftSection={<icons.add size={16} />}
-                  disabled={!preferences.data || feeds.length >= maxRedlibFeeds}
-                  onClick={() => {
-                    save.reset();
-                    setName("");
-                    setLink("");
-                    setCreating(true);
-                  }}
-                >
-                  New Feed…
-                </Menu.Item>
-                {editable && (
+            {Boolean(postId && inspected?.images) && (
+              <Menu position="top-end" width={menuWidth}>
+                <PopupTooltip label="Actions">
+                  <Menu.Target>
+                    <ActionIcon variant="subtle" color="gray" aria-label="Actions">
+                      <icons.more size={18} />
+                    </ActionIcon>
+                  </Menu.Target>
+                </PopupTooltip>
+                <Menu.Dropdown>
                   <Menu.Item
-                    leftSection={<icons.edit size={16} />}
-                    disabled={!preferences.data}
-                    onClick={() => {
-                      save.reset();
-                      setEditing(true);
-                    }}
+                    leftSection={<icons.details size={16} />}
+                    disabled={metadata.isFetching || Boolean(metadataLabel)}
+                    onClick={() =>
+                      metadata.isError ? void metadata.refetch() : setMetadataFor(postId)
+                    }
                   >
-                    Edit Feed
+                    {metadataLabel ??
+                      (metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata")}
                   </Menu.Item>
-                )}
-                {editable && (
-                  <>
-                    <Menu.Divider />
-                    <Menu.Item
-                      color="red"
-                      leftSection={<icons.delete size={16} />}
-                      onClick={() => {
-                        save.reset();
-                        setRemoving(true);
-                      }}
-                    >
-                      Remove Feed
-                    </Menu.Item>
-                  </>
-                )}
-              </Menu.Dropdown>
-            </Menu>
+                </Menu.Dropdown>
+              </Menu>
+            )}
           </>
         }
         onRefresh={() => navigate(pagePath)}
@@ -550,9 +587,9 @@ export function GalleryRedlib({
           </Stack>
         </form>
       </PhoneModal>
-      {editing && current && (
+      {editing && (
         <GalleryRedlibFeed
-          feed={current}
+          feed={editing}
           feeds={feeds}
           pending={save.isPending}
           error={save.error?.message}
@@ -561,34 +598,34 @@ export function GalleryRedlib({
               next,
               () => {
                 // The edited feed's page follows its new subreddits.
-                const edited = next.find(({ id }) => id === current.id);
-                if (edited && shownFeed === current) navigate(redlibViewed(edited.path, views));
-                setEditing(false);
+                const edited = next.find(({ id }) => id === editing.id);
+                if (edited && shownFeed === editing) navigate(redlibViewed(edited.path, views));
+                setEditing(undefined);
               },
               previous,
             )
           }
-          onClose={() => setEditing(false)}
+          onClose={() => setEditing(undefined)}
         />
       )}
       <ConfirmDialog
-        opened={removing}
+        opened={Boolean(removing)}
         title="Remove Feed"
         action="Remove"
         pending={save.isPending}
         error={save.error?.message}
         onConfirm={() =>
           saveFeeds(
-            feeds.filter((feed) => feed !== current),
+            feeds.filter((feed) => feed !== removing),
             () => {
-              if (current === shownFeed) browse("");
-              setRemoving(false);
+              if (removing === shownFeed) navigate(redlibViewed("/", views));
+              setRemoving(undefined);
             },
           )
         }
-        onClose={() => setRemoving(false)}
+        onClose={() => setRemoving(undefined)}
       >
-        Remove {current?.name} from your Redlib feeds.
+        Remove {removing?.name} from your Redlib feeds.
       </ConfirmDialog>
     </>
   );

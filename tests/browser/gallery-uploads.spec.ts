@@ -360,6 +360,13 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   const browser = page.getByRole("dialog", { name: "Browse Reddit" });
   const importPost = browser.getByRole("button", { name: "Import", exact: true });
   const actions = browser.getByRole("button", { name: "Actions", exact: true });
+  const lists = browser.getByRole("button", { name: "Lists", exact: true });
+  /** Opens a list in Lists, or with `entry` opens that entry. */
+  const openList = async (list: string, entry?: string) => {
+    await lists.click();
+    await page.getByRole("button", { name: list, exact: true }).click();
+    if (entry) await page.getByRole("button", { name: entry, exact: true }).click();
+  };
   // One bar at the top: the frame fills the rest, with no footer and no way out to a new tab.
   await expect
     .poll(() =>
@@ -375,8 +382,8 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   // Import shows only on a post.
   await expect(importPost).toBeHidden();
   for (const name of ["Alpine", "Weekend"]) {
-    await browser.getByRole("combobox", { name: "Redlib Feed" }).click();
-    await page.getByRole("option", { name, exact: true }).click();
+    // Single subreddits list together; opening one opens it in its default view.
+    await openList("Subreddits", name);
     await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
       "src",
       origin + feedPath + "/hot",
@@ -406,20 +413,21 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     "src",
     origin + "/search?q=alpine+lakes&sort=relevance&t=all",
   );
-  await actions.click();
-  await page.getByRole("menuitem", { name: "New Feed…" }).click();
+  await lists.click();
+  await page.getByRole("button", { name: "New Feed", exact: true }).click();
   const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
   await addFeed.getByRole("textbox", { name: "Name" }).fill("Local Photos");
   await addFeed.getByRole("textbox", { name: "Subreddits" }).fill(`Landscape ${native}/r/alpine`);
   await addFeed.getByRole("button", { name: "Create" }).click();
   await expect(addFeed).toBeHidden();
-  await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local Photos");
+  await expect(browser.getByText("Local Photos", { exact: true })).toBeVisible();
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
     origin + newFeedPath + "/top?t=week",
   );
-  await actions.click();
-  await page.getByRole("menuitem", { name: "Edit Feed" }).click();
+  // A feed of several subreddits is a list of them, edited from its heading.
+  await openList("Local Photos");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
   const editFeed = page.getByRole("dialog", { name: "Edit Redlib Feed" });
   await editFeed.getByRole("textbox", { name: "Add Subreddits" }).fill("r/Glaciers");
   await editFeed.getByRole("button", { name: "Add", exact: true }).click();
@@ -441,32 +449,39 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     "src",
     origin + "/r/alpine+glaciers/top?t=week",
   );
+  await openList("Local Photos");
+  await page.getByRole("button", { name: "Remove r/glaciers" }).click();
+  await expect
+    .poll(() => preferences.preferences.redlibFeeds)
+    .toContainEqual(expect.objectContaining({ name: "Local Photos", path: "/r/alpine" }));
+  // Left with one subreddit, Local Photos lists with the others; Back to Lists leaves a list.
+  await page.getByRole("button", { name: "Weekend", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Lists" }).click();
+  await page.getByRole("button", { name: "Open Weekend" }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+landscape/top?t=week",
+  );
   const frame = page.frameLocator('iframe[title="Redlib"]');
-  const feed = browser.getByRole("combobox", { name: "Redlib Feed" });
   const bookmarkUser = browser.getByRole("button", { name: "Bookmark u/Alpine-Fan" });
   const userFeed = { name: "u/Alpine-Fan", path: "/user/Alpine-Fan/submitted" };
   await frame.getByRole("link", { name: "u/Alpine-Fan" }).click();
   await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
   await bookmarkUser.click();
   await expect(bookmarkUser).toHaveAttribute("aria-pressed", "true");
-  await expect(feed).toHaveValue(userFeed.name);
+  await expect(browser.getByText(userFeed.name, { exact: true })).toBeVisible();
   await expect
     .poll(() => preferences.preferences.redlibFeeds)
     .toContainEqual(expect.objectContaining(userFeed));
-  await feed.click();
-  await page.getByRole("option", { name: userFeed.name, exact: true }).click();
+  await openList("Users", userFeed.name);
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
     origin + userFeed.path + "?sort=new",
   );
-  // A bookmarked user's feed has nothing to edit.
-  await actions.click();
-  await expect(page.getByRole("menuitem", { name: "New Feed…" })).toBeVisible();
-  await expect(page.getByRole("menuitem", { name: "Edit Feed" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
+  // Actions are only a post's.
+  await expect(actions).toBeHidden();
   await bookmarkUser.click();
-  await expect(feed).toHaveValue("");
-  await expect(feed).toHaveAttribute("placeholder", userFeed.name);
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
   expect(preferences.preferences.redlibFeeds).toHaveLength(3);
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();
