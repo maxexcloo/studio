@@ -123,6 +123,7 @@ export function createGenerationQueue({
     submitGeneration: (job, account, residentModel) =>
       generationRoutes.submitGeneration(job, account, {
         residentModel,
+        splitBatch: Boolean(job.queueBatch),
         residentPermitted: () =>
           dream().useLoadedProfile(job.ownerId) && !store.job(job.ownerId, job.id)?.cancelRequested,
         sameModelOnly:

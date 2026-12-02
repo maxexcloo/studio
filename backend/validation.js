@@ -173,20 +173,19 @@ const listedModels = (info, workflow) => {
   return optionsFor(info, workflow.graph?.[control?.node]?.class_type, control?.input);
 };
 
-/**
- * The two-GPU copy a run of two or more pictures may take on Radiance where the worker lists
- * one: the model's `-fast` twin, or the `-refs` one for Qwen and Noct. A run with LoRAs keeps its
- * stack's model, and one already on `-refs` has no further twin.
- */
-export function fastTwin(body, info) {
-  if (body.kind !== "image" || body.count < 2 || body.loras?.length) return "";
-  const workflow = resolveImageMode(
-    getCustomWorkflow(body.workflow, body.profileBackend) || {},
-    body,
-  );
-  const models = listedModels(info, workflow);
-  return (
-    [`${body.modelName}-fast`, `${body.modelName}-refs`].find((name) => models.includes(name)) || ""
+/** A paired two-GPU image model for a batch, including jobs split by the provider's batch limit. */
+export function dualGpuImageModel(body, models, splitBatch = false) {
+  if (
+    body.kind !== "image" ||
+    (!splitBatch && body.count < 2) ||
+    body.loras?.length ||
+    !models?.some(({ id, tp }) => id === body.modelName && tp === 1)
+  )
+    return;
+  const workflow = getCustomWorkflow(body.workflow, body.profileBackend);
+  if (!workflow || !resolveImageMode(workflow, body).controls?.model) return;
+  return [`${body.modelName}-fast`, `${body.modelName}-refs`].find((twin) =>
+    models.some(({ id, tp }) => id === twin && tp === 2),
   );
 }
 

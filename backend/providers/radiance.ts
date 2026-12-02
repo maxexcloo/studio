@@ -15,6 +15,7 @@ interface RadianceModel {
   /** cold, loading, resident, closing, parked or failed. */
   state: string;
   loads?: number;
+  tp?: number;
   capabilities?: { video_guide_audio?: boolean };
 }
 interface RadianceVideo {
@@ -540,6 +541,7 @@ export class RadianceClient {
         id: String(model.id),
         state: String(model.state || ""),
         ...(Number.isSafeInteger(model.loads) ? { loads: model.loads } : {}),
+        ...(Number.isSafeInteger(model.tp) ? { tp: model.tp } : {}),
         ...(typeof guide === "boolean" ? { capabilities: { video_guide_audio: guide } } : {}),
       };
     });
@@ -598,9 +600,13 @@ export class RadianceClient {
       const { live } = await (
         await this.call("GET", route, undefined, AbortSignal.timeout(2000))
       ).json();
-      return (live?.models || []).every(
-        (model: Values) =>
-          !(model.in_flight || model.waiting) || models.includes(String(model.parent || model.id)),
+      return (
+        Array.isArray(live?.models) &&
+        live.models.every(
+          (model: Values) =>
+            !(model.in_flight || model.waiting) ||
+            models.includes(String(model.parent || model.id)),
+        )
       );
     } catch {
       return false;
