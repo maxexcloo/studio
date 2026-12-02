@@ -20,7 +20,8 @@ const running = (item: ModelDownload) => ["downloading", "queued"].includes(item
  */
 export function useModelDownloads() {
   const client = useQueryClient();
-  const seenCompleted = useRef(new Set<string>());
+  // Downloads already finished when the page first reads the queue are in the models it loaded.
+  const seenCompleted = useRef<Set<string> | null>(null);
   const query = useQuery({
     ...downloadsQuery,
     enabled: useIsAdmin(),
@@ -37,7 +38,8 @@ export function useModelDownloads() {
         .filter((item) => item.status === "done")
         .map((item) => `${item.id}:${item.finishedAt || ""}`),
     );
-    if ([...completed].some((key) => !seenCompleted.current.has(key))) {
+    const seen = seenCompleted.current;
+    if (seen && [...completed].some((key) => !seen.has(key))) {
       void fetchModels(false)
         .then((models) => client.setQueryData(modelsQuery.queryKey, models))
         .catch(failure);
