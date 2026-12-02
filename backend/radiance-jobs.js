@@ -485,8 +485,10 @@ async function runRadiance(
       return;
     }
     const failure = describeFailure({ message: error.message });
+    // Radiance refuses an adapter when host memory (its pinned pools or the cgroup) leaves too
+    // little headroom; a restart frees it. Incompatible adapters fail differently and stay terminal.
     const loraHostPressure =
-      /^Radiance: loras: .*of memory is available, .*more is still to be allocated \(the pinned host pools\b/i.test(
+      /^Radiance: loras: .* more is still to be allocated\b.*\(--host-headroom-mib\)/i.test(
         error.message,
       );
     if (

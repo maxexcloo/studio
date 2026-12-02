@@ -9,7 +9,7 @@ import { VideoProgress } from "../gallery/VideoProgress";
 
 import classes from "./DreamPage.module.css";
 
-export type VideoSlot = "deck" | "preview";
+export type VideoSlot = "deck";
 type Player = Partial<Record<VideoSlot, HTMLElement>> & { video?: HTMLVideoElement };
 
 function videoSlots() {
@@ -17,15 +17,15 @@ function videoSlots() {
   let shown = new Set<string>();
   function place(id: string) {
     const player = players.get(id)!;
-    const target = shown.has(id) ? (player.preview ?? player.deck) : undefined;
+    const target = shown.has(id) ? player.deck : undefined;
     const video = player.video;
     if (video && target && video.parentElement !== target) {
-      // A same-document move keeps the decoded frames and playhead through the modal change.
+      // A same-document move keeps the decoded frames and playhead as the card changes.
       if (video.isConnected && target.isConnected && target.moveBefore)
         target.moveBefore(video, null);
       else target.append(video);
     } else if (video && !target) video.remove();
-    if (!player.video && !player.deck && !player.preview) players.delete(id);
+    if (!player.video && !player.deck) players.delete(id);
   }
   return {
     slot(id: string, name: VideoSlot, node: HTMLElement | null) {
