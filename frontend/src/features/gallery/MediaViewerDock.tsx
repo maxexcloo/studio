@@ -10,7 +10,7 @@ import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
 import { mediaTitle } from "./mediaLabels";
-import { mediaSource } from "./mediaSource";
+import { mediaIdentity, mediaSource } from "./mediaSource";
 import { derivation, knownResults, versionGroups, versionSources, versionTree } from "./versions";
 
 import classes from "./MediaViewer.module.css";
@@ -144,7 +144,7 @@ export function MediaViewerDock({
         })
       : [];
   const setEntries = set.map((result, index) => ({
-    key: result.id,
+    key: mediaIdentity(result),
     item: result,
     label: `Show ${mediaTitle(result)} (${index + 1} of ${set.length})`,
   }));
@@ -154,7 +154,7 @@ export function MediaViewerDock({
         <ResultStrip
           label="Gallery Results"
           entries={nearby.map((result) => ({
-            key: result.id,
+            key: mediaIdentity(result),
             item: result,
             label: `Show ${mediaTitle(result)}`,
           }))}
@@ -215,6 +215,7 @@ function ResultStrip({
       ),
     [jobs],
   );
+  const currentSlot = mediaIdentity(current);
   useEffect(() => {
     const element = viewport.current;
     const shown = element?.querySelector<HTMLElement>("[data-current]");
@@ -225,7 +226,7 @@ function ResultStrip({
       left: shown.offsetLeft - (element.clientWidth - shown.offsetWidth) / 2,
       behavior: still ? "instant" : "smooth",
     });
-  }, [current.id, motion]);
+  }, [currentSlot, motion]);
   return (
     <ScrollArea
       className={classes.strip}

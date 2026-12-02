@@ -2115,6 +2115,90 @@ test("Work stopped elsewhere leaves the open Gallery when the queue refreshes @s
   await expect(finished).toBeVisible();
 });
 
+test("A completed queue job keeps its gallery preview while the saved thumbnail loads @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const pending = {
+    ...results(1)[0],
+    id: "running-slot",
+    jobId: "finishing-job",
+    index: 0,
+    status: "pending",
+    url: "",
+    thumbnailUrl: "",
+    preview: image,
+  };
+  const saved = {
+    ...results(1)[0],
+    jobId: pending.jobId,
+    index: pending.index,
+    prompt: "Finished Result",
+    thumbnailUrl: "/finished-thumbnail.svg",
+  };
+  const job = {
+    id: pending.jobId,
+    sessionId: "s",
+    operation: "image",
+    status: "running",
+    input: { prompt: pending.prompt, profileId: "image:test" },
+    items: [pending] as (typeof pending | typeof saved)[],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  state.jobs.push(job);
+
+  let releaseGallery!: () => void;
+  const galleryHeld = new Promise<void>((resolve) => {
+    releaseGallery = resolve;
+  });
+  let releaseThumbnail!: () => void;
+  const thumbnailHeld = new Promise<void>((resolve) => {
+    releaseThumbnail = resolve;
+  });
+  await page.route("**/api/gallery?**", async (route) => {
+    if (job.status === "completed") await galleryHeld;
+    await route.fulfill({
+      json: {
+        items: [job.status === "completed" ? saved : pending],
+        hasMore: false,
+        nextCursor: "",
+      },
+    });
+  });
+  let requestedThumbnail = false;
+  await page.route("**/finished-thumbnail.svg", async (route) => {
+    requestedThumbnail = true;
+    await thumbnailHeld;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: decodeURIComponent(image.slice("data:image/svg+xml,".length)),
+    });
+  });
+
+  try {
+    await page.goto("/images");
+    const preview = page.getByRole("button", { name: "Open image: Browse Result 0", exact: true });
+    await expect(preview.locator("img[data-loaded]")).toHaveAttribute("src", image);
+    await preview.focus();
+
+    job.items = [saved];
+    job.status = "completed";
+    const result = page.getByRole("button", { name: "Open image: Finished Result", exact: true });
+    await expect(result).toBeFocused();
+    await expect.poll(() => requestedThumbnail).toBe(true);
+    await expect(result.locator("img[data-loaded]")).toHaveAttribute("src", image);
+
+    releaseThumbnail();
+    await expect(result.locator("img[data-loaded]")).toHaveAttribute("src", saved.thumbnailUrl);
+    await expect(result.locator("img")).toHaveCount(1);
+  } finally {
+    releaseThumbnail();
+    releaseGallery();
+  }
+});
+
 test("Incoming results keep the viewer on its current item and return focus to that tile", async ({
   page,
 }) => {
