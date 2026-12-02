@@ -434,6 +434,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
   await bookmarkUser.click();
   await expect(bookmarkUser).toHaveAttribute("aria-pressed", "true");
+  await expect(feed).toHaveValue(userFeed.name);
   await expect
     .poll(() => preferences.preferences.redlibFeeds)
     .toContainEqual(expect.objectContaining(userFeed));

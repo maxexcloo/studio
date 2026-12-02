@@ -13,6 +13,7 @@ import {
   TextInput,
   Tooltip,
   VisuallyHidden,
+  useComputedColorScheme,
 } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { Search } from "lucide-react";
@@ -127,7 +128,6 @@ export function GalleryRedlib({
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
   const selected = feeds.find(({ id }) => id === feedId);
-  const editable = selected && !redlibUser(selected.path);
   const users = feeds
     .filter((feed) => redlibUser(feed.path))
     .sort((a, b) => a.name.localeCompare(b.name));
@@ -180,6 +180,12 @@ export function GalleryRedlib({
       : undefined;
   const bookmark =
     target && feeds.find((feed) => feed.path.toLowerCase() === target.path.toLowerCase());
+  // A bookmarked feed's listing shows that feed, however it was reached.
+  const current =
+    bookmark && !postId && bookmark.path.toLowerCase() !== selected?.path.toLowerCase()
+      ? bookmark
+      : selected;
+  const editable = current && !redlibUser(current.path);
   const BookmarkIcon = user
     ? bookmark
       ? icons.bookmarkedUser
@@ -187,6 +193,14 @@ export function GalleryRedlib({
     : bookmark
       ? icons.bookmarkedFeed
       : icons.bookmarkFeed;
+  const scheme = useComputedColorScheme("light");
+  const sendLook = () =>
+    void redlibLook().then((look) =>
+      frame.current?.contentWindow?.postMessage(
+        { type: "studio:redlib:identify", site, ...look },
+        origin,
+      ),
+    );
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
   const browse = (id: string) => {
     setFeedId(id);
@@ -194,6 +208,9 @@ export function GalleryRedlib({
     setPost(undefined);
     setCurrentPath(undefined);
   };
+
+  // An open page follows Studio between light and dark.
+  useEffect(sendLook, [scheme]);
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
@@ -292,8 +309,8 @@ export function GalleryRedlib({
                         })),
                     ]}
                     allowDeselect={false}
-                    value={selected?.id ?? (opened ? "current" : "")}
-                    onChange={(id) => id !== null && id !== "current" && browse(id)}
+                    value={current?.id ?? (opened ? "current" : "")}
+                    onOptionSubmit={(id) => id !== "current" && browse(id)}
                     size="sm"
                     flex={1}
                     miw={0}
@@ -441,7 +458,7 @@ export function GalleryRedlib({
                 </Group>
               </>
             )}
-            <Modal.CloseButton disabled={upload.link.isPending} aria-label="Close" />
+            <Modal.CloseButton disabled={upload.link.isPending} aria-label="Close" ms={0} />
           </Modal.Header>
           <Modal.Body>
             {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
@@ -462,12 +479,7 @@ export function GalleryRedlib({
               onLoad={() => {
                 setPost(undefined);
                 setCurrentPath(undefined);
-                void redlibLook().then((look) =>
-                  frame.current?.contentWindow?.postMessage(
-                    { type: "studio:redlib:identify", site, ...look },
-                    origin,
-                  ),
-                );
+                sendLook();
               }}
               flex={1}
               mih={0}
@@ -529,9 +541,9 @@ export function GalleryRedlib({
           </Stack>
         </form>
       </PhoneModal>
-      {editing && selected && (
+      {editing && current && (
         <GalleryRedlibFeed
-          feed={selected}
+          feed={current}
           feeds={feeds}
           pending={save.isPending}
           error={save.error?.message}
@@ -547,16 +559,16 @@ export function GalleryRedlib({
         error={save.error?.message}
         onConfirm={() =>
           saveFeeds(
-            feeds.filter(({ id }) => id !== feedId),
+            feeds.filter((feed) => feed !== current),
             () => {
-              browse("");
+              if (current === selected) browse("");
               setRemoving(false);
             },
           )
         }
         onClose={() => setRemoving(false)}
       >
-        Remove {selected?.name} from your Redlib feeds.
+        Remove {current?.name} from your Redlib feeds.
       </ConfirmDialog>
     </>
   );
