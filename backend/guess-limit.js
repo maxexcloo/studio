@@ -7,10 +7,10 @@
  *   being checked is turned away, so parallel requests gain nothing.
  * - A handful of remote checks at once overall, so many addresses together
  *   cannot keep the processor busy.
- * - This computer has its own lane that nobody else's failures touch, and it
- *   is never locked out: the owner can always get back in.
+ * - A trusted address (this computer, the tailnet) is never locked out: the
+ *   owner can always get back in.
  *
- * `attempt(key, local, check)` runs `check()` (which resolves true for a
+ * `attempt(key, trusted, check)` runs `check()` (which resolves true for a
  * right password) or answers why it will not: { ok, value, retryAfterMs, reason }.
  */
 export function createGuessLimiter({
@@ -45,24 +45,24 @@ export function createGuessLimiter({
     return found ? Math.max(0, found.lockedUntil - now()) : 0;
   }
 
-  async function attempt(key, local, check) {
-    const lane = local ? "this-computer" : String(key || "unknown");
+  async function attempt(key, trusted, check) {
+    const lane = String(key || "unknown");
     if (busy.has(lane)) return { ok: false, reason: "busy", retryAfterMs: 1000 };
-    if (!local) {
+    if (!trusted) {
       const wait = lockedFor(lane);
       if (wait) return { ok: false, reason: "locked", retryAfterMs: wait };
       if (remoteInFlight >= maxRemoteInFlight)
         return { ok: false, reason: "busy", retryAfterMs: 1000 };
     }
     busy.add(lane);
-    if (!local) remoteInFlight += 1;
+    if (!trusted) remoteInFlight += 1;
     try {
       const value = await check();
       if (value) {
         entries.delete(lane);
         return { ok: true, value };
       }
-      if (!local) {
+      if (!trusted) {
         prune();
         const found = entry(lane) || { failures: 0, lockedUntil: 0, lastFailure: 0 };
         found.failures += 1;
@@ -71,10 +71,10 @@ export function createGuessLimiter({
           found.lockedUntil = now() + Math.min(maxMs, baseMs * 2 ** (found.failures - freeTries));
         entries.set(lane, found);
       }
-      return { ok: false, reason: "wrong", retryAfterMs: local ? 0 : lockedFor(lane) };
+      return { ok: false, reason: "wrong", retryAfterMs: trusted ? 0 : lockedFor(lane) };
     } finally {
       busy.delete(lane);
-      if (!local) remoteInFlight -= 1;
+      if (!trusted) remoteInFlight -= 1;
     }
   }
 
