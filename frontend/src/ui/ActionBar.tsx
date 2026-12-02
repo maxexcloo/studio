@@ -566,12 +566,15 @@ export function OptionsMenu({
       }
       onChange={(open) => {
         setOpened(open);
-        // The closing menu lets go of focus at once rather than at the end of its transition: an
-        // option that turns its control busy disables it, so focus can't return there, and keys
-        // meanwhile would land in the fading menu instead of the page around it.
+        // The closing menu hands focus back at once rather than at the end of its transition, so
+        // keys meanwhile reach the page rather than the fading menu, and a dialog an option opens
+        // returns focus to the control. An option that turns its control busy disables it, so
+        // focus may not stay there.
         const focused = document.activeElement;
-        if (!open && focused instanceof HTMLElement && dropdown.current?.contains(focused))
+        if (!open && focused instanceof HTMLElement && dropdown.current?.contains(focused)) {
           focused.blur();
+          opener.current?.focus({ preventScroll: true });
+        }
       }}
       onOpen={() => {
         opener.current =
