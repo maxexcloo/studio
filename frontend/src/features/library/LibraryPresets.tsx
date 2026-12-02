@@ -6,6 +6,7 @@ import { loadPresetInput } from "../../../../shared/generation-presets";
 import { plural } from "../../../../shared/plural";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionBar } from "../../ui/SelectionBar";
@@ -153,7 +154,17 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
             presetHolds(preset),
           ]}
           initialSort={{ key: "type", descending: false }}
-          empty="No presets."
+          empty={
+            <EmptyState
+              action={
+                <Button variant="default" onClick={() => openComposer("image")}>
+                  Open Composer
+                </Button>
+              }
+            >
+              No presets.
+            </EmptyState>
+          }
           selection={
             selection
               ? {

@@ -293,6 +293,8 @@ test("Model classification saves and reads back while definition administration 
   // A hash-only navigation keeps the previous account in memory; load the new one's grants.
   await page.reload();
   await expect(page.getByText("No presets.", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Open Composer", exact: true }).click();
+  await expect(page).toHaveURL(/\/images$/);
   await page.goto("/library#files");
   await expect(page.getByRole("table", { name: "Library Files", exact: true })).toHaveCount(0);
   expect(writes).toHaveLength(1);
