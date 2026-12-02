@@ -280,6 +280,12 @@ app.use((req, res, next) => {
     "close",
     track(() => routeLabel(req.method, req.originalUrl)),
   );
+  // Defaults a route may tighten (result links send no referrer and allow no framing).
+  res.set({
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Content-Type-Options": "nosniff",
+  });
   next();
 });
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.js).
