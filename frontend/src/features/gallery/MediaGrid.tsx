@@ -156,6 +156,53 @@ export function useWindowSpan(
   return span;
 }
 
+/**
+ * The rows near the view of `grid`, a CSS grid of `count` equal tiles scrolling in `root`: its
+ * columns and one row's height place every row unmeasured. Padding stands in for unrendered rows;
+ * WebKit's scroll anchoring would otherwise follow a tile as the rows swap and move the scroll
+ * position. Until a tile is measured, the first page shows.
+ */
+export function useGridRows(
+  grid: RefObject<HTMLDivElement | null>,
+  count: number,
+  root: HTMLElement | null,
+) {
+  const [rows, setRows] = useState({ columns: 1, pitch: 0 });
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const tile = element.querySelector<HTMLElement>('[role="listitem"]');
+      const pitch = tile ? tile.offsetHeight + (parseFloat(style.rowGap) || 0) : 0;
+      setRows((last) =>
+        last.columns === columns && last.pitch === pitch ? last : { columns, pitch },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [grid, root]);
+  const { columns, pitch } = rows;
+  const rowCount = Math.ceil(count / columns);
+  const span = useWindowSpan(grid, rowCount * pitch, root);
+  const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
+  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 60 / columns;
+  return {
+    columns,
+    pitch,
+    first,
+    last,
+    style: {
+      paddingTop: first * pitch,
+      paddingBottom: Math.max(0, rowCount - last) * pitch,
+      overflowAnchor: "none" as const,
+    },
+  };
+}
+
 /** Tile starts are ordered because each tile joins the shortest lane. */
 function firstAt(tiles: { top: number }[], top: number) {
   let start = 0;

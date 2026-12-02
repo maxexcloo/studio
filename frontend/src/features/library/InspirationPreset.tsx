@@ -2,7 +2,7 @@ import { Alert, Button, Card, Group, Image, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { GenerationInput } from "../../types";
+import type { GenerationInput, Profile } from "../../types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import {
   type Draft,
@@ -22,34 +22,25 @@ import { presetsQuery } from "../generation/PresetPicker";
 import { presetReplacesUnsaved } from "../generation/presets";
 import { ProfilePicker } from "../generation/ProfilePicker";
 
-export function InspirationPreset({ preset }: { preset: LibraryPreset }) {
+/**
+ * Loads an inspiration into the composer for its kind: its prompt alone, or its settings on
+ * `profile` too, asking first where that replaces unsaved work. Render `confirm` beside the action.
+ */
+export function useLoadInspiration() {
   const openComposer = useOpenComposer();
   const { draftForKind, models, profiles, setDraft } = useGeneration();
   const presets = useQuery(presetsQuery).data?.presets;
-  const [selection, setSelection] = useState<GenerationInput | null>(null);
-  const [replacement, setReplacement] = useState<{ draft: Draft; promptOnly: boolean } | null>(
-    null,
-  );
-  const kind = preset.type || "image";
-  const exact = profiles.find(
-    (profile) =>
-      profile.kind === kind &&
-      (isProfile(profile, preset.settings.profileId) ||
-        preset.resources?.some((resource) => resource.profileId === profile.id) ||
-        (profile.model === preset.settings.model &&
-          (!preset.settings.workflow || profile.workflow === preset.settings.workflow))),
-  );
-  const input =
-    selection || (exact ? inputForProfile(initialInput, exact) : { ...initialInput, kind });
-  const profile = profiles.find(
-    (profile) => profile.id === input.profileId && profile.kind === kind,
-  );
-  const fit = compatibleSettings(preset, profile);
+  const [replacement, setReplacement] = useState<{
+    draft: Draft;
+    name: string;
+    promptOnly: boolean;
+  } | null>(null);
   const apply = (next: Draft) => {
     setDraft(next);
-    openComposer(kind);
+    openComposer(next.input.kind);
   };
-  const load = (promptOnly: boolean) => {
+  const load = (preset: LibraryPreset, profile: Profile | undefined, promptOnly: boolean) => {
+    const kind = preset.type || "image";
     const previous = draftForKind(kind);
     const next: Draft = promptOnly
       ? { ...previous, input: { ...previous.input, prompt: preset.prompt } }
@@ -76,10 +67,48 @@ export function InspirationPreset({ preset }: { preset: LibraryPreset }) {
       [],
     );
     const selected = presets?.find(({ id }) => id === previous.presetId);
-    if (presetReplacesUnsaved(saved(previous), saved(next), defaults, selected)) {
-      setReplacement({ draft: next, promptOnly });
-    } else apply(next);
+    if (presetReplacesUnsaved(saved(previous), saved(next), defaults, selected))
+      setReplacement({ draft: next, name: preset.name, promptOnly });
+    else apply(next);
   };
+  const confirm = (
+    <ConfirmDialog
+      opened={Boolean(replacement)}
+      title="Load Inspiration"
+      action="Replace"
+      pending={false}
+      onClose={() => setReplacement(null)}
+      onConfirm={() => {
+        if (replacement) apply(replacement.draft);
+        setReplacement(null);
+      }}
+    >
+      Replace the draft's {replacement?.promptOnly ? "prompt" : "prompt, settings and references"}{" "}
+      with {replacement?.name}?
+    </ConfirmDialog>
+  );
+  return { load, confirm };
+}
+
+export function InspirationPreset({ preset }: { preset: LibraryPreset }) {
+  const { profiles } = useGeneration();
+  const inspiration = useLoadInspiration();
+  const [selection, setSelection] = useState<GenerationInput | null>(null);
+  const kind = preset.type || "image";
+  const exact = profiles.find(
+    (profile) =>
+      profile.kind === kind &&
+      (isProfile(profile, preset.settings.profileId) ||
+        preset.resources?.some((resource) => resource.profileId === profile.id) ||
+        (profile.model === preset.settings.model &&
+          (!preset.settings.workflow || profile.workflow === preset.settings.workflow))),
+  );
+  const input =
+    selection || (exact ? inputForProfile(initialInput, exact) : { ...initialInput, kind });
+  const profile = profiles.find(
+    (profile) => profile.id === input.profileId && profile.kind === kind,
+  );
+  const fit = compatibleSettings(preset, profile);
   return (
     <Card withBorder>
       <Stack>
@@ -102,28 +131,23 @@ export function InspirationPreset({ preset }: { preset: LibraryPreset }) {
           </Alert>
         )}
         <Group>
-          <Button variant="default" size="sm" onClick={() => load(true)}>
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => inspiration.load(preset, profile, true)}
+          >
             Use Prompt
           </Button>
-          <Button size="sm" disabled={!!fit.blockers.length} onClick={() => load(false)}>
+          <Button
+            size="sm"
+            disabled={!!fit.blockers.length}
+            onClick={() => inspiration.load(preset, profile, false)}
+          >
             Use Settings
           </Button>
         </Group>
       </Stack>
-      <ConfirmDialog
-        opened={Boolean(replacement)}
-        title="Load Inspiration"
-        action="Replace"
-        pending={false}
-        onClose={() => setReplacement(null)}
-        onConfirm={() => {
-          if (replacement) apply(replacement.draft);
-          setReplacement(null);
-        }}
-      >
-        Replace the draft's {replacement?.promptOnly ? "prompt" : "prompt, settings and references"}{" "}
-        with {preset.name}?
-      </ConfirmDialog>
+      {inspiration.confirm}
     </Card>
   );
 }
