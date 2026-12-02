@@ -1,12 +1,13 @@
-import { ActionIcon, Group, Tooltip } from "@mantine/core";
+import { ActionIcon, Tooltip } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
-import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronLeft } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
 import {
   type CivitaiPage,
   type CivitaiSearch,
+  type CivitaiViewKind,
   civitaiBookmarkTarget,
   civitaiCreator,
   civitaiFilterCount,
@@ -16,11 +17,15 @@ import {
   civitaiPath,
   civitaiPeriods,
   civitaiSearch,
+  civitaiViewKind,
   civitaiViews,
 } from "../../../../shared/civitai";
 import { BrowserFrame } from "../../ui/BrowserFrame";
-import { FilterChoices, SectionToolbar } from "../../ui/SectionToolbar";
-import { SortMenu } from "../../ui/SortMenu";
+import { type BrowserView, BrowserViewMenu } from "../../ui/BrowserViewMenu";
+import { ScrollingSegments } from "../../ui/ScrollingSegments";
+import { FilterChoices, FilterPopover } from "../../ui/SectionToolbar";
+import { usePhone } from "../../ui/usePhone";
+import { ViewMenu } from "../../ui/ViewMenu";
 import { useIsAdmin } from "../auth/AccountGate";
 import { CivitaiBookmarks } from "./CivitaiBookmarks";
 import { CivitaiGrid } from "./CivitaiGrid";
@@ -33,13 +38,16 @@ import {
   civitaiListingQuery,
   civitaiModelQuery,
 } from "./queries";
-import { useCivitaiLink } from "./useCivitaiLink";
+import { useCivitaiLink, useCivitaiViews } from "./useCivitaiLink";
 
 const typeLabel = (value: string) =>
   civitaiModelTypes.find((type) => type.value === value)?.label.replace(/s$/, "") ?? value;
 const count = new Intl.NumberFormat(undefined, { notation: "compact" });
 /** Models search their names; images and videos can only be found by their creator. */
 const searched = (page: CivitaiSearch) => (page.view === "models" ? page.query : page.username);
+const choices = (sorts: string[]) => sorts.map((sort) => ({ value: sort, label: sort }));
+/** Civitai's periods cover every sort. */
+const timed = () => true;
 
 /** Browse Civitai, over the page its `?civitai=` link opened it on. */
 export function CivitaiBrowser() {
@@ -58,9 +66,12 @@ function Browser({
   onClose: () => void;
 }) {
   const admin = useIsAdmin();
+  const phone = usePhone();
+  const client = useQueryClient();
+  const [views, setViews] = useCivitaiViews();
   // A model page returns to the listing it was opened from.
   const [listing, setListing] = useState(() =>
-    page.view === "model" ? civitaiSearch("models") : page,
+    page.view === "model" ? civitaiSearch("models", views.models) : page,
   );
   if (page.view !== "model" && civitaiPath(page) !== civitaiPath(listing)) setListing(page);
   const search = page.view === "model" ? listing : page;
@@ -75,12 +86,17 @@ function Browser({
     if (page.view === "model" || typed !== text.trim() || typed === searched(page)) return;
     onPage(
       page.view === "models"
-        ? { ...page, query: typed }
+        ? // Starting or ending a search opens it in its own view.
+          {
+            ...page,
+            ...(Boolean(typed) !== Boolean(page.query) && views[typed ? "search" : "models"]),
+            query: typed,
+          }
         : typed
           ? { ...civitaiCreator(page.view, typed), baseModels: page.baseModels }
-          : { ...page, username: "" },
+          : { ...page, ...views[page.view], username: "" },
     );
-  }, [typed, text, page, onPage]);
+  }, [typed, text, page, onPage, views]);
   const [opened, setOpened] = useState<CivitaiImage>();
 
   const baseModels = useQuery(civitaiEnumsQuery).data?.baseModels ?? [];
@@ -88,8 +104,39 @@ function Browser({
     ...civitaiModelQuery(page.view === "model" ? page.id : 0),
     enabled: page.view === "model",
   }).data?.model.creator;
+  const shown = ["civitai", civitaiPath(page)];
+  const refreshing = useIsFetching({ queryKey: shown }) > 0;
   const change = (patch: Partial<CivitaiSearch>) => onPage({ ...search, ...patch });
+  const remember = (kind: CivitaiViewKind | undefined, view: BrowserView) =>
+    kind && setViews({ ...views, [kind]: view });
   const filters: ReactNode[] = [
+    <FilterChoices
+      key="base"
+      label="Base Model"
+      multiple
+      searchable
+      data={[...new Set([...search.baseModels, ...baseModels])].sort()}
+      value={search.baseModels}
+      onChange={(baseModels) => change({ baseModels })}
+    />,
+    search.modelVersionId && (
+      <FilterChoices
+        key="version"
+        label="Model Version"
+        data={[String(search.modelVersionId)]}
+        value={String(search.modelVersionId)}
+        onChange={(version) => change({ modelVersionId: version ? Number(version) : undefined })}
+      />
+    ),
+    search.tag && (
+      <FilterChoices
+        key="tag"
+        label="Tag"
+        data={[search.tag]}
+        value={search.tag}
+        onChange={(tag) => change({ tag: tag ?? "" })}
+      />
+    ),
     search.view === "models" && (
       <FilterChoices
         key="types"
@@ -100,111 +147,121 @@ function Browser({
         onChange={(types) => change({ types })}
       />
     ),
-    <FilterChoices
-      key="base"
-      label="Base Model"
-      multiple
-      searchable
-      data={[...new Set([...search.baseModels, ...baseModels])].sort()}
-      value={search.baseModels}
-      onChange={(baseModels) => change({ baseModels })}
-    />,
-    <FilterChoices
-      key="period"
-      label="Period"
-      data={civitaiPeriods.filter(({ value }) => value !== "AllTime")}
-      value={search.period === "AllTime" ? null : search.period}
-      onChange={(period) => change({ period: period ?? "AllTime" })}
-    />,
-    search.tag && (
-      <FilterChoices
-        key="tag"
-        label="Tag"
-        data={[search.tag]}
-        value={search.tag}
-        onChange={(tag) => change({ tag: tag ?? "" })}
-      />
-    ),
-    search.modelVersionId && (
-      <FilterChoices
-        key="version"
-        label="Model Version"
-        data={[String(search.modelVersionId)]}
-        value={String(search.modelVersionId)}
-        onChange={(version) => change({ modelVersionId: version ? Number(version) : undefined })}
-      />
-    ),
   ].filter(Boolean);
-  const sorts = search.view === "models" ? civitaiModelSorts : civitaiImageSorts;
-  const bar =
-    page.view === "model" ? (
-      <Group gap={4} wrap="nowrap" style={{ flex: 1 }}>
-        <Tooltip label="Back">
-          <ActionIcon
-            variant="subtle"
-            color="gray"
-            aria-label="Back"
-            me="auto"
-            onClick={() => onPage(listing)}
-          >
-            <ChevronLeft size={18} />
-          </ActionIcon>
-        </Tooltip>
-        {/* A model page saves its creator. */}
-        <CivitaiBookmarks
-          target={creator ? civitaiBookmarkTarget(civitaiCreator("models", creator)) : undefined}
-          current={civitaiPath(page)}
-          onPage={onPage}
-        />
-      </Group>
-    ) : (
-      <div style={{ flex: 1, minWidth: 0 }}>
-        <SectionToolbar
-          label="Civitai"
-          views={[...civitaiViews]}
-          view={search.view}
-          onViewChange={(view) =>
-            onPage(
-              civitaiSearch(view as CivitaiSearch["view"], {
-                baseModels: search.baseModels,
-                username: search.view === "models" ? "" : search.username,
-              }),
-            )
-          }
-          searchName={search.view === "models" ? undefined : "Creators"}
-          query={text}
-          onQueryChange={setText}
-          filters={filters}
-          filterCount={civitaiFilterCount(search)}
-          onClearFilters={() =>
-            onPage(
-              civitaiSearch(search.view, {
-                query: search.query,
-                sort: search.sort,
-                username: search.username,
-              }),
-            )
-          }
-          actions={
-            <>
-              <SortMenu
-                label="Sort"
-                groups={[Object.fromEntries(sorts.map((sort) => [sort, sort]))]}
-                value={search.sort}
-                onChange={(sort) => change({ sort })}
-              />
-              <CivitaiBookmarks
-                target={civitaiBookmarkTarget(search)}
-                current={civitaiPath(search)}
-                onPage={onPage}
-              />
-            </>
-          }
-        />
-      </div>
+  const sorts = choices(search.view === "models" ? civitaiModelSorts : civitaiImageSorts);
+  // A creator's images and videos stay theirs between those two.
+  const switchView = (view: CivitaiSearch["view"]) =>
+    onPage(
+      search.view !== "models" && search.username && view !== "models"
+        ? { ...civitaiCreator(view, search.username), baseModels: search.baseModels }
+        : civitaiSearch(view, { ...views[view], baseModels: search.baseModels }),
     );
+  const where =
+    page.view === "model" ? (
+      <Tooltip label="Back">
+        <ActionIcon variant="subtle" color="gray" aria-label="Back" onClick={() => onPage(listing)}>
+          <ChevronLeft size={18} />
+        </ActionIcon>
+      </Tooltip>
+    ) : phone ? (
+      <ViewMenu
+        label="Civitai View"
+        value={search.view}
+        groups={[civitaiViews]}
+        onChange={switchView}
+      />
+    ) : (
+      <ScrollingSegments
+        aria-label="Civitai View"
+        radius="xl"
+        data={[...civitaiViews]}
+        value={search.view}
+        onChange={(view) => switchView(view as CivitaiSearch["view"])}
+      />
+    );
+  // A model page saves its creator.
+  const bookmarks = (
+    <CivitaiBookmarks
+      target={
+        page.view !== "model"
+          ? civitaiBookmarkTarget(search)
+          : creator
+            ? civitaiBookmarkTarget(civitaiCreator("models", creator))
+            : undefined
+      }
+      current={civitaiPath(page)}
+      onPage={onPage}
+    />
+  );
   return (
-    <BrowserFrame title="Browse Civitai" bar={bar} onClose={onClose}>
+    <BrowserFrame
+      title="Browse Civitai"
+      where={where}
+      search={
+        page.view === "model"
+          ? undefined
+          : {
+              label: search.view === "models" ? "Search Civitai" : "Search Creators",
+              value: text,
+              onChange: setText,
+              view: search.view === "models" && (
+                <BrowserViewMenu
+                  label="Search View"
+                  iconOnly
+                  position="bottom-end"
+                  sorts={sorts}
+                  periods={civitaiPeriods}
+                  timed={timed}
+                  value={views.search}
+                  onChange={(view) => {
+                    remember("search", view);
+                    if (search.query) change(view);
+                  }}
+                />
+              ),
+            }
+      }
+      actions={
+        page.view === "model" ? (
+          bookmarks
+        ) : (
+          <>
+            <BrowserViewMenu
+              label="View"
+              sorts={sorts}
+              periods={civitaiPeriods}
+              timed={timed}
+              value={search}
+              onChange={({ sort, period }) => {
+                remember(civitaiViewKind(search), { sort, period });
+                change({ sort, period });
+              }}
+            />
+            <FilterPopover
+              label="Filter Civitai"
+              compact
+              count={civitaiFilterCount(search)}
+              onClear={() =>
+                onPage(
+                  civitaiSearch(search.view, {
+                    query: search.query,
+                    sort: search.sort,
+                    period: search.period,
+                    username: search.username,
+                  }),
+                )
+              }
+            >
+              {filters}
+            </FilterPopover>
+            {bookmarks}
+          </>
+        )
+      }
+      onRefresh={() => void client.refetchQueries({ queryKey: shown })}
+      refreshing={refreshing}
+      onClose={onClose}
+    >
       {page.view === "model" ? (
         <CivitaiModel id={page.id} admin={admin} onPage={onPage} />
       ) : page.view === "models" ? (

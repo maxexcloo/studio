@@ -3,14 +3,43 @@ import test from "node:test";
 
 import {
   isRedlibFeedPath,
+  redlibDefaultViews,
   redlibFeedPath,
   redlibFeedSubreddits,
+  redlibPlace,
   redlibSubreddit,
   redlibSubredditFeed,
   redlibSubreddits,
   redlibUser,
   redlibUserFeed,
+  redlibViewed,
 } from "./redlib.ts";
+
+test("a listing opens in its kind's view unless its path chose one", () => {
+  const views = { ...redlibDefaultViews, subreddit: { sort: "top", period: "week" } };
+  assert.equal(redlibViewed("/r/pics+aww", views), "/r/pics+aww/top?t=week");
+  assert.equal(redlibViewed("/", views), "/hot");
+  assert.equal(redlibViewed("/r/pics/new", views), "/r/pics/new");
+  assert.equal(
+    redlibViewed("/user/Some-User/submitted", views),
+    "/user/Some-User/submitted?sort=new",
+  );
+  assert.equal(redlibViewed("/search?q=red+fox", views), "/search?q=red+fox&sort=relevance&t=all");
+  assert.equal(redlibViewed("/comments/abc", views), "/comments/abc");
+  assert.deepEqual(redlibPlace("/r/pics/top?t=month&after=x"), {
+    kind: "subreddit",
+    base: "/r/pics",
+    view: { sort: "top", period: "month" },
+    sorted: true,
+  });
+  assert.deepEqual(redlibPlace("/top")?.view, { sort: "top", period: "day" });
+  assert.equal(
+    redlibPlace("/r/pics/search?q=cat&restrict_sr=on&sort=new")?.base,
+    "/r/pics/search?q=cat&restrict_sr=on",
+  );
+  for (const path of ["/r/pics/comments/abc", "/r/pics/wiki", "/settings", "/search"])
+    assert.equal(redlibPlace(path), undefined);
+});
 
 test("subreddits come from names, r/ paths and Redlib links, sorted without repeats", () => {
   assert.deepEqual(

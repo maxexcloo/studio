@@ -312,8 +312,11 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       },
     }),
   );
+  const frames: string[] = [];
   await page.context().route(`${origin}/**`, (route) => {
-    const post = new URL(route.request().url()).pathname === "/comments/alpine123";
+    const url = new URL(route.request().url());
+    frames.push(url.pathname + url.search);
+    const post = url.pathname === "/comments/alpine123";
     return route.fulfill({
       contentType: "text/html",
       headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
@@ -376,7 +379,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     await page.getByRole("option", { name, exact: true }).click();
     await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
       "src",
-      origin + feedPath,
+      origin + feedPath + "/hot",
     );
     // A subreddit's page offers its bookmark, here already one of the feeds.
     await expect(browser.getByRole("button", { name: "Bookmark r/alpine" })).toHaveAttribute(
@@ -384,13 +387,24 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       "true",
     );
   }
+  // Choosing a sort over time opens it in the remembered period, which feeds then open in.
+  await browser.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top" }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + feedPath + "/top?t=week",
+  );
+  await browser.getByRole("button", { name: "Refresh" }).click();
+  await expect
+    .poll(() => frames.filter((path) => path === feedPath + "/top?t=week").length)
+    .toBe(2);
   // Studio's search replaces Redlib's own.
   if (isMobile) await browser.getByRole("button", { name: "Search Reddit" }).click();
   await browser.getByRole("textbox", { name: "Search Reddit" }).fill("alpine lakes");
   await browser.getByRole("textbox", { name: "Search Reddit" }).press("Enter");
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
-    origin + "/search?q=alpine+lakes",
+    origin + "/search?q=alpine+lakes&sort=relevance&t=all",
   );
   await actions.click();
   await page.getByRole("menuitem", { name: "New Feed…" }).click();
@@ -402,7 +416,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local Photos");
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
-    origin + newFeedPath,
+    origin + newFeedPath + "/top?t=week",
   );
   await actions.click();
   await page.getByRole("menuitem", { name: "Edit Feed" }).click();
@@ -425,7 +439,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   ]);
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
-    origin + "/r/alpine+glaciers",
+    origin + "/r/alpine+glaciers/top?t=week",
   );
   const frame = page.frameLocator('iframe[title="Redlib"]');
   const feed = browser.getByRole("combobox", { name: "Redlib Feed" });
@@ -443,7 +457,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await page.getByRole("option", { name: userFeed.name, exact: true }).click();
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
-    origin + userFeed.path,
+    origin + userFeed.path + "?sort=new",
   );
   // A bookmarked user's feed has nothing to edit.
   await actions.click();
@@ -451,7 +465,8 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await expect(page.getByRole("menuitem", { name: "Edit Feed" })).toHaveCount(0);
   await page.keyboard.press("Escape");
   await bookmarkUser.click();
-  await expect(feed).toHaveValue("Front Page");
+  await expect(feed).toHaveValue("");
+  await expect(feed).toHaveAttribute("placeholder", userFeed.name);
   expect(preferences.preferences.redlibFeeds).toHaveLength(3);
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();

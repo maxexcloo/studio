@@ -75,7 +75,7 @@ export function CivitaiGrid({
     return <LoadFailed error={listing.error}>{label} couldn't be loaded.</LoadFailed>;
   if (!tiles.length) return <EmptyState action={morePages}>{empty}</EmptyState>;
   return (
-    <div ref={setScroller} className={classes.scroller}>
+    <div ref={setScroller} className={classes.scroller} data-scroll-owner>
       <div ref={grid} className={classes.grid} role="list" aria-label={label} style={style}>
         {tiles.slice(start, last * columns).map((tile, offset) => (
           <div key={tile.key} role="listitem">

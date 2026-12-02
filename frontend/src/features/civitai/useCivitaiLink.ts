@@ -3,10 +3,15 @@ import { useLocation, useNavigate } from "react-router";
 import {
   type CivitaiPage,
   type CivitaiSearch,
+  civitaiDefaultViews,
   civitaiPage,
   civitaiPath,
   civitaiSearch,
 } from "../../../../shared/civitai";
+import { useRemembered } from "../auth/useRemembered";
+
+/** The account's view for each kind of Civitai listing, which each opens in. */
+export const useCivitaiViews = () => useRemembered("civitaiViews", civitaiDefaultViews);
 
 /**
  * Browse Civitai opens over any page as its `?civitai=` page, so a link to it works and closing it
@@ -15,6 +20,7 @@ import {
 export function useCivitaiLink() {
   const location = useLocation();
   const navigate = useNavigate();
+  const [views] = useCivitaiViews();
   const params = new URLSearchParams(location.search);
   const show = (page?: CivitaiPage) => {
     const next = new URLSearchParams(location.search);
@@ -29,7 +35,7 @@ export function useCivitaiLink() {
     page: civitaiPage(params.get("civitai")),
     show,
     open: (view: CivitaiSearch["view"], types: string[] = []) =>
-      show(civitaiSearch(view, { types })),
+      show(civitaiSearch(view, { ...views[view], types })),
     close: () => show(),
   };
 }

@@ -116,12 +116,13 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
   if (!(await search.isVisible()))
     await browser.getByRole("button", { name: "Search Civitai" }).click();
   await search.fill("ink");
-  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink");
+  // A search opens in its own remembered view, over all time by default.
+  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&period=AllTime");
   // A phone's open search fills the bar; leaving it keeps the query.
   await search.press("Escape");
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
-  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA");
+  await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA&period=AllTime");
   await page.keyboard.press("Escape");
 
   await browser.getByRole("button", { name: "Ink Wash" }).click();
@@ -206,4 +207,25 @@ test("A model's creator is bookmarked, opened from Bookmarks and removed again",
   await bookmark.click();
   await expect(bookmark).toHaveAttribute("aria-pressed", "false");
   await expect.poll(() => preferences.preferences.civitaiBookmarks).toEqual([]);
+});
+
+test("Browse Civitai opens each listing in its remembered view and refreshes it @shared", async ({
+  page,
+}) => {
+  await fixtures(page);
+  const asked = await civitai(page);
+  await page.goto("/images?" + new URLSearchParams({ civitai: "/models" }));
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await expect(browser.getByRole("button", { name: "Ink Wash" })).toBeVisible();
+  await browser.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Newest" }).click();
+  await expect.poll(() => asked.at(-1)).toBe("/models?sort=Newest");
+  await browser.getByText("Images", { exact: true }).click();
+  await expect.poll(() => asked.at(-1)).toBe("/images");
+  await browser.getByText("Models", { exact: true }).click();
+  await expect(page).toHaveURL(/civitai=%2Fmodels%3Fsort%3DNewest$/);
+  const loads = asked.length;
+  await browser.getByRole("button", { name: "Refresh" }).click();
+  await expect.poll(() => asked.length).toBe(loads + 1);
+  expect(asked.at(-1)).toBe("/models?sort=Newest");
 });
