@@ -101,6 +101,14 @@ function AppNotifications() {
     />
   );
 }
+const standalone = matchMedia("(display-mode: standalone)").matches;
+const iosStandalone =
+  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
+  (standalone &&
+    (/iPad|iPhone|iPod/.test(navigator.userAgent) ||
+      (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)));
+if (standalone || iosStandalone) document.documentElement.dataset.standalone = "";
+
 // Keep iOS history gestures from taking over Studio's swipes.
 document.addEventListener(
   "touchstart",
@@ -117,11 +125,10 @@ document.addEventListener(
       (target instanceof HTMLElement && target.isContentEditable)
     )
       return;
-    if (
-      target.closest("a, button") &&
-      (!target.closest("[data-zoom-mode]") || target.closest("[data-zoom-controls]"))
-    ) {
-      // Leave taps alone. Only an inward drag from the edge consumes the control's touch.
+    const zoomSurface =
+      target.closest("[data-zoom-mode]") && !target.closest("[data-zoom-controls]");
+    if (!zoomSurface && (iosStandalone || target.closest("a, button"))) {
+      // Leave taps and vertical scrolls alone where the browser has no history entry to reveal.
       const edgeGesture = new AbortController();
       const { signal } = edgeGesture;
       const finish = () => edgeGesture.abort();
@@ -151,11 +158,6 @@ document.addEventListener(
 // The gallery places its own scroll when the viewer closes through Back; iOS Safari's restoration
 // of the opening position would land afterwards and override it.
 history.scrollRestoration = "manual";
-const standalone = matchMedia("(display-mode: standalone)").matches;
-const iosStandalone =
-  (navigator as Navigator & { standalone?: boolean }).standalone === true ||
-  (standalone && /iPad|iPhone|iPod/.test(navigator.userAgent));
-if (standalone || iosStandalone) document.documentElement.dataset.standalone = "";
 // Only iOS's installed app lacks a system Back that closes viewers and dialogs through history.
 const routerHistory = iosStandalone ? UNSAFE_createBrowserHistory({ v5Compat: true }) : null;
 if (routerHistory) singleEntry(routerHistory);
