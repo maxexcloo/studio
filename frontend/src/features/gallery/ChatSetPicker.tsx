@@ -48,7 +48,7 @@ export function ChatSetPicker({
           : query.isError
             ? "Couldn't load chat sets."
             : sets.length
-              ? "No matching sets."
+              ? "No matches."
               : "No finished sets."
       }
       renderOption={({ option, checked }) => {
