@@ -270,7 +270,19 @@ export function MediaTile({
   const retries = Math.max(0, attempt - lastRendition);
   const previewFailed = retries > 5;
   const retryTimer = useRef(0);
-  useLayoutEffect(() => () => window.clearTimeout(retryTimer.current), [source, preview]);
+  useLayoutEffect(() => () => window.clearTimeout(retryTimer.current), [source, preview, attempt]);
+  // Keep the previous image in the tile until the replacement is ready to paint.
+  const [shown, setShown] = useState<{ key: string; url: string }>();
+  const loading =
+    preview && !previewFailed ? { key: `${preview}#${attempt}`, url: preview } : undefined;
+  const pictures = [shown, loading?.key === shown?.key ? undefined : loading].filter(
+    (picture) => picture !== undefined,
+  );
+  const retryPreview = () => {
+    const next = { source, count: attempt + 1 };
+    if (attempt < lastRendition || retries >= 5) setRetry(next);
+    else retryTimer.current = window.setTimeout(() => setRetry(next), 1000 * 2 ** retries);
+  };
   const title = mediaTitle(item);
   const markOrigin = galleryTile && item.status === "done";
   const timestamp = markOrigin ? mediaTimestamp(item) : undefined;
@@ -367,15 +379,13 @@ export function MediaTile({
             }}
           />
         )}
-        {preview && !previewFailed && (
+        {pictures.map((picture) => (
           <img
-            key={`${preview}#${attempt}`}
-            ref={(element) => {
-              // Cached images are complete before paint, so they never fade in again.
-              if (element?.complete && element.naturalWidth) element.dataset.loaded = "";
-            }}
+            key={picture.key}
             className={classes.media}
-            src={preview}
+            data-loaded={picture.key === shown?.key || undefined}
+            data-replacement={Boolean(shown && picture.key !== shown.key) || undefined}
+            src={picture.url}
             alt=""
             width={media.width || 1024}
             height={media.height || 1024}
@@ -384,16 +394,20 @@ export function MediaTile({
             decoding="async"
             draggable={false}
             onLoad={(event) => {
-              event.currentTarget.dataset.loaded = "";
+              if (picture.key === shown?.key) return;
+              const img = event.currentTarget;
+              void img.decode().then(
+                () => {
+                  if (img.isConnected) setShown(picture);
+                },
+                () => {
+                  if (img.isConnected) retryPreview();
+                },
+              );
             }}
-            onError={() => {
-              const next = { source, count: attempt + 1 };
-              if (attempt < lastRendition || retries >= 5) setRetry(next);
-              else
-                retryTimer.current = window.setTimeout(() => setRetry(next), 1000 * 2 ** retries);
-            }}
+            onError={picture.key === loading?.key ? retryPreview : undefined}
           />
-        )}
+        ))}
         {item.status === "done" && !upscaleShown
           ? caption !== "none" && (
               <div className={classes.caption} data-pinned={caption === "pinned" || undefined}>

@@ -322,6 +322,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       return {
         key: foreground.map((job) => `${job.id}:${job.status}`).join(),
         active: foreground.some((job) => !terminalStatuses.has(job.status)),
+        completed: foreground
+          .filter((job) => job.status === "completed")
+          .flatMap((job) => job.items.filter((item) => item.status === "done")),
         retried: foreground
           .filter((job) => job.galleryAt)
           .map((job) => `${job.id}:${job.status}`)
@@ -576,9 +579,26 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (seen === undefined || seen === jobs?.retried) return;
     void client.invalidateQueries({ queryKey: listingKey, exact: true });
   }, [jobs?.retried, client, listingKey]);
+  const completed = useMemo(
+    () => new Map(jobs?.completed.map((item) => [mediaIdentity(item), item])),
+    [jobs?.completed],
+  );
+  const hasFilters =
+    JSON.stringify(filters) !== JSON.stringify(emptyGalleryFilters) || Boolean(similar);
+  // The queue already has the saved record. Replace a listed slot in place while the gallery
+  // refresh applies search, filters and pagination.
+  const canUpdateSlots =
+    sort === "newest" && !hasFilters && !search && !setId && !chat && !gallery.isPlaceholderData;
   const loaded = useMemo(
-    () => gallery.data?.pages.flatMap((page) => page.items) || [],
-    [gallery.data],
+    () =>
+      gallery.data?.pages.flatMap((page) =>
+        canUpdateSlots && completed.size
+          ? page.items.map((item) =>
+              item.status === "pending" ? (completed.get(mediaIdentity(item)) ?? item) : item,
+            )
+          : page.items,
+      ) || [],
+    [canUpdateSlots, completed, gallery.data],
   );
   // A day may disappear after the index was read. Return to the listing if its seek has no items.
   const { refetch: refreshTimeline } = timeline;
@@ -628,7 +648,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     enabled: Boolean(itemId && !listed && !gallery.isPending && pendingRating === undefined),
   });
   const selected = listed || (pendingRating === undefined ? link.data?.item : retained) || retained;
-  const current = selected && currentMedia(loaded, selected);
+  const listedCurrent = selected && currentMedia(loaded, selected);
+  const current =
+    listedCurrent?.status === "pending"
+      ? (completed.get(mediaIdentity(listedCurrent)) ?? listedCurrent)
+      : listedCurrent;
   const shown =
     current && pendingRating !== undefined && pendingRating !== (current.rating ?? null)
       ? { ...current, rating: pendingRating ?? undefined }
@@ -684,8 +708,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     load: async (match, signal) =>
       (await galleryPage(listing, "", signal, { selection: match })).items,
   });
-  const hasFilters =
-    JSON.stringify(filters) !== JSON.stringify(emptyGalleryFilters) || Boolean(similar);
   // Uploads alone already has its own control in the toolbar.
   const toggledOnly =
     !search &&
