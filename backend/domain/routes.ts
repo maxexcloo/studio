@@ -119,6 +119,7 @@ export function registerQueueRoutes(
     queue,
     admit,
     media,
+    hasMedia = () => true,
     ownsItem,
     workerName,
     removeRetryTiles = () => {},
@@ -138,6 +139,8 @@ export function registerQueueRoutes(
      * gallery's records instead: each with its prompt, settings, title and rating.
      */
     media: (ownerId: string, jobId: string) => QueueMedia[];
+    /** Whether a job's own result is still there: not deleted, its file present. */
+    hasMedia?: (item: QueueMedia) => boolean;
     /** Whether the owner has this gallery item, which a run may then be made from. */
     ownsItem: (ownerId: string, id: string) => boolean;
     workerName?: (resource: string) => string | undefined;
@@ -149,7 +152,12 @@ export function registerQueueRoutes(
       const items = media(ownerId, job.id);
       if (items?.length) return publicJob({ ...job, items });
       // A record listed without its results (Store.queueJobs) is read whole only when needed.
-      return publicJob(job.items ? job : store.job(ownerId, job.id)!);
+      const whole = job.items ? job : store.job(ownerId, job.id)!;
+      return publicJob({
+        ...whole,
+        items: whole.items.filter(hasMedia),
+        outputs: whole.outputs.filter(hasMedia),
+      });
     });
   // Polled while work runs: a job with gallery records drops the adapter's copies of them, which
   // every reader passes over for the records.
