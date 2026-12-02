@@ -136,6 +136,8 @@ export interface DreamOrigin {
   videoTotalSeconds?: number;
   /** A clip's variety slot, where Dream's own motion instruction wrote it. */
   motion?: MotionSlot;
+  /** Why a video started from its source (`videoSources`), such as "liked-new". */
+  source?: string;
   /** The project whose brief the idea follows. */
   projectId?: string;
   /** What fed it, merged with what its writing stage drew (`WrittenPrompt`). */
@@ -190,7 +192,15 @@ type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
 type DreamState = "unseen" | "kept" | "discarded" | "draft";
 /** Every Dream result's state: the whole pool. */
 const poolStates: DreamState[] = ["unseen", "kept", "discarded"];
-type DreamVideoSource = { item: DreamItem; extend: boolean; project?: Project };
+/** A Dream video's source, and why it was chosen (recorded on the card as `dream.source`). */
+type DreamVideoSource = { item: DreamItem; extend: boolean; project?: Project; reason: string };
+/** A source's set, job and prompt, which its near copies share. */
+const lineage = (item: DreamItem) =>
+  [
+    item.resultSet?.id && `set:${item.resultSet.id}`,
+    item.jobId && `job:${item.jobId}`,
+    item.prompt && `prompt:${item.prompt}`,
+  ].filter((key): key is string => Boolean(key));
 /**
  * A gallery read narrowed in SQL (gallery/store.js): Dream states, arms (by prefix) and comparison
  * sides, liked or disliked items (`rating`), liked items with kept results (`liked`), kind, status,
@@ -203,6 +213,8 @@ type DreamQuery = {
   notDreamArm?: string;
   /** Leaves out every Dream result. */
   notDream?: true;
+  /** Keeps (or leaves out) items something finished was made from. */
+  downstream?: boolean;
   dreamPair?: boolean;
   dreamPassReason?: DreamPassReason;
   dreamDecidedSince?: string;
@@ -497,6 +509,8 @@ const ideaDraws = 3;
 const seriesShare = 2;
 /** Percent of videos that extend one of the account's videos rather than animate a still. */
 const extendShare = 35;
+/** A Dream video's source keeps its set, job and prompt resting this long (`busyLineages`). */
+const sourceRestMs = 86_400_000;
 /** Percent of standalone still animations that try a checked modifier when one is available. */
 const animateModifierShare = 25;
 /** Percent of videos that remaster a kept or liked clip, drawn only while one qualifies (`remaster`). */
@@ -504,8 +518,6 @@ const remasterShare = 10;
 /** A remaster's frame has at least this many times its source's pixels, unless its model is a stronger tier. */
 const remasterScale = 1.25;
 const tierRanks: Record<string, number> = { turbo: 0, fast: 1, standard: 2, quality: 3 };
-/** Percent of animated stills drawn from the account's likes first, the rest from Dream's keeps. */
-const likedStillShare = 70;
 /** The weight left to the video model Dream used last, so consecutive videos change model. */
 const lastVideoModelWeight = 0.25;
 /**
@@ -1552,34 +1564,69 @@ export function createDream(options: {
     };
   }
   /**
-   * What a Dream video starts from, each used once: for a share of videos one of the account's
-   * videos to extend, its liked videos spread by use and age (like-spread.ts) before its kept Dream
-   * videos, the best reviewed first, never an extension Dream made; otherwise a still to animate,
-   * from its liked images (spread the same way) for `likedStillShare` of videos and from Dream's kept images (best reviewed first) for the rest,
-   * each falling back to the other. Liked project stills take the next animation turns.
+   * The lineage of each source a Dream video started from that is still unseen or was made within
+   * `sourceRestMs`, as `lineage` keys: another source sharing one waits behind the rest.
    */
-  async function videoSources(ownerId: string, record: DreamRecord) {
+  function busyLineages(ownerId: string) {
+    const recent = store
+      .jobsSince(ownerId, new Date(now() - sourceRestMs).toISOString())
+      .filter((job) => job.dream && kindOf(job.input) === "video");
+    const unseen = pool(ownerId, "unseen").filter((item) => item.type === "video");
+    const ids = [...recent, ...unseen].map((entry) => entry.parentItemId).filter(Boolean);
+    return new Set(options.items(ownerId, ids.map(String)).flatMap(lineage));
+  }
+  /**
+   * What a Dream video starts from, each used once: for a share of videos one of the account's
+   * videos to extend, otherwise a still to animate. Liked project stills come first, then liked
+   * results nothing has been made from yet (spread by use and age, like-spread.ts), then Dream's
+   * kept ones that are just as new (best reviewed first), then liked and kept results that already
+   * led somewhere. A source from the same set, job or prompt as a recent or unseen video waits
+   * behind all of these. Each carries why it was chosen (`reason`), recorded on the card.
+   */
+  async function videoSources(ownerId: string, record: DreamRecord): Promise<DreamVideoSource[]> {
     const animated = new Set(record.animated);
     const extended = new Set(record.extended);
     const done = (item: DreamItem, type: string) => item.type === type && item.status === "done";
     const score = (item: DreamItem) => item.review?.score ?? 0;
     const best = (a: DreamItem, b: DreamItem) => score(b) - score(a);
     const liked = await readyGenerations(ownerId, { liked: true, status: "done" });
+    const worked = new Set(
+      options
+        .gallery(ownerId, { liked: true, status: "done", downstream: true })
+        .map((item) => String(item.id)),
+    );
+    const busy = busyLineages(ownerId);
+    const held = (item: DreamItem) => lineage(item).some((key) => busy.has(key));
+    /** Liked then kept, each new before worked, with held sources after the rest. */
+    const ranked = (items: DreamItem[], likes: (items: DreamItem[]) => DreamItem[]) => {
+      const tiers = (["liked", "kept"] as const).flatMap((pool) =>
+        [false, true].map((used) => {
+          const tier = items.filter(
+            (item) =>
+              (item.rating === "liked") === (pool === "liked") &&
+              worked.has(String(item.id)) === used,
+          );
+          return {
+            items: pool === "liked" ? likes(tier) : tier.sort(best),
+            reason: `${pool}${used ? "-worked" : "-new"}`,
+          };
+        }),
+      );
+      const all = tiers.flatMap(({ items, reason }) => items.map((item) => ({ item, reason })));
+      return [
+        ...all.filter(({ item }) => !held(item)),
+        ...all
+          .filter(({ item }) => held(item))
+          .map(({ item, reason }) => ({ item, reason: `${reason}-held` })),
+      ];
+    };
     const videos = record.settings.videoTotalSeconds
       ? []
       : liked.filter(
           (item) =>
             done(item, "video") && item.dream?.arm !== "extend" && !extended.has(String(item.id)),
         );
-    const [video] = [
-      ...likeUses.order(
-        ownerId,
-        "extend",
-        videos.filter((item) => item.rating === "liked"),
-        random,
-      ),
-      ...videos.filter((item) => item.rating !== "liked").sort(best),
-    ];
+    const [video] = ranked(videos, (items) => likeUses.order(ownerId, "extend", items, random));
     const { all, projects } = turnProjects(ownerId);
     const active = new Map(projects.map((project) => [project.id, project]));
     const projectIds = new Set(all.map(({ id }) => id));
@@ -1592,24 +1639,27 @@ export function createDream(options: {
         !used[String(item.id)]?.animate &&
         (!record.projectSeries || dreamSet(item)?.id !== record.projectSeries.id),
     );
-    const otherStills = stills.filter((item) => !projectIds.has(item.dream?.projectId ?? ""));
-    const starred = likeUses.order(
-      ownerId,
-      "animate",
-      otherStills.filter((item) => item.rating === "liked"),
-      random,
-    );
-    const kept = otherStills.filter((item) => !item.rating && !item.review?.miss).sort(best);
-    const order = chance(likedStillShare) ? [...starred, ...kept] : [...kept, ...starred];
-    const sources = order.map((item) => ({ item, extend: false }));
+    const sources = ranked(
+      stills.filter(
+        (item) =>
+          !projectIds.has(item.dream?.projectId ?? "") &&
+          (item.rating === "liked" || !item.review?.miss),
+      ),
+      (items) => likeUses.order(ownerId, "animate", items, random),
+    ).map((source) => ({ ...source, extend: false }));
     const remaining =
-      video && chance(extendShare) ? [{ item: video, extend: true }, ...sources] : sources;
+      video && chance(extendShare)
+        ? [{ ...video, extend: true, reason: `extend-${video.reason}` }, ...sources]
+        : sources;
     return [
-      ...likeUses.order(ownerId, "animate", projectStills, random).map((item) => ({
-        item,
-        extend: false,
-        project: active.get(item.dream!.projectId!),
-      })),
+      ...ranked(projectStills, (items) => likeUses.order(ownerId, "animate", items, random)).map(
+        ({ item, reason }) => ({
+          item,
+          extend: false,
+          project: active.get(item.dream!.projectId!),
+          reason: `project-${reason}`,
+        }),
+      ),
       ...remaining,
     ];
   }
@@ -3454,7 +3504,7 @@ export function createDream(options: {
         continue;
       }
       const project = options.projects(ownerId).find(({ id }) => id === item.dream?.projectId);
-      const source = { item, extend: true, project };
+      const source = { item, extend: true, project, reason: "continue" };
       const refused = await animate(ownerId, record, access, source, reference, key, {
         seconds,
         target,
@@ -3555,7 +3605,7 @@ export function createDream(options: {
     ownerId: string,
     record: DreamRecord,
     access: DreamAccess,
-    { item, extend, project }: DreamVideoSource,
+    { item, extend, project, reason }: DreamVideoSource,
     reference: { id: string; source?: string },
     key: string,
     continuation?: { seconds: number; target: number; clientJobId: string },
@@ -3722,6 +3772,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ...(continuation && { videoTotalSeconds: continuation.target }),
           ...(item.dream?.projectId ? { projectId: item.dream.projectId } : {}),
           ...(motion && { motion }),
+          source: reason,
         },
       },
     );
