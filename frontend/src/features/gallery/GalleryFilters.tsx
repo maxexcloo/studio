@@ -3,6 +3,11 @@ import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
+import {
+  type GalleryDate,
+  type GalleryFacet,
+  galleryFacets,
+} from "../../../../shared/gallery-filters";
 import { galleryOrigins } from "../../../../shared/gallery-origin";
 import { loraName, modelKeyName, profileNameParts } from "../../../../shared/profiles";
 import { api } from "../../api";
@@ -42,9 +47,6 @@ export interface FilterChip {
 }
 const keysOf = (option: GalleryFilterOption) => option.keys || [option.value];
 
-const facets = ["model", "lora", "size", "aspect", "tag", "origin"] as const;
-type Facet = (typeof facets)[number];
-type GalleryDate = "" | "day" | "week" | "month" | "year";
 /** Every rating menu's choices. All is liked and unrated: disliked results stay hidden. */
 export const ratingChoices: { value: GalleryReviewRating; label: string }[] = [
   { value: "all", label: "All" },
@@ -69,18 +71,17 @@ export const galleryDates: {
   value: Exclude<GalleryDate, "">;
   label: string;
   chip: string;
-  days: number;
 }[] = [
-  { value: "day", label: "Today", chip: "Today", days: 0 },
-  { value: "week", label: "Week", chip: "Past Week", days: 7 },
-  { value: "month", label: "Month", chip: "Past Month", days: 30 },
-  { value: "year", label: "Year", chip: "Past Year", days: 365 },
+  { value: "day", label: "Today", chip: "Today" },
+  { value: "week", label: "Week", chip: "Past Week" },
+  { value: "month", label: "Month", chip: "Past Month" },
+  { value: "year", label: "Year", chip: "Past Year" },
 ];
 
 /**
  * Every gallery filter: the facets (any value matches), a date range, a rating and Uploads.
  */
-export interface GalleryFilterValues extends Record<Facet, string[]> {
+export interface GalleryFilterValues extends Record<GalleryFacet, string[]> {
   date: GalleryDate;
   /** Limit the results to liked, unrated or disliked items; empty is All. */
   rating: Exclude<GalleryReviewRating, "all"> | "";
@@ -102,26 +103,6 @@ export const emptyGalleryFilters: GalleryFilterValues = {
   comparison: "",
   uploads: false,
 };
-
-/** The gallery request's filter parameters. */
-export function appendGalleryFilters(params: URLSearchParams, filters: GalleryFilterValues) {
-  for (const key of facets) for (const value of filters[key]) params.append(key, value);
-  if (filters.rating === "unrated") params.set("unrated", "1");
-  else if (filters.rating) params.set("rating", filters.rating);
-  if (filters.comparison) params.set("comparison", filters.comparison);
-  if (filters.viewed) params.set("viewed", filters.viewed);
-  params.set("uploads", filters.uploads ? "1" : "0");
-  if (filters.date) params.set("since", dateCutoff(filters.date).toISOString());
-  return params;
-}
-
-/** When a date choice starts. */
-function dateCutoff(date: Exclude<GalleryDate, "">) {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-  since.setDate(since.getDate() - galleryDates.find((option) => option.value === date)!.days);
-  return since;
-}
 
 const galleryFacetsQuery = (kind?: MediaKind) =>
   queryOptions({
@@ -192,7 +173,7 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
       aspect: facets.data?.aspects || [],
       tag: facets.data?.tags || [],
       origin: galleryOrigins as GalleryFilterOption[],
-    } satisfies Record<Facet, GalleryFilterOption[]>,
+    } satisfies Record<GalleryFacet, GalleryFilterOption[]>,
   };
 }
 
@@ -243,7 +224,7 @@ export function useActiveFilters(
         ]
       : []),
     ...extra,
-    ...facets.flatMap((facet) => {
+    ...galleryFacets.flatMap((facet) => {
       const chosen = options[facet].filter((option) =>
         keysOf(option).some((key) => value[facet].includes(key)),
       );
@@ -433,7 +414,7 @@ export function GalleryFilterPanel({
     ],
   };
   // A clean name stands for all its recorded values; searching any part of it finds it.
-  const many = (key: Facet, label: string, searchable = false) => (
+  const many = (key: GalleryFacet, label: string, searchable = false) => (
     <FilterChoices
       multiple
       searchable={searchable}

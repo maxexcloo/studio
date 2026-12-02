@@ -6,6 +6,7 @@ import {
 } from "@tanstack/react-query";
 import { useCallback } from "react";
 
+import { appendGalleryFilters } from "../../../../shared/gallery-filters";
 import {
   type GalleryCollectionSort,
   type GalleryReviewSort,
@@ -14,11 +15,7 @@ import {
 } from "../../../../shared/gallery-sort";
 import { api, post } from "../../api";
 import type { MediaItem, MediaKind } from "../../types";
-import {
-  type GalleryFilterValues,
-  appendGalleryFilters,
-  emptyGalleryFilters,
-} from "./GalleryFilters";
+import { type GalleryFilterValues, emptyGalleryFilters } from "./GalleryFilters";
 import { type GalleryState, isResultNumber } from "./viewerLink";
 
 /** Every gallery listing's key starts with this, so invalidating it refreshes them all. */

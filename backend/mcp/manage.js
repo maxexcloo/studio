@@ -36,8 +36,9 @@ const maxResults = 50;
 const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
 const dreamItemId = z.string().trim().min(1).max(400);
-// The account preferences a chat may read and change (account-preferences.js); Appearance, saved
-// gallery views and Redlib feeds belong to the app's own screens.
+// The account preferences a chat may read and change (account-preferences.js), beside Keep Recent
+// Prompts; it reads saved gallery views, while they, Appearance and Redlib feeds change on the
+// app's own screens.
 const chatPreferences = [
   "actionSettings",
   "animateModifiers",
@@ -1204,17 +1205,33 @@ export function registerManageTools({
       changes: z.record(z.string(), z.unknown()).optional().describe("Omit to read."),
     },
     async ({ changes }, signal) => {
-      const other = Object.keys(changes || {}).find((key) => !chatPreferences.includes(key));
-      if (other) throw new Error(`Change only ${chatPreferences.join(", ")}.`);
-      const answer = changes
-        ? await api("PATCH", "/api/preferences", changes, signal)
+      const { keepRecentPrompts, ...rest } = changes || {};
+      const other = Object.keys(rest).find((key) => !chatPreferences.includes(key));
+      if (other) throw new Error(`Change only keepRecentPrompts, ${chatPreferences.join(", ")}.`);
+      if (keepRecentPrompts !== undefined && typeof keepRecentPrompts !== "boolean")
+        throw new Error("keepRecentPrompts is true or false.");
+      // Off forgets the prompts the account hasn't liked, as the Settings switch does.
+      const prompts =
+        keepRecentPrompts === undefined
+          ? await api("GET", "/api/prompts", undefined, signal)
+          : await api("POST", "/api/prompts/enabled", { enabled: keepRecentPrompts }, signal);
+      const answer = Object.keys(rest).length
+        ? await api("PATCH", "/api/preferences", rest, signal)
         : await api("GET", "/api/preferences", undefined, signal);
       return mcpJson({
-        preferences: Object.fromEntries(
-          chatPreferences.flatMap((key) =>
-            answer.preferences[key] === undefined ? [] : [[key, answer.preferences[key]]],
+        preferences: {
+          ...Object.fromEntries(
+            chatPreferences.flatMap((key) =>
+              answer.preferences[key] === undefined ? [] : [[key, answer.preferences[key]]],
+            ),
           ),
-        ),
+          keepRecentPrompts: prompts.enabled,
+        },
+        galleryViews: (answer.preferences.galleryViews || []).map(({ name, search, sort }) => ({
+          name,
+          ...(search ? { search } : {}),
+          sort,
+        })),
         grants: answer.grants,
       });
     },

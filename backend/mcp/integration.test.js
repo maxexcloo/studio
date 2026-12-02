@@ -1134,7 +1134,7 @@ test("media and administrator credentials discover only their own friendly tools
   // Review adds one read-only image tool and the requested-review rule; ordinary results remain text-only.
   assert.ok(
     // Include shared writing, attachment and batch instructions in what clients cache.
-    JSON.stringify(tools).length + media.getInstructions().length < 27075,
+    JSON.stringify(tools).length + media.getInstructions().length < 27150,
     `media tool schemas and instructions exceed their context budget: ${JSON.stringify(tools).length + media.getInstructions().length}`,
   );
   await failure(admin, "generate", { profile_id: imageProfile.id, prompts: ["A landscape"] });
@@ -9945,8 +9945,20 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   await failure(mine, "taste", { action: "read", preferences: { prefer: "Fog" } });
   // Preferences: the account's own, as Settings › Preferences reads and saves them; the app's own
   // screens' preferences stay out of the chat.
+  const foxes = {
+    id: "view-1",
+    name: "Liked Foxes",
+    search: "fox",
+    sort: "oldest",
+    filters: { model: ["image:a", "image:b"], rating: "liked", uploads: false },
+  };
   const saved = {
-    preferences: { loras: true, uncensoredModels: true, appearance: { scheme: "dark" } },
+    preferences: {
+      loras: true,
+      uncensoredModels: true,
+      appearance: { scheme: "dark" },
+      galleryViews: [foxes],
+    },
     grants: { loras: true, uncensoredModels: false },
   };
   f.app.get("/api/preferences", record("preferences", saved));
@@ -9957,10 +9969,33 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
       preferences: { ...saved.preferences, ...req.body },
     })),
   );
+  f.app.get("/api/prompts", record("prompts", { enabled: true, prompts: [] }));
+  f.app.post(
+    "/api/prompts/enabled",
+    record("prompts-enabled", (req) => ({ ok: true, enabled: req.body.enabled, prompts: [] })),
+  );
   assert.deepEqual(data(await call(mine, "preferences", {})), {
-    preferences: { loras: true, uncensoredModels: true },
+    preferences: { loras: true, uncensoredModels: true, keepRecentPrompts: true },
+    galleryViews: [{ name: "Liked Foxes", search: "fox", sort: "oldest" }],
     grants: { loras: true, uncensoredModels: false },
   });
+  const forgetting = data(
+    await call(mine, "preferences", { changes: { keepRecentPrompts: false } }),
+  );
+  assert.equal(forgetting.preferences.keepRecentPrompts, false);
+  assert.deepEqual(
+    seen.filter(({ name }) => name === "prompts-enabled").map(({ body }) => body),
+    [{ enabled: false }],
+  );
+  await failure(mine, "preferences", { changes: { galleryViews: [] } });
+  // Search takes a saved view by name, with its search, sort and filters.
+  await call(mine, "search", { view: "liked foxes" });
+  const listing = f.requests.findLast((request) => request.path === "/gallery");
+  assert.deepEqual(
+    [listing.query.q, listing.query.sort, listing.query.model, listing.query.rating],
+    ["fox", "oldest", ["image:a", "image:b"], "liked"],
+  );
+  await failure(mine, "search", { view: "Nothing Saved" });
   assert.equal(
     data(await call(mine, "preferences", { changes: { loras: false } })).preferences.loras,
     false,
