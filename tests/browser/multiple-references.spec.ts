@@ -362,3 +362,41 @@ test("A video slot takes a whole Gallery video, while picture slots keep taking 
   expect(placements).toEqual([{ galleryItemId: "wave", clip: true }]);
   expect(state.jobs[0].input.referenceAssets).toEqual([{ assetId: "asset-wave", slot: "clip" }]);
 });
+
+test("Use as References fills the model's free reference places in order @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  await serveProfiles(page, [
+    { ...profiles[0], mediaInputs: [{ id: "images", label: "Inputs", max: 2 }] },
+  ]);
+  for (const name of ["First", "Second", "Third"])
+    state.gallery.push({
+      id: name.toLowerCase(),
+      jobId: `job-${name}`,
+      type: "image",
+      status: "done",
+      prompt: `${name} Study`,
+      url: image,
+      thumbnailUrl: image,
+      width: 1024,
+      height: 1024,
+      createdAt: stamp,
+    });
+  const requested: string[] = [];
+  await page.route("**/api/reference-assets/from-gallery", (route) => {
+    const { galleryItemId } = route.request().postDataJSON();
+    requested.push(galleryItemId);
+    return route.fulfill({
+      json: { asset: { id: `asset-${galleryItemId}`, galleryItemId, url: image } },
+    });
+  });
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Select Items", exact: true }).click();
+  for (const name of ["First", "Second", "Third"])
+    await page.getByRole("button", { name: `Select image: ${name} Study`, exact: true }).click();
+  await page.getByRole("button", { name: "Use as References", exact: true }).click();
+  // Two places, so two of the three go in, one after the other.
+  await expect(page.getByRole("img", { name: /^Reference [12] · Inputs$/ })).toHaveCount(2);
+  expect(requested).toHaveLength(2);
+});

@@ -2,7 +2,7 @@ import { Button, Divider, Menu, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
 import { compareVariants } from "../../../../shared/compare";
 import { failure, post } from "../../api";
@@ -13,7 +13,9 @@ import { layerAbove } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
 import { assistMenu } from "../generation/AskChange";
+import { useOpenComposer } from "../generation/openComposer";
 import { useQueueAction } from "../generation/Queue";
+import { useGalleryReference, useReferenceModel } from "../generation/references";
 import { animateThemeActions } from "./animateThemes";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { mediaDownload } from "./download";
@@ -37,7 +39,7 @@ import { showDisliked, useRatings } from "./useMediaRating";
 import { useRecreateMany } from "./useRecreateMany";
 import { useRecreateOn } from "./useRecreateOn";
 import type { useTryAgain } from "./useTryAgain";
-import { galleryViewPath } from "./viewerLink";
+import { galleryKind, galleryViewPath } from "./viewerLink";
 
 import classes from "./GallerySelectionBar.module.css";
 
@@ -66,7 +68,7 @@ export function GallerySelectionBar({
   const [confirm, setConfirm] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
   const cancel = useQueueAction();
-  const [busy, setBusy] = useState<"retry" | "stop" | null>(null);
+  const [busy, setBusy] = useState<"retry" | "stop" | "references" | null>(null);
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
   /**
@@ -206,6 +208,26 @@ export function GallerySelectionBar({
       setBusy(null);
     }
   }
+  const location = useLocation();
+  const openComposer = useOpenComposer();
+  const referenceModel = useReferenceModel();
+  const references = useGalleryReference();
+  const referenceImages = ready.filter((item) => item.type === "image");
+  // The images fill the composer's free reference places in order, up to the model's limit, and
+  // the composer opens; when none could go in, the selection stays.
+  async function placeReferences() {
+    setBusy("references");
+    try {
+      referenceModel.choose();
+      const added = await references.addAll(referenceImages);
+      if (!added.length) return settle(referenceImages.map((item) => item.id));
+      settle();
+      const kind = galleryKind(location.pathname);
+      if (kind) openComposer(kind, { returnToSource: true });
+    } finally {
+      setBusy(null);
+    }
+  }
   const pending = busy !== null;
   // Only what acts on the selection as a whole; an item's own actions stay on its tile and viewer.
   // Only the actions that apply to what's selected show.
@@ -241,6 +263,14 @@ export function GallerySelectionBar({
           ),
           last: [],
         }),
+      }),
+    ((referenceImages.length > 0 && referenceModel.available) || busy === "references") &&
+      itemAction("edit", {
+        label: "Use as References",
+        icon: icons.reference,
+        disabled: pending,
+        loading: busy === "references",
+        onClick: () => void placeReferences(),
       }),
     // Each image upscales with Upscale's remembered settings.
     (upscale.available || upscale.isPending) &&

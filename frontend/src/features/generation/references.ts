@@ -22,7 +22,7 @@ import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
 import type { GalleryFilterValues } from "../gallery/GalleryFilters";
 import { galleryKey, galleryQuery } from "../gallery/queries";
-import { useGeneration } from "./GenerationProvider";
+import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
 import {
   type SlotLayout,
   addReference,
@@ -32,6 +32,7 @@ import {
   referenceGroups,
   referencePatch,
   splitReferenceSlots,
+  takesReferences,
 } from "./payload";
 
 export const galleryReferenceType = "application/x-studio-gallery-item";
@@ -130,6 +131,21 @@ export function nextReferenceTarget(
   const open = groups.find(room);
   if (open) return { slot: open[0].id };
   return groups.length === 1 && slotCapacity(groups[0]) === 1 ? { slot: groups[0][0].id } : null;
+}
+
+/** Whether a role taking `media` has an empty place left. */
+export function hasReferenceRoom(
+  references: ReferenceAsset[],
+  profile?: SlotLayout,
+  media: SlotMedia = "image",
+) {
+  const all = referenceGroups(profile);
+  const { placed } = splitReferenceSlots(references, all.flat());
+  return all.some(
+    (group) =>
+      slotMedia(group[0]) === media &&
+      referenceGroupAssets(placed, group).length < slotCapacity(group),
+  );
 }
 
 export function placeReference(
@@ -312,10 +328,27 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
   ) {
     gallery.mutate({ item, chosen, onAdded });
   }
+  /** Places gallery items one after another while the draft has room; returns those placed. */
+  async function addGalleryItems(items: GalleryReference[]) {
+    const added: GalleryReference[] = [];
+    for (const item of items) {
+      const { get, profile } = latest.current;
+      if (!hasReferenceRoom(get(), profile)) break;
+      try {
+        await gallery.mutateAsync({ item });
+      } catch {
+        // The MutationCache reports it; the rest stay unplaced.
+        break;
+      }
+      added.push(item);
+    }
+    return added;
+  }
   return {
     place,
     uploadFiles,
     addGalleryItem,
+    addGalleryItems,
     uploading: upload.isPending,
     adding: gallery.isPending,
   };
@@ -324,6 +357,27 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
 /** The composer's paste and drop targets fill the gallery draft's next empty slots. */
 export function useReferenceFiles() {
   return useReferencePlacement(useReferenceList());
+}
+
+/**
+ * The composer's model for references: its own where it takes them, else one that does (the
+ * account's default first), which `choose` selects. `available` is false while no model can.
+ */
+export function useReferenceModel() {
+  const { profile, profiles, models, selectProfile } = useGeneration();
+  const { kind } = useDraft().input;
+  const takes = takesReferences(profile);
+  const fallback = takes
+    ? undefined
+    : [defaultProfile(models.data, kind), ...profiles].find(
+        (candidate) =>
+          candidate?.kind === kind && candidate.ready !== false && takesReferences(candidate),
+      );
+  return {
+    ready: Boolean(profile),
+    available: takes || Boolean(fallback),
+    choose: () => fallback && selectProfile(fallback),
+  };
 }
 
 export function useGalleryReference(itemId?: string) {
@@ -339,6 +393,7 @@ export function useGalleryReference(itemId?: string) {
   return {
     mutate: (item: GalleryReference, options?: { onSuccess?: () => void }) =>
       placement.addGalleryItem(item, null, options?.onSuccess),
+    addAll: placement.addGalleryItems,
     isPending: itemId ? pending > 0 : placement.adding,
   };
 }
