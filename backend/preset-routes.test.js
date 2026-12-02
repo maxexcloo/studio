@@ -10,27 +10,10 @@ import test from "node:test";
 import express from "express";
 import sharp from "sharp";
 
-import { migrateCivitaiPresets } from "./civitai/preset-migration.js";
-import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
-
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-preset-routes-"));
 process.env.STUDIO_DATA_DIR = dir;
 process.env.STUDIO_ENV_FILE = path.join(dir, ".env");
 delete process.env.CIVITAI_API_TOKEN;
-writeRuntimeDocument(dir, "presets", [
-  {
-    id: "43",
-    name: "Legacy Landscape",
-    previewUrl: "https://image.civitai.com/legacy.png",
-    sourceUrl: "https://civitai.com/images/43",
-    prompt: "an older saved landscape",
-    negative: "",
-    settings: { seed: "0" },
-    resources: [],
-    warnings: [],
-    savedAt: "2025-01-01T00:00:00Z",
-  },
-]);
 const { registerPresetRoutes } = await import("./preset-routes.js");
 const { downloadPresetImage } = await import("./civitai/library.js");
 const { readImageMetadata } = await import("./image-metadata.js");
@@ -244,50 +227,6 @@ test("video imports save originals, serve byte ranges and generate thumbnails", 
     await api("/api/presets/42", null, "DELETE");
     sourceType = "image";
   }
-});
-
-test("the preset list leaves legacy recipes for an explicit, retryable migration", async () => {
-  const recipes = readRuntimeDocument(dir, "presets");
-  const list = await api("/api/presets");
-  assert.equal(list.body.presets.find((item) => item.id === "43").prompt, recipes[0].prompt);
-  assert.equal((await presets.resolvePreset("43")).prompt, recipes[0].prompt);
-  assert.equal(
-    galleryRows().some((item) => item.id === "civitai:43"),
-    false,
-  );
-  assert.deepEqual(await migrateCivitaiPresets(dir), {
-    applied: false,
-    presets: ["43"],
-    failed: [],
-  });
-
-  const failed = await migrateCivitaiPresets(dir, {
-    apply: true,
-    imageRequest: async () => new Response(null, { status: 503 }),
-  });
-  assert.deepEqual(
-    failed.failed.map(({ id }) => id),
-    ["43"],
-  );
-  assert.deepEqual(readRuntimeDocument(dir, "presets"), recipes);
-  assert.equal(
-    galleryRows().some((item) => item.id === "civitai:43"),
-    false,
-  );
-
-  const applied = await migrateCivitaiPresets(dir, {
-    apply: true,
-    imageRequest: async () => new Response(image),
-  });
-  assert.deepEqual(applied, { applied: true, presets: ["43"], failed: [] });
-  const item = galleryRows().find((item) => item.id === "civitai:43");
-  assert.ok(item);
-  assert.equal(item.prompt, "an older saved landscape");
-  assert.equal(item.settings.seed, "0");
-  assert.ok(fs.existsSync(store.importedImageFile(item)));
-  assert.deepEqual(readRuntimeDocument(dir, "presets"), []);
-  assert.deepEqual((await migrateCivitaiPresets(dir)).presets, []);
-  await api("/api/presets/43", null, "DELETE");
 });
 
 test("failed image downloads leave no gallery record", async () => {

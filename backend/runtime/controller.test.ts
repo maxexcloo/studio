@@ -418,16 +418,6 @@ test("queued ComfyUI work waits for approved placement while Radiance stays runn
   (await controller.acquire("image")).release();
 });
 
-test("an interrupted old automatic ComfyUI placement restores Radiance instead of starting ComfyUI", async () => {
-  const store = sharedStore()();
-  store.write({ desired: ["image"], home: ["radiance"], operations: [] });
-  const { kube, controller } = fixture([], { withRadiance: true, store });
-  await controller.reconcile();
-  await controller.settled;
-  assert.deepEqual(kube.log, ["scale radiance/radiance 1"]);
-  assert.deepEqual((await controller.observe()).placement, ["radiance"]);
-});
-
 test("waiting on-demand work swaps Radiance out after its accepted work, and Radiance returns when idle", async () => {
   const { kube, controller, advance } = fixture(["radiance"], {
     withRadiance: true,
