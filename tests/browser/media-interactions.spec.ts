@@ -144,6 +144,11 @@ async function failedGeneration(page: Page) {
 
 test("Retrying a failed entry in the viewer replaces it with the new run", async ({ page }) => {
   const { state, job, item } = await failedGeneration(page);
+  state.gallery[0].failure = {
+    title: "Lost the connection to ComfyUI",
+    hint: "Make sure it's running, then try again.",
+    summary: job.reason,
+  };
   let retries = 0;
   // Like the durable queue, a retry admits a new job whose pending item joins the gallery.
   await serveRetries(page, state, ([id]) => {
@@ -162,7 +167,8 @@ test("Retrying a failed entry in the viewer replaces it with the new run", async
   await page.getByRole("button", { name: "Open image: Failed Study", exact: true }).click();
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   const status = viewer.getByRole("status", { name: "Generation Status", exact: true });
-  await expect(status).toContainText("Generation Failed");
+  await expect(status).toContainText("Lost the connection to ComfyUI");
+  await expect(status).toContainText("Make sure it's running, then try again.");
   await expect(status).toContainText("Worker lost connection");
   await expect(viewer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(1);
   await expect(viewer.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
