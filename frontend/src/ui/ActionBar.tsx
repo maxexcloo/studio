@@ -3,7 +3,6 @@ import {
   Button,
   Divider,
   type FloatingPosition,
-  Loader,
   Menu,
   Paper,
   type PaperProps,
@@ -58,6 +57,7 @@ export interface Action {
   selected?: boolean;
   color?: "red";
   disabled?: boolean;
+  /** Its work is running: the action greys out until it finishes. */
   loading?: boolean;
   /** Anchor attributes make the action a link (downloads). */
   link?: { href?: string; download?: string | boolean };
@@ -326,18 +326,8 @@ function MenuRows({
     <Fragment key={group[0].id}>
       {index > 0 && <Menu.Divider />}
       {group.map((action, position) => {
-        const {
-          id,
-          label,
-          icon: Icon,
-          pressed,
-          checked,
-          selected,
-          color,
-          disabled,
-          link,
-          onClick,
-        } = action;
+        const { id, label, icon: Icon, pressed, checked, selected, color, link, onClick } = action;
+        const disabled = action.disabled || action.loading;
         const describedBy = `${childUid}-${index}-${position}-description`;
         const radioMenu = action.menu?.some((group) =>
           group.some((option) => option.selected !== undefined),
@@ -357,7 +347,7 @@ function MenuRows({
               />
             </div>
           );
-        if (action.menu && !action.loading) {
+        if (action.menu) {
           const open = expanded === id;
           const trigger = {
             color,
@@ -460,13 +450,7 @@ function MenuRows({
           <Menu.Item
             key={id}
             color={color}
-            leftSection={
-              action.loading ? (
-                <Loader size={14} />
-              ) : (
-                Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />
-              )
-            }
+            leftSection={Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />}
             rightSection={
               isSetting(action) ? (
                 // The row is the control; the switch only shows its state.
@@ -492,7 +476,6 @@ function MenuRows({
                 : (props) => <button {...props} role="menuitemradio" />
             }
             aria-checked={selected ?? checked}
-            aria-busy={action.loading || undefined}
             {...described(action, describedBy)}
             disabled={disabled}
             closeMenuOnClick={!action.keepOpen}
@@ -606,7 +589,8 @@ function ActionControl({
   stacked: boolean;
   menuPosition: FloatingPosition;
 }) {
-  const { label, icon: Icon, pressed, color, disabled, loading, link, onClick } = action;
+  const { label, icon: Icon, pressed, color, link, onClick } = action;
+  const disabled = action.disabled || action.loading;
   const options = hasOptions(action);
   // ⋯ already says it holds more, so it carries no ▾.
   const chevron = options && Icon !== icons.more;
@@ -618,7 +602,6 @@ function ActionControl({
     variant: "subtle",
     color: color || (pressed ? undefined : "gray"),
     "aria-pressed": pressed,
-    loading,
     ...(reason
       ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
       : { disabled }),

@@ -339,7 +339,6 @@ function StopOrRetry({
       size="sm"
       radius="xl"
       leftSection={retry ? <icons.retry size={16} /> : <icons.stop size={16} />}
-      loading={pending}
       disabled={pending || job.cancelling}
       onClick={() => void onClick()}
     >
@@ -369,7 +368,6 @@ function RowButton({
         variant="subtle"
         color="gray"
         aria-label={name ?? label}
-        loading={pending}
         disabled={pending || disabled}
         onClick={onClick}
       >
@@ -1036,7 +1034,6 @@ function ClearJob({ job }: { job: QueueJob }) {
         aria-label="Clear"
         variant="subtle"
         color="gray"
-        loading={action.isPending}
         disabled={action.isPending}
         onClick={() => action.mutate({ id: job.id, action: "clear" })}
       >
@@ -1101,8 +1098,7 @@ export function QueueActions() {
         aria-label={label}
         variant="subtle"
         color="gray"
-        loading={pending}
-        disabled={action.isPending || retrying}
+        disabled={action.isPending || retrying || pending}
         onClick={onClick}
       >
         <Icon size={16} />
@@ -1127,7 +1123,6 @@ export function QueueActions() {
             aria-label="Stop All"
             variant="subtle"
             color="gray"
-            loading={stoppingAll}
             disabled={stoppingAll}
             onClick={() => setConfirming("cancel-all")}
           >
@@ -1202,7 +1197,7 @@ export function Queue({
           pause.held && (
             <Button
               variant="default"
-              loading={action.isPending}
+              disabled={action.isPending}
               onClick={() => pause.actions.forEach((key) => action.mutate({ id: "", action: key }))}
             >
               Resume

@@ -238,8 +238,7 @@ function TextForm({
       {saving.error && <Alert color="red">{saving.error.message}</Alert>}
       <DialogFooter pending={saving.isPending} onCancel={onClose}>
         <Button
-          loading={saving.isPending}
-          disabled={text.trim() === initial.trim()}
+          disabled={text.trim() === initial.trim() || saving.isPending}
           onClick={() => saving.mutate()}
         >
           Save
@@ -1024,8 +1023,7 @@ function ExclusionsForm({
       {saving.error && <Alert color="red">{saving.error.message}</Alert>}
       <DialogFooter pending={saving.isPending} onCancel={onClose}>
         <Button
-          loading={saving.isPending}
-          disabled={JSON.stringify(draft) === JSON.stringify(initial)}
+          disabled={JSON.stringify(draft) === JSON.stringify(initial) || saving.isPending}
           onClick={() => saving.mutate()}
         >
           Save

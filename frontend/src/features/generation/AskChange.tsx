@@ -149,8 +149,7 @@ export function SendButton({
       <ActionIcon
         variant="filled"
         aria-label={label}
-        disabled={disabled}
-        loading={loading}
+        disabled={disabled || loading}
         onPointerDown={keepFocus}
         onClick={onClick}
       >

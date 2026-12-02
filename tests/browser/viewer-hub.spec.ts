@@ -655,9 +655,7 @@ test("A delayed automatic change runs on its source without closing the next ima
     const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(picture).toBeVisible();
     await expect(prompt).toHaveValue("An ivory fox");
-    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).not.toHaveAttribute(
-      "data-loading",
-    );
+    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeEnabled();
     release();
     await expect.poll(() => state.jobs.length).toBe(2);
     expect(state.jobs[1]).toMatchObject({

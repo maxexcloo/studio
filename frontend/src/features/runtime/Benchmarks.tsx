@@ -197,8 +197,7 @@ export function BenchmarkDialog({
         {error && <Alert color="red">{error.message}</Alert>}
         <DialogFooter pending={start.isPending} onCancel={close}>
           <Button
-            loading={start.isPending}
-            disabled={inventory.isFetching || !chosen.length}
+            disabled={inventory.isFetching || !chosen.length || start.isPending}
             onClick={() => {
               if (workload && chosen.length)
                 start.mutate({
