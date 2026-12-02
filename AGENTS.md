@@ -201,7 +201,9 @@ recur across features.
   it.
 - A comparison or set shows its sides side by side on desktop, as does the
   gallery viewer's Side by Side for a comparison, each side sized to its media
-  with its name on the corner: a click, 1–3 or Space picks one, ←/→ move
+  with its name on the corner: a click, 1–3 or Space picks one, Select All
+  in the caption row or ⌘/Ctrl+A picks every side of a set or three-way
+  comparison (Select None once all are picked), ←/→ move
   between them, and a double click or Z shows one alone; the viewer's actions
   and Details follow its picked side. Phones show one side at a time,
   switched on the thumbnails, and pick on the media or the shown thumbnail.

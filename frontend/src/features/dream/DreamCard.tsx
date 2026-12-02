@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Group, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Tooltip, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 
@@ -130,6 +130,7 @@ export function DreamCard({
   onDisplayed,
   setSide,
   togglePick,
+  pickAll,
   setSolo,
   toggleBare,
   details,
@@ -150,6 +151,8 @@ export function DreamCard({
   onDisplayed?: (item: MediaItem) => void;
   setSide: (side: number) => void;
   togglePick: (side: number) => void;
+  /** Picks every side, or none once all are picked. */
+  pickAll?: () => void;
   setSolo: (side: number) => void;
   toggleBare: () => void;
   details: { opened: boolean; toggle: () => void };
@@ -314,6 +317,18 @@ export function DreamCard({
           />
         </UnstyledButton>
         {top && hint}
+        {top && pickAll && (
+          <Button
+            size="compact-sm"
+            variant="subtle"
+            color="gray"
+            className={classes.pickAll}
+            data-no-swipe
+            onClick={pickAll}
+          >
+            {view.picked.length === members.length ? "Select None" : "Select All"}
+          </Button>
+        )}
         {thumbnails}
         {top && playback?.controls}
         {top && extras}

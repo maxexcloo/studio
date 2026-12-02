@@ -269,7 +269,8 @@
   flex: none;
   color: var(--mantine-color-dimmed);
 }
-.hint {
+.hint,
+.pickAll {
   flex: none;
   white-space: nowrap;
 }
