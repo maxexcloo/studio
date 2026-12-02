@@ -316,6 +316,8 @@ test("A permanent failure offers Edit instead of Retry and opens its gallery ite
   await queue.getByRole("link", { name: /A refused generation/ }).click();
   await expect(page).toHaveURL(/\/images\/7$/);
   await expect(queue).toBeHidden();
+  await expect(page.getByRole("button", { name: /^Retry/ })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: /^Edit/ }).first()).toBeVisible();
 });
 
 test("Queue drag targets exclude waiting jobs on another worker @shared", async ({ page }) => {

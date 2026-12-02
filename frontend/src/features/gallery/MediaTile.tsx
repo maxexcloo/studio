@@ -28,6 +28,7 @@ import { mediaSource } from "./mediaSource";
 import { upscaling, useStopUpscale } from "./UpscaleControls";
 import type { useHoldToSelect } from "./useGalleryLayout";
 import type { SelectionActions } from "./useGallerySelection";
+import { useMediaAction } from "./useMediaAction";
 import { VideoDurationBadge } from "./VideoPlayButton";
 
 import classes from "./MediaTile.module.css";
@@ -57,6 +58,7 @@ function TileStatus({
 }) {
   const job = useQueueJob(item.jobId, item.status !== "done");
   const action = useQueueAction(job?.id);
+  const edit = useMediaAction(item);
   const [retrying, setRetrying] = useState(false);
   const active = !finished(item);
   // Studio runs it again once its worker recovers, so it reads as pending, without Retry.
@@ -80,7 +82,9 @@ function TileStatus({
     !job.cancelling &&
     !terminalStatuses.has(job.status) &&
     (!owner || owner.id === item.id);
-  const retryable = failed && job?.status === "failed" && onTryAgain;
+  const permanent = failed && job?.status === "failed" && job.permanent;
+  const retryable = failed && job?.status === "failed" && !job.permanent && onTryAgain;
+  const editable = permanent;
   return (
     <>
       <div className={classes.status} data-failed={failed || undefined}>
@@ -101,7 +105,7 @@ function TileStatus({
           <JobProgressBar job={job} />
         </div>
       )}
-      {(cancellable || retryable) && (
+      {(cancellable || retryable || editable) && (
         <div className={classes.statusAction}>
           {cancellable ? (
             <Button
@@ -114,6 +118,18 @@ function TileStatus({
               onClick={() => action.mutate({ id: job.id, action: "cancel" })}
             >
               Stop
+            </Button>
+          ) : editable ? (
+            <Button
+              size="compact-sm"
+              variant="default"
+              radius="xl"
+              leftSection={<icons.edit size={14} />}
+              aria-label={`Edit ${mediaTitle(item)}`}
+              loading={edit.isPending}
+              onClick={() => edit.mutate({ operation: "image" })}
+            >
+              Edit
             </Button>
           ) : (
             <Button
