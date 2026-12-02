@@ -55,7 +55,7 @@ test("compare runs queue one seeded set, read back per owner and record the star
   ];
   const validate = async (input: GenerationInput) =>
     input.profileId === "broken"
-      ? { status: 400, payload: { ok: false, error: "That profile is unavailable." } }
+      ? { status: 400, payload: { error: "That profile is unavailable." } }
       : { status: 200, payload: { ok: true } };
   const admit = createGenerationAdmission({
     store,

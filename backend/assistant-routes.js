@@ -168,7 +168,6 @@ export function registerAssistantRoutes(
     return {
       status: status >= 400 && status < 600 ? status : 502,
       payload: {
-        ok: false,
         error:
           error instanceof AssistantError && error.status >= 500
             ? `The prompt assistant is unavailable (${error.reason}).`
@@ -176,7 +175,7 @@ export function registerAssistantRoutes(
       },
     };
   };
-  const refuse = (status, error) => ({ refusal: { status, payload: { ok: false, error } } });
+  const refuse = (status, error) => ({ refusal: { status, payload: { error } } });
   /** The account's prompt writer (account-policy.js `promptWriter`). */
   const writerOf = (account) => promptWriter(account);
   const writingProfile = (listed, body, withLoras = false) => {
@@ -420,7 +419,7 @@ export function registerAssistantRoutes(
   writer("/api/assistant/animate", async (account, body, context, signal) => {
     const writing = animateRequest(body);
     const issue = animateIssue(writing, { allowed: (feature) => allowed(account, feature) });
-    if (issue) return { status: issue.status, payload: { ok: false, error: issue.error } };
+    if (issue) return { status: issue.status, payload: { error: issue.error } };
     const assetId = String(body?.assetId || "");
     const source =
       typeof body.sourceResultId === "string" && body.sourceResultId
@@ -470,7 +469,7 @@ export function registerAssistantRoutes(
 
   writer("/api/assistant/loras", async (account, body, context, signal) => {
     if (!allowed(account, "loras"))
-      return { status: 403, payload: { ok: false, error: "LoRAs are off for this account." } };
+      return { status: 403, payload: { error: "LoRAs are off for this account." } };
     const profile = writingProfile(context.listed, body, true);
     const names = profile.options?.loras;
     const req = { studioAccount: account };

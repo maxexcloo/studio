@@ -37,7 +37,7 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
     const body = route.request().postDataBuffer()?.toString("latin1") || "";
     sent.push(body.match(/filename="([^"]+)"/)?.[1] || "");
     return body.includes("broken.png")
-      ? route.fulfill({ status: 400, json: { ok: false, error: "That image can't be read." } })
+      ? route.fulfill({ status: 400, json: { error: "That image can't be read." } })
       : route.fallback();
   });
   await page.goto("/images");
@@ -233,7 +233,7 @@ test("An ordinary account imports a Reddit post From URL with retry and partial 
     if (requests.length === 1)
       return route.fulfill({
         status: 400,
-        json: { ok: false, error: "Reddit is unavailable. Try again." },
+        json: { error: "Reddit is unavailable. Try again." },
       });
     state.gallery.push({
       id: "reddit-bird",

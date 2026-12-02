@@ -486,7 +486,7 @@ export function registerQueueRoutes(
       job = queue.retry(ownerOf(account), params.id);
     } catch (error) {
       if (!(error instanceof DreamCeilingError)) throw error;
-      return { status: 429, payload: { ok: false, error: error.message } };
+      return { status: 429, payload: { error: error.message } };
     }
     if (!job) return { status: 409, payload: { error: "Only failed generations can be retried." } };
     void queue.tick();

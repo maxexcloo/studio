@@ -1135,7 +1135,7 @@ export function registerTasteRoutes(
       return show(ownerId, await work);
     } catch (error) {
       const { status = 500, message } = error as Error & { status?: number };
-      return { status, payload: { ok: false, error: message } };
+      return { status, payload: { error: message } };
     }
   };
   directRoute(app, "GET", "/api/taste", (account) =>
@@ -1149,7 +1149,7 @@ export function registerTasteRoutes(
       Array.isArray(preferences) ||
       !Object.entries(preferences).every(([key, value]) => fits(key, value))
     )
-      return { status: 400, payload: { ok: false, error: "Supply valid taste preferences." } };
+      return { status: 400, payload: { error: "Supply valid taste preferences." } };
     const clean = Object.fromEntries(
       Object.entries(preferences as Record<string, unknown>).map(([key, value]) => [
         key,

@@ -133,7 +133,7 @@ test("taste routes read, set exclusions for and forget only the caller's own pro
   });
   registerTasteRoutes(app as unknown as Parameters<typeof registerTasteRoutes>[0], {
     taste,
-    adminRefusal: () => ({ status: 403, payload: { ok: false } }),
+    adminRefusal: () => ({ status: 403, payload: {} }),
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");

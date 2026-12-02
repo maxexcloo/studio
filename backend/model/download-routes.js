@@ -20,7 +20,6 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
   const unreachable = () => ({
     status: 409,
     payload: {
-      ok: false,
       error: dedicatedModelLibrary()
         ? "The Model Library service is unavailable. Try again when it reconnects."
         : "ComfyUI isn't running, so it can't receive downloads. Start it in Settings › Workers.",
@@ -39,7 +38,7 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
     if (refused) return refused;
     if (!reachable) return unreachable();
     const spec = catalogueDownload(body?.id) || libraryDownload(String(body?.id || ""));
-    if (!spec) return { status: 400, payload: { ok: false, error: "Unknown file." } };
+    if (!spec) return { status: 400, payload: { error: "Unknown file." } };
     try {
       const download = await startDownload(spec);
       // Already on disk: rescan now so the model page catches up without another click.
@@ -47,7 +46,7 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
         await loadComfyContext(defaultWorkerId(), { force: true }).catch(() => null);
       return { status: 200, payload: { ok: true, download, ...downloadState() } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -62,7 +61,7 @@ export function registerModelDownloadRoutes(app, { loadComfyContext }) {
       else cancelDownload(id);
       return { status: 200, payload: { ok: true, ...downloadState() } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 }

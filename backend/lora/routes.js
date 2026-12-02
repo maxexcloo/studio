@@ -21,7 +21,7 @@ export function registerLoraRoutes(app, { installedLoras }) {
     if (!accountMayUseLoras({ studioAccount: account }))
       return {
         status: 403,
-        payload: { ok: false, error: "LoRAs are off for this account." },
+        payload: { error: "LoRAs are off for this account." },
       };
     try {
       return {
@@ -29,7 +29,7 @@ export function registerLoraRoutes(app, { installedLoras }) {
         payload: { ok: true, library: applyLoraOps(body?.ops, account?.userId || "") },
       };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 

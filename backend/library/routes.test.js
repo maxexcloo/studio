@@ -183,9 +183,9 @@ test("an import from chat goes through the same pipeline, records chat as its or
   await call("PATCH", "/api/library/catalogue", { key, patch: { hidden: null } });
   const shown = (await call("GET", "/api/library/items")).items.find((item) => item.key === key);
   assert.equal(shown.hidden, undefined);
-  assert.equal(
-    (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" })).ok,
-    false,
+  assert.ok(
+    (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" }))
+      .error,
   );
   const png = fs.readFileSync(new URL("../fixtures/images/a1111.png", import.meta.url));
   const picture = await call("POST", "/api/library/imports/image", {
@@ -232,7 +232,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
     key: "loras/watercolour-v2.safetensors",
     patch: { bytes: 5 },
   });
-  assert.equal(refused.ok, false, "an edit changes no provenance");
+  assert.ok(refused.error, "an edit changes no provenance");
   const undone = await call("POST", "/api/library/catalogue/undo", {
     key: "loras/watercolour-v2.safetensors",
   });
@@ -255,12 +255,12 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const kept = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/in-use.safetensors",
   });
-  assert.deepEqual([kept.ok, kept.users], [false, ["the Fast profile"]], "a used entry stays");
+  assert.deepEqual(kept.users, ["the Fast profile"], "a used entry stays");
   catalogue.edit("loras/failed.safetensors", { title: "Failed Removal" });
   const failed = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/failed.safetensors",
   });
-  assert.equal(failed.ok, false);
+  assert.ok(failed.error);
   assert.deepEqual(
     forgotten,
     ["watercolour-v2.safetensors"],
@@ -314,7 +314,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const absent = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/absent.safetensors",
   });
-  assert.equal(absent.ok, false);
+  assert.ok(absent.error);
   assert.equal(forgotten.includes("absent.safetensors"), false);
 });
 

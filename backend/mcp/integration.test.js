@@ -206,9 +206,7 @@ async function fixture(
   app.post("/api/generate", async (req, res) => {
     if (submitted.length >= failAfter) return res.status(failResponse[0]).json(failResponse[1]);
     if (req.body.prompt === "refuse with reason")
-      return res
-        .status(400)
-        .json({ ok: false, error: "Fixture LoRA supports strength 0.2 to 1.2." });
+      return res.status(400).json({ error: "Fixture LoRA supports strength 0.2 to 1.2." });
     submitted.push(req.body);
     const id = req.body.clientJobId || `fixture-job-${submitted.length}`;
     jobs.set(id, {
@@ -6066,7 +6064,7 @@ test("a Generate count is one batched job where the profile batches, else a job 
     [1, 1, 1, 1],
   );
   // When the studio refuses further jobs, those queued so far are kept and the reason is passed on.
-  f.failAfter(19, 422, { ok: false, error: "This profile can't run right now." });
+  f.failAfter(19, 422, { error: "This profile can't run right now." });
   const limited = await generate(client, { count: 4 });
   assert.equal(limited.status, "partially_queued");
   assert.equal(limited.jobs.length, 2);
@@ -9222,7 +9220,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   // Dream follows the account's group: the route's refusal reaches the chat.
   f.app.get("/api/dream", (req, res) =>
     req.headers.authorization === `Bearer ${otherToken}`
-      ? res.status(403).json({ ok: false, error: "Dream is off for this account." })
+      ? res.status(403).json({ error: "Dream is off for this account." })
       : res.json({
           status: "waiting",
           settings: { enabled: true },

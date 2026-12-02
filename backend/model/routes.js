@@ -30,7 +30,7 @@ export function registerModelRoutes(app, { catalogue }) {
       // here. Anything else is a bug, not an offline worker.
       if (!error?.noWorker) {
         logger.error("Models catalogue failed", error);
-        return { status: 500, payload: { ok: false, error: error.message } };
+        return { status: 500, payload: { error: error.message } };
       }
       return {
         status: 200,
@@ -70,7 +70,7 @@ export function registerModelRoutes(app, { catalogue }) {
         note,
       });
     } catch (error) {
-      res.status(409).json({ ok: false, error: error.message, offers: error.offers });
+      res.status(409).json({ error: error.message, offers: error.offers });
     }
   });
 }

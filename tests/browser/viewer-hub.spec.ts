@@ -1853,7 +1853,7 @@ test("With neither local video nor Grok, Animate is disabled @shared", async ({ 
   const reason = "Local video isn't running and cloud video isn't available to this account.";
   const { state, viewer } = await seed(page, {}, (page) =>
     page.route(/\/api\/animate\/profile(?:\?.*)?$/, (route) =>
-      route.fulfill({ status: 409, json: { ok: false, error: reason } }),
+      route.fulfill({ status: 409, json: { error: reason } }),
     ),
   );
 

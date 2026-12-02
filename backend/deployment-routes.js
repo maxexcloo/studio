@@ -24,7 +24,7 @@ import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./generation-def
 import { adminRefusal } from "./route-access.js";
 import { workSettingError } from "./work-defaults.js";
 
-const refuse = (error) => ({ status: 400, payload: { ok: false, error } });
+const refuse = (error) => ({ status: 400, payload: { error } });
 const saved = (payload) => ({ status: 200, payload: { ok: true, ...payload } });
 
 /** Saves one setting as `{ status, payload }`, refusing a value the setting can't take. */
@@ -141,7 +141,7 @@ export function registerDeploymentRoutes(
     } catch (error) {
       // A setting the deployment configures refuses with 409 (saveDeploymentSetting).
       if (!error.status) throw error;
-      return { status: error.status || 400, payload: { ok: false, error: error.message } };
+      return { status: error.status || 400, payload: { error: error.message } };
     }
   });
 }

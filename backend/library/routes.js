@@ -580,7 +580,7 @@ export function registerLibraryRoutes(
       try {
         return await run(account, input);
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     });
   app.use(
@@ -669,13 +669,11 @@ export function registerLibraryRoutes(
     ok(await engine.downloadAllMissing({ by: by(account) })),
   );
   route("DELETE", "/api/library/imports/:id", async (_account, { params }) =>
-    forgetImport(params.id)
-      ? ok({})
-      : { status: 404, payload: { ok: false, error: "That import is gone." } },
+    forgetImport(params.id) ? ok({}) : { status: 404, payload: { error: "That import is gone." } },
   );
   route("GET", "/api/library/imports/:id", async (_account, { params }) => {
     const record = await engine.open(params.id);
-    if (!record) return { status: 404, payload: { ok: false, error: "That import is gone." } };
+    if (!record) return { status: 404, payload: { error: "That import is gone." } };
     return ok({ import: publicImport(record) });
   });
   route("POST", "/api/library/imports/:id/download", async (account, { params, body }) => {
@@ -791,8 +789,7 @@ export function registerLibraryRoutes(
   });
   route("POST", "/api/library/catalogue/install", async (_account, { body }) => {
     const entry = catalogue().entry(String(body?.key || ""));
-    if (!entry)
-      return { status: 404, payload: { ok: false, error: "That entry isn't in the catalogue." } };
+    if (!entry) return { status: 404, payload: { error: "That entry isn't in the catalogue." } };
     const spec = await resolveCatalogueInstall(entry, { json, request: hfRequest });
     const { status, id } = await startDownload(spec);
     return ok({ id, status });
@@ -820,13 +817,13 @@ export function registerLibraryRoutes(
     if (!entry && (folder !== "loras" || !(await latestInstalled()).files.loras?.includes(file)))
       return {
         status: 404,
-        payload: { ok: false, error: "That entry is no longer in the library." },
+        payload: { error: "That entry is no longer in the library." },
       };
     const users = await references({ folder, file }, { includePresets: folder !== "loras" });
     if (users.length)
       return {
         status: 409,
-        payload: { ok: false, error: `Still used by ${users.join(", ")}.`, users },
+        payload: { error: `Still used by ${users.join(", ")}.`, users },
       };
     const { removed, reachable = true } = await removeFile({
       folder,
@@ -837,7 +834,6 @@ export function registerLibraryRoutes(
       return {
         status: 503,
         payload: {
-          ok: false,
           error: "The model library is unavailable. Try again when it is running.",
         },
       };

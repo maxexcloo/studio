@@ -15,7 +15,7 @@ test("the migrations route answers administrators with every step's plan, and lo
   });
   const routes = {};
   const lines = [];
-  const refusal = { status: 403, payload: { ok: false, error: "Administrators only." } };
+  const refusal = { status: 403, payload: { error: "Administrators only." } };
   registerMigrationRoutes(
     { post: (route, handler) => (routes[route] = handler) },
     {

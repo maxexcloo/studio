@@ -338,7 +338,7 @@ export function registerCompareRoutes(
   }
   const galleryOff = {
     status: 403,
-    payload: { ok: false, error: "The gallery is off for this account." },
+    payload: { error: "The gallery is off for this account." },
   };
   const galleryFor = (account: RouteAccount | null | undefined, ids: ComparisonIds) =>
     options.gallery({ studioAccount: account ?? undefined, params: {} } as Request, ids);
@@ -419,7 +419,7 @@ export function registerCompareRoutes(
         ).find((entry) => entry.id === id);
     return comparison
       ? { status: 200, payload: comparison }
-      : { status: 404, payload: { ok: false, error: "That comparison is unavailable." } };
+      : { status: 404, payload: { error: "That comparison is unavailable." } };
   };
   directRoute(app, "GET", "/api/comparisons/:id", (account, { params }) =>
     savedComparison(account, params),
@@ -450,7 +450,7 @@ export function registerCompareRoutes(
     )
       return {
         status: 400,
-        payload: { ok: false, error: `Choose ${range} different images.` },
+        payload: { error: `Choose ${range} different images.` },
       };
     if (
       (axis !== undefined && !labelsValid([axis], 1)) ||
@@ -459,7 +459,7 @@ export function registerCompareRoutes(
     )
       return {
         status: 400,
-        payload: { ok: false, error: "Name the title, axis and project as text." },
+        payload: { error: "Name the title, axis and project as text." },
       };
     const ownerId = account?.userId || "";
     const image = (id: string, index: number) => {
@@ -487,7 +487,7 @@ export function registerCompareRoutes(
           )
         : imported(id));
     if (!jobIds.every(image) || (itemIds && !itemIds.every(chosen)))
-      return { status: 404, payload: { ok: false, error: "A comparison image is unavailable." } };
+      return { status: 404, payload: { error: "A comparison image is unavailable." } };
     const record = create(ownerId, jobIds, items, labels as string[] | undefined, itemIds, {
       ...(axis ? { axis: String(axis).trim() } : {}),
       ...(projectId ? { projectId } : {}),
@@ -502,12 +502,11 @@ export function registerCompareRoutes(
     const source = items.find(
       (item) => item.id === itemId && item.type === "image" && item.status === "done",
     );
-    if (!source?.jobId)
-      return { status: 404, payload: { ok: false, error: "That image is unavailable." } };
+    if (!source?.jobId) return { status: 404, payload: { error: "That image is unavailable." } };
     if (!object(input) || !labelsValid(labels, 2))
       return {
         status: 400,
-        payload: { ok: false, error: "Choose a model and name the comparison sides." },
+        payload: { error: "Choose a model and name the comparison sides." },
       };
     const ownerId = account?.userId || "";
     const sourceJob = store.job(ownerId, source.jobId);
@@ -521,7 +520,7 @@ export function registerCompareRoutes(
     )
       return {
         status: 409,
-        payload: { ok: false, error: "This recreation was already submitted." },
+        payload: { error: "This recreation was already submitted." },
       };
     const sessionId = sourceJob?.sessionId || store.createSession(ownerId).id;
     // Persist the comparison first, so a write failure cannot leave a paid generation without its comparison.
@@ -572,7 +571,6 @@ export function registerCompareRoutes(
       return {
         status: 400,
         payload: {
-          ok: false,
           error: `Choose ${range} image variants, each with a label and settings.`,
         },
       };
@@ -580,7 +578,7 @@ export function registerCompareRoutes(
       (axis !== undefined && !labelsValid([axis], 1)) ||
       (projectId !== undefined && (typeof projectId !== "string" || !projectId))
     )
-      return { status: 400, payload: { ok: false, error: "Name the axis and project as text." } };
+      return { status: 400, payload: { error: "Name the axis and project as text." } };
     const sourceComparisonId = repeat?.id ?? body.sourceComparisonId;
     if (
       !repeat &&
@@ -588,25 +586,25 @@ export function registerCompareRoutes(
       (typeof sourceComparisonId !== "string" ||
         savedComparison(account, { id: sourceComparisonId }).status !== 200)
     )
-      return { status: 404, payload: { ok: false, error: "Source comparison not found." } };
+      return { status: 404, payload: { error: "Source comparison not found." } };
     const ownerId = account?.userId || "";
     if (
       sessionId !== undefined &&
       (typeof sessionId !== "string" || !store.session(ownerId, sessionId))
     )
-      return { status: 404, payload: { ok: false, error: "Session not found." } };
+      return { status: 404, payload: { error: "Session not found." } };
     if (
       parentJobId !== undefined &&
       (typeof parentJobId !== "string" ||
         !store.job(ownerId, parentJobId) ||
         store.job(ownerId, parentJobId)?.sessionId !== sessionId)
     )
-      return { status: 404, payload: { ok: false, error: "Source generation not found." } };
+      return { status: 404, payload: { error: "Source generation not found." } };
     if (
       parentItemId !== undefined &&
       (typeof parentItemId !== "string" || !items.some((item) => item.id === parentItemId))
     )
-      return { status: 404, payload: { ok: false, error: "Source image not found." } };
+      return { status: 404, payload: { error: "Source image not found." } };
     const own = variants.map((variant) => {
       if (variant.seedless) return undefined;
       const requested = String(variant.input.seed ?? "");
@@ -805,7 +803,7 @@ export function registerCompareRoutes(
     );
     const job = source?.jobId ? store.job(ownerId, source.jobId) : undefined;
     if (!source || !job || job.input.kind === "video")
-      return { status: 404, payload: { ok: false, error: "That image is unavailable." } };
+      return { status: 404, payload: { error: "That image is unavailable." } };
     if (
       !Array.isArray(variants) ||
       !sized(variants) ||
@@ -834,7 +832,6 @@ export function registerCompareRoutes(
       return {
         status: 400,
         payload: {
-          ok: false,
           error: "Check each variant's label, prompt, seed, resolution and LoRA stack.",
         },
       };
@@ -868,7 +865,7 @@ export function registerCompareRoutes(
     if (controlled && !listed)
       return {
         status: 400,
-        payload: { ok: false, error: "The source image's model is unavailable." },
+        payload: { error: "The source image's model is unavailable." },
       };
     const derived = [];
     for (const [index, variant] of variants.entries()) {
@@ -895,7 +892,7 @@ export function registerCompareRoutes(
         } catch (error) {
           return {
             status: 400,
-            payload: { ok: false, error: `${label}: ${(error as Error).message}` },
+            payload: { error: `${label}: ${(error as Error).message}` },
           };
         }
       }
@@ -924,7 +921,7 @@ export function registerCompareRoutes(
     if (rating !== null && rating !== "liked" && rating !== "disliked")
       return {
         status: 400,
-        payload: { ok: false, error: "Choose Like, Dislike or clear the rating." },
+        payload: { error: "Choose Like, Dislike or clear the rating." },
       };
     const found =
       options.read().some((record) => record.id === id && record.ownerId === ownerId) ||
@@ -932,8 +929,7 @@ export function registerCompareRoutes(
         options
           .dreamSides({ studioAccount: account ?? undefined, params })
           .some(({ dream }) => dream?.state === "kept" && id === `dream-${dream.pair?.id}`));
-    if (!found)
-      return { status: 404, payload: { ok: false, error: "That comparison is unavailable." } };
+    if (!found) return { status: 404, payload: { error: "That comparison is unavailable." } };
     options.rate(ownerId, id, rating);
     return { status: 200, payload: { id, rating } };
   });
@@ -944,8 +940,7 @@ export function registerCompareRoutes(
     );
     const items = galleryFor(account, idsOf(record));
     if (!items) return galleryOff;
-    if (!record)
-      return { status: 404, payload: { ok: false, error: "That comparison is unavailable." } };
+    if (!record) return { status: 404, payload: { error: "That comparison is unavailable." } };
     const { itemId, jobId, by } = body || {};
     const clear = itemId === null || (itemId === undefined && jobId === null);
     const variants = record.jobIds.map((_, index) => recordItem(record, items, index));
@@ -957,7 +952,7 @@ export function registerCompareRoutes(
     if (!clear && (!winner || winner.status !== "done"))
       return {
         status: 400,
-        payload: { ok: false, error: "Choose a finished, available variant." },
+        payload: { error: "Choose a finished, available variant." },
       };
     record.vote = winner ? (winner.jobId ?? "") : null;
     if (winner) record.winnerItemId = winner.id;

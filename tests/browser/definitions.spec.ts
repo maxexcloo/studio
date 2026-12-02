@@ -162,7 +162,7 @@ test("Guide editing and restoring an earlier version create distinct saved revis
       removals.push(route.request().postDataJSON());
       return route.fulfill({
         status: 409,
-        json: { ok: false, error: "This guide is still used by custom:fixture." },
+        json: { error: "This guide is still used by custom:fixture." },
       });
     }
     if (path.endsWith("/revert")) {
@@ -553,8 +553,7 @@ test("Templates filters by use and restores a saved version", async ({ page }) =
     if (route.request().method() === "PUT") {
       const body = route.request().postDataJSON();
       saves.push(body);
-      if (body.baseHash !== hash)
-        return route.fulfill({ status: 409, json: { ok: false, error: "Stale." } });
+      if (body.baseHash !== hash) return route.fulfill({ status: 409, json: { error: "Stale." } });
       styles = body.styles;
       hash = `h${saves.length + 1}`;
     }

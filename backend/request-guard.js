@@ -106,7 +106,7 @@ function fromOwnPage(req) {
 }
 
 function refuse(res, reason, error) {
-  res.status(403).json({ ok: false, reason, error });
+  res.status(403).json({ reason, error });
 }
 
 /**

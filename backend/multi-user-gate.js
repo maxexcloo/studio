@@ -113,7 +113,6 @@ export function multiUserRefusal(account, method, routePath) {
     return {
       status: 401,
       payload: {
-        ok: false,
         reason: "sign-in",
         error: "Sign in with an approved account to continue.",
       },
@@ -123,7 +122,6 @@ export function multiUserRefusal(account, method, routePath) {
   return {
     status: 403,
     payload: {
-      ok: false,
       reason: "administrator",
       error: routePath.startsWith("/comfy")
         ? "Raw ComfyUI access is restricted to administrators."

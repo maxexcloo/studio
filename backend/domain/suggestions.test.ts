@@ -1666,7 +1666,7 @@ test("the route serves only the caller's own results and rejects unusable reques
   assert.equal((await request("alice", { surface: "viewer", jobId: "job-a" })).status, 200);
   assert.deepEqual(await request("bob", { surface: "viewer", jobId: "job-a" }), {
     status: 404,
-    body: { ok: false, error: "Result not found." },
+    body: { error: "Result not found." },
   });
   assert.equal((await request("alice", { surface: "dream" })).status, 400);
   assert.equal((await request("alice", { surface: "composer" })).status, 400);
