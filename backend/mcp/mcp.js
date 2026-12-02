@@ -733,5 +733,13 @@ export function registerMcpRoutes(
         );
     }
   });
-  return { endWaits: () => media.endWaits() };
+  return {
+    endWaits: () => media.endWaits(),
+    /** A saved item's public page, which a chat also takes as the result (Chat About This). */
+    resultLink(owner, item) {
+      if (!item.jobId) return media.itemUrl(owner, item.id);
+      media.adopt(owner, media.referenceScope(owner), { jobs: [item.jobId] });
+      return media.pageUrl(owner, item.jobId, item.index ?? 0);
+    },
+  };
 }

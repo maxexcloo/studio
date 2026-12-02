@@ -1,4 +1,5 @@
 import {
+  Box,
   Button,
   FloatingIndicator,
   Group,
@@ -81,23 +82,26 @@ function ModeSwitcher({ mode }: { mode: string }) {
       {/* People chat on the deployment's chat site (LibreChat), which reaches Studio over MCP. */}
       {chatUrl && (
         <Tooltip label="Chat" disabled={!phone}>
-          <Button
-            component="a"
-            href={chatUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label="Chat"
-            aria-description="Opens in a new tab"
-            variant="subtle"
-            color="gray"
-            className={classes.mode}
-            px={phone ? 8 : 12}
-            size="sm"
-            radius="xl"
-            rightSection={phone ? undefined : <icons.external size={12} aria-hidden />}
+          <Box
+            ref={mode.startsWith("/chat") ? setSelected : undefined}
+            component="span"
+            display="inline-flex"
           >
-            {phone ? <icons.chat size={20} /> : "Chat"}
-          </Button>
+            <Button
+              component={Link}
+              to="/chat"
+              aria-label="Chat"
+              aria-current={mode.startsWith("/chat") ? "page" : undefined}
+              variant="subtle"
+              color={mode.startsWith("/chat") ? undefined : "gray"}
+              className={classes.mode}
+              px={phone ? 8 : 12}
+              size="sm"
+              radius="xl"
+            >
+              {phone ? <icons.chat size={20} /> : "Chat"}
+            </Button>
+          </Box>
         </Tooltip>
       )}
       {modes

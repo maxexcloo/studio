@@ -20,24 +20,24 @@ const { saveAccountPreferences } = await import("./account-preferences.js");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
   await Promise.all([import("./gallery/routes.js"), import("./gallery/store.js")]);
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
+const { findDirectRoute } = await import("./domain/direct-route.ts");
 
 const routes = {};
 // Image search (domain/image-search.ts): a test per search, or null.
 let near = () => null;
 const queue = new Store(openDatabase(":memory:"));
 let comparisons = [];
-registerGalleryReadRoutes(
-  {
-    get: (route, handler) => {
-      routes[route] = handler;
-    },
+const app = {
+  get: (route, handler) => {
+    routes[route] = handler;
   },
-  {
-    comparisons: () => comparisons,
-    near: async (q) => near(q),
-    store: queue,
-  },
-);
+};
+registerGalleryReadRoutes(app, {
+  comparisons: () => comparisons,
+  near: async (q) => near(q),
+  store: queue,
+  resultLink: (owner, { id }) => `https://studio.test/mcp/results/${owner}/${id}`,
+});
 
 async function call(handler, req) {
   const res = {
@@ -1375,4 +1375,23 @@ test("Collections page finished account-owned chats and sets with a recent cover
   );
   const [batch] = (await read(owner, { group: "sets", q: "Batch 1" })).collections;
   assert.equal(batch.title, "Batch 1");
+});
+
+test("Chat About This links only the account's own finished results", async () => {
+  const pending = { ...item("account-a", "linking"), status: "pending", url: "" };
+  setGallery([item("account-a", "linked"), pending, item("account-b", "private")]);
+  const link = (userId, id) => {
+    const route = findDirectRoute(app, "POST", `/api/gallery/items/${id}/link`);
+    return route.run(userId ? { userId } : undefined, { params: route.params });
+  };
+  assert.deepEqual(await link("account-a", "linked-0"), {
+    status: 200,
+    payload: { link: "https://studio.test/mcp/results/account-a/linked-0" },
+  });
+  for (const [userId, id] of [
+    ["account-a", "private-0"],
+    ["account-a", pending.id],
+    [undefined, "linked-0"],
+  ])
+    assert.equal((await link(userId, id)).status, 404);
 });

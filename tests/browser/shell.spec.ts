@@ -104,14 +104,33 @@ test("A phone text menu stays a menu and a tap outside returns to the composer u
   await expect.poll(() => state.jobs.length).toBe(1);
 });
 
-test("Chat opens the deployment's chat site in a new tab", async ({ page }) => {
+test("Chat frames the deployment's chat site and always offers it in its own tab", async ({
+  page,
+}) => {
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+  );
   await fixtures(page);
   await page.goto("/images");
   const chat = page
     .getByRole("navigation", { name: "Creative Modes" })
     .getByRole("link", { name: "Chat", exact: true });
-  await expect(chat).toHaveAttribute("href", "https://chat.example.test");
-  await expect(chat).toHaveAttribute("target", "_blank");
+  await chat.click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(chat).toHaveAttribute("aria-current", "page");
+  // The frame follows Studio's colour scheme, here the system's.
+  const frame = page.getByTitle("Chat", { exact: true });
+  await expect(frame).toHaveAttribute("src", "https://chat.example.test/?theme=system");
+  await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Chat");
+  // A signed-out frame can't sign in, so the same page opens at the top level too.
+  const open = page.getByRole("link", { name: "Open Chat", exact: true });
+  await expect(open).toHaveAttribute("href", "https://chat.example.test/");
+  await expect(open).toHaveAttribute("target", "_blank");
+  // The frame fills the page below the header.
+  const box = (await frame.boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.width).toBeGreaterThan(viewport.width * 0.8);
+  expect(box.y + box.height).toBeGreaterThan(viewport.height * 0.85);
 });
 
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {

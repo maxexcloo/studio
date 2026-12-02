@@ -154,7 +154,7 @@ export const icons = {
   browse: Globe,
   /** Character cards: their tab, section and Use as Character. */
   character: ContactRound,
-  /** The chat site (LibreChat) the navigation links to. */
+  /** The chat site (LibreChat): its page and Chat About This. */
   chat: MessageCircle,
   clear: X,
   /** Clear Failed: failed generations leave the queue. */
