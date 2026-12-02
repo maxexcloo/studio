@@ -18,6 +18,7 @@ import {
   ToolbarAction,
 } from "../../ui/SectionToolbar";
 import { usePhone, useTouch } from "../../ui/usePhone";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { modelFamilyLabel } from "../generation/modelFamily";
 import { profileReadiness } from "../generation/ProfilePicker";
@@ -241,6 +242,7 @@ function DeleteDefinition({ deleting, close }: { deleting: Deleting | null; clos
 
 /** Library › Profiles: generation profiles under the section's toolbar; each keeps its saved versions. */
 export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
+  const civitai = useCivitaiLink();
   const phone = usePhone();
   const touch = useTouch();
   const [profileQuery, setProfileQuery] = useState("");
@@ -334,6 +336,12 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
           })}
           actions={
             <>
+              <ToolbarAction
+                label="Browse Civitai"
+                icon={icons.browse}
+                variant="default"
+                onClick={() => civitai.open("models", ["Checkpoint"])}
+              />
               <ToolbarAction
                 label="Download All"
                 icon={icons.download}

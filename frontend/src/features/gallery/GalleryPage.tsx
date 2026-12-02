@@ -130,8 +130,11 @@ function cleanLocation(location: Location) {
   const params = new URLSearchParams(location.search);
   const base = location.pathname === "/video" ? "/videos" : location.pathname;
   const item = params.get("item");
-  const redlib = params.get("redlib");
-  const search = redlib === null ? "" : "?" + new URLSearchParams({ redlib });
+  // Browsers opened over the gallery keep their pages.
+  const kept = new URLSearchParams(
+    [...params].filter(([name]) => name === "civitai" || name === "redlib"),
+  );
+  const search = kept.size ? `?${kept}` : "";
   const state: PageState = { ...location.state };
   for (const name of ["chat", "q", "set", "shared", "show", "similar", "turn"] as const) {
     const value = params.get(name);

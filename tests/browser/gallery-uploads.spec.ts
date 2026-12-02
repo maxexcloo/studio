@@ -352,8 +352,8 @@ test("Redlib imports the post selected in its private frame after an explicit ac
 
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Browse Redlib…", exact: true }).click();
-  const browser = page.getByRole("dialog", { name: "Browse Redlib" });
+  await page.getByRole("menuitem", { name: "Browse Reddit…", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
   const importPost = browser.getByRole("button", { name: "Import", exact: true });
   const actions = browser.getByRole("button", { name: "Actions", exact: true });
   // One bar at the top: the frame fills the rest, with no footer and no way out to a new tab.

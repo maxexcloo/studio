@@ -21,6 +21,9 @@ import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [CivitaiBrowser] = lazyLoaded(() =>
+  import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
+);
 const [ComparePage, loadCompare] = lazyLoaded(() =>
   import("./features/compare/ComparePage").then((module) => module.ComparePage),
 );
@@ -187,6 +190,12 @@ function Workspace() {
           )
         )}
       </PhoneModal>
+      {/* Browse Civitai opens over any page, Library included, from its link. */}
+      {new URLSearchParams(location.search).has("civitai") && (
+        <Suspense fallback={null}>
+          <CivitaiBrowser />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

@@ -21,7 +21,7 @@ import {
  * work the gallery shows: none (unsaved), work in progress, or queued work too (gallery/routes.js). `appearance` holds the header's Appearance
  * settings (shared/appearance.ts). `galleryViews` are the gallery's saved views, each a name with
  * the search, filters and sort it restores (frontend gallery/savedViews.ts). `redlibFeeds` and
- * `civitaiBookmarks` are the creators, subreddits and searches saved in Browse Redlib and Browse Civitai. `tasteAreas` says, per
+ * `civitaiBookmarks` are the creators, subreddits and searches saved in Browse Reddit and Browse Civitai. `tasteAreas` says, per
  * area of Settings › Taste › Where Taste Applies, whether it uses the account's taste and the
  * guidance sent with its work (shared/taste.ts). Keys Studio no longer knows are dropped as the document is read.
  */
