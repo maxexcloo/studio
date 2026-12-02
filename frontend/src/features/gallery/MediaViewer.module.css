@@ -154,15 +154,15 @@
   touch-action: none;
 }
 
-/* Over the bottom of the video's own picture. */
+/* Over the bottom of the video's own picture, at least 16rem wide around its centre. */
 .playback {
   position: absolute;
   inset-inline: max(
-      var(--frame-left, 0px) + var(--mantine-spacing-sm),
+      min(var(--frame-left, 0px), 50% - 8rem) + var(--mantine-spacing-sm),
       var(--mantine-spacing-sm) + env(safe-area-inset-left)
     )
     max(
-      var(--frame-right, 0px) + var(--mantine-spacing-sm),
+      min(var(--frame-right, 0px), 50% - 8rem) + var(--mantine-spacing-sm),
       var(--mantine-spacing-sm) + env(safe-area-inset-right)
     );
   bottom: calc(var(--frame-bottom, 0px) + var(--mantine-spacing-sm));
