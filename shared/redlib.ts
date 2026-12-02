@@ -26,6 +26,13 @@ export const redlibUserFeed = (user: string) => ({
   path: `/user/${user}/submitted`,
 });
 
+/** The single subreddit a Redlib page belongs to (`/r/name`, `/r/name/…`), lowercased. */
+export const redlibSubreddit = (path: string) =>
+  path.match(/^\/r\/([a-z0-9_]{2,21})(?=[/?#]|$)/i)?.[1].toLowerCase();
+
+/** A bookmarked subreddit's feed. */
+export const redlibSubredditFeed = (name: string) => ({ name: `r/${name}`, path: `/r/${name}` });
+
 export type RedlibStatus = "available" | "banned" | "private" | "restricted" | "unknown";
 
 export const subredditName = /^[a-z0-9_]{2,21}$/;

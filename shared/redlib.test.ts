@@ -5,6 +5,8 @@ import {
   isRedlibFeedPath,
   redlibFeedPath,
   redlibFeedSubreddits,
+  redlibSubreddit,
+  redlibSubredditFeed,
   redlibSubreddits,
   redlibUser,
   redlibUserFeed,
@@ -28,6 +30,16 @@ test("a user's pages name them and their bookmark opens their posts", () => {
   assert.equal(redlibUser(feed.path), "Some-User");
   assert.ok(isRedlibFeedPath(feed.path));
   assert.ok(!isRedlibFeedPath("/user/Some-User"));
+});
+
+test("a single subreddit's pages name it and its bookmark opens its posts", () => {
+  for (const path of ["/r/Pics", "/r/pics/top?t=week", "/r/pics/comments/abc/title"])
+    assert.equal(redlibSubreddit(path), "pics");
+  for (const path of ["/r/pics+aww", "/r/", "/user/pics", "/search?q=pics"])
+    assert.equal(redlibSubreddit(path), undefined);
+  const feed = redlibSubredditFeed("pics");
+  assert.deepEqual(feed, { name: "r/pics", path: "/r/pics" });
+  assert.ok(isRedlibFeedPath(feed.path));
 });
 
 test("an emptied feed path has no subreddits", () => {
