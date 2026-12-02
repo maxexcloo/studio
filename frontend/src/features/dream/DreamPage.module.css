@@ -234,7 +234,7 @@
   top: auto;
   bottom: 15%;
   left: 50%;
-  color: var(--studio-like);
+  color: var(--mantine-primary-color-filled);
   opacity: var(--dream-up);
   transform: translateX(-50%) rotate(-6deg);
 }
@@ -360,8 +360,10 @@
 .pill {
   display: grid;
   grid-template-columns: 1fr auto 1fr;
+  column-gap: var(--mantine-spacing-md);
   align-items: center;
-  width: min(100%, 560px);
+  width: fit-content;
+  max-width: 100%;
   padding: 6px 8px;
   border-radius: 999px;
   border: 1px solid var(--mantine-color-default-border);
@@ -373,6 +375,14 @@
 .supporting {
   display: flex;
   align-items: center;
+  gap: var(--mantine-spacing-xs);
+}
+/* Phones give the pill the screen's width, its sides sharing what the verdicts leave. */
+:where(:root[data-phone]) .pill {
+  width: 100%;
+  column-gap: 0;
+}
+:where(:root[data-phone]) .supporting {
   gap: 2px;
 }
 .supporting[data-side="trail"] {

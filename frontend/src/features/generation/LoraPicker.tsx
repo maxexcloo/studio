@@ -32,7 +32,6 @@ import {
   loraTriggerWords,
 } from "../../../../shared/profiles";
 import { api, post } from "../../api";
-import { likeColour } from "../../theme";
 import type { GenerationInput, Profile, Rating } from "../../types";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
@@ -312,8 +311,8 @@ export function LoraRatings({ file, title }: { file: string; title: string }) {
     <Group gap={4} wrap="nowrap">
       {(
         [
-          ["liked", "Like", icons.like, likeColour],
-          ["disliked", "Dislike", icons.dislike, "red"],
+          ["liked", "Like", icons.like, "var(--mantine-primary-color-filled)"],
+          ["disliked", "Dislike", icons.dislike, "var(--mantine-color-red-filled)"],
         ] as const
       ).map(([rating, label, Icon, color]) => (
         <Tooltip key={rating} label={`${label} ${title}`}>
@@ -324,10 +323,7 @@ export function LoraRatings({ file, title }: { file: string; title: string }) {
             aria-pressed={current === rating}
             onClick={() => rate.mutate({ name: file, rating: current === rating ? null : rating })}
           >
-            <Icon
-              size={16}
-              color={current === rating ? `var(--mantine-color-${color}-filled)` : "currentColor"}
-            />
+            <Icon size={16} color={current === rating ? color : "currentColor"} />
           </ActionIcon>
         </Tooltip>
       ))}
