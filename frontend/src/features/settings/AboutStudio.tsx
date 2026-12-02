@@ -10,6 +10,7 @@ import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
+import { dreamShortcuts } from "../dream/shortcuts";
 
 // Studio's lineage first, then what it runs on.
 const credits = [
@@ -56,9 +57,7 @@ const shortcuts: { keys: string[][]; action: string }[] = [
   { keys: [["Delete"]], action: "Delete the Viewed Item" },
   { keys: [["+"], ["−"], ["0"]], action: "Zoom In, Out or Fit" },
   { keys: [["Esc"]], action: "Close Search, Panels and the Viewer" },
-  { keys: [["←"], ["→"]], action: "Pass or Like in Dream, or Choose A or B" },
-  { keys: [["↑"]], action: "Variations in Dream, or Both in a Comparison" },
-  { keys: [["↓"]], action: "Neither in a Dream Comparison" },
+  ...dreamShortcuts.map(({ keys, action }) => ({ keys, action: `${action} in Dream` })),
   { keys: [["1–9"], ["0"]], action: "Pick a Compare Winner" },
 ];
 const link = (href: string, label: string) => (
