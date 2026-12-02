@@ -219,10 +219,13 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
   await page.goto("/images");
   await page.getByRole("link", { name: "Dream", exact: true }).click();
   await expect(page).toHaveURL(/\/dream$/);
+  // The title and metadata sit over the media; the caption says why Dream made it.
+  const header = current(page).getByRole("group", { name: "Result Header", exact: true });
+  await expect(header.getByText("Dream Prompt One", { exact: true })).toBeVisible();
+  await expect(header.getByText(/1600 × 900/)).toBeVisible();
   const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
-  await expect(caption.getByText("Dream Prompt One", { exact: true })).toBeVisible();
-  await expect(caption.getByText(/1600 × 900/)).toBeVisible();
-  await expect(caption).not.toContainText("The harbour at dusk");
+  await expect(caption).toContainText("New idea");
+  await expect(caption).toContainText("The harbour at dusk");
   await expect(
     current(page).getByRole("img", { name: "Dream prompt one", exact: true }),
   ).toBeVisible();
@@ -517,8 +520,8 @@ test("A video shows its recorded playback duration in Gallery and Dream", async 
   await expect(tile.getByText("10.5 s", { exact: true })).toBeVisible();
   await page.goto("/dream");
   await showMedia(page, "Videos");
-  const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
-  await expect(caption.getByText(/10\.5 s$/)).toBeVisible();
+  const header = current(page).getByRole("group", { name: "Result Header", exact: true });
+  await expect(header.getByText(/10\.5 s$/)).toBeVisible();
 });
 
 test("Dream video Suggestions can stage an extension from the current clip @shared", async ({
@@ -710,7 +713,9 @@ test("On a phone held sideways, the card and its verdicts fit the short screen",
   await expect(page.locator(":root")).toHaveAttribute("data-phone", "sideways");
   const current = page.getByRole("group", { name: "Current Gallery Image", exact: true });
   const media = (await current.getByRole("img", { name: "Dream prompt one" }).boundingBox())!;
-  const caption = (await current.getByText("Dream prompt one").boundingBox())!;
+  const caption = (await current
+    .getByRole("group", { name: "Result Caption", exact: true })
+    .boundingBox())!;
   expect(caption.y).toBeGreaterThanOrEqual(media.y + media.height - 1);
   const like = (await page.getByRole("button", { name: "Like", exact: true }).boundingBox())!;
   expect(like.y + like.height).toBeLessThanOrEqual(390);
@@ -1401,7 +1406,7 @@ test("A three-way comparison fits a small phone and keeps or likes the picked si
   const sideC = card.getByRole("tab", { name: "Side C", exact: true });
   await sideC.click();
   await expect(
-    card.getByRole("group", { name: "Result Caption" }).getByText(/^Bold · /),
+    card.getByRole("group", { name: "Result Header" }).getByText(/^Bold · /),
   ).toBeVisible();
   await sideC.click();
   await page.keyboard.press("2");
@@ -1766,7 +1771,7 @@ test("Desktop shows a comparison side by side, where a click picks and Z shows o
   await expect.poll(() => dream.requests.at(-1)?.body).toEqual({ answer: "a", like: true });
 });
 
-test("Dream uses Gallery titles and keeps its reason and project in Details @shared", async ({
+test("Dream titles results as the Gallery does and captions them with their reason @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -1784,10 +1789,12 @@ test("Dream uses Gallery titles and keeps its reason and project in Details @sha
     ],
   });
   await page.goto("/dream");
+  const header = current(page).getByRole("group", { name: "Result Header", exact: true });
+  await expect(header.getByText("Laugh at the Mirror", { exact: true })).toBeVisible();
   const caption = current(page).getByRole("group", { name: "Result Caption", exact: true });
-  await expect(caption.getByText("Laugh at the Mirror", { exact: true })).toBeVisible();
-  await expect(caption).not.toContainText("Arcing handheld camera to the mirror.");
-  await expect(caption).not.toContainText("Mirror Study");
+  await expect(caption.getByText("Mirror Study", { exact: true })).toBeVisible();
+  await expect(caption).toContainText("Arcing handheld camera to the mirror.");
+  await expect(header).not.toContainText("Mirror Study");
   const details = await previewDetails(page.locator("body"), false);
   await expect(
     details.getByText("Extended with FastH3 v2 · Arcing handheld camera to the mirror.", {
@@ -1864,7 +1871,11 @@ test("Dream keeps its card, caption and verdicts in place across sides, picks an
   await expect(actions.getByRole("button", { name: "Accept A", exact: true })).toBeVisible();
   if (isMobile) await card.getByRole("tab", { name: "Side B", exact: true }).click();
   else await page.keyboard.press("ArrowRight");
-  await expect(caption.getByText(/40 Steps, a variant/)).toBeVisible();
+  await expect(
+    card
+      .getByRole("group", { name: "Result Header", exact: true })
+      .getByText(/40 Steps, a variant/),
+  ).toBeVisible();
   await expectSame(caption, first.caption);
   await expectSame(actions, first.actions);
 

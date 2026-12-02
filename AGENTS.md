@@ -193,8 +193,10 @@ recur across features.
   hides the item with Undo, and the gallery's Disliked filter shows it again.
   Dream's Accept keeps a result unrated. Like accepts and rates it.
 - Dream is one view, with its own look as dating apps have it: the card on a
-  black stage, dark in either scheme, its caption row under the media (title,
-  metadata, side thumbnails, video controls), and one floating verdict pill:
+  black stage, dark in either scheme, the gallery viewer's title and metadata
+  panel over the media's top left (title up to two lines, metadata wrapping),
+  its caption row under the media (what the card is and why Dream made it,
+  side thumbnails, video controls), and one floating verdict pill:
   Undo and Report, large round Pass (✕), Like (👍) and Accept (✓), then Animate
   ▾ and AI, the four side controls one size and never folded into a menu at any
   width; video cards keep Report, and their Animate continues the clip. Verdict

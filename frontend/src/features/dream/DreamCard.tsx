@@ -1,4 +1,4 @@
-import { ActionIcon, Badge, Button, Group, Tooltip, UnstyledButton } from "@mantine/core";
+import { ActionIcon, Badge, Button, Group, Text, Tooltip, UnstyledButton } from "@mantine/core";
 import { Check } from "lucide-react";
 import { type ReactNode, Suspense, useRef } from "react";
 
@@ -6,12 +6,14 @@ import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { ShortcutsPopover } from "../../ui/Shortcuts";
 import { ZoomImage } from "../gallery/lazyZoomImage";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { VideoPlayButton } from "../gallery/VideoPlayButton";
-import { ViewerMetadata, ViewerTitle } from "../gallery/ViewerChrome";
+import { ViewerInfo } from "../gallery/ViewerChrome";
 import { type DeckCard, cardMembers, sideLabel } from "./deck";
 import { DeckMedia } from "./DeckMedia";
 import type { useDreamPlayback } from "./DreamVideo";
+import { dreamSource } from "./DreamWhy";
 import { dreamShortcuts } from "./shortcuts";
 import type { useCardSwipe } from "./useCardSwipe";
 import { type DeckVerdict, memberName } from "./verdicts";
@@ -125,8 +127,37 @@ function Thumbnails({
   );
 }
 
+/** Why the card is here: what kind of card it is, then what it explores or compares. */
+function cardReason(card: DeckCard, item: MediaItem) {
+  const dream = item.dream;
+  // A gallery result says what it was asked for, unless its title already does.
+  const prompt = item.prompt?.trim() ?? "";
+  const detail = dream
+    ? dream.why || dream.brief || dream.inputs?.choice || ""
+    : prompt.toLowerCase() === mediaTitle(item).toLowerCase()
+      ? ""
+      : prompt;
+  if (card.kind === "pair")
+    return {
+      headline: card.question,
+      detail: dream?.why || card.labels?.map((_, index) => sideLabel(card, index)).join(", "),
+    };
+  if (card.kind === "set")
+    return {
+      headline: `Set of ${card.items.length} · ${card.title}`,
+      detail: detail || dreamSource(dream?.arm),
+    };
+  if (!dream) return { headline: "From your gallery", detail };
+  return {
+    headline:
+      [dreamSource(dream.arm), dream.inputs?.project].filter(Boolean).join(" · ") || "New idea",
+    detail,
+  };
+}
+
 /**
- * One Dream card: its media, the stamps a swipe gives, and the caption row under the media.
+ * One Dream card: its media, the title and metadata over its top, the stamps a swipe gives, and
+ * the caption row under the media saying why Dream made it.
  * Desktop shows a comparison or set side by side, where a click picks a side and a double click
  * shows it alone; phones and `solo` show one side at a time, picked on the media or the strip. A
  * single picture shown alone zooms as the viewer's does; a tap shows or hides the chrome.
@@ -185,8 +216,7 @@ export function DreamCard({
   const pickTimer = useRef(0);
   const memberLabel = (index: number) =>
     card.kind === "pair" ? sideLabel(card, index) : `${memberName(card, index)}`;
-  const heading =
-    card.kind === "pair" ? card.question : card.kind === "set" ? card.title : undefined;
+  const reason = cardReason(card, cardMembers(card)[side]);
   const pane = (member: MediaItem, index: number) => {
     const current = index === side;
     const visible = !solo || current;
@@ -334,6 +364,16 @@ export function DreamCard({
             </span>
           </>
         )}
+        {/* Docked Details carries the title itself. */}
+        {!(details.opened && !phone) && (
+          <div className={classes.info} role="group" aria-label="Result Header">
+            <ViewerInfo
+              item={item}
+              variant={card.kind === "pair" ? card.labels?.[side] : undefined}
+              wrap
+            />
+          </div>
+        )}
         {top && playback?.progress}
         {top && playback?.play && <VideoPlayButton play={playback.play} />}
       </div>
@@ -345,13 +385,16 @@ export function DreamCard({
           onClick={details.toggle}
         >
           <Group gap={4} wrap="nowrap" miw={0}>
-            <ViewerTitle item={item} title={heading} truncate />
+            <Text size="xs" lh={1.25} fw={700} truncate>
+              {reason.headline}
+            </Text>
             <icons.details size={14} className={classes.captionIcon} aria-hidden />
           </Group>
-          <ViewerMetadata
-            item={item}
-            variant={card.kind === "pair" ? card.labels?.[side] : undefined}
-          />
+          {reason.detail && (
+            <Text size="xs" lh={1.25} c="dimmed" lineClamp={2}>
+              {reason.detail}
+            </Text>
+          )}
         </UnstyledButton>
         {top && hint}
         {top && pickAll && (

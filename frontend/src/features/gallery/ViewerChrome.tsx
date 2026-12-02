@@ -76,6 +76,27 @@ export function ViewerTitle({
   );
 }
 
+/**
+ * The viewer header's title and metadata panel. `wrap` lets the title take two lines and the
+ * metadata wrap, where nothing beside it needs the room.
+ */
+export function ViewerInfo({
+  item,
+  variant,
+  wrap,
+}: {
+  item: MediaItem;
+  variant?: string;
+  wrap?: boolean;
+}) {
+  return (
+    <Paper withBorder radius="md" px="sm" py={4} miw={0}>
+      <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
+      <ViewerMetadata item={item} variant={variant} full={wrap} />
+    </Paper>
+  );
+}
+
 export function ViewerChrome({
   item,
   label,
@@ -111,12 +132,7 @@ export function ViewerChrome({
     >
       <Group gap={6} wrap="nowrap" miw={0}>
         {/* Docked Details carries the title itself. */}
-        {item && !hideInfo && !(details?.opened && !details.phone) && (
-          <Paper withBorder radius="md" px="sm" py={4} miw={0}>
-            <ViewerTitle item={item} truncate />
-            <ViewerMetadata item={item} />
-          </Paper>
-        )}
+        {item && !hideInfo && !(details?.opened && !details.phone) && <ViewerInfo item={item} />}
         {label}
       </Group>
       <Group gap={6} wrap="nowrap" className={classes.topActions}>
