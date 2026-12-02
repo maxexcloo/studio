@@ -7,6 +7,7 @@ import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
 import { LibraryCards } from "../characters/LibraryCards";
 import { charactersQuery } from "../characters/queries";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { loraTestProfile, useStageComparison } from "../compare/variants";
 import { modelsQuery, useGenerationActions } from "../generation/GenerationProvider";
 import { loraLibraryQuery } from "../generation/loraLibrary";
@@ -79,6 +80,7 @@ export function LibraryPage() {
     },
   });
   const compare = useStageComparison();
+  const civitai = useCivitaiLink();
   const models = useQuery(modelsQuery);
   const loraInfo = useQuery(loraInfoQuery);
   // Test LoRA compares the LoRA's strengths on the sample prompt of an import that brought it,
@@ -136,6 +138,7 @@ export function LibraryPage() {
         onInstall={admin && section === "loras" ? (item) => install.mutate(item) : undefined}
         installingKey={install.isPending ? install.variables?.key : undefined}
         onCheckUpdates={admin ? () => update.mutate(undefined) : undefined}
+        onBrowse={admin && section === "loras" ? () => civitai.open("models", ["LORA"]) : undefined}
         onTest={section === "loras" ? (item) => testLora.mutate(item) : undefined}
         canTest={(item) =>
           Boolean(loraTestProfile(models.data, loraInfo.data?.loras, item.file || ""))

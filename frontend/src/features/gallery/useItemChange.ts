@@ -1,6 +1,6 @@
 import { notifications } from "@mantine/notifications";
 import { type QueryClient, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import type { Change, ChangeAction, ChangeRequest } from "../../../../shared/suggestions";
 import type { MediaItem } from "../../types";
@@ -9,6 +9,7 @@ import { assistantQuery } from "../generation/PromptAssistant";
 import { askChange } from "../taste/suggestions";
 import { automaticEditProfile } from "./editProfile";
 import { useItemMutation } from "./useItemMutation";
+import { useItemState } from "./useItemState";
 import { type Iteration, useAnimateModifiers } from "./useMediaAction";
 
 export const canSuggestChangeForItem = (item: MediaItem) =>
@@ -68,10 +69,12 @@ export function useItemChange<T extends string>(
   const client = useQueryClient();
   const assistant = useQuery(assistantQuery);
   const { ticked: modifiers } = useAnimateModifiers();
-  const [change, setChange] = useState(() => saved?.get(item.id));
-  const current = useRef(change);
+  const [change, setChange] = useItemState(item.id, () => saved?.get(item.id));
+  // The item's latest change, which a run that settles later checks it still shows.
+  const current = useRef({ itemId: item.id, change });
+  if (current.current.itemId !== item.id) current.current = { itemId: item.id, change };
   function save(next?: ItemChange<T>) {
-    current.current = next;
+    if (current.current.itemId === item.id) current.current = { itemId: item.id, change: next };
     if (next) saved?.set(item.id, next);
     else saved?.delete(item.id);
     setChange(next);
@@ -111,7 +114,7 @@ export function useItemChange<T extends string>(
           undefined,
           saved &&
             (() => {
-              if (current.current) return;
+              if (current.current.itemId !== item.id || current.current.change) return;
               save(next);
               show(proposal);
             }),
@@ -195,7 +198,7 @@ export function useItemChange<T extends string>(
     run(prompt: string, onQueued?: () => void) {
       if (!change) return;
       run(prompt, change, () => {
-        if ((saved ? saved.get(item.id) : current.current) !== change) return;
+        if ((saved ? saved.get(item.id) : current.current.change) !== change) return;
         save();
         onQueued?.();
       });

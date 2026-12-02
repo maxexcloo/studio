@@ -16,10 +16,16 @@ import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-
 import {
   type ComponentProps,
   Fragment,
+  type MouseEvent,
   type ReactNode,
+  type RefObject,
+  createContext,
+  memo,
+  use,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -27,7 +33,6 @@ import {
 import { menuWidth, popupMiddlewares } from "../theme";
 import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
-import { PopupTooltip } from "./PopupTooltip";
 import { useVisibleRect } from "./useKeyboard";
 import { usePhone, useTouch } from "./usePhone";
 
@@ -519,14 +524,18 @@ export function useActionMenuBounds(opened: boolean) {
 
 /** A control's options as a menu opening on the `position` side; the tooltip never lingers over it. */
 export function OptionsMenu({
-  action,
+  action: given,
+  latest,
   position,
   target,
 }: {
   action: Action;
+  /** The bar's latest actions by id, which a memoised control's menu reads as it opens. */
+  latest?: RefObject<Map<string, Action>>;
   position: FloatingPosition;
   target: ReactNode;
 }) {
+  const action = latest?.current.get(given.id) ?? given;
   // Each opening starts at the top level.
   const [opening, setOpening] = useState(0);
   const [opened, setOpened] = useState(false);
@@ -562,7 +571,7 @@ export function OptionsMenu({
       onOpen={() => {
         opener.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        action.onOpen?.();
+        (latest?.current.get(given.id) ?? given).onOpen?.();
         setOpening((count) => count + 1);
       }}
     >
@@ -578,107 +587,162 @@ export function OptionsMenu({
  * A bar action: an icon with a tooltip, or `labelled` its name beside its icon. A control with
  * options shows ▾, except ⋯ More, and opens them on click.
  */
-function ActionControl({
-  action,
-  labelled,
-  stacked,
-  menuPosition,
-}: {
-  action: Action;
-  labelled: boolean;
-  stacked: boolean;
-  menuPosition: FloatingPosition;
-}) {
-  const { label, icon: Icon, pressed, color, link, onClick } = action;
-  const disabled = action.disabled || action.loading;
-  const options = hasOptions(action);
-  // ⋯ already says it holds more, so it carries no ▾.
-  const chevron = options && Icon !== icons.more;
-  // A disabled control that says why stays hoverable and focusable (Mantine's `data-disabled`) so
-  // its tooltip can show.
-  const reason = disabled && action.description;
-  const props = {
-    className: classes.action,
-    variant: "subtle",
-    color: color || (pressed ? undefined : "gray"),
-    "aria-pressed": pressed,
-    ...(reason
-      ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
-      : { disabled }),
-    ...(options || reason
-      ? {}
-      : link
-        ? { component: "a" as const, ...(disabled ? { download: link.download } : link) }
-        : { onClick }),
-  } as const;
-  const icon = Icon && <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />;
-  const emphasis = action.emphasis && { variant: action.emphasis, color: undefined, radius: "xl" };
-  const control =
-    labelled && stacked && !emphasis ? (
-      // The name under the icon, its ▾ beside the name.
-      <Button
-        size="compact-xs"
-        classNames={{ root: classes.stacked, label: classes.stackedLabel }}
-        {...props}
-      >
-        {icon}
-        <span>
-          {label}
-          {chevron && <ChevronDown size={10} />}
-        </span>
-      </Button>
-    ) : labelled ? (
-      <Button
-        size={emphasis ? undefined : "compact-sm"}
-        leftSection={icon}
-        rightSection={chevron ? <ChevronDown size={14} /> : undefined}
-        {...props}
-        {...emphasis}
-      >
-        {label}
-      </Button>
-    ) : chevron ? (
-      // The icon with a small ▾, as round as the plain icons beside it.
-      <Button
-        size="sm"
-        radius="xl"
-        aria-label={label}
-        rightSection={<ChevronDown size={12} />}
-        classNames={{ root: classes.options, section: classes.chevron }}
-        {...props}
-      >
-        {icon}
-      </Button>
-    ) : (
-      <ActionIcon aria-label={label} {...props}>
-        {icon}
-      </ActionIcon>
+const ActionControl = memo(
+  function ActionControl({
+    action,
+    latest,
+    labelled,
+    stacked,
+    menuPosition,
+  }: {
+    action: Action;
+    latest: RefObject<Map<string, Action>>;
+    labelled: boolean;
+    stacked: boolean;
+    menuPosition: FloatingPosition;
+  }) {
+    const { label, icon: Icon, pressed, color, link } = action;
+    const onClick = () => latest.current.get(action.id)?.onClick?.();
+    const disabled = action.disabled || action.loading;
+    const options = hasOptions(action);
+    // ⋯ already says it holds more, so it carries no ▾.
+    const chevron = options && Icon !== icons.more;
+    // A disabled control that says why stays hoverable and focusable (Mantine's `data-disabled`) so
+    // its tooltip can show.
+    const reason = disabled && action.description;
+    // The bar's one tooltip names an icon, or says why a control is disabled.
+    const tooltip = use(BarTooltip);
+    const tip =
+      labelled && !reason
+        ? {}
+        : {
+            onMouseEnter: (event: MouseEvent<HTMLElement>) => {
+              if (event.currentTarget.ariaExpanded !== "true")
+                tooltip.show(
+                  event.currentTarget,
+                  reason ? (
+                    <>
+                      {label}
+                      <br />
+                      {reason}
+                    </>
+                  ) : (
+                    label
+                  ),
+                );
+            },
+            onMouseLeave: (event: MouseEvent<HTMLElement>) => tooltip.hide(event.currentTarget),
+            onPointerDown: (event: MouseEvent<HTMLElement>) => tooltip.hide(event.currentTarget),
+          };
+    const props = {
+      ...tip,
+      className: classes.action,
+      variant: "subtle",
+      color: color || (pressed ? undefined : "gray"),
+      "aria-pressed": pressed,
+      ...(reason
+        ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
+        : { disabled }),
+      ...(options || reason
+        ? {}
+        : link
+          ? { component: "a" as const, ...(disabled ? { download: link.download } : link) }
+          : { onClick }),
+    } as const;
+    const icon = Icon && (
+      <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />
     );
-  const tip = {
-    label: reason ? (
-      <>
-        {label}
-        <br />
-        {reason}
-      </>
-    ) : (
-      label
-    ),
-    disabled: labelled && !reason,
-  };
-  if (!options) return <Tooltip {...tip}>{control}</Tooltip>;
-  return (
-    <OptionsMenu
-      action={action}
-      position={menuPosition}
-      target={
-        <PopupTooltip {...tip}>
-          <Menu.Target>{control}</Menu.Target>
-        </PopupTooltip>
-      }
-    />
-  );
-}
+    const emphasis = action.emphasis && {
+      variant: action.emphasis,
+      color: undefined,
+      radius: "xl",
+    };
+    const control =
+      labelled && stacked && !emphasis ? (
+        // The name under the icon, its ▾ beside the name.
+        <Button
+          size="compact-xs"
+          classNames={{ root: classes.stacked, label: classes.stackedLabel }}
+          {...props}
+        >
+          {icon}
+          <span>
+            {label}
+            {chevron && <ChevronDown size={10} />}
+          </span>
+        </Button>
+      ) : labelled ? (
+        <Button
+          size={emphasis ? undefined : "compact-sm"}
+          leftSection={icon}
+          rightSection={chevron ? <ChevronDown size={14} /> : undefined}
+          {...props}
+          {...emphasis}
+        >
+          {label}
+        </Button>
+      ) : chevron ? (
+        // The icon with a small ▾, as round as the plain icons beside it.
+        <Button
+          size="sm"
+          radius="xl"
+          aria-label={label}
+          rightSection={<ChevronDown size={12} />}
+          classNames={{ root: classes.options, section: classes.chevron }}
+          {...props}
+        >
+          {icon}
+        </Button>
+      ) : (
+        <ActionIcon aria-label={label} {...props}>
+          {icon}
+        </ActionIcon>
+      );
+    if (!options) return control;
+    return (
+      <OptionsMenu
+        action={action}
+        latest={latest}
+        position={menuPosition}
+        target={<Menu.Target>{control}</Menu.Target>}
+      />
+    );
+  },
+  // A step between items renders only the controls whose look changed; their clicks and menus read
+  // the bar's latest actions.
+  (last, next) =>
+    last.labelled === next.labelled &&
+    last.stacked === next.stacked &&
+    last.menuPosition === next.menuPosition &&
+    controlLook(last.action).every((value, index) => value === controlLook(next.action)[index]),
+);
+
+// Options' values, without their handlers, icons or observers.
+const optionLook = (_key: string, value: unknown) =>
+  typeof value === "function" || (typeof value === "object" && value && "$$typeof" in value)
+    ? undefined
+    : value;
+
+const controlLook = (action: Action) => [
+  action.id,
+  action.label,
+  action.description,
+  action.icon,
+  action.pressed,
+  action.color,
+  action.disabled,
+  action.loading,
+  action.emphasis,
+  action.link?.href,
+  action.link?.download,
+  // An open menu shows its options' settings (Animate's Length) as they change.
+  action.menu && JSON.stringify(action.menu, optionLook),
+];
+
+const BarTooltip = createContext({
+  show: (_target: HTMLElement, _label: ReactNode) => {},
+  hide: (_target: HTMLElement) => {},
+});
 
 let lastFit = { key: "", room: 0, dropped: 0 };
 
@@ -710,6 +774,8 @@ export function ActionBarGroups({
   const phone = usePhone();
   const row = useRef<HTMLDivElement>(null);
   const actions = shown(groups).flat();
+  const latest = useRef(new Map<string, Action>());
+  latest.current = new Map(actions.map((action) => [action.id, action]));
   const named = actions.filter((action) => (!phone || equal) && labelled.includes(action.id));
   // Removing a label can shrink the bar. Try the full labels again when the room grows.
   const key = `${phone}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
@@ -748,6 +814,16 @@ export function ActionBarGroups({
       void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
     return () => observer.disconnect();
   }, [fit]);
+  const setTip = useRef<SetTip>(() => {});
+  const tooltip = useMemo(
+    () => ({
+      show: (target: HTMLElement, label: ReactNode) =>
+        setTip.current({ target, label, opened: true }),
+      hide: (target: HTMLElement) =>
+        setTip.current((tip) => (tip?.target === target ? { ...tip, opened: false } : tip)),
+    }),
+    [],
+  );
   return (
     <div
       ref={row}
@@ -758,29 +834,45 @@ export function ActionBarGroups({
       data-stacked={stacked || undefined}
       data-equal={equal || undefined}
     >
-      {shown(groups).map((group, index) => {
-        const controls = group.map((action) => (
-          <ActionControl
-            key={action.id}
-            action={action}
-            labelled={names.has(action.id)}
-            stacked={stacked}
-            menuPosition={menuPosition}
-          />
-        ));
-        return wrap ? (
-          <div key={group[0].id} className={classes.group}>
-            {controls}
-          </div>
-        ) : (
-          <Fragment key={group[0].id}>
-            {index > 0 && <Divider orientation="vertical" className={classes.divider} />}
-            {controls}
-          </Fragment>
-        );
-      })}
+      <BarTooltip value={tooltip}>
+        {shown(groups).map((group, index) => {
+          const controls = group.map((action) => (
+            <ActionControl
+              key={action.id}
+              action={action}
+              latest={latest}
+              labelled={names.has(action.id)}
+              stacked={stacked}
+              menuPosition={menuPosition}
+            />
+          ));
+          return wrap ? (
+            <div key={group[0].id} className={classes.group}>
+              {controls}
+            </div>
+          ) : (
+            <Fragment key={group[0].id}>
+              {index > 0 && <Divider orientation="vertical" className={classes.divider} />}
+              {controls}
+            </Fragment>
+          );
+        })}
+      </BarTooltip>
+      <BarTip setTip={setTip} />
     </div>
   );
+}
+
+type Tip = { target: HTMLElement; label: ReactNode; opened: boolean } | undefined;
+type SetTip = (tip: Tip | ((tip: Tip) => Tip)) => void;
+
+/** The bar's one tooltip, held apart so showing it renders nothing else. */
+function BarTip({ setTip }: { setTip: { current: SetTip } }) {
+  const [tip, set] = useState<Tip>();
+  setTip.current = set;
+  return tip ? (
+    <Tooltip target={tip.target} opened={tip.opened} label={tip.label} hideDetached />
+  ) : null;
 }
 
 /** The viewer's floating bar surface. */

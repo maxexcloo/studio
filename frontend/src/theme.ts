@@ -128,6 +128,12 @@ const dropdown = {
   "--popover-border-color": "var(--mantine-color-default-border)",
   boxShadow: "var(--mantine-shadow-lg)",
 } as CSSProperties;
+// Menus and wide chip popups (References, LoRAs) take the solid raised surface centred dialogs use.
+export const solidSurface = {
+  background: "var(--studio-glass-solid)",
+  backdropFilter: "none",
+  WebkitBackdropFilter: "none",
+} satisfies CSSProperties;
 // Title rows sit on their surface; dialogs scroll only their body beneath them.
 const overlayHeader = { background: "transparent" } satisfies CSSProperties;
 const overlayTitle = { fontWeight: 600 } satisfies CSSProperties;
@@ -359,7 +365,10 @@ export function studioTheme({
           middlewares: { ...popupMiddlewares, size: { padding: 12 } },
         },
         classNames: { dropdown: classes.menuDropdown },
-        styles: { dropdown, item: { minHeight: touch ? bar : 36 } },
+        styles: {
+          dropdown: { ...dropdown, ...solidSurface },
+          item: { minHeight: touch ? bar : 36 },
+        },
       }),
       // Dialogs sit centred on a raised plane: a dimmed backdrop (a blur there halves the frame
       // rate), a clear border and a deep shadow. Full-screen dialogs (the viewer, phone panels) fill

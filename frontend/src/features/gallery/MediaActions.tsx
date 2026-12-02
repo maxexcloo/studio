@@ -53,6 +53,7 @@ import { useUpscaleAction } from "./UpscaleControls";
 import { useAnimateAction } from "./useAnimateAction";
 import { useItemChange } from "./useItemChange";
 import { useItemMutation } from "./useItemMutation";
+import { useItemState } from "./useItemState";
 import {
   type AnimateRequest,
   type Iteration,
@@ -730,17 +731,17 @@ export function useMediaDialogs(
   iterate?: (iteration: Iteration) => void,
   onQueued?: (jobId: string) => void,
 ) {
-  const [animating, setAnimating] = useState<AnimateRequest | null>(null);
-  const [reporting, setReporting] = useState(false);
-  const [savingPreset, setSavingPreset] = useState(false);
-  const [savingPerson, setSavingPerson] = useState(false);
-  const [titling, setTitling] = useState(false);
-  const [customChange, setCustomChange] = useState<{
+  const [animating, setAnimating] = useItemState<AnimateRequest | null>(item.id, null);
+  const [reporting, setReporting] = useItemState(item.id, false);
+  const [savingPreset, setSavingPreset] = useItemState(item.id, false);
+  const [savingPerson, setSavingPerson] = useItemState(item.id, false);
+  const [titling, setTitling] = useItemState(item.id, false);
+  const [customChange, setCustomChange] = useItemState<{
     mode: ViewerChange;
     profileId?: string;
     count?: number;
-  } | null>(null);
-  const [customRequest, setCustomRequest] = useState("");
+  } | null>(item.id, null);
+  const [customRequest, setCustomRequest] = useItemState(item.id, "");
   const iteration = useMediaIteration(item);
   const run = iterate ?? ((next: Iteration) => iteration.mutate(next));
   const change = useItemChange<string>(item, {

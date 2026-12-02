@@ -95,7 +95,7 @@ Every MCP action calls the route its UI action calls with the caller's own crede
 
 `STUDIO_REDLIB_URL` (such as `https://reddit.example.com`) is the [Redlib](https://github.com/redlib-org/redlib) front end that importing a Reddit post reads from; unset, that import is refused.
 
-`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Redlib**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate.
+`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Reddit**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate.
 
 ### LibreChat Without a Gateway
 

@@ -1,0 +1,86 @@
+import { infiniteQueryOptions, queryOptions } from "@tanstack/react-query";
+
+import { type CivitaiSearch, civitaiPath } from "../../../../shared/civitai";
+import { api } from "../../api";
+
+/** Civitai's answers through Studio (backend/civitai/browse.js), which caches them briefly too. */
+export interface CivitaiPicture {
+  url: string;
+  thumbnailUrl: string;
+  type: "image" | "video";
+  width: number;
+  height: number;
+}
+export interface CivitaiModelSummary {
+  id: number;
+  name: string;
+  type: string;
+  creator: string;
+  baseModel: string;
+  downloads: number;
+  likes: number;
+  image?: CivitaiPicture;
+}
+export interface CivitaiModel extends CivitaiModelSummary {
+  description: string;
+  tags: string[];
+  versions: {
+    id: number;
+    name: string;
+    baseModel: string;
+    publishedAt: string;
+    trainedWords: string[];
+    bytes: number;
+    installable: boolean;
+    images: CivitaiPicture[];
+  }[];
+}
+export interface CivitaiImage extends CivitaiPicture {
+  id: number;
+  creator: string;
+  baseModel: string;
+  likes: number;
+  /** The prompt and settings it was made with, where Civitai has them. */
+  recipe: {
+    prompt: string;
+    negative: string;
+    settings: Record<string, unknown>;
+    warnings: string[];
+  } | null;
+}
+interface Listing<Item> {
+  items: Item[];
+  nextCursor: string | null;
+}
+
+const fresh = 5 * 60_000;
+
+export const civitaiEnumsQuery = queryOptions({
+  queryKey: ["civitai", "enums"],
+  queryFn: ({ signal }) => api<{ baseModels: string[] }>("/api/civitai/enums", { signal }),
+  staleTime: Infinity,
+});
+
+export function civitaiListingQuery<Item extends CivitaiModelSummary | CivitaiImage>(
+  page: CivitaiSearch,
+) {
+  const path = civitaiPath(page);
+  return infiniteQueryOptions({
+    queryKey: ["civitai", path],
+    queryFn: ({ pageParam, signal }) => {
+      const url = new URL(`/api/civitai${path}`, window.location.origin);
+      if (pageParam) url.searchParams.set("cursor", pageParam);
+      return api<Listing<Item>>(url.pathname + url.search, { signal });
+    },
+    initialPageParam: "",
+    getNextPageParam: (last) => last.nextCursor ?? undefined,
+    staleTime: fresh,
+  });
+}
+
+export const civitaiModelQuery = (id: number) =>
+  queryOptions({
+    queryKey: ["civitai", `/models/${id}`],
+    queryFn: ({ signal }) => api<{ model: CivitaiModel }>(`/api/civitai/models/${id}`, { signal }),
+    staleTime: fresh,
+  });

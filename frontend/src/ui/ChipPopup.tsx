@@ -11,7 +11,7 @@ import {
 } from "@mantine/core";
 import { type FocusEvent, type KeyboardEvent, type ReactNode, useId } from "react";
 
-import { popupMiddlewares } from "../theme";
+import { popupMiddlewares, solidSurface } from "../theme";
 import { ClearButton } from "./ClearButton";
 import { DialogFooter } from "./ConfirmDialog";
 import { closeWhenTop } from "./popupClicks";
@@ -247,6 +247,7 @@ export function ChipPopup({
         inert={!opened}
         aria-labelledby=""
         maw="calc(100vw - 24px)"
+        style={wide ? solidSurface : undefined}
         onKeyDown={onKeyDown}
       >
         {/* Touch screens focus the popup itself, so its first field doesn't raise the keyboard. */}
