@@ -157,7 +157,7 @@ const wallHeading = statusMarker("div", "wall", true);
 const subredditLabel = statusMarker("p", "sub_name");
 
 /** A subreddit's state from its Redlib page, which names it as Reddit spells it (r/AskReddit). */
-export function subredditStatus(html, name) {
+function subredditStatus(html, name) {
   const read = (marker) => marker.exec(html)?.[1].trim().replace(/\s+/g, " ").toLowerCase();
   const error = read(errorHeading);
   if (error === `r/${name} has been banned from reddit`) return "banned";

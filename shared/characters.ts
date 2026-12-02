@@ -208,7 +208,7 @@ const closestViews: Partial<Record<SheetRole, CharacterView>> = {
  * The approved view closest to the shot a prompt describes: its sheet view's (sheetView), else a
  * three-quarter or waist-up shot's or a full-length one's.
  */
-export function closestView(prompt: string): CharacterView | undefined {
+function closestView(prompt: string): CharacterView | undefined {
   const role = sheetView(prompt);
   if (role) return closestViews[role];
   const text = prompt.toLowerCase();

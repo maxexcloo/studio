@@ -37,7 +37,7 @@ import {
   queueSetGroup,
   terminalStatuses,
 } from "../../../../shared/queue";
-import { queueJobTitle, queueSetTitle } from "../../../../shared/queueLabels";
+import { queueJobTitle, queueSetTitle } from "../../../../shared/queue-labels";
 import { api, post } from "../../api";
 import type { MediaItem, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { formatBytes } from "../../ui/bytes";

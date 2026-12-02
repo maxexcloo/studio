@@ -16,7 +16,7 @@ export type GalleryWorkPreference = "none" | "running" | "queued";
  * The account's own preferences (backend/account-preferences.js); where work runs and how it
  * starts are Studio's (Settings › Where Work Runs).
  */
-export interface Preferences {
+interface Preferences {
   loras: boolean;
   tileCaptions: boolean;
   uncensoredModels: boolean;

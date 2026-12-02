@@ -451,7 +451,7 @@ function captionReply(parsed, raw = "") {
   return { text, tags };
 }
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
-export const isSlider = ({ name, info = {} }) =>
+const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
 /** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
 export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";

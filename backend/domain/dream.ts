@@ -188,7 +188,6 @@ interface DreamPair {
   value: string | number;
 }
 type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
-export type { PairAnswer } from "../../shared/dream.ts";
 type DreamState = "unseen" | "kept" | "discarded" | "draft";
 /** Every Dream result's state: the whole pool. */
 const poolStates: DreamState[] = ["unseen", "kept", "discarded"];
