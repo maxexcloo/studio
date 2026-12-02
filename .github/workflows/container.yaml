@@ -423,17 +423,17 @@ jobs:
             # commit that changed the worker; any of them has the same worker. It can still be building.
             candidates="$(git log --first-parent --format=%H "$worker_commit^..HEAD")"
             for _ in $(seq 1 100); do
-              # A newer push cancels this commit's worker build; its own run releases both instead.
-              if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
-                echo "::notice::main has moved past $GITHUB_SHA; its newer run releases it."
-                exit 0
-              fi
               for commit in $candidates; do
                 if docker buildx imagetools inspect "$IMAGE_NAME-worker:sha-$commit" >/dev/null 2>&1; then
                   worker="$IMAGE_NAME-worker:sha-$commit"
                   break 2
                 fi
               done
+              # A newer push cancels this commit's worker build; its own run releases both instead.
+              if [ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]; then
+                echo "::notice::main has moved past $GITHUB_SHA; its newer run releases it."
+                exit 0
+              fi
               sleep 30
             done
             [ -n "$worker" ] || { echo "::error::No worker image for $worker_commit or a later commit; run the Worker workflow on main, then rerun this job."; exit 1; }
