@@ -193,16 +193,20 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
   assert.equal((body as Record<string, unknown>).size, "992x992");
 });
 
-test("H3 Quality stops at a 192-frame clip while FastH3 keeps its longest", () => {
+test("H3 Quality stops at a 192-frame clip and FastH3 at 294", () => {
   const video = { prompt: "Waves", width: 1344, height: 768, steps: 8, seed: 1 };
   assert.throws(
     () => videoRequest({ ...video, model: "minimax-h3-i8", frames: 209 }),
     /from 124 to 192/,
   );
+  assert.throws(
+    () => videoRequest({ ...video, model: "fasth3-8-step-v2-i8", frames: 311 }),
+    /from 124 to 294/,
+  );
   const seconds = (model: string, frames: number) =>
     (videoRequest({ ...video, model, frames }).body as Record<string, unknown>).seconds;
   assert.equal(seconds("minimax-h3-i8", 192), "8");
-  assert.equal(seconds("fasth3-8-step-v2-i8", 345), "14.375");
+  assert.equal(seconds("fasth3-8-step-v2-i8", 294), "12.250");
 });
 
 test("H3 opens a clip pinned to frames with MiniMax's alignment line, once", () => {
