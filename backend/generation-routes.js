@@ -6,7 +6,7 @@ import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
 import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
-import { characterPrompt, characterReferences, listCharacters } from "./cards.js";
+import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -447,31 +447,30 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // A character's other images where its stack has room, and each character's lead naming the
-    // images it is drawn from (cards.js).
-    if (body.referenceAssets?.length) {
-      const characters = listCharacters(body.ownerId || "");
+    // The people the prompt names as @Name: their images and who each is (cards.js). Reuse
+    // restores what was typed.
+    if (body.prompt.includes("@") && !(account && peopleRefusal(account))) {
       const profile = runProfile(
         (await mediaModels().catch(() => null))?.models?.profiles?.find(
           (item) => item.id === body.profileId,
         ),
         body.profileBackend,
       );
-      body.referenceAssets = characterReferences({
-        references: body.referenceAssets,
-        characters,
-        profile,
-      });
-      // Reuse restores what was typed; the run names which reference images show each character.
-      const prompt = characterPrompt({
-        prompt: body.prompt,
-        references: body.referenceAssets,
-        characters,
-        profile,
-      });
-      if (prompt !== body.prompt) {
-        body.typedPrompt ??= body.prompt;
-        body.prompt = prompt;
+      try {
+        const run = withPeople({
+          prompt: body.prompt,
+          references: body.referenceAssets || [],
+          characters: listCharacters(body.ownerId || ""),
+          profile,
+        });
+        if (run.prompt !== body.prompt) {
+          body.typedPrompt ??= body.prompt;
+          body.prompt = run.prompt;
+          body.referenceAssets = run.references;
+        }
+      } catch (error) {
+        if (!(error instanceof CardError)) throw error;
+        return { status: 400, payload: { ok: false, error: error.message } };
       }
     }
     // Radiance uploads references with its request rather than staging them in ComfyUI.

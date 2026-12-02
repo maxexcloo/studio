@@ -1,27 +1,18 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  characterLead,
-  characterProfiles,
-  startImageSlot,
-  withCharacter,
-} from "../shared/characters.ts";
+import { characterLead, characterProfiles, startImageSlot } from "../shared/characters.ts";
 
-test("a character's lead starts a prompt once", () => {
+test("a character's lead names the reference images it is drawn from", () => {
   const description = "red-haired woman in her thirties, freckles";
-  const lead = characterLead(description);
   assert.equal(
-    lead,
+    characterLead(description),
     "The person from the reference image, red-haired woman in her thirties, freckles, with the same face, hair and build.",
   );
-  for (const [prompt, led] of [
-    ["", lead],
-    ["In a green cloak on a misty forest path", `${lead} In a green cloak on a misty forest path`],
-  ]) {
-    assert.equal(withCharacter(prompt, description), led);
-    assert.equal(withCharacter(led, description), led);
-  }
+  assert.equal(
+    characterLead(description, true, [1, 3]),
+    "The person from reference images 1 and 3, red-haired woman in her thirties, freckles, with the same face, hair and build.",
+  );
   assert.equal(
     characterLead(""),
     "The person from the reference image with the same face, hair and build.",

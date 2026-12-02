@@ -12,7 +12,6 @@ import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/
 import express from "express";
 import sharp from "sharp";
 
-import { withCharacter } from "../../shared/characters.ts";
 import { compareVariants, letter } from "../../shared/compare.ts";
 import { pausedReason } from "../../shared/queue.ts";
 import { registerQueueRoutes } from "../domain/routes.ts";
@@ -1997,7 +1996,7 @@ test("cards updates a person named by name, keeping the fields and images left o
   });
 });
 
-test("models lists the account's characters, and generate applies one by name: its first image goes in and its lead starts each prompt", async (t) => {
+test("models lists the account's people, and generate names them as @mentions the run expands", async (t) => {
   const f = await fixture(t);
   const client = await f.client("alice");
   const uploaded = data(
@@ -2022,8 +2021,8 @@ test("models lists the account's characters, and generate applies one by name: i
   assert.equal(refused.isError, true);
   assert.match(refused.content[0].text, /can't hold Mara's face.*any_model: true/);
   assert.equal(f.submitted.length, 0);
-  // When the user insists, the card's image stays out (its pose and layout would carry over), the
-  // chat's prompt runs as written so its own edits to looks hold, and the reply warns.
+  // When the user insists, the prompt still names Mara (the run writes her looks in on a model
+  // that can't take her image) and the reply warns.
   const reply = await call(client, "generate", {
     ...forest,
     character: ["mara"],
@@ -2031,7 +2030,7 @@ test("models lists the account's characters, and generate applies one by name: i
   });
   assert.notEqual(reply.isError, true);
   assert.deepEqual(f.submitted[0].referenceAssets, []);
-  assert.equal(f.submitted[0].prompt, "Walking through a misty forest");
+  assert.equal(f.submitted[0].prompt, "@Mara Walking through a misty forest");
   assert.match(
     reply.content[0].text,
     /can't take Mara's image as a reference, so only your prompts carry the character/,
@@ -2087,18 +2086,14 @@ test("models lists the account's characters, and generate applies one by name: i
     editor("editor"),
     editor("keeper", { keepsCharacters: true }),
   ]);
-  // Without a named model a scene goes to it with only the card's first image: a second view of
-  // one person is drawn as a second person.
+  // Without a named model a scene goes to it, naming Mara where the prompt does; the run adds
+  // her images (cards.js withPeople).
   const scene = f.submitted.length;
-  await call(client, "generate", { prompts: ["At the harbour"], character: ["Mara"] });
+  await call(client, "generate", { prompts: ["Mara at the harbour"], character: ["Mara"] });
   assert.equal(f.submitted[scene].profileId, "keeper");
-  assert.deepEqual(f.submitted[scene].referenceAssets, [{ slot: "reference", assetId }]);
-  assert.equal(
-    f.submitted[scene].prompt,
-    withCharacter("At the harbour", "red-haired ranger, green cloak"),
-  );
-  // Two characters share a run on a model with room for both: each first image in order and each
-  // lead, Mara's first, which the run numbers (cards.js characterPrompt).
+  assert.deepEqual(f.submitted[scene].referenceAssets, []);
+  assert.equal(f.submitted[scene].prompt, "@Mara at the harbour");
+  // Two people share a run only on a model with room for both.
   f.characters.push({
     id: "chr-ivo",
     name: "Ivo",
@@ -2118,14 +2113,7 @@ test("models lists the account's characters, and generate applies one by name: i
   const both = f.submitted.length;
   const paired = await call(client, "generate", { ...pair, count: 2 });
   assert.notEqual(paired.isError, true, paired.content?.[0]?.text);
-  assert.deepEqual(f.submitted[both].referenceAssets, [
-    { slot: "first", assetId },
-    { slot: "second", assetId: "ivo-face" },
-  ]);
-  assert.equal(
-    f.submitted[both].prompt,
-    withCharacter(withCharacter("Sharing a meal", "tall sailor"), "red-haired ranger, green cloak"),
-  );
+  assert.equal(f.submitted[both].prompt, "@Mara @Ivo Sharing a meal");
   assert.equal(f.submitted[both].resultSet.title, "Mara & Ivo");
   assert.equal(f.submitted[both].resultSet.character, undefined);
 });
