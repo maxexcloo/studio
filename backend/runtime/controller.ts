@@ -175,6 +175,7 @@ export class RuntimeController {
   private usedAt = new Map<string, number>();
   private stopping = new Set<string>();
   private stopListeners = new Set<(id: string) => void>();
+  private changeListeners = new Set<() => void>();
   private current?: RuntimeOperation;
   /** Who cancelled the running change, which stops at its next check. */
   private cancelledBy?: string;
@@ -321,7 +322,8 @@ export class RuntimeController {
 
   private parkedCache?: { until: number; result: Promise<Set<string>> };
   /**
-   * The workloads deliberately scaled to zero, cached for five seconds since every status read asks.
+   * The workloads deliberately scaled to zero, cached for five seconds since every status read asks;
+   * a change forgets it as it begins and ends.
    * A deployment Studio cannot read is not parked, so its worker still shows as down.
    */
   parked(): Promise<Set<string>> {
@@ -505,6 +507,11 @@ export class RuntimeController {
     }
   }
 
+  /** Hears each change end, whether it completed or failed. */
+  onChange(listener: () => void) {
+    this.changeListeners.add(listener);
+  }
+
   /** Hears the id of each workload Studio stops, including to restart it. */
   onStop(listener: (id: string) => void) {
     this.stopListeners.add(listener);
@@ -580,6 +587,7 @@ export class RuntimeController {
     this.save();
     this.current = operation;
     this.admissionStates.clear();
+    this.parkedCache = undefined;
     for (const id of plan.stop) this.stopping.add(id);
     this.settled = this.run(operation, plan, swap);
     return structuredClone(operation);
@@ -706,6 +714,7 @@ export class RuntimeController {
       this.stopping.clear();
       this.forced.clear();
       this.admissionStates.clear();
+      this.parkedCache = undefined;
       this.draining = false;
       operation.finishedAt = this.timestamp();
       operation.after = await this.states().then(
@@ -726,6 +735,7 @@ export class RuntimeController {
       this.cancelledBy = undefined;
       this.current = undefined;
       this.save();
+      for (const listener of this.changeListeners) listener();
     }
   }
 
