@@ -1753,6 +1753,10 @@ export class McpMedia {
   compareUrl(owner, id) {
     return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `compare:${id}`, "compare", { comparison: id })}`;
   }
+  /** One gallery item's media, such as an upload or a saved frame, which no MCP job made. */
+  itemUrl(owner, id) {
+    return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `item:${id}`, "item", { item: id })}`;
+  }
   galleryUrl(owner, gallery) {
     return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `gallery:${JSON.stringify(gallery)}`, "gallery", { gallery })}`;
   }
@@ -1803,12 +1807,13 @@ export class McpMedia {
       if (
         !link ||
         link.audience !== this.publicUrl ||
-        (short[2] && (link.page || link.all || link.gallery || link.comparison)) ||
+        (short[2] && (link.page || link.all || link.gallery || link.comparison || link.item)) ||
         (link.sheet && !short[2])
       )
         throw new Error("Invalid result link.");
       if (link.gallery) return { owner: link.owner, gallery: link.gallery };
       if (link.comparison) return { owner: link.owner, comparison: link.comparison };
+      if (link.item) return { owner: link.owner, item: link.item };
       if (link.all) return { owner: link.owner, scope: link.scope, all: true };
       if (link.sheet) {
         for (const [jobId] of link.sheet) this.own(link.owner, jobId);
@@ -2131,6 +2136,23 @@ export class McpMedia {
     if (!result?.content || !result?.mime) throw new Error("The signed result is unavailable.");
     return result;
   }
+  /** A gallery item's finished media, read as its owner (`credential`) and rechecked here. */
+  async itemMedia(owner, id, credential) {
+    const { item } = await this.request(
+      "GET",
+      `/api/gallery/items/${safeId(id)}`,
+      undefined,
+      owner,
+      { credential },
+    );
+    if (
+      item?.status !== "done" ||
+      !mcpOutputPath(item.url) ||
+      (item.dream && item.dream.state !== "kept")
+    )
+      throw new Error("Result not found.");
+    return this.readOutput(item, owner, { credential });
+  }
   /** A chat-sized JPEG of an image output; other media pass through unchanged. */
   async previewOf(result) {
     if (!imageMimes.includes(result.mime)) return result;
@@ -2185,8 +2207,8 @@ export class McpMedia {
       .toBuffer();
     return { content, mime: "image/jpeg" };
   }
-  async readOutput(output, owner = "") {
-    const { content, mime } = await this.call("GET", output.url, undefined, owner);
+  async readOutput(output, owner = "", options = {}) {
+    const { content, mime } = await this.call("GET", output.url, undefined, owner, options);
     if (content.length > 128000000) throw new Error("Download large results directly from Studio.");
     return { content, mime };
   }

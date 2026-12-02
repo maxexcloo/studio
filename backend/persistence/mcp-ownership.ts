@@ -2,8 +2,8 @@ import type { DatabaseSync } from "node:sqlite";
 
 /**
  * A short result link: one output (`index`) or a job's watch page (`page`), a conversation's All
- * Results (`all`, `scope`), a run's contact sheet (`sheet`, [jobId, index] pairs) or a saved
- * comparison (`comparison`).
+ * Results (`all`, `scope`), a run's contact sheet (`sheet`, [jobId, index] pairs), a saved
+ * comparison (`comparison`) or one gallery item's media (`item`), such as an upload.
  */
 interface McpLink {
   audience: string;
@@ -16,6 +16,7 @@ interface McpLink {
   gallery?: { kind: "image" | "video"; chat?: string; turn?: string; set?: string };
   sheet?: [string, number][];
   comparison?: string;
+  item?: string;
 }
 
 /** The key a link is reused by: the same output, page, conversation or sheet for the same owner. */
@@ -23,11 +24,13 @@ export const mcpLinkKey = (audience: string, owner: string, target: string, inde
   JSON.stringify([audience, owner, target, index ?? "page"]);
 
 const linkKeyOf = (link: McpLink) => {
-  const { audience, owner, jobId, index, page, all, scope, sheet, gallery, comparison } = link;
+  const { audience, owner, jobId, index, page, all, scope, sheet, gallery, comparison, item } =
+    link;
   if (all) return mcpLinkKey(audience, owner, `refs:${scope}`, "all");
   if (sheet) return mcpLinkKey(audience, owner, `sheet:${JSON.stringify(sheet)}`, "sheet");
   if (gallery) return mcpLinkKey(audience, owner, `gallery:${JSON.stringify(gallery)}`, "gallery");
   if (comparison) return mcpLinkKey(audience, owner, `compare:${comparison}`, "compare");
+  if (item) return mcpLinkKey(audience, owner, `item:${item}`, "item");
   return mcpLinkKey(audience, owner, jobId!, page && index !== undefined ? `page:${index}` : index);
 };
 
