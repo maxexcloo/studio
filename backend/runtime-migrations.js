@@ -4,6 +4,7 @@ import { cloudModelsPreference } from "./cloud-models-preference.js";
 import { logger } from "./crash-log.js";
 import { reloadDeploymentSettings } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { peopleOnly } from "./people-only.js";
 import { projectsSimplify } from "./projects-simplify.js";
 import { tasteSimplify } from "./taste-simplify.js";
 import { uncensoredNames } from "./uncensored-names.js";
@@ -59,6 +60,20 @@ const steps = [
       reloadDeploymentSettings();
       reloadAccountPreferences();
     },
+  },
+  {
+    name: "peopleOnly",
+    run: peopleOnly,
+    changes: (plan) =>
+      plan.people.dropped +
+      plan.people.trimmed +
+      plan.documents.length +
+      plan.inboxes.length +
+      plan.projects.length +
+      plan.results +
+      Number(plan.faceCheckFolder) +
+      plan.instructions.length,
+    online: true,
   },
   {
     name: "civitaiPresets",
