@@ -9,6 +9,8 @@ import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-deployment-settings-"));
 process.env.STUDIO_DATA_DIR = temporary;
+// Account mode, so the routes refuse what isn't an administrator's.
+process.env.STUDIO_MULTI_USER = "1";
 process.env.STUDIO_DEFAULT_IMAGE_PROFILE = "deployment-profile";
 delete process.env.STUDIO_GALLERY_CAPTIONS;
 delete process.env.STUDIO_IMAGE_SEARCH;
@@ -124,8 +126,6 @@ test("Generation administration validates and applies Dream overrides and the de
       workloadModels: () => ["local/text-default"],
     },
   );
-  const previous = process.env.STUDIO_MULTI_USER;
-  process.env.STUDIO_MULTI_USER = "1";
   try {
     const request = async (method, body, account = { role: "administrator" }) => {
       const response = {
@@ -134,7 +134,7 @@ test("Generation administration validates and applies Dream overrides and the de
           this.statusCode = code;
           return this;
         },
-        setHeader() {},
+        set() {},
         json(payload) {
           this.body = payload;
         },
@@ -212,7 +212,5 @@ test("Generation administration validates and applies Dream overrides and the de
   } finally {
     if (process.env.STUDIO_DEFAULT_TEXT_PROFILE)
       settings.saveDeploymentSetting("STUDIO_DEFAULT_TEXT_PROFILE", "");
-    if (previous === undefined) delete process.env.STUDIO_MULTI_USER;
-    else process.env.STUDIO_MULTI_USER = previous;
   }
 });

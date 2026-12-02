@@ -228,6 +228,9 @@ const mcpAdminRoutes = [
   ["POST", /^\/api\/queue\/(?:pause|resume)-all$/],
   ["GET", /^\/api\/profiles\/duplicates$/],
   ["POST", /^\/api\/profiles\/duplicates\/merge$/],
+  // The settings tool: Studio-wide settings (deployment-routes.js).
+  ["GET", /^\/api\/settings\/deployment$/],
+  ["POST", /^\/api\/settings\/deployment$/],
 ];
 
 export function mcpAdminRouteAllowed(method, routePath) {
