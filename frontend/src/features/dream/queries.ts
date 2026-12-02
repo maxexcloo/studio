@@ -37,7 +37,6 @@ export interface Dream {
   usage?: DreamCounts;
   /** Today's admissions counted against an enforced administrator ceiling. */
   admitted?: DreamCounts;
-  uncensoredAvailable: boolean;
   /** The settings an administrator forces on every account, which this one can't change. */
   locked: (keyof DreamSettings)[];
   status: DreamStatus;

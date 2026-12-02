@@ -1,11 +1,12 @@
 import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { type ReactNode, useState } from "react";
 
 import { loadPresetInput } from "../../../../shared/generation-presets";
 import { plural } from "../../../../shared/plural";
+import { failure } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionBar } from "../../ui/SelectionBar";
@@ -153,7 +154,17 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
             presetHolds(preset),
           ]}
           initialSort={{ key: "type", descending: false }}
-          empty="No presets."
+          empty={
+            <EmptyState
+              action={
+                <Button variant="default" onClick={() => openComposer("image")}>
+                  Open Composer
+                </Button>
+              }
+            >
+              No presets.
+            </EmptyState>
+          }
           selection={
             selection
               ? {
@@ -308,11 +319,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
               onSuccess: ({ failed }) => {
                 setSelection(failed.length ? new Set(failed.map(({ id }) => id)) : null);
                 setDeleting(null);
-                if (failed.length)
-                  notifications.show({
-                    color: "red",
-                    message: `Couldn't delete ${plural(failed.length, "preset")}.`,
-                  });
+                if (failed.length) failure(`Couldn't delete ${plural(failed.length, "preset")}.`);
               },
             });
           } else if (deleting) {

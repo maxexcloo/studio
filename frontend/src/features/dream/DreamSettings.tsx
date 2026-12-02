@@ -56,7 +56,7 @@ export function DreamPreferences() {
   const locked = (key: keyof DreamSettings) => lockedKeys.includes(key);
   const note = (key: keyof DreamSettings) => (locked(key) ? ` ${lockedByAdministrator}` : "");
   const toggle = (
-    key: "enabled" | "images" | "uncensored" | "useLoadedProfile" | "videos",
+    key: "enabled" | "images" | "useLoadedProfile" | "videos",
     label: string,
     description = "",
     name = label,
@@ -112,8 +112,6 @@ export function DreamPreferences() {
           "Run on Loaded Model",
           "Skip the idle delay when the model is already loaded.",
         )}
-        {dream.data.uncensoredAvailable &&
-          toggle("uncensored", "Uncensored", "Allow explicit themes.")}
       </SettingGroup>
       <SettingGroup title="Images">
         {toggle(

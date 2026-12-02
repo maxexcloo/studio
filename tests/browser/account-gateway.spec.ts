@@ -314,7 +314,7 @@ test("Administrators save and verify per-user cloud and uncensored access throug
     "Save people and use them in Library and Composer",
   );
   await page.getByRole("checkbox", { name: "Cloud Models", exact: true }).check();
-  await page.getByRole("checkbox", { name: "Uncensored Models", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Uncensored", exact: true }).check();
   await page.getByRole("checkbox", { name: "LoRAs", exact: true }).check();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect

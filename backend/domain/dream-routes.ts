@@ -47,7 +47,6 @@ export function registerDreamRoutes(
     return { status, payload: { ok: false, error: message } };
   };
   const show = (ownerId: string) => {
-    const access = dream.access(ownerId);
     const record = dream.read(ownerId);
     const unseen = listed(dream.unseen(ownerId));
     const daily = dream.daily(ownerId, record);
@@ -60,7 +59,6 @@ export function registerDreamRoutes(
       today,
       ...(admitted && { admitted }),
       ...(usage.images !== today.images || usage.videos !== today.videos ? { usage } : {}),
-      uncensoredAvailable: Boolean(access?.uncensored),
       locked: dream.locked(),
       ...dream.status(ownerId, daily),
     };
@@ -124,11 +122,6 @@ export function registerDreamRoutes(
       if (error) return { status: 400, payload: { ok: false, error } };
       Object.assign(patch, { [key]: body[key] });
     }
-    if (patch.uncensored && !dream.access(owner(account))?.uncensored)
-      return {
-        status: 403,
-        payload: { ok: false, error: "Uncensored themes need Uncensored Models for this account." },
-      };
     try {
       await dream.save(owner(account), patch);
     } catch (error) {

@@ -625,7 +625,7 @@ const maxBackoffMs = 600_000;
 const recentDays = 30;
 /** Dream sets a profile aside once its last three Dream jobs within six hours all failed. */
 const failStreak = 3;
-/** Percent of an account's ideas written uncensored, where Uncensored is on and allowed. */
+/** Percent of an account's ideas written uncensored, where it has Uncensored. */
 const uncensoredPercent = 40;
 const failWindowMs = 6 * 3_600_000;
 const judgedLimit = 2000;
@@ -2190,11 +2190,7 @@ export function createDream(options: {
       (item) => item.id === job.input.profileId,
     );
     if (!profile) throw new Error("The model is no longer ready.");
-    const refusal = dreamProfileIssue(
-      job,
-      profile,
-      record.settings.uncensored && access.uncensored,
-    );
+    const refusal = dreamProfileIssue(job, profile, access.uncensored);
     if (refusal) throw new Error(refusal);
     const request = job.input.writing as DreamWriting;
     const { reword, like, project: projectId, pins, draft, series, explore } = request;
@@ -2228,7 +2224,7 @@ export function createDream(options: {
           ] as const
         ).filter(([, value]) => value)
       : [];
-    const uncensored = request.uncensored && record.settings.uncensored && access.uncensored;
+    const uncensored = request.uncensored && access.uncensored;
     // A project's idea moves on from the project's own latest ideas and draws on the results liked
     // in it; the account's lists serve ideas outside projects.
     const projectItems = project
@@ -2466,7 +2462,7 @@ export function createDream(options: {
     const writer = options.writer;
     if (!writer)
       return { status: "unavailable", reason: "The prompt assistant is not configured." };
-    const allowUncensored = record.settings.uncensored && access.uncensored;
+    const allowUncensored = access.uncensored;
     let checkText = !allowUncensored;
     let reason = "";
     let idle = "";
@@ -2805,7 +2801,7 @@ export function createDream(options: {
           },
         ];
       // Uncensored goes to a share of ideas, so the rest stay plain.
-      const uncensored = uncensoredShare(record, access);
+      const uncensored = uncensoredShare(access);
       const explore = Boolean(axis);
       // A fresh concept leaves the featured tag out, so familiar motifs don't lead it.
       const feature =
@@ -3252,12 +3248,12 @@ export function createDream(options: {
     return false;
   }
 
-  /** Whether a job is Uncensored: a fixed share of them, where the setting and Uncensored Models allow. */
-  function uncensoredShare(record: DreamRecord, access: DreamAccess) {
-    return record.settings.uncensored && access.uncensored && chance(uncensoredPercent);
+  /** Whether a job is Uncensored: a fixed share of them, where the account has Uncensored. */
+  function uncensoredShare(access: DreamAccess) {
+    return access.uncensored && chance(uncensoredPercent);
   }
   function allowsUncensored(ownerId: string) {
-    return read(ownerId).settings.uncensored && options.access(ownerId)?.uncensored === true;
+    return options.access(ownerId)?.uncensored === true;
   }
   function text(ownerId: string): TextWriter {
     const writer = options.text(ownerId);
@@ -3504,7 +3500,7 @@ export function createDream(options: {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
         seconds: continuation?.seconds ?? record.settings.videoSeconds,
-        allowUncensored: record.settings.uncensored && access.uncensored,
+        allowUncensored: access.uncensored,
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
         ...(extend ? { extend: String(item.settings?.profileId || "") } : {}),
@@ -3529,12 +3525,10 @@ export function createDream(options: {
     const selectedTheme =
       project?.animationTheme && animateTheme(project.animationTheme, options.dataDir);
     const theme =
-      selectedTheme &&
-      !selectedTheme.custom &&
-      (!selectedTheme.uncensored || (record.settings.uncensored && access.uncensored))
+      selectedTheme && !selectedTheme.custom && (!selectedTheme.uncensored || access.uncensored)
         ? selectedTheme
         : undefined;
-    const uncensored = theme?.uncensored || uncensoredShare(record, access);
+    const uncensored = theme?.uncensored || uncensoredShare(access);
     const checked = !extend && !project?.animationTheme && options.animateModifiers?.(ownerId);
     const modifiers =
       checked && checked.length
@@ -3658,7 +3652,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
    * a start frame or one whose prompt names an exclusion. Answers whether it queued one.
    */
   async function remaster(ownerId: string, record: DreamRecord, access: DreamAccess) {
-    const allowUncensored = record.settings.uncensored && access.uncensored;
+    const allowUncensored = access.uncensored;
     const used = new Set(record.remastered);
     const forbidden = explicitExclusions(options.taste.area(ownerId, "dream").exclusions);
     const hidden = allowUncensored ? new Set<string>() : options.uncensoredLoras();
@@ -3793,7 +3787,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     access: DreamAccess,
     { series, seed }: NonNullable<Awaited<ReturnType<typeof seriesNext>>>,
   ) {
-    const uncensored = uncensoredShare(record, access);
+    const uncensored = uncensoredShare(access);
     const { id, title, index, length } = series;
     const { profile, input: source } = seed;
     const stop = series.stops[index];

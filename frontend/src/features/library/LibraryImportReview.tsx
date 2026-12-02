@@ -13,12 +13,11 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
 import { titleCase } from "../../../../shared/titles";
-import { api, post } from "../../api";
+import { api, failure, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -226,8 +225,7 @@ export function LibraryImportReview({
         void client.invalidateQueries({ queryKey: editableProfilesQuery.queryKey });
       }
       if (result.import.id !== id) onOpen(result.import.id);
-      if (result.failures?.length)
-        notifications.show({ color: "yellow", message: result.failures.join(" ") });
+      if (result.failures?.length) failure(result.failures.join(" "));
     },
   });
   const record = query.data?.import;

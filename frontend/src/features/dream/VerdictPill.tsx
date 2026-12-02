@@ -79,7 +79,6 @@ function VerdictButton({
           aria-label={label}
           aria-description={description}
           aria-keyshortcuts={verdict === "pass" && hold ? "Shift+F10" : undefined}
-          data-pass={verdict === "pass" || undefined}
           {...handlers}
           onClick={onClick}
         >

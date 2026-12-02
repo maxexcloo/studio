@@ -180,7 +180,6 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_DREAM_MAX_DAILY_VIDEOS`     | Most Dream videos an account may choose per day                                             | `100`                                        | Dream (Administration) |
 | `STUDIO_DREAM_MAX_UNSEEN`           | Most unseen Dream results an account may choose before Dream pauses                         | `60`                                         | Dream (Administration) |
 | `STUDIO_DREAM_OVERRIDE_ENABLED`     | Dream on or off for every account                                                           | each account's choice                        | Dream (Administration) |
-| `STUDIO_DREAM_OVERRIDE_UNCENSORED`  | Uncensored on or off for every account                                                      | each account's choice                        | Dream (Administration) |
 | `STUDIO_DREAM_VIDEO_BACKEND`        | `local` or `cloud`: where every account's Dream videos run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_VIDEO_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its videos          | `5`                                          | Dream (Administration) |
 | `STUDIO_ENV_FILE`                   | Settings file read on startup                                                               | `/data/.env` in the image, else `.env`       |                        |

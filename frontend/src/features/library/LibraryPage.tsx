@@ -1,9 +1,8 @@
 import { Alert } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
-import { post } from "../../api";
+import { failure, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
 import { LibraryCards } from "../characters/LibraryCards";
@@ -69,7 +68,7 @@ export function LibraryPage() {
       for (const query of [catalogueQuery, loraInfoQuery, loraLibraryQuery, modelsQuery])
         void client.invalidateQueries({ queryKey: query.queryKey });
       setDeleting(null);
-      if (note) notifications.show({ color: "yellow", message: note });
+      if (note) failure(note);
     },
   });
   const install = useMutation({
@@ -105,11 +104,7 @@ export function LibraryPage() {
     onSuccess: ({ failed }) => {
       void client.invalidateQueries({ queryKey: catalogueQuery.queryKey });
       void client.invalidateQueries({ queryKey: downloadsQuery.queryKey });
-      if (failed?.length)
-        notifications.show({
-          color: "red",
-          message: failed.map((failure) => `${failure.key}: ${failure.error}`).join(" "),
-        });
+      if (failed?.length) failure(failed.map(({ key, error }) => `${key}: ${error}`).join(" "));
     },
   });
   const items = catalogue.data?.items || [];

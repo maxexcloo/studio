@@ -338,7 +338,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
                 label="Download All"
                 icon={icons.download}
                 href="/api/profiles/export"
-                iconOnly
+                variant="default"
               />
               <ToolbarAction
                 label="Import"

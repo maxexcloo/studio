@@ -408,10 +408,6 @@
 .answer:active {
   transform: scale(0.93);
 }
-.answer[data-pass] {
-  -webkit-touch-callout: none;
-  user-select: none;
-}
 .verdictLabel {
   max-width: 100%;
   overflow: hidden;

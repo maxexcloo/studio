@@ -899,7 +899,7 @@ export function createAssistant(
       .slice(0, maxContextNotes);
     if (!preset) throw new AssistantError("Choose a known preset.", { status: 400 });
     if (preset.uncensored && !explicit)
-      throw new AssistantError(`${preset.label} needs Uncensored Models for this account.`, {
+      throw new AssistantError(`${preset.label} needs Uncensored access for this account.`, {
         status: 403,
       });
     const asked = String(instruction || "")
