@@ -318,9 +318,11 @@ recur across features.
   stop navigation at the first and last item, and on closing reveal and focus
   the current tile.
 - The gallery viewer fits media between its header and bottom controls.
-  Desktop controls float on the viewer backdrop, and phone controls use a
-  separate bottom dock. A touch tap cycles through actions, actions with
-  thumbnails and media alone. Hiding the chrome gives its space back to
+  The header keeps its title and metadata to one line each, leaving the full
+  text to Details, so media stays put between items. Desktop controls float
+  on the viewer backdrop, and phone controls use a separate bottom dock. A
+  touch tap cycles through actions, actions with thumbnails and media alone.
+  Hiding the chrome gives its space back to
   the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
   hides all its chrome at once: the header, the card's text over its scrim
   and the verdicts. Dream and Review align fitted media to the top when a
