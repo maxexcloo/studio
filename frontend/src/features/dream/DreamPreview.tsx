@@ -258,7 +258,7 @@ const likeAll: Choice = {
   choice: "like-all",
   id: "like-all",
   label: "Like All",
-  icon: icons.superLike,
+  icon: icons.likeVerdict,
 };
 
 const previewKeys: Partial<Record<string, SwipeDirection>> = {

@@ -222,7 +222,7 @@ test("The Dream deck judges results with keys, a drag and its buttons", async ({
 
   // Undo stands before the card’s round verdict buttons.
   const bar = page.getByRole("group", { name: "Dream Actions" });
-  const dreamActions = ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "AI"];
+  const dreamActions = ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"];
   await expectActions(bar, dreamActions);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   await expect(undo).toBeDisabled();
@@ -351,7 +351,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await expect(page.getByRole("radio", { name: "Videos (1)", exact: true })).toBeChecked();
   await expect(video.getByText("Library Video", { exact: true })).toBeVisible();
   await expect(undo).toBeDisabled();
-  await page.getByRole("button", { name: "Super Like", exact: true }).click();
+  await page.getByRole("button", { name: "Like", exact: true }).click();
   await expect(page.getByText("Library review is complete.")).toBeVisible();
   await expect.poll(() => dream.library[1].rating).toBe("liked");
 
@@ -363,7 +363,7 @@ test("Dream and Library Review keep separate Images and Videos, with paged revie
   await page.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(image.getByText("Library Image", { exact: true })).toBeVisible();
   await expect.poll(() => dream.reviewed.has("library-old")).toBe(true);
-  await page.getByRole("button", { name: "Super Like", exact: true }).click();
+  await page.getByRole("button", { name: "Like", exact: true }).click();
   await expect(image.getByText("Third Library Image", { exact: true })).toBeVisible();
   await expect.poll(() => dream.library[2].rating).toBe("liked");
   await page.getByRole("button", { name: "Pass", exact: true }).press("Shift+F10");
@@ -728,7 +728,7 @@ test("Dream Library shows result details and preloads the next five Suggestions 
   expect([...asked].sort()).toEqual(warmed(7, 2));
 });
 
-test("Undo steps back through Pass, Super Like and Accept @shared", async ({ page }) => {
+test("Undo steps back through Pass, Like and Accept @shared", async ({ page }) => {
   await fixtures(page);
   const dream = await serveDream(page, {
     unseen: ["one", "two", "three", "four"].map((id) => dreamItem(id)),
@@ -738,7 +738,7 @@ test("Undo steps back through Pass, Super Like and Accept @shared", async ({ pag
   const undo = page.getByRole("button", { name: "Undo", exact: true });
   for (const [name, next] of [
     ["Pass", "two"],
-    ["Super Like", "three"],
+    ["Like", "three"],
     ["Accept", "four"],
   ]) {
     await bar.getByRole("button", { name, exact: true }).click();
@@ -861,12 +861,12 @@ test("Projects show what is new in each since the last visit, and the viewer jud
   if (!isMobile)
     await expect(
       viewer.getByRole("group", { name: "Dream Actions" }).getByRole("button"),
-    ).toHaveText(["Animate", "Edit", "Recreate", "Pass", "Super Like", "Accept"]);
+    ).toHaveText(["Animate", "Edit", "Recreate", "Pass", "Like", "Accept"]);
   await dreamAction(page, "Accept");
   await expect(viewer.getByRole("img", { name: "Dream prompt shore" })).toBeVisible();
   await dreamAction(page, "Pass");
   await expect(viewer.getByRole("img", { name: "Dream prompt street" })).toBeVisible();
-  await dreamAction(page, "Super Like");
+  await dreamAction(page, "Like");
   await expect(viewer).toBeHidden();
   await expect(beach.getByText(/ New$/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^View Dream prompt/ })).toHaveCount(0);
@@ -893,7 +893,7 @@ test("On a phone held sideways, a deck card's caption stands beside its media", 
   await expect(
     current.getByRole("img", { name: "Dream prompt one" }).locator(".."),
   ).not.toHaveAttribute("data-align-top");
-  const like = (await page.getByRole("button", { name: "Super Like", exact: true }).boundingBox())!;
+  const like = (await page.getByRole("button", { name: "Like", exact: true }).boundingBox())!;
   expect(like.y + like.height).toBeLessThanOrEqual(390);
 });
 
@@ -1427,7 +1427,7 @@ test("Liking an expanded Dream Set rates the shown member and keeps the set", as
   await preview.getByRole("radio", { name: "2", exact: true }).press("Space");
   await expect(preview.getByRole("region", { name: "Result 2", exact: true })).toBeVisible();
   const actions = preview.getByRole("group", { name: "Dream Actions", exact: true });
-  await actions.getByRole("button", { name: "Super Like", exact: true }).click();
+  await actions.getByRole("button", { name: "Like", exact: true }).click();
   await expect(
     preview.getByRole("img", { name: "Dream prompt standalone", exact: true }),
   ).toBeVisible();
@@ -1497,7 +1497,7 @@ test("A Dream comparison asks its question and answers with swipes, keys and but
   await pair.getByRole("button", { name: "View B · 40 Steps", exact: true }).click();
   const viewer = page.getByRole("dialog");
   const answers = viewer.getByRole("group", { name: "Dream Actions" });
-  for (const name of ["Pass", "Super Like", "Accept", "AI"])
+  for (const name of ["Pass", "Like", "Accept", "AI"])
     await expect(answers.getByRole("button", { name, exact: true })).toBeInViewport({ ratio: 1 });
   await expect(viewer.getByRole("button", { name: "Close Generation" })).toBeFocused();
   await page.keyboard.press("Escape");
@@ -1588,7 +1588,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await card.getByRole("button", { name: "View C · Bold", exact: true }).click();
   const preview = page.getByRole("dialog", { name: "Generation", exact: true });
   const previewActions = preview.getByRole("group", { name: "Dream Actions" });
-  for (const name of ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "AI"])
+  for (const name of ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"])
     await expect(previewActions.getByRole("button", { name, exact: true })).toBeInViewport({
       ratio: 1,
     });
@@ -1596,7 +1596,7 @@ test("A three-way comparison fits a small phone and can accept the selected side
   await expect
     .poll(() =>
       previewActions
-        .locator("[aria-label='Pass'], [aria-label='Super Like'], [aria-label='Accept']")
+        .locator("[aria-label='Pass'], [aria-label='Like'], [aria-label='Accept']")
         .evaluateAll((buttons) => {
           const centers = buttons.map((button) => {
             const { top, height } = button.getBoundingClientRect();
@@ -1927,7 +1927,7 @@ test("The fullscreen comparison keeps the active result in its selector", async 
     .toBe(true);
 });
 
-test("The preview swipes between comparison sides and Super Likes the shown image", async ({
+test("The preview swipes between comparison sides and Likes the shown image", async ({
   page,
   isMobile,
   browserName,
@@ -2002,11 +2002,11 @@ test("The preview swipes between comparison sides and Super Likes the shown imag
   expect(dream.requests).toEqual([]);
 
   const answers = viewer.getByRole("group", { name: "Dream Actions" });
-  await expectActions(answers, ["Undo", "Report", "Pass", "Super Like", "Accept", "Animate", "AI"]);
+  await expectActions(answers, ["Undo", "Report", "Pass", "Like", "Accept", "Animate", "AI"]);
   await viewer.getByRole("button", { name: "Comparison Actions", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText(["Accept Both", "Like All", "Pass Both"]);
   await page.keyboard.press("Escape");
-  await answers.getByRole("button", { name: "Super Like", exact: true }).click();
+  await answers.getByRole("button", { name: "Like", exact: true }).click();
   await expect(viewer).toBeHidden();
   await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   await expect.poll(() => dream.requests.length).toBe(1);
@@ -2117,7 +2117,7 @@ test("Dream comparison marks follow variants and Undo brings them back @shared",
   await first.click();
   await expect(mark).toHaveAttribute("aria-pressed", "true");
   await expect(viewer.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
-  await viewer.getByRole("button", { name: "Super Like Marked", exact: true }).click();
+  await viewer.getByRole("button", { name: "Like Marked", exact: true }).click();
   await expect(page.getByText("Nothing new yet.", { exact: true })).toBeVisible();
   const ratings = () => names.map((_, side) => dream.known.get(`marked-${side}`)?.rating);
   await expect.poll(ratings).toEqual(["liked", "disliked", "liked"]);
@@ -2575,7 +2575,7 @@ test("Project results judge intact comparisons together and interrupted results 
   await expect(actions.getByRole("button", { name: "Pass All", exact: true })).toBeVisible();
   await page.keyboard.press("ArrowRight");
   await expect(preview.getByRole("img", { name: "Dream prompt b", exact: true })).toBeVisible();
-  await actions.getByRole("button", { name: "Super Like", exact: true }).click();
+  await actions.getByRole("button", { name: "Like", exact: true }).click();
   await expect(preview).toBeHidden();
   expect(dream.requests).toContainEqual({
     method: "POST",

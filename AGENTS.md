@@ -182,10 +182,10 @@ recur across features.
   does nothing until a theme runs.
 - Like and Dislike rate an item and teach taste. A Dislike never deletes: it
   hides the item with Undo, and the gallery's Disliked filter shows it again.
-  Dream's Accept keeps a result unrated. Super Like accepts and rates it.
+  Dream's Accept keeps a result unrated. Like accepts and rates it.
 - The Dream Deck alone has its own look, as dating apps have it: cards filled
   by their media with the text over the bottom on a dark scrim, large round
-  Pass (✕), Super Like (♥) and Accept (✓) buttons, and swipes that tilt the card
+  Pass (✕), Like (♥) and Accept (✓) buttons, and swipes that tilt the card
   and stamp its answer while the next card waits behind. Its actions sit below
   the card.
   Undo steps back through the session's judgements.
@@ -201,9 +201,9 @@ recur across features.
   and stay out of Dream's preference keep rates.
   Comparisons in the deck and fullscreen video
   offer Pass, the lettered choices and Accept. Fullscreen image comparisons
-  offer the single-image verdicts. Accept keeps the image shown and Super Like
+  offer the single-image verdicts. Accept keeps the image shown and Like
   also rates it.
-  On a set, Deny All dislikes every member. Super Like keeps the set and rates
+  On a set, Deny All dislikes every member. Like keeps the set and rates
   the image shown, or the cover when the set is closed. An explicit Like
   or Deny on a member overrides the set verdict for that member.
 - An action nothing available can run (no model animates images, none takes
