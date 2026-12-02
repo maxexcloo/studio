@@ -273,7 +273,9 @@ export function GalleryRedlib({
               search
             ) : (
               <>
-                {(feeds.length > 0 || opened) && (
+                {/* A phone's bar gives a post's actions the room; its listing brings the feeds
+                    back. */}
+                {(feeds.length > 0 || opened) && !(phone && postId) && (
                   <Select
                     aria-label="Redlib Feed"
                     data={[
@@ -298,22 +300,18 @@ export function GalleryRedlib({
                     maw={phone ? undefined : 280}
                   />
                 )}
-                {phone ? (
-                  <Tooltip label="Search Reddit">
+                {!phone && search}
+                <Group gap={phone ? 0 : "xs"} wrap="nowrap" ml="auto">
+                  {phone && (
                     <ActionIcon
                       variant="subtle"
                       color="gray"
                       aria-label="Search Reddit"
-                      ml={feeds.length > 0 || opened ? undefined : "auto"}
                       onClick={() => setSearching(true)}
                     >
                       <Search size={16} />
                     </ActionIcon>
-                  </Tooltip>
-                ) : (
-                  search
-                )}
-                <Group gap="xs" wrap="nowrap" ml="auto">
+                  )}
                   {target && (
                     <Tooltip label={bookmark ? `Remove ${target.name}` : `Bookmark ${target.name}`}>
                       <ActionIcon
