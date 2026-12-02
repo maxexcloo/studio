@@ -39,6 +39,15 @@ import { resolveImageMode } from "./workflow-modes.js";
 const videoPollMs = 2000;
 const modelPollMs = 1000;
 const activeImages = new Set();
+const imageRequests = new Map();
+
+export function stopRadianceImage(id) {
+  const request = imageRequests.get(id);
+  if (!request) return false;
+  // Radiance cancels its image ticket when the requesting connection closes.
+  request.abort();
+  return true;
+}
 
 /** Synchronous images can still save while Studio drains. Videos have their own recovery IDs. */
 export async function drainRadianceImages(deadline) {
@@ -118,18 +127,14 @@ async function storeOutput(id, index, bytes, type, ownerId) {
 
 function showProgress(id, phase, progress = {}) {
   if (ended(id)) return;
-  const finishing = stopping(id) && phase !== "Saving";
   jobs.set(id, {
     ...jobs.get(id),
-    ...(finishing && {
-      error: "Radiance is finishing accepted work. Studio will save any result.",
-    }),
     progress: {
       value: 0,
       max: 0,
       steps: false,
       node: "",
-      phase: finishing ? "Finishing accepted work" : phase,
+      phase,
       ...progress,
     },
   });
@@ -283,8 +288,8 @@ function radianceTiming(body, marks) {
 }
 
 /**
- * Radiance images have no remote job record: keep the response connected even after Stop, then
- * save accepted results. Videos keep their provider ID and exact submitted body in the existing
+ * Radiance images have no remote job record. Stop disconnects the request and recovery waits for
+ * idle. Videos keep their provider ID and exact submitted body in the existing
  * provider journal, and are deleted only after their outputs and gallery records are durable.
  */
 export async function runRadianceJob(id, body, worker, options) {
@@ -373,14 +378,28 @@ async function runRadiance(
             steps: record.values.steps,
           };
           imageEstimate = generationEstimate(imageTimingBody, { radiance: true, warm: true });
-          made = await withModelTiming(
-            id,
-            client,
-            record.values.model,
-            marks,
-            client.images(request.route, request.body, AbortSignal.timeout(radianceWorkMs)),
-            imageEstimate,
-          );
+          const controller = new AbortController();
+          imageRequests.set(id, controller);
+          try {
+            made = await withModelTiming(
+              id,
+              client,
+              record.values.model,
+              marks,
+              client.images(
+                request.route,
+                request.body,
+                AbortSignal.any([controller.signal, AbortSignal.timeout(radianceWorkMs)]),
+              ),
+              imageEstimate,
+            );
+          } catch (error) {
+            if (!controller.signal.aborted) throw error;
+            if (!ended(id)) jobs.delete(id);
+            return;
+          } finally {
+            imageRequests.delete(id);
+          }
         }
         if (marks) marks.received = Date.now();
       }
@@ -535,7 +554,10 @@ export async function recoverRadianceJob(job, store, client) {
     if (body && !(await (client || (worker && new RadianceClient(worker.url)))?.idle()))
       return /** @type {const} */ ({
         status: "starting",
-        reason: "Waiting for its worker to finish the interrupted run.",
+        reason:
+          job.cancelRequested || job.stallTimeout
+            ? "Waiting for Radiance to confirm the generation has stopped."
+            : "Waiting for its worker to finish the interrupted run.",
       });
     const seed = record?.values?.seed;
     return /** @type {const} */ ({

@@ -26,7 +26,7 @@ import { withPngText } from "./png-text.js";
 import { recordGenerationPrompts } from "./prompt-history.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";
-import { recoverRadianceJob } from "./radiance-jobs.js";
+import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
 import { sameModelPeers } from "./validation.js";
@@ -168,9 +168,10 @@ export function createGenerationQueue({
           await forgetComfyRun(job.backend, { promptIds: [job.providerJobId] }).catch(() => false);
       }
     },
-    // A Radiance run watches its own job's status and stops itself (radiance-jobs.js).
-    cancelPrompt: ({ promptId, backend }) =>
-      isRadianceWorker(workerById(backend)) ? "" : cancelPrompt(promptId, comfyOn(backend)),
+    cancelPrompt: async ({ id, promptId, backend }) => {
+      if (!isRadianceWorker(workerById(backend))) return cancelPrompt(promptId, comfyOn(backend));
+      if (stopRadianceImage(id)) restoringRuns.add(id);
+    },
     recover: async (job) => {
       if (isRadianceWorker(workerById(job.backend)) && !jobs.has(job.id)) {
         const recovered = await recoverRadianceJob(job, store);
