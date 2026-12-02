@@ -436,6 +436,11 @@
 :where(:root[data-phone="sideways"]) .card[data-pair] > .videoAudio {
   inset-inline-end: calc(var(--card-caption-width) + var(--mantine-spacing-sm));
 }
+/* Fullscreen preview on a black stage in either scheme, its chrome in the dark scheme. */
+.previewLayout {
+  background: var(--mantine-color-black);
+  color: var(--mantine-color-text);
+}
 /* The header, fitted preview and verdict bar take their own rows. */
 .previewContent.previewContent[data-full-screen] {
   padding: 0;

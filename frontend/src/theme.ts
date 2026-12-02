@@ -18,6 +18,7 @@ import {
   type DrawerRootProps,
   FloatingIndicator,
   Input,
+  type MantineTheme,
   Menu,
   Modal,
   MultiSelect,
@@ -37,6 +38,7 @@ import {
   Tooltip,
   alpha,
   createTheme,
+  defaultCssVariablesResolver,
   getDefaultZIndex,
   rem,
 } from "@mantine/core";
@@ -649,3 +651,12 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
     },
   };
 };
+
+// Mantine sets scheme variables on the root only, so a surface that stays dark in either scheme
+// (Dream's fullscreen stage) restates them beside its data-mantine-color-scheme="dark".
+export const darkScheme = (theme: MantineTheme) =>
+  ({
+    colorScheme: "dark",
+    ...defaultCssVariablesResolver(theme).dark,
+    ...cssVariablesResolver(theme).dark,
+  }) as CSSProperties;
