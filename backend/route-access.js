@@ -70,14 +70,18 @@ export function fromChat(account) {
 
 /**
  * The app's last handler: a route's error, or a body that is not valid JSON or too big, answers as
- * JSON (400 unless it carries a status), never Express's HTML page with a stack trace and file paths.
- * A database error is logged and answers with a plain 500, keeping its SQL out of the UI.
+ * JSON, never Express's HTML page with a stack trace and file paths. An error with a status answers
+ * with it, and a plain Error, the routes' way to refuse a request, with 400 and its message. Anything
+ * else (a TypeError, a database or file system error) is unexpected: it is logged and answers a plain
+ * 500, keeping its details out of the UI.
  */
 export function routeErrors(error, req, res, next) {
   if (res.headersSent) return next(error);
-  if (error.code === "ERR_SQLITE_ERROR") {
-    logger.error(`${req.method} ${req.path} failed in the database`, error);
-    return res.status(500).json({ ok: false, error: "Studio couldn't read or save its data." });
+  const unexpected = error.constructor !== Error || error.code !== undefined;
+  // A stopped request (the caller went away) is no failure of Studio's.
+  if (!error.status && unexpected && error.name !== "AbortError") {
+    logger.error(`${req.method} ${req.path} failed`, error);
+    return res.status(500).json({ ok: false, error: "Something went wrong in Studio." });
   }
   res.status(error.status || 400).json({
     ok: false,
