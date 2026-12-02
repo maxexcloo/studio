@@ -583,6 +583,12 @@ test("Radiance journals a temporary LoRA host-memory refusal for recovery", asyn
     { id: "lora-host-pressure", message: refusal, status: 503 },
     { id: "lora-host-validation", message: refusal, status: 400 },
     {
+      id: "lora-cgroup-pressure",
+      message:
+        "Radiance: loras: the memory cgroup at /sys/fs/cgroup leaves 9.03 GiB, 0 B more is still to be allocated, and this wants 1.11 GiB with 8.00 GiB to spare (--host-headroom-mib)",
+      status: 503,
+    },
+    {
       id: "lora-not-compatible",
       message: "Radiance: loras: none of the adapters' modules is a module of this model",
       status: 400,
@@ -605,6 +611,7 @@ test("Radiance journals a temporary LoRA host-memory refusal for recovery", asyn
   }
   assert.match(db.job(owner, "lora-host-pressure").memoryRecovery || "", /pinned host pools/);
   assert.match(db.job(owner, "lora-host-validation").memoryRecovery || "", /pinned host pools/);
+  assert.match(db.job(owner, "lora-cgroup-pressure").memoryRecovery || "", /memory cgroup/);
   assert.equal(db.job(owner, "lora-not-compatible").memoryRecovery, undefined);
 });
 
