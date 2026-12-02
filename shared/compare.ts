@@ -3,7 +3,7 @@ import { promptWords, titleCase } from "./titles.ts";
 /** How many variants one compare set holds, up to one per letter from A to Z. */
 export const compareVariants = { min: 2, max: 26 };
 
-/** The legacy title of a compare run's result set; new runs use `comparisonTitle` ("Compare: …"). */
+/** A compare run's result-set title when there is no prompt or axis to name it, as older runs all had. */
 export const comparisonSetTitle = "Comparison";
 
 /** A descriptive result-set title for a comparison run ("Compare Steps: Amber Bird", "Compare: Amber Bird"). */
@@ -14,7 +14,7 @@ export function comparisonTitle(prompt?: unknown, axis?: string) {
   return subject ? `${prefix}: ${subject}`.slice(0, 80) : cleanAxis ? prefix : comparisonSetTitle;
 }
 
-/** Whether a result set belongs to a comparison (legacy "Comparison" or "Compare…" title). */
+/** Whether a result set belongs to a comparison ("Comparison" or "Compare…" title). */
 export const isComparisonSet = (set?: { title?: string; source?: string }) =>
   Boolean(
     set?.source === "compare" ||

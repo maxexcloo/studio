@@ -25,6 +25,7 @@ import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shar
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.js";
+import { clip } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
 
@@ -33,8 +34,8 @@ const maxListed = 25;
 const result = z.string().trim().min(1).max(200);
 const dreamItemId = z.string().trim().min(1).max(400);
 // The account preferences a chat may read and change (account-preferences.js), beside Keep Recent
-// Prompts; it reads saved gallery views, while they, Appearance and Redlib feeds change on the
-// app's own screens.
+// Prompts; it reads saved gallery views, while they, Appearance, Redlib feeds and Civitai bookmarks
+// change on the app's own screens.
 const chatPreferences = [
   "actionSettings",
   "animateModifiers",
@@ -44,12 +45,6 @@ const chatPreferences = [
   "tileCaptions",
   "uncensoredModels",
 ];
-const short = (value, max = 120) => {
-  const flat = String(value || "")
-    .replace(/\s+/g, " ")
-    .trim();
-  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
-};
 
 /** The person named by `value`: its id, or its name in any case. */
 export const findCard = (cards, value) => {
@@ -580,9 +575,9 @@ export function registerManageTools({
             job_id: job.id,
             status: job.status,
             ...(job.operation ? { operation: job.operation } : {}),
-            ...(job.reason ? { reason: short(job.reason, 200) } : {}),
+            ...(job.reason ? { reason: clip(job.reason, 200) } : {}),
             kind: job.input?.kind || "image",
-            ...(job.input?.prompt ? { prompt: short(job.input.prompt) } : {}),
+            ...(job.input?.prompt ? { prompt: clip(job.input.prompt, 120) } : {}),
             ...(job.queueSet || job.dream ? { group_id: queueSetGroup(job) } : {}),
             ...(job.queueBatch ? { prompt_group_id: queuePromptGroup(job) } : {}),
             ...(queuePositions?.[job.id] !== undefined ? { position: queuePositions[job.id] } : {}),
@@ -643,7 +638,7 @@ export function registerManageTools({
       type: item.type,
       ...(item.rating ? { rating: item.rating } : {}),
       ...(item.prompt || item.dream?.prompt
-        ? { prompt: short(item.prompt || item.dream.prompt) }
+        ? { prompt: clip(item.prompt || item.dream.prompt, 120) }
         : {}),
       ...(item.dream?.pair
         ? {

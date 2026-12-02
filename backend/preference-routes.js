@@ -31,23 +31,31 @@ export function registerPreferenceRoutes(app) {
   directRoute(app, "PATCH", "/api/preferences", (account, { body }) => {
     const ownerId = account?.userId || "";
     const { grants, preferences } = show(ownerId);
-    const { previousGalleryViews, previousRedlibFeeds, ...patch } = body || {};
-    if (
-      patch.galleryViews !== undefined &&
-      JSON.stringify(previousGalleryViews) !== JSON.stringify(preferences.galleryViews || [])
-    )
-      return refuse(
-        409,
+    const { previousCivitaiBookmarks, previousGalleryViews, previousRedlibFeeds, ...patch } =
+      body || {};
+    // Lists saved whole refuse a save made from an older copy than the one stored.
+    for (const [key, previous, error] of [
+      [
+        "civitaiBookmarks",
+        previousCivitaiBookmarks,
+        "Civitai bookmarks changed in another window. Try again with the current list.",
+      ],
+      [
+        "galleryViews",
+        previousGalleryViews,
         "Saved views changed in another window. Reopen the view menu and try again.",
-      );
-    if (
-      patch.redlibFeeds !== undefined &&
-      JSON.stringify(previousRedlibFeeds) !== JSON.stringify(preferences.redlibFeeds || [])
-    )
-      return refuse(
-        409,
+      ],
+      [
+        "redlibFeeds",
+        previousRedlibFeeds,
         "Redlib feeds changed in another window. Try again with the current list.",
-      );
+      ],
+    ])
+      if (
+        patch[key] !== undefined &&
+        JSON.stringify(previous) !== JSON.stringify(preferences[key] || [])
+      )
+        return refuse(409, error);
     for (const feature of personalFeatures)
       if (patch[feature] !== undefined && !grants[feature])
         return refuse(400, "Your group doesn't grant that, so there is nothing to turn off.");

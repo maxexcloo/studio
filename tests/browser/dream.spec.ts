@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 
 import { type Locator, type Page, expect, test } from "@playwright/test";
 
-import { dreamItem, expandAssistantMenu, fixtures, serveDream, stamp } from "./fixtures";
+import { dreamItem, fixtures, serveDream, stamp } from "./fixtures";
 
 /** Opens a route-backed Dream view from its menu. */
 async function showView(page: Page, name: string | RegExp) {
@@ -400,8 +400,6 @@ test("Gallery Review scopes templates and applies the saved Review Prompt choice
       await review.click();
       await expect(review).toHaveAttribute("aria-checked", "true");
     }
-    const menu = page.getByRole("menu").first();
-    await expandAssistantMenu(menu, "Templates");
     const sent = page.waitForRequest(
       (request) =>
         request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
@@ -1152,7 +1150,6 @@ test("Dream Set Animate uses the cover or the member shown without a verdict @sh
   const queue = async (actions: Locator, source: string) => {
     await actions.getByRole("button", { name: "Animate", exact: true }).click();
     if (source === "middle") {
-      await expandAssistantMenu(page.getByRole("menu").first(), "Suggestions");
       await page.getByRole("menuitem", { name: "Steady Dolly", exact: true }).click();
     } else {
       await page.getByRole("menuitem", { name: "Motion Prompt…", exact: true }).click();

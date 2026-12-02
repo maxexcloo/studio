@@ -33,7 +33,6 @@ import { topCaptionTags } from "../gallery/filters.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import { maxMaskBytes } from "../inpaint.js";
 import { compatibleLoras } from "../lora/policy.js";
-import { recommendedNegative } from "../lora/prompts.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { imageMimes } from "../reference-names.js";
@@ -744,15 +743,6 @@ export class McpMedia {
     const stack = loras.length ? prepareLoras(profile, infos, loras, loraNotes) : [];
     // What the submission changed or left out, said before anything else in the reply.
     const changes = [skipped, ...loraNotes];
-    // The guide's recommended negative when the caller gave none (only where the profile takes one, above CFG 1).
-    if (negative_prompt === undefined && adjustable.negative_prompt) {
-      const filled = recommendedNegative(profile.prompting, {
-        cfg: cfg ?? profile.defaults?.cfg,
-        stack,
-        infos,
-      });
-      if (filled) controls.negative = filled;
-    }
     const allSlots = profile.mediaInputs || [];
     const slots = pictureSlots(allSlots);
     // Each reference fills the slot at its place, unless generate placed it (a character's image

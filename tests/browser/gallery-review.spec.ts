@@ -2,9 +2,9 @@ import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
 import {
-  expandAssistantMenu,
   fixtures,
   image,
+  openTemplateGroup,
   showGalleryView,
   stamp,
   toolbarSearch,
@@ -383,8 +383,7 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
-  await expandAssistantMenu(animate, "Templates");
-  await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(animate, "Subject Movement");
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });

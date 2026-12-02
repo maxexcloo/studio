@@ -197,6 +197,15 @@ export function sameModelPeers(job, others) {
   return others.every((other) => model(other) === model(job));
 }
 
+/** The negative a submission without one gets: the guide's recommended one with its LoRAs' own. */
+export const filledNegative = (guide, profile, cfg, loras = []) =>
+  recommendedNegative(guide, {
+    cfg,
+    takesNegative: profile.capabilities?.negativePrompt !== false,
+    stack: loras,
+    infos: Object.fromEntries(loras.map(({ name }) => [name, catalogueLoraInfo(name)])),
+  });
+
 export function sanitizeGenerateBody(
   input = {},
   info = {},
@@ -368,13 +377,7 @@ export function sanitizeGenerateBody(
       ? undefined
       : snapNumber(input.cfg, fallback("cfg", cfgRange), cfgRange);
   const negative =
-    String(input.negative || "").trim() ||
-    recommendedNegative(prompting(profile), {
-      cfg,
-      takesNegative: profile.capabilities?.negativePrompt !== false,
-      stack: loras,
-      infos: Object.fromEntries(loras.map(({ name }) => [name, catalogueLoraInfo(name)])),
-    });
+    String(input.negative || "").trim() || filledNegative(prompting(profile), profile, cfg, loras);
   return {
     ...input,
     kind,

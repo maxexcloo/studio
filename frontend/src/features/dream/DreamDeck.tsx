@@ -328,6 +328,7 @@ export function DreamDeck({
     videos.map(({ id }) => id),
     top?.key,
     shownItem?.type === "video" ? shownItem.id : videos[0]?.id,
+    bare,
   );
   const prefetch = deckPrefetch(coming);
   const originalImage = original && mediaSource(original).displayUrl;

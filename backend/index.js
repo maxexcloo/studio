@@ -40,6 +40,7 @@ import { createAssistantContext } from "./assistant-context.js";
 import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
 import { isTargeted } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
+import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
   comfy,
@@ -161,7 +162,7 @@ import {
   loraInfos,
   uncensoredLoraNames,
 } from "./lora/info.js";
-import { recommendedNegative, withLoraTriggers } from "./lora/prompts.js";
+import { withLoraTriggers } from "./lora/prompts.js";
 import { registerLoraRoutes } from "./lora/routes.js";
 import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
@@ -228,6 +229,7 @@ import { installShutdown } from "./shutdown.js";
 import { registerStatusRoutes } from "./status-routes.js";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
+import { filledNegative } from "./validation.js";
 import { defaultSides, dreamWorkSettings } from "./work-defaults.js";
 import {
   dedicatedModelLibrary,
@@ -288,7 +290,7 @@ for (const [name, migrate] of [
   try {
     migrate();
   } catch (error) {
-    logWarning(`The ${name} store couldn't take in the older files yet: ${error.message}`);
+    logWarning(`The ${name} start-up step failed: ${error.message}`);
   }
 }
 // GPU deployments Studio scales (runtime/bootstrap.ts); the control MCP tools and Settings › Workers drive it.
@@ -778,6 +780,7 @@ registerCardRoutes(app);
 registerVideoEditRoutes(app, { store });
 registerRecreateRoute(app, { store, describe: describeNow });
 registerGalleryImportRoute(app, { uploaded: (item) => void imageSearch.completed([item]) });
+registerCivitaiBrowseRoutes(app);
 registerLinkImportRoute(app, {
   importLink: libraryRoutes.importLink,
   uploaded: (item) => void imageSearch.completed([item]),
@@ -1096,16 +1099,13 @@ const dream = createDream({
   writer: assistantEngine,
   text: textWriter,
   guide: assistant.guide,
-  // As submit validation (validation.js) recommends it.
   negative: (profile, input) =>
-    recommendedNegative(assistant.guide(profile), {
-      cfg: profile.capabilities?.cfg === false ? undefined : (input.cfg ?? profile.defaults?.cfg),
-      takesNegative: profile.capabilities?.negativePrompt !== false,
-      stack: input.loras || [],
-      infos: Object.fromEntries(
-        (input.loras || []).map(({ name }) => [name, catalogueLoraInfo(name)]),
-      ),
-    }),
+    filledNegative(
+      assistant.guide(profile),
+      profile,
+      profile.capabilities?.cfg === false ? undefined : (input.cfg ?? profile.defaults?.cfg),
+      input.loras,
+    ),
   gallery: (ownerId, query) => galleryItems({ ownerId, ...query }),
   unseenReadiness: unseenDreamReadiness,
   count: (ownerId, query) => countGalleryItems({ ownerId, ...query }),

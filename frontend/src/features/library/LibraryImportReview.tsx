@@ -317,7 +317,6 @@ export function LibraryImportReview({
             {canDraft && (
               <Button
                 variant="default"
-                loading={action.isPending && action.variables?.action === "draft-profile"}
                 disabled={action.isPending}
                 onClick={() => run("draft-profile")}
               >
@@ -384,7 +383,6 @@ export function LibraryImportReview({
                 <Button
                   variant="default"
                   disabled={!vision?.available || record.state === "resolving" || action.isPending}
-                  loading={action.isPending && action.variables?.action === "describe"}
                   onClick={() => run("describe")}
                 >
                   Describe With AI

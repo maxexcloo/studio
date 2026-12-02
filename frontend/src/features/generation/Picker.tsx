@@ -7,7 +7,6 @@ import {
   Group,
   Image,
   InputBase,
-  Loader,
   Menu,
   Popover,
   ScrollArea,
@@ -244,8 +243,7 @@ export function UploadTile({
           label={label}
           title="Upload"
           placeholder={icons.upload}
-          disabled={disabled}
-          loading={loading}
+          disabled={disabled || loading}
           onToggle={onClick}
         />
       )}
@@ -259,12 +257,13 @@ export function UploadTile({
  * button or Space; on desktop, with an `image`, hovering that button or Space shows the image larger
  * beside the tile instead, and the button still opens it.
  */
+const shownPictures = new Set<string>();
+
 export function PickerTile({
   label,
   selected,
   onToggle,
   disabled = false,
-  loading = false,
   image,
   placeholder: Placeholder,
   aspect = "1",
@@ -279,7 +278,6 @@ export function PickerTile({
   selected?: boolean;
   onToggle: () => void;
   disabled?: boolean;
-  loading?: boolean;
   image?: string;
   placeholder?: LucideIcon;
   /** The picture's aspect ratio, such as "4 / 3". */
@@ -299,7 +297,10 @@ export function PickerTile({
 }) {
   // Mantine omits target IDs withRoles=false; outside presses still need the preview's target.
   const previewId = useId();
-  const [state, setState] = useState<"loaded" | "failed">();
+  // A picture shown before, as a tile scrolled back in, never fades in again.
+  const [state, setState] = useState<"loaded" | "failed" | undefined>(() =>
+    image && shownPictures.has(image) ? "loaded" : undefined,
+  );
   const peekable = !useTouch() && Boolean(preview?.image);
   const [peek, setPeek] = useState(false);
   const peekTimer = useRef(0);
@@ -339,8 +340,7 @@ export function PickerTile({
             className={classes.toggle}
             aria-label={label}
             aria-pressed={selected}
-            aria-busy={loading || undefined}
-            disabled={loading || (disabled && !selected)}
+            disabled={disabled && !selected}
             onClick={onToggle}
             draggable={!!drag}
             onDragStart={dragStart}
@@ -362,11 +362,7 @@ export function PickerTile({
             onKeyUp={(event) => preview && event.key === " " && event.preventDefault()}
           >
             <div className={classes.media} style={{ aspectRatio: aspect }}>
-              {loading ? (
-                <Loader size="sm" />
-              ) : (
-                Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />
-              )}
+              {Placeholder && <Placeholder size={row ? 18 : 22} aria-hidden />}
               {image && (
                 <Image
                   className={classes.image}
@@ -377,7 +373,10 @@ export function PickerTile({
                   draggable={false}
                   data-loaded={state === "loaded" || undefined}
                   data-failed={state === "failed" || undefined}
-                  onLoad={() => setState("loaded")}
+                  onLoad={() => {
+                    shownPictures.add(image);
+                    setState("loaded");
+                  }}
                   onError={() => setState("failed")}
                 />
               )}

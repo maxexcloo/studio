@@ -584,8 +584,12 @@ export function RuntimeWorkloads({
               Reset
             </Button>
             <Button
-              disabled={Boolean(operation) || !selection || samePlacement(chosen, placed)}
-              loading={previewing.isPending}
+              disabled={
+                Boolean(operation) ||
+                !selection ||
+                samePlacement(chosen, placed) ||
+                previewing.isPending
+              }
               onClick={() => previewing.mutate(chosen)}
             >
               Preview Changes

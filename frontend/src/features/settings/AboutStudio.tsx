@@ -82,7 +82,7 @@ function Help() {
           <CopyButton
             size="compact-sm"
             text={diagnostics.data?.text || ""}
-            loading={diagnostics.isPending}
+            disabled={diagnostics.isPending}
           />
         </SettingRow>
         <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">

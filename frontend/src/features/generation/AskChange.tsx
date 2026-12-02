@@ -149,8 +149,7 @@ export function SendButton({
       <ActionIcon
         variant="filled"
         aria-label={label}
-        disabled={disabled}
-        loading={loading}
+        disabled={disabled || loading}
         onPointerDown={keepFocus}
         onClick={onClick}
       >
@@ -312,29 +311,34 @@ export const assistMenu = ({
   last: Action[];
 }): ActionGroups => {
   if (loading) return [[{ id: "loading", label: "Loading…", disabled: true }]];
-  const choices = groupsFirst(
-    keepTemplateOrder ? templates : [...templates].sort((a, b) => compareNames(a.label, b.label)),
-  );
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  const ideas = groupsFirst(suggestions?.options ?? []);
-  if (!ideas.length || !choices.length) return [settings, ideas, choices, tail, ...others, last];
   return [
     settings,
-    [
-      { id: "suggestions", label: "Suggestions", icon: icons.assistant, menu: [ideas] },
-      { id: "templates", label: "Templates", icon: icons.templates, menu: [choices] },
-    ],
+    [...templateGroups(templates, keepTemplateOrder), ...(suggestions?.options ?? [])],
     tail,
     ...others,
     last,
   ];
 };
 
-/** Groups lead single entries, each keeping its order. */
-const groupsFirst = (actions: Action[]) => [
-  ...actions.filter((action) => action.menu),
-  ...actions.filter((action) => !action.menu),
-];
+/** Every template sits in a group, A–Z; ungrouped ones gather under General. */
+const templateGroups = (templates: Action[], keepOrder: boolean) => {
+  const loose = templates.filter((action) => !action.menu);
+  const general = keepOrder ? loose : [...loose].sort((a, b) => compareNames(a.label, b.label));
+  return [
+    ...templates.filter((action) => action.menu),
+    ...(general.length
+      ? [
+          {
+            id: "template-group:general",
+            label: "General",
+            disabled: general.every((action) => action.disabled) || undefined,
+            menu: [general],
+          },
+        ]
+      : []),
+  ].sort((a, b) => compareNames(a.label, b.label));
+};
 
 function templateChoices<T extends AssistantChangeOption>(
   options: T[],
@@ -355,20 +359,17 @@ function templateChoices<T extends AssistantChangeOption>(
       disabled,
       onClick: () => pick(choice),
     };
-    if (!group) {
-      choices.push(option);
-      continue;
-    }
-    let members = groups.get(group);
+    const name = group || "General";
+    let members = groups.get(name);
     if (!members) {
       members = [];
-      groups.set(group, members);
-      choices.push({ id: `change-group:${group}`, label: group, disabled, menu: [members] });
+      groups.set(name, members);
+      choices.push({ id: `change-group:${name}`, label: name, disabled, menu: [members] });
     }
     members.push(option);
   }
   for (const members of groups.values()) members.sort((a, b) => compareNames(a.label, b.label));
-  return choices;
+  return choices.sort((a, b) => compareNames(a.label, b.label));
 }
 
 export function instructionTemplates(

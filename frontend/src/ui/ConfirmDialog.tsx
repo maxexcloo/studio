@@ -50,7 +50,7 @@ export function DialogFooter({
                 variant="default"
                 px="xs"
                 aria-label="Actions"
-                loading={secondary.some((action) => action.loading)}
+                disabled={secondary.some((action) => action.loading)}
               >
                 <icons.more size={18} />
               </Button>
@@ -73,8 +73,7 @@ export function DialogFooter({
           <Button
             key={action.label}
             variant="default"
-            disabled={action.disabled || pending}
-            loading={action.loading}
+            disabled={action.disabled || pending || action.loading}
             onClick={action.onClick}
           >
             {action.label}
@@ -157,7 +156,7 @@ export function ConfirmDialog({
         </Text>
         {shown?.error && <Alert color="red">{shown.error}</Alert>}
         <DialogFooter pending={pending} onCancel={close}>
-          <Button color="red" loading={pending} disabled={disabled} onClick={onConfirm}>
+          <Button color="red" disabled={disabled || pending} onClick={onConfirm}>
             {shown?.action}
           </Button>
         </DialogFooter>

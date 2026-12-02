@@ -57,24 +57,31 @@ export async function limitedBody(response, limit) {
   return Buffer.concat(chunks);
 }
 
-export async function civitaiJson(pathname, { request = civitaiFetch } = {}) {
+/** `limit` caps the answer's size; a page of explicit models with their versions runs to 6 MB. */
+export async function civitaiJson(
+  pathname,
+  { request = civitaiFetch, limit = 4 * 1024 * 1024 } = {},
+) {
   const response = await request(`https://civitai.com/api/v1/${pathname}`, {
     signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(
-      response.status === 401 || response.status === 403
-        ? "Civitai requires a token or access to this resource."
-        : response.status === 404
-          ? "That Civitai resource is unavailable."
-          : response.status === 429
-            ? "Civitai is busy. Try again shortly."
-            : `Civitai answered HTTP ${response.status}.`,
+    throw Object.assign(
+      new Error(
+        response.status === 401 || response.status === 403
+          ? "Civitai requires a token or access to this resource."
+          : response.status === 404
+            ? "That Civitai resource is unavailable."
+            : response.status === 429
+              ? "Civitai is busy. Try again shortly."
+              : `Civitai answered HTTP ${response.status}.`,
+      ),
+      { status: response.status },
     );
   }
   try {
-    return JSON.parse((await limitedBody(response, 4 * 1024 * 1024)).toString());
+    return JSON.parse((await limitedBody(response, limit)).toString());
   } catch {
     throw new Error("Civitai returned unreadable metadata.");
   }
