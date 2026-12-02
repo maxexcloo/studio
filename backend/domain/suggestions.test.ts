@@ -425,7 +425,7 @@ test("Animate's ideas and a draft's changes asked again offer different ones fro
   const { calls, suggestions } = fixture();
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", fresh: true });
-  assert.match(calls[0][0].content, /different kinds of moment built from this frame/);
+  assert.match(calls[0][0].content, /different action and payoff anchored to a specific detail/);
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
   assert.doesNotMatch(calls[2][1].content, /Already suggested/);
@@ -538,7 +538,7 @@ test("Animate saves its own image-grounded motion instructions", async () => {
     prompt: "crop closer",
   });
   assert.match(calls[0][0].content, /becomes a short video/);
-  assert.match(calls[0][0].content, /visible payoff the last frame lands on/);
+  assert.match(calls[0][0].content, /let the last frame show what changed/);
   assert.match(calls[0][0].content, /Skip stock beats/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
@@ -667,6 +667,65 @@ test("one image write prepares every menu and refreshing any menu replaces all f
   assert.match(calls[1][1].content, /Already suggested.*Cleat 1.*Pier 1.*Water 1/);
 });
 
+test("animation refresh saves distinct motion even when the still-image ideas repeat", async () => {
+  const first = {
+    label: "Haul the Line",
+    request: "She pulls the rope until the boat reaches the pier.",
+  };
+  const repeated = {
+    label: "Pull Boat Closer",
+    request: "She pulls the rope until that boat reaches the pier.",
+  };
+  const novel = {
+    label: "Open the Crate",
+    request: "She lifts the crate lid and reveals the catch.",
+  };
+  let writes = 0;
+  const { calls, items, suggestions } = fixture({
+    reply: () =>
+      JSON.stringify({
+        edit: [{ label: "Brass Cleat", request: "Change the cleat to brass." }],
+        recreate: [{ label: "Wide Quay", request: "Show the boat from the far end of the jetty." }],
+        motion: writes++
+          ? [repeated, novel, { ...novel, label: "Reveal the Catch" }]
+          : [first, repeated],
+      }),
+  });
+  const body = { surface: "animate", jobId: "job-a", itemId: "result-a" };
+  const firstWrite = await suggestions.suggest("alice", { ...body, includeMenus: true });
+  assert.deepEqual(
+    firstWrite.suggestions.map(({ label }) => label),
+    [first.label],
+  );
+  const refreshed = await suggestions.suggest("alice", { ...body, fresh: true });
+  assert.deepEqual(
+    refreshed.suggestions.map(({ label }) => label),
+    [novel.label],
+  );
+  assert.deepEqual(refreshed.resultMenus?.edit, firstWrite.resultMenus?.edit);
+  assert.deepEqual(refreshed.resultMenus?.recreate, firstWrite.resultMenus?.recreate);
+  assert.deepEqual(
+    (await suggestions.suggest("alice", { ...body, savedOnly: true })).suggestions,
+    refreshed.suggestions,
+  );
+  assert.match(calls[1][0].content, /Sampled motion angles:/);
+  assert.match(calls[1][1].content, /Already suggested.*Haul the Line/);
+  const another = suggestions.enrichTask(items["alice:import"], "alice");
+  assert.match(another.context, /Recent animation ideas to move away from: Open the Crate/);
+  const anotherMotion = {
+    label: "Leave the Harbour",
+    request: "The skipper draws the boat away from the quay until open water fills the frame.",
+  };
+  assert.deepEqual(
+    another.keep({ motion: [novel, anotherMotion] }).motionIdeas?.steps.map(({ label }) => label),
+    [anotherMotion.label],
+  );
+  assert.doesNotMatch(
+    suggestions.enrichTask(items["bob:job-b"], "bob").context,
+    /Haul the Line|Open the Crate/,
+  );
+});
+
 test("suggestions never repeat a fixed option in the same menu, and the writer is told them", async () => {
   const fixed: Record<string, string[]> = { change: ["Night Version"], animate: ["closer-crop!"] };
   const { calls, suggestions } = fixture({ fixed });
@@ -708,7 +767,7 @@ test("all creative suggestion surfaces share context and variety while motion ke
       assert.match(system.content, /one plain line of about 40 characters/);
       assert.match(context.content, /35-year-old woman with a broad build/);
       if (surface === "animate") {
-        assert.match(system.content, /visible payoff the last frame lands on/);
+        assert.match(system.content, /let the last frame show what changed/);
       } else if (kind === "video") {
         assert.match(system.content, /Vary motion, subject action/);
         assert.doesNotMatch(system.content, /one or two non-graphic body alternatives/);
@@ -967,7 +1026,21 @@ test("uploaded media ideas use its recreation prompt for both still and motion c
 });
 
 test("each output supplies its own picture and saved ideas without crossing owners or jobs", async () => {
-  const { calls, pictures, suggestions, items } = fixture({ image: true });
+  let writes = 0;
+  const { calls, pictures, suggestions, items } = fixture({
+    image: true,
+    reply: (system) =>
+      writes++ === 1
+        ? JSON.stringify({
+            steps: [
+              {
+                label: "Follow the Poodle",
+                request: "Follow the poodle trotting past the last mooring post.",
+              },
+            ],
+          })
+        : replies(system),
+  });
   items["alice:second"] = {
     ...items["alice:job-a"],
     id: "result-b",
@@ -1155,7 +1228,21 @@ test("turning explicit wording on or off writes an image's kept next steps and c
 
 test("background work saves the complete menu bundle for each image", async () => {
   let vision = true;
-  const { calls, pictures, suggestions } = fixture({ image: () => vision });
+  let writes = 0;
+  const { calls, pictures, suggestions } = fixture({
+    image: () => vision,
+    reply: (system) =>
+      writes++ === 1
+        ? JSON.stringify({
+            steps: [
+              {
+                label: "Raise the Flag",
+                request: "The skipper pulls the flag up the mast until it reaches the top.",
+              },
+            ],
+          })
+        : replies(system),
+  });
   const items = [
     { id: "a", jobId: "job-a", ownerId: "alice", type: "image", status: "done", prompt: "A" },
     { id: "b", jobId: "job-b", ownerId: "alice", type: "image", status: "done", prompt: "B" },
