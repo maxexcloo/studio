@@ -54,7 +54,13 @@ import { useTryAgain } from "../gallery/useTryAgain";
 import type { ModelDownload } from "../library/queries";
 import { downloadActions, useDownloadAction } from "../library/useModelDownloads";
 import { useGenerationActions } from "./GenerationProvider";
-import { JobProgressBar, failedForGood, jobReason, jobStatus } from "./JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  failedForGood,
+  jobReason,
+  jobStatus,
+} from "./JobProgress";
 import { loraInfoQuery } from "./LoraPicker";
 import { isProfile, shownProfileName } from "./payload";
 import { WritingStream } from "./PromptWriting";
@@ -504,6 +510,7 @@ function QueueRow({
   const { profile, model } = queueProfile(job, useGenerationActions().profiles);
   const paused = job.reason === pausedReason;
   const reason = jobReason(job);
+  const explained = failed ? explainedFailure(job.items) : undefined;
   const status = [jobStatus(job, { model }), paused && reason].filter(Boolean).join(" · ");
   return (
     <div ref={drag?.elementRef} className={classes.row}>
@@ -536,7 +543,7 @@ function QueueRow({
             </Text>
             {reason && !paused && (
               <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2} title={reason}>
-                {reason}
+                {explained ? `${explained.title}. ${explained.hint}` : reason}
               </Text>
             )}
             <JobProgressBar job={job} />
