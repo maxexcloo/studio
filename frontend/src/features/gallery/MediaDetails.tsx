@@ -30,6 +30,7 @@ import { icons } from "../../ui/icons";
 import { useAccount, useGroupFeature } from "../auth/AccountGate";
 import { type CharacterCard, charactersQuery } from "../characters/queries";
 import { itemCardContext } from "../characters/useCardFrom";
+import { chatPath } from "../chat/links";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -932,13 +933,8 @@ export function MediaDetails({
   // LibreChat conversations have UUIDs; MCP session and placeholder IDs are not routable chats.
   const chatAddress =
     chatUrl && conversation && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(conversation)
-      ? new URL(chatUrl)
+      ? chatPath(`/c/${conversation}`)
       : null;
-  if (chatAddress) {
-    chatAddress.pathname = `${chatAddress.pathname.replace(/\/+$/, "")}/c/${conversation}`;
-    chatAddress.search = "";
-    chatAddress.hash = "";
-  }
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
   const { pathname, search, hash } = useLocation();
   const currentComparison = useMatch("/compare/:id")?.params.id;
@@ -971,7 +967,7 @@ export function MediaDetails({
               </Anchor>
             )}
             {chatAddress && (
-              <Anchor href={chatAddress.href} target="_blank" rel="noreferrer" size="sm">
+              <Anchor component={Link} to={chatAddress} size="sm">
                 Continue in Chat
               </Anchor>
             )}

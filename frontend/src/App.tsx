@@ -4,6 +4,7 @@ import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router"
 
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
+import { ChatPage } from "./features/chat/ChatPage";
 import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
 import { loadZoomImage } from "./features/gallery/lazyZoomImage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
@@ -117,6 +118,7 @@ function Workspace() {
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/chat/*" element={<ChatPage />} />
             <Route
               path="/compare/:id"
               element={

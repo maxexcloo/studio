@@ -16,6 +16,7 @@ import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
 import { useGroupFeature } from "../auth/AccountGate";
 import { useStartCard } from "../characters/useCardFrom";
+import { useChatAbout } from "../chat/links";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -346,6 +347,7 @@ export function useMediaActions(
   const rating = useMediaRating(item);
   const report = useReportAction(item, { onCustom: onReport, onQueued: onReportQueued });
   const ready = item.status === "done" && Boolean(item.url);
+  const chatAbout = useChatAbout(item);
   const gif = ready ? videoGif(item) : null;
   const image = ready && item.type === "image";
   const video = ready && item.type === "video";
@@ -707,6 +709,17 @@ export function useMediaActions(
     itemAction("share", {
       menu: [
         [
+          ...(ready && chatAbout
+            ? [
+                {
+                  id: "chat-about",
+                  label: "Chat About This",
+                  icon: icons.chat,
+                  disabled: chatAbout.isPending,
+                  onClick: () => chatAbout.mutate(),
+                },
+              ]
+            : []),
           {
             id: "copy-details",
             label: "Copy Details",

@@ -1,0 +1,18 @@
+/* The chat fills the space below the header, above the safe area and any phone keyboard. */
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mantine-spacing-xs);
+  height: calc(
+    100dvh - var(--app-shell-header-offset, 68px) - 2 * var(--app-shell-padding, 1rem) -
+      env(safe-area-inset-bottom) - var(--chat-keyboard, 0px)
+  );
+}
+.frame {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  border: 0;
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-body);
+}
