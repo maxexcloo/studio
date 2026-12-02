@@ -5,7 +5,7 @@ import { type ReactNode, memo } from "react";
 import { isCloudVideoProfile, profileForRun } from "../../../../shared/profiles";
 import type { GenerationInput, Profile } from "../../types";
 import { icons } from "../../ui/icons";
-import { usePersonProfile } from "../characters/people";
+import { useDraftPersonProfile } from "../characters/people";
 import { chipProps, iconChipProps } from "./chip";
 import { GenerationSettings } from "./GenerationSettings";
 import { lengthChoices } from "./length";
@@ -145,19 +145,14 @@ export const GenerationInputControls = memo(function GenerationInputControls({
   loraSuggestions?: LoraSuggestions;
   settings: { opened: boolean; onOpenedChange: (opened: boolean) => void };
 }) {
-  const personProfile = usePersonProfile();
+  const person = useDraftPersonProfile(profile);
   const countMax = generationCountLimit(profile, input.kind);
   const seed = input.seed === "" || input.seed == null ? "" : String(input.seed);
   const length = lengthChoices(input, profile);
   const guideAvailable = Boolean(profileForRun(profile, hasReferences)?.capabilities.audioGuide);
   return (
     <ChipRail label="Generation Inputs">
-      <ProfilePicker
-        value={input}
-        onChange={onChange}
-        startParked
-        person={personProfile(input, profile)}
-      />
+      <ProfilePicker value={input} onChange={onChange} startParked person={person} />
       {references}
       {references && hasReferences && !isCloudVideoProfile(profile) && (
         <ReferenceRole input={input} onChange={onChange} mask={mask} />

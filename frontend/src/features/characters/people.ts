@@ -4,7 +4,7 @@ import { characterMentions, characterProfiles, keepsIdentity } from "../../../..
 import type { GenerationInput, Profile } from "../../types";
 import type { MentionOption } from "../../ui/MentionList";
 import { useGroupFeature } from "../auth/AccountGate";
-import { defaultProfile, useGeneration } from "../generation/GenerationProvider";
+import { defaultProfile, useDraftText, useGeneration } from "../generation/GenerationProvider";
 import { profileName } from "../generation/payload";
 import { charactersQuery } from "./queries";
 
@@ -49,4 +49,20 @@ export function usePersonProfile() {
       why: `${profileName(profile)} can't take people, so Studio uses ${profileName(keeper)} for this run to keep ${faces}.`,
     };
   };
+}
+
+/**
+ * usePersonProfile for the composer draft as it is typed, rendering the caller only when the
+ * people its prompt names change.
+ */
+export function useDraftPersonProfile(profile?: Profile) {
+  const people = usePeople();
+  const resolve = usePersonProfile();
+  const prompt = useDraftText((draft) =>
+    characterMentions(draft.input.prompt, people)
+      .map(({ character }) => `@${character.name}`)
+      .join(" "),
+  );
+  const kind = useDraftText((draft) => draft.input.kind);
+  return resolve({ kind, prompt } as GenerationInput, profile);
 }

@@ -481,10 +481,11 @@ export function TextBox({
     event.stopPropagation();
     close();
   };
-  const textarea = (
+  const textarea = mention.wrap(
     <Textarea
       {...props}
       {...mentionProps}
+      data-mention-slot="box"
       ref={ref}
       description={description}
       variant={inPlace ? "unstyled" : props.variant}
@@ -555,7 +556,8 @@ export function TextBox({
           </div>
         ),
       })}
-    />
+    />,
+    "box",
   );
   const editor = (field: ReactNode) => (
     <div className={classes.editor} data-text-editor>
@@ -616,7 +618,6 @@ export function TextBox({
   return (
     <>
       {busy && spins && <VisuallyHidden role="status">{busy}</VisuallyHidden>}
-      {mention.list}
       {/* AI tools remain available beside the summary before its phone editor opens. */}
       {inPlace && submit ? (
         editor(textarea)
@@ -713,29 +714,37 @@ export function TextBox({
             </Modal.Header>
             <Modal.Body>
               {editor(
-                <Textarea
-                  aria-label={title}
-                  data-autofocus={autoFocusEditor || undefined}
-                  description={description}
-                  placeholder={props.placeholder}
-                  maxLength={props.maxLength}
-                  spellCheck={props.spellCheck}
-                  {...mentionProps}
-                  variant="unstyled"
-                  classNames={{ root: classes.field, wrapper: classes.field, input: classes.input }}
-                  value={value}
-                  onChange={(event) => onChange(event.currentTarget.value)}
-                  // Dismissing the keyboard (iOS Done or hide) blurs the text and returns to the page;
-                  // a tool's menu taking focus keeps the editor.
-                  onBlur={(event) => {
-                    const target = event.relatedTarget as Node | null;
-                    if (
-                      !content.current?.contains(target) &&
-                      !(target as Element | null)?.closest(popupLayer)
-                    )
-                      close();
-                  }}
-                />,
+                mention.wrap(
+                  <Textarea
+                    aria-label={title}
+                    data-mention-slot="editor"
+                    data-autofocus={autoFocusEditor || undefined}
+                    description={description}
+                    placeholder={props.placeholder}
+                    maxLength={props.maxLength}
+                    spellCheck={props.spellCheck}
+                    {...mentionProps}
+                    variant="unstyled"
+                    classNames={{
+                      root: classes.field,
+                      wrapper: classes.field,
+                      input: classes.input,
+                    }}
+                    value={value}
+                    onChange={(event) => onChange(event.currentTarget.value)}
+                    // Dismissing the keyboard (iOS Done or hide) blurs the text and returns to the page;
+                    // a tool's menu taking focus keeps the editor.
+                    onBlur={(event) => {
+                      const target = event.relatedTarget as Node | null;
+                      if (
+                        !content.current?.contains(target) &&
+                        !(target as Element | null)?.closest(popupLayer)
+                      )
+                        close();
+                    }}
+                  />,
+                  "editor",
+                ),
               )}
             </Modal.Body>
           </Modal.Content>

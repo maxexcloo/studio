@@ -1,6 +1,7 @@
 import { Avatar, Group, Popover, Text, UnstyledButton } from "@mantine/core";
 import {
   type KeyboardEvent,
+  type ReactElement,
   type SyntheticEvent,
   useId,
   useLayoutEffect,
@@ -24,7 +25,7 @@ const token = /(?:^|[\s("'])@([\p{L}\p{N}_][\p{L}\p{N}_ .'-]{0,59})?$/u;
  * `@` mentions for a text box: typing `@` and a name's start at the caret lists the matching
  * `options` above the box; arrows move, Enter or Tab picks, and a pick replaces the typed start
  * with `@Name ` and keeps the caret after it. Spread `inputProps` on each textarea that edits the
- * value; `list` renders the open list beside the one being typed into.
+ * value and `wrap` each in its list, which opens on the one being typed into.
  */
 export function useMentions({
   options = [],
@@ -90,32 +91,22 @@ export function useMentions({
         return true;
       },
     },
-    list: open && rect && (
+    /** The textarea `field`, which anchors the list while it is the one being typed into. */
+    wrap: (field: ReactElement, slot: string) => (
       <Popover
-        opened
+        opened={open?.field.dataset.mentionSlot === slot}
         onChange={(opened) => !opened && setOpen(null)}
         position="top-start"
-        width={Math.min(320, rect.width)}
+        width={Math.min(320, rect?.width ?? 320)}
         trapFocus={false}
         returnFocus={false}
+        withRoles={false}
         withinPortal
       >
-        <Popover.Target>
-          <div
-            aria-hidden
-            style={{
-              position: "fixed",
-              left: rect.left,
-              top: rect.top,
-              width: rect.width,
-              height: rect.height,
-              pointerEvents: "none",
-            }}
-          />
-        </Popover.Target>
+        <Popover.Target>{field}</Popover.Target>
         <Popover.Dropdown p={4}>
           <div role="listbox" id={id} aria-label="People">
-            {open.matches.map((option, index) => (
+            {open?.matches.map((option, index) => (
               <UnstyledButton
                 key={option.name}
                 id={`${id}-${index}`}

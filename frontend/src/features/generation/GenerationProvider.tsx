@@ -379,3 +379,10 @@ export function useDraft(live = false) {
   if (!store) throw new Error("GenerationProvider is required");
   return useSyncExternalStore(store.subscribe, live ? store.get : store.settled);
 }
+
+/** A text read from the live draft, rendering the caller only when it changes. */
+export function useDraftText(select: (draft: Draft) => string) {
+  const store = useContext(DraftContext);
+  if (!store) throw new Error("GenerationProvider is required");
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
+}
