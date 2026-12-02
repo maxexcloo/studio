@@ -2,7 +2,7 @@
   --composer-bottom: max(var(--studio-composer-gap), env(safe-area-inset-bottom));
   position: fixed;
   /* Above the header, which the open panel reaches on a short screen with the keyboard up. */
-  z-index: calc(var(--mantine-z-index-app) + 1);
+  z-index: var(--studio-z-dock);
   left: 50%;
   bottom: calc(var(--composer-bottom) + var(--dock-keyboard-inset, 0px));
   transform: translateX(-50%);
