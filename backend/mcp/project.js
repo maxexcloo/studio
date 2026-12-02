@@ -22,14 +22,12 @@ const tierWords = {
   "super fast": "turbo",
   ...Object.fromEntries(mcpTiers.map((t) => [t, t])),
 };
-const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
 function requestedName(title, request, subject = "set|series") {
   if (!title || !request) return false;
-  const name = escape(title);
+  const name = RegExp.escape(title);
   const quoted = String.raw`(?:["“]${name}["”]|['‘]${name}['\u2019])`;
   const target = String.raw`(?:it|this(?:\s+(?:${subject}))?|(?:the|that|our|my)\s+(?:${subject}))`;
   const direct = String.raw`(?:call|name|title|label)\s+${target}\s+(?:as\s+)?(?:${quoted}|${name}(?=\s*(?:[.!?,;:]|$)))`;
@@ -250,7 +248,7 @@ export function assertAvoided({ name, brief }, prompts) {
     .filter(Boolean)
     .map((term) => ({
       term,
-      exact: new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`, "iu"),
+      exact: new RegExp(`(?<![\\p{L}\\p{N}])${RegExp.escape(term)}(?![\\p{L}\\p{N}])`, "iu"),
     }));
   for (const [index, prompt] of prompts.entries())
     for (const { term, exact } of terms)

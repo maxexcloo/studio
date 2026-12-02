@@ -91,6 +91,7 @@ export function DreamPreferences() {
   );
   return (
     <Stack gap="lg">
+      {/* Owner-specified order, not A–Z. */}
       <SettingGroup title="General">
         {dream.data.reason && (
           <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
@@ -113,21 +114,6 @@ export function DreamPreferences() {
           "Skip the idle delay when the model is already loaded.",
         )}
       </SettingGroup>
-      <SettingGroup title="Images">
-        {toggle(
-          "images",
-          "Make Images",
-          "Generate still images while Studio is idle.",
-          "Enable Dream Images",
-        )}
-        {number(
-          "dailyImages",
-          "Daily Images",
-          `The most images Dream makes a day, up to ${limits.dailyImages}.`,
-          !settings.images,
-          limits.dailyImages,
-        )}
-      </SettingGroup>
       <SettingGroup title="Mix">
         {dreamMixKeys.map((key) => (
           <SettingRow key={key} label={mixLabels[key]} description={note(key).trim()}>
@@ -142,6 +128,21 @@ export function DreamPreferences() {
             />
           </SettingRow>
         ))}
+      </SettingGroup>
+      <SettingGroup title="Images">
+        {toggle(
+          "images",
+          "Make Images",
+          "Generate still images while Studio is idle.",
+          "Enable Dream Images",
+        )}
+        {number(
+          "dailyImages",
+          "Daily Images",
+          `The most images Dream makes a day, up to ${limits.dailyImages}.`,
+          !settings.images,
+          limits.dailyImages,
+        )}
       </SettingGroup>
       <SettingGroup title="Videos">
         {toggle("videos", "Make Videos", "Animate images you keep or like.", "Enable Dream Videos")}

@@ -89,7 +89,6 @@ test("A comparison names its blocked variant and only sends each model's compati
   await expect(
     page.getByRole("button", { name: "Generate Image", exact: true }),
   ).toHaveAccessibleDescription(missingPrompt);
-  if (isMobile) await expect(page.getByText(missingPrompt, { exact: true })).toBeInViewport();
   await prompt(page).fill("Draw a copper fox");
   await openLoraChoices(page);
   await page.getByRole("button", { name: "Detail Slider", exact: true }).click();

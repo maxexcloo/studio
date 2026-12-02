@@ -121,6 +121,10 @@ export function createRuntimeRouter(
     "/benchmarks/:id/stop",
     handle((request) => benchmarks.stop(String(request.params.id))),
   );
+  router.delete(
+    "/benchmarks/:id",
+    handle((request) => benchmarks.remove(String(request.params.id))),
+  );
   router.get(
     "/operations/:id",
     handle((request) => controller.operation(String(request.params.id))),
