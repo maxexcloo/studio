@@ -6,6 +6,9 @@ import { PopupTooltip } from "./PopupTooltip";
 
 import classes from "./Shortcuts.module.css";
 
+/** The platform's command key, as shortcut lists name it. */
+export const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
+
 /** A key or its alternatives, each a combination, and what it does. */
 export interface Shortcut {
   keys: string[][];

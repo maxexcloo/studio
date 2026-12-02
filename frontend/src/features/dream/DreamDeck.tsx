@@ -360,6 +360,13 @@ export function DreamDeck({
         : [...picked, index];
     update({ picked: next });
   }
+  // A two-way comparison keeps one pick, so only sets and three-way comparisons pick every side.
+  const canPickAll = (top?.kind === "pair" || top?.kind === "set") && top.items.length > 2;
+  /** Picks every side, or none once all are picked. */
+  function pickAll() {
+    if (!canPickAll || busy.current) return;
+    update({ picked: picked.length === members.length ? [] : members.map((_, index) => index) });
+  }
   function toggleBare() {
     // Hiding the chrome removes any focused control in it; the view keeps the shortcuts working.
     if (!bare) root.current?.focus({ preventScroll: true });
@@ -412,11 +419,18 @@ export function DreamDeck({
     return true;
   }
   function respond(event: KeyboardEvent) {
-    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
+    if (event.defaultPrevented || event.altKey) return;
     const target = event.target as HTMLElement;
     if (target.closest("input, textarea, select, [contenteditable='true'], [role='slider']"))
       return;
     const key = event.key.toLowerCase();
+    if (event.metaKey || event.ctrlKey) {
+      if (key === "a" && !event.shiftKey && canPickAll) {
+        event.preventDefault();
+        pickAll();
+      }
+      return;
+    }
     const multi = members.length > 1;
     if (key === "escape") {
       if (stepBack()) event.preventDefault();
@@ -505,6 +519,7 @@ export function DreamDeck({
     phone,
     setSide,
     togglePick,
+    pickAll: canPickAll ? pickAll : undefined,
     setSolo: (index: number) => update({ side: index, solo: true }),
     toggleBare,
     details: { opened: details, toggle: () => setDetails(!details) },

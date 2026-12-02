@@ -8,7 +8,7 @@ import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import type { Shortcut } from "../../ui/Shortcuts";
+import { type Shortcut, mod } from "../../ui/Shortcuts";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
 import { dreamShortcuts } from "../dream/shortcuts";
@@ -42,7 +42,6 @@ const credits = [
     url: "https://hub.docker.com/r/stilldeadcode/radiance",
   },
 ];
-const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 // Grouped by where each key works: the gallery, composer, the viewer, then Dream and Compare.
 const shortcuts: Shortcut[] = [
   { keys: [["/"], [mod, "F"]], action: "Search the Gallery" },

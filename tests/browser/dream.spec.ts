@@ -1365,7 +1365,10 @@ test("A three-way comparison fits a small phone and keeps or likes the picked si
   await actions.getByRole("button", { name: "Undo", exact: true }).click();
   await expect(actions.getByRole("button", { name: "Accept B & C", exact: true })).toBeVisible();
   await expect.poll(() => dream.requests[3]?.body).toEqual({ ids: ["side-0", "side-1", "side-2"] });
-  await page.keyboard.press("1");
+  await card.getByRole("button", { name: "Select All", exact: true }).click();
+  await card.getByRole("button", { name: "Select None", exact: true }).click();
+  await expect(actions.getByRole("button", { name: "Accept All", exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+a");
   await actions.getByRole("button", { name: "Like All", exact: true }).click();
   await expect.poll(() => dream.requests[4]?.body).toEqual({ answer: "abc", like: true });
   expect([0, 1, 2].map((side) => dream.known.get(`side-${side}`)?.rating)).toEqual([
