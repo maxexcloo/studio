@@ -36,7 +36,7 @@ import {
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
-import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
+import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {
   capabilityForProfile,
   isRadianceWorker,
@@ -341,13 +341,12 @@ export function createGenerationSubmission({
         .map((item) => item.name);
       if (requested.length) await loraInfos(backend, requested.slice(0, 32)).catch(() => null);
       const body = sanitizeGenerateBody(input, context.info, context.stats, prompting);
-      // A run takes the two-card copy only while Studio's other jobs and Radiance's own work there
-      // are this model, so other work gets a card back as soon as it arrives.
-      const twin = options?.sameModelOnly && fastTwin(body, context.info);
-      if (
-        twin &&
-        (await new RadianceClient(workerById(backend).url).onlyBusyWith([body.modelName, twin]))
-      )
+      // Reuse a running two-card copy, but don't switch placements while its one-card copy
+      // or another model is working.
+      const twin =
+        options?.sameModelOnly &&
+        dualGpuImageModel(body, context.stats?.radiance, options.splitBatch);
+      if (twin && (await new RadianceClient(workerById(backend).url).onlyBusyWith([twin])))
         body.modelName = twin;
       const enabledLoras = (body.loras || []).filter(activeLora);
       if (enabledLoras.length) {

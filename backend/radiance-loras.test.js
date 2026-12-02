@@ -13,7 +13,7 @@ const { loraCatalogue } = await import("./lora/info.js");
 const { prepareLoras } = await import("./mcp/controls.js");
 const { inferModels } = await import("./model/models.js");
 const { radianceInfo } = await import("./providers/radiance.ts");
-const { fastTwin, sameModelPeers, sanitizeGenerateBody } = await import("./validation.js");
+const { dualGpuImageModel, sameModelPeers, sanitizeGenerateBody } = await import("./validation.js");
 
 const prompt = "A lighthouse at dusk";
 const raw = (loraStack, id = "radiance-loras") => ({
@@ -300,25 +300,29 @@ test("a size and references one card can't hold move to the model's two-GPU twin
   assert.equal(run(4, ["noctq-v4-iq8r"]), "noctq-v4-iq8r");
 });
 
-test("two or more pictures may take the model's two-GPU copy where the worker lists one", () => {
+test("image batches choose a two-GPU copy only when Radiance reports both placements", () => {
+  const modelName = "krea-2-turbo-iq8r";
   const profile = raw(undefined, "fast");
   profile.studio.controls.model = { node: "1", input: "model" };
-  profile.studio.defaults = { model: "krea-2-turbo-iq8r" };
-  profile.graph[1].inputs.model = "krea-2-turbo-iq8r";
+  profile.studio.defaults = { model: modelName };
+  profile.graph[1].inputs.model = modelName;
   saveImportedWorkflow(profile);
-  const twin = (count, models) => {
-    const info = radianceInfo(models.map((id) => ({ id })));
-    const body = sanitizeGenerateBody(
-      { workflow: "custom:fast", model: "custom:fast", prompt, seed: 1, count },
-      info,
-    );
-    return fastTwin(body, info);
-  };
-  const listed = ["krea-2-turbo-iq8r", "krea-2-turbo-iq8r-fast"];
-  assert.equal(twin(2, listed), "krea-2-turbo-iq8r-fast");
-  assert.equal(twin(1, listed), "");
-  assert.equal(twin(4, ["krea-2-turbo-iq8r"]), "");
-  assert.equal(twin(4, ["krea-2-turbo-iq8r", "krea-2-turbo-iq8r-refs"]), "krea-2-turbo-iq8r-refs");
+  const body = { kind: "image", workflow: "custom:fast", modelName, count: 2 };
+  const single = { id: modelName, tp: 1 };
+  const dual = { id: `${modelName}-fast`, tp: 2 };
+  const variants = [single, dual];
+  assert.equal(dualGpuImageModel(body, variants), dual.id);
+  assert.equal(dualGpuImageModel({ ...body, count: 1 }, variants), undefined);
+  assert.equal(dualGpuImageModel({ ...body, count: 1 }, variants, true), dual.id);
+  assert.equal(dualGpuImageModel(body, [single]), undefined);
+  assert.equal(dualGpuImageModel({ ...body, workflow: "custom:missing" }, variants), undefined);
+  assert.equal(dualGpuImageModel(body, [single, { ...dual, tp: 1 }]), undefined);
+  assert.equal(
+    dualGpuImageModel(body, [single, { ...dual, id: `${modelName}-refs` }]),
+    `${modelName}-refs`,
+  );
+  assert.equal(dualGpuImageModel({ ...body, loras: [{ name: "adapter" }] }, variants), undefined);
+  assert.equal(dualGpuImageModel({ ...body, kind: "video" }, variants), undefined);
 });
 
 test("a run shares Radiance only with jobs of the same profile and LoRAs", () => {

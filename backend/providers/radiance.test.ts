@@ -403,7 +403,7 @@ test("the client reads model states and keeps Radiance's own words on failure", 
     "http://radiance:8000/",
     (async (url: string) => answers[new URL(url).pathname]) as typeof fetch,
   );
-  assert.deepEqual(await client.models(), [{ id: "krea-2-turbo-iq8r", state: "parked" }]);
+  assert.deepEqual(await client.models(), [{ id: "krea-2-turbo-iq8r", state: "parked", tp: 1 }]);
   await assert.rejects(client.images("/v1/images/generations", {}, AbortSignal.timeout(1000)), {
     message: "Radiance: Unknown model: krea-9",
     status: 404,
