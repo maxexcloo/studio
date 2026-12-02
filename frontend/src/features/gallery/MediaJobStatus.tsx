@@ -4,7 +4,13 @@ import { CircleAlert } from "lucide-react";
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
-import { JobProgressBar, jobReason, jobStatus, statusLabels } from "../generation/JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  jobReason,
+  jobStatus,
+  statusLabels,
+} from "../generation/JobProgress";
 import { WritingStream } from "../generation/PromptWriting";
 import { QueueJobAction, useQueue } from "../generation/Queue";
 
@@ -31,6 +37,7 @@ export function MediaJobStatus({
   const progress = job?.progress;
   const reason = (job && jobReason(job)) || savedError;
   const queueError = item.jobId ? queue.error : null;
+  const explained = failed ? explainedFailure([item]) : undefined;
 
   if (!loading && !active && !cancelled) {
     return (
@@ -47,10 +54,13 @@ export function MediaJobStatus({
           <ThemeIcon color={failed ? "red" : "gray"} variant="light" radius="md">
             <CircleAlert size={16} aria-hidden />
           </ThemeIcon>
-          <Text fw={600}>{failed ? "Generation Failed" : "Generation Unavailable"}</Text>
+          <Text fw={600}>
+            {explained?.title || (failed ? "Generation Failed" : "Generation Unavailable")}
+          </Text>
         </Group>
         <Stack className={classes.reason} gap="xs" tabIndex={0}>
-          <Text size="sm">
+          {explained && <Text size="sm">{explained.hint}</Text>}
+          <Text size={explained ? "xs" : "sm"} c={explained ? "dimmed" : undefined}>
             {reason ||
               (failed
                 ? "No error was recorded for this generation."
