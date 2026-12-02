@@ -1874,18 +1874,22 @@ export class McpMedia {
       throw new Error(`No available upload for "${ref}".`);
     return item;
   }
+  /** The gallery record of an owned job's finished output `index`, if there is one. */
+  async finishedOutput(owner, jobId, index, { settings = false, signal } = {}) {
+    this.own(owner, jobId);
+    const { items = [] } = await this.request(
+      "GET",
+      `/api/gallery/jobs/${safeId(jobId)}${settings ? "?settings=1" : ""}`,
+      undefined,
+      owner,
+      { signal },
+    );
+    return items.find((item) => outputIndex(item) === index && item.status === "done");
+  }
   /** A finished, visible output's gallery record with its prompt and settings, for Reuse to run it again or animate it. */
   async source(owner, jobId, index) {
     this.available(await this.job(owner, jobId), index);
-    const { items = [] } = await this.request(
-      "GET",
-      `/api/gallery/jobs/${safeId(jobId)}?settings=1`,
-      undefined,
-      owner,
-    );
-    const item = items.find(
-      (entry) => entry.jobId === jobId && outputIndex(entry) === index && entry.status === "done",
-    );
+    const item = await this.finishedOutput(owner, jobId, index, { settings: true });
     if (!item?.settings?.profileId || !item.prompt)
       throw new Error(
         "This result has no recorded profile or prompt to reuse. Call generate instead.",

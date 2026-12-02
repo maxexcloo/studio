@@ -2091,7 +2091,7 @@ export function videoClip() {
 
 /** Dream administration with shared default delays and no account overrides. */
 /** Settings › Where Work Runs' values, all unset (Dream on Local). */
-export const workFixture = () =>
+const workFixture = () =>
   Object.fromEntries(
     Object.entries(workSettings).map(([name, { key }]) => [
       name,

@@ -874,6 +874,10 @@ app.post("/api/generate", async (req, res) => {
   const result = await admitGeneration(req.body || {}, req.studioAccount);
   res.status(result.status).json(result.payload);
 });
+const ownsItem = (ownerId, id) => {
+  const item = galleryItem(id);
+  return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
+};
 registerQueueRoutes(app, {
   store,
   queue: generationQueue,
@@ -884,10 +888,7 @@ registerQueueRoutes(app, {
     galleryJobItems(jobId)
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),
 });
@@ -1491,10 +1492,7 @@ registerJobRoutes(app, { store, queue: generationQueue });
 const mcpDomainRequest = createMcpDomainRequest({
   app,
   admit: admitGeneration,
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  ownsItem,
 });
 registerGalleryErrorRoutes(app);
 

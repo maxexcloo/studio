@@ -23,7 +23,7 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { SearchInput } from "../../ui/SearchInput";
 import { SelectionBar } from "../../ui/SelectionBar";
 
-export const redlibStatusQuery = (subreddit: string) =>
+const redlibStatusQuery = (subreddit: string) =>
   queryOptions({
     queryKey: ["redlib-status", subreddit],
     queryFn: ({ signal }) =>

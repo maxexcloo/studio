@@ -2053,22 +2053,9 @@ export function registerGenerateTools({
           throw new Error(
             "mode upscale takes a result and its upscale options only. Call reuse again.",
           );
-        let item;
-        if (upload) {
-          item = await media.galleryUpload(owner, job_id, signal);
-        } else {
-          media.own(owner, id);
-          const { items = [] } = await media.request(
-            "GET",
-            `/api/gallery/jobs/${encodeURIComponent(id)}`,
-            undefined,
-            owner,
-            { signal },
-          );
-          item = items.find(
-            (entry) => (entry.index ?? 0) === output_index && entry.status === "done",
-          );
-        }
+        const item = upload
+          ? await media.galleryUpload(owner, job_id, signal)
+          : await media.finishedOutput(owner, id, output_index, { signal });
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         // The account's own Upscale menu choices fill what the call leaves out, as in the app.

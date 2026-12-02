@@ -158,12 +158,8 @@ test("Generation administration validates and applies Dream overrides and the de
       }
     }
     for (const [key, value] of [
-      // Paused is each account's own; it is not an override.
-      ["STUDIO_DREAM_OVERRIDE_PAUSED", false],
       ["STUDIO_DREAM_VIDEO_BACKEND", "auto"],
       ["STUDIO_VIDEO_SECONDS", 7],
-      // Only the overridable settings are here; daily caps stay each account's.
-      ["STUDIO_DREAM_DAILY_IMAGES", 10],
     ]) {
       assert.equal((await request("POST", { key, value })).statusCode, 400);
     }

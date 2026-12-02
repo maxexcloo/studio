@@ -1,5 +1,5 @@
+import { queueJobTitle } from "../../shared/queue-labels.ts";
 import { activeStatuses, terminalStatuses } from "../../shared/queue.ts";
-import { queueJobTitle } from "../../shared/queueLabels.ts";
 import type { RuntimeJob, RuntimeQueueCancel } from "../../shared/runtime.ts";
 import { logEvent, logWarning } from "../crash-log.js";
 import type { WaitingOptions, WorkloadQueue } from "../runtime/controller.ts";
