@@ -1164,7 +1164,8 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
           if (
             !evidence ||
             !positive.toLowerCase().includes(evidence.toLowerCase()) ||
-            !meaningful(evidence).some((word) => !keywords.has(word))
+            // A concept's own words describe its target; a slider's only name the area.
+            (slider && !meaningful(evidence).some((word) => !keywords.has(word)))
           )
             continue;
         }
