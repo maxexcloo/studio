@@ -107,8 +107,14 @@ export function DreamVideo({
  * browsers to preload frames. Each waits for the last to end so they loop together. They pause while the
  * tab is hidden.
  */
-export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, audioId?: string) {
-  const { muted, setMuted } = useVideoSound();
+export function useDreamPlayback(
+  slots: Slots,
+  ids: string[],
+  itemId?: string,
+  audioId?: string,
+  bare = false,
+) {
+  const { muted, setMuted } = useVideoSound(bare);
   const audibleVideo = useRef<HTMLVideoElement | undefined>(undefined);
   const previous = useRef<{ itemId?: string; videos: HTMLVideoElement[] }>(undefined);
   const [progressVideo, setProgressVideo] = useState<HTMLVideoElement>();
@@ -123,9 +129,10 @@ export function useDreamPlayback(slots: Slots, ids: string[], itemId?: string, a
   const control = useRef<{ seek: (time: number) => void; pause: () => void; resume: () => void }>(
     undefined,
   );
+  // Media alone opens on a tap or key, which lets the sound autoplay withheld start.
   useLayoutEffect(() => {
     setFallback(undefined);
-  }, [itemId]);
+  }, [itemId, bare]);
   useLayoutEffect(() => {
     const videos = ids.flatMap((id) => slots.video(id) ?? []);
     const audible = audioId ? slots.video(audioId) : videos[0];
