@@ -1,14 +1,8 @@
 import { ActionIcon, Group, Stack, Tooltip } from "@mantine/core";
 import { ArrowDown, ArrowUp, GripVertical } from "lucide-react";
-import {
-  type ReactNode,
-  type Ref,
-  Suspense,
-  lazy,
-  useEffect,
-  useLayoutEffect,
-  useRef,
-} from "react";
+import { type ReactNode, type Ref, Suspense, useEffect, useLayoutEffect, useRef } from "react";
+
+import { lazyLoaded } from "./lazyLoaded";
 
 export type OrderedItemsProps<T> = {
   items: T[];
@@ -19,8 +13,10 @@ export type OrderedItemsProps<T> = {
   kind: "references" | "loras";
 };
 
-const loadSortable = () => import("./SortableOrderedItems");
-const SortableOrderedItems = lazy(loadSortable) as <T>(props: OrderedItemsProps<T>) => ReactNode;
+const [LoadedSortable, loadSortable] = lazyLoaded(() =>
+  import("./SortableOrderedItems").then((module) => module.default),
+);
+const SortableOrderedItems = LoadedSortable as <T>(props: OrderedItemsProps<T>) => ReactNode;
 
 export function OrderedItemRow({
   elementRef,

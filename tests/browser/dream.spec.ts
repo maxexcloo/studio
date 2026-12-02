@@ -56,7 +56,9 @@ async function fillBox(scope: Locator, name: string, value: string, phone: boole
   if (!phone) return box.fill(value);
   await box.click();
   const sheet = scope.page().getByRole("dialog", { name, exact: true });
-  await sheet.getByRole("textbox", { name, exact: true }).fill(value);
+  const field = sheet.getByRole("textbox", { name, exact: true });
+  await field.click();
+  await field.fill(value);
   await sheet.getByRole("button", { name: `Close ${name}`, exact: true }).click();
 }
 

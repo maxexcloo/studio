@@ -585,6 +585,7 @@ test("The viewer restores drafts per result and keeps an edit when a run fails",
   const surface = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
   const field = surface.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await summary.click();
+  await field.click();
   await field.fill("An amber bird at night");
   if (isMobile) await closeTextEditor(page, "Prompt");
   else await page.keyboard.press("Escape");
@@ -819,6 +820,7 @@ test("Viewer prompt offers Reset once edited, without a menu, and restores its o
   await expect(more).toHaveCount(0);
   const edit = (name: string) => surface.getByRole("button", { name, exact: true });
   await expect(edit("Reset")).toHaveCount(0);
+  await field.click();
   await field.fill("A bird at night");
   if (phone) await expect(surface.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
   await edit("Reset").click();
@@ -1334,7 +1336,9 @@ test("Recreate keeps an edited viewer prompt and changes the seed only when requ
   const phone = page.viewportSize()!.width < 768;
   if (phone) await field.click();
   const editor = phone ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill(edited);
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill(edited);
   await closeTextEditor(page, "Prompt");
   await newSeed(page);
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1575,7 +1579,9 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   const source = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await source.click();
   const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill("An amber bird at dawn");
   await closeTextEditor(page, "Prompt");
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });

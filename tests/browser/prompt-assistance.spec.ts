@@ -509,6 +509,7 @@ test("Custom… rewrites the draft's prompt in place, for Generate to run or Und
   await assist(page, "Custom…");
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
   const request = dialog.getByRole("textbox", { name: "Change", exact: true });
+  await request.click();
   await request.fill("make it night");
   await request.press("Control+Enter");
   await expect(dialog).toBeHidden();
