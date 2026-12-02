@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { QueueMedia } from "../../shared/queue.ts";
-import { CliProxyMedia, type CloudRequest } from "../providers/cliproxy.ts";
+import { CliProxyMedia, type CloudRequest, quotaRefusal } from "../providers/cliproxy.ts";
 import type { JobObservation, QueueAdapter } from "./queue.ts";
 import { type OwnedJob, Store } from "./store.ts";
 
@@ -108,7 +108,8 @@ export function createCloudQueueAdapter({
 
   /**
    * Fails a refused job, or once, when moderation refused it with nothing saved yet, has the prompt
-   * assistant soften its prompt and submits it again; the job keeps both prompts.
+   * assistant soften its prompt and submits it again; the job keeps both prompts. A failure for
+   * quota or moderation is marked `fallBack`, for a local model to run instead.
    */
   async function refused(
     job: OwnedJob,
@@ -117,7 +118,11 @@ export function createCloudQueueAdapter({
   ): Promise<JobObservation> {
     polls.delete(job.id);
     const reason = refusal(message);
+    const quota = quotaRefusal.test(message);
+    const fallBack = (failed: JobObservation): JobObservation =>
+      quota || moderation.test(message) ? { ...failed, fallBack: true } : failed;
     if (
+      !quota &&
       soften &&
       !cancelled(job) &&
       state.softenable &&
@@ -132,12 +137,14 @@ export function createCloudQueueAdapter({
         prompt = (await soften(latest, original, message)).trim();
         if (!prompt || prompt === original) throw new Error("it returned the same prompt");
       } catch (error) {
-        return result(
-          save(job, {
-            ...state,
-            state: "failed",
-            reason: `${reason} Rewriting the prompt to retry failed: ${(error as Error).message}`,
-          }),
+        return fallBack(
+          result(
+            save(job, {
+              ...state,
+              state: "failed",
+              reason: `${reason} Rewriting the prompt to retry failed: ${(error as Error).message}`,
+            }),
+          ),
         );
       }
       if (cancelled(job)) return result(save(job, { ...state, state: "cancelled" }));
@@ -158,14 +165,16 @@ export function createCloudQueueAdapter({
         save(job, { state: "submitting", request, outputs: [], retried: { reason } }),
       );
     }
-    return result(
-      save(job, {
-        ...state,
-        state: "failed",
-        reason: state.retried
-          ? `${reason} It was retried once with a prompt the assistant rewrote, which was refused too: ${store.job(job.ownerId, job.id)?.input.prompt}`
-          : reason,
-      }),
+    return fallBack(
+      result(
+        save(job, {
+          ...state,
+          state: "failed",
+          reason: state.retried
+            ? `${reason} It was retried once with a prompt the assistant rewrote, which was refused too: ${store.job(job.ownerId, job.id)?.input.prompt}`
+            : reason,
+        }),
+      ),
     );
   }
 

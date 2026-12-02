@@ -405,6 +405,8 @@ export function createGenerationSubmission({
     const originalPrompt = String(input.originalPrompt || "").trim();
     if (originalPrompt && originalPrompt !== body.prompt) body.originalPrompt = originalPrompt;
     else delete body.originalPrompt;
+    // The cloud model that refused this run before it moved here (cloud-fallback.js).
+    if (input.fallbackFrom) body.fallbackFrom = input.fallbackFrom;
     // The queue's writing stage wrote the prompt (prompt-stage.js): its results keep the thinking.
     const writing = storedWritingRecord(input.writing);
     if (writing) body.writing = writing;

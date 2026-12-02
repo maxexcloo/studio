@@ -232,6 +232,8 @@ export function generationSettings(body) {
     ...(body.quality ? { quality: String(body.quality) } : {}),
     ...(body.rebalance ? { rebalance: String(body.rebalance) } : {}),
     ...(body.transparent ? { transparent: true } : {}),
+    // The cloud model that refused the run before it moved to this one, and why.
+    ...(body.fallbackFrom ? { fallbackFrom: body.fallbackFrom } : {}),
     // The prompt as typed, before its LoRAs' trigger words, for reuse in the prompt field.
     ...(body.typedPrompt !== undefined ? { typedPrompt: String(body.typedPrompt) } : {}),
     ...(!grok

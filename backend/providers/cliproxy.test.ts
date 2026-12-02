@@ -8,7 +8,7 @@ import { setImmediate } from "node:timers/promises";
 import sharp from "sharp";
 
 import { createCloudQueueAdapter } from "../domain/cloud-adapter.ts";
-import { GenerationQueue } from "../domain/queue.ts";
+import { GenerationQueue, type QueueAdapter, routeAdapters } from "../domain/queue.ts";
 import { Store } from "../domain/store.ts";
 import { openDatabase } from "../persistence/runtime.ts";
 import { CliProxyMedia, type CloudRequest } from "./cliproxy.ts";
@@ -837,6 +837,126 @@ test("a video submitted before moderation retries existed just fails when refuse
     assert.match(job.reason, /refused this for moderation.*HTTP 400: Video rejected/);
     assert.equal(softened, 0);
     assert.equal(remote.calls.filter((call) => call.path === "/v1/videos/generations").length, 0);
+  } finally {
+    store.close();
+  }
+});
+
+/** A cloud queue whose refused jobs `fallBack` moves to a local worker that completes at once. */
+function fallbackQueue(remote: ReturnType<typeof videoProvider>) {
+  const store = new Store(openDatabase(":memory:"));
+  const session = store.createSession("alice");
+  const moved: string[] = [];
+  let softened = 0;
+  const cloud = createCloudQueueAdapter({
+    store,
+    provider: remote.provider,
+    resolve: async (current) => ({
+      ...input,
+      kind: "video",
+      model: "grok-imagine-video-1.5",
+      prompt: String(current.input.prompt),
+    }),
+    soften: async () => {
+      softened += 1;
+      return "A pier at dusk";
+    },
+    saveMedia: async () => ({ url: "/fixture-video" }),
+    saveGallery: async () => {},
+  });
+  const local: QueueAdapter = {
+    submit: async () => ({ status: "completed", outputs: [{ url: "/local-video" }] }),
+    observe: async () => undefined,
+    cancel: async () => {},
+    saveOutputs: async () => {},
+  };
+  const queue = new GenerationQueue(store, {
+    ...routeAdapters((job) => (job.resource.startsWith("worker:") ? local : cloud)),
+    fallBack: async (job) => {
+      moved.push(job.id);
+      return {
+        input: {
+          ...job.input,
+          profileId: "local-video",
+          fallbackFrom: {
+            provider: "cliproxyapi",
+            model: "grok",
+            profileId: "",
+            reason: job.reason,
+          },
+        },
+        resource: "worker:local",
+      };
+    },
+  });
+  const enqueue = (extra = {}) =>
+    store.enqueue(
+      "alice",
+      session.id,
+      { prompt: "A storm hits the pier", ...extra },
+      "animate",
+      undefined,
+      "provider:cliproxyapi",
+    );
+  return { store, queue, moved, softened: () => softened, enqueue };
+}
+
+test("a cloud quota refusal continues the same job on a local model, without softening", async () => {
+  const remote = videoProvider(
+    [() => Response.json({ status: "pending" })],
+    [() => Response.json({ error: "Quota exhausted" }, { status: 429 })],
+  );
+  const { store, queue, moved, softened, enqueue } = fallbackQueue(remote);
+  try {
+    const { id } = enqueue();
+    await queue.tick();
+    const continued = store.job("alice", id)!;
+    assert.deepEqual(moved, [id]);
+    assert.equal(softened(), 0);
+    assert.equal(continued.status, "queued");
+    assert.equal(continued.resource, "worker:local");
+    assert.equal(continued.backend, "local");
+    assert.match(String((continued.input.fallbackFrom as { reason: string }).reason), /HTTP 429/);
+    await queue.tick();
+    assert.equal(store.job("alice", id)!.status, "completed");
+  } finally {
+    store.close();
+  }
+});
+
+test("moderation falls back after its softened retry; other refusals and second fallbacks fail", async () => {
+  const moderated = () =>
+    Response.json({ error: { message: "Video rejected by content moderation" } }, { status: 400 });
+  const remote = videoProvider(
+    [moderated],
+    [
+      () => Response.json({ request_id: "video-1" }),
+      () => Response.json({ request_id: "video-2" }),
+      () => Response.json({ error: "Invalid size" }, { status: 400 }),
+      () => Response.json({ error: "Quota exhausted" }, { status: 429 }),
+    ],
+  );
+  const { store, queue, moved, softened, enqueue } = fallbackQueue(remote);
+  try {
+    // Moderation refuses the prompt and then its softened rewrite; only then does it move.
+    const refused = enqueue();
+    for (let tick = 0; tick < 3; tick++) await queue.tick();
+    assert.equal(softened(), 1);
+    assert.deepEqual(moved, [refused.id]);
+    const continued = store.job("alice", refused.id)!;
+    assert.equal(continued.resource, "worker:local");
+    assert.equal(continued.input.refusedPrompt, "A storm hits the pier");
+    // A refusal for anything else fails where it is.
+    const invalid = enqueue();
+    await queue.tick();
+    assert.equal(store.job("alice", invalid.id)!.status, "failed");
+    // A job that already fell back once never moves again.
+    const again = enqueue({
+      fallbackFrom: { provider: "cliproxyapi", model: "grok", profileId: "", reason: "quota" },
+    });
+    await queue.tick();
+    assert.equal(store.job("alice", again.id)!.status, "failed");
+    assert.deepEqual(moved, [refused.id]);
   } finally {
     store.close();
   }
