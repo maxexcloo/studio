@@ -170,12 +170,16 @@ function coversParents({
     menu;
     menu = menu.parentElement?.closest("[data-menu-dropdown]") ?? null
   ) {
+    // Side menus start over their parent's border and padding, beside its items.
     const parent = menu.getBoundingClientRect();
+    const style = getComputedStyle(menu);
+    const insetLeft = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const insetRight = parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
     if (
-      box.left < parent.right - 1 &&
-      box.left + box.width > parent.left + 1 &&
-      box.top < parent.bottom - 1 &&
-      box.top + box.height > parent.top + 1
+      box.left < parent.right - insetRight &&
+      box.left + box.width > parent.left + insetLeft &&
+      box.top < parent.bottom &&
+      box.top + box.height > parent.top
     )
       return true;
   }
@@ -265,7 +269,13 @@ export function ActionMenuItems({
       </div>
     );
   return (
-    <div className={classes.menuPage}>
+    <div
+      className={classes.menuPage}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft" && (event.target as Element).matches("[data-menu-item]"))
+          goBack();
+      }}
+    >
       <Menu.Item
         id={backId}
         aria-label="Back"
@@ -438,6 +448,9 @@ function MenuRows({
               aria-expanded={false}
               closeMenuOnClick={false}
               onClick={(event) => drill(id, event.detail === 0)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") drill(id, true);
+              }}
             >
               {itemLabel(action, describedBy)}
             </Menu.Item>

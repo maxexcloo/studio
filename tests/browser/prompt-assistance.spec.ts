@@ -364,18 +364,14 @@ test("Improve Prompt lists Styles before common templates without covering the m
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
   // No side menu covers a menu it opens from.
-  const boxes = await Promise.all(
-    (await page.getByRole("menu").all()).map((open) => open.boundingBox()),
-  );
-  for (const [index, a] of boxes.entries())
-    for (const b of boxes.slice(index + 1))
-      if (a && b)
-        expect(
-          a.x + a.width <= b.x + 1 ||
-            b.x + b.width <= a.x + 1 ||
-            a.y + a.height <= b.y + 1 ||
-            b.y + b.height <= a.y + 1,
-        ).toBe(true);
+  for (const item of await page.getByRole("menuitem").all())
+    if (await item.isVisible())
+      expect(
+        await item.evaluate((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }),
+      ).toBe(true);
   await expect(
     styles.getByRole("menuitem", { name: "Portrait", exact: true }),
   ).toHaveAccessibleDescription("A person in focus.");
