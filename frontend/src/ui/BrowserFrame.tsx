@@ -60,6 +60,7 @@ export function BrowserFrame({
   const phone = usePhone();
   const [searching, setSearching] = useState(false);
   const motion = useMantineTheme().other.motionDuration as number;
+  const header = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   // The room the floating controls need: the taller one and its margin each side.
   const [rooms, setRooms] = useState<Record<string, number>>({});
@@ -124,16 +125,22 @@ export function BrowserFrame({
       classNames={{ header: classes.header, content: classes.content, body: classes.body }}
     >
       <Modal.Overlay />
-      <Modal.Content>
-        <Modal.Header
-          onClick={(event) => {
-            // Its bare stretches, as a phone's status bar, scroll the page back to its top.
-            if (
-              !(event.target as Element).closest("a, button, form, input, label, [role=combobox]")
-            )
-              scrollToTop(body.current!, motion > 0);
-          }}
-        >
+      <Modal.Content
+        onClick={(event) => {
+          const target = event.target as Element;
+          const bar = header.current;
+          if (!bar || !body.current) return;
+          // The safe-area padding belongs to the dialog, above the header.
+          const topInset =
+            target === event.currentTarget && event.clientY < bar.getBoundingClientRect().top;
+          if (
+            (topInset || bar.contains(target)) &&
+            !target.closest("a, button, form, input, label, [role=combobox]")
+          )
+            scrollToTop(body.current, motion > 0);
+        }}
+      >
+        <Modal.Header ref={header}>
           <Modal.Title className={classes.title}>
             {phone ? <VisuallyHidden>{title}</VisuallyHidden> : title}
           </Modal.Title>

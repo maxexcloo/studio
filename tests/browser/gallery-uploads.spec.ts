@@ -462,6 +462,19 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     "src",
     origin + "/r/alpine+landscape/top?t=week",
   );
+  const subreddits = browser.getByRole("button", { name: "Subreddits", exact: true });
+  await subreddits.click();
+  await page.getByRole("menuitem", { name: "r/alpine", exact: true }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine/top?t=week",
+  );
+  await subreddits.click();
+  await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+landscape/top?t=week",
+  );
   const frame = page.frameLocator('iframe[title="Redlib"]');
   const bookmarkUser = browser.getByRole("button", { name: "Bookmark u/Alpine-Fan" });
   const userFeed = { name: "u/Alpine-Fan", path: "/user/Alpine-Fan/submitted" };
@@ -508,4 +521,49 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await resultSet.click();
   await expect(browser).toBeHidden();
   await expect.poll(() => page.evaluate(() => history.state?.usr?.set)).toBe("reddit:alpine123");
+});
+
+test("Browse Reddit recreates a single image as a composer draft @shared", async ({
+  baseURL,
+  page,
+}) => {
+  await fixtures(page);
+  const origin = "https://redlib.example.test";
+  const postId = "alpine123";
+  const postPath = `/comments/${postId}`;
+  const prompt = "Blue alpine ridges at sunrise";
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({ json: { mode: "single-user", redlibUrl: origin, redlibEmbedUrl: origin } }),
+  );
+  await page.route("**/api/assistant", (route) =>
+    route.fulfill({
+      json: { available: true, vision: true, presets: [], themes: [], changes: [] },
+    }),
+  );
+  await page.context().route(`${origin}${postPath}`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      headers: { "Content-Security-Policy": `frame-ancestors ${new URL(baseURL!).origin}` },
+      body: `<script>
+        addEventListener("message", event => {
+          if (event.source !== parent || event.data?.type !== "studio:redlib:identify") return;
+          parent.postMessage({ type: "studio:redlib:post", postId: ${JSON.stringify(postId)}, path: location.pathname }, event.origin);
+        });
+      </script>`,
+    }),
+  );
+  await page.route("**/api/gallery/import/reddit/inspect", (route) =>
+    route.fulfill({ json: { images: 1, videos: 0, recreatable: true, metadata: "unavailable" } }),
+  );
+  await page.route("**/api/gallery/import/reddit/recreate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: `https://www.reddit.com${postPath}` });
+    return route.fulfill({ json: { prompt } });
+  });
+
+  await page.goto("/images?" + new URLSearchParams({ redlib: postPath }));
+  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
+  await browser.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
+  await expect(browser).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });

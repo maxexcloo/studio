@@ -175,6 +175,37 @@ test("Returning to Chat keeps the open conversation and draft @shared", async ({
   await expect(draft).toHaveValue("An unsent draft");
 });
 
+test("The top inset scrolls Browse Civitai back to its first results @shared", async ({ page }) => {
+  await fixtures(page);
+  await page.route("**/api/civitai/models**", (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 40 }, (_, id) => ({
+          id: id + 1,
+          name: `Civitai Model ${id + 1}`,
+          type: "Checkpoint",
+          baseModel: "SDXL 1.0",
+          downloads: 1,
+        })),
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/images?civitai=%2Fmodels");
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await expect(browser.getByRole("button", { name: "Civitai Model 1", exact: true })).toBeVisible();
+  await page.addStyleTag({
+    content: ".mantine-Modal-content[data-full-screen] { padding-top: 24px !important; }",
+  });
+  const results = browser.locator("[data-scroll-owner]").first();
+  await results.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+  const box = (await browser.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 6);
+  await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBe(0);
+});
+
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {
   await fixtures(page);
   await page.route("**/api/gallery?**", (route) =>

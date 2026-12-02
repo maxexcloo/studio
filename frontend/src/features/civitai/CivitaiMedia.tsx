@@ -1,10 +1,19 @@
 import { Alert, Anchor, Button, Group, Stack, Text } from "@mantine/core";
+import { useMutation } from "@tanstack/react-query";
+import { useEffect, useRef } from "react";
 
-import { type CivitaiPage, civitaiCreator, civitaiSiteUrl } from "../../../../shared/civitai";
+import {
+  type CivitaiPage,
+  civitaiCreator,
+  civitaiSearch,
+  civitaiSiteUrl,
+} from "../../../../shared/civitai";
+import { post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { useFlash } from "../../ui/useFlash";
+import { useGroupFeature } from "../auth/AccountGate";
 import { useGalleryUpload } from "../gallery/GalleryImport";
 import { useGeneration } from "../generation/GenerationProvider";
 import { useLoadInspiration } from "../library/InspirationPreset";
@@ -37,11 +46,22 @@ export function CivitaiMedia({
   const inspiration = useLoadInspiration();
   const upload = useGalleryUpload(() => {});
   const [imported, flash] = useFlash<number>();
-  const recreate = () => {
-    if (!item.recipe) return;
+  const canDescribe = useGroupFeature("promptAssistant") && kind === "image" && !item.recipe;
+  const request = useRef<AbortController>(null);
+  useEffect(() => () => request.current?.abort(), [item.id]);
+  const describe = useMutation({
+    mutationFn: (signal: AbortSignal) =>
+      post<{ prompt: string; negative: string }>(
+        `/api/civitai/images/${item.id}/describe`,
+        {},
+        signal,
+      ),
+    meta: { inlineError: true },
+  });
+  const recreate = (recipe: NonNullable<CivitaiImage["recipe"]>) => {
     const profileId = draftForKind(kind).input.profileId;
     inspiration.load(
-      { id: `civitai:${item.id}`, name: `Civitai ${item.id}`, type: kind, ...item.recipe },
+      { id: `civitai:${item.id}`, name: `Civitai ${item.id}`, type: kind, ...recipe },
       profiles.find((profile) => profile.id === profileId && profile.kind === kind),
       false,
     );
@@ -83,6 +103,22 @@ export function CivitaiMedia({
             </Anchor>
           )}
         </Group>
+        {!!item.tags?.length && (
+          <Group gap={6} role="list" aria-label="Tags">
+            {item.tags.map(({ id, name }) => (
+              <div key={id} role="listitem">
+                <Button
+                  size="compact-xs"
+                  radius="xl"
+                  variant="light"
+                  onClick={() => onPage(civitaiSearch(`${kind}s`, { tag: name, tagId: id }))}
+                >
+                  {name}
+                </Button>
+              </div>
+            ))}
+          </Group>
+        )}
         {item.recipe ? (
           <Text size="sm" style={{ whiteSpace: "pre-line" }}>
             {item.recipe.prompt}
@@ -93,6 +129,7 @@ export function CivitaiMedia({
           </Text>
         )}
         {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
+        {describe.error && <Alert color="red">{describe.error.message}</Alert>}
         <DialogFooter
           secondary={[
             {
@@ -112,8 +149,18 @@ export function CivitaiMedia({
               : []),
           ]}
         >
-          <Button disabled={!item.recipe} onClick={recreate}>
-            Recreate
+          <Button
+            disabled={describe.isPending || (!item.recipe && !canDescribe)}
+            onClick={() => {
+              if (item.recipe) return recreate(item.recipe);
+              const controller = new AbortController();
+              request.current = controller;
+              describe.mutate(controller.signal, {
+                onSuccess: (recipe) => recreate({ ...recipe, settings: {}, warnings: [] }),
+              });
+            }}
+          >
+            {canDescribe ? "Recreate with AI" : "Recreate"}
           </Button>
         </DialogFooter>
       </Stack>

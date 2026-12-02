@@ -1,4 +1,4 @@
-import { Badge, Text, UnstyledButton } from "@mantine/core";
+import { Badge, Button, Center, Text, UnstyledButton } from "@mantine/core";
 import type { UseInfiniteQueryResult } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 
@@ -54,6 +54,7 @@ export function CivitaiGrid({
   tiles,
   empty,
   onOpen,
+  manualPaging = false,
 }: {
   label: string;
   listing: UseInfiniteQueryResult;
@@ -62,14 +63,31 @@ export function CivitaiGrid({
   tiles: CivitaiTile[];
   empty: string;
   onOpen: (index: number) => void;
+  manualPaging?: boolean;
 }) {
   const [scroller, setScroller] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
   const { columns, first, last, style } = useGridRows(grid, tiles.length, scroller);
   const start = first * columns;
-  const morePages = (
-    <MorePages listing={listing} results={results} root={tiles.length ? scroller : null} />
-  );
+  const morePages =
+    manualPaging && listing.hasNextPage && !listing.isFetchNextPageError ? (
+      <Center>
+        <Button
+          variant="default"
+          disabled={listing.isFetching}
+          onClick={() => void listing.fetchNextPage({ cancelRefetch: false })}
+        >
+          Load More
+        </Button>
+      </Center>
+    ) : (
+      <MorePages
+        listing={listing}
+        results={results}
+        root={tiles.length ? scroller : null}
+        paused={manualPaging}
+      />
+    );
   if (listing.isPending) return <LoadingState fill label={`Loading ${label}`} />;
   if (listing.error && !listing.data)
     return <LoadFailed error={listing.error}>{label} couldn't be loaded.</LoadFailed>;
@@ -82,6 +100,7 @@ export function CivitaiGrid({
             <UnstyledButton
               className={classes.tile}
               aria-label={tile.label}
+              aria-description={tile.detail}
               onClick={() => onOpen(start + offset)}
             >
               <CivitaiThumbnail picture={tile.picture} />

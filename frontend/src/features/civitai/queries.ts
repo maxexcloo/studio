@@ -22,6 +22,7 @@ export interface CivitaiModelSummary {
   /** Shown on civitai.red rather than civitai.com. */
   mature: boolean;
   image?: CivitaiPicture;
+  installed?: boolean;
 }
 export interface CivitaiModel extends CivitaiModelSummary {
   description: string;
@@ -34,6 +35,7 @@ export interface CivitaiModel extends CivitaiModelSummary {
     trainedWords: string[];
     bytes: number;
     installable: boolean;
+    installed?: boolean;
     images: CivitaiPicture[];
   }[];
 }
@@ -44,6 +46,7 @@ export interface CivitaiImage extends CivitaiPicture {
   likes: number;
   /** Shown on civitai.red rather than civitai.com. */
   mature: boolean;
+  tags?: { id: number; name: string }[];
   /** The prompt and settings it was made with, where Civitai has them. */
   recipe: {
     prompt: string;
@@ -55,6 +58,7 @@ export interface CivitaiImage extends CivitaiPicture {
 interface Listing<Item> {
   items: Item[];
   nextCursor: string | null;
+  installed?: Item[];
 }
 
 const fresh = 5 * 60_000;
@@ -65,10 +69,13 @@ export const civitaiEnumsQuery = queryOptions({
   staleTime: Infinity,
 });
 
+/** Prompt search operates over the pages held by the remote listing query. */
+export const civitaiListingPath = (page: CivitaiSearch) => civitaiPath({ ...page, prompt: "" });
+
 export function civitaiListingQuery<Item extends CivitaiModelSummary | CivitaiImage>(
   page: CivitaiSearch,
 ) {
-  const path = civitaiPath(page);
+  const path = civitaiListingPath(page);
   return infiniteQueryOptions({
     queryKey: ["civitai", path],
     queryFn: ({ pageParam, signal }) => {

@@ -24,6 +24,18 @@ export const civitaiModelTypes = [
 ];
 export const civitaiModelSorts = ["Highest Rated", "Most Downloaded", "Most Liked", "Newest"];
 export const civitaiImageSorts = ["Most Comments", "Most Reactions", "Newest"];
+export const civitaiRatings = [
+  { value: "1", label: "PG" },
+  { value: "2", label: "PG-13" },
+  { value: "4", label: "R" },
+  { value: "8", label: "X" },
+  { value: "16", label: "XXX" },
+];
+export const civitaiRatingMask = (uncensored: boolean) =>
+  civitaiRatings
+    .slice(0, uncensored ? civitaiRatings.length : 2)
+    .reduce((mask, { value }) => mask | Number(value), 0);
+
 export const civitaiPeriods = [
   { value: "Day", label: "Today" },
   { value: "Week", label: "This Week" },
@@ -42,8 +54,13 @@ export interface CivitaiSearch {
   view: (typeof civitaiViews)[number]["value"];
   /** Words a model's name or description has; images and videos can't be searched by text. */
   query: string;
-  /** A tag the models carry. */
+  /** A tag the models carry, or the name of a selected media tag. */
   tag: string;
+  /** Media tags are identified by Civitai's numeric IDs. */
+  tagId?: number;
+  /** A search of prompts and tags on the media pages already loaded. */
+  prompt: string;
+  ratings: string[];
   types: string[];
   baseModels: string[];
   sort: string;
@@ -97,6 +114,8 @@ export function civitaiSearch(
     view,
     query: "",
     tag: "",
+    prompt: "",
+    ratings: [],
     types: [],
     baseModels: [],
     username: "",
@@ -124,12 +143,25 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   const params = url.searchParams;
   const allowed =
     view === "models"
-      ? ["baseModels", "period", "query", "sort", "tag", "types", "username"]
-      : ["baseModels", "modelVersionId", "period", "sort", "username"];
+      ? ["baseModels", "period", "query", "rating", "sort", "tag", "types", "username"]
+      : [
+          "baseModels",
+          "modelVersionId",
+          "period",
+          "prompt",
+          "rating",
+          "sort",
+          "tag",
+          "tagId",
+          "username",
+        ];
   if ([...params.keys()].some((key) => !allowed.includes(key))) return;
   const search = civitaiSearch(view, {
     query: params.get("query")?.trim() ?? "",
     tag: params.get("tag")?.trim() ?? "",
+    prompt: params.get("prompt")?.trim() ?? "",
+    ratings: [...new Set(params.getAll("rating"))],
+    ...(params.has("tagId") && { tagId: id(params.get("tagId")) }),
     types: params.getAll("types"),
     baseModels: params.getAll("baseModels"),
     sort: params.get("sort") ?? defaults[view].sort,
@@ -139,7 +171,11 @@ export function civitaiPage(value: unknown): CivitaiPage | undefined {
   });
   if (
     search.query.length > 200 ||
+    search.prompt.length > 200 ||
     search.tag.length > 60 ||
+    search.ratings.some((rating) => !civitaiRatings.some(({ value }) => value === rating)) ||
+    (params.has("tagId") && !search.tagId) ||
+    (view !== "models" && search.tag && !search.tagId) ||
     search.types.length > civitaiModelTypes.length ||
     !search.types.every((type) => civitaiModelTypes.some(({ value }) => value === type)) ||
     search.baseModels.length > 10 ||
@@ -159,6 +195,10 @@ export function civitaiPath(page: CivitaiPage) {
   const params = new URLSearchParams();
   if (page.query) params.set("query", page.query);
   if (page.tag) params.set("tag", page.tag);
+  if (page.tagId) params.set("tagId", String(page.tagId));
+  if (page.prompt) params.set("prompt", page.prompt);
+  for (const { value } of civitaiRatings)
+    if (page.ratings.includes(value)) params.append("rating", value);
   for (const type of page.types) params.append("types", type);
   for (const name of page.baseModels) params.append("baseModels", name);
   if (page.sort !== defaults[page.view].sort) params.set("sort", page.sort);
@@ -173,7 +213,9 @@ export function civitaiPath(page: CivitaiPage) {
 export const civitaiFilterCount = (page: CivitaiSearch) =>
   page.types.length +
   page.baseModels.length +
-  Number(Boolean(page.tag)) +
+  Number(Boolean(page.tag || page.tagId)) +
+  Number(Boolean(page.prompt)) +
+  Number(Boolean(page.ratings.length)) +
   Number(Boolean(page.modelVersionId));
 
 export const isCivitaiSort = (page: CivitaiSearch) => page.sort === defaults[page.view].sort;
@@ -198,6 +240,8 @@ export function civitaiBookmarkTarget(page: CivitaiSearch) {
     view,
     page.query && `"${page.query}"`,
     page.tag && `#${page.tag}`,
+    page.prompt && `"${page.prompt}"`,
+    ...civitaiRatings.filter(({ value }) => page.ratings.includes(value)).map(({ label }) => label),
     ...page.types.map(type),
     ...page.baseModels,
     page.modelVersionId && `Version ${page.modelVersionId}`,

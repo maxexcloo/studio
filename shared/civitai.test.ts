@@ -20,6 +20,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/models?query=fox&types=LORA&types=LoCon&period=AllTime",
     "/models?tag=base+model",
     "/videos?username=bob",
+    "/videos?tag=seaside&tagId=48&prompt=blue+water&rating=2&rating=4",
   ])
     assert.equal(civitaiPath(civitaiPage(path)!), path);
   for (const path of [
@@ -29,6 +30,8 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
     "/images?query=fox",
     "/videos?tag=anime",
     "/images?modelVersionId=abc",
+    "/images?rating=32",
+    "/videos?tagId=sea",
     "/models?username=a%20b",
     "/users",
   ])

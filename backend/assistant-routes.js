@@ -25,7 +25,7 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
  *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
 import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
-import { directRoute, disconnectSignal } from "./domain/direct-route.ts";
+import { directRoute, disconnectSignal, failure as routeFailure } from "./domain/direct-route.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
@@ -35,7 +35,7 @@ import { promptInstruction } from "./prompt-instructions.js";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
 
 const maxReferences = 4;
-const maxImageBytes = 12 * 1024 * 1024;
+export const maxImageBytes = 12 * 1024 * 1024;
 const referenceEdge = 1024;
 const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 
@@ -55,6 +55,20 @@ export function imageFromDataUrl(value) {
   return { mime: match[1], data };
 }
 
+async function resizeReference(bytes) {
+  const data = await sharp(bytes)
+    .rotate()
+    .resize({
+      width: referenceEdge,
+      height: referenceEdge,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return { mime: "image/jpeg", data: data.toString("base64") };
+}
+
 /** References downscaled (longest edge 1024 px, JPEG) so a vision call stays small. */
 export async function downscaleReferences(values) {
   const images = (Array.isArray(values) ? values : [])
@@ -64,22 +78,36 @@ export async function downscaleReferences(values) {
   return Promise.all(
     images.map(async (image) => {
       try {
-        const data = await sharp(Buffer.from(image.data, "base64"))
-          .rotate()
-          .resize({
-            width: referenceEdge,
-            height: referenceEdge,
-            fit: "inside",
-            withoutEnlargement: true,
-          })
-          .jpeg({ quality: 85 })
-          .toBuffer();
-        return { mime: "image/jpeg", data: data.toString("base64") };
+        return await resizeReference(Buffer.from(image.data, "base64"));
       } catch {
         return image;
       }
     }),
   );
+}
+
+export async function describeExternalImage(engine, account, { bytes, mime, signal }) {
+  if (!allowed(account, "promptAssistant")) throw routeFailure(promptAssistantOff, 403);
+  if (!engine) throw routeFailure("The prompt assistant is not configured.", 503);
+  const writer = promptWriter(account ?? undefined);
+  if (!(await engine.supportsVision(writer)))
+    throw routeFailure("The running text model can't read images.", 409);
+  if (!/^image\/(?:avif|gif|jpeg|png|webp)$/.test(mime) || bytes.length > maxImageBytes)
+    throw routeFailure("That image is too large or uses an unsupported format.", 422);
+  signal?.throwIfAborted();
+  const image = await resizeReference(bytes).catch(() => {
+    throw routeFailure("That image couldn't be read.", 422);
+  });
+  signal?.throwIfAborted();
+  const { available, prompt, negative, reason } = await engine.describe({
+    images: [image],
+    explicit: writer.uncensored,
+    signal,
+    writer,
+  });
+  if (!available || !prompt)
+    throw routeFailure(reason || "The assistant didn't return a prompt.", 502);
+  return { prompt, negative };
 }
 
 /**

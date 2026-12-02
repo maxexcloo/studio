@@ -51,7 +51,10 @@ export function CivitaiModel({
   if (query.error)
     return <LoadFailed error={query.error}>The model couldn't be loaded.</LoadFailed>;
   const { model } = query.data;
-  const version = model.versions.find((entry) => entry.id === versionId) ?? model.versions[0];
+  const version =
+    model.versions.find((entry) => entry.id === versionId) ??
+    model.versions.find((entry) => entry.installed) ??
+    model.versions[0];
   const path = `/models/${model.id}${version ? `?modelVersionId=${version.id}` : ""}`;
   const link = civitaiSiteUrl(path);
   return (
@@ -64,6 +67,7 @@ export function CivitaiModel({
           <Group gap="xs" c="dimmed">
             <Text size="sm">
               {[
+                model.installed && "Installed",
                 model.type,
                 version?.baseModel,
                 `${count.format(model.downloads)} downloads`,
@@ -106,7 +110,9 @@ export function CivitaiModel({
                 label="Version"
                 data={model.versions.map((entry) => ({
                   value: String(entry.id),
-                  label: [entry.name, entry.baseModel].filter(Boolean).join(" · "),
+                  label: [entry.name, entry.baseModel, entry.installed && "Installed"]
+                    .filter(Boolean)
+                    .join(" · "),
                 }))}
                 value={String(version.id)}
                 allowDeselect={false}
@@ -114,11 +120,10 @@ export function CivitaiModel({
                 w={{ base: "100%", sm: 320 }}
               />
             )}
-            {admin && (
+            {admin && !version.installed && (
               <Button
                 leftSection={<icons.download size={16} />}
-                disabled={!version.installable}
-                loading={install.isPending && install.variables === link}
+                disabled={!version.installable || install.isPending}
                 onClick={() => install.mutate(link)}
               >
                 Install{version.bytes ? ` (${formatBytes(version.bytes)})` : ""}

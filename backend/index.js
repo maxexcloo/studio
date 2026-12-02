@@ -37,7 +37,11 @@ import {
 import { listenForAgentSignIn } from "./agent-sign-in.js";
 import { animatedSourceId, dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
-import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
+import {
+  describeExternalImage,
+  promptAssistantOff,
+  registerAssistantRoutes,
+} from "./assistant-routes.js";
 import { isTargeted } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
@@ -552,6 +556,23 @@ const installedFiles = (info) => ({
     .filter((name) => name.startsWith("bbox/"))
     .map((name) => name.slice("bbox/".length)),
 });
+// The model library's last known files, refreshed in the background when unavailable.
+const latestInstalled = async () => {
+  if (dedicatedModelLibrary()) {
+    const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(5000) }).catch(
+      () => null,
+    );
+    if (inventory) return { files: installedWorkerFiles(inventory), current: true };
+  }
+  const { info, current } = libraryInventory({ refresh: true });
+  if (!info)
+    throw new Error(
+      modelLibraryWorker()
+        ? "Installed files are unknown until the model library's worker first answers."
+        : noWorkerMessage("models"),
+    );
+  return { files: installedFiles(info), current };
+};
 const libraryRoutes = registerLibraryRoutes(app, {
   presets: presetRoutes,
   catalogue: loraCatalogue,
@@ -566,23 +587,7 @@ const libraryRoutes = registerLibraryRoutes(app, {
     dedicatedModelLibrary()
       ? installedWorkerFiles(await refreshWorkerModels())
       : installedFiles((await loadComfyContext(defaultWorkerId())).info),
-  // The Library's list: the model library's last known files at once, refreshed in the background.
-  latestInstalled: async () => {
-    if (dedicatedModelLibrary()) {
-      const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(5000) }).catch(
-        () => null,
-      );
-      if (inventory) return { files: installedWorkerFiles(inventory), current: true };
-    }
-    const { info, current } = libraryInventory({ refresh: true });
-    if (!info)
-      throw new Error(
-        modelLibraryWorker()
-          ? "Installed files are unknown until the model library's worker first answers."
-          : noWorkerMessage("models"),
-      );
-    return { files: installedFiles(info), current };
-  },
+  latestInstalled,
   // Lookup says which ready profiles a link's base model fits.
   readyProfiles: async () =>
     ((await mediaModels(false)).models.profiles || []).filter(
@@ -788,8 +793,14 @@ registerCardRoutes(app);
 registerVideoEditRoutes(app, { store });
 registerRecreateRoute(app, { store, describe: describeNow });
 registerGalleryImportRoute(app, { uploaded: (item) => void imageSearch.completed([item]) });
-registerCivitaiBrowseRoutes(app);
+const describeImage = (account, image) => describeExternalImage(assistantEngine, account, image);
+registerCivitaiBrowseRoutes(app, {
+  catalogue: () => loraCatalogue().entries({ throttleMs: 5000 }),
+  describeImage,
+  installed: async () => (await latestInstalled()).files,
+});
 registerLinkImportRoute(app, {
+  describeImage,
   importLink: libraryRoutes.importLink,
   uploaded: (item) => void imageSearch.completed([item]),
 });

@@ -8,23 +8,63 @@ const cdn = "https://image.civitai.com/key";
 const censored = { userId: "viewer", authenticated: true, features: {} };
 const uncensored = { ...censored, features: { uncensoredModels: true } };
 
-function setup(reply) {
+function setup(reply, options = {}) {
   const calls = [];
   let clock = 0;
   const app = { get() {} };
   registerCivitaiBrowseRoutes(app, {
+    ...options,
     json: async (pathname) => {
       calls.push(pathname);
       return reply(pathname);
     },
     now: () => clock,
   });
-  const get = (path, account = censored, query = {}) => {
-    const { run, params } = findDirectRoute(app, "GET", path);
+  const get = (path, account = censored, query = {}, method = "GET") => {
+    const { run, params } = findDirectRoute(app, method, path);
     return run(account, { params, query });
   };
   return { calls, get, wait: (ms) => (clock += ms) };
 }
+
+test("Civitai recreation describes only still images visible to the account", async () => {
+  const account = { ...censored, features: { promptAssistant: true } };
+  const url = `${cdn}/example.jpeg`;
+  const downloads = [];
+  const { calls, get } = setup(
+    () => ({
+      items: [
+        { id: 1, url, type: "image", browsingLevel: 2 },
+        { id: 2, url, type: "image", browsingLevel: 8 },
+        { id: 3, url, type: "video", browsingLevel: 2 },
+      ],
+    }),
+    {
+      request: async (url, _init, options) => {
+        downloads.push([url, options]);
+        return new Response("image bytes", { headers: { "Content-Type": "image/jpeg" } });
+      },
+      describeImage: (owner, { bytes, mime }) => {
+        assert.equal(owner, account);
+        assert.equal(bytes.toString(), "image bytes");
+        assert.equal(mime, "image/jpeg");
+        return { prompt: "A heron in ink wash", negative: "" };
+      },
+    },
+  );
+  const describe = (id, viewer = account) =>
+    get(`/api/civitai/images/${id}/describe`, viewer, {}, "POST");
+  assert.equal((await describe(1, censored)).status, 403);
+  assert.deepEqual(calls, []);
+  for (const id of ["1e2", 2, 3, 4]) assert.equal((await describe(id)).status, 404);
+  assert.deepEqual(downloads, []);
+  assert.deepEqual(await describe(1), {
+    status: 200,
+    payload: { prompt: "A heron in ink wash", negative: "" },
+  });
+  assert.ok(calls.includes("images?imageId=1&browsingLevel=3"));
+  assert.deepEqual(downloads, [[url, { media: true }]]);
+});
 
 test("listings follow the account's Uncensored switch and filters, shared while fresh", async () => {
   const { calls, get, wait } = setup((pathname) =>
@@ -169,4 +209,83 @@ test("a censored account can't open an explicit model and a rate limit pauses re
   wait(31_000);
   limited = false;
   assert.equal((await get("/api/civitai/models/6")).status, 200);
+});
+
+test("the default model listing pins installed Civitai models and leaves discovery cursors alone", async () => {
+  const model = { id: 4, name: "Owned Model", type: "Checkpoint", modelVersions: [{ id: 40 }] };
+  const other = { id: 7, name: "Discovered Model", type: "Checkpoint" };
+  const { get, calls } = setup(
+    (pathname) => {
+      if (pathname === "models/4") return model;
+      const params = new URLSearchParams(pathname.split("?")[1]);
+      if (params.has("ids")) {
+        assert.equal(params.get("ids"), "4");
+        return { items: [model] };
+      }
+      return { items: [other], metadata: { nextCursor: "opaque" } };
+    },
+    {
+      installed: async () => ({ checkpoints: ["have.safetensors"] }),
+      catalogue: () => ({
+        "checkpoints/have.safetensors": {
+          source: { provider: "civitai", modelId: 4, versionId: 40 },
+        },
+        "checkpoints/missing.safetensors": { source: { provider: "civitai", modelId: 5 } },
+      }),
+    },
+  );
+  const initial = await get("/api/civitai/models");
+  assert.deepEqual(
+    initial.payload.installed.map(({ id, installed }) => [id, installed]),
+    [[4, true]],
+  );
+  assert.deepEqual(
+    initial.payload.items.map(({ id }) => id),
+    [7],
+  );
+  assert.equal(initial.payload.nextCursor, "opaque");
+  assert.equal(
+    (await get("/api/civitai/models", censored, { cursor: "opaque" })).payload.installed,
+    undefined,
+  );
+  assert.match(calls.at(-1), /cursor=opaque/);
+  assert.equal(
+    (await get("/api/civitai/models", censored, { sort: "Newest" })).payload.installed,
+    undefined,
+  );
+  assert.equal((await get("/api/civitai/models/4")).payload.model.versions[0].installed, true);
+});
+
+test("rating filters narrow Civitai responses within account access and keep the cursor", async () => {
+  const model = { id: 4, name: "Mixed Model", nsfw: true, nsfwLevel: 12, modelVersions: [] };
+  const safe = { id: 5, name: "Safe Model", nsfwLevel: 3, modelVersions: [] };
+  const { get, calls } = setup((pathname) => ({
+    items: pathname.startsWith("models")
+      ? [model, safe]
+      : [
+          { id: 7, browsingLevel: 2, tags: [{ id: 11, name: "sea" }] },
+          { id: 8, browsingLevel: 8 },
+          { id: 9, browsingLevel: 32 },
+        ],
+    metadata: { nextCursor: "next" },
+  }));
+  const mixed = await get("/api/civitai/models", uncensored, { rating: "4" });
+  assert.deepEqual(
+    mixed.payload.items.map(({ id }) => id),
+    [4],
+  );
+  assert.equal(mixed.payload.nextCursor, "next");
+  const restricted = await get("/api/civitai/models", censored, { rating: "4" });
+  assert.deepEqual(restricted.payload, { items: [], nextCursor: null });
+  const images = await get("/api/civitai/images", censored, { rating: ["2", "8"], tagId: "11" });
+  const query = new URLSearchParams(calls.at(-1).split("?")[1]);
+  assert.deepEqual(
+    [query.get("browsingLevel"), query.get("tags"), query.get("withTags")],
+    ["2", "11", "true"],
+  );
+  assert.deepEqual(
+    images.payload.items.map(({ id, tags }) => [id, tags]),
+    [[7, [{ id: 11, name: "sea" }]]],
+  );
+  assert.equal(images.payload.nextCursor, "next");
 });

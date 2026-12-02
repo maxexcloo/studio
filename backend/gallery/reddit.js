@@ -260,6 +260,25 @@ async function readRedditImage(fetcher, path, limit, signal) {
   };
 }
 
+const singleImagePath = ({ images, video }) =>
+  images.length === 1 && !video ? images[0].path : undefined;
+
+export async function recreateRedditImage(link, describe, { fetch: fetcher = fetch, stop } = {}) {
+  const timeout = AbortSignal.timeout(30_000);
+  const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
+  const path = singleImagePath(await readPost(link, fetcher, signal));
+  if (!path) throw new Error("Choose a Reddit post with one downloadable image.");
+  const { buffer, mime } = await readRedditImage(fetcher, path, maxUploadBytes, signal);
+  let recipe;
+  try {
+    ({ recipe } = redditImageRecipe(buffer));
+  } catch {
+    // Unreadable metadata still leaves the image available to describe.
+  }
+  if (recipe?.prompt?.trim()) return { prompt: recipe.prompt.slice(0, maxPromptCharacters) };
+  return describe({ bytes: buffer, mime, signal: stop });
+}
+
 export async function inspectRedditPost(
   link,
   { fetch: fetcher = fetch, checkMetadata = false, stop } = {},
@@ -267,7 +286,12 @@ export async function inspectRedditPost(
   const timeout = AbortSignal.timeout(12_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
   const { author, images, video } = await readPost(link, fetcher, signal);
-  const media = { author, images: images.length, videos: Number(Boolean(video)) };
+  const media = {
+    author,
+    images: images.length,
+    videos: Number(Boolean(video)),
+    recreatable: Boolean(singleImagePath({ images, video })),
+  };
   let checked = 0;
   if (checkMetadata)
     for (const { path } of images.slice(0, maxMetadataImages)) {

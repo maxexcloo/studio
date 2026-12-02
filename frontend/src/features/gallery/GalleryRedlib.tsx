@@ -11,7 +11,7 @@ import {
   Tooltip,
   useComputedColorScheme,
 } from "@mantine/core";
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
@@ -51,7 +51,10 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
+import { ViewMenu } from "../../ui/ViewMenu";
 import { useRemembered } from "../auth/useRemembered";
+import { assistantQuery } from "../generation/PromptAssistant";
+import { useLoadInspiration } from "../library/InspirationPreset";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import type { useGalleryUpload } from "./GalleryImport";
 import { GalleryRedlibFeed } from "./GalleryRedlibFeed";
@@ -61,6 +64,7 @@ type PostInspection = {
   author?: string;
   images: number;
   videos: number;
+  recreatable: boolean;
   metadata: "present" | "not-found" | "unavailable";
   checked: number;
 };
@@ -140,7 +144,10 @@ export function GalleryRedlib({
   const phone = usePhone();
   const [views, setViews] = useRemembered("redlibViews", redlibDefaultViews);
   // The page the frame loads; each load is a new frame, so Refresh reloads the page shown.
-  const [load, setLoad] = useState(() => ({ path: redlibViewed(initialPath, views), key: 0 }));
+  const [load, setLoad] = useState<{ path: string; key: number; subredditFeed?: string }>(() => ({
+    path: redlibViewed(initialPath, views),
+    key: 0,
+  }));
   const [feedId, setFeedId] = useState<string>();
   const [query, setQuery] = useState("");
   const [postId, setPost] = useState<string>();
@@ -175,6 +182,30 @@ export function GalleryRedlib({
     enabled: Boolean(postUrl && metadataFor === postId),
   });
   const inspected = inspection.data;
+  const inspiration = useLoadInspiration();
+  const assistant = useQuery({ ...assistantQuery, enabled: Boolean(inspected?.recreatable) });
+  const mayRecreate = inspected?.recreatable && assistant.data?.vision;
+  const recreateRequest = useRef<AbortController>(null);
+  useEffect(() => () => recreateRequest.current?.abort(), [postUrl]);
+  const recreate = useMutation({
+    mutationFn: ({ url, signal }: { url: string; signal: AbortSignal }) =>
+      post<{ prompt: string }>("/api/gallery/import/reddit/recreate", { url }, signal),
+    onSuccess: ({ prompt }, { url, signal }) => {
+      if (signal.aborted) return;
+      inspiration.load(
+        {
+          id: url,
+          name: "the Reddit image prompt",
+          type: "image",
+          prompt,
+          negative: "",
+          settings: {},
+        },
+        undefined,
+        true,
+      );
+    },
+  });
   const openSet = postId && importedSet?.post === postId ? importedSet.id : undefined;
   const media =
     inspected &&
@@ -209,6 +240,18 @@ export function GalleryRedlib({
     place &&
     (feeds.find((feed) => feed.path.toLowerCase() === place.base.toLowerCase()) ?? bookmark);
   const current = shownFeed ?? (postId ? selected : undefined);
+  const combined =
+    place?.kind === "subreddit" && isRedlibFeedPath(place.base) && place.base.includes("+")
+      ? place.base
+      : undefined;
+  const subredditFeed =
+    combined ??
+    (place?.kind === "subreddit" &&
+    subreddit &&
+    load.subredditFeed &&
+    redlibFeedSubreddits(load.subredditFeed).includes(subreddit)
+      ? load.subredditFeed
+      : undefined);
   const BookmarkIcon = user
     ? bookmark
       ? icons.bookmarkedUser
@@ -225,8 +268,8 @@ export function GalleryRedlib({
     );
   };
   const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
-  const navigate = (next: string) => {
-    setLoad((last) => ({ path: next, key: last.key + 1 }));
+  const navigate = (next: string, subredditFeed?: string) => {
+    setLoad((last) => ({ path: next, key: last.key + 1, subredditFeed }));
     setPost(undefined);
     setCurrentPath(undefined);
   };
@@ -281,7 +324,7 @@ export function GalleryRedlib({
           id: name,
           name: `r/${name}`,
           current: subreddit === name,
-          onOpen: () => navigate(redlibViewed(`/r/${name}`, views)),
+          onOpen: () => navigate(redlibViewed(`/r/${name}`, views), feed.path),
           onRemove: () => without(feed, name),
         })),
         onOpen: () => browse(feed.id),
@@ -366,9 +409,31 @@ export function GalleryRedlib({
       <BrowserFrame
         title="Browse Reddit"
         where={
-          <Text fw={500} truncate>
-            {current?.name ?? placeName(place, Boolean(postId))}
-          </Text>
+          subredditFeed ? (
+            <ViewMenu
+              label="Subreddits"
+              value={subreddit ? redlibSubredditFeed(subreddit).path : subredditFeed}
+              groups={[
+                [
+                  {
+                    value: subredditFeed,
+                    label:
+                      feeds.find((feed) => feed.path.toLowerCase() === subredditFeed.toLowerCase())
+                        ?.name ?? "All Subreddits",
+                  },
+                  ...redlibFeedSubreddits(subredditFeed)
+                    .sort()
+                    .map(redlibSubredditFeed)
+                    .map(({ name, path }) => ({ label: name, value: path })),
+                ],
+              ]}
+              onChange={(next) => navigate(redlibViewed(next, views), subredditFeed)}
+            />
+          ) : (
+            <Text fw={500} truncate>
+              {current?.name ?? placeName(place, Boolean(postId))}
+            </Text>
+          )
         }
         search={{
           label: "Search Reddit",
@@ -405,7 +470,7 @@ export function GalleryRedlib({
                   : { ...place, view: { ...place.view, period: views[place.kind].period } },
                 (next) => {
                   view(place.kind, next);
-                  navigate(redlibViewPath(place, next));
+                  navigate(redlibViewPath(place, next), subredditFeed);
                 },
               )}
             {target && (
@@ -499,12 +564,25 @@ export function GalleryRedlib({
                     {metadataLabel ??
                       (metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata")}
                   </Menu.Item>
+                  {mayRecreate && (
+                    <Menu.Item
+                      leftSection={<icons.recreate size={16} />}
+                      disabled={recreate.isPending && recreate.variables.url === postUrl}
+                      onClick={() => {
+                        const controller = new AbortController();
+                        recreateRequest.current = controller;
+                        recreate.mutate({ url: postUrl, signal: controller.signal });
+                      }}
+                    >
+                      Recreate
+                    </Menu.Item>
+                  )}
                 </Menu.Dropdown>
               </Menu>
             )}
           </>
         }
-        onRefresh={() => navigate(pagePath)}
+        onRefresh={() => navigate(pagePath, subredditFeed)}
         busy={upload.link.isPending}
         onClose={onClose}
       >
@@ -535,6 +613,7 @@ export function GalleryRedlib({
           bg="var(--mantine-color-body)"
         />
       </BrowserFrame>
+      {inspiration.confirm}
       <PhoneModal
         id={addDialog}
         opened={creating}
