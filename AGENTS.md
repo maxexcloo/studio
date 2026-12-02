@@ -201,15 +201,14 @@ recur across features.
   ▾ and AI, the four side controls one size and never folded into a menu at any
   width; video cards keep Report, and their Animate continues the clip. Verdict
   names say what they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the
-  media are
-  verdicts that tilt the card and stamp its answer while the next card waits
-  behind: left Pass, right Accept, up Like; down opens Details. A tap or C
-  shows the media alone, where left and right still Pass and Accept, up
-  opens Details and down brings the card back. Nothing in the view moves from side to side or card
-  to card. Undo steps back through the session's judgements. Dream shows one
-  card per unseen idea, set or comparison. Gallery Review rates existing
-  results in the same view, and Dream's Review opens it rather than repeating
-  it.
+  media are verdicts that tilt the card and stamp its answer while the next
+  card waits behind: left Pass, right Accept, up Like; down opens Details. A
+  tap or C shows the media alone, where left and right still Pass and Accept,
+  up opens Details and down brings the card back. Nothing in the view moves
+  from side to side or card to card. Undo steps back through the session's
+  judgements. Dream shows one card per unseen idea, set or comparison. Gallery
+  Review rates existing results in the same view, and Dream's Review opens it
+  rather than repeating it.
 - A comparison or set shows its sides side by side on desktop, as does the
   gallery viewer's Side by Side for a comparison, each side sized to its media
   with its name on the corner: a click, 1–3 or Space picks one, Select All
