@@ -3,7 +3,7 @@ import { type PointerEvent, type RefObject, useEffect, useRef } from "react";
 import { easing } from "../../theme";
 import { useMotionDuration } from "../../ui/Appearance";
 
-/** A verdict swipe: left Pass, right Accept, up Like. Down pulls Details instead. */
+/** A verdict swipe: left Pass, right Accept, up Like. */
 export type Direction = "left" | "right" | "up";
 /** Flies the card out in a direction; resolves once it has left. */
 export type Fly = (direction: Direction) => Promise<void>;
@@ -13,7 +13,7 @@ const clamp = (value: number) => Math.max(0, Math.min(1, value));
 const flick = 0.6;
 // A press that moves less than this stays a tap.
 const tapDistance = 8;
-// A pull down this far opens Details.
+// A pull this far counts.
 const pullDistance = 80;
 // A released card leaves within these times (ms), at the finger's speed where they allow.
 const releaseTimes = { min: 80, max: 200 };
@@ -21,20 +21,23 @@ const releaseTimes = { min: 80, max: 200 };
 /**
  * The top card follows a finger or pointer, tilting with the drag while motion is on, and stamps
  * the verdict it would give. Past a third of its width sideways, or a fifth of its height up, or a
- * flick, it flies out and `onSwipe` judges it; short of that it springs back. A pull down opens
- * Details. Presses on controls, the thumbnail strip, a zoomed picture or a second finger (a pinch)
- * are left alone. The stage under the card reveals the next one as the drag goes. Buttons and keys
+ * flick, it flies out and `onSwipe` judges it; short of that it springs back. A pull down, or up
+ * with the media alone, calls `onPull`. Presses on controls, the thumbnail strip, a zoomed picture
+ * or a second finger (a pinch) are left alone. The stage under the card reveals the next one as the drag goes. Buttons and keys
  * fly it out the same way through `fly`. With motion off it decides without animating.
  */
 export function useCardSwipe({
   enabled,
+  bare,
   onSwipe,
   onPull,
   fly,
 }: {
   enabled: boolean;
+  /** Media alone, where up pulls as down does instead of giving a verdict. */
+  bare: boolean;
   onSwipe: (direction: Direction) => void;
-  onPull: () => void;
+  onPull: (direction: "up" | "down") => void;
   fly: RefObject<Fly | null>;
 }) {
   const card = useRef<HTMLDivElement>(null);
@@ -62,10 +65,12 @@ export function useCardSwipe({
     if (!element) return;
     const width = element.offsetWidth || 1;
     const height = element.offsetHeight || 1;
-    const toward = lean(dx, dy);
-    // A pull down moves the card a little and tilts nothing; it stamps no verdict.
-    const y = toward === "down" ? Math.min(dy, pullDistance * 1.5) / 3 : dy;
-    element.style.transform = `translate3d(${toward === "down" ? 0 : dx}px, ${y}px, 0) rotate(${duration && toward !== "down" ? (dx / width) * 14 : 0}deg)`;
+    const leaning = lean(dx, dy);
+    const pull = leaning === "down" || (bare && leaning === "up");
+    const toward = pull ? "down" : leaning;
+    // A pull moves the card a little and tilts nothing; it stamps no verdict.
+    const y = pull ? (Math.sign(dy) * Math.min(Math.abs(dy), pullDistance * 1.5)) / 3 : dy;
+    element.style.transform = `translate3d(${pull ? 0 : dx}px, ${y}px, 0) rotate(${duration && !pull ? (dx / width) * 14 : 0}deg)`;
     const amount = {
       left: clamp(-dx / (width / 3)),
       right: clamp(dx / (width / 3)),
@@ -203,10 +208,10 @@ export function useCardSwipe({
         const width = event.currentTarget.offsetWidth;
         const height = event.currentTarget.offsetHeight;
         const direction = lean(dx, dy);
-        if (direction === "down") {
+        if (direction === "down" || (bare && direction === "up")) {
           drag.current = null;
           settle();
-          if (dy > pullDistance) onPull();
+          if (Math.abs(dy) > pullDistance) onPull(direction);
           return;
         }
         const vertical = direction === "up";

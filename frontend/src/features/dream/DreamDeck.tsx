@@ -336,9 +336,15 @@ export function DreamDeck({
   usePrefetchVideos(prefetch.videos, 3);
   const swipe = useCardSwipe({
     enabled: Boolean(top),
+    bare,
     fly,
     onSwipe: (direction) => void act(swipeVerdicts[direction]),
-    onPull: () => setDetails(true),
+    // With the media alone, down brings the card back and up opens Details, which desktop docks
+    // beside the card.
+    onPull: (direction) => {
+      if (bare && (direction === "down" || !phone)) setBare(false);
+      if (!bare || direction === "up") setDetails(true);
+    },
   });
   // A new top card starts still, the next one hidden behind it.
   useLayoutEffect(() => swipe.reset(), [top?.key]);

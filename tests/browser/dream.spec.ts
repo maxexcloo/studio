@@ -1630,6 +1630,20 @@ test("Dream's media alone hides everything but the media, from a tap, C or its b
     await page.keyboard.press("Escape");
     await expect(caption).toBeVisible();
   }
+  // With the media alone, a swipe up opens Details and a swipe down brings the card back.
+  await (isMobile ? picture.tap() : picture.click());
+  await expect(caption).toBeHidden();
+  await drag(page, picture, 0, -height * 0.4);
+  const details = isMobile
+    ? page.getByRole("button", { name: "Close Details", exact: true })
+    : page.getByRole("complementary", { name: "Generation Details", exact: true });
+  await expect(details).toBeVisible();
+  if (isMobile) {
+    await details.click();
+    await expect(caption).toBeHidden();
+    await drag(page, picture, 0, height * 0.3);
+    await expect(caption).toBeVisible();
+  }
   expect(verdicts(dream)).toEqual([]);
 });
 
