@@ -10,13 +10,14 @@ import {
 } from "@mantine/core";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { activeLora, maxLoras, slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, MediaKind, Profile, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { icons } from "../../ui/icons";
 import { keepFocus } from "../../ui/keepFocus";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { TextToolsBar } from "../../ui/TextBox";
 import { useFailureBanner } from "../../ui/useFailureBanner";
@@ -41,7 +42,7 @@ import { useReferenceBrowser } from "./useReferenceBrowser";
 
 import textClasses from "../../ui/TextBox.module.css";
 import classes from "./GenerationEditor.module.css";
-const MaskEditor = lazy(() => import("./MaskEditor"));
+const [MaskEditor] = lazyLoaded(() => import("./MaskEditor").then((module) => module.default));
 
 /** The one submit label and blocked reason shared by every generation editor. */
 export function useSubmitState({

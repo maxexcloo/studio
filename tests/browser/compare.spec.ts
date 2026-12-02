@@ -604,16 +604,17 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   expect(state.comparisons[0].itemIds).toEqual(["batch-0", "batch-1"]);
   await expect(page.getByText("A tin owl", { exact: true })).toBeVisible();
+  // Number keys wait while a vote saves and its views refresh, as its button shows.
   await page.keyboard.press("2");
   await expect(
     page.getByRole("button", { name: "Clear Winner Variant B", exact: true }),
-  ).toBeAttached();
+  ).toBeEnabled();
   expect(state.comparisons[0].vote).toBe("job-batch");
   expect(state.comparisons[0].winnerItemId).toBe("batch-1");
   await page.keyboard.press("1");
-  await expect(
-    page.getByRole("button", { name: "Clear Winner Variant A", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  const winnerA = page.getByRole("button", { name: "Clear Winner Variant A", exact: true });
+  await expect(winnerA).toHaveAttribute("aria-pressed", "true");
+  await expect(winnerA).toBeEnabled();
   expect(state.comparisons[0].winnerItemId).toBe("batch-0");
   await page.keyboard.press("1");
   await expect(

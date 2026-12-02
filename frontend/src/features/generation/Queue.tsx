@@ -21,7 +21,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ChevronDown, CircleAlert, GripVertical, type LucideIcon } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
+import { type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
 
 import { plural } from "../../../../shared/plural";
 import { loraName } from "../../../../shared/profiles";
@@ -44,6 +44,7 @@ import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
 import { PopupTooltip } from "../../ui/PopupTooltip";
@@ -316,8 +317,9 @@ function RowButton({
     </Tooltip>
   );
 }
-const loadSortable = () => import("./SortableQueue");
-const SortableQueue = lazy(loadSortable);
+const [SortableQueue, loadSortable] = lazyLoaded(() =>
+  import("./SortableQueue").then((module) => module.default),
+);
 /**
  * A run's recorded settings in short: the profile, size, length, steps, seed, LoRAs and outputs.
  * `loraName` lists each LoRA by name with its strength instead of counting them.
