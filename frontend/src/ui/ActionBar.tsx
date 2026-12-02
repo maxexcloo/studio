@@ -697,6 +697,8 @@ function ActionControl({
   );
 }
 
+let lastFit = { key: "", room: 0, dropped: 0 };
+
 /**
  * The action bar shared by the viewer and gallery selection: icon controls in divided groups; the
  * `labelled` ones show their names. Controls that overflow scroll sideways, or with `fit` stay on
@@ -728,7 +730,11 @@ export function ActionBarGroups({
   const named = actions.filter((action) => (!phone || equal) && labelled.includes(action.id));
   // Removing a label can shrink the bar. Try the full labels again when the room grows.
   const key = `${phone}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
-  const [fitted, setFitted] = useState({ key, room: 0, dropped: 0 });
+  // A bar remounted with the same actions (the viewer's next item) starts from the last fit, rather
+  // than laying out once per dropped name again.
+  const [fitted, setFitted] = useState(() =>
+    lastFit.key === key ? lastFit : { key, room: 0, dropped: 0 },
+  );
   const dropped = fitted.key === key ? fitted.dropped : 0;
   const tight = fit && dropped >= named.length;
   const wrap = fit && dropped > named.length;
@@ -743,13 +749,20 @@ export function ActionBarGroups({
     else if (!wrap && bar.scrollWidth > bar.clientWidth)
       setFitted({ key, room, dropped: dropped + 1 });
     else if (fitted.room !== room) setFitted({ key, room, dropped });
+    else lastFit = fitted;
   });
   useEffect(() => {
     if (!fit) return;
-    const observer = new ResizeObserver(() => setFitted((last) => ({ ...last })));
+    // Its first report is the size the layout effect has already fitted.
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (!first) setFitted((last) => ({ ...last }));
+      first = false;
+    });
     observer.observe(row.current!.parentElement!);
     // Names measured before the font loaded fit again with it.
-    void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
+    if (document.fonts.status !== "loaded")
+      void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
     return () => observer.disconnect();
   }, [fit]);
   return (
