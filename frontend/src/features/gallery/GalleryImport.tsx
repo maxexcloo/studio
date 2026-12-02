@@ -166,13 +166,20 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <Menu.Target>
             <Button
               {...chipProps}
-              px={phone ? "xs" : undefined}
+              px={phone ? 6 : undefined}
               aria-label="Import"
               loading={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
-              rightSection={<ChevronDown size={phone ? 12 : 14} />}
+              rightSection={phone ? undefined : <ChevronDown size={14} />}
             >
-              {phone ? <icons.import size={16} /> : "Import"}
+              {phone ? (
+                <>
+                  <icons.import size={16} />
+                  <ChevronDown size={12} />
+                </>
+              ) : (
+                "Import"
+              )}
             </Button>
           </Menu.Target>
         </PopupTooltip>

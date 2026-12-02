@@ -72,9 +72,16 @@ export function FilterButton({
       className={phone ? `${classes.button} ${classes.icon}` : classes.button}
       variant={active ? "light" : "default"}
       leftSection={phone ? undefined : <icons.filter size={15} />}
-      rightSection={<ChevronDown size={phone ? 12 : 14} />}
+      rightSection={phone ? undefined : <ChevronDown size={14} />}
     >
-      {phone ? <icons.filter size={16} /> : "Filter"}
+      {phone ? (
+        <>
+          <icons.filter size={16} />
+          <ChevronDown size={12} />
+        </>
+      ) : (
+        "Filter"
+      )}
       {badge}
     </Button>
   );
