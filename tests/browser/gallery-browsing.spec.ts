@@ -2908,6 +2908,14 @@ test("Saved views keep a search, filters and sort with the account and show thei
   await expect(view).toHaveText("Ones");
   await expect(tile(1)).toBeVisible();
   await expect(tile(0)).toHaveCount(0);
+  // Changing what an opened view shows offers to update it.
+  await (await toolbarSearch(page)).fill("Result 2");
+  await expect(view).toHaveText("Gallery");
+  await menu("Update Ones");
+  await expect(view).toHaveText("Ones");
+  await expect
+    .poll(() => state.preferences.preferences.galleryViews)
+    .toMatchObject([{ name: "Ones", search: "Result 2" }]);
   await menu("Rename View…");
   await name("Rename View", "Singles");
   await expect(view).toHaveText("Singles");

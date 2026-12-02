@@ -36,8 +36,8 @@ const matches = (view: SavedGalleryView, shown: Shown) =>
 
 /**
  * The gallery's saved views, kept with the account's preferences so they follow it: the view menu's
- * choices with their counts once `counted`, the one showing now, and its Save, Rename and Delete
- * actions with their dialogs.
+ * choices with their counts once `counted`, the one showing now, and its Save, Update, Rename and
+ * Delete actions with their dialogs.
  */
 export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
   const views = useQuery(preferencesQuery).data?.preferences.galleryViews ?? [];
@@ -54,6 +54,9 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
     })),
   });
   const current = views.find((view) => matches(view, shown));
+  // The view last opened, which Update overwrites once the gallery has moved away from it.
+  const [openedId, setOpenedId] = useState<string>();
+  const opened = views.find((view) => view.id === openedId);
   const [naming, setNaming] = useState<"save" | "rename" | null>(null);
   const [deleting, setDeleting] = useState(false);
   const chips = useActiveFilters({ kind, value: shown.filters, onChange: () => {} });
@@ -74,13 +77,32 @@ export function useSavedViews(kind: MediaKind, shown: Shown, counted: boolean) {
       label: view.name,
       count: counts[index]?.data,
     })),
-    view: (value: string) => views.find((view) => `saved:${view.id}` === value),
+    /** Opens the saved view the menu value names, returning it, or leaves saved views. */
+    open: (value: string) => {
+      const view = views.find((view) => `saved:${view.id}` === value);
+      setOpenedId(view?.id);
+      return view;
+    },
     actions: current
       ? [
           { label: "Rename View…", onClick: () => setNaming("rename") },
           { label: "Delete View", onClick: () => setDeleting(true) },
         ]
       : [
+          ...(opened
+            ? [
+                {
+                  label: `Update ${opened.name}`,
+                  disabled: !suggested,
+                  onClick: () =>
+                    save.mutate({
+                      galleryViews: views.map((view) =>
+                        view.id === opened.id ? { ...view, ...shown } : view,
+                      ),
+                    }),
+                },
+              ]
+            : []),
           {
             label: "Save View…",
             disabled: !suggested,
