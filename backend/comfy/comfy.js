@@ -154,8 +154,10 @@ export function normalizeComfyError(message = "") {
       const details = Object.entries(nodeErrors).flatMap(([nodeId, node]) =>
         (node?.errors || []).map((error) => {
           const name = error?.name || node?.class_type || `node ${nodeId}`;
+          const input = error?.extra_info?.input_name;
           const detail = error?.message || error?.type || "invalid value";
-          return `${name}: ${detail}`;
+          const why = String(error?.details || "").slice(0, 160);
+          return `${name}${input ? ` (${input})` : ""}: ${detail}${why ? `: ${why}` : ""}`;
         }),
       );
       text = details.length

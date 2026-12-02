@@ -35,6 +35,17 @@ const hints = [
     hint: "A model, LoRA, text encoder or VAE picked here isn't in ComfyUI's folders. Rescan models, or pick another one.",
   },
   {
+    // normalizeComfyError lists each rejected node as "Type (input): reason".
+    test: /Prompt outputs failed validation|Prompt validation failed/i,
+    title: "A workflow input was missing or invalid",
+    hint: (text) => {
+      const [, node, input] =
+        text.match(/validation(?: failed)?:\s*([\w.-]+)(?: \(([\w.-]+)\))?:/i) || [];
+      const where = node ? `the ${node} node's ${input ? `${input} input` : "inputs"}` : "an input";
+      return `ComfyUI rejected ${where} before running. A reference, file or value it needs is missing or invalid; check it and try again.`;
+    },
+  },
+  {
     test: /mat1 and mat2 shapes cannot be multiplied|size mismatch|shape .* is invalid for input|Error\(s\) in loading state_dict/i,
     title: "A part doesn't match the model",
     hint: "The text encoder, VAE or a LoRA is made for a different model family. Check the picks in Advanced and the active LoRAs.",
@@ -176,7 +187,11 @@ export function describeFailure({
           ? (`${raw}\n${trace}`.match(match.verbatim)?.[0] || headline(raw)).trim().slice(0, 400)
           : headline(friendly || raw)) ||
       "ComfyUI execution failed",
-    hint: learned ? "" : match?.hint || "",
+    hint: learned
+      ? ""
+      : typeof match?.hint === "function"
+        ? match.hint(friendly || raw)
+        : match?.hint || "",
     permanent: Boolean(learned || (match && !match.transient)),
     nodeType: String(nodeType || ""),
     nodeId: String(nodeId || ""),

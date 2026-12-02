@@ -259,6 +259,10 @@ Try a smaller size, fewer outputs or a lighter profile. Check other workloads on
 
 ComfyUI returned "Value not in list". Check that the profile's model, LoRA, text encoder and VAE filenames match the selected worker's files and model paths. Correct the owned configuration or worker mount, then refresh the worker's model list.
 
+#### A workflow input was missing or invalid
+
+ComfyUI rejected the workflow before running it; the failure names the node and input when ComfyUI reports them. Check that the reference, file or value that input receives exists on the worker and suits the node, then retry.
+
 #### A LoRA doesn't fit this model
 
 Remove the named LoRA or select one for the profile's model family. Radiance reports incompatible adapter modules directly. LoRAs are grouped by family and type in the picker.
