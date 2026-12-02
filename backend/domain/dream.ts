@@ -5001,6 +5001,35 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       generations(ownerId, { liked: true, type: "image", status: "done" })
         .filter((item) => clean(item.prompt, 1))
         .slice(0, limit),
+    /**
+     * Liked images with prompts, `limit` drawn across their ages and spread by use (like-spread.ts),
+     * so each batch of project ideas reads a different part of what the account likes.
+     */
+    async likedSpread(ownerId: string, limit: number) {
+      const pool = await agePools(now(), (range) =>
+        readyGenerations(ownerId, {
+          liked: true,
+          type: "image",
+          status: "done",
+          ...range,
+          sample: limit,
+        }),
+      );
+      const drawn = likeUses
+        .order(
+          ownerId,
+          "project",
+          pool.filter((item) => clean(item.prompt, 1)),
+          random,
+        )
+        .slice(0, limit);
+      likeUses.used(
+        ownerId,
+        "project",
+        drawn.map((item) => item.id),
+      );
+      return drawn;
+    },
     /** A proposed project's samples. */
     drafts: (ownerId: string, proposalId: string) =>
       draftItems(ownerId).filter((item) => item.dream?.draft === proposalId),
