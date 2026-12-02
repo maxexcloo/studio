@@ -182,7 +182,9 @@ test("Retrying a failed entry in the viewer replaces it with the new run", async
   expect(state.gallery.map((item) => item.id)).toEqual(["retried-item"]);
 });
 
-test("A cleared failure in the viewer keeps its recorded error and Edit", async ({ page }) => {
+test("A cleared failure in the viewer keeps its recorded error, Edit and Retry", async ({
+  page,
+}) => {
   const { state, job } = await failedGeneration(page);
   state.jobs[0].cleared = true;
   state.gallery[0].error = job.reason;
@@ -192,7 +194,8 @@ test("A cleared failure in the viewer keeps its recorded error and Edit", async 
   const status = viewer.getByRole("status", { name: "Generation Status", exact: true });
   await expect(status).toContainText(job.reason);
   await expect(status).toContainText("Use Edit to review the prompt and settings.");
-  await expect(viewer.getByRole("button", { name: "Retry", exact: true })).toHaveCount(0);
+  // Its run is still recorded, so Retry queues it again as the selection bar's does.
+  await expect(viewer.getByRole("button", { name: "Retry", exact: true })).toBeVisible();
   await expect(viewer.getByRole("button", { name: "Edit", exact: true })).toBeVisible();
 });
 
