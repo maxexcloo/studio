@@ -16,7 +16,6 @@ import {
 } from "./gallery/store.js";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import { stripMetadata } from "./metadata-strip.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { requireLocal } from "./route-access.js";
 import { getFileThumbnail } from "./thumbnails.js";
@@ -136,9 +135,7 @@ export function registerPresetRoutes(
         res.type("mp4").sendFile(file, { dotfiles: "allow" });
         return;
       }
-      res.type("png");
-      const buffer = fs.readFileSync(file);
-      res.send(req.query.clean === "1" ? stripMetadata(buffer).buffer : buffer);
+      res.type("png").sendFile(file, { dotfiles: "allow" });
     }),
   );
   app.get(

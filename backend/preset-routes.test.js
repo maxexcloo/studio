@@ -145,8 +145,6 @@ test("the import, save, offline reuse and deletion routes retain the recipe", as
     JSON.stringify(readImageMetadata(fs.readFileSync(store.importedImageFile(item))).text),
     /a landscape/,
   );
-  const clean = Buffer.from(await (await fetch(base + item.url + "?clean=1")).arrayBuffer());
-  assert.ok(clean.length < full.length);
   const asset = references.referenceAssetForAccount(undefined, item.id);
   const reference = await references.bytesForReferenceAccount(undefined, asset.id);
   assert.deepEqual(reference.buffer, full);
