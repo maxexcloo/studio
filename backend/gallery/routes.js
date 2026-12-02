@@ -155,7 +155,9 @@ export function galleryJobResponse(store, account, id, settings = false) {
     "index",
     "number",
     "rating",
+    "resultMetadata",
     "status",
+    "title",
     "type",
     "url",
     ...(settings

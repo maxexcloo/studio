@@ -14,7 +14,7 @@ const { registerGalleryReadRoutes } = await import("./routes.js");
 const { openDatabase } = await import("../persistence/runtime.ts");
 const { Store } = await import("../domain/store.ts");
 
-test("exact job results exclude unrelated and deleted outputs and expose prompts only on request", async (t) => {
+test("exact job results exclude unrelated and deleted outputs, name their titles and expose prompts only on request", async (t) => {
   const app = express();
   registerGalleryReadRoutes(app, {
     store: new Store(openDatabase(":memory:")),
@@ -46,7 +46,7 @@ test("exact job results exclude unrelated and deleted outputs and expose prompts
     context: { notes: "A storm is coming." },
   };
   setGallery([
-    item("visible.png", { resultSet }),
+    item("visible.png", { resultSet, title: "Red Apple" }),
     item("deleted.png", { index: 1 }),
     // Made later, so the chosen run's result is numbered first.
     item("unrelated.png", { jobId: "other", createdAt: "2026-01-02T00:00:00Z" }),
@@ -62,6 +62,7 @@ test("exact job results exclude unrelated and deleted outputs and expose prompts
       index: 0,
       number: 1,
       status: "done",
+      title: "Red Apple",
       type: "image",
       url: "/comfy/view?filename=visible.png&type=media",
     },

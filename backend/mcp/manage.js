@@ -362,7 +362,7 @@ export function registerManageTools({
           media.adopt(owner, refs, { assets: [asset.id] });
           return mcpJson({
             reference_asset_id: asset.id,
-            link: `${media.publicUrl}/images/${encodeURIComponent(itemId)}`,
+            link: media.itemUrl(owner, itemId),
           });
         }
         if (action === "mark_viewed") {
@@ -445,13 +445,7 @@ export function registerManageTools({
               title,
               link: media.pageUrl(owner, source.jobId, index),
             };
-          } else {
-            const path = source.type === "video" ? "videos" : "images";
-            lineage.source = {
-              title,
-              link: `${media.publicUrl}/${path}/${encodeURIComponent(source.id)}`,
-            };
-          }
+          } else lineage.source = { title, link: media.itemUrl(owner, source.id) };
         }
         return mcpJson(lineage);
       }
@@ -965,7 +959,7 @@ export function registerManageTools({
             suggestions: matches.map(({ source, ...entry }) => ({
               ...entry,
               source_id: source.id,
-              source: `${media.publicUrl}/images/${encodeURIComponent(source.id)}`,
+              source: media.itemUrl(owner, source.id),
             })),
           });
         }
