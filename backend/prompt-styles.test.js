@@ -60,7 +60,6 @@ test("each kind sorts enabled labels before Custom, and the default falls back t
   assert.deepEqual(ids("animate"), [
     "action",
     "living",
-    "changing-light",
     "cinematic",
     "atmosphere",
     "reaction",
