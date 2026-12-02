@@ -117,6 +117,8 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
     await browser.getByRole("button", { name: "Search Civitai" }).click();
   await search.fill("ink");
   await expect.poll(() => asked.at(-1)).toBe("/models?query=ink");
+  // A phone's open search fills the bar; leaving it keeps the query.
+  await search.press("Escape");
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
   await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA");
