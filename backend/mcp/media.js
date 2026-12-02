@@ -9,6 +9,7 @@ import {
   isCloudVideoProfile,
   loraName,
   loraRejection,
+  modelKeyName,
   pictureSlots,
   profileBackendLabels,
   runBackend,
@@ -439,14 +440,13 @@ export class McpMedia {
     );
     return (id) => names.get(id) || "";
   }
-  /** A gallery item's readable model: its profile's short name, else what the item recorded. */
+  /** A gallery item's readable model: its profile's short name, else what the item recorded, read as words. */
   async itemModels(owner) {
     const named = await this.profileNames(owner);
-    return (item) =>
-      named(item.settings?.profileId) ||
-      item.settings?.modelName ||
-      item.model ||
-      item.settings?.profileId;
+    return (item) => {
+      const recorded = item.settings?.modelName || item.model || item.settings?.profileId;
+      return named(item.settings?.profileId) || (recorded ? modelKeyName(recorded) : undefined);
+    };
   }
   async profiles(kind = "all", owner = "") {
     const models = await this.catalogue(owner);

@@ -136,6 +136,11 @@ test("an outfit and a scene go in after the character's lead in that order, and 
   assert.equal(withPart("Walking slowly.", outfit), `${outfit} Walking slowly.`);
 });
 
+test("an outfit written as its own sentence reads on in the outfit's sentence, names kept", () => {
+  assert.equal(outfitPart("A plain grey hoodie."), "The person wears a plain grey hoodie.");
+  assert.equal(outfitPart("Levi's jeans"), "The person wears Levi's jeans.");
+});
+
 test("a reference is the img2img start image only where the profile neither edits with it nor guides by it", () => {
   const slots = [{ id: "image" }, { id: "face", role: "identity" }];
   assert.equal(startImageSlot({ mediaInputs: slots }), "image");

@@ -138,7 +138,7 @@ test("A linked ten-reference stack fills declared slots and keeps Start/End inde
     await (
       await openReferenceChoices(page)
     )
-      .getByRole("button", { name: "Use reference: Shared frame", exact: true })
+      .getByRole("button", { name: "Use reference: Shared Frame", exact: true })
       .click();
     if (isMobile) await expect(adding).toBeHidden();
   }
