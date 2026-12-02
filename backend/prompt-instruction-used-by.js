@@ -86,7 +86,6 @@ export const promptInstructionUsedBy = {
   negative: "Write Negative",
   "new-project-idea": "New Project suggestions",
   "new-prompt-ideas": "ideas for an empty prompt",
-  "opening-frame-idea-directions": "Animate suggestions",
   "preserve-identity": "prompt writers",
   "project-brief": "project briefs",
   "project-diversity": "project ideas",
