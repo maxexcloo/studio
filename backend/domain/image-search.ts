@@ -136,13 +136,12 @@ export function createImageSearch(options: {
   let failed = "";
   return {
     ...work,
-    /** Loads the text encoder soon after Studio starts, so the first search doesn't wait seconds for it. */
-    start() {
-      work.start();
-      // Building its tokenizer blocks the event loop for about a second, so it waits out the start.
-      setTimeout(() => {
-        if (options.enabled() && encoder.downloaded()) encoder.embedText("").catch(() => {});
-      }, 30_000).unref();
+    /**
+     * Loads the text encoder (about two seconds, a second of it blocking the event loop) so the
+     * first search doesn't wait for it. Studio awaits it before listening.
+     */
+    async warm() {
+      if (options.enabled() && encoder.downloaded()) await encoder.embedText("").catch(() => {});
     },
     /** A pass first forgets vectors of images that left the gallery. */
     startPass(scope: PassScope) {
