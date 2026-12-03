@@ -60,6 +60,7 @@ import type { DreamActivity } from "../../shared/taste.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
+import { keptTriggers } from "../lora/prompts.js";
 import { tierOf } from "../mcp/tiers.js";
 import {
   readRuntimeDocument,
@@ -318,6 +319,7 @@ interface DreamLora {
   name: string;
   strength: number;
   enabled: true;
+  triggers?: boolean | string[];
 }
 /** A LoRA to load, without a strength where Dream has learnt none. */
 type DreamLoraPick = Omit<DreamLora, "strength"> & { strength?: number };
@@ -513,6 +515,8 @@ const extendShare = 35;
 const sourceRestMs = 86_400_000;
 /** Percent of standalone still animations that try a checked modifier when one is available. */
 const animateModifierShare = 25;
+/** Percent of compatible video runs that try one more LoRA when the source supports it. */
+const videoLoraShare = 25;
 /** Percent of videos that remaster a kept or liked clip, drawn only while one qualifies (`remaster`). */
 const remasterShare = 10;
 /** A remaster's frame has at least this many times its source's pixels, unless its model is a stronger tier. */
@@ -974,6 +978,7 @@ export function createDream(options: {
   loraStrengths(name: string, current: number): number[];
   /** A LoRA's readable name, as the Library shows it. */
   loraName(name: string): string;
+  matchVideoLoras(profile: DreamProfile, prompt: string, avoid: string, names: string[]): string[];
   /** What a LoRA does, from its catalogue description. */
   loraDescription(name: string): string | undefined;
   /** Whether a LoRA is a slider or concept, whose one target must be visible to show. */
@@ -2046,13 +2051,14 @@ export function createDream(options: {
         )
         .map((key) => [key, input[key]]),
     );
-  const requestedLoras = (input: GenerationInput): DreamLora[] =>
+  const requestedLoras = (input: GenerationInput, keepTriggers = false): DreamLora[] =>
     (Array.isArray(input.loras) ? input.loras : [])
       .filter((lora) => lora?.name && activeLora(lora))
       .map((lora) => ({
         name: String(lora.name),
         strength: Number(lora.strength ?? 1),
         enabled: true,
+        ...(keepTriggers && keptTriggers(lora.triggers)),
       }));
   /** The enabled LoRAs of a seed's input that the profile can still load. */
   const lorasOf = (profile: DreamProfile, input: GenerationInput) =>
@@ -2103,8 +2109,8 @@ export function createDream(options: {
    * Models access) that suit its model family. A LoRA for another family is left out rather than
    * failing the run. None on a profile that does best without LoRAs.
    */
-  const fit = (profile: DreamProfile, loras: DreamLoraPick[]) => {
-    if (profile.capabilities?.defaultLoras === false) return [];
+  const fit = (profile: DreamProfile, loras: DreamLoraPick[], automatic = true) => {
+    if (automatic && profile.capabilities?.defaultLoras === false) return [];
     const available = new Set(profile.options?.loras || []);
     return options.fitLoras(
       profile,
@@ -3399,14 +3405,26 @@ export function createDream(options: {
       (!job.parentItemId || !continuationSource(job.ownerId, job.parentItemId))
     )
       return "The source video is no longer kept or liked.";
-    if (allowsUncensored(job.ownerId)) return;
+    const allowUncensored = allowsUncensored(job.ownerId);
+    const loras = kindOf(job.input) === "video" ? requestedLoras(job.input) : [];
+    if (loras.length) {
+      const project = job.dream?.projectId
+        ? options.projects(job.ownerId).find(({ id }) => id === job.dream?.projectId)
+        : undefined;
+      if (loras.some(({ name }) => !loraAllowed(project, name)))
+        return "The project no longer allows the selected LoRAs.";
+      const hidden = allowUncensored ? undefined : options.uncensoredLoras();
+      if (loras.some(({ name }) => hidden?.has(name)))
+        return "Dream's content setting does not allow the selected LoRAs.";
+    }
+    if (allowUncensored) return;
     const access = options.access(job.ownerId);
     if (!access) return "This account is unavailable.";
     const pinnedExtension = job.dream?.arm === "extend" && Boolean(job.input.profileBackend);
     const { profiles } = await options.catalogue(job.ownerId, access.account, !pinnedExtension);
     const profile = profiles.find((item) => item.id === job.input.profileId);
     if (!profile) return "The model is no longer ready.";
-    return dreamProfileIssue(job, profile, allowsUncensored(job.ownerId));
+    return dreamProfileIssue(job, profile, allowUncensored);
   }
   function continuationSource(ownerId: string, id: string) {
     const [item] = options.gallery(ownerId, {
@@ -3601,6 +3619,103 @@ export function createDream(options: {
     write(ownerId, latest);
     likeUses.used(ownerId, extend ? "extend" : "animate", [item.id]);
   }
+  function videoSourceProject(ownerId: string, item: DreamItem) {
+    const projectId =
+      item.dream?.projectId ||
+      (item.chat && options.chats(ownerId)[item.chat.conversationId]?.projectId);
+    return projectId ? options.projects(ownerId).find(({ id }) => id === projectId) : undefined;
+  }
+
+  /** Keep eligible source adapters and occasionally draw one that matches the shot. */
+  function videoLoras(
+    ownerId: string,
+    profile: DreamProfile,
+    { item, extend, project }: Pick<DreamVideoSource, "item" | "extend" | "project">,
+    input: GenerationInput,
+    uncensored: boolean,
+  ): { stack: DreamLora[]; tried?: string } | null {
+    const prior = requestedLoras(input, true);
+    const limit = Math.min(profile.maxLoras ?? maxLoras, maxLoras);
+    if (extend && !prior.length) return { stack: [] };
+    const library = options.loraLibrary(ownerId);
+    const hidden = uncensored ? new Set<string>() : options.uncensoredLoras();
+    const permitted = (name: string) => !hidden.has(name) && loraAllowed(project, name);
+    if (extend) {
+      const stack = fit(profile, prior, false);
+      // Changing an adapter or its strength would change the subject or motion across the join.
+      return library &&
+        prior.length <= limit &&
+        stack.length === prior.length &&
+        prior.every(
+          ({ name, strength }, index) =>
+            permitted(name) && stack[index].name === name && stack[index].strength === strength,
+        )
+        ? { stack }
+        : null;
+    }
+    if (
+      !library ||
+      !limit ||
+      !profile.options?.loras?.length ||
+      project?.constraints.loras === "none"
+    )
+      return { stack: [] };
+    const allowed = (name: string) => permitted(name) && library.ratings[name] !== "disliked";
+    const stack = fit(
+      profile,
+      prior.filter(
+        ({ name }) => allowed(name) && (item.type === "video" || !options.loraTargeted(name)),
+      ),
+    )
+      .filter(activeLora)
+      .slice(0, limit);
+    if (stack.length >= limit) return { stack };
+    const candidates = fit(
+      profile,
+      profile.options.loras
+        .filter((name) => allowed(name) && !stack.some((lora) => lora.name === name))
+        .map((name) => ({ name, enabled: true as const })),
+    ).filter(activeLora);
+    if (!candidates.length) return { stack };
+    const context = [
+      item.caption?.text,
+      item.title,
+      input.prompt || item.prompt || item.dream?.prompt,
+      project?.brief.description,
+      project?.brief.styles,
+      project?.brief.loras?.join(", "),
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const avoid = [
+      input.negative,
+      project?.brief.avoid,
+      ...options.taste.area(ownerId, "dream").exclusions,
+    ]
+      .filter(Boolean)
+      .join("\n");
+    const matches = options.matchVideoLoras(
+      profile,
+      context,
+      avoid,
+      candidates.map(({ name }) => name),
+    );
+    if (!matches.length || !chance(videoLoraShare)) return { stack };
+    const fitted = new Map(candidates.map((lora) => [lora.name, lora]));
+    const extra = drawn(
+      matches.flatMap((name, index): [DreamLora, number][] => {
+        const lora = fitted.get(name);
+        return lora ? [[lora, (library.ratings[name] === "liked" ? 2 : 1) / (index + 1)]] : [];
+      }),
+    );
+    return extra
+      ? {
+          stack: [...stack, extra],
+          tried: `Exploring ${options.loraName(extra.name)} for this shot`,
+        }
+      : { stack };
+  }
+
   async function animate(
     ownerId: string,
     record: DreamRecord,
@@ -3652,7 +3767,27 @@ export function createDream(options: {
       selectedTheme && !selectedTheme.custom && (!selectedTheme.uncensored || access.uncensored)
         ? selectedTheme
         : undefined;
-    const uncensored = theme?.uncensored || uncensoredShare(access);
+    const allowUncensored = access.uncensored;
+    const uncensored = !extend && (theme?.uncensored || uncensoredShare(access));
+    const sourceInput = {
+      ...(item.jobId ? store.jobInput(ownerId, item.jobId) : undefined),
+      ...item.settings,
+    };
+    const adapters = videoLoras(
+      ownerId,
+      profile,
+      { item, extend, project },
+      sourceInput,
+      extend ? allowUncensored : Boolean(uncensored),
+    );
+    if (!adapters) return "The source video's LoRAs aren't available for an exact continuation.";
+    const { stack: loras, tried } = adapters;
+    const restrictedLoras =
+      extend && allowUncensored && loras.length ? options.uncensoredLoras() : undefined;
+    const uncensoredContinuation =
+      extend &&
+      allowUncensored &&
+      (item.dream?.uncensored || loras.some(({ name }) => restrictedLoras?.has(name)));
     const checked = !extend && !project?.animationTheme && options.animateModifiers?.(ownerId);
     const modifiers =
       checked && checked.length
@@ -3750,7 +3885,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
                 .update(JSON.stringify([ownerId, item.id]))
                 .digest("hex")}`,
             }),
-        loras: [],
+        loras,
         referenceAssets: [
           {
             assetId: reference.id,
@@ -3767,10 +3902,13 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           prompt: "",
           why: "",
           at: stamp(),
-          ...(uncensored ? { uncensored: true as const } : {}),
+          ...(uncensored || uncensoredContinuation ? { uncensored: true as const } : {}),
           arm: extend ? "extend" : "animate",
           ...(continuation && { videoTotalSeconds: continuation.target }),
-          ...(item.dream?.projectId ? { projectId: item.dream.projectId } : {}),
+          ...(tried && { inputs: { choice: `${profile.label || profile.id} · ${tried}` } }),
+          ...(project?.id || item.dream?.projectId
+            ? { projectId: project?.id || item.dream?.projectId }
+            : {}),
           ...(motion && { motion }),
           source: reason,
         },
@@ -3790,7 +3928,6 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const allowUncensored = access.uncensored;
     const used = new Set(record.remastered);
     const forbidden = explicitExclusions(options.taste.area(ownerId, "dream").exclusions);
-    const hidden = allowUncensored ? new Set<string>() : options.uncensoredLoras();
     const cooldowns = profileCooldowns(ownerId, 1);
     const { profiles } = await options.catalogue(ownerId, access.account);
     const ready = profiles.filter(
@@ -3866,10 +4003,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const { profile } = choice;
     const slot = dreamVideoSlot(profile);
     if (!slot || !targets.some((target) => target.id === profile.id)) return false;
-    const picks = (Array.isArray(input.loras) ? input.loras : []).filter(
-      (lora: { name?: string; enabled?: boolean }) =>
-        lora?.name && lora.enabled !== false && !hidden.has(lora.name),
-    ) as DreamLoraPick[];
+    const project = videoSourceProject(ownerId, item);
+    const adapters = videoLoras(
+      ownerId,
+      profile,
+      { item, extend: false, project },
+      input,
+      Boolean(allowUncensored && item.dream?.uncensored),
+    );
+    if (!adapters) return false;
+    const { stack: loras, tried } = adapters;
     const label = profile.label || profile.id;
     const at = choice.size ? `${choice.size.width}×${choice.size.height}` : "";
     const { slot: _slot, ...reference } = frame;
@@ -3888,7 +4031,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         prompt,
         // Already written: the source's record keeps its title and explains the prompt.
         ...(writing && typeof writing === "object" ? { writing: { ...writing, prompt } } : {}),
-        loras: picks.length ? fit(profile, picks) : [],
+        loras,
         referenceAssets: [{ ...reference, slot: slot.id }],
       },
       access.account,
@@ -3904,9 +4047,16 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ...(item.dream?.uncensored ? { uncensored: true as const } : {}),
           arm: "remaster",
           inputs: {
-            choice: `${label}, remastering a clip made on ${sourceLabel || "another model"} at ${size.width}×${size.height}`,
+            choice: [
+              `${label}, remastering a clip made on ${sourceLabel || "another model"} at ${size.width}×${size.height}`,
+              tried,
+            ]
+              .filter(Boolean)
+              .join(". "),
           },
-          ...(item.dream?.projectId ? { projectId: item.dream.projectId } : {}),
+          ...(project?.id || item.dream?.projectId
+            ? { projectId: project?.id || item.dream?.projectId }
+            : {}),
         },
       },
     );

@@ -158,6 +158,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     negatives: {} as Record<string, string>,
     /** Gallery items deleted or hidden since Dream listed them, which can't be referenced. */
     gone: new Set<string>(),
+    videoLoraMatches: (_prompt: string, _avoid: string, _names: string[]): string[] => [],
     targeted: new Set<string>(),
     descriptions: {} as Record<string, string>,
     visibleLoras: async (
@@ -345,6 +346,8 @@ function fixture(t: TestContext, catalogue = profiles) {
     // A LoRA without a published range: 0 to 2, as the Library's default.
     loraStrengths: (_name, current) => loraStrengthSpread({}, current),
     loraName: (name) => name.replace(/\.safetensors$/, ""),
+    matchVideoLoras: (_profile, prompt, avoid, names) =>
+      state.videoLoraMatches(prompt, avoid, names),
     loraDescription: (name) => state.descriptions[name],
     loraTargeted: (name) => state.targeted.has(name),
     visibleLoras: (_ownerId, _profile, caption, negative, names) =>
@@ -4388,6 +4391,68 @@ const dreamModifier = {
   modifier: true,
 };
 
+test("Dream tries only a fitting and relevant video LoRA and respects the project's list", async (t) => {
+  const wan = profiles.find(({ id }) => id === "wan")!;
+  const catalogue = profiles.map((profile) =>
+    profile === wan
+      ? {
+          ...wan,
+          options: {
+            loras: [
+              "film.safetensors",
+              "ink.safetensors",
+              "klein.safetensors",
+              "explicit.safetensors",
+              "unrelated.safetensors",
+            ],
+          },
+        }
+      : profile,
+  );
+  const { dream, state, generated, dreamOnce, projects } = fixture(t, catalogue);
+  state.idleMinutes.video = 0;
+  state.loras.alice = { ratings: { "ink.safetensors": "disliked" } };
+  const coast = projects.create("alice", {
+    name: "Coast",
+    brief: { description: "Follow the runner over dunes", avoid: "Handheld footage" },
+    constraints: {
+      loras: ["film.safetensors", "ink.safetensors", "klein.safetensors", "explicit.safetensors"],
+    },
+  });
+  const bare = projects.create("alice", { name: "No Effects", constraints: { loras: "none" } });
+  await dream.save("alice", { enabled: true, images: false, dailyVideos: 5 });
+  const still = (id: string, projectId: string) =>
+    generated({
+      id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      prompt: "A runner at the coast",
+      caption: { text: "Wind catches the runner's coat" },
+      rating: "liked",
+      dream: { prompt: "", why: "", at: "", state: "kept", projectId },
+    });
+  let calls = 0;
+  state.videoLoraMatches = (prompt, avoid, names) => {
+    calls++;
+    assert.match(prompt, /Wind catches the runner's coat/);
+    assert.match(prompt, /Follow the runner over dunes/);
+    assert.match(avoid, /Handheld footage/);
+    assert.deepEqual(names, ["film.safetensors"]);
+    return names;
+  };
+  still("coast", coast.id);
+  const job = await dreamOnce();
+  assert.deepEqual(job?.input.loras, [{ name: "film.safetensors", enabled: true, strength: 0.6 }]);
+  assert.match(job!.dream!.inputs!.choice!, /Exploring film/);
+  assert.equal(await dream.queuedProfileIssue(job!), undefined);
+  projects.update("alice", coast.id, { constraints: { loras: "none" } }, "you");
+  assert.match((await dream.queuedProfileIssue(job!))!, /project no longer allows/);
+  still("bare", bare.id);
+  assert.deepEqual((await dreamOnce())?.input.loras, []);
+  assert.equal(calls, 1);
+});
+
 test("Dream sometimes animates with an account's checked modifiers without changing continuity", async (t) => {
   const { dream, dreamOnce, generated, state, dataDir } = fixture(t);
   createPromptStyleStore({ dataDir }).save([
@@ -5112,6 +5177,7 @@ const ltxVideo = {
   defaults: { fps: 24, frames: 121 },
   constraints: { frames: { min: 17, max: 161, step: 8, offset: 1 } },
   mediaInputs: [{ id: "start", role: "start" }],
+  options: { loras: ["film.safetensors"] },
 };
 
 async function longerVideoFixture(t: TestContext, videoTotalSeconds: 20 | 30 = 20) {
@@ -5134,13 +5200,18 @@ const dreamVideo = (id: string, playbackDurationMs?: number): DreamItem => ({
 
 test("long Dream videos progress from the latest kept clip, one segment per verdict, within the existing frame grid", async (t) => {
   const { dream, state, generated, dreamOnce } = await longerVideoFixture(t);
-  generated(dreamVideo("opening", 8_290));
+  const film = [{ name: "film.safetensors", strength: 0.5, enabled: true, triggers: false }];
+  state.loras.alice = { ratings: { "film.safetensors": "disliked" } };
+  const opening = dreamVideo("opening", 8_290);
+  generated({ ...opening, settings: { ...opening.settings, loras: film } });
+  state.videoLoraMatches = () => assert.fail("Extensions never explore adapters");
   assert.equal(await dreamOnce(), undefined);
   dream.keep("alice", "opening");
   dream.keep("alice", "opening");
   const first = await dreamOnce();
   assert.equal(first?.parentItemId, "opening");
   assert.equal(first?.input.profileId, ltxVideo.id);
+  assert.deepEqual(first?.input.loras, film);
   assert.equal(first?.input.frames, 161);
   assert.equal(first?.dream?.videoTotalSeconds, 20);
   assert.equal(await dreamOnce(), undefined);
@@ -5240,7 +5311,7 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   const fast = video("ltx-fast", "LTX Distilled · 8 Steps", 1024, 8);
   const quality = {
     ...video("ltx-quality", "LTX · 30 Steps", 1024, 30),
-    options: { loras: ["film.safetensors"] },
+    options: { loras: ["film.safetensors", "motion.safetensors"] },
   };
   const small = video("small", "Small · 30 Steps", 512, 30);
   assert.deepEqual(
@@ -5260,6 +5331,9 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.deepEqual(remasterTargets({ width: 1024, height: 1024 }, quality, [quality]), []);
 
   const fx = fixture(t, [...profiles, fast, quality]);
+  fx.state.loras.alice = { ratings: {} };
+  fx.state.videoLoraMatches = (prompt, _avoid, names) =>
+    prompt.includes("the camera follows") ? names : [];
   fx.state.idleMinutes.video = 0;
   fx.state.video = "ltx-quality";
   await fx.dream.save("alice", { enabled: true, images: false, videos: true, dailyVideos: 10 });
@@ -5309,10 +5383,12 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.equal((remaster.input.writing as { title?: string }).title, "Clip quick");
   // The chosen 8 seconds, on the profile's frame grid.
   assert.equal(remaster.input.frames, 193);
-  // Only the LoRAs its new profile can load go with it.
+  // Keep the compatible source adapter and try a matching effect without changing the prompt.
   assert.deepEqual(remaster.input.loras, [
     { name: "film.safetensors", strength: 0.5, enabled: true },
+    { name: "motion.safetensors", strength: 1, enabled: true },
   ]);
+  assert.match(remaster.dream.inputs!.choice!, /Exploring motion/);
   assert.deepEqual(remaster.input.referenceAssets, [
     { assetId: "asset-quick", source: "gallery", slot: "ltx-quality-start" },
   ]);

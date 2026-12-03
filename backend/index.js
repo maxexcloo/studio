@@ -42,7 +42,7 @@ import {
   promptAssistantOff,
   registerAssistantRoutes,
 } from "./assistant-routes.js";
-import { isTargeted } from "./assistant.js";
+import { isTargeted, matchVideoLoras } from "./assistant.js";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
@@ -159,7 +159,7 @@ import { modelFileReferences, profileDefinitions } from "./library/file-users.js
 import { importStore } from "./library/imports.js";
 import { fillVideoMetadata } from "./library/library.js";
 import { registerLibraryRoutes } from "./library/routes.js";
-import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import {
   catalogueLoraInfo,
   familiesFromMetadata,
@@ -1154,11 +1154,20 @@ const dream = createDream({
       const { min, max } = loraStrengthRange(info);
       // The LoRA picker's default for a LoRA added without a strength.
       const strength = Math.min(max, Math.max(min, lora.strength ?? loraDefaultStrength(info)));
-      return info?.hidden || optionalLoraPolicyIssue({ name: lora.name, strength }, info, profile)
+      return info?.hidden ||
+        optionalLoraIssue([lora], { [lora.name]: info }) ||
+        optionalLoraPolicyIssue({ name: lora.name, strength }, info, profile)
         ? []
         : [{ ...lora, strength }];
     }),
   loraStrengths: (name, current) => loraStrengthSpread(catalogueLoraInfo(name), current),
+  matchVideoLoras: (profile, prompt, avoid, names) =>
+    matchVideoLoras({
+      profile,
+      prompt,
+      avoid,
+      loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
+    }),
   loraDescription: (name) => catalogueLoraInfo(name).description,
   loraTargeted: (name) => isTargeted({ name, info: catalogueLoraInfo(name) }),
   // With the trigger words a run adds, since a concept's trigger puts its target in the shot.

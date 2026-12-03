@@ -459,6 +459,19 @@ export function preFilterLoras({ profile, prompt, loras = [], liked = [], limit 
   return scored.sort((a, b) => b.score - a.score || a.name.localeCompare(b.name)).slice(0, limit);
 }
 
+/** Matches known video adapters without inferring a slider or concept's visibility from keywords. */
+export function matchVideoLoras({ profile, prompt, avoid, loras }) {
+  const supported = loras.filter(
+    (lora) => loraCompatibility(lora.info, profile) === "fits" && !isTargeted(lora),
+  );
+  const excluded = new Set(
+    preFilterLoras({ profile, prompt: avoid, loras: supported }).map(({ name }) => name),
+  );
+  return preFilterLoras({ profile, prompt, loras: supported })
+    .filter(({ name, score }) => score >= 1.25 && !excluded.has(name))
+    .map(({ name }) => name);
+}
+
 const suggestion = ({ name, info }, reason, strength = suggestedStrength(info)) => {
   const { min, max } = loraStrengthRange(info);
   const bounded = Math.min(max, Math.max(min, strength));
