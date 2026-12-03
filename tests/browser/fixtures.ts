@@ -787,6 +787,7 @@ export async function fixtures(page: Page) {
       if (item) item.viewed = true;
       return respond({ ok: true });
     }
+    if (/^\/api\/gallery\/items\/[^/]+\/related$/.test(path)) return respond({ items: [] });
     if (path.startsWith("/api/gallery/items/")) {
       const item = gallery.find((i) => i.id === decodeURIComponent(path.split("/")[4]));
       return item

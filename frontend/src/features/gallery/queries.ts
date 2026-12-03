@@ -379,6 +379,15 @@ export const galleryItemQuery = (id: string) =>
     queryFn: () => api<{ item: MediaItem }>(`/api/gallery/items/${encodeURIComponent(id)}`),
   });
 
+export const galleryRelatedQuery = (id: string) =>
+  queryOptions({
+    queryKey: [...galleryKey, "related", id],
+    queryFn: ({ signal }) =>
+      api<{ items: MediaItem[] }>(`/api/gallery/items/${encodeURIComponent(id)}/related`, {
+        signal,
+      }),
+  });
+
 /** Resolves an account's result number without changing the media-ID API used by Details. */
 export const viewerItemQuery = (id: string) =>
   isResultNumber(id)

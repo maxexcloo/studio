@@ -785,12 +785,17 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   }, [routerNavigate, source]);
   const showItem = useCallback(
     (item: MediaItem) => {
+      if (item.number && item.status === "done")
+        client.setQueryData(
+          viewerItemQuery(viewerItemId(item)).queryKey,
+          (saved) => saved ?? { item },
+        );
       void routerNavigate(viewerPath(item), {
         replace: true,
         state,
       });
     },
-    [routerNavigate, state],
+    [client, routerNavigate, state],
   );
   const closeViewer = useCallback(() => {
     if (latest.current.activeRouteKey !== location.key) return;

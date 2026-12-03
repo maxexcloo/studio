@@ -80,6 +80,30 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   );
   assert.deepEqual(detailed.items[0].resultSet, resultSet);
   assert.deepEqual(await (await fetch(`${base}/api/gallery/jobs/missing`)).json(), { items: [] });
+
+  const related = (id, extra) => item(id, { jobId: id, url: `/media/${id}.png`, ...extra });
+  setGallery([
+    related("source", {}),
+    related("focus", { parentItemId: "source", resultSet }),
+    related("later", { parentItemId: "focus" }),
+    related("sibling", { parentItemId: "source" }),
+    related("separate", { parentItemId: "source", derived: true }),
+    related("set-mate", { resultSet: { ...resultSet, index: 1 } }),
+    related("other-account-version", { parentItemId: "focus", ownerId: "other" }),
+    related("other-account-set-mate", { resultSet, ownerId: "other" }),
+    related("dream", { parentItemId: "focus", dream: { state: "unseen" } }),
+  ]);
+  const family = await (await fetch(`${base}/api/gallery/items/focus/related`)).json();
+  assert.deepEqual(family.items.map(({ id }) => id).sort(), [
+    "later",
+    "set-mate",
+    "sibling",
+    "source",
+  ]);
+  assert.equal(
+    (await fetch(`${base}/api/gallery/items/other-account-version/related`)).status,
+    404,
+  );
   setGallery([]);
   assert.deepEqual(await (await fetch(`${base}/api/gallery/jobs/chosen`)).json(), { items: [] });
 });
