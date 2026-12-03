@@ -32,10 +32,10 @@ import {
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, runJob } from "./jobs.js";
-import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
-import { loraInfos } from "./lora/info.js";
-import { withLoraTriggers } from "./lora/prompts.js";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
+import { loraInfos } from "./lora/info.ts";
+import { withLoraTriggers } from "./lora/prompts.ts";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
@@ -879,7 +879,7 @@ export function createGenerationSubmission({
               loraAdapter: workflow.loraStack?.adapter,
               loraBase,
             };
-            const infos: Record<string, unknown> = await loraInfos(
+            const infos = await loraInfos(
               routed.backend,
               requested.map(({ name }) => name),
               {

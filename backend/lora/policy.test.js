@@ -15,8 +15,8 @@ import {
   loraStrengthRange,
   loraStrengthSweep,
 } from "../../shared/profiles.ts";
-import { enrichLocalLoraInfo, optionalLoraPolicyIssue } from "./catalogue.js";
-import { compatibleLoras, strengthRange } from "./policy.js";
+import { enrichLocalLoraInfo, optionalLoraPolicyIssue } from "./catalogue.ts";
+import { compatibleLoras, strengthRange } from "./policy.ts";
 
 const profile = {
   id: "custom:fl",
@@ -175,15 +175,15 @@ test("packaged server catalogue imports and applies policy without a source tree
     fs.mkdirSync(path.join(scratch, "shared"));
     fs.writeFileSync(path.join(scratch, "package.json"), JSON.stringify({ type: "module" }));
     for (const name of [
-      "policy.js",
-      "catalogue.js",
+      "policy.ts",
+      "catalogue.ts",
       "../../shared/profiles.ts",
       "../../shared/titles.ts",
     ]) {
       fs.copyFileSync(fileURLToPath(new URL(name, import.meta.url)), path.join(server, name));
     }
     assert.equal(fs.existsSync(path.join(scratch, "frontend")), false);
-    const packaged = await import(pathToFileURL(path.join(server, "catalogue.js")).href);
+    const packaged = await import(pathToFileURL(path.join(server, "catalogue.ts")).href);
     assert.match(
       packaged.optionalLoraPolicyIssue({ name: "effect", strength: 1 }, effect, {
         ...profile,

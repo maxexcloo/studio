@@ -16,7 +16,7 @@ import { type RouteAccount } from "../domain/direct-route.ts";
 import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import type { Store } from "../domain/store.ts";
 import { families } from "../family-catalogue.ts";
-import { uncensoredLoraNames } from "../lora/info.js";
+import { uncensoredLoraNames } from "../lora/info.ts";
 import { RadianceClient, radianceInfo, retainRadianceSongGuides } from "../providers/radiance.ts";
 import type { loadRuntime } from "../runtime/bootstrap.ts";
 import { logWarning } from "../runtime/crash-log.ts";
@@ -647,7 +647,7 @@ export function accountMayUseLoras(req: AccountRequest) {
 export function loraAllowed(access: Parameters<typeof mayUseFeature>[0]) {
   if (!access || mayUseFeature(access, "uncensoredModels")) return () => true;
   const hidden = uncensoredLoraNames();
-  return (name: unknown) => !hidden.has(name);
+  return (name: unknown) => typeof name !== "string" || !hidden.has(name);
 }
 
 // Every family's display name, from the catalogue that defines the family.

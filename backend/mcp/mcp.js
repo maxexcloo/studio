@@ -25,16 +25,16 @@ import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
 import { promptInstruction } from "./../prompt-instructions.ts";
 import { adminInstructions, registerAdminTools } from "./admin.js";
-import { createChatAssistantMemory, registerAssistantTools } from "./assistant.js";
+import { createChatAssistantMemory, registerAssistantTools } from "./assistant.ts";
 import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
-import { controlInstructions, registerGpuTools } from "./gpu.js";
+import { controlInstructions, registerGpuTools } from "./gpu.ts";
 import { registerManageTools } from "./manage.js";
 import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.js";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.ts";
 import { registerResultTools } from "./results.js";
-import { registerVariantsTool } from "./variants.js";
+import { registerVariantsTool } from "./variants.ts";
 
 // Review waits up to this long in all for results Studio doesn't expect to finish later.
 const defaultReviewWaitSeconds = 20;

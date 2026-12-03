@@ -1,6 +1,6 @@
 import { isCloudProfile, pictureSlots, withReferenceMode } from "../../shared/profiles.ts";
 import { profileImageSize } from "../../shared/resolution.ts";
-import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "../mcp/tiers.js";
+import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "../mcp/tiers.ts";
 import { referenceImageSize } from "./generation-defaults.ts";
 
 type Side = "cloud" | "local";

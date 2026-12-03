@@ -1,11 +1,14 @@
 import { directRoute } from "../domain/direct-route.ts";
 import { accountMayUseLoras, loraAllowed } from "../model/catalogue.ts";
 import { defaultWorkerId } from "../workers.ts";
-import { loraInfos } from "./info.js";
-import { applyLoraOps, loadLoraLibrary } from "./stacks.js";
+import { loraInfos } from "./info.ts";
+import { applyLoraOps, loadLoraLibrary } from "./stacks.ts";
 
 /** An account's LoRA ratings, and what each installed LoRA was trained for. */
-export function registerLoraRoutes(app, { installedLoras }) {
+export function registerLoraRoutes(
+  app: object,
+  { installedLoras }: { installedLoras: () => Promise<string[]> },
+) {
   directRoute(app, "GET", "/api/loras/library", (account) => {
     if (!accountMayUseLoras({ studioAccount: account }))
       return { status: 200, payload: { found: false, library: { ratings: {} } } };
@@ -29,7 +32,10 @@ export function registerLoraRoutes(app, { installedLoras }) {
         payload: { ok: true, library: applyLoraOps(body?.ops, account?.userId || "") },
       };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return {
+        status: 400,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      };
     }
   });
 

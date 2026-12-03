@@ -6,7 +6,7 @@ import {
   fullBodyPerson,
   promptListProblem,
   requestedCount,
-} from "./prompt-checks.js";
+} from "./prompt-checks.ts";
 
 test("a full-body or wide shot of a person counts; portraits and empty scenes do not", () => {
   for (const prompt of [
