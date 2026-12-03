@@ -19,21 +19,190 @@
  */
 import crypto from "node:crypto";
 
+import type { ImportedPreset } from "../civitai/library.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";
+import type { startLibraryDownload } from "./downloads.ts";
 import { gradeImport, presetGrade } from "./grade.ts";
-import { publicOffers } from "./offers.ts";
+import { type civitaiOffers, type hfOffers, publicOffers } from "./offers.ts";
+import type { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
+import type { findSubstitute } from "./substitutes.ts";
+
+type ImportState = "resolving" | "needs-files" | "downloading" | "ready" | "failed" | "cancelled";
+type ImportKind = ReturnType<typeof detectLink> | "image-file" | "described";
+type ResourceStatus =
+  | "installed"
+  | "missing"
+  | "downloading"
+  | "conflict"
+  | "unavailable"
+  | "unsupported"
+  | "substitute";
+type Recipe = NonNullable<ReturnType<typeof imageRecipe>>;
+type DownloadSpec = Parameters<typeof startLibraryDownload>[0];
+type Offer = (ReturnType<typeof civitaiOffers>[number] | ReturnType<typeof hfOffers>[number]) & {
+  spec?: DownloadSpec;
+  unavailable?: { note?: string };
+  taken?: boolean;
+};
+type Unavailable = NonNullable<ImportedPreset["resources"][number]["unavailable"]>;
+type Substitute = NonNullable<ReturnType<typeof findSubstitute>> & { profileId?: string };
+type EntryPatch = Record<string, unknown>;
+type FileWant = {
+  file: string;
+  folder: string;
+  sha256: string;
+  bytes?: number;
+  source?: Record<string, unknown>;
+};
+type ImportResource = {
+  name?: string;
+  role: string;
+  want: FileWant;
+  status: ResourceStatus;
+  version?: string;
+  versionId?: string | number;
+  spec?: DownloadSpec | null;
+  unavailable?: Unavailable;
+  note?: string;
+  baseModel?: string;
+  supported?: boolean;
+  folderGuessed?: boolean;
+  localName?: string;
+  nameOnly?: boolean;
+  accepted?: boolean;
+  unverified?: boolean;
+  verified?: string;
+  profileId?: string;
+  substitute?: Substitute;
+  exactInstalled?: boolean;
+  unsourced?: boolean;
+  optional?: boolean;
+  offered?: Offer["relation"];
+  suggested?: boolean;
+  strength?: number | null;
+  downloadId?: string;
+  downloadError?: string;
+  progress?: { receivedBytes: number; totalBytes: number };
+};
+type ImportRecord = {
+  id: string;
+  createdAt: string;
+  updatedAt?: string;
+  by: string;
+  origin: string;
+  input: {
+    kind: ImportKind;
+    url?: string;
+    presetId?: string;
+    fileName?: string;
+    format?: string;
+    fromId?: string;
+  };
+  state: ImportState;
+  title?: string;
+  resources: ImportResource[];
+  offers: Offer[];
+  grade: ReturnType<typeof gradeImport>;
+  results: {
+    catalogueKeys: string[];
+    galleryItemId?: string;
+    profileId?: string;
+    guideId?: string;
+  };
+  warnings?: string[];
+  error?: string;
+  links?: { civitaiCom?: string; civitaiRed?: string; hf?: string };
+  version?: string;
+  baseModel?: string;
+  modelType?: string;
+  uncensored?: boolean | null;
+  pendingEntries?: Record<string, EntryPatch | null>;
+  entryBase?: EntryPatch;
+  sourceText?: string;
+  picture?: boolean;
+  preset?: {
+    prompt: string;
+    negative: string;
+    settings: Record<string, unknown>;
+    warnings: string[];
+  };
+  recipe?: Pick<Recipe, "source" | "negativeUsed" | "approximate" | "extraProcessing">;
+  suggestion?: { profileId: string; profileLabel: string; model: string };
+  substituteChoices?: Record<string, "accepted" | "rejected">;
+  draft?: unknown;
+};
+type Download = {
+  id: string;
+  receivedBytes?: number;
+  totalBytes?: number;
+  status?: string;
+  error?: string;
+};
+type Person = { by?: string; origin?: string };
+type DraftOptions = Pick<Person, "by"> & { index?: number | null };
+type EngineOptions = {
+  store?: ReturnType<typeof importStore>;
+  resolveCivitai(url: string): ReturnType<typeof resolveCivitaiModel>;
+  resolveHf(url: string): ReturnType<typeof resolveHuggingFace>;
+  detect: typeof detectLink;
+  inspect(
+    want: FileWant,
+    options: { verify: boolean },
+  ): Promise<{ status: string; unverified?: boolean }>;
+  downloads(): { active?: Download | null; queued?: Download[]; recent?: Download[] };
+  startDownload(spec: DownloadSpec): ReturnType<typeof startLibraryDownload>;
+  catalogue: {
+    edit(
+      key: string,
+      patch: EntryPatch,
+      options: { by: string; origin: string; provenance: boolean },
+    ): unknown;
+  };
+  importImage(url: string): Promise<ImportedPreset>;
+  resolvePreset(id: string, options: { verify: boolean }): Promise<ImportedPreset | null>;
+  matchImage?(item: Recipe["resources"][number]): Promise<Omit<ImportResource, "role" | "status">>;
+  substituteFor?(
+    resource: ImportResource,
+    record: ImportRecord,
+  ): Substitute | null | Promise<Substitute | null>;
+  profileFor?(file: string): string | Promise<string>;
+  pictures?: {
+    save(id: string, buffer: Buffer): Promise<unknown>;
+    copy(from: string, to: string): Promise<unknown>;
+  };
+  describe?(input: { id: string }): Promise<{
+    prompt: string;
+    negative?: string;
+    profileId?: string;
+    profileLabel?: string;
+    model?: string;
+    loras?: (string | { name: string; title?: string; strength?: number })[];
+  }>;
+  vision?(): Promise<{ available: boolean; reason?: string }>;
+  draftProfile?: ((record: ImportRecord, options: { by: string; index: number }) => unknown) | null;
+  versionSpec?(versionId: string | number): Promise<DownloadSpec>;
+};
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 const importLimit = 500;
 const idPattern = /^imp-[a-z0-9]{6,40}$/;
-const states = new Set(["resolving", "needs-files", "downloading", "ready", "failed", "cancelled"]);
+const states = new Set<ImportState>([
+  "resolving",
+  "needs-files",
+  "downloading",
+  "ready",
+  "failed",
+  "cancelled",
+]);
 const folders = new Set(Object.keys(catalogueKinds));
 const now = () => new Date().toISOString();
 /** Imports whose name-and-size matches are being hashed in the background. */
-const verifying = new Set();
+const verifying = new Set<string>();
 
 /** A new record id: time-ordered, never reused. */
 export function importId(at = Date.now()) {
@@ -45,25 +214,28 @@ export function createImportStore({
   dataDir = currentDataDir(),
   limit = importLimit,
   log = logger,
-} = {}) {
+}: { dataDir?: string; limit?: number; log?: Pick<typeof logger, "warn"> } = {}) {
   const db = runtimeDatabase(dataDir);
-  const write = (record) =>
+  const write = (record: ImportRecord) =>
     db
       .prepare(
         "INSERT INTO studio_library_imports (id, value) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET value = excluded.value",
       )
       .run(record.id, JSON.stringify(record));
-  const erase = (id) => db.prepare("DELETE FROM studio_library_imports WHERE id = ?").run(id);
-  let index = null;
+  const erase = (id: string) =>
+    db.prepare("DELETE FROM studio_library_imports WHERE id = ?").run(id);
+  let index: Map<string, ImportRecord> | null = null;
   // Each import's failure is logged once: records are saved again while they stay failed.
-  const failures = new Map();
+  const failures = new Map<string, string | undefined>();
 
   function load() {
     if (index) return index;
     index = new Map();
-    for (const { id, value } of db.prepare("SELECT id, value FROM studio_library_imports").all()) {
+    for (const { id, value } of db
+      .prepare("SELECT id, value FROM studio_library_imports")
+      .all() as { id: string; value: string }[]) {
       try {
-        const record = JSON.parse(value);
+        const record = JSON.parse(value) as ImportRecord;
         if (record?.id !== id || !states.has(record.state)) continue;
         // Interrupted while resolving: say so instead of resolving forever.
         if (record.state === "resolving") {
@@ -74,10 +246,10 @@ export function createImportStore({
         }
         index.set(id, record);
       } catch (error) {
-        log.warn?.(`Skipped unreadable import ${id}: ${error.message}`);
+        log.warn?.(`Skipped unreadable import ${id}: ${messageOf(error)}`);
       }
     }
-    prune();
+    prune(index);
     return index;
   }
 
@@ -87,7 +259,7 @@ export function createImportStore({
       (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id),
     );
 
-  function prune() {
+  function prune(index: Map<string, ImportRecord>) {
     const sorted = [...index.values()].sort(
       (a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id),
     );
@@ -97,10 +269,10 @@ export function createImportStore({
     }
   }
 
-  function put(record) {
+  function put(record: ImportRecord) {
     if (!idPattern.test(record?.id || "")) throw new Error("An import needs a valid id.");
     if (!states.has(record.state)) throw new Error(`Unknown import state ${record.state}.`);
-    load();
+    const index = load();
     record.updatedAt = now();
     write(record);
     if (record.state === "failed" && failures.get(record.id) !== record.error)
@@ -108,15 +280,16 @@ export function createImportStore({
     if (record.state === "failed") failures.set(record.id, record.error);
     else failures.delete(record.id);
     index.set(record.id, record);
-    prune();
+    prune(index);
     return record;
   }
 
-  const get = (id) => (idPattern.test(String(id || "")) ? load().get(String(id)) || null : null);
+  const get = (id: unknown) =>
+    idPattern.test(String(id || "")) ? load().get(String(id)) || null : null;
   /** Forgets one record; its downloaded files stay. */
-  function remove(id) {
+  function remove(id: string) {
     if (!get(id)) return false;
-    index.delete(id);
+    load().delete(id);
     erase(id);
     return true;
   }
@@ -128,18 +301,21 @@ export function createImportStore({
   };
 }
 
-const stores = new Map();
+const stores = new Map<string, ReturnType<typeof createImportStore>>();
 /** The shared store for a data folder. */
-export function importStore(options = {}) {
+export function importStore(options: NonNullable<Parameters<typeof createImportStore>[0]> = {}) {
   const dataDir = options.dataDir || currentDataDir();
-  if (!stores.has(dataDir)) stores.set(dataDir, createImportStore({ ...options, dataDir }));
-  return stores.get(dataDir);
+  const existing = stores.get(dataDir);
+  if (existing) return existing;
+  const store = createImportStore({ ...options, dataDir });
+  stores.set(dataDir, store);
+  return store;
 }
 
 /* ---------------------------------------------------------------- Views */
 
 /** Whether Download Missing can fetch a file: missing, with a source it may download. */
-const downloadable = (resource) =>
+const downloadable = (resource: ImportResource) =>
   resource.status === "missing" &&
   Boolean(resource.spec || resource.versionId) &&
   !resource.unavailable;
@@ -148,7 +324,7 @@ const downloadable = (resource) =>
  * Where an import stands in Library › Imports: failed, busy (resolving or downloading),
  * needs-files, substitute (ready on a stand-in nobody has accepted yet) or ready.
  */
-function importAudit(record) {
+function importAudit(record: ImportRecord) {
   if (record.state === "failed" || record.state === "cancelled") return "failed";
   if (record.state === "resolving" || record.state === "downloading") return "busy";
   if (record.state === "needs-files") return "needs-files";
@@ -160,7 +336,7 @@ function importAudit(record) {
 }
 
 /** Failed, or waiting on a file no provider can give: Clear Stale removes it. */
-export function staleImport(record) {
+export function staleImport(record: ImportRecord) {
   const audit = importAudit(record);
   return (
     audit === "failed" ||
@@ -175,7 +351,7 @@ export function staleImport(record) {
 }
 
 /** A record as the browser and MCP see it: no download specs or substitute choices. */
-export function publicImport(record) {
+export function publicImport(record: ImportRecord | null) {
   if (!record) return null;
   const {
     pendingEntries: _pending,
@@ -198,18 +374,18 @@ export function publicImport(record) {
 }
 
 /** An installed file matched by name and size against a checksum it hasn't been hashed against yet. */
-const unverifiedFile = (resource) =>
+const unverifiedFile = (resource: ImportResource) =>
   resource.status === "installed" &&
   resource.unverified &&
   Boolean(resource.want?.sha256) &&
   !resource.nameOnly;
 
 /** A file's key in a record's substitute choices, so a rebuilt resource keeps its choice. */
-const choiceKey = (resource) =>
+const choiceKey = (resource: ImportResource) =>
   `${resource.want?.folder || ""}/${resource.want?.file || resource.name || ""}`;
 
 /** The import's state from its resources. */
-function importState(record) {
+function importState(record: ImportRecord): ImportState {
   if (record.state === "failed" || record.state === "cancelled" || record.state === "resolving")
     return record.state;
   const resources = record.resources || [];
@@ -233,9 +409,8 @@ function importState(record) {
 
 const modelRoles = new Set(["checkpoint", "diffusion_model"]);
 
-/** Grade a model-file import (no prompt to grade), a saved image (its preset), a dropped image (its recipe) or a described one. */
-function gradeRecord(record, preset = null) {
-  if (preset) return presetGrade(preset);
+/** Grade a model-file import, a dropped image's recipe or an image described by the assistant. */
+function gradeRecord(record: ImportRecord): ImportRecord["grade"] {
   const resources = (record.resources || []).map((resource) => ({
     ...resource,
     name: resource.name || resource.want?.file,
@@ -287,11 +462,11 @@ function gradeRecord(record, preset = null) {
   return gradeImport({ resources });
 }
 
-const fileTitle = (name) =>
+const fileTitle = (name: unknown) =>
   String(name || "")
     .replace(/\\/g, "/")
     .split("/")
-    .pop()
+    .pop()!
     .replace(/\.(png|webp|jpe?g)$/i, "")
     .trim()
     .slice(0, 200);
@@ -343,19 +518,24 @@ export function createImportEngine({
   versionSpec = async () => {
     throw new Error("Saved images can't download their files here.");
   },
-}) {
+}: EngineOptions) {
   /** The download queue's running and finished downloads by id. */
   function queueState() {
     const state = downloads();
     return {
       running: new Map(
-        [state.active, ...(state.queued || [])].filter(Boolean).map((item) => [item.id, item]),
+        [state.active, ...(state.queued || [])]
+          .filter((item): item is Download => Boolean(item))
+          .map((item) => [item.id, item]),
       ),
       recent: new Map((state.recent || []).map((item) => [item.id, item])),
     };
   }
   /** Follows a file's download: true while it runs (with progress); its error once it stopped. */
-  function followDownload(resource, { running, recent }) {
+  function followDownload(
+    resource: ImportResource,
+    { running, recent }: ReturnType<typeof queueState>,
+  ) {
     const download = resource.downloadId ? running.get(resource.downloadId) : null;
     if (download) {
       resource.status = "downloading";
@@ -376,14 +556,14 @@ export function createImportEngine({
     return false;
   }
   /** The nearest installed stand-in for a missing file, unless its stand-in was rejected. */
-  async function standIn(resource, record) {
+  async function standIn(resource: ImportResource, record: ImportRecord) {
     if (record.substituteChoices?.[choiceKey(resource)] === "rejected") return null;
     const stand = await Promise.resolve(substituteFor(resource, record)).catch(() => null);
     return stand?.file ? stand : null;
   }
 
   /** Each resource's status from the files and the download queue, then the grade and state. */
-  async function refresh(record, { verify = false } = {}) {
+  async function refresh(record: ImportRecord, { verify = false } = {}) {
     if (record.state === "failed" || record.state === "resolving") return record;
     const queue = queueState();
     if (record.input.kind === "civitai-image") {
@@ -403,10 +583,11 @@ export function createImportEngine({
         };
         record.resources = [];
         for (const resource of preset.resources || []) {
-          const item = {
-            role: ["checkpoints", "diffusion_models"].includes(resource.folder)
-              ? "checkpoint"
-              : catalogueKinds[resource.folder] || "model",
+          const item: ImportResource = {
+            role:
+              resource.folder && ["checkpoints", "diffusion_models"].includes(resource.folder)
+                ? "checkpoint"
+                : catalogueKinds[resource.folder as keyof typeof catalogueKinds] || "model",
             name: resource.name,
             version: resource.version || "",
             ...(resource.folder === "loras" ? { strength: resource.weight ?? null } : {}),
@@ -490,7 +671,7 @@ export function createImportEngine({
       if (followDownload(resource, queue)) continue;
       // A file hashed once stays verified while its name and size still match.
       const known = Boolean(resource.want.sha256) && resource.verified === resource.want.sha256;
-      const found = resource.want.file
+      const found: Awaited<ReturnType<EngineOptions["inspect"]>> = resource.want.file
         ? await inspect(resource.want, { verify: verify && !known }).catch(() => ({
             status: "missing",
           }))
@@ -542,7 +723,11 @@ export function createImportEngine({
   }
 
   /** Catalogue entries for every LoRA in the import, with the previous values kept for Undo. */
-  function writeCatalogue(record, entries, by) {
+  function writeCatalogue(
+    record: ImportRecord,
+    entries: { resource: ImportResource; patch?: EntryPatch | null }[],
+    by: string,
+  ) {
     const keys = [];
     for (const { resource, patch } of entries) {
       if (!patch || resource.want.folder !== "loras" || !resource.want.file) continue;
@@ -557,7 +742,7 @@ export function createImportEngine({
       } catch (error) {
         record.warnings = [
           ...(record.warnings || []),
-          `Couldn't write the catalogue entry for ${resource.want.file}: ${error.message}`,
+          `Couldn't write the catalogue entry for ${resource.want.file}: ${messageOf(error)}`,
         ];
       }
     }
@@ -565,14 +750,15 @@ export function createImportEngine({
   }
 
   /** Resolve one link into a new record, written before and after resolving. */
-  async function create(url, { by = "", origin = "ui" } = {}) {
+  async function create(url: unknown, { by = "", origin = "ui" }: Person = {}) {
     const kind = detect(url);
+    const sourceUrl = String(url).trim();
     const record = store.put({
       id: importId(),
       createdAt: now(),
       by: String(by || ""),
       origin,
-      input: { kind, url: String(url).trim() },
+      input: { kind, url: sourceUrl },
       state: "resolving",
       title: "",
       resources: [],
@@ -582,7 +768,7 @@ export function createImportEngine({
     });
     try {
       if (kind === "civitai-image") {
-        const preset = await importImage(record.input.url);
+        const preset = await importImage(sourceUrl);
         Object.assign(record, {
           title: preset.name,
           input: { ...record.input, presetId: preset.id },
@@ -596,14 +782,12 @@ export function createImportEngine({
           },
           baseModel: preset.baseModel || "",
           state: "needs-files",
-        });
+        } satisfies Partial<ImportRecord>);
         await refresh(record);
         return store.put(record);
       }
       const resolved =
-        kind === "civitai-model"
-          ? await resolveCivitai(record.input.url)
-          : await resolveHf(record.input.url);
+        kind === "civitai-model" ? await resolveCivitai(sourceUrl) : await resolveHf(sourceUrl);
       Object.assign(record, {
         title: resolved.title,
         version: resolved.version || "",
@@ -614,16 +798,16 @@ export function createImportEngine({
         resources: resolved.resources.map((resource) => ({ ...resource, status: "missing" })),
         offers: resolved.offers || [],
         state: "needs-files",
-        ...(resolved.entry ? { entryBase: resolved.entry } : {}),
+        ...("entry" in resolved && resolved.entry ? { entryBase: resolved.entry } : {}),
         ...(resolved.sourceText ? { sourceText: String(resolved.sourceText).slice(0, 12000) } : {}),
-      });
+      } satisfies Partial<ImportRecord>);
       await refresh(record);
       const entries =
         kind === "civitai-model"
-          ? [{ resource: record.resources[0], patch: resolved.entry }]
-          : record.resources.map((resource) => ({
+          ? [{ resource: record.resources[0], patch: "entry" in resolved ? resolved.entry : null }]
+          : record.resources.map((resource, index) => ({
               resource,
-              patch: resolved.entryFor?.(resource),
+              patch: "entryFor" in resolved ? resolved.entryFor?.(resolved.resources[index]) : null,
             }));
       // A repository's many optional files are catalogued when one is downloaded, not all up front.
       record.results.catalogueKeys = writeCatalogue(
@@ -641,14 +825,14 @@ export function createImportEngine({
       return store.put(record);
     } catch (error) {
       record.state = "failed";
-      record.error = error.message || "Couldn't import that link.";
+      record.error = messageOf(error) || "Couldn't import that link.";
       record.grade = { value: "partial", reasons: [record.error], missingFields: [] };
       return store.put(record);
     }
   }
 
   /** The model file a profile could be drafted for: one required checkpoint or diffusion model. */
-  const draftTarget = (record, index = null) => {
+  const draftTarget = (record: ImportRecord, index: number | null = null) => {
     const models = (record.resources || [])
       .map((resource, at) => ({ resource, at }))
       .filter(({ resource }) => ["checkpoint", "diffusion_model"].includes(resource.role));
@@ -656,24 +840,27 @@ export function createImportEngine({
     const required = models.filter(({ resource }) => !resource.optional);
     return required.length === 1 ? required[0] : null;
   };
-  const draftable = (record) =>
+  const draftable = (record: ImportRecord) =>
     ["civitai-model", "hf-file"].includes(record.input.kind) &&
     Boolean(draftTarget(record)) &&
     !record.results?.profileId;
 
   /** Drafts the profile and guide; a failure is a warning on the record, never a failed import. */
-  async function draftInto(record, { by = "", index = null, rethrow = false } = {}) {
+  async function draftInto(
+    record: ImportRecord,
+    { by = "", index = null, rethrow = false }: DraftOptions & { rethrow?: boolean } = {},
+  ) {
     const target = draftTarget(record, index);
     if (!target) throw new Error("Choose the model file to draft a model from.");
     try {
-      await draftProfile(record, { by, index: target.at });
+      await draftProfile!(record, { by, index: target.at });
       record.warnings = (record.warnings || []).filter(
         (warning) => !warning.startsWith("No profile drafted"),
       );
     } catch (error) {
       record.warnings = [
         ...(record.warnings || []).filter((warning) => !warning.startsWith("No profile drafted")),
-        `No profile drafted: ${error.message}`,
+        `No profile drafted: ${messageOf(error)}`,
       ];
       if (rethrow) {
         await refresh(record);
@@ -684,7 +871,7 @@ export function createImportEngine({
   }
 
   /** Drafts (or redrafts after a failure) the profile for a checkpoint import, on request. */
-  async function draft(id, { by = "", index = null } = {}) {
+  async function draft(id: string, { by = "", index = null }: DraftOptions = {}) {
     const record = store.get(id);
     if (!record) throw new Error("That import is gone. Import the link again.");
     if (!draftProfile) throw new Error("Model drafts are unavailable here.");
@@ -700,7 +887,10 @@ export function createImportEngine({
   }
 
   /** Queue the missing files (or the chosen ones by index); unavailable files are never queued. */
-  async function downloadMissing(id, { indices = null, by = "" } = {}) {
+  async function downloadMissing(
+    id: string,
+    { indices = null, by = "" }: Pick<Person, "by"> & { indices?: number[] | null } = {},
+  ) {
     const record = store.get(id);
     if (!record) throw new Error("That import is gone. Import the link again.");
     await refresh(record);
@@ -717,7 +907,7 @@ export function createImportEngine({
     const failures = [];
     for (const resource of queue) {
       try {
-        const spec = resource.spec || (await versionSpec(resource.versionId));
+        const spec = resource.spec || (await versionSpec(resource.versionId!));
         const download = await startDownload(spec);
         resource.downloadId = download?.id || spec.id;
         delete resource.downloadError;
@@ -729,11 +919,11 @@ export function createImportEngine({
               ...writeCatalogue(record, [{ resource, patch: pending }], by),
             ]),
           ];
-          delete record.pendingEntries[resource.want.file];
+          delete record.pendingEntries?.[resource.want.file];
         }
       } catch (error) {
-        resource.downloadError = error.message;
-        failures.push(`${resource.want.file}: ${error.message}`);
+        resource.downloadError = messageOf(error);
+        failures.push(`${resource.want.file}: ${messageOf(error)}`);
       }
     }
     await refresh(record);
@@ -757,24 +947,24 @@ export function createImportEngine({
         imports += 1;
         failures.push(...result.failures);
       } catch (error) {
-        failures.push(`${record.title || record.id}: ${error.message}`);
+        failures.push(`${record.title || record.id}: ${messageOf(error)}`);
       }
     }
     return { queued, imports, failures };
   }
 
   /** Change where a Hugging Face file goes before it downloads (its folder was only a guess). */
-  async function setFolder(id, index, folder) {
+  async function setFolder(id: string, index: number, folder: string) {
     const record = store.get(id);
     const resource = record?.resources?.[index];
-    if (!resource) throw new Error("That file isn't in this import.");
+    if (!record || !resource) throw new Error("That file isn't in this import.");
     if (record.input.kind === "civitai-model" || record.input.kind === "civitai-image")
       throw new Error("Civitai files choose their folder on their own.");
     if (!folders.has(folder)) throw new Error("Choose a supported model folder.");
     if (resource.status === "downloading" || resource.status === "installed")
       throw new Error("That file is already on its way.");
     resource.want = { ...resource.want, folder };
-    resource.role = catalogueKinds[folder];
+    resource.role = catalogueKinds[folder as keyof typeof catalogueKinds];
     resource.folderGuessed = false;
     if (resource.spec) resource.spec = { ...resource.spec, folder };
     await refresh(record);
@@ -811,7 +1001,7 @@ export function createImportEngine({
    * Hashes an import's name-and-size matches once, in the background and one import at a time,
    * keeping the result: a large checkpoint takes tens of seconds.
    */
-  function verifyLater(record) {
+  function verifyLater(record: ImportRecord) {
     if (verifying.has(record.id) || !(record.resources || []).some(unverifiedFile)) return;
     verifying.add(record.id);
     verifications = verifications.then(async () => {
@@ -819,7 +1009,7 @@ export function createImportEngine({
         const current = store.get(record.id);
         if (current) store.put(await refresh(current, { verify: true }));
       } catch (error) {
-        logger.warn?.(`Couldn't verify import ${record.id}: ${error.message}`);
+        logger.warn?.(`Couldn't verify import ${record.id}: ${messageOf(error)}`);
       } finally {
         verifying.delete(record.id);
       }
@@ -827,7 +1017,7 @@ export function createImportEngine({
   }
 
   /** One record, brought up to date by name and size; its unverified files are hashed in the background. */
-  async function open(id) {
+  async function open(id: string) {
     const record = store.get(id);
     if (!record) return null;
     await refresh(record);
@@ -837,8 +1027,14 @@ export function createImportEngine({
   }
 
   /** Prompt, settings and files read from a dropped image; without metadata, the vision model describes it. */
-  async function createFromImage({ data, name = "", by = "", origin = "ui" } = {}) {
-    const metadata = Buffer.isBuffer(data) ? readImageMetadata(data) : null;
+  async function createFromImage({
+    data,
+    name = "",
+    by = "",
+    origin = "ui",
+  }: Person & { data?: Buffer; name?: string } = {}) {
+    if (!Buffer.isBuffer(data)) throw new Error("Drop a PNG, WebP or JPEG image.");
+    const metadata = readImageMetadata(data);
     if (!metadata) throw new Error("Drop a PNG, WebP or JPEG image.");
     const recipe = imageRecipe(metadata);
     const record = store.put({
@@ -893,7 +1089,7 @@ export function createImportEngine({
           name: item.name || item.file,
           want: { file: item.file || "", folder: item.folder, sha256: "" },
           unsourced: true,
-          note: error.message,
+          note: messageOf(error),
         }));
         record.resources.push({
           role: item.role,
@@ -907,14 +1103,14 @@ export function createImportEngine({
       return store.put(record);
     } catch (error) {
       record.state = "failed";
-      record.error = error.message || "Couldn't read that image.";
+      record.error = messageOf(error) || "Couldn't read that image.";
       record.grade = { value: "partial", reasons: [record.error], missingFields: [] };
       return store.put(record);
     }
   }
 
   /** The vision model's prompt, negative, profile and LoRAs for the record's picture. */
-  async function describeInto(record) {
+  async function describeInto(record: ImportRecord) {
     try {
       const result = await describe({ id: record.id });
       record.input = { ...record.input, kind: "described" };
@@ -931,9 +1127,9 @@ export function createImportEngine({
       };
       record.resources = (result.loras || []).map((lora) => ({
         role: "lora",
-        name: lora.title || lora.name || lora,
-        want: { file: lora.name || lora, folder: "loras", sha256: "" },
-        strength: lora.strength ?? null,
+        name: typeof lora === "string" ? lora : lora.title || lora.name,
+        want: { file: typeof lora === "string" ? lora : lora.name, folder: "loras", sha256: "" },
+        strength: typeof lora === "string" ? null : (lora.strength ?? null),
         suggested: true,
         optional: true,
         unsourced: true,
@@ -947,14 +1143,14 @@ export function createImportEngine({
       return store.put(record);
     } catch (error) {
       record.state = "failed";
-      record.error = `The assistant couldn't describe this image: ${error.message}`;
+      record.error = `The assistant couldn't describe this image: ${messageOf(error)}`;
       record.grade = { value: "partial", reasons: [record.error], missingFields: [] };
       return store.put(record);
     }
   }
 
   /** Describe an imported image with the vision model, as a new record beside the original. */
-  async function describeImport(id, { by = "", origin = "ui" } = {}) {
+  async function describeImport(id: string, { by = "", origin = "ui" }: Person = {}) {
     const source = store.get(id);
     if (!source?.picture) throw new Error("Only an imported image can be described.");
     const sight = await vision();
@@ -981,7 +1177,12 @@ export function createImportEngine({
    * Accept keeps a stand-in for good; Reject drops it for the exact file, which counts as missing
    * until Download Missing installs it (or at once, when it already is).
    */
-  async function chooseSubstitute(id, index, accept, expected) {
+  async function chooseSubstitute(
+    id: string,
+    index: number,
+    accept: boolean,
+    expected?: { file: string; substitute: string } | null,
+  ) {
     const record = store.get(id);
     // A refresh can rebuild the files between displaying a substitute and choosing it.
     const resource =
@@ -993,7 +1194,7 @@ export function createImportEngine({
               choiceKey(file) === expected?.file &&
               file.substitute.file === expected?.substitute,
           );
-    if (!resource?.substitute)
+    if (!record || !resource?.substitute)
       throw new Error(
         expected === undefined
           ? "That file isn't using a substitute."
@@ -1014,27 +1215,28 @@ export function createImportEngine({
   }
 
   /** Download one offered version or variant: it joins the import as an optional file. */
-  async function acceptOffer(id, index, { by = "" } = {}) {
+  async function acceptOffer(id: string, index: number, { by = "" } = {}) {
     const record = store.get(id);
     const offer = record?.offers?.[index];
-    if (!offer) throw new Error("That offer is gone. Open the import again.");
-    if (!offer.spec) throw new Error(offer.unavailable?.note || "That file can't be downloaded.");
-    let at = record.resources.findIndex((resource) => resource.spec?.id === offer.spec.id);
+    if (!record || !offer) throw new Error("That offer is gone. Open the import again.");
+    const { spec } = offer;
+    if (!spec) throw new Error(offer.unavailable?.note || "That file can't be downloaded.");
+    let at = record.resources.findIndex((resource) => resource.spec?.id === spec.id);
     if (at < 0) {
       const { url, ...source } = offer.source || {};
       record.resources.push({
-        role: catalogueKinds[offer.folder] || "model",
+        role: catalogueKinds[offer.folder as keyof typeof catalogueKinds] || "model",
         name: record.title || offer.file,
         version: offer.label,
         want: {
           file: offer.file,
           folder: offer.folder,
-          sha256: offer.spec.sha256,
+          sha256: spec.sha256,
           bytes: offer.bytes,
           source: { ...source, url },
         },
         supported: true,
-        spec: offer.spec,
+        spec,
         optional: true,
         offered: offer.relation,
         note: `${offer.variant}${offer.baseModel ? ` · ${offer.baseModel}` : ""}`,
@@ -1054,7 +1256,7 @@ export function createImportEngine({
           [offer.file]: {
             ...record.entryBase,
             version: offer.label,
-            sha256: offer.spec.sha256,
+            sha256: spec.sha256,
             ...(offer.bytes ? { bytes: offer.bytes } : {}),
             links,
             source,

@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { createCatalogueStore } from "./catalogue.js";
-import { createImportEngine, createImportStore, publicImport } from "./imports.js";
+import { createImportEngine, createImportStore, publicImport } from "./imports.ts";
 import { civitaiOffers } from "./offers.ts";
 import { matchImageResource } from "./routes.js";
 import { detectLink } from "./sources.ts";

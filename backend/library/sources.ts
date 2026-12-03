@@ -462,7 +462,7 @@ export async function resolveHuggingFace(
         ? {}
         : {
             unavailable: {
-              reason: "no-checksum",
+              reason: "no-checksum" as const,
               note: "Hugging Face publishes no SHA-256 for this file.",
             },
           }),

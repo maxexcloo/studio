@@ -58,7 +58,7 @@ import {
   resolveCatalogueInstall,
   startLibraryDownload,
 } from "./downloads.ts";
-import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
+import { createImportEngine, importStore, publicImport, staleImport } from "./imports.ts";
 import { libraryPlacement, lookupLibrary } from "./lookup.ts";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
 import { findSubstitute } from "./substitutes.ts";

@@ -155,7 +155,7 @@ import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts"
 import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
-import { importStore } from "./library/imports.js";
+import { importStore } from "./library/imports.ts";
 import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
