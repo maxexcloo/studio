@@ -23,8 +23,8 @@ import {
 } from "../../shared/resolution.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
 // Which generate arguments a profile lets MCP adjust; fixed controls are never advertised.
-import { strengthRange } from "../lora/policy.js";
-import { keptTriggers } from "../lora/prompts.js";
+import { strengthRange } from "../lora/policy.ts";
+import { keptTriggers } from "../lora/prompts.ts";
 
 /** Results per prompt a chat gets unless the user asks for a number. */
 export const mcpGenerationCount = 1;
@@ -594,7 +594,11 @@ export const loraIndex = (profile, infos = {}, ratings = {}) => {
  * Compatible LoRAs for models. Without a lookup, a compact index of every compatible LoRA;
  * with lora_query or lora_names, full details for the first few matches.
  */
-export function mcpLoras(profile, infos = {}, { query = "", names = [], ratings = {} } = {}) {
+export function mcpLoras(
+  profile,
+  infos = {},
+  { query = "", names = /** @type {readonly string[]} */ ([]), ratings = {} } = {},
+) {
   const candidates = loraCandidates(profile, infos, ratings);
   const short = shortNames(profile);
   const wanted = loraQueryWords(query);

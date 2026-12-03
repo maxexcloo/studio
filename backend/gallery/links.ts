@@ -8,7 +8,7 @@ import { type describeExternalImage, promptAssistantOff } from "../assistant-rou
 import { type RouteAccount, directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { localRefusal } from "../http/route-access.ts";
-import { detectLink } from "../library/sources.js";
+import { detectLink } from "../library/sources.ts";
 import { readStreamUpload, saveUpload } from "../references.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
@@ -17,11 +17,11 @@ import {
   inspectRedditPost,
   isRedditLink,
   recreateRedditImage,
-} from "./reddit.js";
+} from "./reddit.ts";
 
 /**
  * POST /api/gallery/import/link {url}: the gallery's Import › From URL. A Reddit post saves its
- * media as the caller's uploads (gallery/reddit.js); a Civitai or Hugging Face link starts a
+ * media as the caller's uploads (gallery/reddit.ts); a Civitai or Hugging Face link starts a
  * Library import, for administrators (library/routes.js `importLink`); any other link must be an
  * image or video itself, saved as one upload. Direct links are fetched only from public addresses.
  */

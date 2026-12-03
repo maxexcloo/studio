@@ -21,12 +21,12 @@ import {
 } from "../../shared/dream.ts";
 import { loadPresetInput, presetParts } from "../../shared/generation-presets.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
-import { jobsInDispatchOrder, queuePromptGroup, queueSetGroup } from "../../shared/queue.ts";
 import { resultDisplayTitle, resultMetadataLimits } from "../../shared/result-metadata.ts";
 import { imageChangeActions, reportPromptRequest } from "../../shared/suggestions.ts";
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
+import { registerQueueTool } from "./queue.ts";
 import { uploadResultPrefix } from "./reference-uploads.js";
 
 const maxResults = 50;
@@ -469,166 +469,15 @@ export function registerManageTools({
     { destructiveHint: true },
   );
 
-  tool(
+  registerQueueTool({
+    tool,
     server,
-    "queue",
-    "manage queue",
-    "Dispatch order. Move beside a job. cancel_all defaults to chat.",
-    {
-      action: z.enum([
-        "list",
-        "pause",
-        "resume",
-        "cancel_all",
-        "cancel",
-        "cancel_waiting",
-        "clear_failed",
-        "retry",
-        "clear",
-        "move",
-      ]),
-      job_id: result.optional(),
-      group_id: result.optional(),
-      cursor: result.optional(),
-      beside: result.optional(),
-      after: z.boolean().optional(),
-      position: z.number().int().min(0).max(999).optional(),
-      scope: z.enum(["chat", "account"]).optional(),
-    },
-    async ({ action, job_id, group_id, position, beside, after, cursor, scope }, signal) => {
-      if (job_id && group_id) throw new Error("Pass job_id or group_id.");
-      const single = !group_id && ["retry", "clear", "move"].includes(action);
-      if (single !== Boolean(job_id))
-        throw new Error(single ? `Pass job_id to ${action}.` : `${action} takes no job_id.`);
-      if (
-        (after !== undefined && !beside) ||
-        (action !== "move" && (beside || position !== undefined))
-      )
-        throw new Error("beside, after and position are for move. after requires beside.");
-      if (action === "move" && Boolean(beside) === (position !== undefined))
-        throw new Error("Move beside a job, or pass position for a single job.");
-      if (cursor && action !== "list") throw new Error("cursor is for list.");
-      if (scope && action !== "cancel_all") throw new Error("scope is for cancel_all.");
-      const cancels = (outcomes = []) => ({
-        cancelled: outcomes.filter(
-          (outcome) =>
-            !outcome.error && (outcome.job?.status === "cancelled" || outcome.cancelRequested),
-        ).length,
-        ...(outcomes.some((outcome) => outcome.error)
-          ? { note: "Some jobs could not confirm their cancel; check queue list." }
-          : {}),
-      });
-      if (group_id) {
-        if (action === "move" || action === "clear_failed") {
-          if (!group_id.startsWith("set:") || group_id.length === 4)
-            throw new Error(`Only sets can use ${action}. Use the set group_id from queue list.`);
-          if (action === "move" && !beside)
-            throw new Error("Move a set beside a waiting job in its dispatch group.");
-          const set = encodeURIComponent(group_id.slice(4));
-          const path = action === "move" ? "move" : "clear-failed";
-          const move = beside ? { beside: await owned(beside), after: after ?? false } : {};
-          return mcpJson({
-            group_id,
-            ...(await api("POST", `/api/queue/sets/${set}/${path}`, move, signal)),
-          });
-        }
-        if (!["pause", "resume", "cancel", "cancel_waiting"].includes(action))
-          throw new Error(
-            "Choose pause, resume, cancel, cancel_waiting, move or clear_failed for a group.",
-          );
-        const path = action === "cancel_waiting" ? "cancel-waiting" : action;
-        const answer = await api(
-          "POST",
-          `/api/queue/groups/${encodeURIComponent(group_id)}/${path}`,
-          {},
-          signal,
-        );
-        return mcpJson({ group_id, ...(answer.outcomes ? cancels(answer.outcomes) : answer) });
-      }
-      if (action === "cancel" || action === "cancel_waiting")
-        throw new Error("Pass group_id, or use the cancel tool for a single job.");
-      if (action === "list") {
-        const {
-          jobs = [],
-          paused = {},
-          pausedGroups,
-          queueOrder,
-          queuePositions,
-          queueMoveGroups,
-          queueWorkers,
-        } = await api("GET", "/api/queue", undefined, signal);
-        const listed = jobsInDispatchOrder(jobs, queueOrder);
-        const start = cursor ? listed.findIndex(({ id }) => id === cursor) + 1 : 0;
-        if (cursor && start === 0)
-          throw new Error("The cursor left the queue. Call queue list without a cursor.");
-        const end = start + maxListed;
-        const page = listed.slice(start, end);
-        const named = handles(page.map((job) => job.id));
-        return mcpJson({
-          paused: Boolean(paused.mine),
-          ...(paused.all ? { paused_by_administrator: true } : {}),
-          ...(pausedGroups?.length ? { paused_groups: pausedGroups } : {}),
-          total: listed.length,
-          ...(end < listed.length ? { cursor: page.at(-1).id } : {}),
-          jobs: page.map((job) => ({
-            ...(named[job.id] ? { ref: named[job.id] } : {}),
-            job_id: job.id,
-            status: job.status,
-            ...(job.operation ? { operation: job.operation } : {}),
-            ...(job.reason ? { reason: clip(job.reason, 200) } : {}),
-            kind: job.input?.kind || "image",
-            ...(job.input?.prompt ? { prompt: clip(job.input.prompt, 120) } : {}),
-            ...(job.queueSet || job.dream ? { group_id: queueSetGroup(job) } : {}),
-            ...(job.queueBatch ? { prompt_group_id: queuePromptGroup(job) } : {}),
-            ...(queuePositions?.[job.id] !== undefined ? { position: queuePositions[job.id] } : {}),
-            ...(queueMoveGroups?.[job.id] ? { move_group: queueMoveGroups[job.id] } : {}),
-            ...(queueWorkers?.[job.id] ? { worker: queueWorkers[job.id] } : {}),
-            created_at: job.createdAt,
-          })),
-        });
-      }
-      if (action === "cancel_all") {
-        const account = scope === "account";
-        if (!account && !chat)
-          throw new Error(
-            'This chat sends no conversation id, so its own work can\'t be told apart. Pass scope "account" only if the user wants all their unfinished work stopped.',
-          );
-        const answer = await api(
-          "POST",
-          "/api/queue/cancel-all",
-          account ? {} : { conversationId: chat },
-          signal,
-        );
-        return mcpJson({
-          scope: account ? "account" : "chat",
-          ...cancels(answer.outcomes),
-        });
-      }
-      if (!single) {
-        const route = action === "clear_failed" ? "clear-failed" : action;
-        const answer = await api("POST", `/api/queue/${route}`, {}, signal);
-        return mcpJson({ [action]: true, ...answer });
-      }
-      const id = await owned(job_id);
-      const route = `/api/queue/${encodeURIComponent(id)}/${action}`;
-      const move = beside
-        ? { beside: await owned(beside), after: after ?? false }
-        : action === "move"
-          ? { to: position }
-          : {};
-      const answer = await api("POST", route, move, signal);
-      if (action !== "retry") return mcpJson({ job_id: id, [action]: true });
-      const retried = answer.job?.id || id;
-      const ref = handles([retried])[retried];
-      return mcpJson({
-        job_id: retried,
-        ...(ref ? { ref } : {}),
-        link: media.pageUrl(owner, retried),
-        status: answer.job?.status || "queued",
-      });
-    },
-    { destructiveHint: true },
-  );
+    api,
+    chat,
+    owned,
+    handles,
+    pageUrl: (id) => media.pageUrl(owner, id),
+  });
 
   const dreamItem = (item, named) => {
     const set = dreamSet(item);

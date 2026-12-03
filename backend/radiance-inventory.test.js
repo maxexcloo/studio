@@ -44,8 +44,8 @@ const { Store } = await import("./domain/store.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");
 const { createGenerationQueue } = await import("./generation-queue.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");
-const { loraCatalogue, loraInfos } = await import("./lora/info.js");
-const { withLoraTriggers } = await import("./lora/prompts.js");
+const { loraCatalogue, loraInfos } = await import("./lora/info.ts");
+const { withLoraTriggers } = await import("./lora/prompts.ts");
 const { McpMedia } = await import("./mcp/media.js");
 const { inferModels } = await import("./model/models.ts");
 const { createModelCatalogue } = await import("./model/catalogue.ts");
@@ -244,7 +244,7 @@ test("a Dream profile proves the exact worker has its base model resident", asyn
 });
 
 test("LoRA info lists the library's last LoRAs while its ComfyUI is parked at a new address", async () => {
-  const { registerLoraRoutes } = await import("./lora/routes.js");
+  const { registerLoraRoutes } = await import("./lora/routes.ts");
   const name = "styles/parked.safetensors";
   loraCatalogue().edit(`loras/${name}`, { families: ["krea2"], triggers: ["parked"] });
   const installed = { LoraLoader: { input: { required: { lora_name: [[name]] } } } };
@@ -333,7 +333,7 @@ test("parked Radiance keeps the last observed inventory when projecting its prof
 });
 
 test("explicit LoKr deferral survives catalogue metadata and rejects enabled stacks without disabling plain adapters", async () => {
-  const { optionalLoraPolicyIssue } = await import("./lora/catalogue.js");
+  const { optionalLoraPolicyIssue } = await import("./lora/catalogue.ts");
   const file = "snofs_krea_v1_6.safetensors";
   const reason = "Deferred pending exact LoKr path verification";
   loraCatalogue().edit(`loras/${file}`, { families: ["krea2"], unavailableReason: reason });

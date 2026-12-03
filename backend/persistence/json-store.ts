@@ -76,7 +76,7 @@ export function writeBytesFile(file: string, bytes: Bytes, { mode }: WriteOption
 /** Validate completed media before replacement; reproducible caches can skip durability syncs. */
 export async function writeBytesFileAsync(
   file: string,
-  bytes: Bytes,
+  bytes: Parameters<fs.promises.FileHandle["writeFile"]>[0],
   { mode, validate, durable = true }: AsyncWriteOptions = {},
 ) {
   await fs.promises.mkdir(path.dirname(file), { recursive: true });

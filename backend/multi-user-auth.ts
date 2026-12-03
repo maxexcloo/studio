@@ -177,7 +177,7 @@ const mcpBearerRoutes: RoutePattern[] = [
     "POST",
     /^\/api\/dream\/(?:pass|undo|[^/]+\/(?:keep|discard|super-like|more|variations)|(?:pairs|sets)\/[^/]+\/answer|inbox\/(?:clear|[\w-]+\/(?:accept|dismiss|undo)))$/,
   ],
-  // The chat's project (mcp/project.js), which generate keeps to.
+  // The chat's project (mcp/project.ts), which generate keeps to.
   ["GET", /^\/api\/dream\/projects(?:\/[\w-]+\/results)?$/],
   ["POST", /^\/api\/dream\/projects(?:\/attach|\/activity|\/[\w-]+\/undo)?$/],
   ["PUT", /^\/api\/dream\/projects\/[\w-]+$/],

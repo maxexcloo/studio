@@ -23,8 +23,8 @@ import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtim
 import { logger } from "../runtime/crash-log.ts";
 import { civitaiAvailability } from "./availability.js";
 import { splitCatalogueKey } from "./catalogue.js";
-import { shareFamily } from "./offers.js";
-import { civitaiLinks } from "./sources.js";
+import { shareFamily } from "./offers.ts";
+import { civitaiLinks } from "./sources.ts";
 
 export const dailyMs = 24 * 60 * 60 * 1000;
 const checkLimit = 300;

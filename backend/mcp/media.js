@@ -32,7 +32,7 @@ import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { families } from "../family-catalogue.ts";
 import { topCaptionTags } from "../gallery/filters.ts";
-import { compatibleLoras } from "../lora/policy.js";
+import { compatibleLoras } from "../lora/policy.ts";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { quotaRefusal } from "../providers/cliproxy.ts";
@@ -51,7 +51,7 @@ import {
   videoLength,
 } from "./controls.js";
 import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
-import { choicePool, chooseProfile } from "./tiers.js";
+import { choicePool, chooseProfile } from "./tiers.ts";
 
 /** What a failed job's own error says, as one sentence for the chat (a Radiance LoRA refusal reads as it was written). */
 function failedReason(job) {
@@ -232,6 +232,7 @@ export const comparisonContext = (comparisons) =>
   comparisons.length
     ? `Studio comparisons: ${JSON.stringify(comparisons.map(({ id, link, winner }) => ({ id, link, winner })))}`
     : "";
+/** @param {{chat?: string, turn?: string, set?: string, gallery?: string}} links */
 export const scopeMarkdown = ({ chat, turn, set, gallery }, kind) => {
   const media = kind === "video" ? "Videos" : "Images";
   return [
@@ -1162,7 +1163,15 @@ export class McpMedia {
       return {
         hits: await this.uploadHits(
           owner,
-          (await this.galleryPage(owner, { ...filters, uploads: "1" }, 200, "", signal)).items,
+          (
+            await this.galleryPage(
+              owner,
+              { ...filters, uploads: "1", textOnly: "1" },
+              200,
+              "",
+              signal,
+            )
+          ).items,
           limit,
           signal,
         ),
@@ -1302,6 +1311,9 @@ export class McpMedia {
   /**
    * Gives an account's own Studio jobs and references to it here, so tools take
    * them, and adds the jobs to this scope's results in their order; anything another owner has is left.
+   * @param {string} owner
+   * @param {string} scope
+   * @param {{jobs?: string[], assets?: string[]}} targets
    */
   adopt(owner, scope, { jobs = [], assets = [] }) {
     const rows = this.rows;
@@ -1316,7 +1328,11 @@ export class McpMedia {
     });
   }
   /** Current comparisons of these jobs, with the exact chosen output ready for Reuse. */
-  async comparisons(owner, jobIds, { scope = "", signal } = {}) {
+  async comparisons(
+    owner,
+    jobIds,
+    { scope = "", signal = /** @type {AbortSignal | undefined} */ (undefined) } = {},
+  ) {
     if (!jobIds.length) return [];
     const query = new URLSearchParams({ jobIds: [...new Set(jobIds)].join(",") });
     const { comparisons } = await this.request(
@@ -1569,7 +1585,16 @@ export class McpMedia {
       mcpOutputPath(item?.url) ? [this.outputFeedback(jobId, index, item)] : [],
     );
   }
-  async job(owner, jobId, seconds = 0, { signal, credential, interval = 2000 } = {}) {
+  async job(
+    owner,
+    jobId,
+    seconds = 0,
+    {
+      signal = /** @type {AbortSignal | undefined} */ (undefined),
+      credential,
+      interval = 2000,
+    } = {},
+  ) {
     this.own(owner, jobId);
     const deadline = Date.now() + seconds * 1000;
     while (true) {
@@ -1860,7 +1885,12 @@ export class McpMedia {
     return item;
   }
   /** The gallery record of an owned job's finished output `index`, if there is one. */
-  async finishedOutput(owner, jobId, index, { settings = false, signal } = {}) {
+  async finishedOutput(
+    owner,
+    jobId,
+    index,
+    { settings = false, signal = /** @type {AbortSignal | undefined} */ (undefined) } = {},
+  ) {
     this.own(owner, jobId);
     const { items = [] } = await this.request(
       "GET",
@@ -2217,7 +2247,11 @@ export class McpMedia {
     );
   }
   /** A review of ended jobs' outputs (settle) as one picture, with what each ran. */
-  async review(owner, targets, { scope = "", signal, brief = true } = {}) {
+  async review(
+    owner,
+    targets,
+    { scope = "", signal = /** @type {AbortSignal | undefined} */ (undefined), brief = true } = {},
+  ) {
     const records = [];
     const tiles = [];
     for (const { jobId, index } of targets) {
@@ -2313,7 +2347,16 @@ export class McpMedia {
     };
   }
   /** A finished job or selected output as markdown, otherwise the job's link and state. */
-  async result(owner, jobId, seconds = 0, { index, scope = "", signal } = {}) {
+  async result(
+    owner,
+    jobId,
+    seconds = 0,
+    {
+      index = /** @type {number | undefined} */ (undefined),
+      scope = "",
+      signal = /** @type {AbortSignal | undefined} */ (undefined),
+    } = {},
+  ) {
     const job = await this.job(owner, jobId, seconds, { signal });
     const ref = this.refOf(jobId, index);
     const label = ref ? `${ref[0].toUpperCase()}${ref.slice(1)}` : "Studio result";
