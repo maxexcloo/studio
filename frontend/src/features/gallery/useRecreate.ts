@@ -10,7 +10,7 @@ import { useItemMutation } from "./useItemMutation";
  * Recreate › Recreate in Composer for an item made outside Studio (an upload): the composer opens
  * with the model it has for the item's kind on the prompt Studio recreates it from (an import's own,
  * a written suggestion or what it shows), and the run is one of the item's versions
- * (backend/gallery/recreate.js).
+ * (backend/gallery/recreate.ts).
  */
 export function useRecreateAction(
   item: MediaItem,
