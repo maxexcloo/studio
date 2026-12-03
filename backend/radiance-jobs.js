@@ -13,8 +13,8 @@ import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
-import { noteIngested } from "./media-store.js";
-import { warmNewOutputs } from "./media-warmup.js";
+import { noteIngested } from "./media-store.ts";
+import { warmNewOutputs } from "./media-warmup.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import {

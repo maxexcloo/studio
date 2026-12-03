@@ -33,17 +33,28 @@ const thumbnailBudget = Math.floor(cacheLimitBytes / 2 / (64 * 1024));
 const displayBudget = Math.floor(cacheLimitBytes / 4 / (1024 * 1024));
 const posterBudget = Math.floor(maxCacheBytes / 4 / (32 * 1024));
 const previewBudget = Math.floor(maxCacheBytes / 4 / (512 * 1024));
-const settled = new Set();
-let warming = null;
+const settled = new Set<string>();
+let warming: Promise<number | ReturnType<typeof logWarning>> | null = null;
 let warmedRevision = 0;
 
+type GalleryMedia = {
+  id?: string;
+  status?: string;
+  url?: string;
+  outputName?: string;
+  filename?: string;
+  upscale?: { url?: string };
+};
+type ViewParams = NonNullable<ReturnType<typeof viewParams>>;
+type Media = ViewParams & { video: boolean };
+
 /** The Studio media files an item shows: its original and its upscale. */
-function itemMedia(item) {
+function itemMedia(item?: GalleryMedia | null): Media[] {
   if (item?.status !== "done" || isGalleryHidden(item)) return [];
   return [item.url, item.upscale?.url]
     .map(viewParams)
     .filter(
-      (params) =>
+      (params): params is ViewParams =>
         params?.type === mediaType &&
         (videoPattern.test(params.filename) || imagePattern.test(params.filename)),
     )
@@ -51,7 +62,7 @@ function itemMedia(item) {
 }
 
 /** Whether an item still shows a file: one deleted meanwhile is never built. */
-function stillShown(item, { filename, subfolder, type }) {
+function stillShown(item: GalleryMedia, { filename, subfolder, type }: Media) {
   return itemMedia(findGalleryItem({ named: [galleryKey(item)] })).some(
     (media) => media.filename === filename && media.subfolder === subfolder && media.type === type,
   );
@@ -73,7 +84,12 @@ async function giveTurn() {
 }
 
 /** Runs one build when the studio is otherwise quiet, then rests for as long as it took. */
-async function quietly(key, item, media, build) {
+async function quietly(
+  key: string,
+  item: GalleryMedia,
+  media: Media,
+  build: () => Promise<unknown>,
+) {
   await giveTurn();
   if (settled.has(key)) return;
   while (!idle()) await delay(250, undefined, { ref: false });
@@ -91,11 +107,13 @@ async function quietly(key, item, media, build) {
 }
 
 /** One pass over the gallery as it is now. Resolves to how many files it looked at. */
-export async function warmGallery({ items = eachGalleryItem({ status: "done" }) } = {}) {
+export async function warmGallery({
+  items = eachGalleryItem({ status: "done" }),
+}: { items?: Iterable<GalleryMedia> } = {}) {
   let images = 0;
   let displays = 0;
   let videos = 0;
-  const previews = [];
+  const previews: { item: GalleryMedia; media: Media }[] = [];
   for (const item of items) {
     // Newest first: once both budgets are spent, older items would only be read and skipped.
     if (images >= thumbnailBudget && videos >= posterBudget) break;
@@ -177,7 +195,7 @@ export function startMediaWarmup({ delayMs = 10_000, everyMs = 15_000 } = {}) {
  * A finished run's outputs, the moment they are delivered and before any
  * browser asks: a request that arrives meanwhile joins the same build.
  */
-export function warmNewOutputs(outputs = []) {
+export function warmNewOutputs(outputs: readonly ({ url?: string } | null | undefined)[] = []) {
   for (const output of outputs) {
     const params = viewParams(output?.url);
     if (!params) continue;

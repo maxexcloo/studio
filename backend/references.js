@@ -734,7 +734,7 @@ export async function stageReferenceAssetsForAccount(
       keepOriginal: generation?.inpaint && staged.length === 0,
     });
     // Content names are reused, so a resized file is not uploaded again on every run; a unique
-    // copy is the run's own and goes when it ends (media-store.js temporaryInputFiles).
+    // copy is the run's own and goes when it ends (media-store.ts temporaryInputFiles).
     const uploaded = await uploadBufferToComfy(worker, bytes, { unique });
     staged.push({
       slot,

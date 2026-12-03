@@ -38,7 +38,7 @@ export function sendMediaBuffer(req: Request, res: Response, buffer: Buffer, mim
 
 /**
  * Studio media is stored under unique names and never rewritten
- * (media-store.js), so a browser keeps an original for good. Thumbnails,
+ * (media-store.ts), so a browser keeps an original for good. Thumbnails,
  * posters and previews made from it are kept a week, then checked again by
  * ETag in the background, so a change to their size settings still arrives.
  */

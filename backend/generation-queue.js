@@ -19,7 +19,7 @@ import { storedWritingRecord } from "./gallery/records.js";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { workflowLoraBase } from "./lora/radiance.js";
-import { ingestRunResults, removeComfyFiles } from "./media-store.js";
+import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";

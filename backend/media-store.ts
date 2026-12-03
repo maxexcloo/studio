@@ -15,20 +15,20 @@ import { workerTokenHeader } from "./workers.ts";
  * only be told apart from a new one by its job; recovery skips these instead of importing twice.
  */
 const maxIngested = 20_000;
-export function noteIngested(jobIds) {
+export function noteIngested(jobIds: Iterable<string | null | undefined>) {
   try {
     const db = runtimeDatabase(dataDir);
     const insert = db.prepare(
       "INSERT OR IGNORE INTO studio_ingested_jobs (job_id, at) VALUES (?, ?)",
     );
-    let added = 0;
-    for (const id of jobIds) if (id) added += insert.run(String(id), Date.now()).changes;
+    let added = false;
+    for (const id of jobIds) if (id && insert.run(String(id), Date.now()).changes) added = true;
     if (added)
       db.prepare(
         "DELETE FROM studio_ingested_jobs WHERE rowid <= (SELECT rowid FROM studio_ingested_jobs ORDER BY rowid DESC LIMIT 1 OFFSET ?)",
       ).run(maxIngested);
   } catch (error) {
-    logWarning(`Could not record ingested runs: ${error.message}`);
+    logWarning(`Could not record ingested runs: ${(error as Error).message}`);
   }
 }
 /**
@@ -38,26 +38,32 @@ export function noteIngested(jobIds) {
  * cannot be fetched keeps its ComfyUI address, so nothing is lost.
  */
 
-const missingWorker = new Set();
+const missingWorker = new Set<string>();
+type Output = { url?: string | null; thumbnailUrl?: string; outputName?: string };
+type ComfyFile = { filename: string; subfolder: string; type: "output" | "temp" | "input" };
 
-function comfyRef(url) {
+function comfyRef(url?: string | null): ComfyFile | null {
   const value = String(url || "");
   if (!value.startsWith("/comfy/view?")) return null;
   const params = new URLSearchParams(value.slice(value.indexOf("?") + 1));
   const type = params.get("type") || "output";
-  if (!["output", "temp"].includes(type)) return null;
+  if (type !== "output" && type !== "temp") return null;
   const filename = params.get("filename") || "";
   return filename ? { filename, subfolder: params.get("subfolder") || "", type } : null;
 }
 
 /** ComfyUI reuses its numbering once its copies are deleted, so every stored name is made unique. */
-function storedName(filename) {
+function storedName(filename: string) {
   const stamp = `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}`;
   return `${stamp}-${path.basename(filename)}`;
 }
 
 /** One output into Studio media: the rewritten output, and the ComfyUI file to remove, or null when it stays put. */
-async function ingestOutput(worker, output, ownerId = "") {
+async function ingestOutput<T extends Output | null | undefined>(
+  worker: string,
+  output: T,
+  ownerId = "",
+) {
   const ref = comfyRef(output?.url);
   if (!ref) return null;
   const bytes = Buffer.from(
@@ -79,15 +85,17 @@ async function ingestOutput(worker, output, ownerId = "") {
  * The returned `comfyFiles` are removed from ComfyUI only after the gallery
  * has the new addresses (removeComfyFiles).
  */
-export async function ingestRunResults(worker, results, ownerId = "", { strict = false } = {}) {
-  const move = async (output) => {
+export async function ingestRunResults<
+  T extends { output?: Output | null; upscale?: Output | null },
+>(worker: string, results: readonly T[], ownerId = "", { strict = false } = {}) {
+  const move = async <U extends Output | null | undefined>(output: U) => {
     if (!output?.url) return { output, comfyFile: null };
     try {
       const moved = await ingestOutput(worker, output, ownerId);
       return moved || { output, comfyFile: null };
     } catch (error) {
       if (strict) throw error;
-      logWarning(`Keeping an output in ComfyUI: ${error.message}`);
+      logWarning(`Keeping an output in ComfyUI: ${(error as Error).message}`);
       return { output, comfyFile: null };
     }
   };
@@ -99,12 +107,15 @@ export async function ingestRunResults(worker, results, ownerId = "", { strict =
   );
   const comfyFiles = pairs
     .flatMap(([output, upscale]) => [output.comfyFile, upscale?.comfyFile])
-    .filter(Boolean);
-  const moved = results.map((result, index) => ({
-    ...result,
-    output: pairs[index][0].output,
-    ...(result.upscale ? { upscale: pairs[index][1].output } : {}),
-  }));
+    .filter((file) => file != null);
+  const moved = results.map((result, index) => {
+    const [output, upscale] = pairs[index];
+    return {
+      ...result,
+      output: output.output,
+      ...(upscale ? { upscale: upscale.output } : {}),
+    };
+  });
   return { results: moved, comfyFiles };
 }
 
@@ -112,16 +123,21 @@ export async function ingestRunResults(worker, results, ownerId = "", { strict =
  * Gallery records recovered from ComfyUI's history (a restart between a run
  * finishing and its delivery) on `worker` into Studio media, keeping each record's title.
  */
-export async function ingestRecords(worker, records) {
-  const comfyFiles = [];
-  const move = async (output, ownerId) => {
+type RecoveredRecord = Output & { ownerId?: string; upscale?: Output };
+
+export async function ingestRecords<T extends RecoveredRecord>(
+  worker: string,
+  records: readonly T[],
+) {
+  const comfyFiles: ComfyFile[] = [];
+  const move = async (output: Output, ownerId: string) => {
     try {
       const moved = await ingestOutput(worker, output, ownerId);
       if (!moved) return null;
       comfyFiles.push(moved.comfyFile);
       return moved.output;
     } catch (error) {
-      logWarning(`Keeping a recovered output in ComfyUI: ${error.message}`);
+      logWarning(`Keeping a recovered output in ComfyUI: ${(error as Error).message}`);
       return null;
     }
   };
@@ -153,7 +169,10 @@ export async function ingestRecords(worker, records) {
 }
 
 /** Asks `backend`'s Studio worker node to delete files its ComfyUI no longer needs. Never throws. */
-export async function removeComfyFiles(backend, files) {
+export async function removeComfyFiles(
+  backend: string,
+  files?: readonly (ComfyFile | null | undefined)[] | null,
+): Promise<{ deleted: number; skipped: number }> {
   const all = (files || []).filter((file) => file?.filename);
   // The worker takes at most 256 names a call.
   if (all.length > 256) {
@@ -179,8 +198,9 @@ export async function removeComfyFiles(backend, files) {
   } catch (error) {
     if (!missingWorker.has(backend)) {
       missingWorker.add(backend);
+      const failure = error as Error & { status?: number };
       logWarning(
-        `ComfyUI (${backend}) kept its copies: install the Studio worker node (comfyui/studio_worker) to remove them. ${error.status === 404 ? "" : error.message}`.trim(),
+        `ComfyUI (${backend}) kept its copies: install the Studio worker node (comfyui/studio_worker) to remove them. ${failure.status === 404 ? "" : failure.message}`.trim(),
       );
     }
     return { deleted: 0, skipped: list.length };
@@ -188,13 +208,15 @@ export async function removeComfyFiles(backend, files) {
 }
 
 /** Staged inputs a run made just for itself; shared content-named inputs stay for other runs. */
-export function temporaryInputFiles(body) {
-  return (body?.referenceAssets || [])
-    .filter((item) => item?.temporary && item.comfyName)
-    .map((item) => ({
-      type: "input",
-      filename: path.basename(String(item.comfyName)),
-      subfolder:
-        path.dirname(String(item.comfyName)) === "." ? "" : path.dirname(String(item.comfyName)),
-    }));
+export function temporaryInputFiles(
+  body?: { referenceAssets?: (null | { temporary?: boolean; comfyName?: string })[] } | null,
+): ComfyFile[] {
+  return (body?.referenceAssets || []).flatMap((item) => {
+    if (!item?.temporary || !item.comfyName) return [];
+    const name = String(item.comfyName);
+    const folder = path.dirname(name);
+    return [
+      { type: "input", filename: path.basename(name), subfolder: folder === "." ? "" : folder },
+    ];
+  });
 }

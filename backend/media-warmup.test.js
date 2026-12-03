@@ -63,7 +63,7 @@ writeGalleryRows(runtimeDatabase(dataDir), [
   ...(canEncode ? [record("clip.mp4", "video", 3)] : []),
 ]);
 
-const { warmGallery, warmNewOutputs } = await import("./media-warmup.js");
+const { warmGallery, warmNewOutputs } = await import("./media-warmup.ts");
 test.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));
 const files = (folder, pattern) => {
   try {

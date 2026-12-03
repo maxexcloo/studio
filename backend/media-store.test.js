@@ -47,7 +47,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const media = await import("./media-store.js");
+const media = await import("./media-store.ts");
 const paths = await import("./persistence/media-paths.ts");
 const { runtimeDatabase } = await import("./persistence/runtime.ts");
 const { dataDir } = await import("./persistence/data-dir.ts");
