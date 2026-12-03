@@ -2,7 +2,7 @@ import { type QueueMedia, type QueueProgress, finishedItemStatuses } from "../sh
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
-import { cancelPrompt, promptTracker } from "./comfy/queue.ts";
+import { type WorkerFailure, cancelPrompt, promptTracker } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
@@ -28,7 +28,12 @@ import {
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
-import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.ts";
+import {
+  missedUpscaleState,
+  pairRunOutputs,
+  type planRunUpscale,
+  runUpscaleState,
+} from "./upscale/combined-run.ts";
 import { noteWorkerUpscale } from "./upscale/graph.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
@@ -50,16 +55,8 @@ type Job = Record<string, unknown> & {
 type Body = Parameters<typeof runRadianceJob>[1] & { comfyBackend: string };
 type JobOptions = { prepare?: ((graph: Graph) => Promise<PreparedUpscale>) | null; store?: Store };
 type Pair = { base: string; upscale: string };
-type PreparedUpscale = {
-  quality?: string;
-  skipped?: string;
-  graph?: Graph;
-  pairs?: Pair[];
-  faceDetail?: boolean;
-  plan?: { estimatedWidth?: number; estimatedHeight?: number; model?: string } | null;
-};
-type Output = QueueMedia & { url?: string; type?: string; thumbnailUrl?: string };
-type RunResult = { output: Output; upscale: Output | null; paired: boolean };
+type PreparedUpscale = ReturnType<typeof planRunUpscale> | { skipped: string; quality?: string };
+type RunResult = ReturnType<typeof pairRunOutputs>[number];
 type Missed = { cancelled?: boolean; error?: string };
 type UpscaleClock = {
   estimate: ReturnType<typeof upscaleEstimate>;
@@ -86,17 +83,6 @@ type WorkerRun = {
   missed: Missed | null;
   finished?: boolean;
   progressBefore?: QueueProgress | null;
-};
-type WorkerFailure = {
-  exception_message?: string;
-  node_type?: string;
-  node_id?: string | number;
-  exception_type?: string;
-  traceback?: unknown;
-};
-type HistoryEntry = {
-  outputs?: Record<string, unknown>;
-  status?: { status_str?: string; messages?: [string, WorkerFailure][] };
 };
 type WorkerError = Error & {
   raw?: string;
@@ -598,8 +584,8 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
   try {
     let prompt = await customWorkflowGraph(body);
     const upscale = prepare ? await prepare(prompt) : null;
-    const embed = upscale?.graph ? upscale : null;
-    if (upscale?.graph) prompt = upscale.graph;
+    const embed = upscale && "graph" in upscale && upscale.graph ? upscale : null;
+    if (embed) prompt = embed.graph;
     nameSavesForRun(prompt, id);
     const pairs = embed?.pairs || [];
     timing.timer = new RunTimer(prompt, { endNodes: pairs.map((pair) => pair.base) });
@@ -691,7 +677,7 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
       results = moved.results;
       const comfyCopies = moved.comfyFiles;
       const upscaled = (result: RunResult) =>
-        result.upscale && !missed ? runUpscaleState(embed, result.upscale) : null;
+        embed && result.upscale && !missed ? runUpscaleState(embed, result.upscale) : null;
       const missedState = (result: RunResult) =>
         result.paired && (missed || !result.upscale)
           ? missedUpscaleState(embed, missed || { error: "The upscale ended without an image." })
@@ -759,19 +745,14 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
         socket?.close();
         return;
       }
-      const checked: {
-        state: string;
-        delayMs?: number;
-        reconnected?: boolean;
-        entry?: HistoryEntry;
-      } = await tracker
+      const checked = await tracker
         .check({
           verify: ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? ""),
         })
         .catch((error) => {
           if (["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "")) {
-            if (error.lostConnection) return { state: "reconnecting", delayMs: 5000 };
-            if (error.droppedRun) return { state: "cancelled" };
+            if (error.lostConnection) return { state: "reconnecting", delayMs: 5000 } as const;
+            if (error.droppedRun) return { state: "cancelled" } as const;
           }
           throw error;
         });
@@ -786,7 +767,7 @@ async function runJob(id: string, body: Body, { prepare = null, store }: JobOpti
       }
       if (checked.state === "reconnecting") {
         showReconnecting(id, run, true);
-        await pause(run, checked.delayMs!);
+        await pause(run, checked.delayMs);
         continue;
       }
       if (checked.reconnected) {

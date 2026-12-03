@@ -259,7 +259,7 @@ export async function runUpscaleJob(
       );
     // SQLite records the acknowledged prompt before tracking it or acknowledging any further work.
     recorded.onAccepted?.(queued.prompt_id);
-    const cancelling = ["cancelling", "cancelled"].includes(jobs.get(jobId)?.status);
+    const cancelling = ["cancelling", "cancelled"].includes(jobs.get(jobId)?.status ?? "");
     jobs.set(jobId, {
       ...jobs.get(jobId),
       status: cancelling ? "cancelling" : "running",
@@ -349,7 +349,7 @@ export async function runStandaloneUpscale(
     plan.target = body.target;
     plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info ?? {}) : engine;
   }
-  const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status);
+  const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status ?? "");
   let clock: ReturnType<typeof trackUpscale> | undefined;
   try {
     target.patch({

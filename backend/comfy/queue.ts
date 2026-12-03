@@ -24,7 +24,16 @@ type WorkerError = {
   noWorker?: boolean;
   status?: unknown;
 };
-type HistoryEntry = Parameters<typeof outputsFrom>[1];
+export type WorkerFailure = {
+  exception_message?: string;
+  node_type?: string;
+  node_id?: string | number;
+  exception_type?: string;
+  traceback?: unknown;
+};
+type HistoryEntry = Parameters<typeof outputsFrom>[1] & {
+  status?: { status_str?: string; messages?: [string, WorkerFailure][] };
+};
 type History = Record<string, HistoryEntry | undefined>;
 type TrackingOptions = {
   busyLostAfterMs?: number;
@@ -163,9 +172,7 @@ const droppedRunMessage =
 export function promptTracker(
   promptId: string,
   {
-    request = /** @type {ReturnType<typeof import("./comfy.js").comfyOn> | undefined} */ (
-      undefined
-    ),
+    request,
     now = Date.now,
     lostAfterMs = defaultLostAfterMs,
     busyLostAfterMs = defaultBusyLostAfterMs,
