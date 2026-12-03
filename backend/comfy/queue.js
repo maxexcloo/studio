@@ -127,6 +127,12 @@ const droppedRunMessage =
  * prompt is neither queued, running nor in the history (dropped by a restart
  * or removed from ComfyUI's own queue). Any sign of life (a request that
  * answered, a progress message on the socket via `alive()`) resets the clock.
+ * @param {string} promptId
+ * @param {{
+ *   request?: ReturnType<typeof import("./comfy.js").comfyOn>,
+ *   now?: () => number, lostAfterMs?: number, busyLostAfterMs?: number,
+ *   verifyEvery?: number, pollTimeoutMs?: number
+ * }} options
  */
 export function promptTracker(
   promptId,

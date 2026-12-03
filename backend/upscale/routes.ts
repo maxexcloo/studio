@@ -27,7 +27,7 @@ import {
   workerById,
 } from "../workers.ts";
 import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.ts";
-import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
+import { findUpscaleTarget, prepareUpscale } from "./jobs.ts";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.ts";
 
 type WorkerInfo = Record<string, unknown> & { upscaleReady?: boolean };
