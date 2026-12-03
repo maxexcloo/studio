@@ -93,8 +93,10 @@ test("Civitai links resolve to one exact file, preferring bf16", async () => {
 test("a finished conversion adds the backend once and clears the worker", async () => {
   const calls = [];
   let conversion = null;
+  let dualGpu = true;
   const applied = [];
   const conversions = radianceConversions({
+    dualGpu: () => dualGpu,
     pollMs: 60_000,
     resolve: async () => ({ url: "https://civitai.com/x", bytes: 5, sha256: "a".repeat(64) }),
     apply: async (...args) => applied.push(args),
@@ -110,6 +112,7 @@ test("a finished conversion adds the backend once and clears the worker", async 
   assert.equal(started.conversion.status, "running");
   assert.deepEqual(Object.keys(calls[0].tokens).sort(), ["civitai", "hf"]);
   assert.equal(calls[0].size, 5);
+  assert.equal(calls[0].dualGpu, true);
   conversion = { ...conversion, status: "done" };
   const [first, second] = await Promise.all([conversions.state(), conversions.state()]);
   assert.deepEqual(applied, [[id, "fine-tune-iq8r", "Admin"]]);
@@ -123,7 +126,9 @@ test("a finished conversion adds the backend once and clears the worker", async 
   );
   // The profile file itself is untouched until the worker reports the model installed.
   assert.equal(JSON.parse(readEditableProfile(id).text).studio.backends, undefined);
+  dualGpu = false;
   await conversions.start(id, { url: "link", name: "fine-tune-iq8r", by: "Admin" });
+  assert.equal(calls.at(-1).dualGpu, false);
   conversion = null;
   assert.match((await conversions.state()).conversion.error, /worker restarted/);
   const saved = addRadianceBackend(id, "fine-tune-iq8r", "Admin");

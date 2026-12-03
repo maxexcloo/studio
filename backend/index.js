@@ -641,6 +641,8 @@ registerProfileEditorRoutes(app, {
   objectInfo: profileObjectInfo,
   accountName: (account) => account?.userId || "",
 });
+const radianceWorkload = () =>
+  runtime?.controller.workloads.find((item) => item.backend === "radiance");
 // Library › Profiles: versions, revert, approve, guides and the export bundle (profile/routes.js).
 registerProfileRoutes(app, {
   profiles: () => profileStore(),
@@ -649,10 +651,11 @@ registerProfileRoutes(app, {
   objectInfo: profileObjectInfo,
   accountName: (account) => account?.userId || "",
   accountLabel: (id) => listAccounts().find((account) => account.id === id)?.username,
+  dualGpu: () => (radianceWorkload()?.gpus ?? 0) >= 2,
   // Radiance reads a converted model's entry (studio_worker/convert.py) when its pod starts, so a
   // running one restarts; a stopped one reads it when it next starts.
   onConverted: async (by) => {
-    const workload = runtime?.controller.workloads.find((item) => item.backend === "radiance");
+    const workload = radianceWorkload();
     if (workload)
       await runtime.controller
         .restart(workload.id, `${by || "Studio"}: serving a converted model`)
