@@ -120,6 +120,7 @@ export function registerQueueRoutes(
     admit,
     media,
     hasMedia = () => true,
+    failedItem = () => undefined,
     ownsItem,
     workerName,
     removeRetryTiles = () => {},
@@ -141,6 +142,7 @@ export function registerQueueRoutes(
     media: (ownerId: string, jobId: string) => QueueMedia[];
     /** Whether a job's own result is still there: not deleted, its file present. */
     hasMedia?: (item: QueueMedia) => boolean;
+    failedItem?: (job: OwnedJob) => QueueMedia | undefined;
     /** Whether the owner has this gallery item, which a run may then be made from. */
     ownsItem: (ownerId: string, id: string) => boolean;
     workerName?: (resource: string) => string | undefined;
@@ -149,13 +151,15 @@ export function registerQueueRoutes(
 ) {
   const shown = (ownerId: string, jobs: OwnedJob[]) =>
     jobs.map((job) => {
-      const items = media(ownerId, job.id);
-      if (items?.length) return publicJob({ ...job, items });
+      const records = media(ownerId, job.id);
+      if (records?.length) return publicJob({ ...job, items: records });
       // A record listed without its results (Store.queueJobs) is read whole only when needed.
       const whole = job.items ? job : store.job(ownerId, job.id)!;
+      const items = whole.items.filter(hasMedia);
+      const failure = items.length ? undefined : failedItem(whole);
       return publicJob({
         ...whole,
-        items: whole.items.filter(hasMedia),
+        items: failure ? [failure] : items,
         outputs: whole.outputs.filter(hasMedia),
       });
     });
