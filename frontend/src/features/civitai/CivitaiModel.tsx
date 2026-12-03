@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
 import {
+  type CivitaiModelPage,
   type CivitaiPage,
   civitaiCreator,
   civitaiSearch,
@@ -27,16 +28,16 @@ const count = new Intl.NumberFormat(undefined, { notation: "compact" });
  * starts a Library import of that version, reviewed where Library › Imports reviews it.
  */
 export function CivitaiModel({
-  id,
+  page,
   admin,
   onPage,
 }: {
-  id: number;
+  page: CivitaiModelPage;
   admin: boolean;
   onPage: (page: CivitaiPage) => void;
 }) {
   const client = useQueryClient();
-  const query = useQuery(civitaiModelQuery(id));
+  const query = useQuery(civitaiModelQuery(page));
   const [versionId, setVersionId] = useState<number>();
   const [reviewId, setReviewId] = useState<string | null>(null);
   const install = useMutation({

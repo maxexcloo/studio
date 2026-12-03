@@ -16,6 +16,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
   for (const path of [
     "/models",
     "/models/42",
+    "/models/42?rating=1&rating=2",
     "/images?baseModels=Flux.1+D&sort=Newest&username=alice",
     "/models?query=fox&types=LORA&types=LoCon&period=AllTime",
     "/models?tag=base+model",
@@ -26,6 +27,7 @@ test("pages round-trip through their paths and refuse what Civitai's browser doe
   for (const path of [
     "//civitai.com/models",
     "/models/42?x=1",
+    "/models/42?rating=32",
     "/models?types=Wildcards",
     "/images?query=fox",
     "/videos?tag=anime",

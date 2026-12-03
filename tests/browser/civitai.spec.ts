@@ -128,10 +128,13 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
   await browser.getByRole("button", { name: "Filter Civitai" }).click();
   await page.getByRole("group", { name: "Type" }).getByText("LoRAs").click();
   await expect.poll(() => asked.at(-1)).toBe("/models?query=ink&types=LORA&period=AllTime");
+  await page.getByRole("group", { name: "Rating" }).getByText("PG", { exact: true }).click();
+  await expect.poll(() => asked.at(-1)).toContain("rating=1");
   await page.keyboard.press("Escape");
 
   await browser.getByRole("button", { name: "Ink Wash" }).click();
   await expect(browser.getByRole("heading", { name: "Ink Wash" })).toBeVisible();
+  expect(asked).toContain("/models/7?rating=1");
   await browser.getByRole("button", { name: "Install (2.5 MB)" }).click();
   await expect
     .poll(() => installed)
@@ -140,6 +143,7 @@ test("Browse Civitai searches and filters models, opens one and installs a versi
   await expect(
     page.getByRole("dialog", { name: "Browse Civitai" }).getByRole("heading", { name: "Ink Wash" }),
   ).toBeVisible();
+  expect(asked.filter((path) => path === "/models/7?rating=1")).toHaveLength(2);
   await page.getByRole("button", { name: "Back", exact: true }).click();
   await expect(
     page.getByRole("dialog", { name: "Browse Civitai" }).getByRole("button", { name: "Ink Wash" }),

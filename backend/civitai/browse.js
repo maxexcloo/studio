@@ -37,6 +37,13 @@ const matchesMediaRating = (image, mask) => {
   return level > 0 && (level & mask) === level;
 };
 const safeLevel = (image) => matchesMediaRating(image, civitaiRatingMask(false));
+const modelPreviewAllowed = (image, uncensored, ratings) =>
+  ratings === undefined ? uncensored || safeLevel(image) : matchesMediaRating(image, ratings);
+const selectedRatings = (page, uncensored) =>
+  page.ratings.length
+    ? page.ratings.reduce((mask, rating) => mask | Number(rating), 0) &
+      civitaiRatingMask(uncensored)
+    : undefined;
 
 function installedModels(files, entries, uncensored) {
   const models = new Map();
@@ -92,11 +99,9 @@ function plainText(html) {
     .slice(0, 4000);
 }
 
-function modelSummary(model, uncensored, ratings = 0) {
+function modelSummary(model, uncensored, ratings) {
   const version = model.modelVersions?.[0];
-  const image = version?.images?.find((image) =>
-    ratings ? matchesMediaRating(image, ratings) : uncensored || safeLevel(image),
-  );
+  const image = version?.images?.find((image) => modelPreviewAllowed(image, uncensored, ratings));
   return {
     id: model.id,
     name: String(model.name || ""),
@@ -111,9 +116,9 @@ function modelSummary(model, uncensored, ratings = 0) {
   };
 }
 
-function modelDetail(model, uncensored) {
+function modelDetail(model, uncensored, ratings) {
   return {
-    ...modelSummary(model, uncensored),
+    ...modelSummary(model, uncensored, ratings),
     description: plainText(model.description),
     tags: (Array.isArray(model.tags) ? model.tags : []).map(String).slice(0, 20),
     versions: (model.modelVersions || []).map((version) => {
@@ -128,7 +133,7 @@ function modelDetail(model, uncensored) {
         bytes: Math.round((files[0]?.sizeKB || 0) * 1024),
         installable: files.some((file) => civitaiFolder(typed, file)),
         images: (version.images || [])
-          .filter((image) => uncensored || safeLevel(image))
+          .filter((image) => modelPreviewAllowed(image, uncensored, ratings))
           .slice(0, 20)
           .map(picture),
       };
@@ -308,10 +313,8 @@ export function registerCivitaiBrowseRoutes(
         const page = civitaiPage(`/${view}${params.size ? `?${params}` : ""}`);
         if (!page || cursor.length > 200)
           throw Object.assign(new Error("Choose valid Civitai filters."), { status: 404 });
-        const ratings =
-          page.ratings.reduce((mask, rating) => mask | Number(rating), 0) &
-          civitaiRatingMask(uncensored);
-        if (page.ratings.length && !ratings) return { items: [], nextCursor: null };
+        const ratings = selectedRatings(page, uncensored);
+        if (ratings === 0) return { items: [], nextCursor: null };
         const pathname = listingPath(page, cursor, uncensored, ratings);
         const showModel = (model) =>
           (uncensored || !model.nsfw) && (!ratings || Boolean(Number(model.nsfwLevel) & ratings));
@@ -356,13 +359,15 @@ export function registerCivitaiBrowseRoutes(
     app,
     "GET",
     "/api/civitai/models/:id",
-    answer(async ({ params }, uncensored) => {
-      const page = civitaiPage(`/models/${params.id}`);
+    answer(async ({ params, query }, uncensored) => {
+      const search = searchOf(query);
+      const page = civitaiPage(`/models/${params.id}${search.size ? `?${search}` : ""}`);
       if (page?.view !== "model") throw unavailable();
       const pathname = `models/${page.id}`;
-      return cached(`${pathname} ${uncensored}`, pathname, (model) => {
+      const ratings = selectedRatings(page, uncensored);
+      return cached(`${pathname} ${ratings} ${uncensored}`, pathname, (model) => {
         if (!uncensored && model.nsfw) throw unavailable();
-        return modelDetail(model, uncensored);
+        return modelDetail(model, uncensored, ratings);
       }).then(async (model) => {
         const files = await installed().catch(() => ({}));
         const versions = installedModels(files, catalogue(), uncensored).get(model.id);
