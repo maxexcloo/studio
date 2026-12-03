@@ -52,6 +52,7 @@ const paths = await import("./persistence/media-paths.ts");
 const { runtimeDatabase } = await import("./persistence/runtime.ts");
 const { dataDir } = await import("./persistence/data-dir.ts");
 const { localOutputFile } = await import("./comfy/comfy.js");
+const { hasExistingOutputFile } = await import("./gallery/files.ts");
 const store = await import("./gallery/store.js");
 const { accountOutputSubfolder } = await import("./account-ownership.ts");
 test.after(() => {
@@ -126,7 +127,7 @@ test("media files are visible, deletable and confined to the media folder", asyn
     upscaleActive: false,
   };
   assert.equal(paths.mediaParams(item.url).subfolder, "studio");
-  assert.equal(store.hasExistingOutputFile(item), true);
+  assert.equal(hasExistingOutputFile(item), true);
   assert.equal(store.deleteGalleryFiles([item]).deleted, 2);
   for (const url of [item.url, item.upscale.url]) {
     const { filename, subfolder } = paths.mediaParams(url);

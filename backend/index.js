@@ -102,6 +102,7 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
+import { importedImageFile, outputFileSize } from "./gallery/files.ts";
 import { registerGalleryImportRoute } from "./gallery/import.ts";
 import { registerLinkImportRoute } from "./gallery/links.ts";
 import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
@@ -127,10 +128,8 @@ import {
   galleryRevisionValue,
   hasGalleryItems,
   hasGalleryMedia,
-  importedImageFile,
   isGalleryHidden,
   onGalleryFilesDeleted,
-  outputFileSize,
   putGalleryItems,
   recordsFromComfyHistory,
   removeGalleryItems,
@@ -157,7 +156,7 @@ import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
 import { importStore } from "./library/imports.js";
-import { fillVideoMetadata } from "./library/library.js";
+import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import {
