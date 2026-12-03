@@ -13,7 +13,7 @@ import { families } from "../family-catalogue.ts";
 import { classifyModel } from "../model/families.ts";
 import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
-import { modelFiles, vaeFile } from "./weights.js";
+import { modelFiles, vaeFile } from "./weights.ts";
 
 type NodeInfo = Record<string, unknown>;
 type UpscaleSizing = { width?: unknown; height?: unknown; quality?: unknown; target?: unknown };

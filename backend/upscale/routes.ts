@@ -28,7 +28,7 @@ import {
 } from "../workers.ts";
 import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.ts";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
-import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.ts";
 
 type WorkerInfo = Record<string, unknown> & { upscaleReady?: boolean };
 type WorkerProbe =

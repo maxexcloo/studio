@@ -26,7 +26,7 @@ import {
   standaloneSource,
   submitStandalone,
   waitForStandalone,
-} from "./standalone.js";
+} from "./standalone.ts";
 
 export function findUpscaleTarget(id) {
   return findGalleryItem({ named: [id] }) || null;
