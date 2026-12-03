@@ -30,7 +30,7 @@ import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
 import { sameModelPeers } from "./validation.js";
-import { resultSource } from "./version-sources.js";
+import { resultSource } from "./version-sources.ts";
 import {
   capabilityForProfile,
   defaultWorkerId,

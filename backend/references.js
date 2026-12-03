@@ -27,7 +27,7 @@ import {
   mediaSubfolder,
   mediaType,
 } from "./persistence/media-paths.ts";
-import { uploadedGalleryItem } from "./uploads.js";
+import { uploadedGalleryItem } from "./uploads.ts";
 import {
   extractFrame,
   extractSoundtrack,
@@ -246,7 +246,7 @@ async function fileHead(file, length = 16) {
 const savingUploads = new Map();
 
 /**
- * An uploaded image, or MP4 or WebM video, as a gallery item (uploads.js), with the `source` it was
+ * An uploaded image, or MP4 or WebM video, as a gallery item (uploads.ts), with the `source` it was
  * imported from, if any; an owner keeps the first copy of the bytes, or of each member of an
  * imported set. The content is
  * a `buffer`, or a temporary `file` (readMultipartUpload) that is moved into place or removed.
