@@ -333,7 +333,10 @@ function videoSize(width: number, height: number, maxPixels: number) {
   );
 }
 
-export function checkGuideFrame(frame: unknown, frames: number) {
+export function checkGuideFrame(
+  frame: unknown,
+  frames: number,
+): asserts frame is number | undefined {
   if (
     frame !== undefined &&
     (typeof frame !== "number" || !Number.isInteger(frame) || frame < -frames || frame >= frames)

@@ -56,7 +56,7 @@ type RadianceBody = Parameters<typeof customWorkflowGraph>[0] & {
   startedAt?: number;
   referenceAssets?: (Reference | null)[];
   audioGuide?: { assetId: string; frame?: number };
-  autoUpscale?: { quality?: string };
+  autoUpscale?: { quality?: string } | null;
 };
 type PreparedReference = NonNullable<Parameters<typeof videoRequest>[1]>[number];
 type RadianceJournal = {

@@ -261,7 +261,7 @@ export async function prepareInpaint(
   account: RouteAccount,
   body: {
     referenceAssets?: { assetId?: string; comfyName?: string }[];
-    inpaint?: { mask?: string; feather?: number; strength?: number };
+    inpaint?: { mask?: string; feather?: number; strength?: number } | null;
     comfyBackend: string;
     width?: number;
     height?: number;
@@ -296,8 +296,14 @@ export async function prepareInpaint(
 }
 
 /** The staged file names an inpaint run adds. */
-export function inpaintInputNames(inpaint?: Pick<Inpaint, "crop" | "mask" | "composite"> | null) {
-  return inpaint ? [inpaint.crop, inpaint.mask, inpaint.composite].filter(Boolean) : [];
+export function inpaintInputNames(
+  inpaint?: Partial<Pick<Inpaint, "crop" | "mask" | "composite">> | null,
+) {
+  return inpaint
+    ? [inpaint.crop, inpaint.mask, inpaint.composite].filter((name): name is string =>
+        Boolean(name),
+      )
+    : [];
 }
 
 /** The graph's image saves, which inpainting stitches into the original picture. */

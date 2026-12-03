@@ -217,7 +217,7 @@ test("a cold Radiance profile retains installed LoRAs and catalogue triggers wit
 
 test("a Dream profile proves the exact worker has its base model resident", async (t) => {
   const { inferModels } = await import("./model/models.js");
-  const { createGenerationSubmission } = await import("./generation-routes.js");
+  const { createGenerationSubmission } = await import("./generation-routes.ts");
   const model = inventoryModel;
   const stats = { radiance: [{ id: model, state: "resident" }] };
   const info = radianceInfo(stats.radiance);
@@ -510,7 +510,7 @@ test("FLUX.3 [klein] paints a mask on Radiance unless its profile turns inpainti
 
 test("a masked Qwen edit on Radiance keeps its mask and stages nothing in ComfyUI", async () => {
   const { inferModels } = await import("./model/models.js");
-  const { createGenerationSubmission } = await import("./generation-routes.js");
+  const { createGenerationSubmission } = await import("./generation-routes.ts");
   const model = "qwen-image-2.1-turbo-iq8r";
   const controls = Object.fromEntries(
     ["model", "prompt", "width", "height"].map((input) => [input, { node: "1", input }]),
