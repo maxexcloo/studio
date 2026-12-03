@@ -138,7 +138,10 @@ test("exact versions are resolved independently; inaccessible resources remain v
       return url.startsWith("images?") ? { items: [image] } : version;
     },
   });
-  assert.deepEqual(calls, ["images?imageId=42&withMeta=true&nsfw=true", "model-versions/17"]);
+  assert.deepEqual(calls, [
+    "images?imageId=42&withMeta=true&browsingLevel=31",
+    "model-versions/17",
+  ]);
   assert.equal(preset.resources[0].spec.sha256, sha256);
   const partial = await importCivitaiImage("https://civitai.com/images/42", {
     json: async (url) => {
