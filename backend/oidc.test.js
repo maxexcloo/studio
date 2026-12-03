@@ -15,7 +15,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { createOidcClient, oidcConfigFromEnv } = await import("./oidc.js");
+const { createOidcClient, oidcConfigFromEnv } = await import("./oidc.ts");
 const store = await import("./account-store.js");
 
 const issuer = "https://id.example.test";

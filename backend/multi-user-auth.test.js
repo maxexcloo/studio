@@ -59,7 +59,7 @@ function call(handler, req) {
       return this;
     },
   };
-  // As the gate does before any account route (multi-user-gate.js).
+  // As the gate does before any account route (multi-user-gate.ts).
   accountForRequest(req);
   // As the app's last handler answers a route's error.
   return Promise.resolve()

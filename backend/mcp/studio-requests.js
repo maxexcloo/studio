@@ -8,7 +8,7 @@ import { findDirectRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
 import { mcpAccount, multiUserEnabled } from "../multi-user-auth.js";
-import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.js";
+import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { routeLabel, step } from "../runtime/event-loop.ts";
