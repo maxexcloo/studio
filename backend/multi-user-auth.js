@@ -41,8 +41,8 @@ import { directRoute } from "./domain/direct-route.ts";
 import { accountCookieName, canAdmin, clientOf, cookieToken } from "./http/access.ts";
 import { createGuessLimiter, waitWords } from "./http/guess-limit.ts";
 import { hostnameOf } from "./http/request-guard.ts";
-import { queueGroupMutation } from "./multi-user-gate.js";
-import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";
+import { queueGroupMutation } from "./multi-user-gate.ts";
+import { createOidcClient, oidcConfigFromEnv } from "./oidc.ts";
 import { logWarning } from "./runtime/crash-log.ts";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";

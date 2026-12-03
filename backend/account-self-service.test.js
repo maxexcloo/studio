@@ -16,7 +16,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 ]);
 const { registerMultiUserAuthRoutes, accountForRequest } = await import("./multi-user-auth.js");
 const store = await import("./account-store.js");
-const { ordinaryRouteAllowed } = await import("./multi-user-gate.js");
+const { ordinaryRouteAllowed } = await import("./multi-user-gate.ts");
 const { routeErrors } = await import("./http/route-access.ts");
 
 const routes = {};

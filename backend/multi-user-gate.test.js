@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { enforceMultiUserRequest } from "./multi-user-gate.js";
+import { enforceMultiUserRequest } from "./multi-user-gate.ts";
 
 function call(path, account = null, method = "GET") {
   const res = {

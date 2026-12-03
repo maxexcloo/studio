@@ -6,7 +6,7 @@ const flowLifetimeMs = 10 * 60 * 1000;
 const maxClientFlows = 5;
 const maxPendingFlows = 10_000;
 
-export function oidcConfigFromEnv(env = process.env) {
+export function oidcConfigFromEnv(env: NodeJS.ProcessEnv = process.env) {
   const issuer = String(env.STUDIO_OIDC_ISSUER || "");
   const clientId = String(env.STUDIO_OIDC_CLIENT_ID || "");
   const redirectUri = String(env.STUDIO_OIDC_REDIRECT_URI || "");
@@ -16,7 +16,9 @@ export function oidcConfigFromEnv(env = process.env) {
     STUDIO_OIDC_REDIRECT_URI: redirectUri,
   };
   const optional = ["STUDIO_OIDC_CLIENT_SECRET", "STUDIO_OIDC_LABEL"].filter((name) => env[name]);
-  const missing = Object.keys(required).filter((name) => !required[name]);
+  const missing = Object.entries(required)
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
   if (missing.length === 3 && !optional.length) return null;
   // A partial set would quietly turn single sign-on off.
   if (missing.length)
@@ -37,7 +39,13 @@ export function oidcConfigFromEnv(env = process.env) {
   };
 }
 
-export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.now() } = {}) {
+type OidcConfig = NonNullable<ReturnType<typeof oidcConfigFromEnv>>;
+type SignInFlow = { nonce: string; verifier: string; client: string; createdAt: number };
+
+export function createOidcClient(
+  config: OidcConfig,
+  { fetchImpl = fetch, now = () => Date.now() } = {},
+) {
   const issuer = new URL(config.issuer);
   const client = { client_id: config.clientId };
   const authenticate = config.clientSecret
@@ -48,8 +56,8 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
     [oauth.allowInsecureRequests]: issuer.protocol === "http:",
     signal: AbortSignal.timeout(10_000),
   });
-  const flows = new Map();
-  let metadata;
+  const flows = new Map<string, SignInFlow>();
+  let metadata: { at: number; value: oauth.AuthorizationServer } | undefined;
 
   async function discover() {
     if (metadata && now() - metadata.at < flowLifetimeMs) return metadata.value;
@@ -67,7 +75,7 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
     const state = oauth.generateRandomState();
     const nonce = oauth.generateRandomNonce();
     const verifier = oauth.generateRandomCodeVerifier();
-    const url = new URL(provider.authorization_endpoint);
+    const url = new URL(String(provider.authorization_endpoint));
     if (url.protocol !== "https:" && !(url.protocol === "http:" && issuer.protocol === "http:"))
       throw new Error("The sign-in provider's authorization endpoint must use HTTPS.");
     for (const [key, value] of Object.entries({
@@ -89,7 +97,13 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
     return { url: url.href, state };
   }
 
-  async function finish({ parameters, expectedState }) {
+  async function finish({
+    parameters,
+    expectedState,
+  }: {
+    parameters: URLSearchParams | URL;
+    expectedState: string;
+  }) {
     const provider = await discover();
     const flow = flows.get(expectedState);
     if (!flow || now() - flow.createdAt > flowLifetimeMs)
@@ -110,7 +124,7 @@ export function createOidcClient(config, { fetchImpl = fetch, now = () => Date.n
       expectedNonce: flow.nonce,
     });
     await oauth.validateApplicationLevelSignature(provider, response, requestOptions());
-    const claims = oauth.getValidatedIdTokenClaims(result);
+    const claims = oauth.getValidatedIdTokenClaims(result)!;
     return {
       // Stored account links already use this issuer key.
       issuer: config.issuer.replace(/\/+$/, ""),

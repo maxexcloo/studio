@@ -189,7 +189,7 @@ import {
   multiUserEnabled,
   registerMultiUserAuthRoutes,
 } from "./multi-user-auth.js";
-import { enforceMultiUserRequest } from "./multi-user-gate.js";
+import { enforceMultiUserRequest } from "./multi-user-gate.ts";
 import { appVersion, dataDir, projectRoot } from "./persistence/data-dir.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mcpOwnership } from "./persistence/mcp-ownership.ts";

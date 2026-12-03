@@ -1,4 +1,7 @@
+import type { NextFunction, Request, Response } from "express";
+
 import { gatedPath, signInHeader } from "./http/request-guard.ts";
+
 // Sign-in, plus the liveness and readiness probes a container platform calls without an account.
 export const publicAccountPaths = new Set([
   "/api/ping",
@@ -19,7 +22,7 @@ export const queueGroupMutation =
  * reveals nothing private; anything else stays administrator-only, so a new
  * route is closed to ordinary accounts until it is reviewed and added.
  */
-const ordinaryRoutes = [
+const ordinaryRoutes: readonly (readonly [string, RegExp])[] = [
   ["GET", /^\/api\/(ping|models|estimate|workflows|stats|animate\/profile)$/],
   // The Library's inspiration images are shared reading; administrators curate them.
   ["GET", /^\/api\/presets(\/[\w-]+\/thumbnail)?$/],
@@ -97,17 +100,19 @@ const ordinaryRoutes = [
   ["GET", /^\/comfy\/(view|thumb|video-preview)$/],
 ];
 
-export function ordinaryRouteAllowed(method, routePath) {
+export function ordinaryRouteAllowed(method: string, routePath: string) {
   const verb = method === "HEAD" ? "GET" : method;
   return ordinaryRoutes.some(([allowed, pattern]) => allowed === verb && pattern.test(routePath));
 }
+
+type GateAccount = { role?: string } | null | undefined;
 
 /**
  * Why account mode refuses `account` a gated route, as `{ status, payload }`, or null: it requires
  * identity even on loopback, and ordinary accounts reach only reviewed routes. MCP's in-process
  * calls (mcp/studio-requests.js) meet the same gate.
  */
-export function multiUserRefusal(account, method, routePath) {
+export function multiUserRefusal(account: GateAccount, method: string, routePath: string) {
   if (!account)
     return {
       status: 401,
@@ -129,7 +134,12 @@ export function multiUserRefusal(account, method, routePath) {
   };
 }
 
-export function enforceMultiUserRequest(req, res, next, { accountForRequest }) {
+export function enforceMultiUserRequest(
+  req: Request,
+  res: Response,
+  next: NextFunction,
+  { accountForRequest }: { accountForRequest: (req: Request) => GateAccount },
+) {
   if (!gatedPath(req.path) || publicAccountPaths.has(req.path)) return next();
   const refusal = multiUserRefusal(accountForRequest(req), req.method, req.path);
   if (!refusal) return next();
