@@ -11,7 +11,7 @@ import {
   upscaleTargets,
 } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.ts";
-import type { accountAccessForId } from "./account-store.js";
+import type { accountAccessForId } from "./account-store.ts";
 import { assistantRecord } from "./assistant-routes.ts";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
