@@ -252,7 +252,8 @@ export function listWorkers() {
   if (!cache) cache = deploymentWorkers();
   return cache;
 }
-export const workerById = (id: string) => listWorkers().find((worker) => worker.id === id) || null;
+export const workerById = (id: string | undefined) =>
+  listWorkers().find((worker) => worker.id === id) || null;
 export const workerHas = (id: string, capability: WorkerCapability) =>
   Boolean(workerById(id)?.capabilities.includes(capability));
 const workersWith = (capability: WorkerCapability) =>

@@ -38,7 +38,7 @@ export function noteIngested(jobIds: Iterable<string | null | undefined>) {
  * cannot be fetched keeps its ComfyUI address, so nothing is lost.
  */
 
-const missingWorker = new Set<string>();
+const missingWorker = new Set<string | undefined>();
 type Output = { url?: string | null; thumbnailUrl?: string; outputName?: string };
 type ComfyFile = { filename: string; subfolder: string; type: "output" | "temp" | "input" };
 
@@ -60,7 +60,7 @@ function storedName(filename: string) {
 
 /** One output into Studio media: the rewritten output, and the ComfyUI file to remove, or null when it stays put. */
 async function ingestOutput<T extends Output | null | undefined>(
-  worker: string,
+  worker: string | undefined,
   output: T,
   ownerId = "",
 ) {
@@ -87,7 +87,7 @@ async function ingestOutput<T extends Output | null | undefined>(
  */
 export async function ingestRunResults<
   T extends { output?: Output | null; upscale?: Output | null },
->(worker: string, results: readonly T[], ownerId = "", { strict = false } = {}) {
+>(worker: string | undefined, results: readonly T[], ownerId = "", { strict = false } = {}) {
   const move = async <U extends Output | null | undefined>(output: U) => {
     if (!output?.url) return { output, comfyFile: null };
     try {
@@ -102,7 +102,10 @@ export async function ingestRunResults<
   // Every picture and upscale comes across at once; the order of what ComfyUI removes stays the run's order.
   const pairs = await Promise.all(
     results.map((result) =>
-      Promise.all([move(result.output), result.upscale ? move(result.upscale) : null]),
+      Promise.all([
+        move<T["output"]>(result.output),
+        result.upscale ? move<T["upscale"]>(result.upscale) : null,
+      ]),
     ),
   );
   const comfyFiles = pairs
@@ -170,7 +173,7 @@ export async function ingestRecords<T extends RecoveredRecord>(
 
 /** Asks `backend`'s Studio worker node to delete files its ComfyUI no longer needs. Never throws. */
 export async function removeComfyFiles(
-  backend: string,
+  backend: string | undefined,
   files?: readonly (ComfyFile | null | undefined)[] | null,
 ): Promise<{ deleted: number; skipped: number }> {
   const all = (files || []).filter((file) => file?.filename);

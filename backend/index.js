@@ -144,7 +144,7 @@ import {
   visibleGenerationItems,
 } from "./gallery/store.js";
 import { registerVideoEditRoutes } from "./gallery/video-edits.js";
-import { createGenerationQueue } from "./generation-queue.js";
+import { createGenerationQueue } from "./generation-queue.ts";
 import { createGenerationSubmission } from "./generation-routes.js";
 import { composeWorkflowPrompt } from "./graphs.ts";
 import { hfFetch } from "./hf-access.js";
@@ -839,7 +839,7 @@ const promptStage = createPromptStage({
   resultItem,
   taste: (ownerId) => taste.area(ownerId, "writing"),
 });
-// The generation queue (generation-queue.js): local workers, the direct cloud and upscales.
+// The generation queue (generation-queue.ts): local workers, the direct cloud and upscales.
 const queueRuntime = createGenerationQueue({
   assistantEngine,
   catalogue,

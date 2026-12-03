@@ -1,31 +1,49 @@
+import type { GenerationInput as MediaInput, MediaItem, Profile } from "../frontend/src/types.ts";
 import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
+import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { visibleGenerationProfiles } from "./account-policy.js";
 import { accountAccessForId } from "./account-store.js";
+import type { createAssistant } from "./assistant.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
+import type { DomainResponse } from "./domain/admission.ts";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
 import { localFallbackInput, localFallbackProfile } from "./domain/cloud-fallback.ts";
+import type { RouteAccount } from "./domain/direct-route.ts";
+import type { createDream } from "./domain/dream.ts";
 import { createGenerationQueueAdapter } from "./domain/generation-adapter.ts";
-import { GenerationQueue, mediaRank, modelOf, routeAdapters } from "./domain/queue.ts";
-import { queuePriority } from "./domain/store.ts";
+import {
+  GenerationQueue,
+  type PromptWriter,
+  mediaRank,
+  modelOf,
+  routeAdapters,
+} from "./domain/queue.ts";
+import { type OwnedJob, type Store, queuePriority } from "./domain/store.ts";
 import { createUpscaleQueueAdapter } from "./domain/upscale-adapter.ts";
 import { acceptedWork, workloadQueue } from "./domain/workload-queue.ts";
 import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.js";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
+import type { createGenerationSubmission } from "./generation-routes.js";
 import { jobs, setTerminalJob } from "./jobs.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
+import type { createModelCatalogue } from "./model/catalogue.js";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { writingIssue, writingRequest } from "./prompt-stage.ts";
+import type { CliProxyMedia } from "./providers/cliproxy.ts";
 import { providerMediaWriter } from "./providers/media.ts";
+import type { studioCloudProfiles } from "./providers/profiles.ts";
 import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
+import type { Benchmarks } from "./runtime/benchmarks.ts";
+import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
@@ -39,6 +57,30 @@ import {
   listWorkers,
   workerById,
 } from "./workers.ts";
+
+type QueueSetup = {
+  assistantEngine?: ReturnType<typeof createAssistant>;
+  catalogue: ReturnType<typeof createModelCatalogue>;
+  completed: (items: MediaItem[]) => void;
+  dream: () => Pick<
+    ReturnType<typeof createDream>,
+    "idleWait" | "idleWaitForJob" | "useLoadedProfile" | "queuedProfileIssue"
+  >;
+  dreamImageSwitchMinutes: () => number;
+  generationRoutes: ReturnType<typeof createGenerationSubmission>;
+  promptStage?: PromptWriter;
+  recoverRunningJobs: () => Promise<void>;
+  runtime?: { controller: RuntimeController; benchmarks?: Benchmarks } | null;
+  store: Store;
+} & (
+  | { cloudProvider: CliProxyMedia; directCloud: ReturnType<typeof studioCloudProfiles> }
+  | { cloudProvider?: CliProxyMedia; directCloud?: undefined }
+);
+
+type QueueInput = GenerationInput &
+  Partial<Pick<MediaInput, "profileId" | "prompt" | "referenceAssets" | "loras">> & {
+    profileBackend?: string;
+  };
 
 /**
  * Studio's generation queue (domain/queue.ts) and its adapters: local workers, with their GPU
@@ -59,25 +101,25 @@ export function createGenerationQueue({
   recoverRunningJobs,
   runtime,
   store,
-}) {
+}: QueueSetup) {
   const { loadComfyContext, mediaModels, workerWorkloads } = catalogue;
   // This runtime owns only the IDs persisted in its own SQLite queue and gallery.
-  const mediaLeases = new Map();
-  const restoringRuns = new Set();
-  const releaseLease = (id) => {
+  const mediaLeases = new Map<string, ReturnType<RuntimeController["retain"]>>();
+  const restoringRuns = new Set<string>();
+  const releaseLease = (id: string) => {
     mediaLeases.get(id)?.release();
     mediaLeases.delete(id);
   };
   // Jobs whose admission, which takes their lease, is under way.
-  const admitting = new Set();
+  const admitting = new Set<string>();
   // Work goes to a worker picked by load (pickWorker in workers.ts); MCP and Dream break ties
   // towards the last worker, keeping the first free for manual work.
-  async function queueResourceFor(input, priority = queuePriority.manual) {
+  async function queueResourceFor(input: QueueInput, priority: number = queuePriority.manual) {
     if (directCloud?.isProfile(input)) return "provider:cliproxyapi";
     const models = await mediaModels(false, { wait: false })
       .then((result) => result.models)
       .catch(() => ({ profiles: [] }));
-    const profile = models.profiles?.find((item) => item.id === input.profileId);
+    const profile = models.profiles?.find((item: Profile) => item.id === input.profileId);
     const capability = profile
       ? capabilityForProfile(profile)
       : input.kind === "video"
@@ -92,7 +134,7 @@ export function createGenerationQueue({
     });
     return `worker:${worker?.id || defaultWorkerId() || ""}`;
   }
-  async function dreamResource(input, ownerId, account) {
+  async function dreamResource(input: QueueInput, ownerId: string, account: RouteAccount) {
     const delay = dream().idleWait(ownerId, input.kind === "video" ? "video" : "image");
     const waiting = delay ? { wait: delay } : undefined;
     if (!dream().useLoadedProfile(ownerId) || directCloud?.isProfile(input)) return waiting;
@@ -114,7 +156,7 @@ export function createGenerationQueue({
   }
 
   /** The deployments that can serve a job's worker; one- and two-GPU video share its address. */
-  function managedWorkloads(job) {
+  function managedWorkloads(job: OwnedJob): string[] {
     if (job.resource.startsWith("provider:cliproxyapi")) return [];
     return workerWorkloads(workerById(job.backend));
   }
@@ -140,7 +182,11 @@ export function createGenerationQueue({
     items: (job) => galleryItems({ jobId: job.id, ownerId: job.ownerId }),
     accountForOwner: accountAccessForId,
     durableSave: async (job) => {
-      const records = galleryItems({ jobId: job.id, ownerId: job.ownerId, status: "done" });
+      const records: MediaItem[] = galleryItems({
+        jobId: job.id,
+        ownerId: job.ownerId,
+        status: "done",
+      });
       const moved = await ingestRunResults(
         job.backend,
         records.map((item) => ({
@@ -180,7 +226,7 @@ export function createGenerationQueue({
         else restoringRuns.delete(job.id);
         return recovered;
       }
-      // Followed on its own worker, even before its prompt ID was recorded (job-recovery.ts).
+      // Job recovery can follow it on its own worker before its prompt ID was recorded.
       if (!jobs.has(job.id))
         jobs.set(job.id, {
           status: job.cancelRequested || job.stallTimeout ? "cancelling" : "running",
@@ -192,11 +238,11 @@ export function createGenerationQueue({
       await recoverRunningJobs();
     },
     eligible: async (job, residentOnly) => {
-      if (!job.backend || !workerById(job.backend))
-        return "Waiting for its worker to be configured.";
+      const worker = workerById(job.backend);
+      if (!job.backend || !worker) return "Waiting for its worker to be configured.";
       const workloads = managedWorkloads(job);
       if (workloads.some((id) => runtime?.benchmarks?.holding(id)))
-        return `Waiting for the benchmark on ${workerById(job.backend).name} to finish.`;
+        return `Waiting for the benchmark on ${worker.name} to finish.`;
       // A job moved to another worker leaves the lease its first worker gave it.
       const held = mediaLeases.get(job.id);
       if (held && !workloads.includes(held.workload.id)) releaseLease(job.id);
@@ -206,7 +252,7 @@ export function createGenerationQueue({
         if (workloads.length && !mediaLeases.has(job.id))
           mediaLeases.set(
             job.id,
-            await runtime.controller.acquire(workloads, mediaRank(job), residentOnly),
+            await runtime!.controller.acquire(workloads, mediaRank(job), residentOnly),
           );
         started = true;
         await loadComfyContext(job.backend);
@@ -214,8 +260,8 @@ export function createGenerationQueue({
         releaseLease(job.id);
         // A started worker's timeout or dropped connection reads as it being slow, not a raw error.
         return started && isTransientComfyError(error)
-          ? `Waiting for ${workerById(job.backend).name} to answer.`
-          : error.message;
+          ? `Waiting for ${worker.name} to answer.`
+          : (error as Error).message;
       } finally {
         admitting.delete(job.id);
       }
@@ -230,7 +276,7 @@ export function createGenerationQueue({
   // Reconstruct leases synchronously before the HTTP listener accepts work.
   for (const job of store.openJobs().filter(acceptedWork)) {
     const workloads = managedWorkloads(job);
-    if (workloads.length) mediaLeases.set(job.id, runtime.controller.retain(workloads));
+    if (workloads.length) mediaLeases.set(job.id, runtime!.controller.retain(workloads));
   }
   const directCloudAdapter =
     directCloud &&
@@ -239,7 +285,7 @@ export function createGenerationQueue({
       provider: cloudProvider,
       resolve: directCloud.resolve,
       rememberPrompt: ({ input, ownerId }) =>
-        recordGenerationPrompts({ prompt: input.prompt, ownerId }),
+        recordGenerationPrompts({ prompt: (input as QueueInput).prompt, ownerId }),
       saveMedia: providerMediaWriter(mediaRoot, mediaSubfolder, writeBytesFileAsync, withPngText),
       saveGallery: async (job, outputs, request) => {
         await replaceGalleryJob(
@@ -296,7 +342,7 @@ export function createGenerationQueue({
         (store.unfinished(job.ownerId, job.parentJobId) || mediaLeases.has(job.parentJobId))
       )
         return "Waiting for the original generation to finish saving.";
-      return queueAdapter.eligible(job, residentOnly);
+      return queueAdapter.eligible?.(job, residentOnly);
     },
     settled: async (job) => {
       const item = galleryItem(job.input.galleryItemId, job.ownerId);
@@ -312,7 +358,7 @@ export function createGenerationQueue({
         });
       if (job.providerJobId && isStandaloneUpscaleWorker(workerById(job.backend)))
         await stopStandalone(job.backend, job.id, true).catch(() => {});
-      await queueAdapter.settled(job);
+      await queueAdapter.settled?.(job);
     },
   });
   const generationAdapter = routeAdapters((job) =>
@@ -322,7 +368,7 @@ export function createGenerationQueue({
         ? directCloudAdapter
         : queueAdapter,
   );
-  const generationQueue = new GenerationQueue(
+  const generationQueue: GenerationQueue = new GenerationQueue(
     store,
     {
       ...generationAdapter,
@@ -339,12 +385,14 @@ export function createGenerationQueue({
         if (job.ownerId && !account?.authenticated) return;
         return generationRoutes
           .residentProfileModel(job.input, job.backend, account)
+          .then((model) => (typeof model === "string" ? model : undefined))
           .catch(() => undefined);
       },
       releaseAdmission: (job) => releaseLease(job.id),
       async saveOutputs(job) {
         const saved = await generationAdapter.saveOutputs(job);
-        if (job.smartUpscale && saved?.status === "completed") queueSmartUpscales(store, job);
+        if (job.smartUpscale && saved?.status === "completed")
+          queueSmartUpscales(store, job, job.smartUpscale);
         return saved;
       },
       submit: async (job, residentModel) => {
@@ -366,25 +414,29 @@ export function createGenerationQueue({
         if (!profile) return;
         const input = localFallbackInput(job.input, profile, {
           provider: "cliproxyapi",
-          model: store.providerRecord(job.ownerId, job.id)?.request?.model || modelOf(job.input),
+          model:
+            store.providerRecord<{ request?: { model?: string } }>(job.ownerId, job.id)?.request
+              ?.model || modelOf(job.input),
           profileId: modelOf(job.input),
           reason: job.reason,
         });
-        const checked = await validateGeneration(input, account);
-        if (checked.status >= 400) throw new Error(checked.payload.error);
+        const checked = await validateGeneration(input, account as RouteAccount);
+        if (checked.status >= 400) throw new Error(checked.payload.error as string | undefined);
         return { input, resource: await queueResourceFor(input, job.priority) };
       },
       // A local generation may move to another idle worker that runs it until it starts.
       alternatives: (job) => {
         if (job.dream && dream().useLoadedProfile(job.ownerId) && dream().idleWaitForJob(job))
           return [job.resource];
-        const capability = job.input.kind === "video" ? "video" : "image";
+        const input: QueueInput = job.input;
+        const capability = input.kind === "video" ? "video" : "image";
         return job.resource.startsWith("worker:") && job.operation !== "upscale"
           ? moveTargets(
               capability,
-              job.input.profileId,
-              job.input.profileBackend,
-              (worker) => workerWorkloads(worker).length > 0,
+              input.profileId,
+              input.profileBackend,
+              (worker: ReturnType<typeof listWorkers>[number]) =>
+                workerWorkloads(worker).length > 0,
             ).map((worker) => `worker:${worker.id}`)
           : [];
       },
@@ -398,7 +450,9 @@ export function createGenerationQueue({
         const wait = "Waiting for Radiance to finish before loading another model.";
         if (running.some((active) => modelOf(active.input) !== modelOf(job.input))) return wait;
         const models = running.map(
-          (active) => store.providerRecord(active.ownerId, active.id)?.values?.model,
+          (active) =>
+            store.providerRecord<{ values?: { model?: string } }>(active.ownerId, active.id)?.values
+              ?.model,
         );
         const [model] = models;
         if (!model || models.some((active) => active !== model)) return wait;
@@ -429,10 +483,10 @@ export function createGenerationQueue({
             worker: job.backend,
             reason: String(job.reason || "").slice(0, 200),
           });
-        await generationAdapter.settled(job);
+        await generationAdapter.settled?.(job);
         // Dream writes new ideas, so its work that failed for good leaves the queue; its record stays.
         if (job.status === "failed" && job.dream && job.permanent) {
-          store.save({ ...store.job(job.ownerId, job.id), cleared: true });
+          store.save({ ...store.job(job.ownerId, job.id)!, cleared: true });
           logEvent("Dropped a Dream job that failed for good", { job: job.id });
         }
         if (job.status !== "completed") return;
@@ -457,7 +511,7 @@ export function createGenerationQueue({
       }),
   );
   // A worker that stops, restarts or goes offline no longer has the model it last ran loaded.
-  onWorkerOffline((id) => generationQueue.unload(`worker:${id}`));
+  onWorkerOffline((id: string) => generationQueue.unload(`worker:${id}`));
   runtime?.controller.onStop((workload) => {
     for (const worker of listWorkers())
       if (workerWorkloads(worker).includes(workload)) generationQueue.unload(`worker:${worker.id}`);
@@ -478,21 +532,23 @@ export function createGenerationQueue({
         .some((job) => acceptedWork(job) && managedWorkloads(job).includes(workloadId)),
     wake: () => void generationQueue.tick(),
   });
-  async function validateGenerationInput(input, account) {
+  async function validateGenerationInput(input: QueueInput, account: RouteAccount) {
     // Only the queue records a fallback (fallBack above).
     delete input.fallbackFrom;
     if (input.writing === undefined) return validateGeneration(input, account);
-    if (typeof input.writing?.prompt === "string") {
+    const originalWriting = input.writing as { prompt?: unknown } | null;
+    if (typeof originalWriting?.prompt === "string") {
       // Already written (a Dream variation): the record goes with the prompt it explains.
       const record = storedWritingRecord(input.writing);
-      if (record) input.writing = { ...record, prompt: input.writing.prompt };
+      if (record) input.writing = { ...record, prompt: originalWriting.prompt };
       else delete input.writing;
       return validateGeneration(input, account);
     }
     // Written in the queue: only the request is admitted, and the rest is checked as it will run,
     // with a stand-in for the prompt still to be written.
-    input.writing = writingRequest(input.writing);
-    const issue = writingIssue(input.writing, { engine: assistantEngine, account });
+    const writing = writingRequest(input.writing);
+    input.writing = writing;
+    const issue = writingIssue(writing, { engine: assistantEngine, account });
     if (issue) return { status: issue.status, payload: { error: issue.error } };
     input.prompt = "(written by the prompt assistant)";
     try {
@@ -501,7 +557,10 @@ export function createGenerationQueue({
       input.prompt = "";
     }
   }
-  async function validateGeneration(input, account) {
+  async function validateGeneration(
+    input: QueueInput,
+    account: RouteAccount,
+  ): Promise<DomainResponse> {
     // Store the backend Studio routes the run to, whether the profile has one graph or several.
     const profile =
       typeof input.profileId === "string" && input.profileId.startsWith("custom:")
@@ -509,7 +568,7 @@ export function createGenerationQueue({
         : null;
     if (profile?.backendIds?.length)
       input.profileBackend = runBackend(
-        profile.backendIds.map((id) => {
+        profile.backendIds.map((id: string) => {
           const own = workflowOnBackend(profile, id);
           return {
             id,
@@ -525,13 +584,13 @@ export function createGenerationQueue({
     else delete input.profileBackend;
     if (isResolution(input.resolutionTier)) {
       const listed = (await mediaModels().catch(() => null))?.models?.profiles?.find(
-        (profile) => profile.id === input.profileId,
+        (profile: Profile) => profile.id === input.profileId,
       );
       const sized = profileOnBackend(listed, input.profileBackend);
       try {
         Object.assign(input, withResolution(input, sized));
       } catch (error) {
-        return { status: 400, payload: { error: error.message } };
+        return { status: 400, payload: { error: (error as Error).message } };
       }
     }
     if (directCloud?.isProfile(input)) {
@@ -544,7 +603,8 @@ export function createGenerationQueue({
         await directCloud.resolve({ ownerId: account?.userId || "", input });
         return { status: 200, payload: { ok: true } };
       } catch (error) {
-        return { status: error.status || 400, payload: { error: error.message } };
+        const failure = error as Error & { status?: number };
+        return { status: failure.status || 400, payload: { error: failure.message } };
       }
     }
     return generationRoutes.validateInput(input, account);
@@ -553,12 +613,15 @@ export function createGenerationQueue({
 }
 
 /** Queue after saving originals but before completing their parent, so saving can be replayed. */
-function queueSmartUpscales(store, job) {
+function queueSmartUpscales(
+  store: Store,
+  job: OwnedJob,
+  { worker, quality, target }: NonNullable<OwnedJob["smartUpscale"]>,
+) {
   const items = galleryItems({ jobId: job.id, ownerId: job.ownerId, status: "done" }).filter(
-    (item) => item.type === "image" && item.url && !item.upscale,
+    (item: MediaItem) => item.type === "image" && item.url && !item.upscale,
   );
   if (!items.length) return;
-  const { worker, quality, target } = job.smartUpscale;
   const children = new Map(
     store
       .jobs(job.ownerId, job.sessionId)
@@ -568,7 +631,7 @@ function queueSmartUpscales(store, job) {
   for (const item of items) {
     let child = children.get(item.id);
     if (!child) {
-      const { body, plan } = prepareUpscale({ item, quality, target });
+      const { body, plan } = prepareUpscale({ item, imageName: undefined, quality, target });
       child = store.enqueue(
         job.ownerId,
         job.sessionId,
