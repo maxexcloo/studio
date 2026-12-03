@@ -15,10 +15,56 @@ import { civitaiAvailability } from "./availability.ts";
 import { civitaiLinks } from "./sources.js";
 import { nameParts } from "./substitutes.ts";
 
+type FileMetadata = { fp?: string; size?: string };
+type CivitaiFile = {
+  hashes?: { SHA256?: string };
+  id?: number;
+  metadata?: FileMetadata;
+  name: string;
+  primary?: boolean;
+  sizeKB?: number;
+};
+type CivitaiModel = {
+  mode?: string;
+  name?: string;
+  nsfw?: boolean;
+  type?: string;
+};
+type CivitaiVersion = {
+  baseModel?: string;
+  id?: number;
+  model?: CivitaiModel;
+  modelId?: number;
+  name?: string;
+};
+type CivitaiOfferOptions = {
+  familiesOf?: (base: string) => readonly string[];
+  gguf?: boolean;
+  limit?: number;
+  model?: CivitaiModel & { id?: number; modelVersions?: CivitaiVersion[] };
+  now?: number;
+  version?: CivitaiVersion;
+};
+type HfOfferOptions = {
+  chosenPath?: string;
+  folder?: string;
+  gguf?: boolean;
+  limit?: number;
+  repo?: string;
+  revision?: string;
+  siblings?: { rfilename?: string; lfs?: { sha256?: string; size?: number }; size?: number }[];
+};
+type OfferRelation = "newer" | "older" | "precision" | "format";
+type Unavailable = {
+  reason: string;
+  note: string;
+  freeAlternative?: { versionId?: number; name: string; url: string; key: string };
+};
+
 const offerLimit = 12;
 
 /** A file's format and precision in words: "GGUF Q4_K_M", "FP8", "BF16". */
-export function variantWords(file = "", metadata = {}) {
+export function variantWords(file = "", metadata: FileMetadata = {}) {
   const parts = nameParts(file);
   const precision = String(metadata.fp || parts.precision || "")
     .toUpperCase()
@@ -47,7 +93,7 @@ export function fileFits(file = "", folder = "", { gguf = false } = {}) {
 }
 
 /** Whether two family lists overlap; an unknown family (an empty list) fits any. */
-export const shareFamily = (a = [], b = []) =>
+export const shareFamily = (a: readonly string[] = [], b: readonly string[] = []) =>
   !a.length || !b.length || a.some((family) => b.includes(family));
 
 /**
@@ -67,17 +113,20 @@ export function civitaiOffers({
   gguf = false,
   now = Date.now(),
   limit = offerLimit,
-} = {}) {
+}: CivitaiOfferOptions = {}) {
   const versions = Array.isArray(model.modelVersions) ? model.modelVersions : [];
   const at = versions.findIndex((item) => item.id === version.id);
   const wanted = familiesOf(version.baseModel || "");
   const shell = { name: model.name, type: model.type, mode: model.mode, nsfw: model.nsfw };
   const chosenFile = (() => {
-    const files = civitaiModelFiles({ ...version, model: { ...shell, ...version.model } });
+    const files: CivitaiFile[] = civitaiModelFiles({
+      ...version,
+      model: { ...shell, ...version.model },
+    });
     return files.find((item) => item.primary) || files[0];
   })();
-  const offers = [];
-  const offer = (candidate, file, relation) => {
+  const offers: NonNullable<ReturnType<typeof offer>>[] = [];
+  const offer = (candidate: CivitaiVersion, file: CivitaiFile, relation: OfferRelation) => {
     const full = {
       ...candidate,
       modelId: model.id ?? version.modelId,
@@ -90,10 +139,15 @@ export function civitaiOffers({
     const access = civitaiAvailability(full, file, { now });
     const spec = civitaiFileSpec(full, file, { now });
     const url = civitaiLinks(full.modelId, candidate.id).civitaiCom;
-    offers.push({
+    const unavailable: Unavailable | undefined = !access.available
+      ? { reason: access.reason, note: access.note }
+      : !spec
+        ? { reason: "no-checksum", note: "Civitai publishes no SHA-256 for this file." }
+        : undefined;
+    return {
       key: `civitai:${candidate.id}:${file.id}`,
       source: {
-        provider: "civitai",
+        provider: "civitai" as const,
         modelId: full.modelId,
         versionId: candidate.id,
         fileId: file.id,
@@ -109,17 +163,9 @@ export function civitaiOffers({
       baseModel: String(candidate.baseModel || ""),
       variant: variantWords(file.name, file.metadata || {}),
       url,
-      ...(access.available ? {} : { unavailable: { reason: access.reason, note: access.note } }),
-      ...(access.available && !spec
-        ? {
-            unavailable: {
-              reason: "no-checksum",
-              note: "Civitai publishes no SHA-256 for this file.",
-            },
-          }
-        : {}),
+      ...(unavailable ? { unavailable } : {}),
       ...(spec ? { spec } : {}),
-    });
+    };
   };
   // Other files of the chosen version: another precision or format.
   for (const file of civitaiModelFiles({
@@ -127,13 +173,14 @@ export function civitaiOffers({
     model: { ...shell, ...version.model },
   })) {
     if (file === chosenFile || file.id === chosenFile?.id) continue;
-    offer(
+    const item = offer(
       version,
       file,
       /\.gguf$/i.test(file.name) !== /\.gguf$/i.test(chosenFile?.name || "")
         ? "format"
         : "precision",
     );
+    if (item) offers.push(item);
   }
   // Other versions of the same family: their primary file.
   versions.forEach((candidate, index) => {
@@ -146,14 +193,14 @@ export function civitaiOffers({
       candidate.baseModel !== version.baseModel
     )
       return;
-    const files = civitaiModelFiles({ ...candidate, model: shell });
+    const files: CivitaiFile[] = civitaiModelFiles({ ...candidate, model: shell });
     const file = files.find((item) => item.primary) || files[0];
-    if (file) offer(candidate, file, at >= 0 && index > at ? "older" : "newer");
+    const item = file && offer(candidate, file, at >= 0 && index > at ? "older" : "newer");
+    if (item) offers.push(item);
   });
   // A refused file suggests the nearest free one of the same kind (another newer version for a newer one).
-  for (const item of offers.filter(
-    (entry) => entry.unavailable && ["paid", "early-access"].includes(entry.unavailable.reason),
-  )) {
+  for (const item of offers) {
+    if (!item.unavailable || !["paid", "early-access"].includes(item.unavailable.reason)) continue;
     const free = offers.find((entry) => !entry.unavailable && entry.relation === item.relation);
     if (free)
       item.unavailable.freeAlternative = {
@@ -178,7 +225,7 @@ export function hfOffers({
   folder = "",
   gguf = false,
   limit = offerLimit,
-} = {}) {
+}: HfOfferOptions = {}) {
   const chosen = nameParts(path.posix.basename(chosenPath));
   if (!chosen.model) return [];
   const offers = [];
@@ -190,9 +237,8 @@ export function hfOffers({
     if (parts.model !== chosen.model) continue;
     const fit = fileFits(file, folder, { gguf });
     if (!fit.fits) continue;
-    const sha256 = /^[a-f0-9]{64}$/i.test(item.lfs?.sha256 || "")
-      ? item.lfs.sha256.toLowerCase()
-      : "";
+    const hash = item.lfs?.sha256 || "";
+    const sha256 = /^[a-f0-9]{64}$/i.test(hash) ? hash.toLowerCase() : "";
     const bytes = Number(item.lfs?.size || item.size || 0);
     const url = `https://huggingface.co/${repo}/blob/${revision}/${filePath}`;
     const spec = sha256
@@ -209,7 +255,7 @@ export function hfOffers({
       : null;
     offers.push({
       key: `hf:${repo}:${filePath}`,
-      source: { provider: "hf", repo, revision, path: filePath, url },
+      source: { provider: "hf" as const, repo, revision, path: filePath, url },
       label: file,
       relation: parts.gguf !== chosen.gguf ? "format" : "precision",
       fits: true,
@@ -234,5 +280,5 @@ export function hfOffers({
 }
 
 /** Offers as the browser sees them: no download specs. */
-export const publicOffers = (offers = []) =>
+export const publicOffers = <T extends { spec?: unknown }>(offers: readonly T[] = []) =>
   offers.map(({ spec, ...offer }) => ({ ...offer, downloadable: Boolean(spec) }));

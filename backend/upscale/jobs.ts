@@ -1,10 +1,12 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { upscaleEngines } from "../../shared/upscale.ts";
+import { type UpscaleEngine, upscaleEngines } from "../../shared/upscale.ts";
 import { workerUrl } from "../comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError } from "../comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "../comfy/queue.js";
 import { forgetComfyRun } from "../comfy/traces.js";
+import type { getCustomWorkflow } from "../custom-workflows.ts";
+import type { OwnedJob } from "../domain/store.ts";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
 import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.ts";
@@ -12,6 +14,7 @@ import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../galler
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
 import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
+import type { referenceImageBytes } from "../references.ts";
 import { workerById } from "../workers.ts";
 import {
   availableUpscaleModel,
@@ -20,7 +23,7 @@ import {
   upscaleGraph,
   upscalePlan,
   upscaleStatus,
-} from "./graph.js";
+} from "./graph.ts";
 import {
   saveStandalone,
   standaloneSource,
@@ -28,18 +31,72 @@ import {
   waitForStandalone,
 } from "./standalone.ts";
 
-export function findUpscaleTarget(id) {
-  return findGalleryItem({ named: [id] }) || null;
+type UpscaleItem = Parameters<typeof referenceImageBytes>[0] & {
+  id: string;
+  prompt?: string;
+  model?: string;
+  settings?: Record<string, unknown>;
+  upscale?: Record<string, unknown>;
+};
+type UpscaleBody = {
+  galleryItemId: string;
+  mediaType?: string;
+  ownerId?: string;
+  engine?: UpscaleEngine;
+  target?: number;
+  faceDetail?: boolean;
+  width?: number;
+  height?: number;
+  quality?: string;
+  imageName?: string;
+  prompt?: string;
+  sourceModel?: string;
+  sourceSettings?: Record<string, unknown>;
+};
+type UpscalePlan = ReturnType<typeof upscalePlan> & {
+  target?: number;
+  model?: string;
+  engine?: UpscaleEngine;
+};
+type RunInfo = { info?: Record<string, unknown>; stats?: unknown };
+type RunCallbacks = {
+  onSubmitting(): void;
+  onAccepted(id: string, plan?: UpscalePlan): void;
+};
+type RecordedRun = Partial<RunCallbacks> & { promptId?: string; plan?: UpscalePlan };
+type UpscaleOutput = {
+  filename: string;
+  url: string;
+  thumbnailUrl?: string;
+};
+type UpscaleTarget = {
+  patch(patch: Record<string, unknown>, options?: { persist?: boolean }): void;
+  finish(output: UpscaleOutput, plan: UpscalePlan): unknown;
+};
+type UpscaleRun = {
+  promptId: string;
+  alive?: () => void;
+  progress: { value: number; max: number };
+  endAt?: number;
+  clock?: ReturnType<typeof trackUpscale>;
+};
+
+export function findUpscaleTarget(id: string) {
+  return (findGalleryItem({ named: [id] }) as UpscaleItem | undefined) || null;
 }
 
-function patchUpscale(itemId, patch, options = {}) {
+function patchUpscale(
+  itemId: string,
+  patch: Record<string, unknown>,
+  options: { persist?: boolean } = {},
+) {
   const item = findUpscaleTarget(itemId);
   if (!item) return false;
   return updateGalleryJob(item.id, { upscale: { ...item.upscale, ...patch } }, options);
 }
 
 /** Where an upscale's state and result go: the gallery item, by default. */
-function galleryTarget(itemId) {
+function galleryTarget(itemId: string): UpscaleTarget {
   return {
     patch: (patch, options) => patchUpscale(itemId, patch, options),
     finish(output, plan) {
@@ -62,7 +119,12 @@ function galleryTarget(itemId) {
   };
 }
 
-async function finishUpscale(target, jobId, output, plan) {
+async function finishUpscale(
+  target: UpscaleTarget,
+  jobId: string,
+  output: UpscaleOutput,
+  plan: UpscalePlan,
+) {
   if ((await target.finish(output, plan)) === false) {
     deleteGalleryFiles([output]);
     setTerminalJob(jobId, { status: "cancelled" });
@@ -76,7 +138,12 @@ async function finishUpscale(target, jobId, output, plan) {
  * heard and times the upscale. `run.promptId`, once known, guards against
  * strays; `run.clock` is the job's place on the queue's clock (jobs.js).
  */
-function watchUpscaleProgress(worker, clientId, target, run) {
+function watchUpscaleProgress(
+  worker: string | undefined,
+  clientId: string,
+  target: UpscaleTarget,
+  run: UpscaleRun,
+) {
   let socket;
   try {
     socket = new WebSocket(
@@ -97,12 +164,12 @@ function watchUpscaleProgress(worker, clientId, target, run) {
         message.type === "executing" ||
         message.type === "progress"
       )
-        run.clock.start();
+        run.clock!.start();
       if (message.type === "execution_success") run.endAt ??= Date.now();
       if (message.type === "progress") {
         run.progress = { value: Number(data.value || 0), max: Number(data.max || 0) };
         target.patch(
-          { status: "running", progress: { ...run.progress, ...run.clock.eta() } },
+          { status: "running", progress: { ...run.progress, ...run.clock!.eta() } },
           { persist: false },
         );
       }
@@ -125,19 +192,19 @@ function watchUpscaleProgress(worker, clientId, target, run) {
 
 /** Runs one upscale on worker `worker`. */
 export async function runUpscaleJob(
-  worker,
-  jobId,
-  body,
-  { info, stats },
+  worker: string | undefined,
+  jobId: string,
+  body: UpscaleBody,
+  { info, stats }: RunInfo,
   target = galleryTarget(body.galleryItemId),
-  recorded = {},
+  recorded: RecordedRun = {},
 ) {
-  let socket = null;
-  let clock = null;
+  let socket: WebSocket | null = null;
+  let clock: ReturnType<typeof trackUpscale> | null = null;
   let cancelSent = false;
   try {
     const { graph: built, plan } = recorded.promptId
-      ? { graph: null, plan: recorded.plan }
+      ? { graph: null, plan: recorded.plan! }
       : upscaleGraph(body, info, { worker, stats });
     // An account's upscale is saved beside its other outputs, in the owner's folder.
     const graph =
@@ -160,7 +227,7 @@ export async function runUpscaleJob(
       work: upscaleWork({ width: plan.estimatedWidth, height: plan.estimatedHeight }),
     };
     const estimate = upscaleEstimate(learn);
-    const run = { promptId: "", alive: null, progress: { value: 0, max: 0 }, endAt: null };
+    const run: UpscaleRun = { promptId: "", progress: { value: 0, max: 0 } };
     clock = trackUpscale(jobId, estimate, (eta) => {
       if (jobs.get(jobId)?.terminalAt) return;
       target.patch(
@@ -209,12 +276,12 @@ export async function runUpscaleJob(
       }
       // A blip in the connection is waited out; a minute of silence or a dropped run ends it.
       const checked = await tracker.check();
-      if (checked.state === "reconnecting") {
+      if (checked.state === "reconnecting" && "delayMs" in checked) {
         await delay(checked.delayMs);
         continue;
       }
-      if (checked.state === "done") {
-        const outputs = outputsFrom(worker, {
+      if (checked.state === "done" && "entry" in checked) {
+        const outputs = outputsFrom(worker!, {
           outputs: { 9: checked.entry?.outputs?.["9"] || {} },
         });
         let output = outputs.find((item) => item.type === (body.mediaType || "image"));
@@ -256,28 +323,34 @@ export async function runUpscaleJob(
 }
 
 /** Run a standalone upscale under the same queue lease as a ComfyUI upscale. */
-export async function runStandaloneUpscale(job, item, info, callbacks) {
+export async function runStandaloneUpscale(
+  job: OwnedJob,
+  item: UpscaleItem | null | undefined,
+  info: RunInfo["info"],
+  callbacks: RunCallbacks,
+) {
   if (!item)
     throw Object.assign(new Error("The upscale source is no longer in your gallery."), {
       providerFailed: true,
     });
   const target = galleryTarget(item.id);
-  const body = job.input.upscaleBody;
+  const body = job.input.upscaleBody as UpscaleBody;
   const engine = body.engine || "seedvr2";
   const worker = workerById(job.backend);
   if (worker?.backend !== engine)
     throw Object.assign(new Error("The configured upscale engine changed."), {
       providerFailed: true,
     });
-  const recorded = job.providerJobId && job.input.upscalePlan;
+  const recorded = job.providerJobId && (job.input.upscalePlan as UpscalePlan | undefined);
   const source = recorded ? null : await standaloneSource(item);
-  const plan = recorded || upscalePlan({ ...body, width: source.width, height: source.height });
+  const plan: UpscalePlan =
+    recorded || upscalePlan({ ...body, width: source!.width, height: source!.height });
   if (!recorded) {
     plan.target = body.target;
-    plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info) : engine;
+    plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info ?? {}) : engine;
   }
   const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status);
-  let clock;
+  let clock: ReturnType<typeof trackUpscale> | undefined;
   try {
     target.patch({
       status: "running",
@@ -295,7 +368,7 @@ export async function runStandaloneUpscale(job, item, info, callbacks) {
       callbacks.onSubmitting();
       // The worker accepts this ID idempotently. Recovery only polls it and never repeats a PUT.
       callbacks.onAccepted(job.id, plan);
-      await submitStandalone(job.backend, job.id, source, plan);
+      await submitStandalone(worker.id, job.id, source!, plan);
     }
     const learn = {
       quality: plan.quality,
@@ -312,12 +385,12 @@ export async function runStandaloneUpscale(job, item, info, callbacks) {
         );
     });
     clock.start();
-    const status = await waitForStandalone(job.backend, job.id, stopping);
+    const status = await waitForStandalone(worker.id, job.id, stopping);
     if (status === "cancelled") {
       target.patch({ status: "cancelled", progress: null });
       setTerminalJob(job.id, { status: "cancelled" });
     } else if (status === "done") {
-      const output = await saveStandalone(job.backend, job.id, item.type, job.ownerId);
+      const output = await saveStandalone(worker.id, job.id, item.type!, job.ownerId);
       await finishUpscale(target, job.id, output, {
         ...plan,
         engine,
@@ -325,7 +398,7 @@ export async function runStandaloneUpscale(job, item, info, callbacks) {
         estimatedHeight: output.height,
       });
       if (!recorded)
-        recordUpscale({ ...learn, ms: Date.now() - clock.startAt(), predicted: estimate });
+        recordUpscale({ ...learn, ms: Date.now() - Number(clock.startAt()), predicted: estimate });
     } else {
       throw Object.assign(
         new Error(`${upscaleEngines[engine].label} could not upscale this file.`),
@@ -339,9 +412,9 @@ export async function runStandaloneUpscale(job, item, info, callbacks) {
   }
 }
 
-function waitForOpen(socket) {
+function waitForOpen(socket: WebSocket | null) {
   if (!socket || socket.readyState === WebSocket.OPEN) return Promise.resolve();
-  return new Promise((resolve) => {
+  return new Promise<void>((resolve) => {
     socket.addEventListener("open", () => resolve(), { once: true });
     socket.addEventListener("error", () => resolve(), { once: true });
     setTimeout(resolve, 1200);
@@ -352,17 +425,6 @@ function waitForOpen(socket) {
  * Plans one image's upscale, already staged in ComfyUI as `imageName`: the
  * upscale arrow on a finished image. Smart upscale as part of a run is
  * combined-run.js.
- * @param {{
- *   item: {
- *     id: string, ownerId?: string, type?: string, model?: string,
- *     settings?: Record<string, unknown>, width?: number, height?: number, prompt?: string
- *   },
- *   imageName?: string,
- *   quality: string,
- *   target?: number,
- *   faceDetail?: boolean,
- *   customWorkflow?: ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>
- * }} request
  */
 export function prepareUpscale({
   item,
@@ -371,6 +433,13 @@ export function prepareUpscale({
   target = 0,
   faceDetail = false,
   customWorkflow = null,
+}: {
+  item: UpscaleItem;
+  imageName?: string;
+  quality: string;
+  target?: number;
+  faceDetail?: boolean;
+  customWorkflow?: ReturnType<typeof getCustomWorkflow>;
 }) {
   const body = {
     galleryItemId: item.id,

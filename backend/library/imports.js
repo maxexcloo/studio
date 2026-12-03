@@ -14,7 +14,7 @@
  * files become the record's preset and resources, matched by hash first, then by name. An image
  * without metadata is described by the assistant's vision model (graded Partial). A missing file
  * gets the nearest installed stand-in (library/substitutes.ts), marked and lowering the grade,
- * until an administrator accepts it or rejects it for the exact file. Offers (library/offers.js)
+ * until an administrator accepts it or rejects it for the exact file. Offers (library/offers.ts)
  * are other versions and variants that fit; one is downloaded only when chosen.
  */
 import crypto from "node:crypto";
@@ -25,7 +25,7 @@ import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";
 import { gradeImport, presetGrade } from "./grade.ts";
-import { publicOffers } from "./offers.js";
+import { publicOffers } from "./offers.ts";
 
 const importLimit = 500;
 const idPattern = /^imp-[a-z0-9]{6,40}$/;
