@@ -44,7 +44,7 @@ import { directRoute } from "../domain/direct-route.ts";
  *   GET  /api/profiles/radiance                     the latest conversion and its progress
  *   POST /api/profiles/radiance/cancel              stops the running conversion
  *
- * Every change is a new version; nothing is deleted. MCP's admin tools (mcp/admin.js) call these
+ * Every change is a new version; nothing is deleted. MCP's admin tools (mcp/admin.ts) call these
  * same routes in process: their versions record chat as the origin, and a chat draft stays AI-Drafted.
  */
 import { families as familyCatalogue } from "../family-catalogue.ts";

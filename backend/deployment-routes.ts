@@ -122,7 +122,7 @@ type DeploymentSources = {
 };
 
 /**
- * Settings › Studio, Dream and Where Work Runs, which MCP's settings tool shares (mcp/admin.js).
+ * Settings › Studio, Dream and Where Work Runs, which MCP's settings tool shares (mcp/admin.ts).
  * `mediaModels` and `unavailableModels` are model/catalogue.ts's; `assistantEngine` is the prompt
  * assistant, or undefined without one.
  */

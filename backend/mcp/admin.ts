@@ -19,15 +19,86 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import { z } from "zod";
 
+import type { LibraryItem } from "../../frontend/src/features/library/LibraryCatalogueTable.tsx";
+import type { ImportRecord } from "../../frontend/src/features/library/LibraryImportReview.tsx";
+import type {
+  DownloadState,
+  ModelDownload,
+  ProfileRow,
+  PromptInstruction,
+  PromptStyleList,
+} from "../../frontend/src/features/library/queries.ts";
+import type { Deployment } from "../../frontend/src/features/settings/deployment.ts";
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
 import { imageMimes } from "../domain/reference-names.ts";
+import type { OwnedJob } from "../domain/store.ts";
+import type { createUpdateChecker } from "../library/updates.ts";
 import { lineDiff } from "../profile/line-diff.ts";
-import { promptInstruction } from "./../prompt-instructions.ts";
+import { promptInstruction } from "../prompt-instructions.ts";
 import { mcpJson } from "./media-replies.ts";
+import type { registerResultTools } from "./results.ts";
+
+type AdminTools = Pick<Parameters<typeof registerResultTools>[0], "tool" | "server" | "media"> & {
+  owner: string;
+  resolve(value: string, signal: AbortSignal): Promise<string>;
+  signExport(name: string): { url: string; expiresAt: string };
+};
+type ImportFile = NonNullable<ImportRecord["resources"]>[number];
+type ImportResource = Omit<ImportFile, "want"> & {
+  downloadId?: string;
+  want?: NonNullable<ImportFile["want"]> & { bytes?: number };
+};
+type Import = Omit<ImportRecord, "grade" | "resources" | "results"> & {
+  origin?: string;
+  grade?: NonNullable<ImportRecord["grade"]> & { missingFields?: string[] };
+  resources?: ImportResource[];
+  results?: NonNullable<ImportRecord["results"]> & {
+    catalogueKeys?: string[];
+    galleryItemId?: string;
+  };
+};
+type ImportResponse = { import: Import | null };
+type ImportDownload = ImportResponse & { queued?: number; failures?: string[] };
+type LinkImport = Partial<ImportResponse> & {
+  title?: string;
+  imported?: unknown;
+  failed?: unknown[];
+};
+type CatalogueItem = LibraryItem & Record<string, unknown> & { baseModel?: string };
+type CatalogueResponse = { items?: CatalogueItem[] };
+type CatalogueUpdates = Awaited<ReturnType<ReturnType<typeof createUpdateChecker>["summary"]>>;
+type Version = {
+  version: number;
+  at?: string;
+  by?: string;
+  origin?: string;
+  aiDrafted?: boolean;
+  note?: string;
+};
+type VersionedText = Version & { text: string };
+type DefinitionTarget = "profile" | "guide" | "bindings";
+type Definition = {
+  text: string;
+  hash: string;
+  version?: unknown;
+  meta?: unknown;
+  pack?: unknown;
+  bindings?: unknown;
+};
+type ChangeReply = { hash?: string; version?: unknown; meta?: unknown; warnings?: string[] };
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export const adminInstructions = () => promptInstruction("chat-admin");
 
-const kinds = ["lora", "checkpoint", "diffusion_model", "text_encoder", "vae", "clip_vision"];
+const kinds = [
+  "lora",
+  "checkpoint",
+  "diffusion_model",
+  "text_encoder",
+  "vae",
+  "clip_vision",
+] as const;
 const maxListed = 50;
 const maxImportsListed = 25;
 const maxWaitSeconds = 20;
@@ -42,10 +113,12 @@ const key = z
   .describe("A catalogue key: folder/file, such as loras/glow.safetensors.");
 
 /** RFC 7386 JSON merge patch: objects merge, null removes, anything else replaces. */
-function mergePatch(target, patch) {
+function mergePatch(target: unknown, patch: unknown): unknown {
   if (!patch || typeof patch !== "object" || Array.isArray(patch)) return structuredClone(patch);
   const result =
-    target && typeof target === "object" && !Array.isArray(target) ? structuredClone(target) : {};
+    target && typeof target === "object" && !Array.isArray(target)
+      ? structuredClone(target as Record<string, unknown>)
+      : {};
   for (const [name, value] of Object.entries(patch)) {
     if (value === null) delete result[name];
     else result[name] = mergePatch(result[name], value);
@@ -54,7 +127,7 @@ function mergePatch(target, patch) {
 }
 
 /** A diff as text a chat can read: "- old", "+ new", "  same" and "… n unchanged lines". */
-function diffText(before, after) {
+function diffText(before: unknown, after: unknown) {
   const { lines, added, removed } = lineDiff(before, after);
   const shown = lines
     .slice(0, maxDiffLines)
@@ -68,7 +141,7 @@ function diffText(before, after) {
 }
 
 /** An import as chat sees it: its grade, reasons and every file with its status. */
-function importView(record) {
+function importView(record: Import | null | undefined) {
   if (!record) return null;
   const files = (record.resources || []).map((resource) => ({
     name: resource.want?.file || resource.name,
@@ -128,12 +201,12 @@ function importView(record) {
 }
 
 /** Whether a Library entry has every word of `query` in its key, title, base model, triggers or families. */
-const matching = (query) => {
+const matching = (query: string | undefined) => {
   const words = String(query || "")
     .toLowerCase()
     .split(/\s+/)
     .filter(Boolean);
-  return (item) => {
+  return (item: CatalogueItem) => {
     const text = [
       item.key,
       item.title,
@@ -147,8 +220,8 @@ const matching = (query) => {
   };
 };
 
-const importRow = (record) => {
-  const view = importView(record);
+const importRow = (record: Import) => {
+  const view = importView(record)!;
   return {
     id: view.id,
     title: view.title,
@@ -181,7 +254,7 @@ const itemFields = [
   "note",
   "update",
 ];
-const itemView = (item, { full = false } = {}) => ({
+const itemView = (item: CatalogueItem, { full = false } = {}) => ({
   ...Object.fromEntries(
     itemFields
       .filter((field) => item[field] !== undefined && item[field] !== "")
@@ -199,8 +272,8 @@ const downloadFields = [
   "receivedBytes",
   "totalBytes",
   "error",
-];
-const downloadView = (entry) =>
+] as const;
+const downloadView = (entry: ModelDownload | null | undefined) =>
   entry
     ? Object.fromEntries(
         downloadFields
@@ -214,16 +287,29 @@ const downloadView = (entry) =>
  * the owner); `resolve(value)` turns a result ref into its job id; `signExport(name)`
  * signs a download link for an export bundle.
  */
-export function registerAdminTools({ tool, server, media, owner, resolve, signExport }) {
-  const api = (method, route, body, signal) =>
-    media.request(method, route, body, owner, { signal });
+export function registerAdminTools({
+  tool,
+  server,
+  media,
+  owner,
+  resolve,
+  signExport,
+}: AdminTools) {
+  const api = <Response extends object = Record<string, unknown>>(
+    method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE",
+    route: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<Response> => media.request(method, route, body, owner, { signal });
   /** Image imports and update checks answer 404 on a Studio without them (an older release behind the gateway). */
-  const later = (what) => (error) => {
-    throw /HTTP 404\)/.test(error.message)
-      ? new Error(`${what} aren't available in this Studio yet.`)
-      : error;
-  };
-  const dataUrl = (content, mime) =>
+  const later =
+    (what: string) =>
+    (error: unknown): never => {
+      throw /HTTP 404\)/.test(messageOf(error))
+        ? new Error(`${what} aren't available in this Studio yet.`)
+        : error;
+    };
+  const dataUrl = (content: Uint8Array, mime: string) =>
     `data:${mime};base64,${Buffer.from(content).toString("base64")}`;
 
   tool(
@@ -270,7 +356,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         }
         if (version)
           return mcpJson(await api("GET", `${base}/versions/${version}`, undefined, signal));
-        const current = await api("GET", base, undefined, signal);
+        const current = await api<PromptStyleList>("GET", base, undefined, signal);
         return mcpJson(
           action === "list"
             ? {
@@ -285,7 +371,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (action === "approve") throw new Error("Only draft Templates need approval.");
       if (action === "defaults") return mcpJson(await api("POST", `${base}/defaults`, {}, signal));
       if (action === "list" || action === "get") {
-        const { instructions } = await api("GET", base, undefined, signal);
+        const { instructions } = await api<{ instructions: PromptInstruction[] }>(
+          "GET",
+          base,
+          undefined,
+          signal,
+        );
         if (action === "list")
           return mcpJson({ instructions: instructions.map(({ text, initial, ...info }) => info) });
         const entry = instructions.find(({ id }) => id === name);
@@ -295,7 +386,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (!name) throw new Error("Pass an instruction ID from list.");
       const route = `${base}/${encodeURIComponent(name)}`;
       if (action === "history" || action === "revert" || (action === "get" && version)) {
-        const history = await api("GET", `${route}/history`, undefined, signal);
+        const history = await api<{ versions: VersionedText[] }>(
+          "GET",
+          `${route}/history`,
+          undefined,
+          signal,
+        );
         if (action === "history") return mcpJson(history);
         const saved = history.versions.find((entry) => entry.version === version);
         if (!saved) throw new Error("Choose a saved version from history.");
@@ -321,7 +417,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       limit: z.number().int().min(1).max(maxListed).default(20),
     },
     async ({ action, query, key: wanted, kind, view, limit }, signal) => {
-      const { items = [] } = await api("GET", "/api/library/items", undefined, signal);
+      const { items = [] } = await api<CatalogueResponse>(
+        "GET",
+        "/api/library/items",
+        undefined,
+        signal,
+      );
       if (action === "get") {
         if (!wanted) throw new Error("Pass key (folder/file) to get one entry.");
         const item = items.find((entry) => entry.key === wanted);
@@ -333,17 +434,16 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       }
       let listed = items;
       if (view === "updates") {
-        const updates = await api("GET", "/api/library/updates", undefined, signal).catch(
-          later("Update checks"),
-        );
-        const available = new Set(
-          Object.entries(updates.byEntry || {})
-            .filter(([, update]) => update?.state === "available")
-            .map(([name]) => name),
-        );
-        listed = items
-          .filter((item) => available.has(item.key))
-          .map((item) => ({ ...item, update: updates.byEntry[item.key] }));
+        const updates = await api<CatalogueUpdates>(
+          "GET",
+          "/api/library/updates",
+          undefined,
+          signal,
+        ).catch(later("Update checks"));
+        listed = items.flatMap((item) => {
+          const update = updates.byEntry?.[item.key];
+          return update?.state === "available" ? [{ ...item, update }] : [];
+        });
       } else
         listed = items.filter((item) =>
           view === "installed" ? item.installed : Boolean(item.origin || item.source),
@@ -385,13 +485,19 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
   );
 
   /** One import read again, waiting at most `seconds` once while it resolves or downloads. */
-  const readImport = async (wanted, seconds, signal) => {
+  const readImport = async (wanted: string, seconds: number, signal: AbortSignal) => {
     const read = async () =>
-      (await api("GET", `/api/library/imports/${encodeURIComponent(wanted)}`, undefined, signal))
-        .import;
+      (
+        await api<ImportResponse>(
+          "GET",
+          `/api/library/imports/${encodeURIComponent(wanted)}`,
+          undefined,
+          signal,
+        )
+      ).import;
     const deadline = Date.now() + seconds * 1000;
     let record = await read();
-    while (busyImport.has(record?.state) && Date.now() < deadline && !signal?.aborted) {
+    while (record && busyImport.has(record.state) && Date.now() < deadline && !signal?.aborted) {
       await delay(Math.min(2000, deadline - Date.now()), undefined, { signal }).catch(() => {});
       record = await read();
     }
@@ -417,9 +523,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         throw new Error("Pass one of url, upload_id or job_id.");
       if (url && describe) throw new Error("describe is for images: pass upload_id or job_id.");
       if (install && !url) throw new Error("install is for a Civitai or Hugging Face url.");
-      let record;
+      let record: Import | null;
       if (url) {
-        const saved = await api("POST", "/api/gallery/import/link", { url }, signal);
+        const saved = await api<LinkImport>("POST", "/api/gallery/import/link", { url }, signal);
         if (!saved.import)
           return mcpJson({
             ...(saved.title ? { title: saved.title } : {}),
@@ -429,8 +535,8 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           });
         record = saved.import;
       } else {
-        let image;
-        let name;
+        let image: string;
+        let name: string;
         if (upload_id) {
           media.own(owner, upload_id, "assets");
           const { content, mime } = await media.call(
@@ -443,29 +549,29 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           image = dataUrl(content, mime);
           name = "chat-upload";
         } else {
-          const jobId = await resolve(job_id, signal);
+          const jobId = await resolve(job_id!, signal);
           const result = await media.download(owner, jobId, output_index);
           if (!imageMimes.includes(result.mime)) throw new Error("Only images can be imported.");
           image = dataUrl(result.content, result.mime);
           name = `result-${jobId}`;
         }
-        ({ import: record } = await api(
+        ({ import: record } = await api<ImportResponse>(
           "POST",
           "/api/library/imports/image",
           { image, name },
           signal,
         ).catch(later("Image imports")));
         if (describe && record?.id)
-          ({ import: record } = await api(
+          ({ import: record } = await api<ImportResponse>(
             "POST",
             `/api/library/imports/${encodeURIComponent(record.id)}/describe`,
             {},
             signal,
           ).catch(later("Described imports")));
       }
-      let queued;
+      let queued: Pick<ImportDownload, "queued" | "failures"> | undefined;
       if (install && record?.id) {
-        const result = await api(
+        const result = await api<ImportDownload>(
           "POST",
           `/api/library/imports/${encodeURIComponent(record.id)}/download`,
           {},
@@ -505,7 +611,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (action === "download_missing") {
         if (!wanted)
           return mcpJson(await api("POST", "/api/library/imports/download-missing", {}, signal));
-        const result = await api(
+        const result = await api<ImportDownload>(
           "POST",
           `/api/library/imports/${encodeURIComponent(wanted)}/download`,
           {},
@@ -520,7 +626,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (action === "accept" || action === "reject") {
         if (!wanted || index === undefined)
           throw new Error("Pass id and index: the import and its substituted file.");
-        const { import: record } = await api(
+        const { import: record } = await api<ImportResponse>(
           "POST",
           `/api/library/imports/${encodeURIComponent(wanted)}/substitute`,
           { index, accept: action === "accept" },
@@ -539,7 +645,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         return mcpJson({ removed: wanted, note: "Its downloaded files stay." });
       }
       if (!wanted) {
-        const { imports = [] } = await api("GET", "/api/library/imports", undefined, signal);
+        const { imports = [] } = await api<{ imports?: Import[] }>(
+          "GET",
+          "/api/library/imports",
+          undefined,
+          signal,
+        );
         return mcpJson({
           total: imports.length,
           imports: imports.slice(0, maxImportsListed).map(importRow),
@@ -570,26 +681,34 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     },
     async ({ action, import_id, indices, source }, signal) => {
       const state = async () => {
-        const current = await api("GET", "/api/models/downloads", undefined, signal);
-        const all = [current.active, ...(current.queued || []), ...(current.recent || [])].filter(
-          Boolean,
+        const current = await api<DownloadState & { backend?: unknown }>(
+          "GET",
+          "/api/models/downloads",
+          undefined,
+          signal,
         );
-        let ids = null;
+        const all = [current.active, ...(current.queued || []), ...(current.recent || [])].filter(
+          (entry) => entry != null,
+        );
+        let ids: Set<string> | null = null;
         if (import_id) {
-          const { import: record } = await api(
+          const { import: record } = await api<ImportResponse>(
             "GET",
             `/api/library/imports/${encodeURIComponent(import_id)}`,
             undefined,
             signal,
           );
           ids = new Set(
-            (record?.resources || []).map((resource) => resource.downloadId).filter(Boolean),
+            (record?.resources || [])
+              .map((resource) => resource.downloadId)
+              .filter((id): id is string => Boolean(id)),
           );
         }
-        const keep = (entry) => !ids || ids.has(entry.id);
+        const keep = (entry: ModelDownload | null | undefined) =>
+          !ids || (entry && ids.has(entry.id));
         return {
           storage: current.backend,
-          active: keep(current.active || {}) ? downloadView(current.active) : null,
+          active: keep(current.active) ? downloadView(current.active) : null,
           queued: (current.queued || []).filter(keep).map(downloadView),
           recent: (current.recent || []).filter(keep).slice(0, 12).map(downloadView),
           ...(ids && !all.some(keep) ? { note: "This import has no download yet." } : {}),
@@ -606,7 +725,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         });
       }
       if (import_id && !source) {
-        const result = await api(
+        const result = await api<ImportDownload>(
           "POST",
           `/api/library/imports/${encodeURIComponent(import_id)}/download`,
           indices ? { indices } : {},
@@ -620,7 +739,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       }
       if (!source)
         throw new Error("Pass import_id (its missing files) or source (one download id).");
-      const result = await api("POST", "/api/models/downloads", { id: source }, signal);
+      const result = await api<{ download?: ModelDownload; queued?: ModelDownload[] }>(
+        "POST",
+        "/api/models/downloads",
+        { id: source },
+        signal,
+      );
       return mcpJson({
         download: downloadView(result.download),
         queued: (result.queued || []).map(downloadView),
@@ -642,30 +766,42 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     async ({ action, keys: named, query, alternative }, signal) => {
       let keys = named;
       if (query) {
-        const { items = [] } = await api("GET", "/api/library/items", undefined, signal);
+        const { items = [] } = await api<CatalogueResponse>(
+          "GET",
+          "/api/library/items",
+          undefined,
+          signal,
+        );
         const found = items.filter((item) => item.origin || item.source).filter(matching(query));
         if (!found.length) throw new Error(`No catalogued entry matches “${query}”.`);
         keys = [...new Set([...(named || []), ...found.slice(0, 50).map((item) => item.key)])];
       }
       const unavailable = later("Update checks");
-      const summary = (state) => ({
+      const summary = (state: CatalogueUpdates) => ({
         checked_at: state.checkedAt || null,
         available: state.available || 0,
         updates: Object.entries(state.byEntry || {})
-          .filter(([name, update]) => (query ? keys.includes(name) : update?.state !== "current"))
+          .filter(([name, update]) => (query ? keys?.includes(name) : update?.state !== "current"))
           .map(([name, update]) => ({ key: name, ...update }))
           .slice(0, maxListed),
       });
       if (action === "list")
         return mcpJson(
-          summary(await api("GET", "/api/library/updates", undefined, signal).catch(unavailable)),
+          summary(
+            await api<CatalogueUpdates>("GET", "/api/library/updates", undefined, signal).catch(
+              unavailable,
+            ),
+          ),
         );
       if (action === "check")
         return mcpJson(
           summary(
-            await api("POST", "/api/library/updates/check", keys ? { keys } : {}, signal).catch(
-              unavailable,
-            ),
+            await api<CatalogueUpdates>(
+              "POST",
+              "/api/library/updates/check",
+              keys ? { keys } : {},
+              signal,
+            ).catch(unavailable),
           ),
         );
       if (!keys?.length) throw new Error("Pass keys: the entries to update (from list).");
@@ -675,7 +811,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           applied.push({
             key: name,
             ...(
-              await api(
+              await api<{ applied?: Record<string, unknown> }>(
                 "POST",
                 "/api/library/updates/apply",
                 { key: name, alternative },
@@ -684,7 +820,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
             ).applied,
           });
         } catch (error) {
-          applied.push({ key: name, error: error.message });
+          applied.push({ key: name, error: messageOf(error) });
         }
       }
       return mcpJson({ applied });
@@ -734,7 +870,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         return mcpJson(
           await api("POST", `/api/library/catalogue/${action}`, { key: target }, signal),
         );
-      if (!Object.keys(patch).length) throw new Error("patch names no field to change.");
+      if (!Object.keys(patch!).length) throw new Error("patch names no field to change.");
       const saved = await api("PATCH", "/api/library/catalogue", { key: target, patch }, signal);
       return mcpJson({
         key: saved.key,
@@ -746,16 +882,32 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
   );
 
   // Guide bindings are one versioned document, so they take no id.
-  const baseOf = (target, name) =>
+  const baseOf = (target: DefinitionTarget, name?: string) =>
     target === "bindings"
       ? "/api/profiles/guide-bindings"
       : target === "guide"
-        ? `/api/profiles/guides/${encodeURIComponent(name)}`
-        : `/api/profiles/editable/${encodeURIComponent(name)}`;
-  const versionsOf = async (target, name, signal) =>
-    (await api("GET", `${baseOf(target, name)}/versions`, undefined, signal)).versions || [];
-  const versionText = async (target, name, n, signal) => {
-    const { version } = await api(
+        ? `/api/profiles/guides/${encodeURIComponent(name!)}`
+        : `/api/profiles/editable/${encodeURIComponent(name!)}`;
+  const versionsOf = async (
+    target: DefinitionTarget,
+    name: string | undefined,
+    signal: AbortSignal,
+  ) =>
+    (
+      await api<{ versions?: Version[] }>(
+        "GET",
+        `${baseOf(target, name)}/versions`,
+        undefined,
+        signal,
+      )
+    ).versions || [];
+  const versionText = async (
+    target: DefinitionTarget,
+    name: string | undefined,
+    n: number,
+    signal: AbortSignal,
+  ) => {
+    const { version } = await api<{ version: Pick<Definition, "text" | "pack" | "bindings"> }>(
       "GET",
       `${baseOf(target, name)}/versions/${n}`,
       undefined,
@@ -765,8 +917,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       ? version.text
       : `${JSON.stringify(target === "guide" ? version.pack : version.bindings, null, 2)}\n`;
   };
-  const current = async (target, name, signal) => {
-    const now = await api("GET", baseOf(target, name), undefined, signal);
+  const current = async (
+    target: DefinitionTarget,
+    name: string | undefined,
+    signal: AbortSignal,
+  ) => {
+    const now = await api<Definition>("GET", baseOf(target, name), undefined, signal);
     if (target === "profile")
       return { id: name, text: now.text, hash: now.hash, meta: now.version };
     const value = target === "guide" ? now.pack : now.bindings;
@@ -778,7 +934,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       meta: now.meta,
     };
   };
-  const versionRow = ({ version, at, by, origin, aiDrafted, note }) => ({
+  const versionRow = ({ version, at, by, origin, aiDrafted, note }: Version) => ({
     version,
     at,
     by,
@@ -805,7 +961,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           return mcpJson({
             guides: (await api("GET", "/api/profiles/guides", undefined, signal)).packs || [],
           });
-        const { profiles = [] } = await api("GET", "/api/profiles/editable", undefined, signal);
+        const { profiles = [] } = await api<{
+          profiles?: (ProfileRow & { origin?: string; uncensored?: boolean })[];
+        }>("GET", "/api/profiles/editable", undefined, signal);
         return mcpJson({
           profiles: profiles.map(
             ({
@@ -887,7 +1045,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
     async ({ action, target, id: name, text, patch, base_hash, version }, signal) => {
       if (!name && target !== "bindings") throw new Error(`Pass id: the ${target} to change.`);
       const base = baseOf(target, name);
-      const reply = (saved) =>
+      const reply = (saved: ChangeReply) =>
         mcpJson({
           target,
           id: name,
@@ -899,7 +1057,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         if (target !== "profile" || !text || patch || base_hash || version)
           throw new Error("Create takes a new profile id and its whole JSON as text.");
         return reply(
-          await api("POST", "/api/profiles/editable", { id: name, text, draft: true }, signal),
+          await api<ChangeReply>(
+            "POST",
+            "/api/profiles/editable",
+            { id: name, text, draft: true },
+            signal,
+          ),
         );
       }
       if (action === "approve") {
@@ -916,7 +1079,14 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       }
       if (action === "revert") {
         if (!version) throw new Error("Pass version: the version to restore (from profiles get).");
-        return reply(await api("POST", `${base}/revert`, { version, baseHash: base_hash }, signal));
+        return reply(
+          await api<ChangeReply>(
+            "POST",
+            `${base}/revert`,
+            { version, baseHash: base_hash },
+            signal,
+          ),
+        );
       }
       if (Boolean(text) === Boolean(patch))
         throw new Error("Pass text (the whole JSON) or patch (a JSON merge patch), not both.");
@@ -932,14 +1102,19 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           value = mergePatch(now.value, patch);
         } else {
           try {
-            value = JSON.parse(text);
+            value = JSON.parse(text!);
           } catch (error) {
-            throw new Error(`text is not valid JSON: ${error.message}`);
+            throw new Error(`text is not valid JSON: ${messageOf(error)}`);
           }
         }
         const field = target === "guide" ? "pack" : "bindings";
         return reply(
-          await api("PUT", base, { [field]: value, baseHash: base_hash, draft }, signal),
+          await api<ChangeReply>(
+            "PUT",
+            base,
+            { [field]: value, baseHash: base_hash, draft },
+            signal,
+          ),
         );
       }
       let next = text;
@@ -951,7 +1126,9 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
           );
         next = `${JSON.stringify(mergePatch(JSON.parse(now.text), patch), null, 2)}\n`;
       }
-      return reply(await api("PUT", base, { text: next, baseHash: base_hash, draft }, signal));
+      return reply(
+        await api<ChangeReply>("PUT", base, { text: next, baseHash: base_hash, draft }, signal),
+      );
     },
   );
 
@@ -1104,7 +1281,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (action === "migrations")
         return mcpJson(await api("POST", "/api/maintenance/migrations", { apply }, signal));
       if (action === "unfinished") {
-        const { jobs = [] } = await api("GET", "/api/maintenance/unfinished", undefined, signal);
+        const { jobs = [] } = await api<{ jobs?: OwnedJob[] }>(
+          "GET",
+          "/api/maintenance/unfinished",
+          undefined,
+          signal,
+        );
         return mcpJson({
           total: jobs.length,
           jobs: jobs.slice(0, maxListed).map((job) => ({
@@ -1121,7 +1303,12 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
       if (action === "retry_unfinished" || action === "delete_unfinished") {
         if (!owner_id || !job_id) throw new Error("Pass owner_id and job_id from unfinished.");
         const route = `/api/maintenance/unfinished/${action === "retry_unfinished" ? "retry" : "delete"}`;
-        const { job } = await api("POST", route, { ownerId: owner_id, id: job_id }, signal);
+        const { job } = await api<{ job?: Pick<OwnedJob, "id" | "status"> }>(
+          "POST",
+          route,
+          { ownerId: owner_id, id: job_id },
+          signal,
+        );
         return mcpJson({ owner_id, job_id: job?.id || job_id, status: job?.status });
       }
       if (action === "pause_all" || action === "resume_all")
@@ -1160,7 +1347,7 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
         .describe("Omit to read."),
     },
     async ({ changes = [] }, signal) => {
-      const read = () => api("GET", "/api/settings/deployment", undefined, signal);
+      const read = () => api<Deployment>("GET", "/api/settings/deployment", undefined, signal);
       const allowed = new Set(Object.keys(settingsView(await read()).settings));
       const other = changes.find((change) => !allowed.has(change.key));
       if (other) throw new Error(`${other.key} isn't a setting this tool changes. Read first.`);
@@ -1175,8 +1362,18 @@ export function registerAdminTools({ tool, server, media, owner, resolve, signEx
  * Studio-wide settings as the settings tool shows them, by key: Where Work Runs, the switches
  * (without Usage Statistics and Taste Updates, which it leaves to Settings) and Dream Policy.
  */
-function settingsView({ defaults, catalogue, dream, work }) {
-  const entry = ({ value, locked, bound, label }) => ({
+function settingsView({ defaults, catalogue, dream, work }: Deployment) {
+  const entry = ({
+    value,
+    locked,
+    bound,
+    label,
+  }: {
+    value: unknown;
+    locked?: boolean;
+    bound?: number;
+    label?: string;
+  }) => ({
     ...(label ? { label } : {}),
     value,
     ...(bound !== undefined ? { max: bound } : {}),

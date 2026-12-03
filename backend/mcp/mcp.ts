@@ -35,7 +35,7 @@ import { promptInstruction } from "../prompt-instructions.ts";
 import { gatewaySettings } from "../providers/assistant.ts";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { timeSteps, track } from "../runtime/event-loop.ts";
-import { adminInstructions, registerAdminTools } from "./admin.js";
+import { adminInstructions, registerAdminTools } from "./admin.ts";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.ts";
 import { maxGenerationImages } from "./controls.ts";
 import { registerGenerateTools } from "./generate.ts";
@@ -706,7 +706,7 @@ export function registerMcpRoutes(
       );
     }
   }
-  // The export tool's signed bundle links (mcp-admin.js): the file Library › Profiles › Download All wrote, for an hour.
+  // The export tool's signed bundle links (mcp/admin.ts): the file Library › Profiles › Download All wrote, for an hour.
   const exportsDir = dataDir ? path.join(dataDir, "exports") : "";
   function signExport(name: string, now = Date.now()) {
     const expiresAt = new Date(now + exportLinkMs).toISOString();
