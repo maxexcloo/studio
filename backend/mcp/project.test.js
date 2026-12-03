@@ -20,7 +20,7 @@ const {
   projectTargets,
   registerProjectTool,
   withoutTasteExclusions,
-} = await import("./project.js");
+} = await import("./project.ts");
 
 const dataDir = (t) => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-project-"));

@@ -56,7 +56,7 @@ import {
   projectFit,
   projectTargets,
   withoutTasteExclusions,
-} from "./project.js";
+} from "./project.ts";
 import {
   exactPromptInstructions,
   fullBodyPerson,
