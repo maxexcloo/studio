@@ -3,11 +3,7 @@
   font-weight: 500;
 }
 
-/* A phone chip holds its icon and a small ▾; two classes outrank Mantine's own Button padding. */
 .button.icon {
-  padding-inline: 4px;
-}
-
-.icon svg {
-  flex: none;
+  width: var(--button-height);
+  padding-inline: 0;
 }
