@@ -13,7 +13,7 @@ import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts"
 import { optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import { catalogueLoraInfo } from "./lora/info.ts";
 import { keptTriggers, recommendedNegative } from "./lora/prompts.ts";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { inferModels, workflowFamilyStep } from "./model/models.ts";
 import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
 

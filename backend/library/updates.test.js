@@ -6,7 +6,7 @@ import test from "node:test";
 
 import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtime.ts";
-import { modelFiles } from "../upscale/weights.js";
+import { modelFiles } from "../upscale/weights.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { createCatalogueStore } from "./catalogue.js";
 import { civitaiUpdate, createUpdateChecker, hfUpdate, publicUpdate } from "./updates.js";
