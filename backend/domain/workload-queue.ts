@@ -1,8 +1,8 @@
 import { queueJobTitle } from "../../shared/queue-labels.ts";
 import { activeStatuses, terminalStatuses } from "../../shared/queue.ts";
 import type { RuntimeJob, RuntimeQueueCancel } from "../../shared/runtime.ts";
-import { logEvent, logWarning } from "../crash-log.js";
 import type { WaitingOptions, WorkloadQueue } from "../runtime/controller.ts";
+import { logEvent, logWarning } from "../runtime/crash-log.ts";
 import { type GenerationQueue, mediaRank } from "./queue.ts";
 import { type OwnedJob, queuePriority } from "./store.ts";
 

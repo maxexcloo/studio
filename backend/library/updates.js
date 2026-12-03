@@ -18,9 +18,9 @@
 import path from "node:path";
 
 import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
-import { logger } from "../crash-log.js";
 import { currentDataDir } from "../data-dir.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { logger } from "../runtime/crash-log.ts";
 import { civitaiAvailability } from "./availability.js";
 import { splitCatalogueKey } from "./catalogue.js";
 import { shareFamily } from "./offers.js";

@@ -7,7 +7,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { logger } from "../crash-log.js";
+import { logger } from "../runtime/crash-log.ts";
 
 export const samplesDirectory = fileURLToPath(new URL("../../config/profiles/", import.meta.url));
 

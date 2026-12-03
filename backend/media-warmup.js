@@ -1,7 +1,5 @@
 import { setTimeout as delay } from "node:timers/promises";
 
-import { logWarning } from "./crash-log.js";
-import { tracked } from "./event-loop.js";
 import {
   eachGalleryItem,
   findGalleryItem,
@@ -11,6 +9,8 @@ import {
 import { yieldToEventLoop } from "./json-store.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { mediaType, videoPattern } from "./persistence/media-paths.ts";
+import { logWarning } from "./runtime/crash-log.ts";
+import { tracked } from "./runtime/event-loop.ts";
 import { buildStats, cacheLimitBytes, viewParams, warmThumbnail } from "./thumbnails.js";
 import {
   encoderIdle,

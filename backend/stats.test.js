@@ -7,7 +7,7 @@ import { runtimeDatabase } from "./persistence/runtime.ts";
 
 const dataDir = temporaryFolder("studio-stats-");
 process.env.STUDIO_DATA_DIR = dataDir;
-const { galleryStats, profileStats } = await import("./stats.js");
+const { galleryStats, profileStats } = await import("./runtime/stats.ts");
 
 const done = (extra = {}) => ({ status: "done", type: "image", durationMs: 1000, ...extra });
 

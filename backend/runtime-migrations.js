@@ -1,5 +1,5 @@
-import { logger } from "./crash-log.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { logger } from "./runtime/crash-log.ts";
 
 /**
  * The migrate-runtime steps, in the order they run, for the command (commands/migrate-runtime.mjs)

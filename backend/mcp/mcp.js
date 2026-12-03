@@ -10,7 +10,6 @@ import express from "express";
 
 import { mayUseFeature } from "../account-policy.js";
 import { gatewaySettings } from "../assistant.js";
-import { logEvent, logWarning } from "../crash-log.js";
 import { appVersion } from "../data-dir.js";
 import {
   americanEnglish,
@@ -20,9 +19,10 @@ import {
   standalonePrompt,
   subjectFirst,
 } from "../domain/writing-standard.ts";
-import { timeSteps, track } from "../event-loop.js";
 import { livePrompting } from "../profile/store.js";
 import { hostAllowed, hostnameOf } from "../request-guard.js";
+import { logEvent, logWarning } from "../runtime/crash-log.ts";
+import { timeSteps, track } from "../runtime/event-loop.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { adminInstructions, registerAdminTools } from "./admin.js";
 import { createChatAssistantMemory, registerAssistantTools } from "./assistant.js";

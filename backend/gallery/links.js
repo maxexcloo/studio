@@ -5,12 +5,12 @@ import { Agent, fetch as undiciFetch } from "undici";
 
 import { mayUseFeature } from "../account-policy.js";
 import { promptAssistantOff } from "../assistant-routes.js";
-import { logWarning } from "../crash-log.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { detectLink } from "../library/sources.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
+import { logWarning } from "../runtime/crash-log.ts";
 import {
   checkSubreddit,
   importRedditPost,

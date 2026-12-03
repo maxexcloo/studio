@@ -11,7 +11,7 @@
  * Nothing about prompts, images or file names goes in: only what happened.
  */
 
-function write(level, message, extra) {
+function write(level: "info" | "warn" | "error" | "fatal", message: string, extra?: unknown) {
   const line = `${new Date().toISOString()} ${level.padEnd(5)} ${message}${extra ? ` ${JSON.stringify(extra)}` : ""}`;
   if (level === "info") console.log(line);
   else console.error(line);
@@ -19,40 +19,43 @@ function write(level, message, extra) {
 }
 
 /** Something worth knowing later; `extra` is a small object of numbers and flags. */
-export function logEvent(message, extra) {
+export function logEvent(message: string, extra?: unknown) {
   return write("info", message, extra);
 }
-export function logWarning(message, extra) {
+export function logWarning(message: string, extra?: unknown) {
   return write("warn", message, extra);
 }
 
 /** For modules that take a `log` with console's shape: info, warn and error as lines like these. */
 export const logger = {
-  info: (message) => logEvent(message),
-  warn: (message) => logWarning(message),
-  error: (message, error) =>
+  info: (message: string) => logEvent(message),
+  warn: (message: string) => logWarning(message),
+  error: (message: string, error?: unknown) =>
     write("error", message, error === undefined ? undefined : describe(error)),
 };
 
-function describe(error) {
-  if (error instanceof Error)
+function describe(error: unknown) {
+  if (error instanceof Error) {
+    const failure = error as Error & { code?: unknown; cause?: { code?: unknown } };
+    const code = failure.code || failure.cause?.code;
     return {
       name: error.name,
       message: error.message,
       // ECONNREFUSED (nothing listening) versus ETIMEDOUT/EHOSTUNREACH (the host is gone).
-      ...(error.code || error.cause?.code ? { code: error.code || error.cause.code } : {}),
+      ...(code ? { code } : {}),
       stack: String(error.stack || "")
         .split("\n")
         .slice(0, 12)
         .join(" | "),
     };
+  }
   return { message: String(error) };
 }
 
-export function logCrash(error) {
+export function logCrash(error: unknown) {
   write("fatal", "Crashed: uncaught exception", describe(error));
 }
 
-export function logRejection(reason) {
+export function logRejection(reason: unknown) {
   write("error", "Unhandled promise rejection (kept running)", describe(reason));
 }

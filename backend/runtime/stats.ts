@@ -1,15 +1,35 @@
 // Numbers for the About page, Settings › Users and per-profile health, from the queue and gallery.
-import { isCloudProfile } from "../shared/profiles.ts";
-import { galleryProfileOutputs } from "./gallery/store.js";
+import { isCloudProfile } from "../../shared/profiles.ts";
+import type { Store } from "../domain/store.ts";
+import { galleryProfileOutputs } from "../gallery/store.js";
+
+type GalleryStatsItem = {
+  status?: string;
+  type?: string;
+  settings?: { profileId?: unknown };
+  model?: unknown;
+  jobId?: string;
+  id?: string;
+  timing?: { runMs?: unknown };
+  durationMs?: unknown;
+  elapsedMs?: unknown;
+};
+type OutcomeStore = Pick<Store, "profileOutcomes">;
+type ProfileOutput = {
+  profileId: string;
+  rating: string | null;
+  queueMs: number | null;
+  runMs: number;
+};
 
 /**
  * What these gallery items made: finished outputs, images and videos, the cloud jobs among them
  * and the GPU time of the rest (a run's own time where it is known; older items kept only the time
  * since they were asked for).
  */
-export function galleryStats(items = []) {
-  const done = items.filter((item) => item?.status === "done");
-  const cloudJobs = new Set();
+export function galleryStats(items: (GalleryStatsItem | null | undefined)[] = []) {
+  const done = items.filter((item): item is GalleryStatsItem => item?.status === "done");
+  const cloudJobs = new Set<string | undefined>();
   let gpuMs = 0;
   for (const item of done) {
     if (isCloudProfile({ id: item.settings?.profileId || item.model })) {
@@ -28,10 +48,10 @@ export function galleryStats(items = []) {
 }
 
 const dayMs = 86_400_000;
-const median = (values) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
+const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
 
 /** Completed and failed attempts over 30 days, flagged when at least half of five or more failed in the last week. */
-export function recentProfileRuns(store, now = Date.now()) {
+export function recentProfileRuns(store: OutcomeStore, now = Date.now()) {
   return new Map(
     store
       .profileOutcomes(
@@ -46,14 +66,18 @@ export function recentProfileRuns(store, now = Date.now()) {
 }
 
 /** Add the saved outputs' ratings and timings. */
-export function profileStats(store, now = Date.now()) {
+export function profileStats(store: OutcomeStore, now = Date.now()) {
   const stats = recentProfileRuns(store, now);
-  const feedback = new Map();
-  for (const { profileId, rating, queueMs, runMs } of galleryProfileOutputs(now - 30 * dayMs)) {
+  const feedback = new Map<
+    string,
+    { liked: number; rated: number; queued: number[]; ran: number[] }
+  >();
+  const outputs = galleryProfileOutputs(now - 30 * dayMs) as ProfileOutput[];
+  for (const { profileId, rating, queueMs, runMs } of outputs) {
     const entry = feedback.get(profileId) || { liked: 0, rated: 0, queued: [], ran: [] };
     if (rating === "liked") entry.liked += 1;
     if (rating === "liked" || rating === "disliked") entry.rated += 1;
-    if (Number.isFinite(queueMs) && queueMs >= 0) entry.queued.push(queueMs);
+    if (queueMs !== null && Number.isFinite(queueMs) && queueMs >= 0) entry.queued.push(queueMs);
     if (runMs > 0) entry.ran.push(runMs);
     feedback.set(profileId, entry);
   }

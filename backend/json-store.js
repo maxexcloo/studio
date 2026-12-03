@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { logWarning } from "./crash-log.js";
+import { logWarning } from "./runtime/crash-log.ts";
 
 /**
  * Atomic byte writes and JSON recovery for Studio files.

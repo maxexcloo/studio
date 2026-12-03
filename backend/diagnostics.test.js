@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { diagnostics, diagnosticsText, systemName } from "./diagnostics.js";
+import { diagnostics, diagnosticsText, systemName } from "./runtime/diagnostics.ts";
 
 const stats = {
   system: {

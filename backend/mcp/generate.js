@@ -25,12 +25,12 @@ import { projectRangeInputs } from "../../shared/projects.ts";
 import { resolutions, videoResolutions } from "../../shared/resolution.ts";
 import { promptWords, shortTitle } from "../../shared/titles.ts";
 import { upscaleEngines, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
-import { logWarning } from "../crash-log.js";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { maxResultCaption } from "../gallery/records.js";
 import { recommendedNegative } from "../lora/prompts.js";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { promptStyleStore } from "../prompt-styles.js";
+import { logWarning } from "../runtime/crash-log.ts";
 import {
   assertAdjustable,
   maxGenerationImages,

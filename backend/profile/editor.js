@@ -1,7 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { logWarning } from "../crash-log.js";
 import {
   backendIdsOf,
   metadataFromJson,
@@ -15,6 +14,7 @@ import { directRoute } from "../domain/direct-route.ts";
 import { writeBytesFile } from "../json-store.js";
 import { isRadianceNode } from "../providers/radiance.ts";
 import { adminRefusal, fromChat } from "../route-access.js";
+import { logWarning } from "../runtime/crash-log.ts";
 import { guideStore, hashOf, profileStore, validId } from "./store.js";
 
 /**

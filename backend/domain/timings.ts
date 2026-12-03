@@ -1,6 +1,6 @@
-import { logWarning } from "../crash-log.js";
 import { dataDir } from "../data-dir.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { logWarning } from "../runtime/crash-log.ts";
 import { type TimingRun, addRun, estimateRun, isWarm, timingKey } from "./generation-timing.ts";
 import { type UpscaleSample, addUpscale, estimateUpscale } from "./upscale-timing.ts";
 

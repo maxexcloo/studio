@@ -6,7 +6,6 @@ import { slotMedia } from "../shared/profiles.ts";
 import { accountAccessForId } from "./account-store.js";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { maskBufferFromDataUrl, radianceMask } from "./comfy/inpaint.ts";
-import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
@@ -33,6 +32,7 @@ import {
   clipReferenceForAccount,
   preparedReference,
 } from "./references.js";
+import { logEvent } from "./runtime/crash-log.ts";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
 

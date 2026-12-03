@@ -7,7 +7,6 @@ import { ownedQuery, ownerIdForRequest } from "./account-ownership.js";
 import { readyWorkers } from "./comfy/backends.js";
 import { isComfyTimeout } from "./comfy/comfy.js";
 import { appVersion, dataDir, releaseVersion } from "./data-dir.js";
-import { diagnostics, diagnosticsText } from "./diagnostics.js";
 import { directRoute } from "./domain/direct-route.ts";
 import { earliest } from "./domain/eta.ts";
 import { queueSchedule, runEstimate, workerLoads } from "./domain/queue-eta.ts";
@@ -16,7 +15,8 @@ import { countGalleryItems } from "./gallery/store.js";
 import { cloudHeld } from "./providers/cloud-usage.ts";
 import { configuredTextCredits } from "./providers/text-credits.ts";
 import { requireAdmin } from "./route-access.js";
-import { profileStats } from "./stats.js";
+import { diagnostics, diagnosticsText } from "./runtime/diagnostics.ts";
+import { profileStats } from "./runtime/stats.ts";
 import { capabilityForProfile, defaultWorker } from "./workers.js";
 
 // Whether the default worker's ComfyUI runs on this machine, for the bug report.

@@ -1,6 +1,6 @@
 import type { DatabaseSync } from "node:sqlite";
 
-import { logger } from "../crash-log.js";
+import { logger } from "../runtime/crash-log.ts";
 import {
   type IdleDocument,
   type IdleItem,

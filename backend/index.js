@@ -1,7 +1,7 @@
 // First: the settings (.env), so every module below reads them.
 import "./env.js";
 // Then: refuses to start on data migrate-runtime has not brought current.
-import "./storage-check.js";
+import "./persistence/storage-check.ts";
 import fs from "node:fs";
 import http from "node:http";
 import os from "node:os";
@@ -57,7 +57,6 @@ import {
 import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
-import { logEvent, logWarning } from "./crash-log.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.js";
 import { appVersion, dataDir, projectRoot } from "./data-dir.js";
 import { registerDeploymentRoutes } from "./deployment-routes.js";
@@ -105,7 +104,6 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
-import { routeLabel, track, tracked, watchEventLoop } from "./event-loop.js";
 import { registerGalleryImportRoute } from "./gallery/import.js";
 import { registerLinkImportRoute } from "./gallery/links.js";
 import { listedRecord, makePendingItems } from "./gallery/records.js";
@@ -229,8 +227,10 @@ import { adminRefusal, requireAdmin, routeErrors } from "./route-access.js";
 import { registerMigrationRoutes } from "./runtime-migrations.js";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";
+import { logEvent, logWarning } from "./runtime/crash-log.ts";
+import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop.ts";
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
-import { installShutdown } from "./shutdown.js";
+import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.js";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";

@@ -18,9 +18,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { loraRoles, loraTypes } from "../../shared/profiles.ts";
-import { logger } from "../crash-log.js";
 import { currentDataDir } from "../data-dir.js";
 import { readJsonFile, writeJsonFile } from "../json-store.js";
+import { logger } from "../runtime/crash-log.ts";
 import { isObject } from "../values.js";
 
 export const catalogueKinds = Object.freeze({

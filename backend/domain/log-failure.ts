@@ -1,4 +1,4 @@
-import { logWarning } from "../crash-log.js";
+import { logWarning } from "../runtime/crash-log.ts";
 
 /**
  * A catch for background work: says why it failed, once until the reason changes, so a loop that

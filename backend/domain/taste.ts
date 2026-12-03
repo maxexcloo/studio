@@ -18,12 +18,12 @@ import {
   tasteLimits,
   tasteMarkKinds,
 } from "../../shared/taste.ts";
-import { logWarning } from "../crash-log.js";
 import {
   deleteRuntimeDocument,
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
+import { logWarning } from "../runtime/crash-log.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse } from "./admission.ts";
 import { type RouteAccount, directRoute, failure } from "./direct-route.ts";

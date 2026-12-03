@@ -1,7 +1,7 @@
-import { logWarning } from "../crash-log.js";
 import { getCustomWorkflow } from "../custom-workflows.js";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
 import { radianceImageNode, radianceVideoNode } from "../providers/radiance.ts";
+import { logWarning } from "../runtime/crash-log.ts";
 import {
   capabilityForProfile,
   defaultWorkerId,

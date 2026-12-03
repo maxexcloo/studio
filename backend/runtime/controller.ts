@@ -13,8 +13,8 @@ import {
   samePlacement,
 } from "../../shared/runtime.ts";
 import type { ServiceKind } from "../../shared/services.ts";
-import { logEvent } from "../crash-log.js";
 import { RadianceClient } from "../providers/radiance.ts";
+import { logEvent } from "./crash-log.ts";
 import type { DeploymentState } from "./kubernetes.ts";
 
 /** One Kubernetes deployment Studio may scale between 0 and 1 replicas (runtime/workloads.ts). */

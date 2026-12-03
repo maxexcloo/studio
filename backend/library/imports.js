@@ -19,10 +19,10 @@
  */
 import crypto from "node:crypto";
 
-import { logger } from "../crash-log.js";
 import { currentDataDir } from "../data-dir.js";
 import { imageRecipe, readImageMetadata } from "../image-metadata.js";
 import { runtimeDatabase } from "../persistence/runtime.ts";
+import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";
 import { gradeImport, presetGrade } from "./grade.js";
 import { publicOffers } from "./offers.js";
