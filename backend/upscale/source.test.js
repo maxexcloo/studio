@@ -14,7 +14,7 @@ import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.js";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { modelFiles } from "./weights.js";
+import { modelFiles } from "./weights.ts";
 
 // Real native routes and staging, with PNG bytes behind a stand-in ComfyUI.
 test(

@@ -2,7 +2,7 @@ import "../fixtures/sample-profiles.js";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { modelFiles } from "./weights.js";
+import { modelFiles } from "./weights.ts";
 
 const { faceDetailSource, noteWorkerUpscale, upscaleGraph, upscalePlan, upscaleStatus } =
   await import("./graph.js");

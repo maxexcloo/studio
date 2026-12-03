@@ -24,7 +24,7 @@ import { step } from "../runtime/event-loop.ts";
 import { parkedWorkers } from "../runtime/services.ts";
 import { recentProfileRuns } from "../runtime/stats.ts";
 import { sharedRequests } from "../shared-requests.ts";
-import { standaloneInfo } from "../upscale/standalone.js";
+import { standaloneInfo } from "../upscale/standalone.ts";
 import {
   dedicatedModelLibrary,
   installedWorkerFiles,
