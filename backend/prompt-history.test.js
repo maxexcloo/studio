@@ -6,7 +6,7 @@ import { temporaryFolder } from "./fixtures/temporary.js";
 // Each test file runs in its own process, so this data folder stays here.
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
 const { setGallery } = await import("./fixtures/gallery.js");
-const history = await import("./prompt-history.js");
+const history = await import("./prompt-history.ts");
 const { deleteRuntimeDocument, ownerDocumentName, readRuntimeDocument } =
   await import("./persistence/runtime.ts");
 const dataDir = process.env.STUDIO_DATA_DIR;
