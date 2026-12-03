@@ -13,7 +13,7 @@ const { loraCatalogue } = await import("./lora/info.js");
 const { prepareLoras } = await import("./mcp/controls.js");
 const { inferModels } = await import("./model/models.js");
 const { radianceInfo } = await import("./providers/radiance.ts");
-const { dualGpuImageModel, sameModelPeers, sanitizeGenerateBody } = await import("./validation.js");
+const { dualGpuImageModel, sameModelPeers, sanitizeGenerateBody } = await import("./validation.ts");
 
 const prompt = "A lighthouse at dusk";
 const raw = (loraStack, id = "radiance-loras") => ({

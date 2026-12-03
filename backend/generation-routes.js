@@ -37,7 +37,7 @@ import { logEvent } from "./runtime/crash-log.ts";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
-import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
+import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 import {
   capabilityForProfile,
   isRadianceWorker,

@@ -50,7 +50,7 @@ const { McpMedia } = await import("./mcp/media.js");
 const { inferModels } = await import("./model/models.js");
 const { createModelCatalogue } = await import("./model/catalogue.js");
 const { imageRequest, radianceInfo } = await import("./providers/radiance.ts");
-const { sanitizeGenerateBody } = await import("./validation.js");
+const { sanitizeGenerateBody } = await import("./validation.ts");
 
 const inventoryModel = "krea-2-turbo-bf16";
 for (const [id, model] of [

@@ -29,7 +29,7 @@ import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
-import { sameModelPeers } from "./validation.js";
+import { sameModelPeers } from "./validation.ts";
 import { resultSource } from "./version-sources.ts";
 import {
   capabilityForProfile,
