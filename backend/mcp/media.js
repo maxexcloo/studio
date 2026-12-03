@@ -28,10 +28,10 @@ import {
 import { accessFeatures } from "../account-policy.js";
 import { animateProfile, frameSize } from "../animate-profile.js";
 import { customImageBatchSize } from "../custom-workflows.js";
+import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { topCaptionTags } from "../gallery/filters.js";
-import { profileAspectSize } from "../generation-defaults.js";
 import { maxMaskBytes } from "../inpaint.js";
 import { compatibleLoras } from "../lora/policy.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";

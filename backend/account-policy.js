@@ -17,7 +17,7 @@
  * Library) does not go through these checks.
  */
 import { isCloudProfile } from "../shared/profiles.ts";
-import { defaultTextSide } from "./generation-defaults.js";
+import { defaultTextSide } from "./domain/generation-defaults.ts";
 
 export const accountRoles = Object.freeze({ administrator: "administrator", user: "user" });
 

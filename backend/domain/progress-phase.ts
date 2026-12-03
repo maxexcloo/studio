@@ -12,7 +12,7 @@ export function isSampler(classType = "") {
   return samplerPattern.test(classType) && !notSamplerPattern.test(classType);
 }
 
-const phases = [
+const phases: [RegExp, string][] = [
   [/LoadImage|ImageLoad/i, "Reading image"],
   [/Loader|^Load/i, "Loading model"],
   [/VAEEncode|InpaintModelConditioning/i, "Encoding image"],
@@ -24,6 +24,19 @@ const phases = [
   [/Save|Preview/i, "Saving"],
 ];
 
+type ProgressGraph = Record<string, { class_type?: string; _meta?: { studioPhase?: unknown } }>;
+type ProgressMessage = {
+  type?: string;
+  data?: { display_node?: unknown; node?: unknown; value?: unknown; max?: unknown };
+};
+type Progress = {
+  value: number;
+  max: number;
+  node: string;
+  phase: string;
+  steps: boolean;
+};
+
 /** What a node is doing, in a word or two. */
 export function phaseOf(classType = "") {
   if (isSampler(classType)) return "Loading model";
@@ -31,7 +44,7 @@ export function phaseOf(classType = "") {
 }
 
 /** A node id as ComfyUI reports it, back to the graph node it came from (expanded nodes add suffixes). */
-function classOf(graph, node) {
+function classOf(graph: ProgressGraph | null | undefined, node: unknown) {
   const id = String(node ?? "");
   if (!id) return "";
   const own = graph?.[id]?.class_type;
@@ -41,7 +54,7 @@ function classOf(graph, node) {
 }
 
 /** A phase the graph names for its node itself (Smart upscale's "Upscaling to 2K"), if any. */
-function namedPhase(graph, node) {
+function namedPhase(graph: ProgressGraph | null | undefined, node: unknown) {
   const id = String(node ?? "");
   const meta = graph?.[id]?._meta || graph?.[id.split(/[.:]/)[0]]?._meta;
   const phase = meta?.studioPhase;
@@ -52,7 +65,11 @@ function namedPhase(graph, node) {
  * The job's progress after one ComfyUI message, or null when the message
  * changes nothing. `current` is the progress so far.
  */
-export function nextProgress(graph, message, current = null) {
+export function nextProgress(
+  graph: ProgressGraph | null | undefined,
+  message: ProgressMessage | null | undefined,
+  current: Pick<Progress, "node" | "steps"> | null = null,
+): Progress | null {
   const data = message?.data || {};
   if (message?.type === "execution_start")
     return { value: 0, max: 0, node: "", phase: "Starting", steps: false };

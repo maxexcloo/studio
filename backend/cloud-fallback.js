@@ -4,7 +4,7 @@ import {
   profileForRun,
   withReferenceMode,
 } from "../shared/profiles.ts";
-import { referenceImageSize } from "./generation-defaults.js";
+import { referenceImageSize } from "./domain/generation-defaults.ts";
 import { savedVideoLength } from "./mcp/controls.js";
 import { chooseProfile } from "./mcp/tiers.js";
 

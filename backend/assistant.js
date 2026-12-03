@@ -11,6 +11,25 @@ import { promptWords, replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.js";
 import { logger } from "./crash-log.js";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
+/**
+ * The prompt assistant engine: one OpenAI-compatible adapter behind every assistant
+ * operation, shared by the Studio UI routes (assistant-routes.js), the queue's writing stage
+ * (prompt-stage.js) and the MCP assistant and admin tools, so they cannot drift apart.
+ *
+ * It uses the gateway credentials (STUDIO_ASSISTANT_URL, _KEY) and asks Bifrost for a model
+ * (`model()`) where the account runs text (its Text preference and that side's default model):
+ * Local is available while a workload serves text. Studio's default profile applies on its side,
+ * behind account choices, with the running local model and STUDIO_ASSISTANT_CLOUD_MODEL as
+ * fallbacks. A local text call makes a shared GPU worker swap out its current image model.
+ * For an account with uncensored access, the default cloud model can have an uncensored counterpart.
+ * Structured calls turn reasoning off with `reasoning_effort` (`reasoningEfforts`).
+ * Settings are read on every call, so a model picked in Settings applies at once.
+ *
+ * Every call has a timeout, strips `<think>` reasoning, and never logs prompt text. Each operation
+ * has a deterministic fallback for when the model fails: the original prompt, the guide's negative,
+ * or the LoRA pre-filter.
+ */
+import { defaultTextProfileKey, defaultTextSide } from "./domain/generation-defaults.ts";
 import { userContent } from "./domain/model-content.ts";
 import { reviewInstructions, reviewReply } from "./domain/review.ts";
 import {
@@ -30,25 +49,6 @@ import {
   suggestionChoices,
   writerGuide,
 } from "./domain/writing-standard.ts";
-/**
- * The prompt assistant engine: one OpenAI-compatible adapter behind every assistant
- * operation, shared by the Studio UI routes (assistant-routes.js), the queue's writing stage
- * (prompt-stage.js) and the MCP assistant and admin tools, so they cannot drift apart.
- *
- * It uses the gateway credentials (STUDIO_ASSISTANT_URL, _KEY) and asks Bifrost for a model
- * (`model()`) where the account runs text (its Text preference and that side's default model):
- * Local is available while a workload serves text. Studio's default profile applies on its side,
- * behind account choices, with the running local model and STUDIO_ASSISTANT_CLOUD_MODEL as
- * fallbacks. A local text call makes a shared GPU worker swap out its current image model.
- * For an account with uncensored access, the default cloud model can have an uncensored counterpart.
- * Structured calls turn reasoning off with `reasoning_effort` (`reasoningEfforts`).
- * Settings are read on every call, so a model picked in Settings applies at once.
- *
- * Every call has a timeout, strips `<think>` reasoning, and never logs prompt text. Each operation
- * has a deterministic fallback for when the model fails: the original prompt, the guide's negative,
- * or the LoRA pre-filter.
- */
-import { defaultTextProfileKey, defaultTextSide } from "./generation-defaults.js";
 import { cleanTriggers } from "./lora/catalogue.js";
 import { strengthRange } from "./lora/policy.js";
 import { negativeUnused, recommendedNegative } from "./lora/prompts.js";

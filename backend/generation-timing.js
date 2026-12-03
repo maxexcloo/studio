@@ -18,7 +18,7 @@
  * stands in until this one has its own), sizes not far outside what it has
  * seen, and recent predictions that landed within about 30%.
  */
-import { isSampler } from "./progress-phase.js";
+import { isSampler } from "./domain/progress-phase.ts";
 
 // Kept per model, size and whether it reads images, so a week at 2K keeps the 1K runs.
 const RUNS_PER_BUCKET = 30;

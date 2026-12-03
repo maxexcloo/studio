@@ -26,10 +26,10 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
  */
 import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
 import { directRoute, disconnectSignal, failure as routeFailure } from "./domain/direct-route.ts";
+import { defaultTextSide } from "./domain/generation-defaults.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
-import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";

@@ -4,6 +4,7 @@ import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
 import { cancelPrompt, promptTracker } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
+import { nextProgress } from "./domain/progress-phase.ts";
 import { describeFailure } from "./failures.js";
 import { generationSettings, outputsFrom } from "./gallery/records.js";
 import { replaceGalleryJob, updateGalleryJob, updateGalleryJobPreviews } from "./gallery/store.js";
@@ -16,7 +17,6 @@ import {
   temporaryInputFiles,
 } from "./media-store.js";
 import { warmNewOutputs } from "./media-warmup.js";
-import { nextProgress } from "./progress-phase.js";
 import { runRadianceJob } from "./radiance-jobs.js";
 import {
   generationEstimate,
