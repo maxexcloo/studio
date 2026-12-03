@@ -12,8 +12,8 @@ import {
   clipName,
   maxModifiers,
   writeAnimatePrompt,
-} from "./prompt-animate.js";
-import { createPromptStage, writingIssue, writingRequest } from "./prompt-stage.js";
+} from "./prompt-animate.ts";
+import { createPromptStage, writingIssue, writingRequest } from "./prompt-stage.ts";
 
 // Isolated from the real data folder, with a synthetic Uncensored theme for the restricted-theme
 // cases below: the live deployment's own uncensored wording is not test data.

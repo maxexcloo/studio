@@ -406,7 +406,7 @@ export function createGenerationSubmission({
     else delete body.originalPrompt;
     // The cloud model that refused this run before it moved here (cloud-fallback.ts).
     if (input.fallbackFrom) body.fallbackFrom = input.fallbackFrom;
-    // The queue's writing stage wrote the prompt (prompt-stage.js): its results keep the thinking.
+    // The queue's writing stage wrote the prompt (prompt-stage.ts): its results keep the thinking.
     const writing = storedWritingRecord(input.writing);
     if (writing) body.writing = writing;
     else delete body.writing;

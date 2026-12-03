@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 
 import { settingWords } from "./assistant-presets.js";
 import { createAssistant } from "./assistant.js";
-import { animateFiller, writeAnimatePrompt } from "./prompt-animate.js";
+import { animateFiller, writeAnimatePrompt } from "./prompt-animate.ts";
 
 export const evalsDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),

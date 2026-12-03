@@ -141,7 +141,7 @@ export function listedRecord({
 }
 
 /**
- * How the queue's writing stage wrote a result's prompt (prompt-stage.js): its kind, text model
+ * How the queue's writing stage wrote a result's prompt (prompt-stage.ts): its kind, text model
  * and thinking; null for anything else.
  */
 export function storedWritingRecord(value) {

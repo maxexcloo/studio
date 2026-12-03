@@ -64,7 +64,7 @@ import {
   runtimeTransaction,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { animateTheme } from "../prompt-animate.js";
+import { animateTheme } from "../prompt-animate.ts";
 import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { logger } from "../runtime/crash-log.ts";
@@ -336,7 +336,7 @@ export interface DreamAccess {
 }
 const text = (value: unknown, limit = maxPromptCharacters) =>
   typeof value === "string" ? value.trim().slice(0, limit) : "";
-/** A Dream job's writing request as admission keeps it (prompt-stage.js): only its own fields. */
+/** A Dream job's writing request as admission keeps it (prompt-stage.ts): only its own fields. */
 export function dreamRequest(value: Record<string, unknown>): DreamWriting {
   const series = value.series as Record<string, unknown> | undefined;
   const pinned = text((value.pins as Record<string, unknown> | undefined)?.characters, 100);
@@ -802,7 +802,7 @@ export function motionRepeats(prompts: string[]) {
   ].filter(Boolean);
 }
 /**
- * Animate's Custom instruction for Dream's clips (prompt-animate.js): a clip in which something
+ * Animate's Custom instruction for Dream's clips (prompt-animate.ts): a clip in which something
  * happens, following its variety `slot`, knowing what the still was made for and the clips Dream
  * made lately.
  */
@@ -3805,7 +3805,7 @@ export function createDream(options: {
     const recentClips = store
       .jobsSince(ownerId, new Date(now() - 7 * 86_400_000).toISOString())
       .filter((job) => job.dream && kindOf(job.input) === "video");
-    // Written as the viewer's Animate writes it (prompt-animate.js): seeing the frame and knowing
+    // Written as the viewer's Animate writes it (prompt-animate.ts): seeing the frame and knowing
     // the clip's length, sound and the profile's prompt format.
     const title = clean(item.title, 120);
     const why = clean(item.dream?.why, 240);

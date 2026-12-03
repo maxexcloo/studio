@@ -1980,7 +1980,7 @@ export function registerGenerateTools({
       let source = "exact";
       if (prompt) plan.args.prompts = [prompt];
       else if (theme) {
-        // The viewer's Animate themes: the queue item writes the motion prompt (prompt-animate.js).
+        // The viewer's Animate themes: the queue item writes the motion prompt (prompt-animate.ts).
         // The modifiers the account ticked in Animate's menu, among those Studio offers it.
         const ticked = preferences().animateModifiers || [];
         const offered = ticked.length

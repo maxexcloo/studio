@@ -30,7 +30,7 @@ import { defaultTextSide } from "./domain/generation-defaults.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
-import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
+import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
 
@@ -443,7 +443,7 @@ export function registerAssistantRoutes(
     };
   });
 
-  // The queue's writing stage writes the same prompt (prompt-stage.js); this one returns it unqueued.
+  // The queue's writing stage writes the same prompt (prompt-stage.ts); this one returns it unqueued.
   writer("/api/assistant/animate", async (account, body, context, signal) => {
     const writing = animateRequest(body);
     const issue = animateIssue(writing, { allowed: (feature) => allowed(account, feature) });

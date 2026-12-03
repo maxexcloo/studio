@@ -23,7 +23,7 @@ import { ingestRunResults, removeComfyFiles } from "./media-store.js";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import { mediaRoot, mediaSubfolder } from "./persistence/media-paths.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
-import { writingIssue, writingRequest } from "./prompt-stage.js";
+import { writingIssue, writingRequest } from "./prompt-stage.ts";
 import { providerMediaWriter } from "./providers/media.ts";
 import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";

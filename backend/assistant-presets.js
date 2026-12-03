@@ -1,5 +1,5 @@
 // The built-in styles that seed Library › Templates (prompt-styles.js) in a data folder that has
-// none: Improve Prompt's rewrite styles, Animate's themes (prompt-animate.js), then Edit and
+// none: Improve Prompt's rewrite styles, Animate's themes (prompt-animate.ts), then Edit and
 // Recreate's fixed AI changes, each asked for as a suggestion's request is. An Improve
 // Prompt style is an instruction block added after the profile's guide; a guide may replace one
 // with its own `presets.<id>` text. Each sets only the tone; the content rule

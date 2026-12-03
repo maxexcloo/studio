@@ -708,7 +708,7 @@ export class McpMedia {
       result_set,
       titles = [],
       captions = [],
-      // With `write` ({ animate }), every job writes its motion prompt as its first stage (prompt-animate.js).
+      // With `write` ({ animate }), every job writes its motion prompt as its first stage (prompt-animate.ts).
       write,
       loras = [],
       reference_asset_ids = [],

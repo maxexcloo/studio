@@ -209,7 +209,7 @@ import { registerProfileRoutes } from "./profile/routes.js";
 import { seedSamples } from "./profile/seed.js";
 import { guideStore, profileStore } from "./profile/store.js";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
-import { createPromptStage } from "./prompt-stage.js";
+import { createPromptStage } from "./prompt-stage.ts";
 import { promptStyleStore } from "./prompt-styles.js";
 import { configuredCliProxy } from "./providers/cliproxy.ts";
 import { cloudHeld, configuredCloudUsage } from "./providers/cloud-usage.ts";
@@ -823,7 +823,7 @@ const resultItem = (ownerId, id) => {
   return item && !isGalleryHidden(item) ? item : undefined;
 };
 
-// The queue's writing stage (prompt-stage.js): prompts the assistant writes for a generation.
+// The queue's writing stage (prompt-stage.ts): prompts the assistant writes for a generation.
 const promptStage = createPromptStage({
   engine: assistantEngine,
   account: (ownerId) => {

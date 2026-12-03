@@ -1,6 +1,6 @@
 /**
  * The viewer's Animate menu: the prompt assistant writes an image-to-video motion prompt for the
- * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.js) or for
+ * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.ts) or for
  * Review Prompt (assistant-routes.js), through the same engine (assistant.js). The writer
  * always knows the frame: it sees it when the running text model reads images, and otherwise reads
  * the frame's gallery caption; the prompt that made the frame is guidance on top. It also gets the
@@ -12,11 +12,14 @@
  *
  * `extend` marks a continuation from a video's last frame, whose `source` is that video's prompt.
  */
+import type { Profile } from "../frontend/src/types.ts";
 import { animationModifierIds, maxModifiers } from "../shared/animate.ts";
 import { isCloudProfile } from "../shared/profiles.ts";
-import { maxPromptCharacters } from "../shared/queue.ts";
-import { AssistantError, cleanPrompt } from "./assistant.js";
-import { userContent } from "./domain/model-content.ts";
+import { type GenerationInput, maxPromptCharacters } from "../shared/queue.ts";
+import { AssistantError, cleanPrompt, type createAssistant } from "./assistant.js";
+import { type ModelImage, userContent } from "./domain/model-content.ts";
+import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
+import type { PromptWriter } from "./domain/taste.ts";
 import {
   americanEnglish,
   australianEnglish,
@@ -32,13 +35,13 @@ import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.js";
 
 /** An enabled Animate theme (Library › Templates) or Custom, by id; null for a modifier or unknown id. */
-export const animateTheme = (id, dataDir) => {
+export const animateTheme = (id: string, dataDir?: string) => {
   const found = promptStyleStore({ dataDir }).style("animate", id);
   return found && !found.modifier ? found : null;
 };
 
 /** An enabled Animate modifier (Library › Templates) by id; null otherwise. */
-const animateModifier = (id) => promptStyleStore().modifier(id);
+const animateModifier = (id: string) => promptStyleStore().modifier(id);
 
 export { maxModifiers };
 
@@ -50,8 +53,14 @@ export const animateFiller = [...filler, "smooth", "dynamic"];
  * The clip's length in seconds and frame rate from the run's input over the profile's defaults,
  * read from the control the profile runs on (as videoLength sets it); 0 when unknown.
  */
-export function animateClip(input, profile) {
-  const value = (key) => Number(input?.[key]) || Number(profile?.defaults?.[key]) || 0;
+type MotionProfile = Pick<
+  Profile,
+  "id" | "label" | "family" | "provider" | "capabilities" | "defaults"
+>;
+
+export function animateClip(input: GenerationInput | undefined, profile?: MotionProfile) {
+  const value = (key: "frames" | "fps" | "duration") =>
+    Number(input?.[key]) || Number(profile?.defaults?.[key]) || 0;
   const frames = value("frames");
   const fps = value("fps");
   const seconds =
@@ -65,7 +74,7 @@ export function animateClip(input, profile) {
  * How the shot fills the clip: two beats for a short clip, three for a longer one, the most
  * interesting change landing early enough to be seen, and nothing that needs more time.
  */
-function pacing(seconds, fps = 0) {
+function pacing(seconds: number, fps = 0) {
   const order =
     "in the present tense and in order, without timestamps unless the guide asks for them";
   if (!seconds)
@@ -86,9 +95,10 @@ function pacing(seconds, fps = 0) {
 }
 
 /** Whether the profile makes sound with the picture. */
-export function makesSound(profile) {
+export function makesSound(profile: MotionProfile) {
   const family = String(profile.family || "").replaceAll("-", "_");
-  return family === "ltx2" || families[family]?.audio === true || isCloudProfile(profile);
+  const entry = families[family as keyof typeof families] as { audio?: boolean } | undefined;
+  return family === "ltx2" || entry?.audio === true || isCloudProfile(profile);
 }
 
 /** How the writer knows the frame: it sees it, reads its description, or has only the prompt. */
@@ -96,6 +106,15 @@ const frameKnowledge = {
   seen: "animate-frame-seen",
   described: "animate-frame-described",
   unknown: "animate-frame-unknown",
+};
+
+type MotionInstructions = {
+  profile: MotionProfile;
+  guide: unknown;
+  writing: ReturnType<typeof animateRequest>;
+  clip?: Partial<ReturnType<typeof animateClip>>;
+  known?: keyof typeof frameKnowledge;
+  explicit?: boolean;
 };
 
 /**
@@ -110,7 +129,7 @@ export function animateInstructions({
   clip = {},
   known = "unknown",
   explicit = false,
-}) {
+}: MotionInstructions) {
   const { seconds = 0, fps = 0 } = clip;
   const audio = makesSound(profile);
   const theme =
@@ -159,9 +178,9 @@ export function animateInstructions({
 const maxInstructionCharacters = 4000;
 
 /** The request as admitted: a known theme, the instruction and the source image's prompt. */
-export function animateRequest(value) {
+export function animateRequest(value?: Record<string, unknown>) {
   return {
-    kind: "animate",
+    kind: "animate" as const,
     theme: String(value?.theme || ""),
     instruction: String(value?.instruction || "")
       .trim()
@@ -175,7 +194,10 @@ export function animateRequest(value) {
 }
 
 /** Why the request can't be written, as { status, error }, or null; `allowed(feature)` is the account's grant. */
-export function animateIssue(writing, { allowed }) {
+export function animateIssue(
+  writing: ReturnType<typeof animateRequest>,
+  { allowed }: { allowed: (feature: string) => boolean },
+) {
   const theme = animateTheme(writing.theme);
   if (!theme) return { status: 400, error: "Choose a known animation theme." };
   if (theme.custom && !writing.instruction)
@@ -192,7 +214,7 @@ export function animateIssue(writing, { allowed }) {
 }
 
 /** A named clip's reply: the prompt, then its closing Title and Why lines (name-clip). */
-export function clipName(reply) {
+export function clipName(reply: string) {
   const match = /\n\s*Title:\s*(.+?)\s*\n\s*Why:\s*(.+?)\s*$/i.exec(String(reply || ""));
   if (!match) return { text: reply };
   return {
@@ -227,11 +249,23 @@ export async function writeAnimatePrompt({
   signal,
   onThinking,
   onDelta,
-}) {
+}: Omit<MotionInstructions, "known"> &
+  Partial<Parameters<QueueWriter>[1]> & {
+    engine: Pick<
+      NonNullable<ReturnType<typeof createAssistant>>,
+      "chat" | "model" | "supportsVision"
+    >;
+    story?: string;
+    taste?: string[];
+    writer?: PromptWriter;
+    frame?: () => Promise<ModelImage | null>;
+    caption?: () => string | Promise<string>;
+    named?: boolean;
+  }) {
   const model = await engine.model("animate", false, writer);
   // DeepSeek can spend the whole H3 reply budget on reasoning before writing the prompt.
   const reasoningEffort =
-    ["minimax_h3", "minimax-h3"].includes(profile.family) &&
+    ["minimax_h3", "minimax-h3"].includes(profile.family || "") &&
     /^cloud\/deepseek-flash(?:-uncensored)?$/.test(model)
       ? "none"
       : undefined;
