@@ -95,11 +95,12 @@ export function queueSchedule(
 export function workerLoads(queue: GenerationQueue, now = Date.now()) {
   const loads = queue.loads();
   const { freeAt } = queueSchedule(queue, { now });
+  const workers: { id: string }[] = listWorkers();
   return new Map(
-    listWorkers().map((worker: { id: string }) => {
-      const resource = `worker:${worker.id}`;
+    workers.map(({ id }) => {
+      const resource = `worker:${id}`;
       return [
-        worker.id,
+        id,
         {
           ...(loads.get(resource) ?? { busy: false, queued: 0, model: "" }),
           freeAt: freeAt.get(resource) ?? null,
