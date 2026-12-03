@@ -33,13 +33,16 @@ export type CivitaiModel = {
 };
 export type CivitaiVersion = {
   baseModel?: string;
+  createdAt?: string;
   description?: string;
   files?: CivitaiFile[];
   id?: number;
   model?: CivitaiModel;
   modelId?: number;
   name?: string;
+  publishedAt?: string;
   settings?: { strength?: unknown };
+  trainedWords?: string[];
 };
 type CivitaiOptions = {
   familiesOf?: (base: string) => readonly string[];

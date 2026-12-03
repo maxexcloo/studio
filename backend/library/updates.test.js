@@ -9,7 +9,7 @@ import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtim
 import { modelFiles } from "../upscale/weights.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { createCatalogueStore } from "./catalogue.js";
-import { civitaiUpdate, createUpdateChecker, hfUpdate, publicUpdate } from "./updates.js";
+import { civitaiUpdate, createUpdateChecker, hfUpdate, publicUpdate } from "./updates.ts";
 
 const { model } = JSON.parse(
   fs.readFileSync(new URL("../fixtures/civitai/model-offers.json", import.meta.url), "utf8"),

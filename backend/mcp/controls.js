@@ -594,7 +594,11 @@ export const loraIndex = (profile, infos = {}, ratings = {}) => {
  * Compatible LoRAs for models. Without a lookup, a compact index of every compatible LoRA;
  * with lora_query or lora_names, full details for the first few matches.
  */
-export function mcpLoras(profile, infos = {}, { query = "", names = [], ratings = {} } = {}) {
+export function mcpLoras(
+  profile,
+  infos = {},
+  { query = "", names = /** @type {readonly string[]} */ ([]), ratings = {} } = {},
+) {
   const candidates = loraCandidates(profile, infos, ratings);
   const short = shortNames(profile);
   const wanted = loraQueryWords(query);

@@ -18,45 +18,144 @@
 import path from "node:path";
 
 import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
+import type { hfRevision } from "../hf-access.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { civitaiAvailability } from "./availability.ts";
 import { splitCatalogueKey } from "./catalogue.js";
 import { shareFamily } from "./offers.ts";
-import { civitaiLinks } from "./sources.ts";
+import {
+  type CivitaiFile,
+  type CivitaiModel,
+  type CivitaiVersion,
+  civitaiLinks,
+} from "./sources.ts";
+
+type Source = {
+  modelId?: number;
+  path?: string;
+  provider?: string;
+  repo?: string;
+  revision?: string;
+  versionId?: number;
+};
+type FileLocation = { bytes?: number; file: string; folder: string; sha256: string };
+type CatalogueEntry = Record<string, unknown> & {
+  baseModel?: string;
+  file: string;
+  sha256?: string;
+  source?: Source;
+};
+type DownloadSpec = FileLocation & { id: string; label?: string; url: string; sourceUrl?: string };
+type Choice = {
+  baseModel?: string;
+  bytes?: number;
+  file: string;
+  name: string;
+  path?: string;
+  revision?: string;
+  spec?: DownloadSpec;
+  trainedWords?: string[];
+  unavailable?: { reason: string; note: string };
+  url: string;
+  versionId?: number;
+};
+type Update = {
+  checkedAt?: string;
+  checkingCopy?: boolean;
+  freeAlternative?: Choice;
+  latest?: Choice;
+  note: string;
+  state: "available" | "current" | "error";
+};
+type AppliedUpdate = {
+  by?: string;
+  downloadId: string;
+  finishedAt?: string;
+  from: FileLocation;
+  newKey?: string;
+  note: string;
+  startedAt: string;
+  state: "downloading" | "failed" | "kept" | "removed";
+  to: FileLocation & Omit<Choice, "spec" | "unavailable">;
+};
+type UpdateState = {
+  applied: Record<string, AppliedUpdate>;
+  byEntry: Record<string, Update>;
+  checkedAt: string;
+};
+type FamiliesOf = (base: string) => readonly string[];
+type HfMetadata = Awaited<ReturnType<typeof hfRevision>>;
+type CopyCheck = { sha256?: string; status: string };
+type Download = { id: string; status: string; error?: string };
+type ApplyOptions = { alternative?: boolean; by?: string };
+type CheckerOptions = {
+  catalogue: {
+    entries: () => Record<string, CatalogueEntry>;
+    edit: (
+      key: string,
+      patch: Record<string, unknown>,
+      options: { by: string; origin: "import"; provenance?: boolean },
+    ) => unknown;
+  };
+  dataDir?: string;
+  downloads?: () => { active: Download | null; queued?: Download[]; recent?: Download[] };
+  familiesOf?: FamiliesOf;
+  hfMetadata: (repo: string) => Promise<HfMetadata>;
+  inspect: (
+    want: FileLocation,
+    options: { verify: boolean },
+  ) => Promise<{ status: string; unverified?: boolean }>;
+  installed?: () => Promise<Set<string>>;
+  json: (path: string) => Promise<CivitaiModel | null>;
+  log?: Pick<typeof logger, "warn">;
+  now?: () => number;
+  references?: (file: FileLocation) => Promise<string[]>;
+  removeFile: (file: FileLocation) => Promise<{ reachable?: boolean } | undefined>;
+  repoint?: (from: FileLocation, to: FileLocation) => Promise<string[]> | string[];
+  startDownload: (spec: DownloadSpec) => Promise<{ id?: string } | undefined>;
+  verifyCopies?: (keys: Set<string>) => Promise<Map<string, CopyCheck>>;
+};
 
 export const dailyMs = 24 * 60 * 60 * 1000;
 const checkLimit = 300;
-const iso = (at) => new Date(at).toISOString();
+const iso = (at: number) => new Date(at).toISOString();
 
 // Precision and format words in version names: creators often publish "V6 BF16" and "V6 INT8"
 // as separate versions of one release.
 const variantWord =
   /^(bf16|fp16|fp32|fp8|e4m3fn|e5m2|fp8e4m3fn|fp8e5m2|int8|int4|nf4|nvfp4|mxfp4|fp4|gguf|safetensors?|pruned|full|q\d+(k)?(s|m|l|\d)?)$/;
-const releaseOf = (version) =>
+const releaseOf = (version: CivitaiVersion) =>
   String(version.name || "")
     .toLowerCase()
     .split(/[^a-z0-9.]+/)
     .filter((word) => word && !variantWord.test(word.replaceAll("_", "")))
     .join(" ");
-const precisionOf = (file) => String(file.metadata?.fp || "").toLowerCase();
-const variantOf = (file) => `${precisionOf(file)}|${path.extname(file.name).toLowerCase()}`;
-const publishedAt = (version) => Date.parse(version.publishedAt || version.createdAt || "");
+const precisionOf = (file: CivitaiFile) => String(file.metadata?.fp || "").toLowerCase();
+const variantOf = (file: CivitaiFile) =>
+  `${precisionOf(file)}|${path.extname(file.name).toLowerCase()}`;
+const publishedAt = (version: CivitaiVersion) =>
+  Date.parse(version.publishedAt || version.createdAt || "");
 
 /**
  * The newest same-family Civitai release above the installed one, in the installed file's precision
  * and format. Versions of the installed release (another precision of it) are variants, not updates.
  */
-export function civitaiUpdate(entry, model, { familiesOf = () => [], now = Date.now() } = {}) {
+export function civitaiUpdate(
+  entry: CatalogueEntry,
+  model: CivitaiModel | null,
+  { familiesOf = () => [], now = Date.now() }: { familiesOf?: FamiliesOf; now?: number } = {},
+): Update {
   const versions = Array.isArray(model?.modelVersions) ? model.modelVersions : [];
   const at = versions.findIndex((item) => item.id === entry.source?.versionId);
-  if (at < 0)
+  if (!model || at < 0)
     return { state: "error", note: "The installed version is no longer listed on Civitai." };
   const installed = versions[at];
   const families = familiesOf(entry.baseModel || installed.baseModel || "");
   const shell = { name: model.name, type: model.type, mode: model.mode, nsfw: model.nsfw };
-  const filesOf = (version) => civitaiModelFiles({ ...version, model: shell });
+  const filesOf = (version: CivitaiVersion): CivitaiFile[] =>
+    civitaiModelFiles({ ...version, model: shell });
   const installedFiles = filesOf(installed);
   const mine =
     installedFiles.find((file) => file.hashes?.SHA256?.toLowerCase() === entry.sha256) ||
@@ -64,20 +163,22 @@ export function civitaiUpdate(entry, model, { familiesOf = () => [], now = Date.
     installedFiles[0];
   const variant = mine && precisionOf(mine) ? variantOf(mine) : "";
   const release = releaseOf(installed);
-  const newer = versions.filter(
-    (item, index) =>
-      releaseOf(item) !== release &&
-      (publishedAt(item) && publishedAt(installed)
-        ? publishedAt(item) > publishedAt(installed)
-        : index < at) &&
-      shareFamily(families, familiesOf(item.baseModel || "")) &&
-      (families.length || !item.baseModel || item.baseModel === installed.baseModel) &&
-      // Early-access releases aren't offered until anyone can download them.
-      civitaiAvailability({ ...item, modelId: model.id, model: shell }, filesOf(item)[0] || {}, {
-        now,
-      }).reason !== "early-access",
-  );
-  const describe = (version, file) => {
+  const installedAt = publishedAt(installed);
+  const newer = versions.filter((item, index) => {
+    const candidateAt = publishedAt(item);
+    const newerThanInstalled = candidateAt && installedAt ? candidateAt > installedAt : index < at;
+    if (
+      releaseOf(item) === release ||
+      !newerThanInstalled ||
+      !shareFamily(families, familiesOf(item.baseModel || "")) ||
+      (!families.length && item.baseModel && item.baseModel !== installed.baseModel)
+    )
+      return false;
+    // Early-access releases aren't offered until anyone can download them.
+    const access = civitaiAvailability({ ...item, model: shell }, filesOf(item)[0] || {}, { now });
+    return access.available || access.reason !== "early-access";
+  });
+  const describe = (version: CivitaiVersion, file: CivitaiFile): Choice => {
     const full = { ...version, modelId: model.id, model: shell };
     const access = civitaiAvailability(full, file, { now });
     const spec = civitaiFileSpec(full, file, { now });
@@ -100,7 +201,7 @@ export function civitaiUpdate(entry, model, { familiesOf = () => [], now = Date.
           }),
     };
   };
-  const matching = (version) => {
+  const matching = (version: CivitaiVersion) => {
     const files = filesOf(version);
     return variant
       ? files.find((file) => variantOf(file) === variant)
@@ -110,7 +211,9 @@ export function civitaiUpdate(entry, model, { familiesOf = () => [], now = Date.
   if (!newest) return { state: "current", note: "" };
   const offers = newer
     .map((version) => ({ version, file: matching(version) }))
-    .filter((offer) => offer.file);
+    .filter((offer): offer is { version: CivitaiVersion; file: CivitaiFile } =>
+      Boolean(offer.file),
+    );
   const candidates = offers.map((offer) => describe(offer.version, offer.file));
   const latest =
     candidates[offers.findIndex((offer) => releaseOf(offer.version) === releaseOf(newest))];
@@ -153,19 +256,19 @@ export function civitaiUpdate(entry, model, { familiesOf = () => [], now = Date.
 }
 
 /** A Hugging Face file changed upstream: its pinned path has another checksum on main. */
-export function hfUpdate(entry, metadata) {
+export function hfUpdate(entry: CatalogueEntry, metadata: HfMetadata | null): Update {
   const filePath = entry.source?.path;
   const sibling = (Array.isArray(metadata?.siblings) ? metadata.siblings : []).find(
     (item) => item?.rfilename === filePath,
   );
-  if (!sibling) return { state: "error", note: "The file is no longer in the repository." };
-  const sha256 = /^[a-f0-9]{64}$/i.test(sibling.lfs?.sha256 || "")
-    ? sibling.lfs.sha256.toLowerCase()
-    : "";
-  if (!sha256 || !/^[a-f0-9]{40}$/i.test(metadata.sha || ""))
+  if (!sibling || !filePath || !entry.source)
+    return { state: "error", note: "The file is no longer in the repository." };
+  const hash = sibling.lfs?.sha256 || "";
+  const sha256 = /^[a-f0-9]{64}$/i.test(hash) ? hash.toLowerCase() : "";
+  const revision = metadata?.sha;
+  if (!sha256 || !revision || !/^[a-f0-9]{40}$/i.test(revision))
     return { state: "error", note: "Hugging Face publishes no checksum for this file." };
   if (!entry.sha256 || sha256 === entry.sha256) return { state: "current", note: "" };
-  const revision = metadata.sha;
   const base = path.posix.basename(entry.file);
   const extension = path.posix.extname(base);
   // The new file gets its own name, so the old one stays until the new one verifies: the installed
@@ -199,10 +302,9 @@ export function hfUpdate(entry, metadata) {
   };
 }
 
-const publicChoice = (item) =>
-  item ? (({ spec, ...rest }) => ({ ...rest, downloadable: Boolean(spec) }))(item) : undefined;
+const publicChoice = ({ spec, ...rest }: Choice) => ({ ...rest, downloadable: Boolean(spec) });
 /** An update as the browser sees it: no download specs. */
-export function publicUpdate(item) {
+export function publicUpdate(item?: Update | null) {
   if (!item) return null;
   return {
     ...item,
@@ -240,19 +342,21 @@ export function createUpdateChecker({
   removeFile,
   now = Date.now,
   log = logger,
-} = {}) {
-  let state = null;
-  let checking = null;
-  let settling = null;
+}: CheckerOptions) {
+  let state: UpdateState | null = null;
+  let checking: ReturnType<typeof summary> | null = null;
+  let settling: Promise<void> | null = null;
   const load = () => {
     if (state) return state;
-    const saved = readRuntimeDocument(dataDir, "library-updates");
+    const saved = readRuntimeDocument(dataDir, "library-updates") as
+      | Partial<UpdateState>
+      | undefined;
     state = { checkedAt: "", byEntry: {}, applied: {}, ...(typeof saved === "object" && saved) };
     return state;
   };
   const save = () => writeRuntimeDocument(dataDir, "library-updates", load());
 
-  async function latestFor(key, entry) {
+  async function latestFor(key: string, entry: CatalogueEntry) {
     const source = entry.source || {};
     if (
       source.provider === "civitai" &&
@@ -271,7 +375,7 @@ export function createUpdateChecker({
   }
 
   /** Checks every installed entry with a source (or just `keys`). One at a time, so providers aren't flooded. */
-  async function check({ keys = null } = {}) {
+  async function check({ keys = null }: { keys?: readonly string[] | null } = {}) {
     if (checking) return checking;
     checking = (async () => {
       const current = load();
@@ -281,7 +385,7 @@ export function createUpdateChecker({
           ([key, entry]) =>
             have.has(key) &&
             (!keys || keys.includes(key)) &&
-            ["civitai", "hf"].includes(entry.source?.provider),
+            ["civitai", "hf"].includes(entry.source?.provider ?? ""),
         )
         .slice(0, checkLimit);
       for (const [key, entry] of entries) {
@@ -294,7 +398,7 @@ export function createUpdateChecker({
         } catch (error) {
           current.byEntry[key] = {
             state: "error",
-            note: `The check failed: ${error.message}`,
+            note: `The check failed: ${(error as Error).message}`,
             checkedAt: iso(now()),
           };
         }
@@ -311,17 +415,18 @@ export function createUpdateChecker({
     return checking;
   }
 
-  async function offers(have) {
+  async function offers(have: Set<string> | null) {
     const current = load();
     const entries = Object.entries(current.byEntry).filter(([key]) => !have || have.has(key));
-    const choices = new Map();
+    const choices = new Map<string, { choice: Choice; sha256: string; keys: string[] }>();
     if (have) {
-      const candidates = new Map();
+      const candidates = new Map<string, string[]>();
       for (const [key, entry] of Object.entries(catalogue.entries())) {
         if (!entry.sha256 || !have.has(key)) continue;
         const id = `${splitCatalogueKey(key).folder}/${entry.sha256}`;
-        if (!candidates.has(id)) candidates.set(id, []);
-        candidates.get(id).push(key);
+        const copies = candidates.get(id);
+        if (copies) copies.push(key);
+        else candidates.set(id, [key]);
       }
       for (const [key, item] of entries) {
         if (item.state !== "available" || current.applied[key]?.state === "downloading") continue;
@@ -329,25 +434,25 @@ export function createUpdateChecker({
         if (!choice?.spec?.sha256) continue;
         const folder = choice.spec.folder || splitCatalogueKey(key).folder;
         const keys = candidates.get(`${folder}/${choice.spec.sha256}`);
-        if (keys?.length) choices.set(key, { choice, keys });
+        if (keys?.length) choices.set(key, { choice, keys, sha256: choice.spec.sha256 });
       }
     }
     const keys = new Set([...choices.values()].flatMap((item) => item.keys));
     const checks = keys.size ? await verifyCopies(keys).catch(() => new Map()) : new Map();
-    const byEntry = {};
+    const byEntry: Record<string, Update> = {};
     for (const [key, item] of entries) {
       const candidate = choices.get(key);
       if (candidate && current.applied[key]?.state !== "downloading") {
-        const { choice, keys } = candidate;
+        const { choice, keys, sha256 } = candidate;
         const results = keys.map((key) => checks.get(key));
-        if (results.some((result) => result?.sha256 === choice.spec.sha256)) {
+        if (results.some((result) => result?.sha256 === sha256)) {
           if (choice === item.latest) {
             byEntry[key] = { state: "current", note: "", checkedAt: item.checkedAt };
           } else {
             const { freeAlternative, ...rest } = item;
             byEntry[key] = {
               ...rest,
-              note: `${item.latest.unavailable.note} ${freeAlternative.name} is already installed.`,
+              note: `${item.latest!.unavailable!.note} ${freeAlternative!.name} is already installed.`,
             };
           }
           continue;
@@ -371,7 +476,7 @@ export function createUpdateChecker({
   }
 
   /** Reconcile update offers with the observed library, keeping recorded transfer outcomes. */
-  async function summary(have) {
+  async function summary(have?: Set<string> | null) {
     if (have === undefined) have = await installed().catch(() => null);
     const current = load();
     const byEntry = Object.fromEntries(
@@ -392,14 +497,18 @@ export function createUpdateChecker({
     return {
       checkedAt: current.checkedAt,
       available: Object.entries(byEntry).filter(
-        ([key, item]) => item.state === "available" && applied[key]?.state !== "downloading",
+        ([key, item]) => item?.state === "available" && applied[key]?.state !== "downloading",
       ).length,
       byEntry,
       applied,
     };
   }
 
-  async function start(key, item, { alternative = false, by = "" } = {}) {
+  async function start(
+    key: string,
+    item?: Update,
+    { alternative = false, by = "" }: ApplyOptions = {},
+  ) {
     const current = load();
     if (item?.state !== "available")
       throw new Error("No update is available for that file. Choose Updates › Check first.");
@@ -444,7 +553,7 @@ export function createUpdateChecker({
   }
 
   /** Download an update (or its free alternative) under its own name. */
-  async function apply(key, options) {
+  async function apply(key: string, options?: ApplyOptions) {
     return start(key, (await offers(await installed()))[key], options);
   }
 
@@ -455,7 +564,7 @@ export function createUpdateChecker({
    */
   async function applyAll({ by = "" } = {}) {
     const current = load();
-    const free = (choice) => Boolean(choice?.spec);
+    const free = (choice?: Choice) => Boolean(choice?.spec);
     let started = 0;
     const failed = [];
     for (const [key, item] of Object.entries(await offers(await installed()))) {
@@ -467,7 +576,7 @@ export function createUpdateChecker({
         await start(key, item, { alternative, by });
         started++;
       } catch (error) {
-        failed.push({ key, error: error.message });
+        failed.push({ key, error: (error as Error).message });
       }
     }
     return { started, failed };
@@ -477,7 +586,7 @@ export function createUpdateChecker({
    * Finishes updates whose download has landed: the catalogue moves to the new file, then the
    * old file is removed when nothing references it (Decision 4), or kept with the reason.
    */
-  function settle(have, { waitForDownloads = true } = {}) {
+  function settle(have?: Set<string> | null, { waitForDownloads = true } = {}) {
     settling ||= finishDownloads().finally(() => {
       settling = null;
     });
@@ -491,7 +600,7 @@ export function createUpdateChecker({
     const current = load();
     const queue = downloads();
     const running = new Set(
-      [queue.active, ...(queue.queued || [])].filter(Boolean).map((item) => item.id),
+      [queue.active, ...(queue.queued || [])].flatMap((item) => (item ? [item.id] : [])),
     );
     const recent = new Map((queue.recent || []).map((item) => [item.id, item]));
     let changed = false;
@@ -515,7 +624,7 @@ export function createUpdateChecker({
           bytes: applied.to.bytes,
         },
         { verify: true },
-      ).catch(() => ({ status: "missing" }));
+      ).catch(() => ({ status: "missing", unverified: false }));
       if (found.status !== "installed" || found.unverified) {
         if (found.status === "conflict") {
           Object.assign(applied, {
@@ -577,10 +686,10 @@ export function createUpdateChecker({
           provenance: true,
         });
       } catch (error) {
-        log.warn?.(`Couldn't move the catalogue entry for ${key}: ${error.message}`);
+        log.warn?.(`Couldn't move the catalogue entry for ${key}: ${(error as Error).message}`);
       }
       const moved = await Promise.resolve(repoint(applied.from, applied.to)).catch((error) => {
-        log.warn?.(`Couldn't move profiles off ${applied.from.file}: ${error.message}`);
+        log.warn?.(`Couldn't move profiles off ${applied.from.file}: ${(error as Error).message}`);
         return [];
       });
       const movedNote = moved.length
@@ -603,7 +712,7 @@ export function createUpdateChecker({
         } catch (error) {
           Object.assign(applied, {
             state: "kept",
-            note: `Updated to ${applied.to.name}.${movedNote} The old file couldn't be removed: ${error.message}`,
+            note: `Updated to ${applied.to.name}.${movedNote} The old file couldn't be removed: ${(error as Error).message}`,
           });
         }
       }

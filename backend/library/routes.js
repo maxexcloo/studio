@@ -62,7 +62,7 @@ import { createImportEngine, importStore, publicImport, staleImport } from "./im
 import { libraryPlacement, lookupLibrary } from "./lookup.ts";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.ts";
 import { findSubstitute } from "./substitutes.ts";
-import { createUpdateChecker, dailyMs } from "./updates.js";
+import { createUpdateChecker, dailyMs } from "./updates.ts";
 
 const pictureEdge = 1280;
 const maxImageBytes = 24 * 1024 * 1024;
