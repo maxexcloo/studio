@@ -87,7 +87,7 @@ MCP clients reach `/mcp` in one of three ways:
 
 `STUDIO_MCP_PUBLIC_URL` is the internet-facing host: it takes only personal tokens, and signed result, upload and export links use it. The shared keys work only on the other allowed hosts, such as the in-cluster service name.
 
-`node backend/chat-uploads.js`, run beside LibreChat, saves each image a person attaches in chat as their Upload. It watches `STUDIO_CHAT_IMAGES_DIR` and sends new images to `STUDIO_MCP_URL` with `STUDIO_MCP_API_KEY`. Automatic attachment import requires the chat integration. A direct client can call `upload_link` and pass the returned asset IDs when generating.
+`node backend/chat-uploads.ts`, run beside LibreChat, saves each image a person attaches in chat as their Upload. It watches `STUDIO_CHAT_IMAGES_DIR` and sends new images to `STUDIO_MCP_URL` with `STUDIO_MCP_API_KEY`. Automatic attachment import requires the chat integration. A direct client can call `upload_link` and pass the returned asset IDs when generating.
 
 Every MCP action calls the route its UI action calls with the caller's own credential, so ownership, group features and administrator checks apply as in the app.
 
@@ -159,7 +159,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_ASSISTANT_URL`              | Prompt assistant Chat Completions endpoint                                                  | none: no assistant                           |                        |
 | `STUDIO_BENCHMARK_IMAGE`            | BetterBench image for text speed benchmarks ([Runtime Control](#runtime-control))           | none: no BetterBench                         |                        |
 | `STUDIO_BENCHMARK_SECRET`           | Secret holding the benchmarked workload's key in `API_KEY`                                  | none                                         |                        |
-| `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.js` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.js`                |                        |
+| `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.ts` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.ts`                |                        |
 | `STUDIO_CHAT_URL`                   | Chat site the Chat page frames                                                              | none: no Chat page                           |                        |
 | `STUDIO_CLIPROXYAPI_IMAGE_MODEL`    | Image model for a cloud profile that names none ([Cloud Models](#cloud-models))             | the provider's advertised Grok image model   |                        |
 | `STUDIO_CLIPROXYAPI_KEY`            | CLIProxyAPI key                                                                             | required with `STUDIO_CLIPROXYAPI_URL`       |                        |
@@ -191,10 +191,10 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_KUBERNETES_NAMESPACES`      | Namespaces whose labelled deployments Studio controls ([Runtime Control](#runtime-control)) | none: no runtime control                     |                        |
 | `STUDIO_KUBERNETES_URL`             | Kubernetes API address, such as `kubectl proxy`                                             | the in-cluster API                           |                        |
 | `STUDIO_LOCAL_TEXT_MODEL`           | Gateway model ID that text workloads serve                                                  | required with a `text` workload              |                        |
-| `STUDIO_MCP_API_KEY`                | Shared key for a trusted chat gateway and `chat-uploads.js`                                 | none                                         |                        |
+| `STUDIO_MCP_API_KEY`                | Shared key for a trusted chat gateway and `chat-uploads.ts`                                 | none                                         |                        |
 | `STUDIO_MCP_PUBLIC_URL`             | Internet-facing base URL for personal tokens and signed links                               | the address Studio is reached at             |                        |
 | `STUDIO_MCP_SIGNING_KEY`            | Key that signs result, upload and export links                                              | generated and kept in the data folder        |                        |
-| `STUDIO_MCP_URL`                    | Studio's MCP address for `chat-uploads.js`                                                  | required by `chat-uploads.js`                |                        |
+| `STUDIO_MCP_URL`                    | Studio's MCP address for `chat-uploads.ts`                                                  | required by `chat-uploads.ts`                |                        |
 | `STUDIO_MEDIA_DIR`                  | Where outputs are saved                                                                     | `<STUDIO_DATA_DIR>/media`                    |                        |
 | `STUDIO_MODEL_LIBRARY_URL`          | Model library worker that receives downloads ([Studio Worker](worker/README.md))            | the `models` worker                          |                        |
 | `STUDIO_MODEL_MANIFEST_PREFIX`      | Folder stripped from `config/models.json` paths ([Workers](#workers))                       | none                                         |                        |

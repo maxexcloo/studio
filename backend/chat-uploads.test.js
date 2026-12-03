@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
-import { chatUploads } from "./chat-uploads.js";
+import { chatUploads } from "./chat-uploads.ts";
 
 test("each new chat image is sent once as its person's upload, after a failure too", async (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "studio-chat-uploads-"));
