@@ -10,7 +10,7 @@ process.env.STUDIO_DATA_DIR = path.join(scratch, "data");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
 const { variantFor } = await import("../family-catalogue.ts");
-const { inferModels } = await import("./models.js");
+const { inferModels } = await import("./models.ts");
 
 const list = (values) => ({ input: { required: values } });
 const nodes = [

@@ -182,7 +182,7 @@ import {
   withPreferredDefaults,
 } from "./model/catalogue.js";
 import { registerModelDownloadRoutes } from "./model/download-routes.js";
-import { buildProfile, offlineModelResult } from "./model/models.js";
+import { buildProfile, offlineModelResult } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.js";
 import {
   accountForRequest,

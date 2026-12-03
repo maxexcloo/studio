@@ -37,8 +37,8 @@ import {
   noWorkerMessage,
   workerById,
 } from "../workers.ts";
-import { primeModelMetadata } from "./families.js";
-import { inferModels, offlineModelResult, profileWithBackendOptions } from "./models.js";
+import { primeModelMetadata } from "./families.ts";
+import { inferModels, offlineModelResult, profileWithBackendOptions } from "./models.ts";
 
 // A worker context's catalogue, kept per node list (each fetch or stored observation is its own
 // object) until the profile folder or a setting inferModels reads changes (Settings saves the
