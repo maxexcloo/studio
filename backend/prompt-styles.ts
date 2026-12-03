@@ -5,53 +5,87 @@
  * Uncensored Models, which also see every other style. `kind` is the menu it belongs to: `improve` (Improve
  * Prompt's rewrite styles), `animate` (Animate's themes) or `change` (fixed AI edits); IDs are
  * unique within a kind. A data folder without the file has the built-in seed
- * (assistant-presets.js); the first save records it as version 1. Every save is a new version under
+ * (assistant-presets.ts); the first save records it as version 1. Every save is a new version under
  * `<data>/history/prompt-styles/<n>.json`, refused when stale (`baseHash`); a chat draft is
  * AI-Drafted until an administrator approves it, as for guides (profile/store.js). Custom… and
  * Improve Prompt's Follow Guide are built in system options and never stored.
  */
 import path from "node:path";
 
-import { imageChangeActions, maxMenuBrief } from "../shared/suggestions.ts";
-import { customStyles, defaultPreset, seedStyles, systemStyles } from "./assistant-presets.js";
+import {
+  type ImageChangeAction,
+  type PromptStyle,
+  imageChangeActions,
+  maxMenuBrief,
+} from "../shared/suggestions.ts";
+import {
+  type MenuStyle,
+  customStyles,
+  defaultPreset,
+  seedStyles,
+  systemStyles,
+} from "./assistant-presets.ts";
 import { failure } from "./domain/direct-route.ts";
 import { isObject } from "./domain/values.ts";
 import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
 import { hashOf, versionsIn, writeVersion } from "./profile/store.js";
 
-const origins = ["seed", "studio", "ai", "chat"];
-const styleKinds = ["improve", "animate", "change"];
-const text = (value, max) => (typeof value === "string" ? value.trim().slice(0, max) : "");
+const origins = ["seed", "studio", "ai", "chat"] as const;
+type Origin = (typeof origins)[number];
+const styleKinds: PromptStyle["kind"][] = ["improve", "animate", "change"];
+const text = (value: unknown, max: number) =>
+  typeof value === "string" ? value.trim().slice(0, max) : "";
+
+type StyleVersion = {
+  version: number;
+  origin: Origin;
+  aiDrafted: boolean;
+  by: string;
+};
+type StoredStyles = {
+  styles: PromptStyle[];
+  meta?: StyleVersion & { editedAt: string; approvedAt?: string; approvedBy?: string };
+};
+type VersionEntry = StyleVersion & {
+  styles: PromptStyle[];
+  at: string;
+  hash: string;
+  note?: string;
+};
+type DraftOptions = { by?: string; baseHash?: string };
+type SaveOptions = DraftOptions & { origin?: Origin; aiDrafted?: boolean };
 
 /** The IDs built in per kind, which a stored style must not take. */
 const systemIds = new Set([
   ...Object.values(systemStyles).flatMap((styles) => styles.map((style) => style.id)),
   ...Object.values(customStyles).map((style) => style.id),
 ]);
-const editableStyles = (styles) =>
+const editableStyles = (styles: readonly PromptStyle[]) =>
   styles.filter((entry) => !systemStyles[entry.kind]?.some((style) => style.id === entry.id));
 
-function cleanStyles(value) {
+function cleanStyles(value: unknown): PromptStyle[] {
   if (!Array.isArray(value)) throw failure("Prompt styles are a list.");
-  const seen = new Set();
+  const seen = new Set<string>();
   return value.map((entry, index) => {
     if (!isObject(entry)) throw failure(`Style ${index + 1} is not an object.`);
     const id = text(entry.id, 40);
-    const kind = entry.kind;
-    if (!styleKinds.includes(kind)) throw failure(`Style ${index + 1} needs a kind.`);
+    const kind = styleKinds.find((name) => name === entry.kind);
+    if (!kind) throw failure(`Style ${index + 1} needs a kind.`);
     if (!/^[a-z0-9][a-z0-9-]*$/.test(id) || systemIds.has(id) || seen.has(`${kind}:${id}`))
       throw failure(`Style ${index + 1} needs its own lowercase ID.`);
     seen.add(`${kind}:${id}`);
-    const actions = entry.actions;
-    if (
-      kind === "change" &&
-      actions !== undefined &&
-      (!Array.isArray(actions) ||
-        !actions.length ||
-        actions.some((action) => !imageChangeActions.includes(action)))
-    )
-      throw failure(`Style ${index + 1} needs Edit or Recreate as its action.`);
+    let actions: ImageChangeAction[] | undefined;
+    if (kind === "change" && entry.actions !== undefined) {
+      const selected = entry.actions;
+      if (
+        !Array.isArray(selected) ||
+        !selected.length ||
+        selected.some((action) => !imageChangeActions.includes(action))
+      )
+        throw failure(`Style ${index + 1} needs Edit or Recreate as its action.`);
+      actions = [...new Set<ImageChangeAction>(selected)];
+    }
     const style = {
       id,
       kind,
@@ -60,7 +94,7 @@ function cleanStyles(value) {
       instruction: text(entry.instruction, 2000),
       enabled: entry.enabled !== false,
       ...(kind === "animate" && entry.modifier === true ? { modifier: true } : {}),
-      ...(kind === "change" && actions && { actions: [...new Set(actions)] }),
+      ...(actions && { actions }),
       ...(entry.uncensored === true ? { uncensored: true } : {}),
     };
     if (!style.label || !style.description || !style.instruction)
@@ -72,10 +106,10 @@ function cleanStyles(value) {
 export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   const file = path.join(dataDir, "prompt-styles.json");
   const historyDir = path.join(dataDir, "history", "prompt-styles");
-  const read = () => {
+  const read = (): StoredStyles | null => {
     try {
       const value = readJsonFile(file);
-      return isObject(value) && Array.isArray(value.styles) ? value : null;
+      return isObject(value) && Array.isArray(value.styles) ? (value as StoredStyles) : null;
     } catch {
       return null;
     }
@@ -88,7 +122,15 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
     return { styles: editableStyles(styles), hash: hashOf(styles), meta: stored?.meta ?? null };
   }
 
-  function addVersion(styles, { by, origin, aiDrafted = false, note = "" }) {
+  function addVersion(
+    styles: PromptStyle[],
+    {
+      by,
+      origin,
+      aiDrafted = false,
+      note = "",
+    }: { by: string; origin: Origin; aiDrafted?: boolean; note?: string },
+  ) {
     const version = (versionsIn(historyDir).at(-1) || 0) + 1;
     const at = new Date().toISOString();
     const entry = {
@@ -105,7 +147,10 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** Saves the whole list as a new version; unchanged is a no-op. */
-  function save(value, { by = "", origin = "studio", aiDrafted = false, baseHash = "" } = {}) {
+  function save(
+    value: unknown,
+    { by = "", origin = "studio", aiDrafted = false, baseHash = "" }: SaveOptions = {},
+  ) {
     if (!origins.includes(origin)) throw failure("Choose who made the change.");
     const current = list();
     if (baseHash && baseHash !== current.hash)
@@ -132,17 +177,18 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
       });
   }
 
-  function version(n) {
+  function version(n: string | number) {
     if (!versionsIn(historyDir).includes(Number(n)))
       throw failure("That prompt styles version was not found.", 404);
-    return readJsonFile(path.join(historyDir, `${Number(n)}.json`));
+    return readJsonFile(path.join(historyDir, `${Number(n)}.json`)) as VersionEntry;
   }
 
   /** Restores an earlier version as a new version (history only grows). */
-  const revert = (n, options) => save(editableStyles(version(n).styles), options);
+  const revert = (n: string | number, options?: SaveOptions) =>
+    save(editableStyles(version(n).styles), options);
 
   /** Clears AI-Drafted (an administrator reviewed the list). */
-  function approve({ by = "", baseHash = "" } = {}) {
+  function approve({ by = "", baseHash = "" }: DraftOptions = {}) {
     if (baseHash && baseHash !== list().hash)
       throw failure("The templates changed since you opened them. Reload before approving.", 409);
     const stored = read();
@@ -158,24 +204,27 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
   }
 
   /** A kind's enabled styles alphabetically, then its system styles, then Custom; not its modifiers. */
-  const usable = (kind) => [
-    ...list()
-      .styles.filter((style) => style.kind === kind && style.enabled && !style.modifier)
-      .sort((a, b) =>
-        a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }),
-      ),
-    ...(systemStyles[kind] || []),
-    ...(customStyles[kind] ? [customStyles[kind]] : []),
-  ];
+  function usable(kind: PromptStyle["kind"]): MenuStyle[] {
+    const custom = customStyles[kind];
+    return [
+      ...list()
+        .styles.filter((style) => style.kind === kind && style.enabled && !style.modifier)
+        .sort((a, b) =>
+          a.label.localeCompare(b.label, undefined, { numeric: true, sensitivity: "base" }),
+        ),
+      ...(systemStyles[kind] || []),
+      ...(custom ? [custom] : []),
+    ];
+  }
 
   /** An enabled Animate modifier, by id; null otherwise. */
-  const modifier = (id) =>
+  const modifier = (id: unknown) =>
     list().styles.find(
       (entry) => entry.kind === "animate" && entry.id === id && entry.enabled && entry.modifier,
     ) || null;
 
   /** An enabled style, modifier, system style or Custom of a kind by id; null otherwise. */
-  const style = (kind, id) =>
+  const style = (kind: PromptStyle["kind"], id: unknown): MenuStyle | null =>
     usable(kind).find((entry) => entry.id === id) || (kind === "animate" ? modifier(id) : null);
 
   /** A kind's enabled modifiers alphabetically. */
@@ -207,15 +256,18 @@ export function createPromptStyleStore({ dataDir = currentDataDir() } = {}) {
 }
 
 /** A selected change template that the caller's account may use. */
-export function changeTemplate(id, uncensored) {
+export function changeTemplate(id: unknown, uncensored: boolean) {
   const template = promptStyleStore().style("change", id);
   return template && !template.custom && (uncensored || !template.uncensored) ? template : null;
 }
 
-const stores = new Map();
+const stores = new Map<string, ReturnType<typeof createPromptStyleStore>>();
 /** The shared store for a data folder: one writer per file. */
-export function promptStyleStore(options = {}) {
+export function promptStyleStore(options: { dataDir?: string } = {}) {
   const key = options.dataDir || currentDataDir();
-  if (!stores.has(key)) stores.set(key, createPromptStyleStore({ ...options, dataDir: key }));
-  return stores.get(key);
+  const existing = stores.get(key);
+  if (existing) return existing;
+  const store = createPromptStyleStore({ ...options, dataDir: key });
+  stores.set(key, store);
+  return store;
 }

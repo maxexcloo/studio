@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { seedStyles } from "./assistant-presets.js";
+import { seedStyles } from "./assistant-presets.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
-import { createPromptStyleStore } from "./prompt-styles.js";
+import { createPromptStyleStore } from "./prompt-styles.ts";
 
 const store = () => createPromptStyleStore({ dataDir: temporaryFolder("studio-prompt-styles-") });
 

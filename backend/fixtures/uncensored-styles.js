@@ -1,9 +1,9 @@
 // A minimal synthetic stand-in for the uncensored Library › Templates records a live deployment
-// holds (prompt-styles.js). The real wording is administrator data that lives only on the
+// holds (prompt-styles.ts). The real wording is administrator data that lives only on the
 // deployment and never belongs in this repository; these four placeholders exist only so tests
 // that need an uncensored preset/theme to resolve have one, each short, generic and obviously not
 // the real house text. Kept to the ids some tests already read ("uncensored").
-import { createPromptStyleStore } from "../prompt-styles.js";
+import { createPromptStyleStore } from "../prompt-styles.ts";
 
 const uncensoredStyleFixtures = Object.freeze([
   {

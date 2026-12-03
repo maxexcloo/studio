@@ -29,7 +29,7 @@ import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { maxResultCaption } from "../gallery/records.js";
 import { recommendedNegative } from "../lora/prompts.js";
 import { savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
-import { promptStyleStore } from "../prompt-styles.js";
+import { promptStyleStore } from "../prompt-styles.ts";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   assertAdjustable,

@@ -23,7 +23,7 @@ import {
   readRuntimeDocument,
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
-import { createPromptStyleStore } from "../prompt-styles.js";
+import { createPromptStyleStore } from "../prompt-styles.ts";
 import { createGenerationAdmission } from "./admission.ts";
 import { dreamVideoProfile } from "./animate-profile.ts";
 import { createChatNotes } from "./chat-notes.ts";

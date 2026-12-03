@@ -9,7 +9,7 @@ import {
   type RuntimePodLog,
   activeBenchmark,
 } from "../../shared/runtime.ts";
-import { upsamplerModels } from "../assistant-presets.js";
+import { upsamplerModels } from "../assistant-presets.ts";
 import { RadianceClient, radianceWorkMs, videoFailure } from "../providers/radiance.ts";
 import {
   RuntimeConflict,

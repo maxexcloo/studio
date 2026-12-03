@@ -1,14 +1,15 @@
-// The built-in styles that seed Library › Templates (prompt-styles.js) in a data folder that has
+// The built-in styles that seed Library › Templates (prompt-styles.ts) in a data folder that has
 // none: Improve Prompt's rewrite styles, Animate's themes (prompt-animate.ts), then Edit and
 // Recreate's fixed AI changes, each asked for as a suggestion's request is. An Improve
 // Prompt style is an instruction block added after the profile's guide; a guide may replace one
 // with its own `presets.<id>` text. Each sets only the tone; the content rule
 // (domain/writing-standard.ts) decides how explicit it may be, and an `uncensored` style is only
 // for accounts with Uncensored Models.
+import type { PromptStyle } from "../shared/suggestions.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { flux3Upsampler } from "./prompt-upsamplers.ts";
 
-export const seedStyles = Object.freeze([
+export const seedStyles: readonly PromptStyle[] = Object.freeze([
   {
     id: "candid",
     kind: "improve",
@@ -415,33 +416,36 @@ export const changeTemplateGroups = Object.freeze({
  * versions. Follow Guide applies the selected model's family guide as the whole instruction, so a
  * rewrite can use the guide alone without a tone on top of it.
  */
-export const systemStyles = Object.freeze({
-  improve: Object.freeze([
-    Object.freeze({
-      id: "guide",
-      kind: "improve",
-      label: "Follow Guide",
-      description: "The model's guide, no tone added",
-      system: true,
-      enabled: true,
-      instruction:
-        "Follow Guide. Put every required subject, detail and action into the parts of the selected model's guide that govern them. Match its format, order, vocabulary and length. Use its examples to understand the structure, then write only about the requested scene. Preserve any exact names and quoted text.",
-    }),
-    Object.freeze({
-      id: "structure",
-      kind: "improve",
-      label: "One Prompt",
-      description: "Notes and fixes into one prompt",
-      system: true,
-      enabled: true,
-      instruction:
-        'One Prompt. Read the input as a set of requests rather than a finished prompt: loose notes, several subjects or beats, and corrections such as "make it night" partway through. Apply them all, with a later line overriding an earlier one where they disagree, and drop what a correction replaces. Merge repeated subjects so each is described once. Order everything as the guide asks, from subject outward, with one light and one style. Reply with the single finished prompt only, with none of the note-taking left in it.',
-    }),
-  ]),
-});
+export type MenuStyle = PromptStyle & { system?: true; custom?: true };
+
+export const systemStyles: Partial<Record<PromptStyle["kind"], readonly MenuStyle[]>> =
+  Object.freeze({
+    improve: Object.freeze([
+      Object.freeze({
+        id: "guide",
+        kind: "improve",
+        label: "Follow Guide",
+        description: "The model's guide, no tone added",
+        system: true,
+        enabled: true,
+        instruction:
+          "Follow Guide. Put every required subject, detail and action into the parts of the selected model's guide that govern them. Match its format, order, vocabulary and length. Use its examples to understand the structure, then write only about the requested scene. Preserve any exact names and quoted text.",
+      }),
+      Object.freeze({
+        id: "structure",
+        kind: "improve",
+        label: "One Prompt",
+        description: "Notes and fixes into one prompt",
+        system: true,
+        enabled: true,
+        instruction:
+          'One Prompt. Read the input as a set of requests rather than a finished prompt: loose notes, several subjects or beats, and corrections such as "make it night" partway through. Apply them all, with a later line overriding an earlier one where they disagree, and drop what a correction replaces. Merge repeated subjects so each is described once. Order everything as the guide asks, from subject outward, with one light and one style. Reply with the single finished prompt only, with none of the note-taking left in it.',
+      }),
+    ]),
+  });
 
 /** Custom… is built in rather than a record, by kind: it frames the person's own instruction. */
-export const customStyles = Object.freeze({
+export const customStyles: Partial<Record<PromptStyle["kind"], MenuStyle>> = Object.freeze({
   improve: {
     id: "custom",
     kind: "improve",
@@ -497,10 +501,10 @@ export const settingWords = Object.freeze([
  * on the maker's upsampler `model` once the gateway lists it.
  */
 const flux3 = () => ({ ...flux3Upsampler, model: "local/flux-pup" });
-const upsamplers = { flux3, flux3_klein: flux3 };
-const familyKey = (family) => String(family || "").replace(/-/g, "_");
+const upsamplers: Record<string, typeof flux3> = { flux3, flux3_klein: flux3 };
+const familyKey = (family: unknown) => String(family || "").replace(/-/g, "_");
 
-export function familyUpsampler(profile) {
+export function familyUpsampler(profile: { family?: unknown } | null | undefined) {
   return upsamplers[familyKey(profile?.family)]?.() || null;
 }
 

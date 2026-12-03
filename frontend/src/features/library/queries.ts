@@ -1,6 +1,6 @@
 import { queryOptions } from "@tanstack/react-query";
 
-import type { ImageChangeAction } from "../../../../shared/suggestions";
+import type { PromptStyle } from "../../../../shared/suggestions";
 import { api } from "../../api";
 import type { LibraryItem } from "./LibraryCatalogueTable";
 import type { ImportRecord, ImportVision } from "./LibraryImportReview";
@@ -81,20 +81,6 @@ export const profileStatsQuery = queryOptions({
   queryFn: () => api<{ profiles: Record<string, ProfileStats> }>("/api/stats/profiles"),
 });
 
-/** One of the assistant's fixed options, as Library › Templates edits it. */
-export interface PromptStyle {
-  id: string;
-  /** The menu it belongs to: Improve Prompt, Animate or fixed AI edits. */
-  kind: "improve" | "animate" | "change";
-  actions?: ImageChangeAction[];
-  label: string;
-  description: string;
-  instruction: string;
-  enabled: boolean;
-  uncensored?: boolean;
-  /** Animate only: applied on top of a chosen theme, never offered as one. */
-  modifier?: boolean;
-}
 interface PromptStyleVersion {
   version: number;
   by?: string;

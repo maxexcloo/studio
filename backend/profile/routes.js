@@ -65,7 +65,7 @@ import { addRadianceBackend, radianceConversions } from "./radiance.js";
 import { removeProfile } from "./remove.js";
 
 /**
- * `profiles()` and `guides()` give the profile/store.js stores, `promptStyles()` prompt-styles.js's; `objectInfo(kind)` ComfyUI's
+ * `profiles()` and `guides()` give the profile/store.js stores, `promptStyles()` prompt-styles.ts's; `objectInfo(kind)` ComfyUI's
  * object_info for revert's check; `exportOptions()` what writeExport needs besides the stores;
  * `onSaved(id)` runs after any change that affects who sees which profile; `onConverted(by)` after a
  * converted Radiance model joins its profile; `accountName(account)` names who made a change, and
