@@ -6,7 +6,7 @@ import { setImmediate as yieldTurn } from "node:timers/promises";
 import sharp from "sharp";
 
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
-import { recordBelongsToAccount } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.ts";
 import { localOutputFile } from "../comfy/comfy.js";
 import { generationRecord } from "../domain/generation-record.ts";
 import { createResultNumbers } from "../domain/result-numbers.ts";

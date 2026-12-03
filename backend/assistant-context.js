@@ -1,5 +1,5 @@
 import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
-import { ownedQuery, recordBelongsToRequest } from "./account-ownership.js";
+import { ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
 import { downscaleReferences } from "./assistant-routes.js";
 import { families } from "./family-catalogue.js";
 import { eachGalleryItem } from "./gallery/store.js";

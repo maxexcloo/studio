@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { ownerIdForRequest } from "../account-ownership.js";
+import { ownerIdForRequest } from "../account-ownership.ts";
 import {
   type Caption,
   type CaptionItem,

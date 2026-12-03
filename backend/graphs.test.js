@@ -85,7 +85,7 @@ test("a single-user run from an imported workflow saves where the workflow says;
 });
 
 test("account image runs and their upscales save into the owner's folder", async () => {
-  const { accountOutputSubfolder } = await import("./account-ownership.js");
+  const { accountOutputSubfolder } = await import("./account-ownership.ts");
   const graph = saveIntoStudioFolder(
     {
       1: { class_type: "SaveImage", inputs: { filename_prefix: "studio/upscale" } },

@@ -5,7 +5,7 @@ import {
   upscaleQualities,
   upscaleTargets,
 } from "../../shared/upscale.ts";
-import { recordBelongsToAccount } from "../account-ownership.js";
+import { recordBelongsToAccount } from "../account-ownership.ts";
 import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
 import { getCustomWorkflow } from "../custom-workflows.js";
 import { directRoute } from "../domain/direct-route.ts";

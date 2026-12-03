@@ -2,7 +2,7 @@ import crypto from "node:crypto";
 
 import { activeLora } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
-import { accountOutputSubfolder } from "./account-ownership.js";
+import { accountOutputSubfolder } from "./account-ownership.ts";
 import { inpaintGraph } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { outputFolderName } from "./domain/data-names.ts";

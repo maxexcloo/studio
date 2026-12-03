@@ -8,7 +8,7 @@ import {
   ownerIdForRequest,
   recordBelongsToRequest,
   recordsForRequest,
-} from "./account-ownership.js";
+} from "./account-ownership.ts";
 
 test("record ownership comes only from the authenticated server account", () => {
   const first = { ownerId: "account-a", id: "same-name" };

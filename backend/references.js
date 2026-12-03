@@ -6,7 +6,7 @@ import { pipeline } from "node:stream/promises";
 import Busboy from "busboy";
 import sharp from "sharp";
 
-import { recordBelongsToAccount } from "./account-ownership.js";
+import { recordBelongsToAccount } from "./account-ownership.ts";
 import { comfy, comfyFile } from "./comfy/comfy.js";
 import { prepareInputImage } from "./domain/input-image-sizing.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";

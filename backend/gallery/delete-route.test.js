@@ -12,7 +12,7 @@ process.env.STUDIO_MEDIA_DIR = dir;
 process.env.STUDIO_MULTI_USER = "1";
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 const { registerGalleryDeleteRoute } = await import("./routes.js");
-const { accountOutputSubfolder } = await import("../account-ownership.js");
+const { accountOutputSubfolder } = await import("../account-ownership.ts");
 const { mediaUrls } = await import("../persistence/media-paths.ts");
 
 const app = express();

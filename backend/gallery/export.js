@@ -4,7 +4,7 @@ import { pipeline } from "node:stream/promises";
 
 import { ZipFile } from "yazl";
 
-import { ownedQuery, recordsForRequest } from "../account-ownership.js";
+import { ownedQuery, recordsForRequest } from "../account-ownership.ts";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
 import { eachGalleryItem, filterVisibleGallery } from "./store.js";
 

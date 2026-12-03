@@ -17,7 +17,7 @@ import {
   loraStrengthRange,
   loraStrengthSpread,
 } from "../shared/profiles.ts";
-import { ownerIdForRequest, recordsForRequest } from "./account-ownership.js";
+import { ownerIdForRequest, recordsForRequest } from "./account-ownership.ts";
 import {
   accountRoles,
   mayUseFeature,
