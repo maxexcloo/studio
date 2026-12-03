@@ -5,7 +5,7 @@ import {
   deleteImportedWorkflow,
   isStudioProfile,
   saveImportedWorkflow,
-} from "./custom-workflows.js";
+} from "./custom-workflows.ts";
 import type { RouteAccount } from "./domain/direct-route.ts";
 import { canAdmin } from "./http/access.ts";
 import { requireAdmin } from "./http/route-access.ts";
@@ -26,7 +26,7 @@ type WorkflowRouteOptions = {
     info: Record<string, unknown>;
     stats: Record<string, unknown>;
   }>;
-  profileObjectInfo: (kind: string) => Promise<Record<string, unknown>>;
+  profileObjectInfo: (kind?: string) => Promise<Record<string, unknown>>;
 };
 
 function submittedProfile(req: WorkflowRequest) {

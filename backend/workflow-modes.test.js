@@ -8,7 +8,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-workflow-modes-"))
 process.env.STUDIO_DATA_DIR = scratch;
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { metadataFromJson, saveImportedWorkflow, validateGraph } =
-  await import("./custom-workflows.js");
+  await import("./custom-workflows.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");
 const { inpaintNodes } = await import("./comfy/inpaint.ts");
 const { mcpControls } = await import("./mcp/controls.js");

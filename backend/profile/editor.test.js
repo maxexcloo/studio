@@ -15,7 +15,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 const editor = await import("./editor.js");
-const { userWorkflowsDir } = await import("../custom-workflows.js");
+const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { findDirectRoute } = await import("../domain/direct-route.ts");
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 

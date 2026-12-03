@@ -3,6 +3,8 @@ import path from "node:path";
 import type { Profile } from "../frontend/src/types.ts";
 import { catalogueDownloadsForFile } from "./catalogue-downloads.js";
 import {
+  type StudioDocument,
+  type WorkflowRecord,
   allCustomWorkflowRecords,
   backendIdsOf,
   detectWorkflowMetadata,
@@ -12,7 +14,7 @@ import {
   validateGraph,
   workflowMissingFiles,
   workflowOptionIssues,
-} from "./custom-workflows.js";
+} from "./custom-workflows.ts";
 import type { NodeId } from "./domain/workflow-modes.ts";
 import { workflowRisks } from "./domain/workflow-risk.ts";
 import { dataDir } from "./persistence/data-dir.ts";
@@ -21,40 +23,20 @@ import { validateProfileText } from "./profile/editor.js";
 import { isRadianceNode } from "./providers/radiance.ts";
 
 type WorkflowPreferences = { lastUsed: Record<string, string> };
-type Graph = Record<NodeId, { class_type?: string; inputs?: Record<string, unknown> } | null>;
-type Mapping = { node?: NodeId; input?: string };
-type WorkflowMode = { graph?: Graph };
-type WorkflowDefinition = {
-  graph?: Graph;
-  imageModes?: Record<string, WorkflowMode>;
-  kind?: string;
-  metadataWarnings?: string[];
-  parseError?: string;
-  loraStack?: { node: NodeId; adapter?: string };
-  mediaInputs?: {
-    id: string;
-    label?: string;
-    min: number;
-    max: number;
-    control?: Mapping;
-    strength?: { node: NodeId; input: string };
-  }[];
-  requiredNodes?: string[];
-  controls?: Record<string, Mapping>;
-};
-type WorkflowRecord = WorkflowDefinition & {
-  id: string;
-  profileId: string;
-  name: string;
-  description?: string;
-  kind: string;
-  family?: string;
-  aiDrafted?: boolean;
-  capabilities?: Profile["capabilities"];
-  defaults?: Profile["defaults"];
-  aspectPolicy?: string;
-  path?: string;
-};
+type WorkflowDefinition = Partial<
+  Pick<
+    WorkflowRecord,
+    | "graph"
+    | "imageModes"
+    | "kind"
+    | "metadataWarnings"
+    | "parseError"
+    | "loraStack"
+    | "mediaInputs"
+    | "requiredNodes"
+    | "controls"
+  >
+>;
 type CatalogueProfile = Profile & {
   description?: string;
   missing?: { label: string; nodePack?: { name: string }; detail?: string; part?: string }[];
@@ -271,7 +253,7 @@ export function workflowSummaries({
 } = {}) {
   const summaries = [];
   const online = Object.keys(info || {}).length > 0;
-  const customRecords: WorkflowRecord[] = allCustomWorkflowRecords();
+  const customRecords = allCustomWorkflowRecords();
   const customByProfile = new Map(customRecords.map((workflow) => [workflow.profileId, workflow]));
   for (const profile of profiles) {
     const isCustom = profile.id.startsWith("custom:");
@@ -356,13 +338,8 @@ export function workflowSummaries({
     });
 }
 
-type WorkflowDocument = Record<string, unknown> & {
-  graph?: Graph;
-  studio?: Record<string, unknown> & { imageModes?: Record<string, WorkflowMode> };
-};
-
 export function previewWorkflowImport(
-  raw: WorkflowDocument,
+  raw: StudioDocument,
   filename = "",
   info: Record<string, unknown> = {},
 ) {
@@ -375,7 +352,7 @@ export function previewWorkflowImport(
   const validation = validateProfileText(detected.id, JSON.stringify(raw), { info });
   const backends = backendIdsOf(raw);
   const graphs = (backends.length ? backends : [""]).flatMap((backend) => {
-    const view: WorkflowDocument = profileOnBackend(raw, backend).raw;
+    const view = profileOnBackend(raw, backend).raw;
     return [
       graphFromJson(view),
       ...Object.values(view.studio?.imageModes || {}).map((mode) => mode?.graph),

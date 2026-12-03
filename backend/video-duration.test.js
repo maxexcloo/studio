@@ -6,7 +6,7 @@ import test from "node:test";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-video-duration-"));
 process.env.STUDIO_DATA_DIR = scratch;
-const { saveImportedWorkflow } = await import("./custom-workflows.js");
+const { saveImportedWorkflow } = await import("./custom-workflows.ts");
 const { inferModels } = await import("./model/models.js");
 const { sanitizeGenerateBody } = await import("./validation.ts");
 const { customWorkflowGraph } = await import("./graphs.ts");

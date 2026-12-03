@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
-import { saveImportedWorkflow } from "./custom-workflows.js";
+import { saveImportedWorkflow } from "./custom-workflows.ts";
 import { sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 
 const exact = {

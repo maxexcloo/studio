@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 const { allCustomWorkflowRecords, metadataFromJson, userWorkflowsDir, saveImportedWorkflow } =
-  await import("../custom-workflows.js");
+  await import("../custom-workflows.ts");
 const { validateProfileText, createEditableProfile, approveEditableProfile } =
   await import("./editor.js");
 const { draftedProfile } = await import("../assistant.js");

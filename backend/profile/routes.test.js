@@ -17,7 +17,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { userWorkflowsDir } = await import("../custom-workflows.js");
+const { userWorkflowsDir } = await import("../custom-workflows.ts");
 const { profileStore, guideStore, createProfileStore } = await import("./store.js");
 const editor = await import("./editor.js");
 const { registerProfileRoutes } = await import("./routes.js");

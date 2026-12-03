@@ -19,7 +19,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
 const { backendCandidates, combineBackends } = await import("./backends.js");
 const { guideStore, profileStore } = await import("./store.js");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
-  await import("../custom-workflows.js");
+  await import("../custom-workflows.ts");
 const { inferModels } = await import("../model/models.js");
 const { createModelCatalogue } = await import("../model/catalogue.js");
 const { createGenerationSubmission } = await import("../generation-routes.js");

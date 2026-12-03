@@ -9,7 +9,7 @@ import {
   userWorkflowsDir,
   validateGraph,
   workflowMissingFiles,
-} from "../custom-workflows.js";
+} from "../custom-workflows.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { adminRefusal, fromChat } from "../http/route-access.ts";
 import { writeBytesFile } from "../persistence/json-store.ts";

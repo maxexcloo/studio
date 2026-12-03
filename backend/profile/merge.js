@@ -18,7 +18,7 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { graphFromJson, userWorkflowsDir } from "../custom-workflows.js";
+import { graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { listEditableProfiles, readEditableProfile } from "./editor.js";

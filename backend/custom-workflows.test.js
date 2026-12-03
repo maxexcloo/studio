@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { metadataFromJson } from "./custom-workflows.js";
+import { metadataFromJson } from "./custom-workflows.ts";
 
 test("start image metadata is normalized into a media input", () => {
   const workflow = metadataFromJson({

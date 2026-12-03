@@ -6,7 +6,7 @@ import { temporaryFolder } from "./fixtures/temporary.js";
 import { radianceInfo } from "./providers/radiance.ts";
 const temporary = temporaryFolder("studio-profile-import-");
 process.env.STUDIO_DATA_DIR = temporary;
-const { getCustomWorkflow } = await import("./custom-workflows.js");
+const { getCustomWorkflow } = await import("./custom-workflows.ts");
 const { registerWorkflowRoutes } = await import("./workflow-routes.ts");
 
 function importRoutes(context) {

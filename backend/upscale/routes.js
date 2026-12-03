@@ -7,7 +7,7 @@ import {
 } from "../../shared/upscale.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { isDefaultBackend, workerReachable } from "../comfy/backends.js";
-import { getCustomWorkflow } from "../custom-workflows.js";
+import { getCustomWorkflow } from "../custom-workflows.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
 import { galleryItems, galleryRevisionValue, updateGalleryJob } from "../gallery/store.js";

@@ -9,10 +9,11 @@ import {
   sharedProfileFields,
   slotMedia,
 } from "../shared/profiles.ts";
+import type { GenerationInput } from "../shared/queue.ts";
 import { maxImageCount } from "../shared/resolution.ts";
 import { chainReferenceSlots } from "./domain/reference-chains.ts";
 import { isObject } from "./domain/values.ts";
-import { resolveImageMode } from "./domain/workflow-modes.ts";
+import { type Graph, type NodeId, resolveImageMode } from "./domain/workflow-modes.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { writeJsonFile } from "./persistence/json-store.ts";
 import {
@@ -26,7 +27,103 @@ export { profileBackendLabels, sharedProfileFields };
 
 export const userWorkflowsDir = path.join(dataDir, "workflows");
 
-function safeId(value = "") {
+type StoredGraph = Record<NodeId, Graph[NodeId] & { _meta?: { title?: unknown } }>;
+type Control = { node: NodeId; input: string };
+type Controls = Partial<Record<string, Control>>;
+type Strength = Partial<Control> & {
+  default?: unknown;
+  min?: unknown;
+  max?: unknown;
+  step?: unknown;
+};
+type MediaInput = {
+  kind?: string;
+  id?: string;
+  label?: string;
+  role?: string;
+  required?: boolean;
+  min?: unknown;
+  max?: unknown;
+  control?: Partial<Control> | null;
+  strength?: Strength;
+  follows?: string;
+};
+type StudioMeta = Record<string, unknown> & {
+  id?: string;
+  name?: string;
+  description?: string;
+  kind?: string;
+  family?: string;
+  backend?: string;
+  backends?: Record<string, StudioMeta & { graph?: StoredGraph }>;
+  controls?: Controls;
+  loraStack?: {
+    adapter?: string;
+    node?: NodeId;
+    max?: number;
+    maxRank?: number;
+    model?: string;
+    loras?: { name: string; strength?: number; enabled?: boolean }[];
+  };
+  mediaInputs?: MediaInput[];
+  imageModes?: Record<string, StudioMeta & { graph?: StoredGraph }>;
+  promptComposition?: { prefix?: string; suffix?: string; policy?: string; version?: number };
+  prompting?: Record<string, unknown>;
+  capabilities?: Record<string, boolean>;
+  defaults?: Record<string, unknown>;
+  options?: Record<string, unknown>;
+  requiredNodes?: string[];
+  aspectRatios?: unknown[];
+  aspects?: unknown[];
+};
+export type StudioDocument = Record<string, unknown> & { studio?: StudioMeta; graph?: StoredGraph };
+type WorkflowMetadata = {
+  id: string;
+  profileId: string;
+  name: string;
+  description: string;
+  kind: "image" | "video";
+  family: string;
+  uncensored?: true;
+  recipe?: unknown;
+  graph: StoredGraph;
+  backend?: string;
+  backendIds?: string[];
+  controls: Controls;
+  batchSize: number;
+  options: Record<string, unknown>;
+  loraStack: ReturnType<typeof loraStackConfig>;
+  imageModes: Record<string, WorkflowMetadata>;
+  mediaInputs: ReturnType<typeof mediaInputsConfig>;
+  metadataWarnings: string[];
+  promptComposition: ReturnType<typeof promptCompositionConfig>;
+  requiredNodes: string[];
+  defaults: Record<string, unknown>;
+  aspectRatios: unknown[];
+  aspectPolicy: "reference" | "manual";
+  capabilities: Record<string, boolean>;
+  prompting?: Record<string, unknown>;
+  path: string;
+};
+type CheckedWorkflow = WorkflowMetadata & { raw: StudioDocument; source: string; aiDrafted?: true };
+export type WorkflowRecord = Pick<
+  WorkflowMetadata,
+  | "id"
+  | "profileId"
+  | "name"
+  | "description"
+  | "kind"
+  | "family"
+  | "graph"
+  | "controls"
+  | "requiredNodes"
+  | "defaults"
+  | "capabilities"
+  | "path"
+> &
+  Partial<CheckedWorkflow> & { source: string; parseError?: string };
+
+function safeId(value: unknown = "") {
   return (
     String(value || "")
       .toLowerCase()
@@ -36,7 +133,7 @@ function safeId(value = "") {
   );
 }
 
-function readJson(file) {
+function readJson<T>(file: string): T | null {
   try {
     return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch {
@@ -44,34 +141,34 @@ function readJson(file) {
   }
 }
 
-function workflowMeta(raw = {}) {
+function workflowMeta(raw: StudioDocument = {}): StudioMeta {
   return raw?.studio || {};
 }
 
-function loraStackConfig(meta = {}) {
+function loraStackConfig(meta: StudioMeta = {}) {
   const stack = meta.loraStack;
+  const adapter = stack?.adapter;
   if (
     !stack ||
-    !["rgthree-power-v1", "rgthree-stack-v1", "radiance-tags-v1"].includes(stack.adapter) ||
+    !adapter ||
+    !["rgthree-power-v1", "rgthree-stack-v1", "radiance-tags-v1"].includes(adapter) ||
     !stack.node
   )
     return null;
   return {
-    adapter: stack.adapter,
+    adapter,
     node: String(stack.node),
     max: Math.max(
       1,
-      Math.min(
-        maxLoras,
-        Number(stack.max) || (stack.adapter === "rgthree-power-v1" ? maxLoras : 4),
-      ),
+      Math.min(maxLoras, Number(stack.max) || (adapter === "rgthree-power-v1" ? maxLoras : 4)),
     ),
     // Radiance's IQ8R models take no adapters: a run with LoRAs uses this (bf16) model instead,
     // with `loras` (such as the speed LoRA the default model has baked in) ahead of the run's.
-    ...(stack.adapter === "radiance-tags-v1" && stack.model
+    ...(adapter === "radiance-tags-v1" && stack.model
       ? { model: String(stack.model), loras: stack.loras || [] }
       : {}),
-    ...(stack.adapter === "radiance-tags-v1" &&
+    ...(adapter === "radiance-tags-v1" &&
+    typeof stack.maxRank === "number" &&
     Number.isSafeInteger(stack.maxRank) &&
     stack.maxRank > 0
       ? { maxRank: stack.maxRank }
@@ -83,11 +180,11 @@ function loraStackConfig(meta = {}) {
  * A guiding slot's strength input and its range: declared bounds, else 0 to 2 (as LoRAs), widened
  * to the graph's saved value, which is also the default.
  */
-function strengthConfig(strength, graph = {}) {
+function strengthConfig(strength?: Strength, graph: StoredGraph = {}) {
   if (!strength?.node || !strength?.input) return null;
   const node = String(strength.node);
   const input = String(strength.input);
-  const number = (value) =>
+  const number = (value: unknown) =>
     value !== "" && value !== null && Number.isFinite(Number(value)) ? Number(value) : undefined;
   const saved = number(graph[node]?.inputs?.[input]);
   const fallback = number(strength.default) ?? saved ?? 1;
@@ -101,23 +198,26 @@ function strengthConfig(strength, graph = {}) {
   };
 }
 
-function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
+function mediaInputsConfig(
+  meta: StudioMeta = {},
+  controls: Controls = {},
+  graph: StoredGraph = {},
+) {
   const raw = Array.isArray(meta.mediaInputs) ? meta.mediaInputs : [];
   const normalized = raw
     .map((item, index) => {
       const kind = slotMedia(item);
+      const role = item?.role;
+      const guiding = role && Object.hasOwn(guidingRoles, role);
       // Only a guiding picture slot takes a strength.
-      const strength =
-        kind === "image" && Object.hasOwn(guidingRoles, item?.role)
-          ? strengthConfig(item.strength, graph)
-          : null;
+      const strength = kind === "image" && guiding ? strengthConfig(item.strength, graph) : null;
       return {
         id: safeId(item?.id || `reference-${index + 1}`),
         kind,
         label: String(
           item?.label ||
             (kind === "video" ? "Video" : kind === "audio" ? "Audio" : "") ||
-            (Object.hasOwn(guidingRoles, item?.role) && guidingRoles[item.role]) ||
+            (guiding && guidingRoles[role]) ||
             (index ? `Reference ${index + 1}` : "Reference image"),
         ),
         required: Boolean(item?.required),
@@ -129,8 +229,9 @@ function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
             ? { node: String(item.control.node), input: String(item.control.input) }
             : null,
         ...(kind === "image" &&
-        ["start", "end", "reference", ...Object.keys(guidingRoles)].includes(item?.role)
-          ? { role: item.role }
+        role &&
+        ["start", "end", "reference", ...Object.keys(guidingRoles)].includes(role)
+          ? { role }
           : {}),
         ...(item?.follows ? { follows: safeId(item.follows) } : {}),
         ...(strength ? { strength } : {}),
@@ -153,7 +254,7 @@ function mediaInputsConfig(meta = {}, controls = {}, graph = {}) {
   return normalized;
 }
 
-function promptCompositionConfig(meta = {}) {
+function promptCompositionConfig(meta: StudioMeta = {}) {
   const value = meta.promptComposition;
   if (!value || typeof value !== "object") return null;
   return {
@@ -164,37 +265,43 @@ function promptCompositionConfig(meta = {}) {
   };
 }
 
-export function graphFromJson(raw) {
+export function graphFromJson(raw?: StudioDocument | null): StoredGraph {
   if (raw?.graph && typeof raw.graph === "object") return raw.graph;
   const copy = { ...raw };
   delete copy.studio;
   delete copy.metadata;
-  return copy;
+  return copy as StoredGraph;
 }
 
-export function isStudioProfile(raw) {
+export function isStudioProfile(raw: unknown): raw is StudioDocument & { studio: StudioMeta } {
   return (
-    isObject(raw?.studio) &&
+    isObject(raw) &&
+    isObject(raw.studio) &&
     (isObject(raw.graph) ||
       backendIdsOf(raw).length > 0 ||
-      Object.values(raw).some((node) => node?.class_type))
+      Object.values(raw).some((node) => isObject(node) && node.class_type))
   );
 }
 
 /** A combined profile's backend IDs, in file order. */
-export const backendIdsOf = (raw) =>
+export const backendIdsOf = (raw?: StudioDocument | null) =>
   isObject(raw?.studio?.backends) ? Object.keys(raw.studio.backends) : [];
 
 /**
  * The single-graph profile a combined one runs on `requested` (else its `backend`, else its first):
  * the shared fields with that backend's block over them. A profile with one graph is returned as is.
  */
-export function profileOnBackend(raw, requested = "") {
+export function profileOnBackend(raw: StudioDocument, requested = "") {
   const ids = backendIdsOf(raw);
   if (!ids.length) return { raw, backend: "", backendIds: [] };
-  const { backends, backend: chosen, ...shared } = raw.studio;
-  const backend = ids.includes(requested) ? requested : ids.includes(chosen) ? chosen : ids[0];
-  const { graph, ...own } = isObject(backends[backend]) ? backends[backend] : {};
+  const { backends, backend: chosen, ...shared } = raw.studio!;
+  const backend = ids.includes(requested)
+    ? requested
+    : chosen !== undefined && ids.includes(chosen)
+      ? chosen
+      : ids[0];
+  const selected = backends?.[backend];
+  const { graph, ...own } = isObject(selected) ? selected : {};
   const studio = { ...shared, ...own };
   // A backend's own prompting fields go over the shared ones, as a profile's go over its guide.
   if (isObject(shared.prompting) && isObject(own.prompting))
@@ -203,7 +310,7 @@ export function profileOnBackend(raw, requested = "") {
 }
 
 /** A workflow record (metadataFromJson) on another of its backends; the record itself when it already runs there or has one graph. */
-export function workflowOnBackend(workflow, backend) {
+export function workflowOnBackend(workflow: CheckedWorkflow, backend: string) {
   if (!workflow?.backendIds?.includes(backend) || workflow.backend === backend || !workflow.raw)
     return workflow;
   const { raw, path: file, source, aiDrafted } = workflow;
@@ -215,7 +322,11 @@ export function workflowOnBackend(workflow, backend) {
   };
 }
 
-export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
+export function metadataFromJson(
+  raw: StudioDocument,
+  file?: string,
+  { backend: requested = "" } = {},
+): WorkflowMetadata {
   if (backendIdsOf(raw).length) {
     const { raw: single, backend, backendIds } = profileOnBackend(raw, requested);
     return { ...metadataFromJson(single, file), backend, backendIds };
@@ -241,7 +352,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
   if (batchSize === 1) delete controls.count;
   const mediaInputs = mediaInputsConfig(meta, controls, graph);
   const promptComposition = promptCompositionConfig(meta);
-  const graphDefault = (key) => {
+  const graphDefault = (key: string) => {
     const mapping = controls[key];
     return mapping?.node && mapping?.input
       ? graph?.[mapping.node]?.inputs?.[mapping.input]
@@ -290,7 +401,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
     ...new Set(
       [graph, ...Object.values(imageModes).map((mode) => mode.graph)]
         .flatMap((value) => Object.values(value || {}).map((node) => node?.class_type))
-        .filter(Boolean),
+        .filter((classType): classType is string => Boolean(classType)),
     ),
   ];
   return {
@@ -339,7 +450,8 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
       steps: graphDefault("steps") || undefined,
       cfg: graphDefault("cfg") || undefined,
       denoise: graphDefault("denoise") || undefined,
-      count: savedGraph[countControl?.node]?.inputs?.[countControl?.input] || undefined,
+      count:
+        (countControl && savedGraph[countControl.node]?.inputs?.[countControl.input]) || undefined,
       frames: graphDefault("frames") || undefined,
       fps: graphDefault("fps") || undefined,
       duration: graphDefault("duration") || undefined,
@@ -381,7 +493,7 @@ export function metadataFromJson(raw, file, { backend: requested = "" } = {}) {
   };
 }
 
-export function validateGraph(graph) {
+export function validateGraph(graph?: StoredGraph | null) {
   if (!graph || typeof graph !== "object" || !Object.keys(graph).length)
     throw new Error("This file has no ComfyUI workflow in it.");
   for (const [id, node] of Object.entries(graph)) {
@@ -394,7 +506,7 @@ export function validateGraph(graph) {
   }
 }
 
-const loaderOptionKeys = {
+const loaderOptionKeys: Partial<Record<string, string[]>> = {
   UNETLoader: ["unet_name"],
   CheckpointLoaderSimple: ["ckpt_name"],
   CLIPLoader: ["clip_name"],
@@ -405,7 +517,7 @@ const loaderOptionKeys = {
 };
 
 /** What each loader reads, in words, and the models subfolder ComfyUI reads it from. */
-const loaderKinds = {
+const loaderKinds: Partial<Record<string, [string, string]>> = {
   UNETLoader: ["diffusion model", "diffusion_models"],
   CheckpointLoaderSimple: ["checkpoint", "checkpoints"],
   CLIPLoader: ["text encoder", "text_encoders"],
@@ -415,8 +527,9 @@ const loaderKinds = {
   RadianceVideoGenerate: ["Radiance model", ""],
 };
 
-function schemaOptions(info, classType, input) {
-  const definition = info?.[classType]?.input?.required?.[input];
+type NodeInfo = { input?: { required?: Record<string, unknown> } };
+function schemaOptions(info: Record<string, unknown>, classType: string, input: string) {
+  const definition = (info?.[classType] as NodeInfo | undefined)?.input?.required?.[input];
   if (!Array.isArray(definition)) return [];
   if (Array.isArray(definition[0])) return definition[0];
   if (Array.isArray(definition[1]?.options)) return definition[1].options;
@@ -424,8 +537,12 @@ function schemaOptions(info, classType, input) {
 }
 
 /** Every model file the graph's loaders name that ComfyUI does not list: { file, kind, folder, classType }, once each. */
-export function workflowMissingFiles(workflow, info = {}) {
-  const found = new Map();
+type MissingFile = { file: string; kind: string; folder: string; classType: string };
+export function workflowMissingFiles(
+  workflow: { graph?: StoredGraph | null } | null | undefined,
+  info: Record<string, unknown> = {},
+) {
+  const found = new Map<string, MissingFile>();
   for (const node of Object.values(workflow?.graph || {})) {
     const keys = loaderOptionKeys[node?.class_type] || [];
     if (!keys.length || !info?.[node.class_type]) continue;
@@ -445,7 +562,10 @@ export function workflowMissingFiles(workflow, info = {}) {
   return [...found.values()];
 }
 
-export function workflowOptionIssues(workflow, info = {}) {
+export function workflowOptionIssues(
+  workflow: Parameters<typeof workflowMissingFiles>[0],
+  info: Record<string, unknown> = {},
+) {
   // Said as the file and where it goes; node ids mean nothing outside the graph editor.
   return workflowMissingFiles(workflow, info).map(({ file, kind, folder }) =>
     folder
@@ -454,19 +574,20 @@ export function workflowOptionIssues(workflow, info = {}) {
   );
 }
 
-export function allCustomWorkflowRecords({ dedupe = true } = {}) {
+export function allCustomWorkflowRecords({ dedupe = true } = {}): WorkflowRecord[] {
   const dir = userWorkflowsDir;
   const source = "custom";
-  const items = [];
+  const items: WorkflowRecord[] = [];
   // profile/store.js keeps each Studio profile's version and AI-Drafted marker beside them.
-  const versions = readJson(path.join(dir, ".studio-meta.json")) || {};
+  const versions =
+    readJson<Record<string, { aiDrafted?: boolean }>>(path.join(dir, ".studio-meta.json")) || {};
   // Dotfiles beside the profiles (.studio-meta.json) are Studio's records, not workflows.
   const files = fs.existsSync(dir)
     ? fs.readdirSync(dir).filter((name) => name.endsWith(".json") && !name.startsWith("."))
     : [];
   for (const file of files) {
     const fullPath = path.join(dir, file);
-    const raw = readJson(fullPath);
+    const raw = readJson<StudioDocument>(fullPath);
     if (!raw) {
       items.push({
         id: safeId(path.basename(file, ".json")),
@@ -495,11 +616,12 @@ export function allCustomWorkflowRecords({ dedupe = true } = {}) {
         ...(drafted ? { aiDrafted: true } : {}),
       });
     } catch (error) {
+      const message = (error as Error).message;
       items.push({
         id: safeId(path.basename(file, ".json")),
         profileId: `custom:${safeId(path.basename(file, ".json"))}`,
         name: path.basename(file, ".json"),
-        description: error.message || "Couldn't read this workflow.",
+        description: message || "Couldn't read this workflow.",
         kind: "image",
         family: "custom",
         graph: {},
@@ -509,12 +631,12 @@ export function allCustomWorkflowRecords({ dedupe = true } = {}) {
         capabilities: {},
         path: fullPath,
         source,
-        parseError: error.message,
+        parseError: message,
       });
     }
   }
   if (!dedupe) return items;
-  const seen = new Set();
+  const seen = new Set<string>();
   return items.filter((item) => {
     if (seen.has(item.id)) return false;
     seen.add(item.id);
@@ -522,14 +644,14 @@ export function allCustomWorkflowRecords({ dedupe = true } = {}) {
   });
 }
 
-function withinWorkflowRoot(file) {
+function withinWorkflowRoot(file: string) {
   const resolved = path.resolve(file);
   const base = path.resolve(userWorkflowsDir);
   return resolved === base || resolved.startsWith(`${base}${path.sep}`);
 }
 
 /** Grok runs at its provider (providers/profiles.ts), never on a ComfyUI worker. */
-export const usesGrokMedia = (workflow) =>
+export const usesGrokMedia = (workflow: { graph?: StoredGraph | null }) =>
   Object.values(workflow.graph || {}).some((node) => node.class_type === "GrokMedia");
 
 /**
@@ -557,15 +679,18 @@ export function customWorkflowsRevision() {
 }
 
 // The checked profiles as of a folder revision. Shared between callers: treat them as read-only.
-let checkedWorkflows = { revision: null, workflows: [] };
+let checkedWorkflows: { revision: string | null; workflows: CheckedWorkflow[] } = {
+  revision: null,
+  workflows: [],
+};
 
 export function loadCustomWorkflows() {
   const revision = customWorkflowsRevision();
   if (checkedWorkflows.revision === revision) return checkedWorkflows.workflows;
-  const workflows = allCustomWorkflowRecords().filter((workflow) => {
+  const workflows = allCustomWorkflowRecords().filter((workflow): workflow is CheckedWorkflow => {
     try {
       validateGraph(workflow.graph);
-      return workflow.graph && Object.keys(workflow.graph).length;
+      return Boolean(workflow.graph && Object.keys(workflow.graph).length);
     } catch {
       return false;
     }
@@ -575,7 +700,7 @@ export function loadCustomWorkflows() {
 }
 
 /** The workflow a profile id names, on `backend` when it is one of the profile's. */
-export function getCustomWorkflow(profileId, backend = "") {
+export function getCustomWorkflow(profileId: unknown, backend = "") {
   const workflow = loadCustomWorkflows().find(
     (workflow) =>
       workflow.profileId === profileId ||
@@ -587,12 +712,12 @@ export function getCustomWorkflow(profileId, backend = "") {
 }
 
 /** Provider batch width after choosing the backend and image mode for a request. */
-export function customImageBatchSize(input) {
+export function customImageBatchSize(input: GenerationInput & { profileBackend?: string }) {
   const workflow = getCustomWorkflow(input.profileId, input.profileBackend);
   return workflow ? resolveImageMode(workflow, input).batchSize : undefined;
 }
 
-export function saveImportedWorkflow(raw, meta = {}) {
+export function saveImportedWorkflow(raw: StudioDocument, meta: StudioMeta = {}) {
   const mergedMeta = {
     ...workflowMeta(raw),
     ...meta,
@@ -612,7 +737,7 @@ export function saveImportedWorkflow(raw, meta = {}) {
  * Removes every file backing an id. A record's filename can differ from its id,
  * so resolve real paths rather than guessing `<id>.json`.
  */
-export function deleteImportedWorkflow(id) {
+export function deleteImportedWorkflow(id: string) {
   const safe = safeId(id);
   const targets = allCustomWorkflowRecords({ dedupe: false }).filter(
     (record) => record.id === safe && record.path && withinWorkflowRoot(record.path),
@@ -636,7 +761,11 @@ function nodeInputsForClass(classType = "") {
   return [];
 }
 
-export function detectWorkflowMetadata(raw, fallbackName = "", _info = {}) {
+export function detectWorkflowMetadata(
+  raw: StudioDocument,
+  fallbackName = "",
+  _info: Record<string, unknown> = {},
+) {
   const existing = workflowMeta(raw);
   const graph = graphFromJson(raw);
   const nodes = Object.entries(graph || {}).map(([id, node]) => ({
@@ -663,8 +792,8 @@ export function detectWorkflowMetadata(raw, fallbackName = "", _info = {}) {
     ...existing.controls,
   };
   // Connections the workflow didn't declare itself: found by node type and order, worth a second look.
-  const guessed = [];
-  const set = (key, node, input) => {
+  const guessed: string[] = [];
+  const set = (key: string, node: (typeof nodes)[number] | undefined, input: string) => {
     if (!controls[key] && node && input && input in node.inputs) {
       controls[key] = { node: node.id, input };
       guessed.push(key);

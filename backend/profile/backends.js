@@ -9,7 +9,7 @@
  * it runs on by default.
  *
  * Applying writes the combined profile (`studio.backend` and
- * `studio.backends.<id>`, custom-workflows.js) as a new profile with its own version history, gives
+ * `studio.backends.<id>`, custom-workflows.ts) as a new profile with its own version history, gives
  * it the default backend's guide binding and negatives and drops both old ids' guide entries, then
  * removes the old files; their version history stays, so a seed never brings them back. Workflow
  * preferences and run timings (per backend) move to the combined profile. Owner records are left
@@ -26,7 +26,7 @@ import {
   profileBackendLabels,
   sharedProfileFields,
   userWorkflowsDir,
-} from "../custom-workflows.js";
+} from "../custom-workflows.ts";
 import { renameTimingKeys } from "../domain/timings.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { createEditableProfile, listEditableProfiles, readEditableProfile } from "./editor.js";

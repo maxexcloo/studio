@@ -8,7 +8,7 @@ import { assistantRecord } from "./assistant-routes.js";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
-import { getCustomWorkflow } from "./custom-workflows.js";
+import { getCustomWorkflow } from "./custom-workflows.ts";
 import { startFrameSize } from "./domain/animate-profile.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { families } from "./family-catalogue.js";
