@@ -166,7 +166,7 @@ import {
   loraInfos,
   uncensoredLoraNames,
 } from "./lora/info.js";
-import { withLoraTriggers } from "./lora/prompts.js";
+import { withLoraTriggers } from "./lora/prompts.ts";
 import { registerLoraRoutes } from "./lora/routes.js";
 import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";

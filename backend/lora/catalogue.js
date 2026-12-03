@@ -5,7 +5,7 @@ import {
   loraStrengthIssue,
   loraTypes,
 } from "../../shared/profiles.ts";
-import { strengthRange } from "./policy.js";
+import { strengthRange } from "./policy.ts";
 
 /** Name-refined models of the same kind share their parent family's adapter layout. */
 export function withFamilyRefinements(ids, families) {
@@ -61,7 +61,7 @@ export function enrichLocalLoraInfo(info, name, catalogue, familiesFromMetadata,
   };
 }
 
-/** Up to 10 tags (LoRA matching, assistant.js) and a negative of its own (lora/prompts.js). */
+/** Up to 10 tags (LoRA matching, assistant.js) and a negative of its own (lora/prompts.ts). */
 export function loraPromptMetadata(entry) {
   const tags = (Array.isArray(entry?.tags) ? entry.tags : [])
     .filter((tag) => typeof tag === "string" && tag.trim())
