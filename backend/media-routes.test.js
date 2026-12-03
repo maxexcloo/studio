@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 import sharp from "sharp";
 
-import { listedRecord } from "./gallery/records.js";
+import { listedRecord } from "./gallery/records.ts";
 
 // The real server with Studio media storage: how long a browser may keep each kind of media.
 const here = path.dirname(fileURLToPath(import.meta.url));

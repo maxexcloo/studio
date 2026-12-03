@@ -18,6 +18,7 @@ export function setListeningPort(value) {
 /**
  * A subfolder with a dot folder anywhere in it, kept out of sight. Never
  * served, whether from Studio media or through ComfyUI.
+ * @param {unknown} subfolder
  */
 export function inDotFolder(subfolder = "") {
   // A query string can name it twice; every value counts.
@@ -28,7 +29,7 @@ export function inDotFolder(subfolder = "") {
   );
 }
 /**
- * Where a ComfyUI file's address (`query`, naming its `worker`; gallery/records.js) is read from
+ * Where a ComfyUI file's address (`query`, naming its `worker`; gallery/records.ts) is read from
  * that worker's /`route`. Throws for a worker that isn't configured.
  */
 export function comfyFileUrl(query, route = "view") {

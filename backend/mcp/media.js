@@ -31,7 +31,7 @@ import { animateProfile, frameSize } from "../domain/animate-profile.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { families } from "../family-catalogue.ts";
-import { topCaptionTags } from "../gallery/filters.js";
+import { topCaptionTags } from "../gallery/filters.ts";
 import { compatibleLoras } from "../lora/policy.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
@@ -493,7 +493,7 @@ export class McpMedia {
   /**
    * The profile Generate uses for a kind and optional tier when no profile_id is given; access rules apply upstream.
    * Cloud (Grok) profiles join when the user asked for the cloud (`cloud`) or the account's default is one: its
-   * Images or Videos preference is Cloud, or no local profile can run (model/catalogue.js withPreferredDefaults,
+   * Images or Videos preference is Cloud, or no local profile can run (model/catalogue.ts withPreferredDefaults,
    * whose note the pick carries). Otherwise a local profile whose worker is Offline or Stopped is still chosen:
    * its jobs wait in the queue until a worker is back.
    */
@@ -874,7 +874,7 @@ export class McpMedia {
       );
       Object.assign(body, fitted);
     }
-    // Plain img2img samples at its staged reference's size (generation-routes.js), which the gallery records.
+    // Plain img2img samples at its staged reference's size (generation-routes.ts), which the gallery records.
     const family = families[profile.family];
     if (reference_asset_ids.length && family?.img2img && !family.references)
       changes.push(`Its reference sets the size, so it won't draw ${body.width}×${body.height}.`);

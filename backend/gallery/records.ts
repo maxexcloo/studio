@@ -1,29 +1,72 @@
 // Gallery records built from a run: its pending tiles, recorded settings and what ComfyUI's history
 // says it made. Pure functions, so code that only builds records never loads the gallery (store.js).
 import { animationModifierIds } from "../../shared/animate.ts";
-import { maxCardDescription, maxCardName, maxContextNotes } from "../../shared/characters.ts";
+import {
+  type ResultContext,
+  maxCardDescription,
+  maxCardName,
+  maxContextNotes,
+} from "../../shared/characters.ts";
 import { videoPosterUrl } from "../../shared/media.ts";
 import { activeLora } from "../../shared/profiles.ts";
+import type { GenerationInput } from "../../shared/queue.ts";
 import { titleCase } from "../../shared/titles.ts";
 import { hasReferenceImage } from "../domain/workflow-modes.ts";
 import { keptTriggers } from "../lora/prompts.js";
 import { videoPattern } from "../persistence/media-paths.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.ts";
 
-export function promptTitle(text = "") {
+type Value = Record<string, unknown>;
+type FileOutput = { filename?: string; type?: string; subfolder?: string };
+type Size = { width?: number; height?: number };
+type RecordBody = GenerationInput & {
+  comfyBackend?: string;
+  createdAt?: string;
+  galleryAt?: string;
+  kind?: string;
+  model?: string;
+  negative?: string;
+  prompt?: string;
+  ownerId?: string;
+  inpaint?: {
+    box?: unknown;
+    strength?: unknown;
+    feather?: unknown;
+    image?: Size;
+    referenceId?: string;
+  } | null;
+  requestedSize?: Size;
+};
+type ListedItem = {
+  type?: string;
+  url?: string;
+  thumbnailUrl?: string;
+  writing?: { thinking?: string };
+  editSteps?: unknown;
+  motionIdeas?: unknown;
+  nextSteps?: unknown;
+  recreateSteps?: unknown;
+};
+const record = (value: unknown): Value | null =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as Value) : null;
+
+export function promptTitle(text: unknown = "") {
   const oneLine = String(text).replace(/\s+/g, " ").trim();
   return oneLine.length > 68 ? `${oneLine.slice(0, 65)}...` : oneLine || "Untitled prompt";
 }
 
-/** What a run on `worker` made, as addresses that name it (comfy/media-routes.js). */
-export function outputsFrom(worker, history) {
+/** What a run on `worker` made, as addresses that name it (comfy/media-routes.ts). */
+export function outputsFrom(
+  worker: string,
+  history: { outputs?: Record<string, { images?: FileOutput[]; videos?: FileOutput[] }> },
+) {
   const urls = [];
   for (const output of Object.values(history.outputs || {})) {
     const imageItems = Array.isArray(output?.images)
-      ? output.images.map((item) => [item, "image"])
+      ? output.images.map((item) => [item, "image"] as const)
       : [];
     const videoItems = Array.isArray(output?.videos)
-      ? output.videos.map((item) => [item, "video"])
+      ? output.videos.map((item) => [item, "video"] as const)
       : [];
     for (const [item, collectionType] of [...imageItems, ...videoItems]) {
       const filename = typeof item?.filename === "string" ? item.filename : "";
@@ -39,7 +82,7 @@ export function outputsFrom(worker, history) {
         url: `/comfy/view?${params}`,
         thumbnailUrl: `/comfy/thumb?${params}`,
         filename,
-        type: isVideo ? "video" : "image",
+        type: isVideo ? ("video" as const) : ("image" as const),
       });
     }
   }
@@ -50,18 +93,19 @@ export function outputsFrom(worker, history) {
  * The chat that asked for a run: its conversation id and the turn within it, as LibreChat names
  * them (X-Studio-Conversation-Id, X-Studio-Turn-Id).
  */
-export function storedChatRecord(value) {
-  const id = (text) =>
+export function storedChatRecord(input: unknown) {
+  const value = record(input);
+  const id = (text: unknown) =>
     typeof text === "string" && text.trim().length <= 256 && !/[\x00-\x1f\x7f]/.test(text)
       ? text.trim()
       : "";
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  if (!value) return null;
   const conversationId = id(value.conversationId);
   const turnId = id(value.turnId);
   return conversationId ? { conversationId, ...(turnId ? { turnId } : {}) } : null;
 }
 
-const shortText = (value, max) =>
+const shortText = (value: unknown, max: number) =>
   typeof value === "string"
     ? value
         .replace(/[\x00-\x1f\x7f]+/g, " ")
@@ -78,20 +122,23 @@ export const maxResultCaption = 240;
  * and this run's prompt position and its own title (`variation`), titles in Title Case; null for
  * anything else.
  */
-export function storedResultSet(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+export function storedResultSet(input: unknown) {
+  const value = record(input);
+  if (!value) return null;
   const id = typeof value.id === "string" && /^[\w-]{1,64}$/.test(value.id) ? value.id : "";
   const title = titleCase(shortText(value.title, 80));
   if (!id || !title) return null;
   const variation = titleCase(shortText(value.variation, 80));
   const caption = shortText(value.caption, maxResultCaption);
   const source = shortText(value.source, 40);
+  const character = record(value.character);
   const characterId =
-    typeof value.character?.id === "string" && /^[\w-]{1,64}$/.test(value.character.id)
-      ? value.character.id
-      : "";
-  const characterName = shortText(value.character?.name, 80);
-  const index = Number.isInteger(value.index) && value.index >= 0 ? Math.min(value.index, 99) : 0;
+    typeof character?.id === "string" && /^[\w-]{1,64}$/.test(character.id) ? character.id : "";
+  const characterName = shortText(character?.name, 80);
+  const index =
+    typeof value.index === "number" && Number.isInteger(value.index) && value.index >= 0
+      ? Math.min(value.index, 99)
+      : 0;
   const context = storedContext(value.context);
   return {
     id,
@@ -107,12 +154,14 @@ export function storedResultSet(value) {
   };
 }
 
-function storedContext(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  const context = {};
-  for (const kind of ["character", "outfit", "scene"]) {
-    const name = shortText(value[kind]?.name, maxCardName);
-    const description = shortText(value[kind]?.description, maxCardDescription);
+function storedContext(input: unknown) {
+  const value = record(input);
+  if (!value) return null;
+  const context: ResultContext = {};
+  for (const kind of ["character", "outfit", "scene"] as const) {
+    const subject = record(value[kind]);
+    const name = shortText(subject?.name, maxCardName);
+    const description = shortText(subject?.description, maxCardDescription);
     if (name) context[kind] = { name, ...(description ? { description } : {}) };
   }
   const series = shortText(value.series, 80);
@@ -127,13 +176,13 @@ function storedContext(value) {
  * prompt's thinking (up to 20,000 characters) in Details (`/api/gallery/items/:id`), not carried
  * in every list.
  */
-export function listedRecord({
+export function listedRecord<T extends ListedItem>({
   editSteps: _edit,
   motionIdeas: _motions,
   nextSteps: _steps,
   recreateSteps: _recreate,
   ...item
-}) {
+}: T) {
   if (item.type === "video" && !item.thumbnailUrl) item.thumbnailUrl = videoPosterUrl(item.url);
   if (!item.writing?.thinking) return item;
   const { thinking: _thinking, ...writing } = item.writing;
@@ -144,14 +193,16 @@ export function listedRecord({
  * How the queue's writing stage wrote a result's prompt (prompt-stage.ts): its kind, text model
  * and thinking; null for anything else.
  */
-export function storedWritingRecord(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  if (!["animate", "request", "dream", "set"].includes(value.kind)) return null;
+export function storedWritingRecord(input: unknown) {
+  const value = record(input);
+  if (!value) return null;
+  const { kind } = value;
+  if (kind !== "animate" && kind !== "request" && kind !== "dream" && kind !== "set") return null;
   const model = typeof value.model === "string" ? value.model.trim().slice(0, 200) : "";
   const thinking = typeof value.thinking === "string" ? value.thinking.trim().slice(0, 20_000) : "";
-  const modifiers = value.kind === "animate" ? animationModifierIds(value.modifiers) : [];
+  const modifiers = kind === "animate" ? animationModifierIds(value.modifiers) : [];
   return {
-    kind: value.kind,
+    kind,
     ...(model ? { model } : {}),
     ...(thinking ? { thinking } : {}),
     ...(modifiers.length ? { modifiers } : {}),
@@ -159,15 +210,9 @@ export function storedWritingRecord(value) {
 }
 
 /** A stored `assistant` record (assistant-routes.ts assistantRecord), kept to its known fields, or null. */
-export function storedAssistantRecord(value) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    typeof value.preset !== "string" ||
-    !/^[a-z-]{1,40}$/.test(value.preset)
-  )
-    return null;
+export function storedAssistantRecord(input: unknown) {
+  const value = record(input);
+  if (typeof value?.preset !== "string" || !/^[a-z-]{1,40}$/.test(value.preset)) return null;
   const model = typeof value.model === "string" ? value.model.slice(0, 200) : "";
   const loras = Array.isArray(value.lorasSuggested)
     ? value.lorasSuggested.filter((name) => typeof name === "string" && name).slice(0, 8)
@@ -175,12 +220,12 @@ export function storedAssistantRecord(value) {
   return {
     preset: value.preset,
     ...(model ? { model } : {}),
-    source: value.source === "chat" ? "chat" : "ui",
+    source: value.source === "chat" ? ("chat" as const) : ("ui" as const),
     ...(loras.length ? { lorasSuggested: loras } : {}),
   };
 }
 
-export function makePendingItems(id, body) {
+export function makePendingItems(id: string, body: RecordBody) {
   const count = body.kind === "image" ? Math.max(1, Math.min(8, Number(body.count || 1))) : 1;
   const title = promptTitle(body.prompt);
   const createdAt = body.createdAt || new Date().toISOString();
@@ -213,7 +258,19 @@ export function makePendingItems(id, body) {
   }));
 }
 
-export function failedQueueItem(job) {
+export function failedQueueItem(
+  job:
+    | {
+        status?: string;
+        id: string;
+        input?: GenerationInput;
+        backend?: string;
+        createdAt?: string;
+        ownerId?: string;
+        reason?: string;
+      }
+    | undefined,
+) {
   if (job?.status !== "failed") return;
   const [item] = makePendingItems(job.id, {
     ...job.input,
@@ -225,7 +282,7 @@ export function failedQueueItem(job) {
   return { ...item, status: "failed", error: job.reason };
 }
 
-export function generationSettings(body) {
+export function generationSettings(body: RecordBody) {
   const providerModel = String(body.modelName || body.model || "");
   const grok = providerModel.startsWith("grok-imagine-");
   const steps = Number(body.steps);
@@ -303,31 +360,44 @@ export function generationSettings(body) {
           ...keptTriggers(item.triggers),
         }))
     : [];
-  settings.loras = loras;
+  const details: {
+    count?: number;
+    denoise?: number;
+    fps?: number;
+    frames?: number;
+    inpaint?: {
+      box: unknown;
+      strength: unknown;
+      feather: unknown;
+      image?: Size;
+      referenceId?: string;
+    };
+    maskSkipped?: true;
+  } = {};
   if (body.kind === "image") {
-    settings.count = Number(body.count || 1);
+    details.count = Number(body.count || 1);
     if (hasReferenceImage(body) && !isRadianceWorker(workerById(body.comfyBackend)))
-      settings.denoise = Number(body.denoise || 0);
+      details.denoise = Number(body.denoise || 0);
     // Where the painted part sat in the reference; the mask itself is never kept.
     if (body.inpaint?.box) {
-      settings.inpaint = {
+      details.inpaint = {
         box: body.inpaint.box,
         strength: body.inpaint.strength,
         feather: body.inpaint.feather,
       };
       if (body.inpaint.image?.width)
-        settings.inpaint.image = {
+        details.inpaint.image = {
           width: body.inpaint.image.width,
           height: body.inpaint.image.height,
         };
       // The reference's id lets the live preview draw over the original.
-      if (body.inpaint.referenceId) settings.inpaint.referenceId = body.inpaint.referenceId;
+      if (body.inpaint.referenceId) details.inpaint.referenceId = body.inpaint.referenceId;
     }
-    if (body.maskSkipped) settings.maskSkipped = true;
+    if (body.maskSkipped) details.maskSkipped = true;
   }
   if (body.kind === "video" && !body.duration) {
-    settings.frames = Number(body.frames || 0);
-    settings.fps = Number(body.fps || 0);
+    details.frames = Number(body.frames || 0);
+    details.fps = Number(body.fps || 0);
   }
-  return settings;
+  return { ...settings, loras, ...details };
 }

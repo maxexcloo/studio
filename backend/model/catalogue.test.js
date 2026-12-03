@@ -28,7 +28,7 @@ const {
   loraAllowed,
   modelsForAccount,
   withPreferredDefaults,
-} = await import("./catalogue.js");
+} = await import("./catalogue.ts");
 
 test("the Library lists the model library's last known files, even from an old address, without waiting on it", () => {
   const info = { LoraLoader: { input: { required: { lora_name: [["kept.safetensors"]] } } } };

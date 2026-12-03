@@ -4,6 +4,7 @@ import path from "node:path";
 
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
+import type { Store } from "../domain/store.ts";
 import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../persistence/media-paths.ts";
 import { editClip, probeVideo, videoEditKinds } from "../video-previews.ts";
 import { addGalleryItems, galleryItem } from "./store.js";
@@ -13,7 +14,10 @@ import { addGalleryItems, galleryItem } from "./store.js";
  * stays, and it is saved as a new version of it, owned by the same account. The version is a
  * finished job made from the original (`store.recordFinished`), in the original's session.
  */
-export function registerVideoEditRoutes(app, { store }) {
+export function registerVideoEditRoutes(
+  app: object,
+  { store }: { store: Pick<Store, "job" | "createSession" | "recordFinished"> },
+) {
   directRoute(app, "POST", "/api/gallery/video-edit", async (account, { body }) => {
     const { galleryItemId, kind } = body || {};
     if (!videoEditKinds.includes(kind))
@@ -25,18 +29,22 @@ export function registerVideoEditRoutes(app, { store }) {
       recordBelongsToAccount(item, account) &&
       mediaParams(item.url);
     const source = media && mediaFile(media.filename, media.subfolder);
-    if (!source)
+    if (!source || !media)
       return {
         status: 404,
         payload: { error: "That video is no longer in the gallery." },
       };
     const name = `${path.parse(media.filename).name}-${kind}-${crypto.randomUUID().slice(0, 8)}.mp4`;
     const output = mediaPath(name, media.subfolder);
+    if (!output) return { status: 500, payload: { error: "Couldn't save the edited video." } };
     try {
       await editClip(source, output, kind);
     } catch (error) {
       await fs.promises.rm(output, { force: true });
-      return { status: 500, payload: { error: error.message } };
+      return {
+        status: 500,
+        payload: { error: error instanceof Error ? error.message : String(error) },
+      };
     }
     const ownerId = item.ownerId || "";
     const parent = item.jobId ? store.job(ownerId, item.jobId) : undefined;

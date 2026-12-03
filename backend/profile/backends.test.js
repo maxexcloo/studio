@@ -20,15 +20,15 @@ const { backendCandidates, combineBackends } = await import("./backends.js");
 const { guideStore, profileStore } = await import("./store.js");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
-const { inferModels } = await import("../model/models.js");
-const { createModelCatalogue } = await import("../model/catalogue.js");
-const { createGenerationSubmission } = await import("../generation-routes.js");
+const { inferModels } = await import("../model/models.ts");
+const { createModelCatalogue } = await import("../model/catalogue.ts");
+const { createGenerationSubmission } = await import("../generation-routes.ts");
 const { putGalleryItems } = await import("../gallery/store.js");
 const { mergeWorkerModels, moveTargets, noteWorkerProfiles, noteWorkerReachable, routeJob } =
   await import("../comfy/backends.js");
 const { readEditableProfile, saveEditableProfile, validateProfileText } =
   await import("./editor.js");
-const { generationSettings } = await import("../gallery/records.js");
+const { generationSettings } = await import("../gallery/records.ts");
 const { timingKey } = await import("../domain/generation-timing.ts");
 const { generationEstimate, recordGeneration } = await import("../domain/timings.ts");
 const { loadWorkflowPreferences, saveWorkflowPreferences } =

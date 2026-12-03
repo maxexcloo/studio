@@ -1,7 +1,7 @@
 // The queue's writing stage writes a variation of the selected image or set source.
 import { maxPromptCharacters } from "../shared/queue.ts";
 import { replyTitle, titleRule } from "../shared/titles.ts";
-import { AssistantError, cleanPrompt, type createAssistant } from "./assistant.js";
+import { cleanPrompt, type createAssistant } from "./assistant.js";
 import { type ModelImage, userContent } from "./domain/model-content.ts";
 import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
 import type { PromptWriter } from "./domain/taste.ts";
@@ -14,6 +14,7 @@ import {
   writerGuide,
 } from "./domain/writing-standard.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
+import { AssistantError } from "./providers/assistant.ts";
 
 // The newest prompts show whole; older ones show their opening, enough to steer away from.
 const shownPrompts = 12;

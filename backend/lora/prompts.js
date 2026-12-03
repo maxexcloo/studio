@@ -25,7 +25,7 @@ export const keptTriggers = (triggers) =>
  * The prompt with the trigger words switched on for each enabled LoRA (all of them, or a slider's
  * one end, unless `triggers` is `false` or lists the chosen ones) at the start, in stack order, once each, skipping
  * any the prompt already says. Studio applies it once for every generation path, when it prepares
- * the run (generation-routes.js).
+ * the run (generation-routes.ts).
  */
 export function withLoraTriggers(prompt, stack = [], infos = {}) {
   const text = String(prompt || "").trim();

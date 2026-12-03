@@ -6,14 +6,14 @@ import "./fixtures/sample-profiles.js";
 import { saveImportedWorkflow } from "./custom-workflows.ts";
 import { frameSize } from "./domain/animate-profile.ts";
 import { profileAspectSize } from "./domain/generation-defaults.ts";
-import { createGenerationSubmission } from "./generation-routes.js";
+import { createGenerationSubmission } from "./generation-routes.ts";
 import { customWorkflowGraph } from "./graphs.ts";
 import {
   inferModels,
   sizedRange,
   workflowFamilyStep,
   workflowFamilyValue,
-} from "./model/models.js";
+} from "./model/models.ts";
 import { imageRequest, radianceInfo, videoRequest } from "./providers/radiance.ts";
 import { sanitizeGenerateBody } from "./validation.ts";
 

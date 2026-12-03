@@ -9,7 +9,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-model-types-"));
 process.env.STUDIO_DATA_DIR = path.join(scratch, "data");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
-const { classifyModel, primeModelMetadata } = await import("./families.js");
+const { classifyModel, primeModelMetadata } = await import("./families.ts");
 
 /* ------------------------------------------------------------ recognition */
 

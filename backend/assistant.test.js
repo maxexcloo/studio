@@ -4,19 +4,21 @@ import test from "node:test";
 import {
   cleanPrompt,
   createAssistant,
-  createThinkFilter,
   draftedProfile,
-  gatewaySettings,
   matchVideoLoras,
   preFilterLoras,
-  readServerSentEvents,
-  stripThinking,
   validDraftGuide,
 } from "./assistant.js";
 import { writerGuide } from "./domain/writing-standard.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
 import { flux3Upsampler } from "./prompt-upsamplers.ts";
+import {
+  createThinkFilter,
+  gatewaySettings,
+  readServerSentEvents,
+  stripThinking,
+} from "./providers/assistant.ts";
 
 // Isolated from the real data folder, with a synthetic Uncensored preset for "Uncensored runs on
 // the assistant model" below: the live deployment's own uncensored wording is not test data.

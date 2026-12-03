@@ -21,14 +21,14 @@ const { openDatabase } = await import("./persistence/runtime.ts");
 const { RuntimeController, memoryStore } = await import("./runtime/controller.ts");
 const { KubernetesEngine } = await import("./runtime/kubernetes.ts");
 const { saveImportedWorkflow } = await import("./custom-workflows.ts");
-const { makePendingItems } = await import("./gallery/records.js");
+const { makePendingItems } = await import("./gallery/records.ts");
 const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
   await import("./gallery/store.js");
 const { readImageMetadata } = await import("./image-metadata.ts");
 const { mediaFile } = await import("./persistence/media-paths.ts");
 const { recordGeneration } = await import("./domain/timings.ts");
 const sharp = (await import("sharp")).default;
-const { createGenerationSubmission } = await import("./generation-routes.js");
+const { createGenerationSubmission } = await import("./generation-routes.ts");
 const { RadianceClient } = await import("./providers/radiance.ts");
 const { reloadWorkers } = await import("./workers.ts");
 const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } })

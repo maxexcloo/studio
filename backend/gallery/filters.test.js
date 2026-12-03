@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { aspectOf, galleryFiltersTest, sizeBandOf, topCaptionTags } from "./filters.js";
+import { aspectOf, galleryFiltersTest, sizeBandOf, topCaptionTags } from "./filters.ts";
 
 const matchesGalleryFilters = (item, filters = {}) => galleryFiltersTest(filters)?.(item) ?? true;
 
@@ -79,7 +79,7 @@ test("size bands follow the long edge without overlap, and aspects are orientati
 });
 
 test("a filter with several values matches any of them, and filters still combine", async () => {
-  const { filterValues, galleryFiltersTest } = await import("./filters.js");
+  const { filterValues, galleryFiltersTest } = await import("./filters.ts");
   assert.equal(matchesGalleryFilters(item, { model: ["sdxl", "flux"] }), true);
   assert.equal(matchesGalleryFilters(item, { model: ["sdxl", "wan"] }), false);
   assert.equal(

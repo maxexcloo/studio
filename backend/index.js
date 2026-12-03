@@ -52,7 +52,7 @@ import {
   port,
   setListeningPort,
 } from "./comfy/comfy.js";
-import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
+import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
@@ -102,10 +102,10 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
-import { registerGalleryImportRoute } from "./gallery/import.js";
-import { registerLinkImportRoute } from "./gallery/links.js";
-import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.js";
-import { registerRecreateRoute } from "./gallery/recreate.js";
+import { registerGalleryImportRoute } from "./gallery/import.ts";
+import { registerLinkImportRoute } from "./gallery/links.ts";
+import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
+import { registerRecreateRoute } from "./gallery/recreate.ts";
 import {
   registerGalleryDeleteRoute,
   registerGalleryErrorRoutes,
@@ -143,9 +143,9 @@ import {
   visibleGallery,
   visibleGenerationItems,
 } from "./gallery/store.js";
-import { registerVideoEditRoutes } from "./gallery/video-edits.js";
+import { registerVideoEditRoutes } from "./gallery/video-edits.ts";
 import { createGenerationQueue } from "./generation-queue.ts";
-import { createGenerationSubmission } from "./generation-routes.js";
+import { createGenerationSubmission } from "./generation-routes.ts";
 import { composeWorkflowPrompt } from "./graphs.ts";
 import { hfFetch } from "./hf-access.ts";
 import { compressJson, serveApp } from "./http-assets.ts";
@@ -180,9 +180,9 @@ import {
   dreamCatalogue,
   modelsForAccount,
   withPreferredDefaults,
-} from "./model/catalogue.js";
+} from "./model/catalogue.ts";
 import { registerModelDownloadRoutes } from "./model/download-routes.js";
-import { buildProfile, offlineModelResult } from "./model/models.js";
+import { buildProfile, offlineModelResult } from "./model/models.ts";
 import { registerModelRoutes } from "./model/routes.js";
 import {
   accountForRequest,
@@ -382,7 +382,7 @@ const directCloud =
 // Gallery pages and model lists travel compressed to phones and tablets; this computer skips the work.
 app.use(compressJson({ skip: (req) => clientOf(req).thisComputer }));
 const store = new Store(runtimeDatabase(dataDir), (job) => dream.ceilingError(job));
-// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.js).
+// The media catalogue across every worker, and each worker's ComfyUI context (model/catalogue.ts).
 const catalogue = createModelCatalogue({ store, runtime, directCloud });
 const {
   catalogueModels,

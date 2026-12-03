@@ -22,10 +22,10 @@ import { queuePriority } from "../domain/store.ts";
 import { adminRefusal } from "../http/route-access.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { galleryStats } from "../runtime/stats.ts";
-import { exportFilename, sendGalleryExport } from "./export.js";
-import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.js";
-import { compareGalleryItems } from "./order.js";
-import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.js";
+import { exportFilename, sendGalleryExport } from "./export.ts";
+import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } from "./filters.ts";
+import { compareGalleryItems } from "./order.ts";
+import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.ts";
 import {
   cleanupGalleryState,
   filterVisibleGallery,

@@ -4,7 +4,7 @@ import test from "node:test";
 import { temporaryFolder } from "./fixtures/temporary.js";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
-const { generationSettings } = await import("./gallery/records.js");
+const { generationSettings } = await import("./gallery/records.ts");
 
 test("a reference that only guided is kept with the run, so a retry runs it the same way", () => {
   const references = [{ slot: "reference", assetId: "a1" }];

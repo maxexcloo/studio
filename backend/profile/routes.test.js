@@ -23,7 +23,7 @@ const editor = await import("./editor.js");
 const { registerProfileRoutes } = await import("./routes.js");
 const { createPromptInstructionStore, promptInstruction } =
   await import("../prompt-instructions.ts");
-const { buildExport } = await import("./export.js");
+const { buildExport } = await import("./export.ts");
 const { mcpAdminRouteAllowed } = await import("../multi-user-auth.ts");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
 

@@ -12,7 +12,7 @@ import type { GenerationInput, QueueMedia } from "../../shared/queue.ts";
 import { availableResolutions, isResolution, withResolution } from "../../shared/resolution.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
-import { storedChatRecord, storedResultSet } from "../gallery/records.js";
+import { storedChatRecord, storedResultSet } from "../gallery/records.ts";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";

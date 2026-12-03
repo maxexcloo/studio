@@ -59,7 +59,7 @@ import {
   readEditableProfile,
   revertEditableProfile,
 } from "./editor.js";
-import { writeExport } from "./export.js";
+import { writeExport } from "./export.ts";
 import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.js";
 import { addRadianceBackend, radianceConversions } from "./radiance.js";
 import { removeProfile } from "./remove.js";

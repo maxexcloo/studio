@@ -5,7 +5,7 @@ import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
-import { storedResultSet } from "./records.js";
+import { storedResultSet } from "./records.ts";
 import { findGalleryItem } from "./store.js";
 
 /**
@@ -169,7 +169,11 @@ function subredditStatus(html, name) {
   return "unknown";
 }
 
-/** Checks a subreddit through Redlib; anything that cannot establish its state reads unknown. */
+/**
+ * Checks a subreddit through Redlib; anything that cannot establish its state reads unknown.
+ * @param {unknown} name
+ * @param {{ fetch?: typeof fetch, stop?: AbortSignal }} [options]
+ */
 export async function checkSubreddit(name, { fetch: fetcher = fetch, stop } = {}) {
   if (typeof name !== "string" || !subredditName.test(name))
     throw new Error("Provide a valid subreddit name.");
@@ -263,6 +267,11 @@ async function readRedditImage(fetcher, path, limit, signal) {
 const singleImagePath = ({ images, video }) =>
   images.length === 1 && !video ? images[0].path : undefined;
 
+/**
+ * @param {unknown} link
+ * @param {(image: { bytes: Buffer, mime: string, signal?: AbortSignal }) => ReturnType<typeof import("../assistant-routes.ts").describeExternalImage>} describe
+ * @param {{ fetch?: typeof fetch, stop?: AbortSignal }} [options]
+ */
 export async function recreateRedditImage(link, describe, { fetch: fetcher = fetch, stop } = {}) {
   const timeout = AbortSignal.timeout(30_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
@@ -279,6 +288,10 @@ export async function recreateRedditImage(link, describe, { fetch: fetcher = fet
   return describe({ bytes: buffer, mime, signal: stop });
 }
 
+/**
+ * @param {unknown} link
+ * @param {{ fetch?: typeof fetch, checkMetadata?: boolean, stop?: AbortSignal }} [options]
+ */
 export async function inspectRedditPost(
   link,
   { fetch: fetcher = fetch, checkMetadata = false, stop } = {},

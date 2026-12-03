@@ -19,7 +19,7 @@ const {
   replaceGalleryJob,
 } = await import("./store.js");
 const { setGallery } = await import("../fixtures/gallery.js");
-const { generationSettings, makePendingItems } = await import("./records.js");
+const { generationSettings, makePendingItems } = await import("./records.ts");
 
 test("the saved seed keeps zero and marks an unset seed Random", () => {
   const baseline = generationSettings({ seed: 0 });

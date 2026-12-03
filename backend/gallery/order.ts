@@ -6,19 +6,45 @@
 
 import { galleryOrigin } from "../../shared/gallery-origin.ts";
 
+type RankedItem = Parameters<typeof galleryOrigin>[0] & {
+  dream?: { pair?: { id?: string } };
+  resultSet?: { id?: string; source?: string };
+  model?: string;
+  settings?: { profileId?: string };
+};
+type GalleryRow = { job_id?: string | null; key: string; created_ms: number | null };
+type Position = {
+  createdAt?: string;
+  galleryAt?: string;
+  id?: unknown;
+  index?: unknown;
+  jobId?: unknown;
+};
+type VarietyKey = [depth: number, position: number, order: string];
+type OrderKey = {
+  time: number | null;
+  jobId: string | null;
+  index: number;
+  id: string | null;
+  random?: string;
+  variety?: VarietyKey;
+  liked?: boolean | number;
+  disliked?: boolean | number;
+};
+
 const varietyAgeMs = 90 * 24 * 60 * 60 * 1000;
 
 /** Take one member per set or batch at a time, then alternate origin, model and age. */
-export function galleryVariety(seedKey) {
-  const depths = new Map();
-  const lanes = new Map();
-  return (item, row) => {
+export function galleryVariety(seedKey: (lane: string) => string) {
+  const depths = new Map<string, number>();
+  const lanes = new Map<string, { order: string; positions: Map<number, number> }>();
+  return (item: RankedItem, row: GalleryRow): VarietyKey => {
     const batch = item.dream?.pair?.id || item.resultSet?.id || row.job_id || row.key;
     const depth = depths.get(batch) ?? 0;
     depths.set(batch, depth + 1);
 
     const model = item.settings?.profileId || item.model || "";
-    const age = Math.floor(row.created_ms / varietyAgeMs);
+    const age = Math.floor(Number(row.created_ms) / varietyAgeMs);
     const lane = JSON.stringify([galleryOrigin(item), model, age]);
     let queue = lanes.get(lane);
     if (!queue) {
@@ -32,14 +58,14 @@ export function galleryVariety(seedKey) {
 }
 
 /** Date.parse's time of the gallery position, null when unreadable. */
-function galleryTime(item) {
+function galleryTime(item: Position) {
   const time = Date.parse(item?.galleryAt || item?.createdAt || "");
   return Number.isFinite(time) ? time : null;
 }
 
-const text = (value) => (value === undefined || value === null ? null : String(value));
+const text = (value: unknown) => (value === undefined || value === null ? null : String(value));
 
-function galleryOrderKey(item) {
+function galleryOrderKey(item: Position): OrderKey {
   return {
     time: galleryTime(item),
     jobId: text(item.jobId),
@@ -49,9 +75,18 @@ function galleryOrderKey(item) {
 }
 
 // Descending, with null last; ties compare as 0.
-const descending = (a, b) => (a === b ? 0 : a === null ? 1 : b === null ? -1 : a < b ? 1 : -1);
+const descending = <T extends number | string>(a: T | null | undefined, b: T | null | undefined) =>
+  a === b
+    ? 0
+    : a === null
+      ? 1
+      : b === null
+        ? -1
+        : a !== undefined && b !== undefined && a < b
+          ? 1
+          : -1;
 
-export function compareGalleryKeys(a, b, sort = "newest") {
+export function compareGalleryKeys(a: OrderKey, b: OrderKey, sort = "newest") {
   const time =
     sort === "oldest" && a.time !== null && b.time !== null
       ? a.time - b.time
@@ -71,6 +106,6 @@ export function compareGalleryKeys(a, b, sort = "newest") {
   );
 }
 
-export function compareGalleryItems(a, b) {
+export function compareGalleryItems(a: Position, b: Position) {
   return compareGalleryKeys(galleryOrderKey(a), galleryOrderKey(b));
 }
