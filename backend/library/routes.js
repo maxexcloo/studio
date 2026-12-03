@@ -61,7 +61,7 @@ import {
 import { createImportEngine, importStore, publicImport, staleImport } from "./imports.js";
 import { libraryPlacement, lookupLibrary } from "./lookup.js";
 import { detectLink, resolveCivitaiModel, resolveHuggingFace } from "./sources.js";
-import { findSubstitute } from "./substitutes.js";
+import { findSubstitute } from "./substitutes.ts";
 import { createUpdateChecker, dailyMs } from "./updates.js";
 
 const pictureEdge = 1280;

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { gradeImport, missingPromptFields, presetGrade, promptFields } from "./grade.js";
+import { gradeImport, missingPromptFields, presetGrade, promptFields } from "./grade.ts";
 
 const complete = {
   prompt: "a fox",

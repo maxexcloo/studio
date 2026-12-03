@@ -9,7 +9,7 @@ import { createImportEngine, createImportStore, publicImport } from "./imports.j
 import { civitaiOffers } from "./offers.js";
 import { matchImageResource } from "./routes.js";
 import { detectLink } from "./sources.js";
-import { findSubstitute } from "./substitutes.js";
+import { findSubstitute } from "./substitutes.ts";
 
 /*
  * Dropped image files through the import engine: metadata becomes a graded preset, files match

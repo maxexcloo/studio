@@ -9,7 +9,7 @@ import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson, limitedBody } from "../civitai/access.js";
 import { civitaiLink, versionResource } from "../civitai/import.js";
 import { hfFetch, hfRevision } from "../hf-access.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds } from "./catalogue.js";
 import { civitaiOffers, hfOffers } from "./offers.js";
 

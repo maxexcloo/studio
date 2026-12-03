@@ -11,6 +11,24 @@
  */
 import { fileStem } from "../image-metadata.ts";
 
+type WantedModel = { file?: string; name?: string; folder?: string };
+type InstalledModel = { file: string; folder: string };
+type ModelProfile = { id: string; family?: string; label?: string; model?: string };
+type SubstituteOptions = {
+  role?: string;
+  family?: string;
+  familyName?: string;
+  profiles?: ModelProfile[];
+};
+
+type Substitute = {
+  file: string;
+  folder: string;
+  kind: "precision" | "version" | "family";
+  reason: string;
+  profileId?: string;
+};
+
 const precisionPattern =
   /^(fp8(?:_?e4m3fn|_?e5m2)?(?:_?scaled)?|e4m3fn|e5m2|fp16|f16|bf16|fp32|f32|nf4|int8|int4|q\d+(?:_k)?(?:_[msl0-9])?|q\d+_\d|scaled|pruned|prunedonly|emaonly|ema|full|svdq?|mxfp4|nvfp4)$/i;
 const versionPattern = /^v?\d+(?:[._]\d+)*[a-z]?$/i;
@@ -41,7 +59,7 @@ export function nameParts(name = "") {
   };
 }
 
-const versionNumber = (version) => {
+const versionNumber = (version: string) => {
   const parts = String(version || "")
     .replace(/^v/i, "")
     .split(/[._]/)
@@ -49,8 +67,8 @@ const versionNumber = (version) => {
     .filter(Number.isFinite);
   return parts.reduce((sum, part, index) => sum + part / 1000 ** index, 0);
 };
-const plain = (version) => String(version || "").replace(/^v/i, "");
-const words = (parts) =>
+const plain = (version: string) => String(version || "").replace(/^v/i, "");
+const words = (parts: ReturnType<typeof nameParts>) =>
   [parts.precision ? parts.precision.toUpperCase() : "", parts.gguf ? "GGUF" : ""]
     .filter(Boolean)
     .join(" ") || "full precision";
@@ -63,15 +81,15 @@ const modelRoles = new Set(["checkpoint", "diffusion_model"]);
  * Returns {file, folder, kind: precision|version|family, reason, profileId?}.
  */
 export function findSubstitute(
-  want = {},
-  installed = [],
-  { role = "", family = "", familyName = "", profiles = [] } = {},
-) {
+  want: WantedModel = {},
+  installed: InstalledModel[] = [],
+  { role = "", family = "", familyName = "", profiles = [] }: SubstituteOptions = {},
+): Substitute | null {
   const name = want.file || want.name || "";
   const wanted = nameParts(name);
   if (!wanted.stem) return null;
   const folders =
-    modelRoles.has(role) || ["checkpoints", "diffusion_models"].includes(want.folder)
+    modelRoles.has(role) || want.folder === "checkpoints" || want.folder === "diffusion_models"
       ? ["checkpoints", "diffusion_models"]
       : [want.folder];
   const candidates = installed.filter(
@@ -116,7 +134,7 @@ export function findSubstitute(
   // A base model of the same family, run by one of its profiles.
   if (modelRoles.has(role) && family) {
     const profile = profiles.find((item) => item.family === family && item.model);
-    if (profile)
+    if (profile?.model)
       return {
         file: profile.model,
         folder: "",

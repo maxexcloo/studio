@@ -5,7 +5,7 @@
  * job-recovery pattern), so nothing waits forever.
  *
  * The engine resolves a link (library/sources.js), matches its files against what is installed,
- * grades it (library/grade.js), writes catalogue entries for LoRAs and queues Download Missing
+ * grades it (library/grade.ts), writes catalogue entries for LoRAs and queues Download Missing
  * through the worker model API (library/downloads.js → model/downloads.js → worker-models.ts).
  * Nothing downloads on its own. A checkpoint or diffusion model import drafts a profile and guide
  * (profile/drafts.js, through the injected `draftProfile`), adding the parts it needs as files.
@@ -13,7 +13,7 @@
  * Dropped image files (PNG, WebP, JPEG) are read by image-metadata.ts: their prompt, settings and
  * files become the record's preset and resources, matched by hash first, then by name. An image
  * without metadata is described by the assistant's vision model (graded Partial). A missing file
- * gets the nearest installed stand-in (library/substitutes.js), marked and lowering the grade,
+ * gets the nearest installed stand-in (library/substitutes.ts), marked and lowering the grade,
  * until an administrator accepts it or rejects it for the exact file. Offers (library/offers.js)
  * are other versions and variants that fit; one is downloaded only when chosen.
  */
@@ -24,7 +24,7 @@ import { currentDataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { catalogueKinds } from "./catalogue.js";
-import { gradeImport, presetGrade } from "./grade.js";
+import { gradeImport, presetGrade } from "./grade.ts";
 import { publicOffers } from "./offers.js";
 
 const importLimit = 500;
@@ -308,7 +308,7 @@ const fileTitle = (name) =>
  *   importImage(url)                      a saved image: the matched preset (preset-routes.ts)
  *   resolvePreset(id, {verify})           a saved image again, matched
  *   matchImage(item)                      a dropped image's recipe resource → {name, version, want, spec?, unavailable?, nameOnly?, unsourced?, note}
- *   substituteFor(resource, record)       the nearest installed stand-in (library/substitutes.js), or null
+ *   substituteFor(resource, record)       the nearest installed stand-in (library/substitutes.ts), or null
  *   profileFor(file)                      the profile id that runs an installed base model, or '' (may be async)
  *   pictures                              {save(id, buffer), copy(from, to)}: the import's own picture
  *   describe({id})                        the vision model's prompt for the import's picture

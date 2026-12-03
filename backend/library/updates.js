@@ -21,7 +21,7 @@ import { civitaiFileSpec, civitaiModelFiles } from "../civitai/import.js";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { splitCatalogueKey } from "./catalogue.js";
 import { shareFamily } from "./offers.js";
 import { civitaiLinks } from "./sources.js";

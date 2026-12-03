@@ -10,7 +10,7 @@ import { hfFetch, hfRevision } from "../hf-access.ts";
 import { loraCatalogue } from "../lora/info.js";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.js";
 import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 
 /** Download only the provider file the catalogue names, under its catalogue filename. */
 export function catalogueInstallSource(entry) {

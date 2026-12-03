@@ -16,19 +16,19 @@ import {
 } from "./gallery/store.js";
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
-import { presetGrade } from "./library/grade.js";
+import { type PresetResource, presetGrade } from "./library/grade.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
-type Preset<Resource = unknown> = Record<string, unknown> & {
+type Preset<Resource = PresetResource> = Record<string, unknown> & {
   id: string;
   name?: string;
   savedAt?: string;
   previewUrl?: string;
   resources?: Resource[];
 };
-type MatchedResource = { status: string; name: string };
+type MatchedResource = PresetResource & { status: string; name: string };
 type MatchedPreset = Preset<MatchedResource> & {
   resources: MatchedResource[];
   downloadWarnings?: string[];

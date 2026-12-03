@@ -155,7 +155,7 @@ import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
-import { modelFileReferences, profileDefinitions } from "./library/file-users.js";
+import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
 import { importStore } from "./library/imports.js";
 import { fillVideoMetadata } from "./library/library.js";
 import { registerLibraryRoutes } from "./library/routes.js";

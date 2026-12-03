@@ -11,9 +11,9 @@
 import path from "node:path";
 
 import { civitaiFileSpec, civitaiFolder, civitaiModelFiles } from "../civitai/import.js";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { civitaiLinks } from "./sources.js";
-import { nameParts } from "./substitutes.js";
+import { nameParts } from "./substitutes.ts";
 
 const offerLimit = 12;
 

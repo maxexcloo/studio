@@ -10,7 +10,7 @@
  */
 import { loraCompatibility } from "../../shared/profiles.ts";
 import { civitaiLink } from "../civitai/import.js";
-import { civitaiAvailability } from "./availability.js";
+import { civitaiAvailability } from "./availability.ts";
 import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
 import {
   civitaiLinks,

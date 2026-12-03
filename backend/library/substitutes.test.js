@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { findSubstitute, nameParts } from "./substitutes.js";
+import { findSubstitute, nameParts } from "./substitutes.ts";
 
 const installed = [
   { folder: "diffusion_models", file: "flux1-dev.safetensors" },
