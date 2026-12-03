@@ -20,7 +20,7 @@ const { mediaPath, mediaSubfolder, mediaUrls } = await import("../persistence/me
 const { openDatabase } = await import("../persistence/runtime.ts");
 const { McpMedia } = await import("./media.ts");
 const { registerResultTools } = await import("./results.ts");
-const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.js");
+const { createMcpDomainRequest, resolveSignedMcpResult } = await import("./studio-requests.ts");
 
 test("MCP reads current ratings through the production gallery route without exposing hidden outputs", async (t) => {
   t.after(() => fs.rmSync(dataDir, { recursive: true, force: true }));

@@ -19,7 +19,7 @@ import type { QueuePlan } from "./generation-results.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { shortPattern } from "./link-claims.ts";
 import type { McpMedia } from "./media.ts";
-import { uploadResultPrefix } from "./reference-uploads.js";
+import { uploadResultPrefix } from "./reference-uploads.ts";
 import type { mcpTiers } from "./tiers.ts";
 
 type SavedReference = { assetId: string; slot: string; strength?: number };

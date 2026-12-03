@@ -32,7 +32,7 @@ import {
   projectTargets,
   withoutTasteExclusions,
 } from "./project.ts";
-import { uploadResultPrefix } from "./reference-uploads.js";
+import { uploadResultPrefix } from "./reference-uploads.ts";
 import { asksForCloud } from "./tiers.ts";
 
 type ReuseInput = z.output<z.ZodObject<typeof reuseRequest>>;

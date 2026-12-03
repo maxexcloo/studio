@@ -1,11 +1,13 @@
 import querystring from "node:querystring";
 
+import type { GenerationInput } from "../../shared/queue.ts";
 import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
 import { accountAccessForId } from "../account-store.js";
 import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.js";
 import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts";
-import { findDirectRoute } from "../domain/direct-route.ts";
-import { queuePriority } from "../domain/store.ts";
+import type { createGenerationAdmission } from "../domain/admission.ts";
+import { type RouteAccount, findDirectRoute } from "../domain/direct-route.ts";
+import { type QueueOrigin, queuePriority } from "../domain/store.ts";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
 import { mcpAccount, multiUserEnabled } from "../multi-user-auth.js";
 import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
@@ -14,11 +16,37 @@ import { logger } from "../runtime/crash-log.ts";
 import { routeLabel, step } from "../runtime/event-loop.ts";
 import { mcpOutputPath } from "./media-output.ts";
 
+export type McpCredential = { token?: string; internal?: boolean };
+type McpRequests = {
+  app: object;
+  admit: ReturnType<typeof createGenerationAdmission>;
+  ownsItem: (owner: string, id: string) => boolean;
+};
+type GenerateInput = GenerationInput &
+  Pick<QueueOrigin, "queueSet" | "queueBatch" | "parentItemId">;
+
+type McpAnswer = Awaited<ReturnType<typeof comfyView>>;
+type McpRequest = (
+  method: string,
+  route: string,
+  input?: unknown,
+  owner?: string,
+  credential?: McpCredential,
+  signal?: AbortSignal,
+) => Promise<McpAnswer>;
+
 /** A signed MCP result link's file for its owner, as `{ content, mime }`, or null. */
-export async function resolveSignedMcpResult(owner, jobId, index) {
+export async function resolveSignedMcpResult(owner: string, jobId: string, index: number) {
   if (!accountAccessForId(owner)?.authenticated) return null;
+  const entries: {
+    ownerId?: string;
+    index?: number;
+    status: string;
+    dream?: { state: string };
+    url: string;
+  }[] = galleryJobItems(jobId, owner);
   const [item] = filterVisibleGallery(
-    galleryJobItems(jobId, owner).filter(
+    entries.filter(
       (entry) =>
         entry.ownerId === owner &&
         entry.index === index &&
@@ -60,14 +88,11 @@ export async function resolveSignedMcpResult(owner, jobId, index) {
  * (multi-user-auth.js mcpAccount). Generation is admitted with MCP's own queue priority; `admit` is
  * domain/admission.ts's.
  */
-export function createMcpDomainRequest({ app, admit, ownsItem }) {
-  return (method, route, input, owner, credential, signal) =>
-    step(routeLabel(method, route), () => request(method, route, input, owner, credential, signal));
-
-  async function request(method, route, input, owner, credential, signal) {
+export function createMcpDomainRequest({ app, admit, ownsItem }: McpRequests): McpRequest {
+  const request: McpRequest = async (method, route, input, owner, credential, signal) => {
     const url = new URL(route, "http://localhost");
     const routePath = url.pathname;
-    let account;
+    let account: RouteAccount;
     if (multiUserEnabled) {
       account = mcpAccount(owner, credential, method, routePath);
       const refusal =
@@ -76,13 +101,14 @@ export function createMcpDomainRequest({ app, admit, ownsItem }) {
     }
     const query = querystring.parse(url.search.slice(1));
     // A route reads its body as JSON, as it arrived over HTTP; an upload carries its file's bytes.
-    const body =
+    const body: unknown =
       input === undefined || routePath === "/api/reference-assets/upload"
         ? input
         : JSON.parse(JSON.stringify(input));
     try {
       if (method === "GET" && routePath === "/comfy/view") return await comfyView(account, query);
-      if (method === "POST" && routePath === "/api/generate") return await generate(body, account);
+      if (method === "POST" && routePath === "/api/generate")
+        return await generate(body as GenerateInput, account);
       const found = findDirectRoute(app, method, routePath);
       if (!found) throw new Error(`Studio has no route ${method} ${routePath}.`);
       return await found.run(account, {
@@ -97,13 +123,19 @@ export function createMcpDomainRequest({ app, admit, ownsItem }) {
       logger.error(`MCP request ${method} ${routePath} failed`, error);
       return { status: 500, payload: {} };
     }
-  }
+  };
 
-  function generate({ queueSet, queueBatch, parentItemId, ...body }, account) {
+  return (method, route, input, owner, credential, signal) =>
+    step(routeLabel(method, route), () => request(method, route, input, owner, credential, signal));
+
+  function generate(
+    { queueSet, queueBatch, parentItemId, ...body }: GenerateInput,
+    account: RouteAccount,
+  ) {
     if (parentItemId && !ownsItem(account?.userId || "", parentItemId))
       return { status: 404, payload: { error: "Source result not found." } };
     // External chat work queues after manual Studio requests; its set keeps it together once started.
-    return admit(body, account, undefined, {
+    return admit(body, account ?? undefined, undefined, {
       priority: queuePriority.mcp,
       queueSet,
       ...(queueBatch ? { queueBatch } : {}),

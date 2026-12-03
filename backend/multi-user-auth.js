@@ -267,7 +267,7 @@ const asMcpAdmin = (access) =>
     : null;
 
 /**
- * The account an MCP call acts as on a route, called in process (mcp/studio-requests.js): by the
+ * The account an MCP call acts as on a route, called in process (mcp/studio-requests.ts): by the
  * account's personal token (`{ token }`), as a bearer request is; or by Studio's own word for
  * `owner` (`{ internal: true }`: a gateway-linked account, a result or upload link).
  */

@@ -159,7 +159,7 @@ export async function readOutput(
   owner = "",
   options: ReadOptions = {},
 ): Promise<BufferedMedia> {
-  const { content, mime } = await this.call("GET", output.url, undefined, owner, options);
+  const { content, mime } = await this.callMedia("GET", output.url, undefined, owner, options);
   if (content.length > 128000000) throw new Error("Download large results directly from Studio.");
   return { content, mime };
 }
@@ -170,7 +170,7 @@ export async function referenceFrame(
   profile: ModelProfile,
   id: string,
 ) {
-  const { content } = await this.call(
+  const { content } = await this.callMedia(
     "GET",
     `/api/reference-assets/${encodeURIComponent(id)}/media`,
     undefined,

@@ -1,5 +1,5 @@
 /**
- * MCP's in-process Studio calls (McpMedia's `domainRequest`, mcp/studio-requests.js) answered by a
+ * MCP's in-process Studio calls (McpMedia's `domainRequest`, mcp/studio-requests.ts) answered by a
  * test's fake Studio routes at `base()`. Each call names its credential as the fakes read it: a
  * personal token as its bearer, Studio's own credential as the account it acts for.
  */

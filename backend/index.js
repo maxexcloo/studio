@@ -171,7 +171,7 @@ import { registerLoraRoutes } from "./lora/routes.ts";
 import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.ts";
 import { registerChatChoiceRoutes } from "./mcp/project.ts";
-import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
+import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.ts";
 import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
 import { startMediaWarmup } from "./media-warmup.ts";
 import {
@@ -1483,7 +1483,7 @@ registerUpscaleRoutes(app, {
 });
 
 registerJobRoutes(app, { store, queue: generationQueue });
-// MCP calls Studio's routes in process (mcp/studio-requests.js).
+// MCP calls Studio's routes in process (mcp/studio-requests.ts).
 const mcpDomainRequest = createMcpDomainRequest({
   app,
   admit: admitGeneration,

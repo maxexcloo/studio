@@ -285,7 +285,7 @@ export async function enqueueGeneration(
   changes.push(validate?.(profile, body));
   if (mask_asset_id) {
     this.own(owner, mask_asset_id, "assets");
-    const { content, mime } = await this.call(
+    const { content, mime } = await this.callMedia(
       "GET",
       `/api/reference-assets/${encodeURIComponent(mask_asset_id)}/media`,
       undefined,
@@ -295,7 +295,7 @@ export async function enqueueGeneration(
     if (content.length > maxMaskBytes) throw new Error("The painted mask is too large.");
     body.inpaint = { mask: `data:image/png;base64,${content.toString("base64")}` };
   } else if (mask_selection) {
-    const { content } = await this.call(
+    const { content } = await this.callMedia(
       "POST",
       `/api/reference-assets/${encodeURIComponent(placed[0].assetId)}/subject-mask`,
       undefined,

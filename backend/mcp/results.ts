@@ -24,7 +24,7 @@ import {
   maxUploadMegabytes,
   uploadLinkMinutes,
   uploadResultPrefix,
-} from "./reference-uploads.js";
+} from "./reference-uploads.ts";
 
 type ResolvedOutput = { jobId: string; index?: number };
 type OutputTarget = Required<ResolvedOutput>;

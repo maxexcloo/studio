@@ -41,7 +41,7 @@ test("Gallery upscales keep the media kind and the Studio or MCP queue priority"
   });
   const { findDirectRoute } = await import("../domain/direct-route.ts");
   const { mediaRank } = await import("../domain/queue.ts");
-  const { createMcpDomainRequest } = await import("../mcp/studio-requests.js");
+  const { createMcpDomainRequest } = await import("../mcp/studio-requests.ts");
   const { registerUpscaleRoutes } = await import("./routes.ts");
   const app = { get() {} };
   const db = runtimeDatabase(runtime);

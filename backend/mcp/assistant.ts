@@ -168,7 +168,7 @@ export function registerAssistantTools({
   const reference = async (value: string, signal: AbortSignal) => {
     const id = media.uploads.resolve(value);
     media.own(owner, id, "assets");
-    const { content, mime } = await media.call(
+    const { content, mime } = await media.callMedia(
       "GET",
       `/api/reference-assets/${encodeURIComponent(id)}/media`,
       undefined,

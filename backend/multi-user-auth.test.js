@@ -744,7 +744,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const { listAccounts, rotateAccountMcpToken } = await import("./account-store.js");
   const { directRoute } = await import("./domain/direct-route.ts");
   const { registerSuggestionRoutes } = await import("./domain/suggestions.ts");
-  const { createMcpDomainRequest } = await import("./mcp/studio-requests.js");
+  const { createMcpDomainRequest } = await import("./mcp/studio-requests.ts");
   const artist = listAccounts().find((account) => account.username === "artist");
   const token = rotateAccountMcpToken(artist.id).token;
   const app = {};

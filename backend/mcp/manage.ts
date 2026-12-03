@@ -40,7 +40,7 @@ import { clip } from "./controls.ts";
 import { outputIndex } from "./job-tracking.ts";
 import { mcpJson } from "./media-replies.ts";
 import { registerQueueTool } from "./queue.ts";
-import { uploadResultPrefix } from "./reference-uploads.js";
+import { uploadResultPrefix } from "./reference-uploads.ts";
 import type { registerResultTools } from "./results.ts";
 
 type ResultTools = Parameters<typeof registerResultTools>[0];
@@ -289,7 +289,7 @@ export function registerManageTools({
       const changed = items.map((item) =>
         item.uploaded
           ? `${uploadResultPrefix}${item.id}`
-          : media.refOf(item.jobId, outputIndex(item)) || item.jobId,
+          : item.jobId && (media.refOf(item.jobId, outputIndex(item)) || item.jobId),
       );
       if (action === "suggestions") {
         const [item] = items;

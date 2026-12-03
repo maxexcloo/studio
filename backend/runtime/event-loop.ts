@@ -82,7 +82,7 @@ export const timeSteps = <T>(record: Record<string, number>, run: () => T) =>
   steps.run(record, run);
 
 /** Adds the time `run` takes to the enclosing timeSteps record under `label`. */
-export async function step<T>(label: string, run: () => T) {
+export async function step<T>(label: string, run: () => T | Promise<T>): Promise<T> {
   const record = steps.getStore();
   if (!record) return run();
   const started = performance.now();

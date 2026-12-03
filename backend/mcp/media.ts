@@ -72,8 +72,8 @@ import {
   uploadHandle,
 } from "./media-reuse.ts";
 import { enqueueGeneration } from "./queue-admission.ts";
-import { McpReferenceUploads } from "./reference-uploads.js";
-import type { createMcpDomainRequest, resolveSignedMcpResult } from "./studio-requests.js";
+import { McpReferenceUploads } from "./reference-uploads.ts";
+import type { createMcpDomainRequest, resolveSignedMcpResult } from "./studio-requests.ts";
 
 type DomainRequest = ReturnType<typeof createMcpDomainRequest>;
 type Credential = NonNullable<JobOptions["credential"]>;
@@ -250,7 +250,7 @@ export class McpMedia {
     publicUrl,
     signingKey,
     resolveSignedResult,
-    // Studio's routes, called in process (mcp/studio-requests.js createMcpDomainRequest).
+    // Studio's routes, called in process (mcp/studio-requests.ts createMcpDomainRequest).
     domainRequest,
     cloudVideoFailures = () => [],
     cloudHeld = async () => false,
@@ -328,10 +328,14 @@ export class McpMedia {
     if (answer.status >= 200 && answer.status < 300) return answer;
     // The studio's own message names the problem (a LoRA policy, a reference, a worker that
     // doesn't answer); keep it short.
+    const payload = "payload" in answer ? answer.payload : null;
     const reason =
       [400, 403, 404, 409, 422, 429, 503].includes(answer.status) &&
-      typeof answer.payload?.error === "string"
-        ? answer.payload.error.replace(/\s+/g, " ").trim().slice(0, 400)
+      payload &&
+      typeof payload === "object" &&
+      "error" in payload &&
+      typeof payload.error === "string"
+        ? payload.error.replace(/\s+/g, " ").trim().slice(0, 400)
         : "";
     const fallback =
       answer.status === 401
@@ -343,6 +347,17 @@ export class McpMedia {
       status: answer.status,
     });
   }
+  async callMedia(
+    method: string,
+    route: string,
+    body: unknown,
+    owner: string,
+    options?: JobOptions,
+  ) {
+    const result = await this.call(method, route, body, owner, options);
+    if (!("content" in result)) throw new Error("Studio did not return media.");
+    return result;
+  }
   /** A route's JSON answer, the caller's own copy. */
   async request(
     method: string,
@@ -351,8 +366,9 @@ export class McpMedia {
     owner = "",
     options: JobOptions = {},
   ) {
-    const { payload } = await this.call(method, route, body, owner, options);
-    return JSON.parse(JSON.stringify(payload));
+    const result = await this.call(method, route, body, owner, options);
+    if (!("payload" in result)) throw new Error("Studio did not return a response body.");
+    return JSON.parse(JSON.stringify(result.payload));
   }
   catalogue = catalogue;
   choices = choices;

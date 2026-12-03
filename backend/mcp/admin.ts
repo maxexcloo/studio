@@ -539,7 +539,7 @@ export function registerAdminTools({
         let name: string;
         if (upload_id) {
           media.own(owner, upload_id, "assets");
-          const { content, mime } = await media.call(
+          const { content, mime } = await media.callMedia(
             "GET",
             `/api/reference-assets/${encodeURIComponent(upload_id)}/media`,
             undefined,

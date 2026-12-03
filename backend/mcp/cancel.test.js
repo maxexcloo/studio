@@ -21,7 +21,7 @@ const { mcpOwnership } = await import("../persistence/mcp-ownership.ts");
 const { closeRuntimeDatabase, openDatabase, runtimeDatabase } =
   await import("../persistence/runtime.ts");
 const { registerMcpRoutes } = await import("./mcp.ts");
-const { createMcpDomainRequest } = await import("./studio-requests.js");
+const { createMcpDomainRequest } = await import("./studio-requests.ts");
 const alice = await createLocalAccount({
   username: "alice",
   password: "fixture-password",

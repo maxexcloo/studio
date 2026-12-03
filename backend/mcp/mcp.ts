@@ -45,9 +45,9 @@ import { registerManageTools } from "./manage.ts";
 import { McpMedia } from "./media.ts";
 import { createChatChoices, registerProjectTool } from "./project.ts";
 import { publicResultPage, resultPage, uploadPage } from "./public-pages.ts";
-import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
+import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.ts";
 import { registerResultTools } from "./results.ts";
-import type { createMcpDomainRequest, resolveSignedMcpResult } from "./studio-requests.js";
+import type { createMcpDomainRequest, resolveSignedMcpResult } from "./studio-requests.ts";
 import { registerVariantsTool } from "./variants.ts";
 
 type McpScope = "media" | "control" | "anonymous" | "unlinked";
