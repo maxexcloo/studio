@@ -55,7 +55,7 @@ export function promptTitle(text: unknown = "") {
   return oneLine.length > 68 ? `${oneLine.slice(0, 65)}...` : oneLine || "Untitled prompt";
 }
 
-/** What a run on `worker` made, as addresses that name it (comfy/media-routes.js). */
+/** What a run on `worker` made, as addresses that name it (comfy/media-routes.ts). */
 export function outputsFrom(
   worker: string,
   history: { outputs?: Record<string, { images?: FileOutput[]; videos?: FileOutput[] }> },

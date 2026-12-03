@@ -52,7 +52,7 @@ import {
   port,
   setListeningPort,
 } from "./comfy/comfy.js";
-import { registerComfyMediaRoutes } from "./comfy/media-routes.js";
+import { registerComfyMediaRoutes } from "./comfy/media-routes.ts";
 import { cancelPrompt } from "./comfy/queue.js";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { customImageBatchSize, loadCustomWorkflows, userWorkflowsDir } from "./custom-workflows.ts";
@@ -102,7 +102,7 @@ import {
   tasteSignal,
 } from "./domain/taste.ts";
 import { createTitler } from "./domain/titles.ts";
-import { registerGalleryImportRoute } from "./gallery/import.js";
+import { registerGalleryImportRoute } from "./gallery/import.ts";
 import { registerLinkImportRoute } from "./gallery/links.js";
 import { failedQueueItem, listedRecord, makePendingItems } from "./gallery/records.ts";
 import { registerRecreateRoute } from "./gallery/recreate.js";
