@@ -1868,8 +1868,12 @@ export class McpMedia {
     const match = shortPattern.exec(token);
     if (!match || match[2]) return;
     const link = this.rows.link(match[1]);
-    if (link?.item && link.owner === owner && link.audience === this.publicUrl)
-      return `${uploadResultPrefix}${link.item}`;
+    if (!link?.item || link.audience !== this.publicUrl) return;
+    if (link.owner !== owner)
+      throw new Error(
+        "This upload belongs to a different Studio account. Connect the account that owns the upload.",
+      );
+    return `${uploadResultPrefix}${link.item}`;
   }
   async galleryUpload(owner, ref, signal) {
     const id = ref.slice(uploadResultPrefix.length);
