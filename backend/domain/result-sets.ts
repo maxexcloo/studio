@@ -4,7 +4,7 @@ import { randomUUID } from "node:crypto";
 import type { MediaItem, Profile } from "../../frontend/src/types.ts";
 import { recreationPrompt } from "../../shared/media.ts";
 import type { GenerationInput } from "../../shared/queue.ts";
-import { recreateSource } from "../gallery/recreate.js";
+import { recreateSource } from "../gallery/recreate.ts";
 import type { GenerationScope, createGenerationAdmission } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { type OwnedJob, type Store, queuePriority } from "./store.ts";

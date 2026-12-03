@@ -1,7 +1,25 @@
+import type { Express, Request } from "express";
+
 import { recreationPrompt } from "../../shared/media.ts";
 import { recordsForRequest } from "../account-ownership.ts";
+import type { RouteAccount } from "../domain/direct-route.ts";
+import type { Store } from "../domain/store.ts";
 import { requireLocal } from "../http/route-access.ts";
 import { galleryItem } from "./store.js";
+
+type RecreateRequest = Request & { studioAccount?: RouteAccount };
+type RecreateItem = Parameters<typeof recreationPrompt>[0] & {
+  id: string;
+  ownerId?: string;
+  jobId?: string;
+  thumbnailUrl?: string;
+  type: string;
+  url: string;
+};
+type RecreateStore = Pick<
+  Store,
+  "createSession" | "job" | "recordFinished" | "session" | "uploadJob"
+>;
 
 /**
  * Recreate's start for a finished item without a run of its own (an upload or import): the session
@@ -10,13 +28,16 @@ import { galleryItem } from "./store.js";
  * once and reused. That prompt is the item's own, else its suggested prompt
  * (domain/suggested-prompts.ts) or caption; `describe(item)` captions an item with none now.
  */
-export function registerRecreateRoute(app, { store, describe }) {
-  app.post("/api/gallery/recreate", async (req, res) => {
+export function registerRecreateRoute(
+  app: Express,
+  { store, describe }: { store: RecreateStore; describe(item: RecreateItem): Promise<string> },
+) {
+  app.post("/api/gallery/recreate", async (req: RecreateRequest, res) => {
     if (!req.studioAccount && !requireLocal(req, res)) return;
     const item = recordsForRequest(
       [galleryItem(req.body?.galleryItemId)].filter(Boolean),
       req,
-    ).find((entry) => entry.status === "done" && entry.url);
+    ).find((entry: RecreateItem & { status?: string }) => entry.status === "done" && entry.url);
     if (!item) return res.status(404).json({ error: "That item is no longer in the gallery." });
     let prompt = recreationPrompt(item);
     if (!prompt && req.body.savedPromptOnly === true)
@@ -28,7 +49,9 @@ export function registerRecreateRoute(app, { store, describe }) {
       try {
         prompt = await describe(item);
       } catch (error) {
-        return res.status(503).json({ error: error.message });
+        return res
+          .status(503)
+          .json({ error: error instanceof Error ? error.message : String(error) });
       }
     const job = recreateSource(store, item, prompt);
     res.json({ ok: true, sessionId: job.sessionId, jobId: job.id, prompt });
@@ -36,7 +59,7 @@ export function registerRecreateRoute(app, { store, describe }) {
 }
 
 /** Finds or records the original so later runs are versions of the same result. */
-export function recreateSource(store, item, prompt) {
+export function recreateSource(store: RecreateStore, item: RecreateItem, prompt: string) {
   const ownerId = item.ownerId || "";
   const upload = store.uploadJob(ownerId, item.id);
   return (
