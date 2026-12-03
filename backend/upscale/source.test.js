@@ -28,7 +28,7 @@ test(
     fs.mkdirSync(dataDir);
     fs.mkdirSync(modelDir);
     writeTestWorkflows(dataDir);
-    const { upscalePlan } = await import("./graph.js");
+    const { upscalePlan } = await import("./graph.ts");
     for (const name of ["seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"]) {
       const fd = fs.openSync(path.join(modelDir, name), "w");
       fs.ftruncateSync(fd, modelFiles[name].bytes);

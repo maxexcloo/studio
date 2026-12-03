@@ -2,16 +2,31 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
-import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
+import { type UpscaleQuality, upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.ts";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
+import type { getCustomWorkflow } from "../custom-workflows.ts";
 import { outputFolderName } from "../domain/data-names.ts";
 import { digest } from "../domain/values.ts";
+import type { Graph } from "../domain/workflow-modes.ts";
 import { families } from "../family-catalogue.ts";
 import { classifyModel } from "../model/families.ts";
 import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
 import { modelFiles, vaeFile } from "./weights.js";
+
+type NodeInfo = Record<string, unknown>;
+type UpscaleSizing = { width?: unknown; height?: unknown; quality?: unknown; target?: unknown };
+type UpscaleGraphInput = UpscaleSizing & {
+  imageName?: unknown;
+  mediaType?: string;
+  faceDetail?: boolean;
+  prompt?: unknown;
+  seed?: unknown;
+  sourceModel?: unknown;
+  sourceSettings?: Record<string, unknown>;
+};
+type WorkerOptions = { worker?: string; stats?: unknown; now?: number };
 
 // SeedVR2 restores detail rather than interpolating it, so the pipeline mirrors
 // the reference workflow: soften the source with a lanczos pre-scale, then let
@@ -30,15 +45,15 @@ const ditTiers = {
     "seedvr2_ema_7b_fp8_e4m3fn.safetensors",
   ],
   high: ["seedvr2_ema_7b_fp16.safetensors"],
-};
+} as const;
 
 // SeedVR2 keys its model cache by loader node ID, including across prompts.
 const ditLoader = "studio_seedvr2_dit";
 const vaeLoader = "studio_seedvr2_vae";
 const upscaleCacheWindowMs = 10 * 60_000;
-const lastUpscaleByWorker = new Map();
+const lastUpscaleByWorker = new Map<string | undefined, number>();
 
-export function noteWorkerUpscale(worker, now = Date.now()) {
+export function noteWorkerUpscale(worker: string | undefined, now = Date.now()) {
   lastUpscaleByWorker.set(worker, now);
 }
 
@@ -52,9 +67,9 @@ const presets = {
 const upscaleNodeClasses = nodePacks.seedvr2.nodes;
 const faceDetailNodeClasses = ["FaceDetailer", "UltralyticsDetectorProvider", "SAMLoader"];
 
-export function normalizeQuality(value = "") {
+export function normalizeQuality(value: unknown = ""): UpscaleQuality {
   const quality = String(value || "").toLowerCase();
-  return upscaleQualities.includes(quality) ? quality : "balanced";
+  return upscaleQualities.find((tier) => tier === quality) ?? "balanced";
 }
 
 /**
@@ -62,19 +77,20 @@ export function normalizeQuality(value = "") {
  * what it has and downloads anything missing on first use, so its lists are
  * taken at their word.
  */
-function available(info) {
+function available(info: NodeInfo) {
   return {
-    dit: optionsFor(info, "SeedVR2LoadDiTModel", "model")
-      .map(String)
-      .filter((name) => /seedvr2/i.test(name)),
+    dit: Array.from(optionsFor(info, "SeedVR2LoadDiTModel", "model"), String).filter((name) =>
+      /seedvr2/i.test(name),
+    ),
     vae: optionsFor(info, "SeedVR2LoadVAEModel", "model").map(String),
   };
 }
 
-const byBase = (list, file) => list.find((name) => path.basename(name) === file);
+const byBase = (list: readonly string[], file: string) =>
+  list.find((name) => path.basename(name) === file);
 
 /** The tier's own weight when present, then its alternates, then any SeedVR2 weight at all. */
-function resolveDit(quality, have) {
+function resolveDit(quality: UpscaleQuality, have: ReturnType<typeof available>) {
   for (const file of ditTiers[quality]) {
     const found = byBase(have.dit, file);
     if (found) return { file: found };
@@ -84,40 +100,42 @@ function resolveDit(quality, have) {
     : { file: ditTiers[quality][0], missing: true };
 }
 
-export function availableUpscaleModel(quality, info) {
+export function availableUpscaleModel(quality: unknown, info: NodeInfo) {
   return resolveDit(normalizeQuality(quality), available(info)).file;
 }
 
-function resolveVae(have) {
+function resolveVae(have: ReturnType<typeof available>) {
   const found = byBase(have.vae, vaeFile) || have.vae[0];
   return found ? { file: found } : { file: vaeFile, missing: true };
 }
 
 /** The files this tier would download: its preferred DiT (unless a tier alternate is here) and the VAE. */
-function requiredModelsFor(quality, info) {
+function requiredModelsFor(quality: unknown, info: NodeInfo) {
   const tier = ditTiers[normalizeQuality(quality)];
   const have = available(info);
   const ditPresent = tier.some((file) => byBase(have.dit, file));
   const ditFile = tier.find((file) => byBase(have.dit, file)) || tier[0];
-  return [
-    { key: "dit", file: ditFile, present: ditPresent },
-    { key: "vae", file: vaeFile, present: Boolean(byBase(have.vae, vaeFile) || have.vae.length) },
-  ].map((model) => ({ ...model, ...modelFiles[model.file] }));
+  return (
+    [
+      { key: "dit", file: ditFile, present: ditPresent },
+      { key: "vae", file: vaeFile, present: Boolean(byBase(have.vae, vaeFile) || have.vae.length) },
+    ] as const
+  ).map((model) => ({ ...model, ...modelFiles[model.file] }));
 }
 
 /** The Ultralytics face detector Face Detail loads, or undefined. */
-function faceDetector(info) {
-  return optionsFor(info, "UltralyticsDetectorProvider", "model_name")
-    .map(String)
-    .find((name) => /face/i.test(name));
+function faceDetector(info: NodeInfo) {
+  return Array.from(optionsFor(info, "UltralyticsDetectorProvider", "model_name"), String).find(
+    (name) => /face/i.test(name),
+  );
 }
 
 function faceDetectorDownload() {
-  const { id, label, bytes } = catalogueDownload("detector:face_yolov8m:0");
+  const { id, label, bytes } = catalogueDownload("detector:face_yolov8m:0")!;
   return { id, label, bytes };
 }
 
-function missingNodeClasses(info, classes) {
+function missingNodeClasses(info: NodeInfo, classes: readonly string[]) {
   return classes.filter((className) => !info?.[className]);
 }
 
@@ -126,13 +144,13 @@ function missingNodeClasses(info, classes) {
  * class names. Reporting what is actually loaded turns "nodes missing" on a
  * machine that visibly has SeedVR2 into a diagnosis the user can act on.
  */
-function detectedSeedVR2Nodes(info) {
+function detectedSeedVR2Nodes(info: NodeInfo) {
   return Object.keys(info || {})
     .filter((name) => /seedvr2/i.test(name))
     .sort();
 }
 
-export function upscaleStatus(info = {}, quality = "balanced") {
+export function upscaleStatus(info: NodeInfo = {}, quality: unknown = "balanced") {
   const normalized = normalizeQuality(quality);
   const missingNodes = missingNodeClasses(info, upscaleNodeClasses);
   const have = available(info);
@@ -177,7 +195,7 @@ export function upscaleStatus(info = {}, quality = "balanced") {
 
 /* ------------------------------------------------------------------- sizing */
 
-function roundTo(value, step = 16) {
+function roundTo(value: number, step = 16) {
   return Math.max(step, Math.round(value / step) * step);
 }
 
@@ -187,7 +205,7 @@ function roundTo(value, step = 16) {
  * is capped so a very large source cannot queue an impossible job. An explicit `target`
  * is the long side to reach instead, whatever the scale.
  */
-export function upscalePlan({ width, height, quality = "balanced", target = 0 }) {
+export function upscalePlan({ width, height, quality = "balanced", target = 0 }: UpscaleSizing) {
   const normalized = normalizeQuality(quality);
   const preset = presets[normalized];
   const sourceWidth = Math.max(1, Math.round(Number(width) || 0));
@@ -195,7 +213,7 @@ export function upscalePlan({ width, height, quality = "balanced", target = 0 })
   const shortSide = Math.min(sourceWidth, sourceHeight);
   const longSide = Math.max(sourceWidth, sourceHeight);
   const aspect = longSide / shortSide;
-  const goal = upscaleTargets.includes(Number(target))
+  const goal = upscaleTargets.some((size) => size === Number(target))
     ? roundTo((shortSide * Number(target)) / longSide)
     : Math.min(roundTo(shortSide * preset.targetScale), preset.maxShort);
   const resolution = Math.max(goal, roundTo(shortSide));
@@ -223,7 +241,10 @@ export function upscalePlan({ width, height, quality = "balanced", target = 0 })
  * an imported workflow records the workflow ("custom:…") as its model, so the
  * file and the text encoder's type come from what the workflow actually loads.
  */
-export function faceDetailSource(item, workflow = null) {
+export function faceDetailSource(
+  item: { model?: unknown; settings?: Record<string, unknown> } | null | undefined,
+  workflow: ReturnType<typeof getCustomWorkflow> = null,
+) {
   const settings = { ...item?.settings };
   const model = String(item?.model || "");
   if (!model.startsWith("custom:")) return { sourceModel: model, sourceSettings: settings };
@@ -251,7 +272,12 @@ export function faceDetailSource(item, workflow = null) {
  * beyond what it was trained on, and baked in heavy pores, freckles and
  * wrinkles. A close-up already drawn at the model's own size is skipped.
  */
-function faceDetailStack(graph, body, imageSource, info) {
+function faceDetailStack(
+  graph: Graph,
+  body: UpscaleGraphInput,
+  imageSource: [string, number],
+  info: NodeInfo,
+): [string, number] {
   const settings = body.sourceSettings || {};
   const model = String(body.sourceModel || "");
   const textEncoder = String(settings.textEncoder || "");
@@ -270,9 +296,9 @@ function faceDetailStack(graph, body, imageSource, info) {
   const detector = faceDetector(info);
   if (!detector)
     throw new Error("Face detail needs an Ultralytics face detector model for the Impact Pack.");
-  const sam = optionsFor(info, "SAMLoader", "model_name")
-    .map(String)
-    .find((name) => name && name !== "None");
+  const sam = Array.from(optionsFor(info, "SAMLoader", "model_name"), String).find(
+    (name) => name && name !== "None",
+  );
   graph["10"] = {
     class_type: "UNETLoader",
     inputs: { unet_name: model, weight_dtype: String(settings.weightDtype || "default") },
@@ -338,10 +364,11 @@ function faceDetailStack(graph, body, imageSource, info) {
  * so reading only the required inputs sent "cpu" to a Mac that offers
  * ["none", "mps"].
  */
-function comboOptions(info, nodeClass, key) {
+function comboOptions(info: NodeInfo, nodeClass: string, key: string): string[] {
   const required = optionsFor(info, nodeClass, key);
   if (required.length) return required.map(String);
-  const input = info?.[nodeClass]?.input?.optional?.[key];
+  const node = info?.[nodeClass] as { input?: { optional?: Record<string, unknown> } } | undefined;
+  const input = node?.input?.optional?.[key];
   if (!Array.isArray(input)) return [];
   if (Array.isArray(input[0])) return input[0].map(String);
   if (Array.isArray(input[1]?.options)) return input[1].options.map(String);
@@ -353,7 +380,7 @@ function comboOptions(info, nodeClass, key) {
  * whether a separate offload device exists. Block swapping needs one, and on
  * Apple silicon there is none, so it switches off there instead of failing.
  */
-function devicesFor(info, nodeClass) {
+function devicesFor(info: NodeInfo, nodeClass: string) {
   const devices = comboOptions(info, nodeClass, "device");
   const offloads = comboOptions(info, nodeClass, "offload_device");
   const device =
@@ -366,7 +393,11 @@ function devicesFor(info, nodeClass) {
   return { device, offload };
 }
 
-export function upscaleGraph(body, info = {}, { worker, stats, now = Date.now() } = {}) {
+export function upscaleGraph(
+  body: UpscaleGraphInput,
+  info: NodeInfo = {},
+  { worker, stats, now = Date.now() }: WorkerOptions = {},
+) {
   const plan = upscalePlan(body);
   const have = available(info);
   const dit = resolveDit(plan.quality, have);
@@ -375,18 +406,18 @@ export function upscaleGraph(body, info = {}, { worker, stats, now = Date.now() 
   const ditDevices = devicesFor(info, "SeedVR2LoadDiTModel");
   const vaeDevices = devicesFor(info, "SeedVR2LoadVAEModel");
   const swap = ditDevices.offload !== "none";
-  const ditBytes = modelFiles[path.basename(dit.file)]?.bytes;
-  const vaeBytes = modelFiles[path.basename(vae.file)]?.bytes;
-  const ram = stats?.system;
+  const ditBytes = modelFiles[path.basename(dit.file) as keyof typeof modelFiles]?.bytes;
+  const vaeBytes = modelFiles[path.basename(vae.file) as keyof typeof modelFiles]?.bytes;
+  const ram = (stats as { system?: { ram_total?: number; ram_free?: number } } | undefined)?.system;
   // SeedVR2 refuses to cache without an offload device. Free memory, not the total, since other
   // workers and Radiance share the host; unknown sizes or stats compare false.
   const keepModels =
     swap &&
     vaeDevices.offload !== "none" &&
-    now - lastUpscaleByWorker.get(worker) < upscaleCacheWindowMs &&
-    ram?.ram_total >= 32 * 1024 ** 3 &&
-    ram?.ram_free >= 8 * (ditBytes + vaeBytes);
-  const graph = {};
+    now - (lastUpscaleByWorker.get(worker) ?? -Infinity) < upscaleCacheWindowMs &&
+    (ram?.ram_total ?? NaN) >= 32 * 1024 ** 3 &&
+    (ram?.ram_free ?? NaN) >= 8 * ((ditBytes ?? NaN) + (vaeBytes ?? NaN));
+  const graph: Graph = {};
   graph["1"] = { class_type: "LoadImage", inputs: { image: String(body.imageName || "") } };
   const video = body.mediaType === "video";
   if (video) {
@@ -478,7 +509,7 @@ export function upscaleGraph(body, info = {}, { worker, stats, now = Date.now() 
 }
 
 /** A link inside the upscale's own graph, renamed into the run's graph; its LoadImage becomes `source`. */
-function relink(value, prefix, source) {
+function relink(value: unknown, prefix: string, source: unknown) {
   if (
     Array.isArray(value) &&
     value.length === 2 &&
@@ -502,14 +533,19 @@ function relink(value, prefix, source) {
  * Returns the new graph and which save each upscale belongs to, or null when
  * the graph saves no image.
  */
-export function embedUpscale(graph, body, info = {}, { phase = "", worker, stats } = {}) {
+export function embedUpscale(
+  graph: Graph,
+  body: UpscaleGraphInput,
+  info: NodeInfo = {},
+  { phase = "", worker, stats }: WorkerOptions & { phase?: string } = {},
+) {
   const saves = Object.entries(graph || {}).filter(
     ([, node]) => node?.class_type === "SaveImage" && Array.isArray(node.inputs?.images),
   );
   if (!saves.length) return null;
-  const next = { ...graph };
-  const pairs = [];
-  let plan = null;
+  const next: Graph = { ...graph };
+  const pairs: { base: string; upscale: string }[] = [];
+  let plan: ReturnType<typeof upscaleGraph>["plan"] | null = null;
   saves.forEach(([saveId, save], index) => {
     const prefix = `studio_up${index}_`;
     const built = upscaleGraph({ ...body, imageName: "" }, info, { worker, stats });
@@ -523,7 +559,7 @@ export function embedUpscale(graph, body, info = {}, { phase = "", worker, stats
         ]),
       );
       const shared = id === ditLoader || id === vaeLoader;
-      next[shared ? id : `${prefix}${id}`] = {
+      const embedded = {
         ...node,
         inputs,
         _meta: {
@@ -532,6 +568,7 @@ export function embedUpscale(graph, body, info = {}, { phase = "", worker, stats
           ...(phase ? { studioPhase: phase } : {}),
         },
       };
+      next[shared ? id : `${prefix}${id}`] = embedded;
     }
     pairs.push({ base: saveId, upscale: `${prefix}9` });
   });
@@ -539,7 +576,7 @@ export function embedUpscale(graph, body, info = {}, { phase = "", worker, stats
 }
 
 /** Stage the original local video on `worker`; the gallery keeps its audio and frame rate. */
-export async function uploadUpscaleVideoSource(worker, item) {
+export async function uploadUpscaleVideoSource(worker: string | undefined, item: { url?: string }) {
   const url = new URL(String(item.url || ""), "http://localhost");
   if (url.pathname !== "/comfy/view")
     throw new Error("The original video is not a ComfyUI output.");

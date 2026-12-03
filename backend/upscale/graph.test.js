@@ -5,7 +5,7 @@ import test from "node:test";
 import { modelFiles } from "./weights.js";
 
 const { faceDetailSource, noteWorkerUpscale, upscaleGraph, upscalePlan, upscaleStatus } =
-  await import("./graph.js");
+  await import("./graph.ts");
 
 // Shaped like the real /object_info: V3 combos, and offload_device is an optional input.
 const combo = (values) => ["COMBO", { options: values }];
