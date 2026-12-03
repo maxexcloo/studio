@@ -9,6 +9,7 @@ import {
 } from "@tanstack/react-query";
 import { useRef } from "react";
 
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import {
   type SlotMedia,
@@ -20,7 +21,6 @@ import {
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
-import type { GalleryFilterValues } from "../gallery/GalleryFilters";
 import { galleryKey, galleryQuery } from "../gallery/queries";
 import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
 import {

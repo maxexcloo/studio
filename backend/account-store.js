@@ -9,7 +9,7 @@ import {
   personalFeatures,
   validAccountKey,
 } from "./account-policy.js";
-import { accountPreferences, forgetAccountPreferences } from "./account-preferences.js";
+import { accountPreferences, forgetAccountPreferences } from "./account-preferences.ts";
 import { digest } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";

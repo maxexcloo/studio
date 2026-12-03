@@ -1,3 +1,5 @@
+import type { GallerySort } from "./gallery-sort.ts";
+
 /** The gallery's facets: a result matches any of a facet's values. */
 export const galleryFacets = ["model", "lora", "size", "aspect", "tag", "origin"] as const;
 export type GalleryFacet = (typeof galleryFacets)[number];
@@ -5,7 +7,27 @@ export type GalleryFacet = (typeof galleryFacets)[number];
 export const galleryDateDays = { day: 0, week: 7, month: 30, year: 365 };
 export type GalleryDate = "" | keyof typeof galleryDateDays;
 
-/** A gallery filter set as the gallery and its saved views hold it (frontend GalleryFilters.tsx). */
+export type GalleryReviewRating = "all" | "unrated" | "liked" | "disliked";
+
+export interface GalleryFilterValues extends Record<GalleryFacet, string[]> {
+  date: GalleryDate;
+  rating: Exclude<GalleryReviewRating, "all"> | "";
+  viewed: "" | "unviewed" | "viewed";
+  comparison: "" | "compared" | "standalone";
+  /** Uploaded images instead of generations. */
+  uploads: boolean;
+}
+
+/** A named gallery view restores its search, filters and sort. */
+export interface SavedGalleryView {
+  id: string;
+  name: string;
+  search: string;
+  filters: Partial<GalleryFilterValues>;
+  sort: GallerySort;
+}
+
+/** A gallery filter set as the gallery and its saved views hold it. */
 export type GalleryFilterParams = Partial<Record<GalleryFacet, string[]>> & {
   date?: GalleryDate;
   rating?: string;

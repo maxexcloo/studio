@@ -15,7 +15,7 @@ import {
   recordBelongsToAccount,
   recordsForRequest,
 } from "../account-ownership.ts";
-import { accountPreferences } from "../account-preferences.js";
+import { accountPreferences } from "../account-preferences.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { similarThresholds } from "../domain/image-search.ts";
 import { queuePriority } from "../domain/store.ts";

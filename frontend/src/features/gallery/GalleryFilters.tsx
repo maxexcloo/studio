@@ -6,6 +6,8 @@ import { Fragment, type ReactNode, useState } from "react";
 import {
   type GalleryDate,
   type GalleryFacet,
+  type GalleryFilterValues,
+  type GalleryReviewRating,
   galleryFacets,
 } from "../../../../shared/gallery-filters";
 import { galleryOrigins } from "../../../../shared/gallery-origin";
@@ -20,7 +22,6 @@ import { chipProps } from "../generation/chip";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { profileName, shownProfileName } from "../generation/payload";
-import type { GalleryReviewRating } from "./queries";
 
 import classes from "./GalleryFilters.module.css";
 
@@ -59,12 +60,10 @@ const viewedChoices = [
   { value: "unviewed", label: "Unviewed" },
   { value: "viewed", label: "Viewed" },
 ] as const;
-type GalleryViewed = (typeof viewedChoices)[number]["value"];
 const comparisonChoices = [
   { value: "compared", label: "Comparisons" },
   { value: "standalone", label: "Standalone" },
 ];
-type GalleryComparison = "" | "compared" | "standalone";
 
 /** The date filter's choices, and Review's times; each reaches back from the start of today. */
 export const galleryDates: {
@@ -78,18 +77,6 @@ export const galleryDates: {
   { value: "year", label: "Year", chip: "Past Year" },
 ];
 
-/**
- * Every gallery filter: the facets (any value matches), a date range, a rating and Uploads.
- */
-export interface GalleryFilterValues extends Record<GalleryFacet, string[]> {
-  date: GalleryDate;
-  /** Limit the results to liked, unrated or disliked items; empty is All. */
-  rating: Exclude<GalleryReviewRating, "all"> | "";
-  viewed: GalleryViewed;
-  comparison: GalleryComparison;
-  /** Uploaded images instead of generations: the gallery leaves uploads out until this is on. */
-  uploads: boolean;
-}
 export const emptyGalleryFilters: GalleryFilterValues = {
   model: [],
   lora: [],
@@ -448,7 +435,7 @@ export function GalleryFilterPanel({
           data={comparisonChoices}
           value={value.comparison || null}
           onChange={(choice) =>
-            onChange({ ...value, comparison: (choice ?? "") as GalleryComparison })
+            onChange({ ...value, comparison: (choice ?? "") as GalleryFilterValues["comparison"] })
           }
         />
       ),
@@ -498,7 +485,9 @@ export function GalleryFilterPanel({
           label="Viewed Status"
           data={viewedChoices.filter((choice) => choice.value)}
           value={value.viewed || null}
-          onChange={(choice) => onChange({ ...value, viewed: (choice ?? "") as GalleryViewed })}
+          onChange={(choice) =>
+            onChange({ ...value, viewed: (choice ?? "") as GalleryFilterValues["viewed"] })
+          }
         />
       ),
     });

@@ -5,7 +5,7 @@ import { temporaryFolder } from "./fixtures/temporary.js";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-account-preferences-");
 const { accountPreferences, reloadAccountPreferences, saveAccountPreferences } =
-  await import("./account-preferences.js");
+  await import("./account-preferences.ts");
 const { registerPreferenceRoutes } = await import("./preference-routes.ts");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 

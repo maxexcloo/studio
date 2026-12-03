@@ -29,6 +29,7 @@ import {
 } from "react-router";
 
 import { comparisonMemberIds } from "../../../../shared/compare";
+import type { GalleryFilterValues } from "../../../../shared/gallery-filters";
 import type { GallerySort } from "../../../../shared/gallery-sort";
 import { terminalStatuses } from "../../../../shared/queue";
 import { failure } from "../../api";
@@ -52,7 +53,7 @@ import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { ChatSetPicker } from "./ChatSetPicker";
 import { type CollectionReturn, GalleryCollections } from "./GalleryCollections";
-import { type GalleryFilterValues, ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
+import { ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryMediaToolbar } from "./GalleryToolbar";

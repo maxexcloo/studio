@@ -1,43 +1,17 @@
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
+import type { Preferences } from "../../../../shared/account-preferences";
 import { type ActionSettings, actionSettingDefaults } from "../../../../shared/action-settings";
 import type { Appearance } from "../../../../shared/appearance";
 import type { CivitaiBookmark } from "../../../../shared/civitai";
+import type { SavedGalleryView } from "../../../../shared/gallery-filters";
 import type { RedlibFeed } from "../../../../shared/redlib";
-import type { TasteArea, TasteAreaSetting } from "../../../../shared/taste";
 import { api } from "../../api";
 import { accountQuery, useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
-import type { SavedGalleryView } from "../gallery/SavedViews";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { suggestionsKey } from "../taste/suggestions";
 
-/** Which unfinished work the gallery shows: none, work in progress, or queued work too. */
-export type GalleryWorkPreference = "none" | "running" | "queued";
-/**
- * The account's own preferences (backend/account-preferences.js); where work runs and how it
- * starts are Studio's (Settings › Where Work Runs).
- */
-interface Preferences {
-  loras: boolean;
-  tileCaptions: boolean;
-  uncensoredModels: boolean;
-  /** Which unfinished work the gallery shows; unsaved, none. */
-  galleryWork?: GalleryWorkPreference;
-  /** Per-account settings from the settled controls in media action menus. */
-  actionSettings?: Partial<ActionSettings>;
-  /** The Animate modifiers checked in action menus and available for a Dream animation. */
-  animateModifiers?: string[];
-  /** The header's Appearance settings; unsaved, the browser's. */
-  appearance?: Partial<Appearance>;
-  /** Creators and searches saved in Browse Civitai. */
-  civitaiBookmarks?: CivitaiBookmark[];
-  /** The gallery's saved views, in the order saved. */
-  galleryViews?: SavedGalleryView[];
-  redlibFeeds?: RedlibFeed[];
-  /** Enabled (Settings › Taste); unsaved areas take `tasteAreasOf`'s defaults. */
-  tasteAreas?: Partial<Record<TasteArea, Partial<TasteAreaSetting>>>;
-}
 interface PreferencesStatus {
   preferences: Preferences;
   collectUsageStatistics: boolean;

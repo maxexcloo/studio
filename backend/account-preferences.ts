@@ -1,3 +1,4 @@
+import { type Preferences, galleryWorkOptions } from "../shared/account-preferences.ts";
 import { validActionSetting } from "../shared/action-settings.ts";
 import { maxModifiers } from "../shared/animate.ts";
 import { appearanceChoices } from "../shared/appearance.ts";
@@ -5,6 +6,7 @@ import { isCivitaiBookmark, maxCivitaiBookmarks } from "../shared/civitai.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
 import { isRedlibFeedPath, maxRedlibFeeds } from "../shared/redlib.ts";
 import { maxTasteGuidance, tasteAreas } from "../shared/taste.ts";
+import { isObject } from "./domain/values.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import {
   deleteRuntimeDocument,
@@ -32,9 +34,9 @@ const preferenceDefaults = Object.freeze({
 });
 /** Preferences that take one of a few values rather than on or off; they have no default. */
 const preferenceChoices = Object.freeze({
-  galleryWork: ["none", "running", "queued"],
+  galleryWork: galleryWorkOptions,
 });
-const known = (key) =>
+const known = (key: string) =>
   Object.hasOwn(preferenceDefaults, key) ||
   Object.hasOwn(preferenceChoices, key) ||
   key === "actionSettings" ||
@@ -44,45 +46,49 @@ const known = (key) =>
   key === "galleryViews" ||
   key === "redlibFeeds" ||
   key === "tasteAreas";
-const cache = new Map();
-const documentName = (ownerId) => `preferences:${ownerId}`;
+const cache = new Map<string, Partial<Preferences>>();
+const documentName = (ownerId: string) => `preferences:${ownerId}`;
 
 const maxGalleryViews = 30;
-const text = (value, max) => typeof value === "string" && value.length <= max;
+const text = (value: unknown, max: number): value is string =>
+  typeof value === "string" && value.length <= max;
 /** A saved view's filters: lists of values, a choice or an on/off filter, as the gallery sends them. */
-const viewFilter = (value) =>
+const viewFilter = (value: unknown) =>
   typeof value === "boolean" ||
   text(value, 40) ||
   (Array.isArray(value) && value.length <= 50 && value.every((item) => text(item, 200)));
-const galleryView = (view) =>
-  Boolean(view) &&
+const galleryView = (view: unknown) =>
+  isObject(view) &&
   text(view.id, 64) &&
   view.id !== "" &&
   text(view.name, 80) &&
   view.name.trim() !== "" &&
   text(view.search, 200) &&
-  Object.hasOwn(gallerySortLabels, view.sort) &&
-  Boolean(view.filters) &&
+  Object.hasOwn(gallerySortLabels, view.sort as string) &&
+  view.filters !== null &&
   typeof view.filters === "object" &&
   Object.values(view.filters).every(viewFilter);
 
 /** The values the account has saved, without defaults. */
 function saved(ownerId = "") {
-  if (!cache.has(ownerId)) {
-    const value = readRuntimeDocument(dataDir, documentName(ownerId)) ?? {};
-    cache.set(ownerId, Object.fromEntries(Object.entries(value).filter(([key]) => known(key))));
-  }
-  return cache.get(ownerId);
+  const previous = cache.get(ownerId);
+  if (previous) return previous;
+  const value = readRuntimeDocument(dataDir, documentName(ownerId)) ?? {};
+  const preferences: Partial<Preferences> = Object.fromEntries(
+    Object.entries(value).filter(([key]) => known(key)),
+  );
+  cache.set(ownerId, preferences);
+  return preferences;
 }
 
-export function accountPreferences(ownerId = "") {
+export function accountPreferences(ownerId = ""): Preferences {
   return { ...preferenceDefaults, ...saved(ownerId) };
 }
 
 /** Which preferences the account has saved, so a value carried over from a device never replaces one. */
 export const savedPreferenceKeys = (ownerId = "") => Object.keys(saved(ownerId));
 
-function checkActionSettings(value) {
+function checkActionSettings(value: unknown) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -92,13 +98,14 @@ function checkActionSettings(value) {
     throw new Error("Choose valid action settings.");
 }
 
-export function saveAccountPreferences(ownerId, patch) {
+export function saveAccountPreferences(ownerId: string, patch: Record<string, unknown>) {
   const entries = Object.entries(patch || {});
   if (!entries.length) throw new Error("Choose a preference to change.");
   for (const [key, value] of entries) {
-    const choices = preferenceChoices[key];
+    const choices = preferenceChoices[key as keyof typeof preferenceChoices];
     if (choices) {
-      if (!choices.includes(value)) throw new Error(`Set ${key} to ${choices.join(", ")}.`);
+      if (!choices.some((choice) => choice === value))
+        throw new Error(`Set ${key} to ${choices.join(", ")}.`);
       continue;
     }
     if (key === "actionSettings") {
@@ -120,7 +127,9 @@ export function saveAccountPreferences(ownerId, patch) {
       for (const [setting, choice] of settings)
         if (
           !Object.hasOwn(appearanceChoices, setting) ||
-          !appearanceChoices[setting].includes(choice)
+          !appearanceChoices[setting as keyof typeof appearanceChoices].some(
+            (value) => value === choice,
+          )
         )
           throw new Error(`Set appearance ${setting} to one of its choices.`);
       continue;
@@ -169,7 +178,7 @@ export function saveAccountPreferences(ownerId, patch) {
       if (
         !areas.every(
           ([area, setting]) =>
-            tasteAreas.includes(area) &&
+            tasteAreas.some((name) => name === area) &&
             setting &&
             typeof setting === "object" &&
             Object.entries(setting).every(([field, choice]) =>
@@ -191,11 +200,14 @@ export function saveAccountPreferences(ownerId, patch) {
   }
   // Setting a preference to null restores its default.
   const current = saved(ownerId);
-  const next = Object.fromEntries(
+  const next: Partial<Preferences> = Object.fromEntries(
     Object.entries({ ...current, ...patch }).filter(([, value]) => value !== null),
   );
   if (patch.actionSettings)
-    next.actionSettings = { ...current.actionSettings, ...patch.actionSettings };
+    next.actionSettings = {
+      ...current.actionSettings,
+      ...(patch.actionSettings as Preferences["actionSettings"]),
+    };
   writeRuntimeDocument(dataDir, documentName(ownerId), next);
   cache.set(ownerId, next);
   return accountPreferences(ownerId);
@@ -205,7 +217,7 @@ export function saveAccountPreferences(ownerId, patch) {
 export const reloadAccountPreferences = () => cache.clear();
 
 /** A deleted account's preferences go with it. */
-export function forgetAccountPreferences(ownerId) {
+export function forgetAccountPreferences(ownerId: string) {
   deleteRuntimeDocument(dataDir, documentName(ownerId));
   cache.delete(ownerId);
 }

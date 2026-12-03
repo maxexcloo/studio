@@ -12,7 +12,7 @@
  * `allModels` grants every local profile, including ones added later.
  *
  * Any account may turn the LoRAs and Uncensored Models it has off for itself
- * (account-preferences.js); its effective features are then off everywhere they apply. For an
+ * (account-preferences.ts); its effective features are then off everywhere they apply. For an
  * administrator this narrows only its own use: administration (profile and catalogue editing, the
  * Library) does not go through these checks.
  */
