@@ -156,8 +156,8 @@ export function backendCandidates() {
 
 /** The combined profile's text: the shared fields, `backend` and each backend's own block with its graph. */
 export function combinedText(
-  id: string,
-  name: string,
+  id: string | undefined,
+  name: string | undefined,
   backend: Backend,
   members: Record<Backend, StudioDocument>,
 ) {

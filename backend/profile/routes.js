@@ -37,10 +37,10 @@ import { directRoute } from "../domain/direct-route.ts";
  *   PUT  /api/profiles/prompt-instructions/:id      {text, baseHash}: saves one instruction as a new version
  *   GET  /api/profiles/export                       the export bundle (zip) in the ai/ layout
  *   GET  /api/profiles/duplicates                   what Merge Duplicate Profiles would merge, and what it leaves
- *   POST /api/profiles/duplicates/merge             {hash}: merges that preview (profile/merge.js)
+ *   POST /api/profiles/duplicates/merge             {hash}: merges that preview (profile/merge.ts)
  *   GET  /api/profiles/backends                     Radiance and ComfyUI profiles Combine Backends could make one
  *   POST /api/profiles/backends/combine             {hash, selections}: combines the picked pairs (profile/backends.ts)
- *   POST /api/profiles/editable/:id/radiance        {url, name}: converts a Krea 2 fine-tune to Radiance for the profile (profile/radiance.js)
+ *   POST /api/profiles/editable/:id/radiance        {url, name}: converts a Krea 2 fine-tune to Radiance for the profile (profile/radiance.ts)
  *   GET  /api/profiles/radiance                     the latest conversion and its progress
  *   POST /api/profiles/radiance/cancel              stops the running conversion
  *
@@ -60,8 +60,8 @@ import {
   revertEditableProfile,
 } from "./editor.js";
 import { writeExport } from "./export.js";
-import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.js";
-import { addRadianceBackend, radianceConversions } from "./radiance.js";
+import { duplicateProfiles, mergeDuplicateProfiles } from "./merge.ts";
+import { addRadianceBackend, radianceConversions } from "./radiance.ts";
 import { removeProfile } from "./remove.ts";
 
 /**

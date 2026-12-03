@@ -15,6 +15,7 @@ import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiJson } from "../civitai/access.js";
 import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.js";
 import {
+  type StudioDocument,
   backendIdsOf,
   graphFromJson,
   profileOnBackend,
@@ -26,13 +27,19 @@ import { workerRadiance } from "../worker-models.ts";
 import { combinedText, graphBackend } from "./backends.ts";
 import { readEditableProfile, saveEditableProfile } from "./editor.js";
 
-const invalid = (message) => Object.assign(new Error(message), { status: 400 });
+type StudioMeta = NonNullable<StudioDocument["studio"]>;
+type Conversion = NonNullable<Awaited<ReturnType<typeof workerRadiance>>["conversion"]>;
+type Status = { conversion: (Conversion & { applied: boolean }) | null };
+type FineTune = { url: string; bytes: number; sha256: string };
+type CivitaiFile = { id?: number | string; metadata?: { fp?: string }; primary?: boolean };
+
+const invalid = (message: string) => Object.assign(new Error(message), { status: 400 });
 
 /**
  * The ComfyUI profile a conversion starts from: the profile itself, or the ComfyUI backend of one
  * already converted, so a new Radiance format can convert it again. Null for other combinations.
  */
-function comfyuiSource(raw) {
+function comfyuiSource(raw: StudioDocument) {
   const ids = backendIdsOf(raw);
   if (!ids.length) return raw;
   return ids.includes("comfyui") && ids.every((id) => ["comfyui", "radiance"].includes(id))
@@ -41,18 +48,17 @@ function comfyuiSource(raw) {
 }
 
 /** Why a profile can't take a converted Radiance backend, or "" when it can. */
-function conversionRefusal(raw) {
+function conversionRefusal(raw: StudioDocument, source = comfyuiSource(raw)) {
   const studio = raw?.studio || {};
   if (studio.kind !== "image" || studio.family !== "krea2")
     return "Only Krea 2 image profiles convert to Radiance.";
-  const source = comfyuiSource(raw);
   if (!source) return "This profile already has its backends.";
   if (graphBackend(source) !== "comfyui") return "Only a profile that runs on ComfyUI converts.";
   return "";
 }
 
 /** The Radiance backend's profile for `model`: text only, with the ComfyUI profile's size, steps and LoRAs. */
-function radianceProfile(studio, model) {
+function radianceProfile(studio: StudioMeta, model: string): StudioDocument {
   const mode = studio.imageModes?.generate || studio;
   const defaults = mode.defaults || {};
   const capabilities = mode.capabilities || {};
@@ -120,10 +126,11 @@ function radianceProfile(studio, model) {
 }
 
 /** The profile's text with a Radiance backend running `model`, the default, beside its ComfyUI one. */
-export function withRadianceBackend(raw, model) {
-  const refusal = conversionRefusal(raw);
-  if (refusal) throw invalid(refusal);
+export function withRadianceBackend(raw: StudioDocument, model: string) {
   const source = comfyuiSource(raw);
+  const refusal = conversionRefusal(raw, source);
+  if (refusal || !source?.studio || !raw.studio)
+    throw invalid(refusal || "That profile has no Studio settings.");
   const comfyui = { studio: source.studio, graph: graphFromJson(source) };
   return combinedText(raw.studio.id, raw.studio.name, "radiance", {
     comfyui,
@@ -135,7 +142,10 @@ export function withRadianceBackend(raw, model) {
  * The fine-tune's file: a Hugging Face file link, a Civitai download link with its `fileId`, or a
  * Civitai model link, whose version's bf16 file is preferred: IQ8R quantises best from full precision.
  */
-export async function resolveFineTune(value, { json = civitaiJson, request = hfFetch } = {}) {
+export async function resolveFineTune(
+  value: string,
+  { json = civitaiJson, request = hfFetch } = {},
+): Promise<FineTune> {
   let url;
   try {
     url = new URL(String(value || "").trim());
@@ -149,7 +159,7 @@ export async function resolveFineTune(value, { json = civitaiJson, request = hfF
     versionId = (await json(`models/${civitaiLink(value, "models").id}`)).modelVersions?.[0]?.id;
   if (!versionId) throw invalid("This model has no available versions.");
   const version = await json(`model-versions/${versionId}`);
-  const files = civitaiModelFiles(version);
+  const files: CivitaiFile[] = civitaiModelFiles(version);
   const fileId = download && url.searchParams.get("fileId");
   const file = fileId
     ? files.find((item) => String(item.id) === fileId)
@@ -176,15 +186,21 @@ export function radianceConversions({
   apply = addRadianceBackend,
   dualGpu = () => false,
   pollMs = 2000,
+}: {
+  worker?: typeof workerRadiance;
+  resolve?: (url: string) => Promise<FineTune>;
+  apply?: (profile: string, model: string, by: string) => unknown;
+  dualGpu?: () => boolean;
+  pollMs?: number;
 } = {}) {
-  let last = null;
-  let timer = null;
-  let syncing = null;
+  let last: Status["conversion"] = null;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let syncing: Promise<Status> | null = null;
 
   // One status read at a time, so a finished conversion is applied once.
   const state = () => (syncing ||= sync().finally(() => (syncing = null)));
 
-  async function sync() {
+  async function sync(): Promise<Status> {
     const { conversion } = await worker({ action: "status" });
     if (!conversion) {
       // A restarted worker forgets its conversion; its download resumes on the next start.
@@ -203,7 +219,11 @@ export function radianceConversions({
         last.applied = true;
         await worker({ action: "clear", name: conversion.name });
       } catch (error) {
-        last = { ...last, status: "failed", error: error.message };
+        last = {
+          ...last,
+          status: "failed",
+          error: error instanceof Error ? error.message : String(error),
+        };
         await worker({ action: "clear", name: conversion.name });
       }
     }
@@ -222,7 +242,7 @@ export function radianceConversions({
 
   return {
     state,
-    async start(id, { url, name, by = "" }) {
+    async start(id: string, { url, name, by = "" }: { url: string; name?: string; by?: string }) {
       const refusal = conversionRefusal(JSON.parse(readEditableProfile(id).text));
       if (refusal) throw invalid(refusal);
       const spec = await resolve(url);
@@ -239,6 +259,7 @@ export function radianceConversions({
         },
         note: { profile: id, by },
       });
+      if (!result.conversion) throw invalid("The worker did not start the conversion.");
       last = { ...result.conversion, applied: false };
       follow();
       return { conversion: last };
@@ -252,7 +273,7 @@ export function radianceConversions({
 }
 
 /** Adds the converted model's Radiance backend to the profile as its next version. */
-export function addRadianceBackend(id, model, by) {
+export function addRadianceBackend(id: string, model: string, by: string) {
   const { text, hash } = readEditableProfile(id);
   return saveEditableProfile(id, withRadianceBackend(JSON.parse(text), model), {
     baseHash: hash,

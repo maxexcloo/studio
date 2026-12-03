@@ -54,7 +54,7 @@ const suggestedName = (name: string) =>
 
 /**
  * Library › Profiles › Convert to Radiance…: converts a Krea 2 profile's fine-tune to a Radiance
- * model on the worker and adds a text-only Radiance backend to the profile (profile/radiance.js).
+ * model on the worker and adds a text-only Radiance backend to the profile (profile/radiance.ts).
  * The conversion carries on when the dialog closes.
  */
 export function ConvertToRadiance({
