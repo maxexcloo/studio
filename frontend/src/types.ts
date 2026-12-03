@@ -220,7 +220,7 @@ export interface MediaItem {
     /** What fed it, where Dream recorded that. */
     inputs?: DreamInputs;
   };
-  /** The result this one was made from, kept from its run (backend/version-sources.js `resultSource`). */
+  /** The result this one was made from, kept from its run (backend/version-sources.ts `resultSource`). */
   parentItemId?: string;
   parentJobId?: string;
   /** Made from `parentItemId` but changed too much to be one of its versions (`isVersion`). */

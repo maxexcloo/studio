@@ -1,5 +1,26 @@
 import { mediaUrls } from "./persistence/media-paths.ts";
 
+interface UploadRecord {
+  createdAt: string;
+  durationMs?: number;
+  filename: string;
+  hash: string;
+  height?: number;
+  id: string;
+  mime: string;
+  model?: string;
+  name: string;
+  negative?: string;
+  ownerId?: string;
+  prompt?: string;
+  resultSet?: Record<string, unknown> & { index: number };
+  settings?: Record<string, unknown>;
+  size: number;
+  source?: Record<string, unknown>;
+  subfolder: string;
+  width?: number;
+}
+
 /**
  * An uploaded image or video is a gallery item marked `uploaded`, owned by the uploader and kept in
  * their media folder. Uploads stay out of the gallery until its Uploads filter is on (gallery/store.js
@@ -7,14 +28,14 @@ import { mediaUrls } from "./persistence/media-paths.ts";
  * so a reference saved with that id keeps resolving. A new upload (references.js) builds the
  * record here.
  */
-export function uploadedGalleryItem(upload) {
+export function uploadedGalleryItem(upload: UploadRecord) {
   return {
     id: upload.id,
     ...mediaUrls(upload.filename, upload.subfolder),
     ...(upload.ownerId ? { ownerId: upload.ownerId } : {}),
     type: String(upload.mime).startsWith("video/") ? "video" : "image",
-    status: "done",
-    uploaded: true,
+    status: "done" as const,
+    uploaded: true as const,
     // An imported picture's own prompt and model (gallery/import.js).
     prompt: upload.prompt || "",
     ...(upload.negative ? { negative: upload.negative } : {}),
