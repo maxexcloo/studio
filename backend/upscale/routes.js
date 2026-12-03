@@ -20,7 +20,7 @@ import {
   workerById,
 } from "../workers.ts";
 import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.js";
-import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
+import { findUpscaleTarget, prepareUpscale } from "./jobs.ts";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
 
 /**

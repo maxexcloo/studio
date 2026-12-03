@@ -222,6 +222,8 @@ export function upscalePlan({ width, height, quality = "balanced", target = 0 })
  * The model file and loader settings a face-detail pass re-runs. An image from
  * an imported workflow records the workflow ("custom:…") as its model, so the
  * file and the text encoder's type come from what the workflow actually loads.
+ * @param {{model?: string, settings?: Record<string, unknown>}} item
+ * @param {ReturnType<typeof import("../custom-workflows.ts").getCustomWorkflow>} workflow
  */
 export function faceDetailSource(item, workflow = null) {
   const settings = { ...item?.settings };
@@ -366,6 +368,11 @@ function devicesFor(info, nodeClass) {
   return { device, offload };
 }
 
+/**
+ * @param {{width?: number, height?: number, quality?: string, target?: number} & Record<string, unknown>} body
+ * @param {Record<string, unknown>} info
+ * @param {{worker?: string, stats?: unknown, now?: number}} options
+ */
 export function upscaleGraph(body, info = {}, { worker, stats, now = Date.now() } = {}) {
   const plan = upscalePlan(body);
   const have = available(info);

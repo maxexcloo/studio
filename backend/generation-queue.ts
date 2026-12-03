@@ -45,7 +45,7 @@ import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.ts";
 import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
-import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
+import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
 import { stopStandalone } from "./upscale/standalone.js";
 import { sameModelPeers } from "./validation.ts";
 import { resultSource } from "./version-sources.ts";
@@ -328,11 +328,18 @@ export function createGenerationQueue({
           context.info,
           callbacks,
         );
-      return runUpscaleJob(job.backend, job.id, job.input.upscaleBody, context, undefined, {
-        ...callbacks,
-        promptId: job.providerJobId,
-        plan: job.input.upscalePlan,
-      });
+      return runUpscaleJob(
+        job.backend,
+        job.id,
+        job.input.upscaleBody as Parameters<typeof runUpscaleJob>[2],
+        context,
+        undefined,
+        {
+          ...callbacks,
+          promptId: job.providerJobId,
+          plan: job.input.upscalePlan as NonNullable<Parameters<typeof runUpscaleJob>[5]>["plan"],
+        },
+      );
     },
     cancelPrompt: (promptId, backend) =>
       isStandaloneUpscaleWorker(workerById(backend))

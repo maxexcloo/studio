@@ -244,6 +244,9 @@ function refreshQueueEstimates(now = Date.now(), { apply = true, backend = "" } 
  * An upscale from the gallery's arrow joins the queue's clock: `onEta` hears
  * when it should be done (or null) whenever that moves by more than a moment.
  * Returns its clock: `start()` once ComfyUI starts it, `end()` when it is over.
+ * @param {string} jobId
+ * @param {ReturnType<typeof import("./domain/timings.ts").upscaleEstimate>} estimate
+ * @param {(eta: {endsAt?: number, runStartedAt?: number}) => void} onEta
  */
 export function trackUpscale(jobId, estimate, onEta = () => {}) {
   let last;
