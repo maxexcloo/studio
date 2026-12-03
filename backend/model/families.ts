@@ -21,28 +21,30 @@ import { readRuntimeDocument } from "../persistence/runtime.ts";
  *                 family, which loads itself
  */
 
-const modelSources = ["unet", "checkpoint"];
+const modelSources = ["unet", "checkpoint"] as const;
+type ModelSource = (typeof modelSources)[number];
+type Metadata = Record<string, unknown>;
 
 // ComfyUI's /view_metadata folder names for the same sources.
 const metadataFolders = { unet: "diffusion_models", checkpoint: "checkpoints" };
 
 /* ------------------------------------------------------------ Choices */
 
-let choicesCache = null;
+let choicesCache: Metadata | null = null;
 
-function choiceKey(source, name) {
+function choiceKey(source: string, name: string) {
   return `${source}:${name}`;
 }
 
 function loadModelChoices() {
   if (choicesCache) return choicesCache;
   const raw = readRuntimeDocument(dataDir, "model-types");
-  choicesCache = raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {};
+  choicesCache = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Metadata) : {};
   return choicesCache;
 }
 
 /** "family" or "family/variant", checked against what that folder can load. */
-function parseChoice(value, source) {
+function parseChoice(value: unknown, source: string) {
   if (typeof value !== "string") return null;
   const [familyId, variantId = ""] = value.split("/");
   const family = families[familyId];
@@ -54,10 +56,10 @@ function parseChoice(value, source) {
 /* ------------------------------------------------------------ ComfyUI metadata */
 
 // source:name -> __metadata__ block ({} when the file carries none).
-const metadataCache = new Map();
+const metadataCache = new Map<string, Metadata>();
 
 /** A family from safetensors metadata (modelspec, kohya ss_* fields), or "". */
-function familyFromMetadata(metadata = {}) {
+function familyFromMetadata(metadata: Metadata = {}) {
   const text = [
     metadata["modelspec.architecture"],
     metadata["modelspec.title"],
@@ -86,8 +88,12 @@ function familyFromMetadata(metadata = {}) {
  * Fetch safetensors metadata for `worker`'s models, so they get better than
  * filename guesses. Only the __metadata__ block comes back (no tensor names).
  */
-export async function primeModelMetadata(worker, lists = {}, { concurrency = 6, signal } = {}) {
-  const queue = [];
+export async function primeModelMetadata(
+  worker: string | undefined,
+  lists: Partial<Record<ModelSource, readonly string[]>> = {},
+  { concurrency = 6, signal }: { concurrency?: number; signal?: AbortSignal } = {},
+) {
+  const queue: { source: ModelSource; name: string; key: string }[] = [];
   for (const source of modelSources) {
     for (const name of lists[source] || []) {
       const key = choiceKey(source, name);
@@ -97,18 +103,24 @@ export async function primeModelMetadata(worker, lists = {}, { concurrency = 6, 
   }
   async function reader() {
     while (queue.length && !signal?.aborted) {
-      const { source, name, key } = queue.shift();
+      const next = queue.shift();
+      if (!next) break;
+      const { source, name, key } = next;
       try {
         const metadata = await comfy(
           worker,
           `/view_metadata/${metadataFolders[source]}?filename=${encodeURIComponent(name)}`,
           { signal },
         );
-        metadataCache.set(key, metadata && typeof metadata === "object" ? metadata : {});
+        metadataCache.set(
+          key,
+          metadata && typeof metadata === "object" ? (metadata as Metadata) : {},
+        );
       } catch (error) {
         // 404 means "no metadata block" and is worth remembering; anything else
         // (ComfyUI restarting, timeouts) gets retried on the next scan.
-        if (/Comfy 404/.test(error?.message || "")) metadataCache.set(key, {});
+        if (/Comfy 404/.test(error instanceof Error ? error.message : ""))
+          metadataCache.set(key, {});
       }
     }
   }
@@ -128,12 +140,12 @@ const assumedBundle = Object.freeze({ encoder: true, vae: true, known: false });
  *   via      - how we know: choice, metadata, name, default
  *   bundled  - { encoder, vae, known } for checkpoints, null for diffusion models
  */
-export function classifyModel(source, name) {
+export function classifyModel(source: string, name: string) {
   const base = String(name).split(/[\\/]/).pop() || "";
   const bundled = source === "checkpoint" ? assumedBundle : null;
   // A quantized format rides along whatever family the file is: it decides the loader, not the settings.
   const quant = quantFromName(name);
-  const finish = (familyId, via, variantId = "") => {
+  const finish = (familyId: string, via: string, variantId = "") => {
     // Families the name narrows (Wan 2.1 and 2.2 14B, HunyuanVideo 1.5 T2V and I2V); a choice stands as made.
     const id = via === "choice" ? familyId || "" : refinedFamily(familyId || "", base);
     const family = families[id];

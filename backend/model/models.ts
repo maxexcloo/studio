@@ -1,4 +1,5 @@
-import { loraFamilyId, maxLoras, runBackend } from "../../shared/profiles.ts";
+import type { Profile as ProfileView } from "../../frontend/src/types.ts";
+import { type LoraBase, loraFamilyId, maxLoras, runBackend } from "../../shared/profiles.ts";
 import { snapDimension } from "../../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor, textRange } from "../comfy/comfy.js";
 import { imageSaves, inpaintNodes } from "../comfy/inpaint.ts";
@@ -10,6 +11,7 @@ import {
   workflowOptionIssues,
 } from "../custom-workflows.ts";
 import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
+import { isObject } from "../domain/values.ts";
 import { families } from "../family-catalogue.ts";
 import { workflowLoraBase } from "../lora/radiance.js";
 import {
@@ -20,18 +22,90 @@ import {
   radianceVideoLimits,
   radianceVideoNode,
 } from "../providers/radiance.ts";
-import { classifyModel } from "./families.js";
+import { classifyModel } from "./families.ts";
 
-function modelBasename(name = "") {
-  return String(name).split(/[\\/]/).pop() || name;
+type Workflow = ReturnType<typeof workflowOnBackend>;
+type Family = (typeof families)[string];
+type Values = Record<string, unknown>;
+type Range = ReturnType<typeof nodeRange>;
+type Aspect = [label: string, width: number, height: number];
+type Preset = { label: string; value: string; w: number; h: number; default?: boolean };
+type Stat = { radiance?: Parameters<typeof radianceSongGuide>[0] };
+type ProfileMode = {
+  defaults?: Values;
+  capabilities?: Record<string, boolean>;
+  loraStack?: Workflow["loraStack"];
+  prompting?: unknown;
+};
+type BuiltMode = Omit<ProfileMode, "loraStack"> & {
+  loraAdapter?: string | null;
+  loraBase?: LoraBase | null;
+};
+type BuildInput = {
+  id: string;
+  kind: "image" | "video";
+  label: string;
+  displayName?: string;
+  description?: string;
+  model: string;
+  baseModel?: string;
+  workflow: string;
+  family: string;
+  defaults: Values;
+  aspects: Preset[];
+  aspectDefault?: string;
+  options?: Record<string, unknown[]>;
+  capabilities?: Record<string, boolean>;
+  constraints?: Record<string, Range>;
+  mediaInputs?: Workflow["mediaInputs"];
+  aspectPolicy?: string;
+  maxLoras?: number;
+  loraAdapter?: string | null;
+  loraBase?: LoraBase | null;
+  imageModes?: Record<string, ProfileMode>;
+  native?: Family["native"];
+  editReferences?: boolean;
+  keepsCharacters?: boolean;
+  recipe?: unknown;
+  prompting?: unknown;
+  uncensored?: boolean;
+  aiDrafted?: boolean;
+  backend?: string;
+  backendOptions?: BackendOption[];
+};
+type BackendOption = {
+  id: string;
+  label: string;
+  references: number;
+  loras?: boolean;
+  ready?: boolean;
+  reason?: string;
+  profile?: ModelProfile;
+};
+export type ModelProfile = Omit<
+  ProfileView,
+  "backendOptions" | "defaults" | "imageModes" | "options" | "recipe"
+> & {
+  backendOptions?: BackendOption[];
+  constraints: Record<string, Range>;
+  defaults: Values;
+  description: string;
+  imageModes?: Record<string, BuiltMode>;
+  options: Record<string, unknown[]>;
+  prompting?: unknown;
+  recipe?: NonNullable<ProfileView["recipe"]> & { adapters: string[] };
+};
+
+function modelBasename(name: unknown = "") {
+  return String(name).split(/[\\/]/).pop() || String(name);
 }
 
-function detectedDefault(meta = {}, fallback) {
+function detectedDefault(meta: Range = {}, fallback: number) {
   const value = Number(meta.default);
   return Number.isFinite(value) ? value : fallback;
 }
 
-function aspectSet(defaults, ratios, ranges = {}) {
+function aspectSet(defaults: Values, ratios: Aspect[], ranges: Record<string, Range> = {}) {
   const defaultArea = Math.max(1, Number(defaults.width || 1024) * Number(defaults.height || 1024));
   const seen = new Set();
   return ratios
@@ -44,10 +118,14 @@ function aspectSet(defaults, ratios, ranges = {}) {
       seen.add(value);
       return { label, value, w, h, default: w === defaults.width && h === defaults.height };
     })
-    .filter(Boolean);
+    .filter((value) => value !== null);
 }
 
-function customAspectSet(defaults, ratios = [], ranges = {}) {
+function customAspectSet(
+  defaults: Values,
+  ratios: unknown[] = [],
+  ranges: Record<string, Range> = {},
+) {
   if (!Array.isArray(ratios) || !ratios.length)
     return aspectSet(
       defaults,
@@ -60,20 +138,15 @@ function customAspectSet(defaults, ratios = [], ranges = {}) {
       ],
       ranges,
     );
-  return ratios.map((item) => {
-    if (Array.isArray(item)) return item;
-    return [item.label || item.value || "Custom", Number(item.w || 1), Number(item.h || 1)];
-  }).length
-    ? aspectSet(
-        defaults,
-        ratios.map((item) =>
-          Array.isArray(item)
-            ? item
-            : [item.label || item.value || "Custom", Number(item.w || 1), Number(item.h || 1)],
-        ),
-        ranges,
-      )
-    : [];
+  return aspectSet(
+    defaults,
+    ratios.map((item): Aspect => {
+      if (Array.isArray(item)) return item as Aspect;
+      const ratio = item as { label?: string; value?: string; w?: unknown; h?: unknown };
+      return [ratio.label || ratio.value || "Custom", Number(ratio.w || 1), Number(ratio.h || 1)];
+    }),
+    ranges,
+  );
 }
 
 export function buildProfile({
@@ -101,17 +174,17 @@ export function buildProfile({
   native = {},
   editReferences = false,
   keepsCharacters = false,
-  recipe,
+  recipe: rawRecipe,
   prompting,
   uncensored = false,
   aiDrafted = false,
   backend = "",
   backendOptions = [],
-}) {
+}: BuildInput): ModelProfile {
   const profileLoraAdapter = modes.generate ? modes.generate.loraStack?.adapter : loraAdapter;
   const profileLoraBase = modes.generate ? workflowLoraBase(modes.generate) : loraBase;
   // A mode overrides only these: a mode's own id, media slots or graph must never replace the profile's.
-  const imageModes = Object.fromEntries(
+  const imageModes: Record<string, BuiltMode> = Object.fromEntries(
     Object.entries(modes).map(([name, mode]) => {
       const adapter = mode.loraStack?.adapter;
       const base = name === "generate" ? profileLoraBase : workflowLoraBase(mode);
@@ -127,7 +200,8 @@ export function buildProfile({
       ];
     }),
   );
-  const profile = {
+  const recipe = isObject(rawRecipe) ? rawRecipe : null;
+  const profile: ModelProfile = {
     id,
     kind,
     label,
@@ -171,7 +245,8 @@ export function buildProfile({
     constraints,
     ...(Object.keys(imageModes).length ? { imageModes } : {}),
     mediaInputs,
-    aspectPolicy: ["fixed", "reference"].includes(aspectPolicy) ? aspectPolicy : "manual",
+    aspectPolicy:
+      aspectPolicy === "fixed" || aspectPolicy === "reference" ? aspectPolicy : "manual",
     // Whether the model draws 2K/4K itself, per size: "yes" or "maybe" (family catalogue); {} for anything else.
     native:
       kind === "image"
@@ -219,6 +294,7 @@ export function buildProfile({
     if (mode.loraBase?.accepts === false) mode.capabilities = { ...mode.capabilities, lora: false };
   if (profile.capabilities.lora !== false)
     profile.maxLoras = Math.max(1, Math.min(maxLoras, Number(loras) || maxLoras));
+
   return profile;
 }
 
@@ -228,7 +304,7 @@ export function buildProfile({
  * off-step size is silently cut by ComfyUI and can come out mangled. Radiance's own
  * model grids apply even before its worker's node list arrives.
  */
-export function workflowFamilyStep(workflow) {
+export function workflowFamilyStep(workflow: FamilyWorkflow) {
   const radianceSteps = [workflow, ...Object.values(workflow.imageModes || {})].flatMap((mode) =>
     Object.values(mode.graph || {}).map((node) =>
       radianceNodeSizeStep(node?.class_type, node?.inputs?.model),
@@ -237,9 +313,21 @@ export function workflowFamilyStep(workflow) {
   return Math.max(workflowFamilyValue(workflow, "sizeStep") || 0, ...radianceSteps);
 }
 
+type FamilyWorkflow = {
+  family?: string;
+  graph?: Record<string | number, { class_type?: string; inputs?: Values }>;
+  imageModes?: Record<
+    string,
+    { graph?: Record<string | number, { class_type?: string; inputs?: Values }> }
+  >;
+};
+
 /** A family catalogue value for an imported workflow: its declared family's, else its model file's family's. */
-export function workflowFamilyValue(workflow, key) {
-  const own = families[workflow.family]?.[key];
+export function workflowFamilyValue<Key extends keyof Family>(
+  workflow: FamilyWorkflow,
+  key: Key,
+): Family[Key] | undefined {
+  const own = families[workflow.family || ""]?.[key];
   if (own) return own;
   for (const node of Object.values(workflow.graph || {})) {
     for (const [input, source] of [
@@ -260,7 +348,7 @@ export function workflowFamilyValue(workflow, key) {
 }
 
 /** A width or height range on the stricter of the node's and the model family's steps. */
-export function sizedRange(range, familyStep) {
+export function sizedRange(range: Range, familyStep: number) {
   const step = Math.max(Number(range.step) || 1, familyStep || 0);
   if (!familyStep && step === range.step) return range;
   return {
@@ -273,8 +361,8 @@ export function sizedRange(range, familyStep) {
 }
 
 /** A combined profile's listing exposes the LoRAs of the backend its LoRA runs use. */
-export function profileWithBackendOptions(profile, backendOptions) {
-  const id = runBackend(backendOptions, profile.backend, false, true);
+export function profileWithBackendOptions(profile: ModelProfile, backendOptions: BackendOption[]) {
+  const id = runBackend(backendOptions, profile.backend || "", false, true);
   const loraRun = backendOptions.find((option) => option.id === id)?.profile;
   const loraFields =
     id !== profile.backend && loraRun
@@ -295,13 +383,18 @@ export function profileWithBackendOptions(profile, backendOptions) {
  * The merged catalogue needs a combined profile's observations even when all its options fail.
  */
 export function inferModels(
-  info,
-  stats = {},
+  info: Values,
+  stats: Stat = {},
   {
     configuredOnly = false,
     includeUnavailableBackends = false,
     loras = optionsFor(info, "LoraLoader", "lora_name"),
     profileBackends = {},
+  }: {
+    configuredOnly?: boolean;
+    includeUnavailableBackends?: boolean;
+    loras?: string[];
+    profileBackends?: Partial<Record<string, string>>;
   } = {},
 ) {
   const missingCoreImageNodes = missingNodes(info, [
@@ -330,10 +423,10 @@ export function inferModels(
     cfg: nodeRange(info, "KSampler", "cfg", { default: 8, min: 0, max: 100, step: 0.1 }),
     denoise: nodeRange(info, "KSampler", "denoise", { default: 1, min: 0, max: 1, step: 0.01 }),
   };
-  const profiles = [];
+  const profiles: ModelProfile[] = [];
 
   // Why a workflow can't run on this worker, in words; "" when it can.
-  const unready = (workflow) => {
+  const unready = (workflow: Workflow) => {
     const missing = missingNodes(info, workflow.requiredNodes);
     return missing.length
       ? `missing ${missing.join(", ")} on this worker`
@@ -342,17 +435,17 @@ export function inferModels(
   const failedRadiance = new Set(
     (stats.radiance || []).filter(({ state }) => state === "failed").map(({ id }) => id),
   );
-  const profileForWorkflow = (workflow) => {
+  const profileForWorkflow = (workflow: Workflow) => {
     const defaults = workflow.defaults || {};
     const controls = workflow.controls || {};
     const familyStep = workflowFamilyStep(workflow);
     // A profile may size only its generate mode; without a size control the family step still holds.
-    const sizeRange = (key) => {
+    const sizeRange = (key: "width" | "height"): Range => {
       const mode = controls[key] ? workflow : workflow.imageModes?.generate;
       const control = mode?.controls?.[key];
       if (!control) return familyStep ? { step: familyStep } : {};
       return sizedRange(
-        nodeRange(info, mode.graph?.[control.node]?.class_type, control.input, {
+        nodeRange(info, mode?.graph?.[control.node]?.class_type, control.input, {
           default: Number(defaults[key] || 1024),
           min: 16,
           max: 16384,
@@ -440,7 +533,7 @@ export function inferModels(
         )
       : [];
     const dimensions = { width: widthRange, height: heightRange };
-    const dimensionDefaults = (source) =>
+    const dimensionDefaults = (source: Values) =>
       Object.fromEntries(
         Object.entries(dimensions)
           .filter(([key]) => Number(source[key]))
@@ -585,7 +678,7 @@ export function inferModels(
           Boolean(radianceVideo) &&
           radianceSongGuide(
             stats.radiance,
-            String(defaults.model || radianceVideo.inputs.model || ""),
+            String(defaults.model || radianceVideo?.inputs.model || ""),
           ),
       },
       mediaInputs: workflow.mediaInputs || [],
@@ -605,7 +698,7 @@ export function inferModels(
     if (reason)
       Object.assign(profile, {
         ready: false,
-        readyReason: `${profileBackendLabels[workflow.backend] || workflow.backend} isn't ready: ${reason}`,
+        readyReason: `${profileBackendLabels[workflow.backend || ""] || workflow.backend} isn't ready: ${reason}`,
       });
     return profile;
   };
@@ -620,7 +713,7 @@ export function inferModels(
       ]),
     );
     const workflow = workflowOnBackend(listed, profileBackends[listed.profileId]);
-    const profile = variants.get(workflow.backend) || profileForWorkflow(workflow);
+    const profile = variants.get(workflow.backend || "") || profileForWorkflow(workflow);
     const backendOptions = [...variants].map(([id, own]) => {
       const workflow = workflowOnBackend(listed, id);
       const reason = configuredOnly ? "" : unready(workflow);
@@ -647,7 +740,7 @@ export function inferModels(
   const imageProfiles = profiles.filter((profile) => profile.kind === "image");
   const videoProfiles = profiles.filter((profile) => profile.kind === "video");
   // A ready model is the better first pick than one still waiting on files.
-  const firstReady = (list, setting) =>
+  const firstReady = (list: ModelProfile[], setting?: string) =>
     (
       list.find((profile) => profile.id === setting && profile.ready !== false) ||
       list.find((profile) => profile.ready !== false) ||
@@ -685,7 +778,7 @@ export function offlineModelResult() {
   return { ...inferModels({}, {}), reason: "Can't reach ComfyUI." };
 }
 
-function emptyModelResult(extra = {}) {
+function emptyModelResult(extra: { reason?: string } = {}) {
   return {
     imageModels: [],
     videoModels: [],

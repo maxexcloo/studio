@@ -47,7 +47,7 @@ const { customWorkflowGraph } = await import("./graphs.ts");
 const { loraCatalogue, loraInfos } = await import("./lora/info.js");
 const { withLoraTriggers } = await import("./lora/prompts.js");
 const { McpMedia } = await import("./mcp/media.js");
-const { inferModels } = await import("./model/models.js");
+const { inferModels } = await import("./model/models.ts");
 const { createModelCatalogue } = await import("./model/catalogue.js");
 const { imageRequest, radianceInfo } = await import("./providers/radiance.ts");
 const { sanitizeGenerateBody } = await import("./validation.ts");
@@ -216,7 +216,7 @@ test("a cold Radiance profile retains installed LoRAs and catalogue triggers wit
 });
 
 test("a Dream profile proves the exact worker has its base model resident", async (t) => {
-  const { inferModels } = await import("./model/models.js");
+  const { inferModels } = await import("./model/models.ts");
   const { createGenerationSubmission } = await import("./generation-routes.ts");
   const model = inventoryModel;
   const stats = { radiance: [{ id: model, state: "resident" }] };
@@ -380,7 +380,7 @@ test("explicit LoKr deferral survives catalogue metadata and rejects enabled sta
 });
 
 test("Radiance catalogue keeps offering a model after a failed load and exposes Qwen size bounds by its twin", async () => {
-  const { inferModels } = await import("./model/models.js");
+  const { inferModels } = await import("./model/models.ts");
   const model = "qwen-image-2.1-iq8r";
   saveImportedWorkflow({
     studio: {
@@ -423,7 +423,7 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
 });
 
 test("a Radiance profile that loads reference images is offered", async () => {
-  const { inferModels } = await import("./model/models.js");
+  const { inferModels } = await import("./model/models.ts");
   const model = "qwen-image-2.1-turbo-iq8r";
   saveImportedWorkflow({
     studio: {
@@ -467,7 +467,7 @@ test("a Radiance profile that loads reference images is offered", async () => {
 });
 
 test("FLUX.3 [klein] paints a mask on Radiance unless its profile turns inpainting off", async () => {
-  const { inferModels } = await import("./model/models.js");
+  const { inferModels } = await import("./model/models.ts");
   const model = "flux3-klein-bf16";
   const flux3 = (id, capabilities) =>
     saveImportedWorkflow({
@@ -509,7 +509,7 @@ test("FLUX.3 [klein] paints a mask on Radiance unless its profile turns inpainti
 });
 
 test("a masked Qwen edit on Radiance keeps its mask and stages nothing in ComfyUI", async () => {
-  const { inferModels } = await import("./model/models.js");
+  const { inferModels } = await import("./model/models.ts");
   const { createGenerationSubmission } = await import("./generation-routes.ts");
   const model = "qwen-image-2.1-turbo-iq8r";
   const controls = Object.fromEntries(

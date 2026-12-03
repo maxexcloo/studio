@@ -20,7 +20,7 @@ const { backendCandidates, combineBackends } = await import("./backends.js");
 const { guideStore, profileStore } = await import("./store.js");
 const { getCustomWorkflow, metadataFromJson, userWorkflowsDir } =
   await import("../custom-workflows.ts");
-const { inferModels } = await import("../model/models.js");
+const { inferModels } = await import("../model/models.ts");
 const { createModelCatalogue } = await import("../model/catalogue.js");
 const { createGenerationSubmission } = await import("../generation-routes.ts");
 const { putGalleryItems } = await import("../gallery/store.js");
