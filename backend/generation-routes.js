@@ -4,7 +4,7 @@ import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.ts";
-import { assistantRecord } from "./assistant-routes.js";
+import { assistantRecord } from "./assistant-routes.ts";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.ts";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";

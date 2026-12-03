@@ -12,7 +12,7 @@ import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.t
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
 /**
  * The prompt assistant engine: one OpenAI-compatible adapter behind every assistant
- * operation, shared by the Studio UI routes (assistant-routes.js), the queue's writing stage
+ * operation, shared by the Studio UI routes (assistant-routes.ts), the queue's writing stage
  * (prompt-stage.ts) and the MCP assistant and admin tools, so they cannot drift apart.
  *
  * It uses the gateway credentials (STUDIO_ASSISTANT_URL, _KEY) and asks Bifrost for a model
@@ -569,7 +569,9 @@ export function createAssistant(
     now = Date.now,
     resolveSettings = () => gatewaySettings(environment),
     // The running local text model (runtime/services.ts); none without a runtime.
-    localText = async () => null,
+    localText = /** @type {ReturnType<typeof import("./runtime/services.ts").createLocalText>} */ (
+      async () => null
+    ),
   } = {},
 ) {
   if (!resolveSettings()) return null;
@@ -893,15 +895,15 @@ export function createAssistant(
     instruction = "",
     context = "",
     explicit = false,
-    references = [],
+    references = /** @type {import("./domain/model-content.ts").ModelImage[]} */ ([]),
     stack = /** @type {{ name: string, strength?: number, enabled?: boolean }[]} */ ([]),
-    likedExamples,
-    taste = [],
+    likedExamples = /** @type {((limit: number) => Promise<string[]>) | undefined} */ (undefined),
+    taste = /** @type {string[]} */ ([]),
     negative = false,
-    writer,
-    signal,
-    onStart,
-    onDelta,
+    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
+    signal = /** @type {AbortSignal | undefined} */ (undefined),
+    onStart = /** @type {(() => void) | undefined} */ (undefined),
+    onDelta = /** @type {((text: string) => void) | undefined} */ (undefined),
   } = {}) {
     const styles = promptStyleStore();
     const presets = styles.usable("improve");
@@ -1002,10 +1004,10 @@ export function createAssistant(
     guide = /** @type {unknown} */ (null),
     prompt = /** @type {string | undefined} */ (undefined),
     cfg = /** @type {number | undefined} */ (undefined),
-    stack = [],
+    stack = /** @type {{ name: string, triggers?: string[] }[]} */ ([]),
     infos = {},
-    writer,
-    signal,
+    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
+    signal = /** @type {AbortSignal | undefined} */ (undefined),
   } = {}) {
     if (negativeUnused(guide) || profile?.capabilities?.negativePrompt === false)
       return { negative: null, unused: true, source: "guide" };
@@ -1064,12 +1066,12 @@ export function createAssistant(
   async function matchLoras({
     profile = {},
     prompt = /** @type {string | undefined} */ (undefined),
-    negative,
+    negative = /** @type {string | undefined} */ (undefined),
     loras = /** @type {{ name: string, info: unknown }[]} */ ([]),
-    liked = [],
+    liked = /** @type {string[]} */ ([]),
     limit = 4,
-    signal,
-    writer,
+    signal = /** @type {AbortSignal | undefined} */ (undefined),
+    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
   } = {}) {
     const candidates = preFilterLoras({ profile, prompt, loras, liked });
     if (!candidates.length)
@@ -1175,7 +1177,7 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
    * picture was posted under is context either way; `explicit` lets it word explicit content frankly.
    */
   async function describe({
-    images = [],
+    images = /** @type {import("./domain/model-content.ts").ModelImage[]} */ ([]),
     hint = "",
     title = "",
     explicit = false,
@@ -1183,8 +1185,8 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
     guide = null,
     profiles = [],
     loras = [],
-    signal,
-    writer,
+    signal = /** @type {AbortSignal | undefined} */ (undefined),
+    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
   } = {}) {
     const model = await modelFor("describe", explicit, writer);
     const started = now();
@@ -1391,6 +1393,7 @@ Prompt: ${context}`
   }
 
   /** A character's description from its image; the caller checks the model reads images. */
+  /** @param {{ image?: import("./domain/model-content.ts").ModelImage, explicit?: boolean, signal?: AbortSignal }} options */
   async function character({ image, explicit = false, signal } = {}) {
     const model = await modelFor("character", explicit);
     const reply = await chat({

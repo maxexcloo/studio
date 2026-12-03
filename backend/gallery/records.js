@@ -158,7 +158,7 @@ export function storedWritingRecord(value) {
   };
 }
 
-/** A stored `assistant` record (assistant-routes.js assistantRecord), kept to its known fields, or null. */
+/** A stored `assistant` record (assistant-routes.ts assistantRecord), kept to its known fields, or null. */
 export function storedAssistantRecord(value) {
   if (
     !value ||
@@ -201,7 +201,7 @@ export function makePendingItems(id, body) {
     height: Number(body.inpaint?.image?.height || body.height || 0),
     model: body.model || "",
     settings: generationSettings(body),
-    // Written by the prompt assistant: its preset, model and chosen LoRAs (assistant-routes.js assistantRecord).
+    // Written by the prompt assistant: its preset, model and chosen LoRAs (assistant-routes.ts assistantRecord).
     ...(body.assistant ? { assistant: body.assistant } : {}),
     ...(body.originalPrompt ? { originalPrompt: body.originalPrompt } : {}),
     // The prompt the queue's writing stage wrote keeps its thinking, under the prompt in Details.
