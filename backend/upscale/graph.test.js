@@ -117,8 +117,8 @@ test("the graph uses the machine's own device and skips block swap without an of
 });
 
 test("the terminal install clones the worker's pinned pack and installs its requirements", async () => {
-  const { packInstallPlan } = await import("../node-install.js");
-  const { nodePack } = await import("../node-packs.js");
+  const { packInstallPlan } = await import("../node-install.ts");
+  const { nodePack } = await import("../node-packs.ts");
   const { default: sources } = await import("../../worker/sources.json", {
     with: { type: "json" },
   });

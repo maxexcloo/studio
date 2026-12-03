@@ -1,5 +1,19 @@
 import workerSources from "../worker/sources.json" with { type: "json" };
 
+export type NodePack = {
+  name: string;
+  repository: string;
+  folder: string;
+  nodes: string[];
+  commit?: string;
+  ref?: string;
+  search?: string;
+  manager?: string;
+  note?: string;
+  subdir?: string;
+  requirements?: boolean;
+};
+
 /**
  * Every ComfyUI custom node pack Studio knows how to ask for. A model family,
  * a runner or a feature names its pack by id; setup panels then offer the same
@@ -24,7 +38,7 @@ import workerSources from "../worker/sources.json" with { type: "json" };
  * it was when reviewed; `ref` says which. Moving to a newer version is a
  * reviewed change here, never automatic. Last reviewed 2026-09-28.
  */
-export const nodePacks = {
+export const nodePacks: Record<string, NodePack> = {
   seedvr2: {
     name: "SeedVR2 Video Upscaler",
     repository: "https://github.com/numz/ComfyUI-SeedVR2_VideoUpscaler.git",
@@ -117,8 +131,8 @@ export const nodePacks = {
 
 const workerCommits = new Map(workerSources.map(({ url, revision }) => [url, revision]));
 
-export function nodePack(id) {
+export function nodePack(id: string) {
+  if (!Object.hasOwn(nodePacks, id)) throw new Error(`Unknown node pack: ${id}`);
   const pack = nodePacks[id];
-  if (!pack) throw new Error(`Unknown node pack: ${id}`);
   return { id, commit: workerCommits.get(pack.repository), ...pack };
 }

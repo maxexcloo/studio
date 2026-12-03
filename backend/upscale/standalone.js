@@ -8,7 +8,7 @@ import sharp from "sharp";
 
 import { workerReachable } from "../comfy/backends.js";
 import { isTransientComfyError } from "../comfy/queue.js";
-import { nodePacks } from "../node-packs.js";
+import { nodePacks } from "../node-packs.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import {
   mediaFile,
