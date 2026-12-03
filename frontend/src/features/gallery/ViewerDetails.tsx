@@ -9,6 +9,8 @@ import { useSwipeClose } from "../../ui/useSwipeClose";
 import { MediaDetails } from "./MediaDetails";
 import { mediaTitle } from "./mediaLabels";
 import { galleryItemQuery } from "./queries";
+import { ResultMetadataDialog } from "./ResultMetadataDialog";
+import { useItemState } from "./useItemState";
 import { ViewerMetadata, ViewerTitle } from "./ViewerChrome";
 
 import classes from "./MediaViewer.module.css";
@@ -33,6 +35,7 @@ export function ViewerDetails({
   phone,
   close,
   zIndex,
+  editMetadata,
   children,
 }: {
   item: MediaItem;
@@ -43,11 +46,17 @@ export function ViewerDetails({
   phone: boolean;
   close: () => void;
   zIndex?: number;
+  editMetadata?: boolean;
   children?: ReactNode;
 }) {
   const id = useId();
-  const closeSheet = closeWhenTop(id, close);
-  const swipe = useSwipeClose(closeSheet);
+  const [editing, setEditing] = useItemState(item.id, false);
+  const closePanel = () => {
+    setEditing(false);
+    close();
+  };
+  const closeSheet = closeWhenTop(id, closePanel);
+  const swipe = useSwipeClose(closeSheet, !editing);
   const saved = useQuery({
     ...galleryItemQuery(item.id),
     enabled: opened && item.status === "done" && Boolean(item.url),
@@ -62,7 +71,18 @@ export function ViewerDetails({
   const details = (of: MediaItem) => (
     <>
       {children}
-      <MediaDetails key={of.id} item={of} related={related} open={follow} />
+      <MediaDetails
+        key={of.id}
+        item={of}
+        related={related}
+        open={follow}
+        editMetadata={
+          editMetadata && of.status === "done" && of.url ? () => setEditing(true) : undefined
+        }
+      />
+      {opened && editing && (
+        <ResultMetadataDialog item={of} close={() => setEditing(false)} zIndex={zIndex} />
+      )}
     </>
   );
   if (phone)
@@ -73,6 +93,7 @@ export function ViewerDetails({
         onClose={closeSheet}
         position="bottom"
         zIndex={zIndex}
+        trapFocus={!editing}
         size="80%"
         radius="lg"
         styles={{
