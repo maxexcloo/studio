@@ -214,18 +214,16 @@ export function registerGalleryReadRoutes(
   app.get("/api/gallery/filters", (req, res) => {
     const type = String(req.query.type || "");
     const found = ownedSummary(req, "filters", type ? { type } : {}, (rows) => {
-      const models = new Set();
-      const names = [];
+      const models = [];
       const loras = [];
       const tagged = [];
       for (const row of rows) {
-        models.add(row.model);
-        names.push(row.modelName);
+        models.push(row.model);
         loras.push(...galleryLoraNames(row.loras));
         if (row.tags) tagged.push({ caption: { tags: row.tags } });
       }
       return {
-        models: unique([...models, ...names]),
+        models: unique(models),
         loras: unique(loras),
         tags: topCaptionTags(tagged),
       };
