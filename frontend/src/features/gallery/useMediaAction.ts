@@ -67,7 +67,7 @@ export const typedPrompt = (item: MediaItem) =>
 
 /**
  * The video profile that animates this image where the account prefers videos to run
- * (backend/animate-profile.js), or why none can.
+ * (backend/domain/animate-profile.ts), or why none can.
  */
 export const animateProfileQuery = (
   item: Pick<MediaItem, "width" | "height">,

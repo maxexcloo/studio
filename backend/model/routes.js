@@ -1,9 +1,9 @@
-import { animateProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
+import { animateProfile } from "../domain/animate-profile.ts";
 import { directRoute } from "../domain/direct-route.ts";
+import { defaultSides } from "../domain/generation-defaults.ts";
 import { step } from "../event-loop.js";
 import { makesSound } from "../prompt-animate.js";
-import { defaultSides } from "../work-defaults.js";
 import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.js";
 
 /** The catalogue for the browser (/api/models) and Animate's model choice. `catalogue` is model/catalogue.js. */
@@ -43,7 +43,7 @@ export function registerModelRoutes(app, { catalogue }) {
   });
 
   // Every Animate surface asks this before queuing or staging, so it shows the model that will run:
-  // Animate's profile for the account (animate-profile.js), from its catalogue, whether a local video
+  // Animate's profile for the account (animate-profile.ts), from its catalogue, whether a local video
   // worker answered, and the side Studio's default video model runs on.
   app.get("/api/animate/profile", async (req, res) => {
     try {

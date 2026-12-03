@@ -35,7 +35,6 @@ import {
   verifyAccountMcpToken,
 } from "./account-store.js";
 import { listenForAgentSignIn } from "./agent-sign-in.js";
-import { animatedSourceId, dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
 import {
   describeExternalImage,
@@ -69,6 +68,7 @@ import {
   flagEnabled,
 } from "./deployment-settings.js";
 import { createGenerationAdmission } from "./domain/admission.ts";
+import { animatedSourceId, dreamVideoProfile } from "./domain/animate-profile.ts";
 import { createCaptioner } from "./domain/captions.ts";
 import { createChatNotes } from "./domain/chat-notes.ts";
 import { registerCompareRoutes } from "./domain/compare.ts";
@@ -76,6 +76,7 @@ import { createDreamDigest } from "./domain/dream-digest.ts";
 import { registerDreamRoutes } from "./domain/dream-routes.ts";
 import { createDream } from "./domain/dream.ts";
 import { createEnricher } from "./domain/enrich.ts";
+import { defaultSides, dreamWorkSettings } from "./domain/generation-defaults.ts";
 import { registerIdlePassRoutes } from "./domain/idle-work.ts";
 import { createImageSearch, createImageVectors } from "./domain/image-search.ts";
 import { createInbox } from "./domain/inbox.ts";
@@ -234,7 +235,6 @@ import { registerStatusRoutes } from "./status-routes.js";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.js";
-import { defaultSides, dreamWorkSettings } from "./work-defaults.js";
 import {
   dedicatedModelLibrary,
   installedWorkerFiles,

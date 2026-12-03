@@ -20,9 +20,12 @@ import {
   settingSource,
 } from "./deployment-settings.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { defaultTextProfileKey, mediaDefaultProfileKeys } from "./domain/generation-defaults.ts";
+import {
+  defaultTextProfileKey,
+  mediaDefaultProfileKeys,
+  workSettingError,
+} from "./domain/generation-defaults.ts";
 import { adminRefusal } from "./route-access.js";
-import { workSettingError } from "./work-defaults.js";
 
 const refuse = (error) => ({ status: 400, payload: { error } });
 const saved = (payload) => ({ status: 200, payload: { ok: true, ...payload } });

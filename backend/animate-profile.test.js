@@ -7,7 +7,7 @@ import {
   dreamFrames,
   dreamVideoProfile,
   startFrameSize,
-} from "./animate-profile.js";
+} from "./domain/animate-profile.ts";
 
 const slot = (label) => [{ id: "reference", kind: "image", label }];
 const video = (id, label, extra = {}, steps = 8) => ({

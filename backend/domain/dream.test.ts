@@ -17,7 +17,6 @@ import {
   dreamTimingSettings,
 } from "../../shared/dream.ts";
 import { loraStrengthSpread } from "../../shared/profiles.ts";
-import { dreamVideoProfile } from "../animate-profile.js";
 import {
   closeRuntimeDatabase,
   openDatabase,
@@ -26,6 +25,7 @@ import {
 } from "../persistence/runtime.ts";
 import { createPromptStyleStore } from "../prompt-styles.js";
 import { createGenerationAdmission } from "./admission.ts";
+import { dreamVideoProfile } from "./animate-profile.ts";
 import { createChatNotes } from "./chat-notes.ts";
 import { registerDreamRoutes } from "./dream-routes.ts";
 import {
