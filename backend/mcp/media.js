@@ -32,7 +32,7 @@ import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { families } from "../family-catalogue.ts";
 import { topCaptionTags } from "../gallery/filters.ts";
-import { compatibleLoras } from "../lora/policy.js";
+import { compatibleLoras } from "../lora/policy.ts";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { quotaRefusal } from "../providers/cliproxy.ts";
@@ -1162,7 +1162,15 @@ export class McpMedia {
       return {
         hits: await this.uploadHits(
           owner,
-          (await this.galleryPage(owner, { ...filters, uploads: "1" }, 200, "", signal)).items,
+          (
+            await this.galleryPage(
+              owner,
+              { ...filters, uploads: "1", textOnly: "1" },
+              200,
+              "",
+              signal,
+            )
+          ).items,
           limit,
           signal,
         ),

@@ -373,7 +373,7 @@ export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, prof
 
 /**
  * `presets` is what registerPresetRoutes returns (importImage, resolvePreset); `installed()` the
- * files ComfyUI lists per folder; `loraInfo(names)` the LoRA metadata (lora/info.js);
+ * files ComfyUI lists per folder; `loraInfo(names)` the LoRA metadata (lora/info.ts);
  * `catalogue()` the catalogue store.
  */
 export function registerLibraryRoutes(

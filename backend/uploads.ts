@@ -13,7 +13,7 @@ interface UploadRecord {
   negative?: string;
   ownerId?: string;
   prompt?: string;
-  resultSet?: Record<string, unknown> & { index: number };
+  resultSet?: Record<string, unknown> & { id?: string; index: number };
   settings?: Record<string, unknown>;
   size: number;
   source?: Record<string, unknown>;
@@ -50,7 +50,7 @@ export function uploadedGalleryItem(upload: UploadRecord) {
     ...(upload.durationMs ? { durationMs: upload.durationMs } : {}),
     size: upload.size,
     hash: upload.hash,
-    // Where an imported upload came from: its post's link and title (gallery/reddit.js, gallery/import.ts).
+    // Where an imported upload came from: its post's link and title (gallery/reddit.ts, gallery/import.ts).
     ...(upload.source ? { source: upload.source } : {}),
     createdAt: upload.createdAt,
   };

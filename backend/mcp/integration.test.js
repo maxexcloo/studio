@@ -5231,7 +5231,9 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
       (hit) => hit.reference_asset_id,
     );
   assert.deepEqual(await search(alice), ["studio-asset"]);
-  assert.equal(f.requests.findLast((request) => request.path === "/gallery").query.uploads, "1");
+  const uploadQuery = f.requests.findLast((request) => request.path === "/gallery").query;
+  assert.equal(uploadQuery.uploads, "1");
+  assert.equal(uploadQuery.textOnly, "1");
   assert.deepEqual(await search(alice, { query: "beach" }), ["studio-asset"]);
   assert.deepEqual(await search(alice, { query: "otter" }), []);
   const [bobs] = await search(bob);
@@ -9270,7 +9272,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/queue/:action",
     record("queue", (req) =>
       req.params.action === "cancel-all"
-        ? { outcomes: [{ job: { id: "composer-job" }, cancelRequested: true }] }
+        ? { outcomes: [{ job: { id: "composer-job", status: "running" }, cancelRequested: true }] }
         : { ok: true },
     ),
   );
@@ -9307,7 +9309,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(seen.at(-1).path, "/api/queue/pause");
   assert.deepEqual(data(await call(mine, "queue", { action: "cancel_all", scope: "account" })), {
     scope: "account",
-    cancelled: 1,
+    cancelled: 0,
+    cancel_requested: 1,
+    note: "Some jobs are still stopping and may finish and be saved.",
   });
   await failure(mine, "queue", { action: "move", job_id: "composer-job" });
   // Another account's list never adopts a job this account already holds.

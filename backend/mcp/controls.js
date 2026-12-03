@@ -23,8 +23,8 @@ import {
 } from "../../shared/resolution.ts";
 import { upscaleQualities } from "../../shared/upscale.ts";
 // Which generate arguments a profile lets MCP adjust; fixed controls are never advertised.
-import { strengthRange } from "../lora/policy.js";
-import { keptTriggers } from "../lora/prompts.js";
+import { strengthRange } from "../lora/policy.ts";
+import { keptTriggers } from "../lora/prompts.ts";
 
 /** Results per prompt a chat gets unless the user asks for a number. */
 export const mcpGenerationCount = 1;

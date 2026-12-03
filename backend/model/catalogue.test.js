@@ -21,7 +21,7 @@ test.after(() => {
   hung.close();
 });
 
-const { loraCatalogue } = await import("../lora/info.js");
+const { loraCatalogue } = await import("../lora/info.ts");
 const {
   createModelCatalogue,
   dreamCatalogue,

@@ -7,11 +7,11 @@ import type { MediaItem } from "../frontend/src/types.ts";
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
 import { importCivitaiImage, matchResources } from "./civitai/import.js";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
+import { importedImageFile } from "./gallery/files.ts";
 import {
   deleteGalleryFiles,
   forgetGalleryItems,
   galleryItem,
-  importedImageFile,
   visibleGallery,
 } from "./gallery/store.js";
 import { requireLocal } from "./http/route-access.ts";
