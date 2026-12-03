@@ -8,7 +8,7 @@ import { withCatalogueSources } from "../catalogue-downloads.ts";
 import { closeRuntimeDatabase, readRuntimeDocument } from "../persistence/runtime.ts";
 import { modelFiles } from "../upscale/weights.ts";
 import { civitaiAvailability } from "./availability.js";
-import { createCatalogueStore } from "./catalogue.js";
+import { createCatalogueStore } from "./catalogue.ts";
 import { civitaiUpdate, createUpdateChecker, hfUpdate, publicUpdate } from "./updates.ts";
 
 const { model } = JSON.parse(

@@ -14,7 +14,7 @@ import { civitaiLink } from "../civitai/import.js";
 import type { HfRequest } from "../hf-access.ts";
 import type { workerInventory } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.js";
-import { catalogueKinds, splitCatalogueKey } from "./catalogue.js";
+import { catalogueKinds, splitCatalogueKey } from "./catalogue.ts";
 import {
   type CivitaiModel,
   civitaiLinks,

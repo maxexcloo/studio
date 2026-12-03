@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { createCatalogueStore } from "./catalogue.js";
+import { createCatalogueStore } from "./catalogue.ts";
 import { createImportEngine, createImportStore, importId, publicImport } from "./imports.js";
 import { detectLink } from "./sources.ts";
 

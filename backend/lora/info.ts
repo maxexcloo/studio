@@ -1,7 +1,7 @@
 import { workerReachable } from "../comfy/backends.js";
 import { comfy } from "../comfy/comfy.js";
 import { families as modelFamilies } from "../family-catalogue.ts";
-import { catalogueStore } from "../library/catalogue.js";
+import { catalogueStore } from "../library/catalogue.ts";
 import { workerInventory } from "../worker-models.ts";
 import { isRadianceWorker, workerById } from "../workers.ts";
 import {
@@ -237,7 +237,7 @@ export async function loraInfos(
   return result;
 }
 
-/** The catalogue store (library/catalogue.js), with entry families read the way LoRA metadata is. */
+/** The catalogue store (library/catalogue.ts), with entry families read the way LoRA metadata is. */
 export const loraCatalogue = () => catalogueStore({ familiesFromMetadata });
 
 /** Provider and local policy metadata can be checked before submitting an optional stack. */

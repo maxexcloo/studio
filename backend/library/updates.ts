@@ -23,7 +23,7 @@ import { currentDataDir } from "../persistence/data-dir.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { civitaiAvailability } from "./availability.js";
-import { splitCatalogueKey } from "./catalogue.js";
+import { splitCatalogueKey } from "./catalogue.ts";
 import { shareFamily } from "./offers.ts";
 import {
   type CivitaiFile,
@@ -319,7 +319,7 @@ export function publicUpdate(item?: Update | null) {
 
 /**
  * The checker over one data folder. Dependencies are injected so tests run offline:
- *   catalogue                   library/catalogue.js store (entries, edit)
+ *   catalogue                   library/catalogue.ts store (entries, edit)
  *   installed()                 Set of installed catalogue keys
  *   verifyCopies(keys)          physical hash status for candidate keys (worker-models.ts)
  *   json(path)                  Civitai API; hfMetadata(repo) the repository's main revision

@@ -10,7 +10,7 @@ import { civitaiJson, limitedBody } from "../civitai/access.js";
 import { civitaiLink, versionResource } from "../civitai/import.js";
 import { type HfFile, type HfRequest, hfFetch, hfRevision } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.js";
-import { catalogueKinds } from "./catalogue.js";
+import { catalogueKinds } from "./catalogue.ts";
 import { civitaiOffers, hfOffers } from "./offers.ts";
 
 export type CivitaiFile = {

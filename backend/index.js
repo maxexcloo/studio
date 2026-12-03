@@ -284,7 +284,7 @@ app.use((req, res, next) => {
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
-// takes in the model manifest (profile/seed.ts, library/catalogue.js).
+// takes in the model manifest (profile/seed.ts, library/catalogue.ts).
 for (const [name, migrate] of [
   ["seed", () => seedSamples({ dataDir, workflowsDir: userWorkflowsDir, store: profileStore() })],
   ["catalogue", () => loraCatalogue().migrate()],

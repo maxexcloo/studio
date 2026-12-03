@@ -38,7 +38,7 @@ export async function resolveCatalogueInstall(entry, { json, request } = {}) {
   return { ...spec, file: entry.file };
 }
 
-// Provider download specs live in the catalogue's provider layer (library/catalogue.js).
+// Provider download specs live in the catalogue's provider layer (library/catalogue.ts).
 export function libraryDownload(id) {
   return loraCatalogue().download(id);
 }
