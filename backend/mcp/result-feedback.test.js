@@ -10,7 +10,7 @@ import sharp from "sharp";
 const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-result-feedback-"));
 process.env.STUDIO_DATA_DIR = dataDir;
 process.env.STUDIO_MULTI_USER = "1";
-const { createLocalAccount } = await import("../account-store.js");
+const { createLocalAccount } = await import("../account-store.ts");
 const { directRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
 const { setGallery } = await import("../fixtures/gallery.js");

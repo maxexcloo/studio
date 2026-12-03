@@ -36,7 +36,7 @@ import {
   verifyAccountMcpToken,
   verifyLocalAccount,
   wrongCurrentPassword,
-} from "./account-store.js";
+} from "./account-store.ts";
 import { directRoute } from "./domain/direct-route.ts";
 import { accountCookieName, canAdmin, clientOf, cookieToken } from "./http/access.ts";
 import { createGuessLimiter, waitWords } from "./http/guess-limit.ts";

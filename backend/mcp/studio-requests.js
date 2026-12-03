@@ -1,7 +1,7 @@
 import querystring from "node:querystring";
 
 import { outputFilenameBelongsToRequest } from "../account-ownership.ts";
-import { accountAccessForId } from "../account-store.js";
+import { accountAccessForId } from "../account-store.ts";
 import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.js";
 import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.js";
 import { findDirectRoute } from "../domain/direct-route.ts";

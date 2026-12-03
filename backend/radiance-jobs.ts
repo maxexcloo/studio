@@ -4,7 +4,7 @@ import sharp from "sharp";
 
 import { slotMedia } from "../shared/profiles.ts";
 import type { QueueProgress } from "../shared/queue.ts";
-import { accountAccessForId } from "./account-store.js";
+import { accountAccessForId } from "./account-store.ts";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { maskBufferFromDataUrl, radianceMask } from "./comfy/inpaint.ts";
 import { getCustomWorkflow } from "./custom-workflows.ts";
