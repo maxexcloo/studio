@@ -62,7 +62,7 @@ import {
   fullBodyPerson,
   promptListProblem,
   requestedCount,
-} from "./prompt-checks.js";
+} from "./prompt-checks.ts";
 import { compactGuide } from "./prompting.js";
 import { uploadResultPrefix } from "./reference-uploads.js";
 import { output, shortPrompt } from "./results.js";
