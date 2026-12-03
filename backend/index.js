@@ -223,7 +223,7 @@ import {
   referenceAssetForAccount,
   smallImage,
 } from "./references.js";
-import { registerMigrationRoutes } from "./runtime-migrations.js";
+import { registerMigrationRoutes } from "./runtime-migrations.ts";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";

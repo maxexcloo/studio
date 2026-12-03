@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { closeRuntimeDatabase } from "./persistence/runtime.ts";
-import { registerMigrationRoutes } from "./runtime-migrations.js";
+import { registerMigrationRoutes } from "./runtime-migrations.ts";
 
 test("the migrations route answers administrators with every step's plan, and logs each run", async (t) => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-runtime-migrations-"));
