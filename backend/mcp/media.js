@@ -50,7 +50,7 @@ import {
   varyLoras,
   videoLength,
 } from "./controls.js";
-import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
+import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.ts";
 import { choicePool, chooseProfile } from "./tiers.js";
 
 /** What a failed job's own error says, as one sentence for the chat (a Radiance LoRA refusal reads as it was written). */
@@ -323,7 +323,7 @@ export class McpMedia {
     publicUrl,
     signingKey,
     resolveSignedResult,
-    // Studio's routes, called in process (mcp/studio-requests.js createMcpDomainRequest).
+    // Studio's routes, called in process (mcp/studio-requests.ts createMcpDomainRequest).
     domainRequest,
     cloudVideoFailures = () => [],
     cloudHeld = async () => false,

@@ -64,7 +64,7 @@ import {
   requestedCount,
 } from "./prompt-checks.js";
 import { compactGuide } from "./prompting.js";
-import { uploadResultPrefix } from "./reference-uploads.js";
+import { uploadResultPrefix } from "./reference-uploads.ts";
 import { output, shortPrompt } from "./results.js";
 import {
   asksForCloud,

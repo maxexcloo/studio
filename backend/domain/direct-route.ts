@@ -55,7 +55,7 @@ const tables = new WeakMap<object, DirectRoute[]>();
 
 /**
  * A route the HTTP API and MCP share: `run(account, { params, query, body })` answers it, the HTTP
- * handler only sends that answer, and MCP calls `run` in process (mcp/studio-requests.js) after the
+ * handler only sends that answer, and MCP calls `run` in process (mcp/studio-requests.ts) after the
  * same access checks the request would have met.
  */
 export function directRoute(

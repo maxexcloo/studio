@@ -32,7 +32,7 @@ import { controlInstructions, registerGpuTools } from "./gpu.js";
 import { registerManageTools } from "./manage.js";
 import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.js";
-import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
+import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.ts";
 import { registerResultTools } from "./results.js";
 import { registerVariantsTool } from "./variants.js";
 

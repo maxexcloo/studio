@@ -27,7 +27,7 @@ import { imageChangeActions, reportPromptRequest } from "../../shared/suggestion
 import { videoEditKinds } from "../video-previews.ts";
 import { clip } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
-import { uploadResultPrefix } from "./reference-uploads.js";
+import { uploadResultPrefix } from "./reference-uploads.ts";
 
 const maxResults = 50;
 const maxListed = 25;

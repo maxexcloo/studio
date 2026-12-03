@@ -19,7 +19,7 @@ import {
   maxUploadMegabytes,
   uploadLinkMinutes,
   uploadResultPrefix,
-} from "./reference-uploads.js";
+} from "./reference-uploads.ts";
 
 // The status and result tools wait briefly at most: a chat waiting on a tool blocks its turn.
 const wait = z.number().int().min(0).max(20).default(0);

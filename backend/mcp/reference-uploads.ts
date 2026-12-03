@@ -1,7 +1,35 @@
 import crypto from "node:crypto";
 import path from "node:path";
 
-import sharp from "sharp";
+import sharp, { type Metadata } from "sharp";
+
+import type { mcpOwnership } from "../persistence/mcp-ownership.ts";
+import type { saveUpload } from "../references.ts";
+import type { McpCredential } from "./studio-requests.ts";
+
+type UploadClaims = {
+  audience: string;
+  owner: string;
+  nonce: string;
+  expires: number;
+  reference: string;
+};
+type Upload = { buffer: Buffer; name: string };
+type UploadResult = { ok?: boolean; asset: Awaited<ReturnType<typeof saveUpload>>["asset"] };
+type UploadMedia = {
+  publicUrl: string;
+  rows: Pick<ReturnType<typeof mcpOwnership>, "setUpload" | "upload">;
+  seal(prefix: "u2", claims: UploadClaims): string;
+  unseal(parts: string[]): UploadClaims;
+  request(
+    method: "POST",
+    route: "/api/reference-assets/upload",
+    body: { upload: Upload & { mime: string } },
+    owner: string,
+    options: { credential?: McpCredential },
+  ): Promise<UploadResult>;
+  adopt(owner: string, scope: string, resources: { assets: string[] }): void;
+};
 
 export const maxUploadMegabytes = 20;
 export const maxUploadBytes = maxUploadMegabytes * 1_000_000;
@@ -19,9 +47,9 @@ const uploadLinkMs = uploadLinkMinutes * 60 * 1000;
 const saving = "saving";
 
 export class McpReferenceUploads {
-  #media;
+  #media: UploadMedia;
 
-  constructor(media) {
+  constructor(media: UploadMedia) {
     this.#media = media;
   }
 
@@ -30,7 +58,7 @@ export class McpReferenceUploads {
    * sealed like a result link, it takes one image within uploadLinkMs. The reference's row keeps
    * the link open across restarts.
    */
-  link(owner) {
+  link(owner: string) {
     const expires = Date.now() + uploadLinkMs;
     const reference = `upload-link:${crypto.randomBytes(12).toString("base64url")}`;
     this.#media.rows.setUpload(reference, "");
@@ -44,7 +72,7 @@ export class McpReferenceUploads {
     return { url: `${this.#media.publicUrl}/mcp/results/upload/${token}`, expires, reference };
   }
   /** An open upload link's claims, or a throw once it is used, expired, altered or for another studio. */
-  claims(token) {
+  claims(token: string) {
     const parts = String(token || "").split(".");
     if (parts[0] !== "u2") throw new Error("Invalid upload link.");
     const claims = this.#media.unseal(parts);
@@ -56,11 +84,11 @@ export class McpReferenceUploads {
       throw new Error("Invalid upload link.");
     return claims;
   }
-  isOpen({ reference }) {
+  isOpen({ reference }: Pick<UploadClaims, "reference">) {
     return this.#media.rows.upload(reference) === "";
   }
   /** Saves the page's image as the link owner's upload and closes the link; a failed save leaves it open. */
-  async redeem(claims, file, credential) {
+  async redeem(claims: UploadClaims, file: Upload, credential?: McpCredential) {
     if (!this.isOpen(claims)) throw new Error("Invalid upload link.");
     this.#media.rows.setUpload(claims.reference, saving);
     try {
@@ -73,7 +101,7 @@ export class McpReferenceUploads {
     }
   }
   /** A reference_asset_id, with an upload link's reference resolved to the asset its image became. */
-  resolve(id) {
+  resolve(id: string) {
     if (!uploadReferencePattern.test(id)) return id;
     const asset = this.#media.rows.upload(id);
     if (asset && asset !== saving) return asset;
@@ -81,7 +109,7 @@ export class McpReferenceUploads {
       "The user hasn't uploaded the image through its upload link yet. Ask them to, then call again; if the link has expired, call upload_link for a new one.",
     );
   }
-  async fromBase64(owner, base64, filename = "reference.png") {
+  async fromBase64(owner: string, base64: string, filename = "reference.png") {
     if (base64.length > maxUploadBase64) throw new Error(tooLarge);
     if (!/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(base64))
       throw new Error(`That isn't a base64 PNG, JPEG or WebP image. ${attachmentInstructions}`);
@@ -93,9 +121,14 @@ export class McpReferenceUploads {
    * Saves an image as the owner's Studio upload through the studio's own upload route, so the
    * owner's tools take its reference. A HEIC photo becomes a JPEG when sharp can read it.
    */
-  async store(owner, content, filename, { credential, advice = "" } = {}) {
+  async store(
+    owner: string,
+    content: Buffer,
+    filename: string,
+    { credential, advice = "" }: { credential?: McpCredential; advice?: string } = {},
+  ) {
     if (content.length > maxUploadBytes) throw new Error(tooLarge);
-    let metadata = {};
+    let metadata: Partial<Metadata> = {};
     try {
       if (content.length)
         metadata = await sharp(content, { limitInputPixels: 80000000 }).metadata();
@@ -113,10 +146,10 @@ export class McpReferenceUploads {
       } catch {
         throw new Error("Studio can't read this HEIC photo. Choose a PNG, JPEG or WebP image.");
       }
-    if (!["png", "jpeg", "webp"].includes(metadata.format))
+    if (!["png", "jpeg", "webp"].includes(metadata.format ?? ""))
       throw new Error(`That isn't a PNG, JPEG or WebP image.${advice}`);
     // A chat model without the image's bytes tends to send a made-up few-pixel image, which a model's encoder rejects.
-    if (Math.min(metadata.width, metadata.height) < 32)
+    if (Math.min(Number(metadata.width), Number(metadata.height)) < 32)
       throw new Error(`This image is only a few pixels, so it is not the real picture.${advice}`);
     const upload = {
       buffer: content,
