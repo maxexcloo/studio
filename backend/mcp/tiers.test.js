@@ -550,7 +550,7 @@ test('a model named only in the request ("six baby ducks, fast moss") is used wh
   );
 });
 
-// Access tiers above media: the admin tools (mcp-admin.js) and who gets them (mcp.js adminScope).
+// Access tiers above media: the admin tools (mcp/admin.ts) and who gets them (mcp.js adminScope).
 test("admin tools go to administrator accounts by their own token, and through the gateway only with the switch on", async () => {
   process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-tiers-runtime-");
   const { adminScope } = await import("./mcp.js");
