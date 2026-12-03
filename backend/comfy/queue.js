@@ -131,7 +131,9 @@ const droppedRunMessage =
 export function promptTracker(
   promptId,
   {
-    request,
+    request = /** @type {ReturnType<typeof import("./comfy.js").comfyOn> | undefined} */ (
+      undefined
+    ),
     now = Date.now,
     lostAfterMs = defaultLostAfterMs,
     busyLostAfterMs = defaultBusyLostAfterMs,

@@ -20,7 +20,7 @@ import {
 } from "./gallery/records.js";
 import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
-import { jobs, runJob } from "./jobs.js";
+import { jobs, runJob } from "./jobs.ts";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { loraInfos } from "./lora/info.js";
 import { withLoraTriggers } from "./lora/prompts.js";

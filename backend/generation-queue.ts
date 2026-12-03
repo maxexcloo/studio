@@ -30,7 +30,7 @@ import { withPngText } from "./gallery/png-text.ts";
 import { storedWritingRecord } from "./gallery/records.js";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import type { createGenerationSubmission } from "./generation-routes.js";
-import { jobs, setTerminalJob } from "./jobs.js";
+import { jobs, setTerminalJob } from "./jobs.ts";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import type { createModelCatalogue } from "./model/catalogue.js";

@@ -15,7 +15,7 @@ import { generationEstimate, recordGeneration } from "./domain/timings.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.ts";
-import { jobs, setTerminalJob } from "./jobs.js";
+import { jobs, setTerminalJob } from "./jobs.ts";
 import { noteIngested } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
@@ -117,7 +117,7 @@ export async function drainRadianceImages(deadline: number) {
       delay(remaining, undefined, { ref: false }),
     ]);
 }
-const stopping = (id: string) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status);
+const stopping = (id: string) => ["cancelling", "cancelled"].includes(jobs.get(id)?.status ?? "");
 /** Ended outside the run, as when an administrator restarts Radiance: it saves nothing more. */
 const ended = (id: string) => Boolean(jobs.get(id)?.terminalAt);
 

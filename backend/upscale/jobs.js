@@ -10,7 +10,7 @@ import { upscaleWork } from "../domain/upscale-timing.ts";
 import { outputsFrom } from "../gallery/records.js";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
-import { jobs, setTerminalJob, trackUpscale } from "../jobs.js";
+import { jobs, setTerminalJob, trackUpscale } from "../jobs.ts";
 import { ingestRunResults, removeComfyFiles } from "../media-store.ts";
 import { workerById } from "../workers.ts";
 import {
@@ -74,7 +74,7 @@ async function finishUpscale(target, jobId, output, plan) {
 /**
  * Listens from before the prompt is queued, so an idle ComfyUI's start is
  * heard and times the upscale. `run.promptId`, once known, guards against
- * strays; `run.clock` is the job's place on the queue's clock (jobs.js).
+ * strays; `run.clock` is the job's place on the queue's clock (jobs.ts).
  */
 function watchUpscaleProgress(worker, clientId, target, run) {
   let socket;

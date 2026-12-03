@@ -9,7 +9,7 @@ import test from "node:test";
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-radiance-jobs-"));
 process.env.STUDIO_DATA_DIR = scratch;
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
-const { jobs, setTerminalJob } = await import("./jobs.js");
+const { jobs, setTerminalJob } = await import("./jobs.ts");
 const { runRadianceJob, recoverRadianceJob, orderedRadianceReferences, stopRadianceImage } =
   await import("./radiance-jobs.ts");
 const { createGenerationQueueAdapter } = await import("./domain/generation-adapter.ts");

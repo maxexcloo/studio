@@ -183,7 +183,7 @@ export function createJobRecovery({
     absentSince.delete(id);
     return true;
   };
-  // A job its runner (jobs.js) is still following: progress, delivery and timing are the runner's.
+  // A job its runner (jobs.ts) is still following: progress, delivery and timing are the runner's.
   const runnerOwned = (id: string) => {
     const current = jobs.get(id);
     return Boolean(current && !current.recovered && !current.terminalAt);
