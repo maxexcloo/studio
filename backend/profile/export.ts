@@ -20,8 +20,50 @@ import { ZipFile } from "yazl";
 import { writeBytesFile } from "../persistence/json-store.ts";
 import { hashOf, validId } from "./store.js";
 
+type Hashes = Record<string, string>;
+type Revision = {
+  version?: number;
+  origin?: string;
+  by?: string;
+  aiDrafted?: boolean;
+  seedHash?: string;
+  exportedHash?: string;
+};
+type ArchiveOptions = {
+  workflowsDir: string;
+  profiles: { metas(): Record<string, Revision> };
+  guides: {
+    read():
+      | (Record<string, unknown> & {
+          meta?: Record<string, Revision>;
+          packs?: Record<string, { name?: unknown }>;
+        })
+      | null
+      | undefined;
+  };
+  manifestFile?: string;
+  by?: string;
+  studioVersion?: string;
+  now?: Date;
+};
+type ProfileSummary = {
+  name: string;
+  version: number;
+  origin: string;
+  aiDrafted: boolean;
+  by: string;
+  changedSinceSeed: boolean;
+  changedSinceExport: boolean;
+  hash: string;
+};
+type ExportOptions = ArchiveOptions & {
+  dataDir: string;
+  profiles: { markExported(hashes: Hashes): void };
+  guides: { markExported(hashes: Hashes): void };
+};
+
 const exportsKept = 20;
-const json = (value) => `${JSON.stringify(value, null, 2)}\n`;
+const json = (value: unknown) => `${JSON.stringify(value, null, 2)}\n`;
 
 /**
  * The bundle's files and summary, without writing anything. `profiles` and `guides` are the
@@ -35,11 +77,14 @@ export function buildExport({
   by = "",
   studioVersion = "",
   now = new Date(),
-}) {
+}: ArchiveOptions) {
   const files = [];
-  const summary = { profiles: [], guides: [] };
+  const summary: {
+    profiles: (ProfileSummary & { id: string })[];
+    guides: (ProfileSummary & { packId: string })[];
+  } = { profiles: [], guides: [] };
   const metas = profiles.metas();
-  let names = [];
+  let names: string[] = [];
   try {
     names = fs
       .readdirSync(workflowsDir)
@@ -110,7 +155,7 @@ export function buildExport({
       /* No manifest to export. */
     }
   }
-  const strip = ({ hash: _hash, ...item }) => item;
+  const strip = <T extends { hash: string }>({ hash: _hash, ...item }: T) => item;
   const report = {
     format: 2,
     layout: "ai",
@@ -142,7 +187,7 @@ export function buildExport({
 }
 
 /** Builds the archive, keeps it under `<data>/exports` and records what it held. */
-export async function writeExport({ dataDir, ...options }) {
+export async function writeExport({ dataDir, ...options }: ExportOptions) {
   const now = options.now || new Date();
   const built = buildExport({ ...options, now });
   const zip = new ZipFile();
