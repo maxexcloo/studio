@@ -5,7 +5,7 @@ import path from "node:path";
 import test from "node:test";
 
 import { loraCompatibility, loraDefaultStrength } from "../../shared/profiles.ts";
-import { enrichLocalLoraInfo } from "../lora/catalogue.js";
+import { enrichLocalLoraInfo } from "../lora/catalogue.ts";
 import { strengthRange } from "../lora/policy.ts";
 import { mcpLoras, prepareLoras } from "../mcp/controls.js";
 import { createCatalogueStore } from "./catalogue.js";

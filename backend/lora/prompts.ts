@@ -1,6 +1,6 @@
 import { activeLora, loraTriggerWords } from "../../shared/profiles.ts";
 // What a stacked LoRA adds to a prompt (its trigger words, leading), and the negative a profile's guide recommends.
-import { cleanTriggers } from "./catalogue.js";
+import { cleanTriggers } from "./catalogue.ts";
 
 type Prompting = { negative?: { effect?: string; default?: unknown } | null };
 
