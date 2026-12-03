@@ -1,10 +1,10 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { accountOutputSubfolder } from "./account-ownership.js";
-import { dataDir } from "./data-dir.js";
-import { outputFolderName } from "./domain/data-names.ts";
-import { isInside } from "./domain/paths.ts";
+import { accountOutputSubfolder } from "../account-ownership.js";
+import { dataDir } from "../data-dir.js";
+import { outputFolderName } from "../domain/data-names.ts";
+import { isInside } from "../domain/paths.ts";
 
 /**
  * Studio-owned media storage. With it, ComfyUI is a worker: each finished output
@@ -16,7 +16,7 @@ import { isInside } from "./domain/paths.ts";
 
 export const mediaType = "media";
 /** A data folder's media folder: STUDIO_MEDIA_DIR, else its `media`. */
-const mediaRootFor = (directory) =>
+const mediaRootFor = (directory: string) =>
   path.resolve(process.env.STUDIO_MEDIA_DIR || path.join(directory, "media"));
 export const mediaRoot = mediaRootFor(dataDir);
 
@@ -30,14 +30,14 @@ export const outputMediaPattern =
   /\.(png|jpe?g|webp|gif|avif|bmp|tiff?|mp4|webm|mov|mkv|m4v|flac|mp3|wav|ogg|opus|m4a|aac)$/i;
 /** The output files that are videos. */
 export const videoPattern = /\.(mp4|webm|mov|mkv|m4v)$/i;
-const inDotFolder = (subfolder) =>
+const inDotFolder = (subfolder: string) =>
   String(subfolder || "")
     .split(/[\\/]/)
     .some((part) => part.startsWith("."));
 
 // A few folders hold every file, so each is resolved once (gallery pages check thousands of files).
-const mediaFolders = new Map();
-function mediaFolder(subfolder) {
+const mediaFolders = new Map<string, string | null>();
+function mediaFolder(subfolder: string) {
   let folder = mediaFolders.get(subfolder);
   if (folder !== undefined) return folder;
   const resolved = path.resolve(mediaRoot, subfolder);
@@ -53,7 +53,7 @@ function mediaFolder(subfolder) {
 }
 
 /** Where a media file lives (or would live); null for anything outside the media folder or in a dot folder. */
-export function mediaPath(filename, subfolder = "") {
+export function mediaPath(filename: unknown, subfolder: unknown = "") {
   if (
     !filename ||
     filename !== path.basename(String(filename)) ||
@@ -66,7 +66,7 @@ export function mediaPath(filename, subfolder = "") {
 }
 
 /** An existing media file, checked on its real path so a symlink cannot lead outside; null otherwise. */
-export function mediaFile(filename, subfolder = "") {
+export function mediaFile(filename: unknown, subfolder: unknown = "") {
   const file = mediaPath(filename, subfolder);
   if (!file) return null;
   try {
@@ -78,7 +78,7 @@ export function mediaFile(filename, subfolder = "") {
 }
 
 /** A gallery URL's media file reference, or null when it is not a Studio media URL. */
-export function mediaParams(url) {
+export function mediaParams(url: unknown) {
   const value = String(url || "");
   if (
     !value.startsWith("/comfy/view?") &&
@@ -91,11 +91,11 @@ export function mediaParams(url) {
   return { filename: params.get("filename") || "", subfolder: params.get("subfolder") || "" };
 }
 
-export function isMediaUrl(url) {
+export function isMediaUrl(url: unknown) {
   return Boolean(mediaParams(url));
 }
 
-export function mediaUrls(filename, subfolder) {
+export function mediaUrls(filename: string, subfolder: string) {
   const query = new URLSearchParams({ filename, subfolder, type: mediaType }).toString();
   return { url: `/comfy/view?${query}`, thumbnailUrl: `/comfy/thumb?${query}` };
 }

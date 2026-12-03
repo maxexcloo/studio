@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { sendMediaBuffer } from "./media-response.js";
+import { sendMediaBuffer } from "./comfy/media-response.ts";
 
 function request(range) {
   const res = {

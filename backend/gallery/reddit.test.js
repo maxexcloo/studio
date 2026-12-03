@@ -17,7 +17,7 @@ const { registerGalleryReadRoutes } = await import("./routes.js");
 const { registerLinkImportRoute } = await import("./links.js");
 const { findDirectRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
-const { mediaFile, mediaParams } = await import("../media-paths.js");
+const { mediaFile, mediaParams } = await import("../persistence/media-paths.ts");
 const { withPngText } = await import("../png-text.js");
 const { openDatabase } = await import("../persistence/runtime.ts");
 

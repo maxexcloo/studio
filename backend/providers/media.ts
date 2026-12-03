@@ -5,7 +5,7 @@ import sharp from "sharp";
 import type { QueueMedia } from "../../shared/queue.ts";
 import { modelOf } from "../domain/queue.ts";
 import type { OwnedJob } from "../domain/store.ts";
-import { mediaUrls } from "../media-paths.js";
+import { mediaUrls } from "../persistence/media-paths.ts";
 import { digest } from "../values.js";
 
 /** Provider outputs use existing Studio media names and result-link shapes. */

@@ -202,7 +202,7 @@ test(
 );
 
 test("a Studio video downloads as a looping GIF", { skip: !available }, async () => {
-  const { mediaPath } = await import("./media-paths.js");
+  const { mediaPath } = await import("./persistence/media-paths.ts");
   const file = mediaPath("gif-source.mp4", "");
   fs.mkdirSync(path.dirname(file), { recursive: true });
   execFileSync(encoder, [
@@ -220,7 +220,7 @@ test("a Studio video downloads as a looping GIF", { skip: !available }, async ()
     "yuv420p",
     file,
   ]);
-  const { mediaType } = await import("./media-paths.js");
+  const { mediaType } = await import("./persistence/media-paths.ts");
   const gif = await previews.getComfyVideoGif("gif-source.mp4", "", mediaType);
   assert.equal(gif.subarray(0, 6).toString(), "GIF89a");
   // Its logical screen is at most 480 pixels wide.

@@ -4,8 +4,7 @@ import { Readable } from "node:stream";
 import { pipeline } from "node:stream/promises";
 
 import { outputFilenameBelongsToRequest } from "../account-ownership.js";
-import { mediaType, outputMediaPattern, videoPattern } from "../media-paths.js";
-import { derivedMediaCache, immutableMediaCache } from "../media-response.js";
+import { mediaType, outputMediaPattern, videoPattern } from "../persistence/media-paths.ts";
 import { getThumbnail } from "../thumbnails.js";
 import {
   getComfyVideoGif,
@@ -23,6 +22,7 @@ import {
   noteComfyFetchError,
   noteComfyReachable,
 } from "./comfy.js";
+import { derivedMediaCache, immutableMediaCache } from "./media-response.ts";
 
 // Accounts read their own outputs: ComfyUI's output folder, or Studio-owned media.
 export const ownerMediaTypes = new Set(["output", mediaType]);

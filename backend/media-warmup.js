@@ -9,8 +9,8 @@ import {
   isGalleryHidden,
 } from "./gallery/store.js";
 import { yieldToEventLoop } from "./json-store.js";
-import { mediaType, videoPattern } from "./media-paths.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
+import { mediaType, videoPattern } from "./persistence/media-paths.ts";
 import { buildStats, cacheLimitBytes, viewParams, warmThumbnail } from "./thumbnails.js";
 import {
   encoderIdle,

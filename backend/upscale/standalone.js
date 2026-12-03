@@ -9,6 +9,7 @@ import sharp from "sharp";
 import { workerReachable } from "../comfy/backends.js";
 import { isTransientComfyError } from "../comfy/queue.js";
 import { writeBytesFileAsync } from "../json-store.js";
+import { nodePacks } from "../node-packs.js";
 import {
   mediaFile,
   mediaParams,
@@ -16,8 +17,7 @@ import {
   mediaSubfolder,
   mediaUrls,
   videoPattern,
-} from "../media-paths.js";
-import { nodePacks } from "../node-packs.js";
+} from "../persistence/media-paths.ts";
 import { referenceImageBytes } from "../references.js";
 import { parkedWorkers } from "../runtime/services.ts";
 import { probeVideo } from "../video-previews.js";

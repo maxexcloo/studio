@@ -9,9 +9,9 @@ import { findDirectRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
 import { routeLabel, step } from "../event-loop.js";
 import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
-import { mediaType, outputMediaPattern } from "../media-paths.js";
 import { mcpAccount, multiUserEnabled } from "../multi-user-auth.js";
 import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.js";
+import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { mcpOutputPath } from "./media.js";
 
 /** A signed MCP result link's file for its owner, as `{ content, mime }`, or null. */

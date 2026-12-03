@@ -25,7 +25,7 @@ const { makePendingItems } = await import("./gallery/records.js");
 const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
   await import("./gallery/store.js");
 const { readImageMetadata } = await import("./image-metadata.js");
-const { mediaFile } = await import("./media-paths.js");
+const { mediaFile } = await import("./persistence/media-paths.ts");
 const { recordGeneration } = await import("./domain/timings.ts");
 const sharp = (await import("sharp")).default;
 const { createGenerationSubmission } = await import("./generation-routes.js");

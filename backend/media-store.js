@@ -5,7 +5,7 @@ import { comfy } from "./comfy/comfy.js";
 import { logWarning } from "./crash-log.js";
 import { dataDir } from "./data-dir.js";
 import { writeBytesFileAsync } from "./json-store.js";
-import { mediaPath, mediaSubfolder, mediaUrls } from "./media-paths.js";
+import { mediaPath, mediaSubfolder, mediaUrls } from "./persistence/media-paths.ts";
 import { runtimeDatabase } from "./persistence/runtime.ts";
 import { workerTokenHeader } from "./workers.js";
 
@@ -32,7 +32,7 @@ export function noteIngested(jobIds) {
   }
 }
 /**
- * ComfyUI as a worker (media-paths.js): a finished output is copied over
+ * ComfyUI as a worker (media-paths.ts): a finished output is copied over
  * ComfyUI's /view API into Studio media, and only once that copy is safely on
  * disk is ComfyUI asked to delete its own (comfyui/studio_worker). An output that
  * cannot be fetched keeps its ComfyUI address, so nothing is lost.

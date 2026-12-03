@@ -7,9 +7,9 @@ import { catalogueDownload } from "../catalogue-downloads.js";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
 import { outputFolderName } from "../domain/data-names.ts";
 import { families } from "../family-catalogue.js";
-import { videoPattern } from "../media-paths.js";
 import { classifyModel } from "../model/families.js";
 import { nodePacks } from "../node-packs.js";
+import { videoPattern } from "../persistence/media-paths.ts";
 import { digest } from "../values.js";
 import { modelFiles, vaeFile } from "./weights.js";
 

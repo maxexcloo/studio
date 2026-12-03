@@ -7,7 +7,7 @@ import { activeLora } from "../../shared/profiles.ts";
 import { titleCase } from "../../shared/titles.ts";
 import { hasReferenceImage } from "../domain/workflow-modes.ts";
 import { keptTriggers } from "../lora/prompts.js";
-import { videoPattern } from "../media-paths.js";
+import { videoPattern } from "../persistence/media-paths.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.js";
 
 export function promptTitle(text = "") {
