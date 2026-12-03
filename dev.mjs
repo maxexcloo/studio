@@ -70,7 +70,7 @@ if (demoWorker)
   ]);
 
 const children = [
-  spawn(process.execPath, ["--watch", "--watch-preserve-output", "backend/index.js"], {
+  spawn(process.execPath, ["--watch", "--watch-preserve-output", "backend/index.ts"], {
     cwd: root,
     env: environment,
     stdio: "inherit",

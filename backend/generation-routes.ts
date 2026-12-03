@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 
-import type { GenerationInput as MediaInput, Profile } from "../frontend/src/types.ts";
+import type { GenerationInput as MediaInput } from "../frontend/src/types.ts";
 import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import type { GenerationInput } from "../shared/queue.ts";
 import { snapDimension } from "../shared/resolution.ts";
@@ -37,6 +37,7 @@ import { loraInfos } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
 import { workflowLoraBase } from "./lora/radiance.ts";
 import { loraAllowed } from "./model/catalogue.ts";
+import type { ModelProfile as Profile } from "./model/models.ts";
 import { recordGenerationPrompts } from "./prompt-history.ts";
 import { RadianceClient, isRadianceNode, radianceSizeStep } from "./providers/radiance.ts";
 import {

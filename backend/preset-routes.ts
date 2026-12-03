@@ -22,13 +22,12 @@ import {
 import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.ts";
 import { presetGrade } from "./library/grade.ts";
-import type { createModelCatalogue } from "./model/catalogue.ts";
 import { getFileThumbnail } from "./thumbnails.ts";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
 type PresetRequest = Request<{ id: string }>;
 type PresetOptions = {
-  models: ReturnType<typeof createModelCatalogue>["catalogueModels"];
+  models: () => Promise<Parameters<typeof matchResources>[1]>;
   json?: typeof civitaiJson;
   imageRequest?: typeof civitaiFetch;
   download?: typeof startLibraryDownload;

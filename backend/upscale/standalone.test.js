@@ -225,7 +225,7 @@ for (const [mode, engine = "seedvr2", kind = "image"] of [
         fs.rmSync(scratch, { recursive: true, force: true });
       });
       async function start() {
-        studio = fork(new URL("../index.js", import.meta.url), {
+        studio = fork(new URL("../index.ts", import.meta.url), {
           env: {
             ...process.env,
             HOST: "127.0.0.1",

@@ -16,7 +16,7 @@ test(
   { timeout: 30_000 },
   async (t) => {
     const directory = fs.mkdtempSync(path.join(os.tmpdir(), "studio-characters-http-"));
-    const child = fork(fileURLToPath(new URL("./index.js", import.meta.url)), [], {
+    const child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
       env: {
         PATH: process.env.PATH,
         PORT: "0",

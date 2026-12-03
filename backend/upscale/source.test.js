@@ -178,7 +178,7 @@ test(
     const comfyUrl = "http://127.0.0.1:" + proxy.address().port;
     let server;
     async function start() {
-      server = fork(path.join(here, "index.js"), [], {
+      server = fork(path.join(here, "index.ts"), [], {
         cwd: path.join(here, ".."),
         env: {
           ...process.env,

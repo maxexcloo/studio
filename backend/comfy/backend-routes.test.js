@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
 import { testImageProfile, writeTestWorkflows } from "../fixtures/test-workflows.js";
 
-const here = path.dirname(fileURLToPath(new URL("../index.js", import.meta.url)));
+const here = path.dirname(fileURLToPath(new URL("../index.ts", import.meta.url)));
 const source = fixtureObjectInfo();
 const imageInfo = structuredClone(source);
 imageInfo.CheckpointLoaderSimple.input.required.ckpt_name[0] = ["sd_xl_base_1.0.safetensors"];
@@ -54,7 +54,7 @@ let server;
 let base;
 
 async function start(useVideo = true, runtimeDir = dataDir) {
-  server = fork(path.join(here, "index.js"), [], {
+  server = fork(path.join(here, "index.ts"), [], {
     cwd: path.join(here, ".."),
     env: {
       ...process.env,

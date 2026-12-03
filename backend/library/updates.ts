@@ -45,7 +45,7 @@ type CatalogueEntry = Record<string, unknown> & {
   baseModel?: string;
   file: string;
   sha256?: string;
-  source?: Source;
+  source?: Source | null;
 };
 type DownloadSpec = FileLocation & { id: string; label?: string; url: string; sourceUrl?: string };
 type Choice = {

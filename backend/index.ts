@@ -7,7 +7,7 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 
-import express from "express";
+import express, { type Request, type RequestHandler } from "express";
 import sharp from "sharp";
 
 import {
@@ -67,11 +67,11 @@ import { createGenerationAdmission } from "./domain/admission.ts";
 import { animatedSourceId, dreamVideoProfile } from "./domain/animate-profile.ts";
 import { createCaptioner } from "./domain/captions.ts";
 import { createChatNotes } from "./domain/chat-notes.ts";
-import { registerCompareRoutes } from "./domain/compare.ts";
+import { type ComparisonRecord, registerCompareRoutes } from "./domain/compare.ts";
 import { createDreamDigest } from "./domain/dream-digest.ts";
 import { registerDreamRoutes } from "./domain/dream-routes.ts";
 import { createDream } from "./domain/dream.ts";
-import { createEnricher } from "./domain/enrich.ts";
+import { type EnrichItem, createEnricher } from "./domain/enrich.ts";
 import { defaultSides, dreamWorkSettings } from "./domain/generation-defaults.ts";
 import { registerIdlePassRoutes } from "./domain/idle-work.ts";
 import { createImageSearch, createImageVectors } from "./domain/image-search.ts";
@@ -84,7 +84,7 @@ import { createReflection, registerReflectionRoutes } from "./domain/reflection.
 import { registerResultSetRoutes, setPrompts } from "./domain/result-sets.ts";
 import { createReview } from "./domain/review.ts";
 import { registerMaintenanceRoutes, registerQueueRoutes } from "./domain/routes.ts";
-import { Store, queuePriority } from "./domain/store.ts";
+import { type OwnedJob, Store, queuePriority } from "./domain/store.ts";
 import { createPromptSuggester } from "./domain/suggested-prompts.ts";
 import {
   createNextStepWork,
@@ -114,6 +114,7 @@ import {
   registerGalleryReadRoutes,
 } from "./gallery/routes.ts";
 import {
+  type GalleryRatingChange,
   cleanupGalleryState,
   countGalleryItems,
   deleteOwnedGalleryItems,
@@ -152,7 +153,7 @@ import { clientOf } from "./http/access.ts";
 import { listenForAgentSignIn } from "./http/agent-sign-in.ts";
 import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
 import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
-import { createJobRecovery } from "./job-recovery.ts";
+import { type RecoveryItem, createJobRecovery } from "./job-recovery.ts";
 import { jobs, setTerminalJob } from "./jobs.ts";
 import { modelFileReferences, profileDefinitions } from "./library/file-users.ts";
 import { importStore } from "./library/imports.ts";
@@ -288,11 +289,13 @@ app.use(requestGuard({ network: networkListening }));
 for (const [name, migrate] of [
   ["seed", () => seedSamples({ dataDir, workflowsDir: userWorkflowsDir, store: profileStore() })],
   ["catalogue", () => loraCatalogue().migrate()],
-]) {
+] as const) {
   try {
     migrate();
   } catch (error) {
-    logWarning(`The ${name} start-up step failed: ${error.message}`);
+    logWarning(
+      `The ${name} start-up step failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }
 // GPU deployments Studio scales (runtime/bootstrap.ts); the control MCP tools and Settings › Workers drive it.
@@ -346,7 +349,7 @@ const mcp = registerMcpRoutes(app, {
         administrator: true,
         loads: workerLoads(generationQueue),
       })
-    ).workers,
+    ).workers ?? [],
   gatewayAdminTools,
   baseUrl: () => `http://127.0.0.1:${port}`,
   allowedHost: (req) => hostAllowed(req.headers.host, { network: networkListening }),
@@ -365,6 +368,11 @@ const mcp = registerMcpRoutes(app, {
   chatTaste: (ownerId) => tasteLines(taste.area(ownerId, "chats")),
   accountPreferences,
 });
+function activeAccount(ownerId: string) {
+  const account = accountAccessForId(ownerId);
+  return account?.authenticated ? account : null;
+}
+
 const cloudProvider = configuredCliProxy();
 const directCloud =
   cloudProvider &&
@@ -372,7 +380,7 @@ const directCloud =
     provider: cloudProvider,
     workflows: loadCustomWorkflows,
     buildProfile,
-    accountForOwner: accountAccessForId,
+    accountForOwner: activeAccount,
     mayUseProfile: mayUseGenerationProfile,
     composePrompt: composeWorkflowPrompt,
     reference: async (account, id) =>
@@ -406,13 +414,21 @@ const recoverRunningJobs = createJobRecovery({
       galleryItems({
         status: ["pending", "failed", "cancelled"],
         since: Date.now() - 86_400_000,
-      }).filter((item) => !item.url && !isRadianceWorker(workerById(item.settings?.comfyBackend))),
+      }).filter((item) => {
+        const worker = item.settings?.comfyBackend;
+        return (
+          !item.url &&
+          !isRadianceWorker(workerById(typeof worker === "string" ? worker : undefined))
+        );
+      }),
     job: (id) => galleryItems({ jobId: id }),
     save: putGalleryItems,
     replace: (id, outputs) => {
       forgetGalleryItems(galleryItems({ jobId: id }).filter((item) => !item.url));
       putGalleryItems(
-        outputs.filter((item) => !hasGalleryItems({ named: [item.url], status: "done" })),
+        outputs.filter(
+          (item) => !item.url || !hasGalleryItems({ named: [item.url], status: "done" }),
+        ),
       );
     },
   },
@@ -431,7 +447,11 @@ const recoverRunningJobs = createJobRecovery({
  * leave ComfyUI. ComfyUI's copies go only after the caller has put the records
  * in the gallery and it is on disk.
  */
-async function ingestRecoveredRecords(backend, records, promptIds = []) {
+async function ingestRecoveredRecords(
+  backend: string,
+  records: RecoveryItem[],
+  promptIds: string[] = [],
+) {
   if (!records.length) return records;
   const moved = await ingestRecords(backend, records);
   // A history record carries the size asked for; the saved file's own size is what the run drew.
@@ -445,7 +465,10 @@ async function ingestRecoveredRecords(backend, records, promptIds = []) {
   );
   if (moved.comfyFiles.length) {
     const ids = [
-      ...new Set([...promptIds, ...records.map((item) => item.promptId).filter(Boolean)]),
+      ...new Set([
+        ...promptIds,
+        ...records.map((item) => item.promptId).filter((id): id is string => Boolean(id)),
+      ]),
     ];
     setTimeout(
       () =>
@@ -478,7 +501,7 @@ async function recoverGalleryFromHistory() {
  * The gate for everyone else. Account mode needs an account; single-user mode
  * answers only this computer (a proxy always counts as someone else).
  */
-function requireSignedIn(req, res, next) {
+const requireSignedIn: RequestHandler = (req, res, next) => {
   if (!gatedPath(req.path)) return next();
   if (multiUserEnabled) return enforceMultiUserRequest(req, res, next, { accountForRequest });
   if (clientOf(req).thisComputer) return next();
@@ -487,13 +510,15 @@ function requireSignedIn(req, res, next) {
     error:
       "Only this computer can open this single-user Studio. Use account mode (STUDIO_MULTI_USER=1) for other devices.",
   });
-}
+};
 
 app.use(requireSignedIn);
 // Bodies are read only once the gate lets a request through.
 app.use(express.json({ limit: "25mb" }));
-const runtimeRequester = (req) =>
-  req.studioAccount?.userId ? `account:${req.studioAccount.userId}` : "local";
+const runtimeRequester = (req: Request & NonNullable<Parameters<typeof ownerIdForRequest>[0]>) => {
+  const owner = ownerIdForRequest(req);
+  return owner ? `account:${owner}` : "local";
+};
 registerRuntimeStatus(
   app,
   runtime,
@@ -529,28 +554,30 @@ registerModelRoutes(app, { catalogue });
 registerModelDownloadRoutes(app, { loadComfyContext });
 const presetRoutes = registerPresetRoutes(app, { models: presetModels });
 // The Library (library/routes.ts): imports, their records and grades, and what is installed with its provenance.
-const unique = (...lists) => [
-  ...new Set(lists.flat().filter((name) => typeof name === "string" && name)),
+const unique = (...lists: unknown[][]) => [
+  ...new Set(
+    lists.flat().filter((name): name is string => typeof name === "string" && Boolean(name)),
+  ),
 ];
 /** The model files a ComfyUI node list offers, by folder. */
-const installedFiles = (info) => ({
-  loras: optionsFor(info, "LoraLoader", "lora_name"),
-  checkpoints: optionsFor(info, "CheckpointLoaderSimple", "ckpt_name"),
+const installedFiles = (info: Parameters<typeof optionsFor>[0]) => ({
+  loras: optionsFor<string>(info, "LoraLoader", "lora_name"),
+  checkpoints: optionsFor<string>(info, "CheckpointLoaderSimple", "ckpt_name"),
   diffusion_models: unique(
-    optionsFor(info, "UNETLoader", "unet_name"),
-    optionsFor(info, "UnetLoaderGGUF", "unet_name"),
+    optionsFor<string>(info, "UNETLoader", "unet_name"),
+    optionsFor<string>(info, "UnetLoaderGGUF", "unet_name"),
   ),
   text_encoders: unique(
-    optionsFor(info, "CLIPLoader", "clip_name"),
-    optionsFor(info, "CLIPLoaderGGUF", "clip_name"),
+    optionsFor<string>(info, "CLIPLoader", "clip_name"),
+    optionsFor<string>(info, "CLIPLoaderGGUF", "clip_name"),
   ),
-  vae: optionsFor(info, "VAELoader", "vae_name"),
-  clip_vision: optionsFor(info, "CLIPVisionLoader", "clip_name"),
+  vae: optionsFor<string>(info, "VAELoader", "vae_name"),
+  clip_vision: optionsFor<string>(info, "CLIPVisionLoader", "clip_name"),
   SEEDVR2: unique(
-    optionsFor(info, "SeedVR2LoadDiTModel", "model"),
-    optionsFor(info, "SeedVR2LoadVAEModel", "model"),
+    optionsFor<string>(info, "SeedVR2LoadDiTModel", "model"),
+    optionsFor<string>(info, "SeedVR2LoadVAEModel", "model"),
   ),
-  ultralytics_bbox: optionsFor(info, "UltralyticsDetectorProvider", "model_name")
+  ultralytics_bbox: optionsFor<string>(info, "UltralyticsDetectorProvider", "model_name")
     .filter((name) => name.startsWith("bbox/"))
     .map((name) => name.slice("bbox/".length)),
 });
@@ -599,7 +626,7 @@ const libraryRoutes = registerLibraryRoutes(app, {
       kind: profile.kind,
       family: profile.family || "",
       familyName: profile.familyName || "",
-      model: profile.defaults?.model || profile.model || "",
+      model: String(profile.defaults?.model || profile.model || ""),
     })),
   familiesOf: (name) => familiesFromMetadata({ base_model: String(name || "") }),
   gguf: async () => Boolean((await loadComfyContext(defaultWorkerId())).info?.UnetLoaderGGUF),
@@ -611,7 +638,7 @@ const libraryRoutes = registerLibraryRoutes(app, {
 });
 
 // The node lists a profile's graphs are checked against: a ComfyUI worker's, with Radiance's nodes.
-const profileObjectInfo = async (kind) => {
+const profileObjectInfo = async (kind?: string) => {
   const capability = kind === "video" ? "video" : "image";
   const radiance = listWorkers().find(
     (worker) => isRadianceWorker(worker) && worker.capabilities.includes(capability),
@@ -654,7 +681,7 @@ registerProfileRoutes(app, {
   // running one restarts; a stopped one reads it when it next starts.
   onConverted: async (by) => {
     const workload = radianceWorkload();
-    if (workload)
+    if (runtime && workload)
       await runtime.controller
         .restart(workload.id, `${by || "Studio"}: serving a converted model`)
         .catch(() => null);
@@ -672,9 +699,9 @@ registerProfileRoutes(app, {
 const assistant = createAssistantContext({ catalogueModels, installedLoras });
 // The gateway lists only running models; those of stopped workloads serving text are choices too.
 const workloadModels = () =>
-  (runtime?.controller.workloads || [])
-    .filter((item) => servesText(item) && item.model)
-    .map((item) => item.model);
+  (runtime?.controller.workloads || []).flatMap((item) =>
+    servesText(item) && item.model ? [item.model] : [],
+  );
 const assistantEngine = registerAssistantRoutes(app, {
   localText,
   shutdown: stopping.signal,
@@ -689,7 +716,8 @@ const assistantEngine = registerAssistantRoutes(app, {
   taste: (req) => taste.area(ownerIdForRequest(req), "writing"),
 });
 
-const readComparisons = () => readRuntimeDocument(dataDir, "comparisons") ?? [];
+const readComparisons = () =>
+  (readRuntimeDocument(dataDir, "comparisons") as ComparisonRecord[] | undefined) ?? [];
 registerGalleryReadRoutes(app, {
   comparisons: readComparisons,
   store,
@@ -702,7 +730,7 @@ registerLoraRoutes(app, { installedLoras });
 
 // Taste profiles (domain/taste.ts) learn from likes and dislikes, compare votes and iterations on a result.
 // A gone or disabled account's prompts never reach the text model.
-const tasteWriter = (ownerId) =>
+const tasteWriter = (ownerId?: string) =>
   ownerId && !accountAccessForId(ownerId)?.authenticated ? null : assistantEngine;
 /** What the owner's text work may use (account-policy.ts `promptWriter`). */
 const textWriter = (ownerId = "") =>
@@ -724,22 +752,34 @@ const taste = createTaste({
  * Hears which of an account's items were rated, by hand or by animating a photo: each with its
  * new `rating` and the one it had (`was`). A dislike with an `issue` came from Report Issue.
  */
-const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) => {
+const itemsRated = (
+  ownerId: string,
+  items: GalleryRatingChange[],
+  issue = "",
+  strict = false,
+  teach = true,
+) => {
   dream.rated(ownerId, items);
   if (!teach) return;
   const contributes = dream.tasteFilter(ownerId);
   const ratings = items.filter(contributes);
   const liked = ratings.filter((item) => item.rating === "liked");
-  const undone = { liked: "unlike", disliked: "undislike" };
-  const done = { liked: "like", disliked: issue ? "report" : "dislike" };
+  const undone = { liked: "unlike", disliked: "undislike" } as const;
+  const done = { liked: "like", disliked: issue ? "report" : "dislike" } as const;
   taste.record(
     ownerId,
     [
       ...ratings.flatMap((item) =>
-        [undone[item.was], done[item.rating]].filter(Boolean).map((kind) => ({
-          ...tasteSignal(kind, item.jobId, itemValues(item)),
-          ...(kind === "report" && { issue }),
-        })),
+        [item.was && undone[item.was], item.rating && done[item.rating]].flatMap((kind) =>
+          kind
+            ? [
+                {
+                  ...tasteSignal(kind, item.jobId, itemValues(item)),
+                  ...(kind === "report" && { issue }),
+                },
+              ]
+            : [],
+        ),
       ),
       ...setPreferenceSignals(
         liked,
@@ -753,14 +793,14 @@ const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) =>
   );
 };
 // Animating someone's own finished image likes it, whatever its rating was.
-const likeAnimated = (job) => {
+const likeAnimated = (job: OwnedJob) => {
   const id = animatedSourceId(job);
-  const source = id && galleryItem(id, job.ownerId);
+  const source = id ? galleryItem(id, job.ownerId) : undefined;
   if (source?.type === "image" && source.status === "done" && source.rating !== "liked")
     itemsRated(job.ownerId, setGalleryRatings([source.id], "liked", job.ownerId));
 };
 // A manual or chat iteration teaches taste.
-const jobAdmitted = (job) => {
+const jobAdmitted = (job: OwnedJob) => {
   if (job.priority !== queuePriority.dream && (job.parentJobId || job.parentItemId))
     taste.record(job.ownerId, [tasteSignal("iterate", job.id, job.input)]);
   if (job.priority !== queuePriority.dream && job.input.kind === "video") likeAnimated(job);
@@ -782,7 +822,9 @@ setInterval(() => {
   try {
     usageStatistics.prune();
   } catch (error) {
-    logWarning(`Couldn't prune expired usage statistics: ${error.message}`);
+    logWarning(
+      `Couldn't prune expired usage statistics: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
 }, 60 * 60_000).unref();
 registerUsageStatisticsRoutes(app, usageStatistics);
@@ -794,7 +836,10 @@ registerCardRoutes(app);
 registerVideoEditRoutes(app, { store });
 registerRecreateRoute(app, { store, describe: describeNow });
 registerGalleryImportRoute(app, { uploaded: (item) => void imageSearch.completed([item]) });
-const describeImage = (account, image) => describeExternalImage(assistantEngine, account, image);
+const describeImage = (
+  account: Parameters<typeof describeExternalImage>[1],
+  image: Parameters<typeof describeExternalImage>[2],
+) => describeExternalImage(assistantEngine, account, image);
 registerCivitaiBrowseRoutes(app, {
   catalogue: () => loraCatalogue().entries({ throttleMs: 5000 }),
   describeImage,
@@ -817,7 +862,7 @@ const generationRoutes = createGenerationSubmission({
   prompting: assistant.guide,
 });
 
-const resultItem = (ownerId, id) => {
+const resultItem = (ownerId: string, id: string) => {
   const item = galleryItem(id, ownerId);
   return item && !isGalleryHidden(item) ? item : undefined;
 };
@@ -826,8 +871,7 @@ const resultItem = (ownerId, id) => {
 const promptStage = createPromptStage({
   engine: assistantEngine,
   account: (ownerId) => {
-    const account = ownerId ? accountAccessForId(ownerId) : undefined;
-    return ownerId && !account?.authenticated ? null : account;
+    return ownerId ? activeAccount(ownerId) : undefined;
   },
   profiles: (account) => assistant.profiles({ studioAccount: account }),
   guide: assistant.guide,
@@ -842,13 +886,14 @@ const promptStage = createPromptStage({
 const queueRuntime = createGenerationQueue({
   assistantEngine,
   catalogue,
-  cloudProvider,
+  ...(cloudProvider && directCloud
+    ? { cloudProvider, directCloud }
+    : { cloudProvider: undefined, directCloud: undefined }),
   completed: (items) => {
     void enrichCompleted(items);
     void imageSearch.completed(items);
     if (items.some((item) => item.dream)) dream.wake();
   },
-  directCloud,
   dream: () => dream,
   dreamImageSwitchMinutes: () => dreamTimingMinutes("imageSwitchMinutes"),
   generationRoutes,
@@ -876,10 +921,13 @@ const admitGeneration = createGenerationAdmission({
   admitted: jobAdmitted,
 });
 app.post("/api/generate", async (req, res) => {
-  const result = await admitGeneration(req.body || {}, req.studioAccount);
+  const result = await admitGeneration(
+    req.body || {},
+    multiUserEnabled ? (accountForRequest(req) ?? undefined) : undefined,
+  );
   res.status(result.status).json(result.payload);
 });
-const ownsItem = (ownerId, id) => {
+const ownsItem = (ownerId: string, id: string) => {
   const item = galleryItem(id);
   return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
 };
@@ -918,6 +966,11 @@ registerMigrationRoutes(app, {
   dataDir,
   adminRefusal,
 });
+type CompareRatings = ReturnType<
+  NonNullable<Parameters<typeof registerCompareRoutes>[1]["ratings"]>
+>;
+const comparisonRatings = (name: string) =>
+  (readRuntimeDocument(dataDir, name) as CompareRatings | undefined) ?? {};
 registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
@@ -931,12 +984,11 @@ registerCompareRoutes(app, {
   cancel: (ownerId, jobId) => generationQueue.cancel(ownerId, jobId),
   read: readComparisons,
   write: (records) => writeRuntimeDocument(dataDir, "comparisons", records),
-  ratings: (ownerId) =>
-    readRuntimeDocument(dataDir, ownerDocumentName("comparison-ratings", ownerId)) ?? {},
+  ratings: (ownerId) => comparisonRatings(ownerDocumentName("comparison-ratings", ownerId)),
   rate: (ownerId, id, rating) =>
     runtimeTransaction(dataDir, () => {
       const name = ownerDocumentName("comparison-ratings", ownerId);
-      const ratings = readRuntimeDocument(dataDir, name) ?? {};
+      const ratings = comparisonRatings(name);
       if (rating === null) delete ratings[id];
       else ratings[id] = rating;
       writeRuntimeDocument(dataDir, name, ratings);
@@ -945,7 +997,7 @@ registerCompareRoutes(app, {
     // A dislike hides a variant from the gallery but not from its comparison.
     const items = visibleGallery({ jobIds }, { disliked: true }).concat(
       visibleGallery({ ids: itemIds }, { disliked: true }).filter(
-        (item) => !jobIds.includes(item.jobId),
+        (item) => !item.jobId || !jobIds.includes(item.jobId),
       ),
     );
     if (unseenSourceId) {
@@ -963,8 +1015,8 @@ registerCompareRoutes(app, {
       dreamPair: true,
       limit: max,
     });
-    const cut = sides.length === max && sides.at(-1).dream.pair.id;
-    return sides.filter((item) => hasGalleryMedia(item) && item.dream.pair.id !== cut);
+    const cut = sides.length === max && sides.at(-1)?.dream?.pair?.id;
+    return sides.filter((item) => hasGalleryMedia(item) && item.dream?.pair?.id !== cut);
   },
   pendingItems: makePendingItems,
   numbered: (items) => resultNumbers.numbered(items),
@@ -981,7 +1033,7 @@ registerCompareRoutes(app, {
   },
   // A pick proposes the project's new styles in Dream's Inbox; nothing changes until accepted.
   picked: ({ ownerId, projectId, axis }, choice, by) =>
-    inbox.picked(ownerId, projectId, axis, choice, by),
+    projectId && axis ? inbox.picked(ownerId, projectId, axis, choice, by) : null,
 });
 registerTasteRoutes(app, { taste, adminRefusal });
 registerChatChoiceRoutes(app, { dataDir });
@@ -992,7 +1044,7 @@ const issues = createIssues({
   taste,
   recent: (ownerId, since) =>
     galleryItems({ ownerId, type: "image", status: "done", since, limit: 400 }),
-  request: (jobId) => mcpRecords.prompt(jobId)?.request || "",
+  request: (jobId) => (jobId ? String(mcpRecords.prompt(jobId)?.request || "") : ""),
   writer: tasteWriter,
   promptWriter: textWriter,
   updates: () => flagEnabled("STUDIO_TASTE_UPDATES"),
@@ -1006,11 +1058,11 @@ registerReflectionRoutes(app, {
 });
 
 /** Whether what the owner is offered may be worded explicitly: Uncensored Models, always in single-user mode. */
-const explicitFor = (ownerId) =>
+const explicitFor = (ownerId?: string) =>
   !ownerId || mayUseFeature(accountAccessForId(ownerId), "uncensoredModels");
 /** The account's characters, or null where it may not use Characters. */
-const accountCharacters = (ownerId) =>
-  cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined) ? null : listCharacters(ownerId);
+const accountCharacters = (ownerId?: string) =>
+  cardRefusal(ownerId ? activeAccount(ownerId) : undefined) ? null : listCharacters(ownerId);
 // Suggestions (domain/suggestions.ts): composer ideas from taste and next steps from each result.
 const suggestions = createSuggestions({
   taste,
@@ -1020,7 +1072,9 @@ const suggestions = createSuggestions({
   item: (ownerId, jobId, itemId) =>
     (itemId ? unseenDreamItem(ownerId, itemId, jobId) : undefined) ??
     filterVisibleGallery(
-      jobId ? galleryJobItems(jobId, ownerId) : [galleryItem(itemId, ownerId)].filter(Boolean),
+      jobId
+        ? galleryJobItems(jobId, ownerId)
+        : [galleryItem(itemId, ownerId)].filter((item) => item !== undefined),
     ).find((item) => !itemId || item.id === itemId),
   image: async (item, upscaled) =>
     (await assistantEngine?.supportsVision(textWriter(item.ownerId)))
@@ -1031,7 +1085,7 @@ const suggestions = createSuggestions({
   ideas: () => flagEnabled("STUDIO_PROMPT_IDEAS"),
   draftReferences: async (ownerId, ids) => {
     if (!ids.length) return [];
-    const account = ownerId ? accountAccessForId(ownerId) : undefined;
+    const account = ownerId ? activeAccount(ownerId) : undefined;
     const vision = await assistantEngine?.supportsVision(textWriter(ownerId));
     return Promise.all(
       ids.map(async (id) => {
@@ -1042,8 +1096,8 @@ const suggestions = createSuggestions({
   },
   target: (ownerId, item, profileId) =>
     assistant.target(
-      ownerId ? accountAccessForId(ownerId) : undefined,
-      profileId ?? (item?.settings?.profileId || ""),
+      ownerId ? activeAccount(ownerId) : undefined,
+      profileId ?? String(item?.settings?.profileId || ""),
       Boolean(item && profileId),
     ),
   promptWriter: textWriter,
@@ -1074,11 +1128,11 @@ const dream = createDream({
   projects: (ownerId) => projects.list(ownerId),
   chats: (ownerId) => projects.chats(ownerId),
   notes: (ownerId) => chatNotes.list(ownerId),
-  animateModifiers: (ownerId) => accountPreferences(ownerId).animateModifiers,
+  animateModifiers: (ownerId) => accountPreferences(ownerId).animateModifiers ?? [],
   owners: () => (multiUserEnabled ? listAccounts().map((account) => account.id) : [""]),
   // A group's Dream feature gates its routes and idle work alike.
   access: (ownerId) => {
-    const account = ownerId ? accountAccessForId(ownerId) : undefined;
+    const account = ownerId ? (activeAccount(ownerId) ?? undefined) : undefined;
     if (ownerId && !mayUseFeature(account, "dream")) return null;
     return { account, uncensored: !account || mayUseFeature(account, "uncensoredModels") };
   },
@@ -1108,7 +1162,8 @@ const dream = createDream({
       };
     }
     const { services } = await observeServices({ allowed: [kind] });
-    const reach = (state) => (["offline", "parked"].includes(state) ? state : "online");
+    const reach = (state?: string) =>
+      state === "offline" || state === "parked" ? state : "online";
     return {
       text: (await textOnline()) ? "online" : "offline",
       media: reach(services[kind]?.state),
@@ -1120,13 +1175,15 @@ const dream = createDream({
   writer: assistantEngine,
   text: textWriter,
   guide: assistant.guide,
-  negative: (profile, input) =>
-    filledNegative(
+  negative: (profile, input) => {
+    const cfg = input.cfg ?? profile.defaults?.cfg;
+    return filledNegative(
       assistant.guide(profile),
-      profile,
-      profile.capabilities?.cfg === false ? undefined : (input.cfg ?? profile.defaults?.cfg),
-      input.loras,
-    ),
+      { capabilities: profile.capabilities ?? {} },
+      profile.capabilities?.cfg === false || typeof cfg !== "number" ? undefined : cfg,
+      Array.isArray(input.loras) ? input.loras : undefined,
+    );
+  },
   gallery: (ownerId, query) => galleryItems({ ownerId, ...query }),
   unseenReadiness: unseenDreamReadiness,
   count: (ownerId, query) => countGalleryItems({ ownerId, ...query }),
@@ -1181,7 +1238,7 @@ const dream = createDream({
         await assistantEngine?.matchLoras({
           profile,
           prompt: withLoraTriggers(text, stack, infos),
-          negative,
+          negative: typeof negative === "string" ? negative : undefined,
           loras: names.map((name) => ({ name, info: infos[name] })),
           limit: names.length,
           writer: textWriter(ownerId),
@@ -1201,7 +1258,7 @@ const dream = createDream({
       .map((item) => ({
         prompt: item.prompt || "",
         profileId: item.settings?.profileId || "",
-        loras: item.settings?.loras || [],
+        loras: Array.isArray(item.settings?.loras) ? item.settings.loras : [],
       }));
     const imported = importStore()
       .list()
@@ -1279,9 +1336,11 @@ registerDreamRoutes(app, {
     taste: (ownerId) => {
       const { learnt, preferences } = taste.read(ownerId);
       const own = preferences.favourites ?? {};
-      return Object.fromEntries(
-        ["models", "loras", "tags"].map((kind) => [kind, [...(own[kind] ?? []), ...learnt[kind]]]),
-      );
+      return {
+        models: [...(own.models ?? []), ...learnt.models],
+        loras: [...(own.loras ?? []), ...learnt.loras],
+        tags: [...(own.tags ?? []), ...learnt.tags],
+      };
     },
     projects: (ownerId) => projects.list(ownerId),
     exploring: (ownerId) => dream.exploring(ownerId),
@@ -1295,20 +1354,20 @@ registerDreamRoutes(app, {
 const studioIdle = () => !store.hasOpenOwnWork();
 // Gallery work (captions, image search, titles, suggested prompts, next steps) may run while busy.
 // A gone or disabled account's gallery never reaches the text model.
-function promptAssistantOwner(ownerId) {
+function promptAssistantOwner(ownerId?: string) {
   if (!multiUserEnabled) return true;
   return Boolean(ownerId && accountAccessForId(ownerId)?.authenticated);
 }
 // Prompts and next steps written for the owner also need its group's Prompt Assistant feature.
-function promptWriterOwner(ownerId) {
+function promptWriterOwner(ownerId?: string) {
   if (!multiUserEnabled) return true;
   return Boolean(ownerId && mayUseFeature(accountAccessForId(ownerId), "promptAssistant"));
 }
 // The gallery as idle work walks it (domain/idle-work.ts).
-const idleItems = (since, after, ownerId) =>
-  eachGalleryItem({ since, status: "done", ownerId }, after && galleryKey(after));
+const idleItems = (since?: number, after?: Parameters<typeof galleryKey>[0], ownerId?: string) =>
+  eachGalleryItem({ since, status: "done", ownerId }, after ? galleryKey(after) : undefined);
 // Gallery captions (domain/captions.ts) let search match what an image shows.
-const runtimeLoad = (name) => () => readRuntimeDocument(dataDir, name) ?? null;
+const runtimeLoad = (name: string) => () => readRuntimeDocument(dataDir, name) ?? null;
 const captioner = createCaptioner({
   enabled: () => flagEnabled("STUDIO_GALLERY_CAPTIONS"),
   writer: assistantEngine,
@@ -1330,7 +1389,7 @@ const idlePassAccess = {
   ...(multiUserEnabled && {
     accounts: {
       own: ownerIdForRequest,
-      has: (ownerId) => Boolean(accountAccessForId(ownerId)),
+      has: (ownerId: string) => Boolean(accountAccessForId(ownerId)),
     },
   }),
 };
@@ -1364,7 +1423,8 @@ const imageSearch = createImageSearch({
   items: idleItems,
   changes: galleryChangeCount,
   // Dream's repeat check also uses images that have not been shown in the gallery.
-  visible: (item) => (item.dream ? hasGalleryMedia(item) : filterVisibleGallery([item]).length > 0),
+  visible: (item) =>
+    "dream" in item && item.dream ? hasGalleryMedia(item) : filterVisibleGallery([item]).length > 0,
   image: galleryStill,
   load: runtimeLoad("image-search"),
   persist: (document) => writeRuntimeDocument(dataDir, "image-search", document),
@@ -1372,7 +1432,7 @@ const imageSearch = createImageSearch({
 registerIdlePassRoutes(app, "/api/gallery/embeddings", { work: imageSearch, ...idlePassAccess });
 onGalleryFilesDeleted((items) => imageSearch.forget(items));
 // The title the owner already has for the same prompt (another result of its run, Run Again).
-const sameTitle = (item) =>
+const sameTitle = (item: { ownerId?: string; prompt?: string }) =>
   findGalleryItem({ ownerId: item.ownerId ?? "", prompt: item.prompt, titled: true })?.title;
 // Gallery titles (domain/titles.ts): a few words from the prompt, shown as the item's title.
 const titler = createTitler({
@@ -1429,7 +1489,7 @@ const nextSteps = createNextStepWork({
 registerIdlePassRoutes(app, "/api/gallery/suggestions", { work: nextSteps, ...idlePassAccess });
 // Enrich (domain/enrich.ts): one image read for the caption, title, review, suggestions and
 // suggested prompt a result still needs; each task's own work above is the backfill.
-const enricher = createEnricher({
+const enricher = createEnricher<EnrichItem>({
   writer: assistantEngine,
   captions: captioner,
   titles: titler,
@@ -1440,21 +1500,21 @@ const enricher = createEnricher({
   explicit: explicitFor,
   text: textWriter,
   image: smallImage,
-  save: (item, enriched) => updateGalleryJob(galleryKey(item), enriched),
+  save: (item, enriched) => updateGalleryJob(galleryKey(item), { ...enriched }),
   failed: (reason) => logWarning(`Couldn't enrich a new result: ${reason}`),
 });
 /**
  * What a result without a prompt or caption shows, captioned now (with whatever else its read
  * still needs), for an action that works from it.
  */
-async function describeNow(item) {
+async function describeNow(item: Parameters<typeof enricher.caption>[0]) {
   await enricher.caption(item, new AbortController().signal).catch(() => {
     throw new Error("Studio couldn't describe this image. Write a prompt for it in Generate.");
   });
   return galleryItem(item.id, item.ownerId)?.caption?.text || "";
 }
 /** New results' Background AI: one read each, then what it left to each task's own work. */
-async function enrichCompleted(items) {
+async function enrichCompleted(items: Parameters<typeof enricher.completed>[0]) {
   const done = await enricher.completed(items);
   void titler.completed(items.filter((item) => !done.get(item)?.title));
   const images = items.filter((item) => item.type === "image" && !done.get(item)?.caption);
@@ -1526,7 +1586,7 @@ server.keepAliveTimeout = 120_000;
 server.headersTimeout = 121_000;
 server.once("error", (error) => {
   console.error(
-    error.code === "EADDRINUSE"
+    "code" in error && error.code === "EADDRINUSE"
       ? `\n  Port ${port} is already in use. Stop what uses it, or set another PORT.\n`
       : `\n  Studio couldn't start: ${error.message}\n`,
   );
@@ -1534,12 +1594,14 @@ server.once("error", (error) => {
 });
 const agentSignIn = multiUserEnabled ? listenForAgentSignIn() : undefined;
 await imageSearch.warm();
-let warmup;
-let galleryRecovery;
-let jobRecovery;
-let stopMediaWarmup;
+let warmup: ReturnType<typeof setTimeout> | undefined;
+let galleryRecovery: ReturnType<typeof setTimeout> | undefined;
+let jobRecovery: ReturnType<typeof setInterval> | undefined;
+let stopMediaWarmup: ReturnType<typeof startMediaWarmup> | undefined;
 server.listen(Number(port), host, () => {
-  const listening = server.address().port;
+  const address = server.address();
+  if (!address || typeof address === "string") return;
+  const listening = address.port;
   // Phone links in Settings use the bound address.
   setListeningPort(listening);
   // localhost rather than 127.0.0.1: same server, but browsers only allow passkeys
@@ -1598,7 +1660,7 @@ server.listen(Number(port), host, () => {
 });
 
 drainServer = async () => {
-  const closed = new Promise((resolve, reject) => {
+  const closed = new Promise<void>((resolve, reject) => {
     if (!server.listening) return resolve();
     server.close((error) => (error ? reject(error) : resolve()));
   });

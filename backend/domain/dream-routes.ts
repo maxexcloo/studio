@@ -8,12 +8,14 @@ import {
   dreamSettingError,
 } from "../../shared/dream.ts";
 import { maxDismissReason } from "../../shared/inbox.ts";
+import type { ListedItem } from "../gallery/records.ts";
 import type { ChatNotes } from "./chat-notes.ts";
 import { type RouteAccount, type RouteRun, directRoute } from "./direct-route.ts";
 import type { DreamDigestReader } from "./dream-digest.ts";
 import type { Dream, DreamSettings } from "./dream.ts";
 import type { InboxStore } from "./inbox.ts";
 import { type Projects, projectPatch } from "./projects.ts";
+import type { Numbered } from "./result-numbers.ts";
 
 /** Fewer cards than this waiting in the deck start Dream's next work at once. */
 const restockBelow = 6;
@@ -35,7 +37,7 @@ export function registerDreamRoutes(
     digest: DreamDigestReader;
     notes: ChatNotes;
     /** The results as lists carry them, numbered (domain/result-numbers.ts) and without what Details reads. */
-    listed: <T extends object>(items: T[]) => T[];
+    listed: <T extends ListedItem & Numbered>(items: T[]) => object[];
   },
 ) {
   const owner = (account: RouteAccount) => account?.userId || "";

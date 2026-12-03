@@ -63,7 +63,7 @@ test(
     }
     const outputFiles = new Map();
     const worker = await startFakeComfy({ objectInfo: info, outputFiles });
-    const child = fork(fileURLToPath(new URL("./index.js", import.meta.url)), [], {
+    const child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
       env: {
         PATH: process.env.PATH,
         PORT: "0",

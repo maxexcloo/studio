@@ -6,12 +6,14 @@ import {
   type DreamCounts,
   type DreamInputs,
   type DreamLimits,
+  type DreamPair,
   type DreamPairSide,
   type DreamPassReason,
   type DreamResultSet,
   type DreamSettings,
   type KeepCount,
   type KeepRates,
+  type PairAxis,
   type PairVerdict,
   defaultDreamLimits,
   dreamCardCounts,
@@ -173,23 +175,6 @@ interface ProjectSeries {
   index: number;
   length: number;
 }
-/**
- * One variant of a Dream comparison: results with the same seed, varying one setting.
- */
-interface DreamPair {
-  id: string;
-  side: 0 | 1 | 2;
-  /** Stored for three-way comparisons. Without it, the comparison has two sides. */
-  size?: 3;
-  question: string;
-  /** What varies: profile, lora, strength, steps, cfg or wording. */
-  axis: PairAxis;
-  /** What this side has of the thing that varies, such as "30 Steps". */
-  label: string;
-  /** That as a value: a profile id, LoRA name ("none" without), strength, steps, guidance or wording. */
-  value: string | number;
-}
-type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
 type DreamState = "unseen" | "kept" | "discarded" | "draft";
 /** Every Dream result's state: the whole pool. */
 const poolStates: DreamState[] = ["unseen", "kept", "discarded"];
@@ -261,7 +246,7 @@ export type DreamItem = QueueMedia & {
   type?: string;
   status?: string;
   prompt?: string;
-  rating?: string;
+  rating?: NonNullable<Rating>;
   createdAt?: string;
   settings?: Record<string, unknown>;
   caption?: { text?: string; tags?: unknown };
@@ -285,6 +270,8 @@ export interface DreamProfile extends NonNullable<Parameters<typeof availableRes
   defaults?: GenerationInput;
   capabilities?: {
     startImage?: boolean;
+    cfg?: boolean;
+    negativePrompt?: boolean;
     steps?: boolean;
     defaultLoras?: boolean;
     sound?: boolean;
@@ -960,7 +947,12 @@ export function createDream(options: {
   /** How alike two items' images are (Image Search), undefined where either is not read. */
   likeness(a: DreamItem, b: DreamItem): number | undefined;
   /** Saves an item's Dream record and its rating (none where undefined). */
-  mark(ownerId: string, itemId: string, dream: DreamMark, rating: string | undefined): void;
+  mark(
+    ownerId: string,
+    itemId: string,
+    dream: DreamMark,
+    rating: NonNullable<Rating> | undefined,
+  ): void;
   /** Applies a deck rating through the gallery's usual rating and taste updates. */
   rate(ownerId: string, itemId: string, rating: Rating, teach?: boolean): void;
   /** Deletes the owner's items and their files, as the gallery's own delete does. */
@@ -4682,7 +4674,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       options.taste.record(ownerId, [
         tasteSignal(state === "kept" ? "keep" : "discard", item.jobId, itemValues(item)),
       ]);
-    const saved = { ...item, dream, rating };
+    const saved: DreamItem = { ...item, dream, rating };
     if (state === "kept") planContinuations(ownerId, [saved]);
     return saved;
   }
@@ -4897,7 +4889,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         };
         options.mark(ownerId, itemId, mark, item.rating);
         options.rate(ownerId, itemId, "liked", teach);
-        const saved = { ...item, dream: mark, rating: "liked" };
+        const saved: DreamItem = { ...item, dream: mark, rating: "liked" };
         planContinuations(ownerId, [saved]);
         return saved;
       });
@@ -5037,7 +5029,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         const ids = sides.map((item) => String(item.id));
         const previous = rate(record, ids, kept);
         const decidedAt = stamp();
-        const items = sides.map((item, index) => {
+        const items = sides.map((item, index): DreamItem => {
           const keep = kept[index];
           const liked = keep && (like || likedSides.includes(selected[index]));
           const rating = keep && item.rating !== "disliked" ? item.rating : undefined;

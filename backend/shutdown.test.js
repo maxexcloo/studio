@@ -49,7 +49,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       server.listen(0, '127.0.0.1', () => process.send({ port: server.address().port }));
       setInterval(() => {}, 1000);
     `;
-      const child = fork(new URL("../backend/index.js", import.meta.url), [], {
+      const child = fork(new URL("../backend/index.ts", import.meta.url), [], {
         cwd: new URL("..", import.meta.url),
         execArgv: ["--input-type=module", "--eval", source],
         env: { ...process.env, STUDIO_DATA_DIR: data, STUDIO_ENV_FILE: path.join(data, ".env") },
@@ -109,7 +109,7 @@ test(
       gateway.closeAllConnections();
       gateway.close();
     });
-    const child = fork(new URL("./index.js", import.meta.url), [], {
+    const child = fork(new URL("./index.ts", import.meta.url), [], {
       env: {
         PATH: process.env.PATH,
         HOST: "127.0.0.1",
@@ -205,7 +205,7 @@ test(
     process.send({ ready: true });
     setInterval(() => {}, 1000);
   `;
-    const child = fork(new URL("../backend/index.js", import.meta.url), [], {
+    const child = fork(new URL("../backend/index.ts", import.meta.url), [], {
       cwd: new URL("..", import.meta.url),
       execArgv: ["--input-type=module", "--eval", source],
       env: { ...process.env, STUDIO_DATA_DIR: data, STUDIO_ENV_FILE: path.join(data, ".env") },

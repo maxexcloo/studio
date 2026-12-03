@@ -43,7 +43,7 @@ type RecordBody = GenerationInput & {
   } | null;
   requestedSize?: Size;
 };
-type ListedItem = {
+export type ListedItem = {
   type?: string;
   url?: string;
   thumbnailUrl?: string;

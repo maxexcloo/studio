@@ -55,9 +55,9 @@ type CivitaiModel = {
 };
 type CatalogueEntry = {
   hidden?: boolean;
-  uncensored?: boolean;
+  uncensored?: boolean | null;
   links?: { civitaiCom?: string; civitaiRed?: string };
-  source?: { provider?: string; modelId?: string | number; versionId?: string | number };
+  source?: { provider?: string; modelId?: string | number; versionId?: string | number } | null;
 };
 type InstalledFiles = Record<string, string[]>;
 type Catalogue = Record<string, CatalogueEntry>;

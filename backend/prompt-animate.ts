@@ -1,18 +1,3 @@
-/**
- * The viewer's Animate menu: the prompt assistant writes an image-to-video motion prompt for the
- * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.ts) or for
- * Review Prompt (assistant-routes.ts), through the same engine (assistant.ts). The writer
- * always knows the frame: it sees it when the running text model reads images, and otherwise reads
- * the frame's gallery caption; the prompt that made the frame is guidance on top. It also gets the
- * video profile's prompting guide, the clip's length and frame rate, and whether the model makes
- * sound. Its themes are Library › Templates' Animate records; an uncensored theme, and
- * explicit wording in a Custom instruction, need Uncensored Models.
- *
- *   input.writing = { kind: "animate", theme, instruction?, source, extend? }
- *
- * `extend` marks a continuation from a video's last frame, whose `source` is that video's prompt.
- */
-import type { Profile } from "../frontend/src/types.ts";
 import { animationModifierIds, maxModifiers } from "../shared/animate.ts";
 import { isCloudProfile } from "../shared/profiles.ts";
 import { type GenerationInput, maxPromptCharacters } from "../shared/queue.ts";
@@ -31,6 +16,21 @@ import {
   writerGuide,
 } from "./domain/writing-standard.ts";
 import { families } from "./family-catalogue.ts";
+/**
+ * The viewer's Animate menu: the prompt assistant writes an image-to-video motion prompt for the
+ * frame a clip starts from and a theme, as the queue item's writing stage (prompt-stage.ts) or for
+ * Review Prompt (assistant-routes.ts), through the same engine (assistant.ts). The writer
+ * always knows the frame: it sees it when the running text model reads images, and otherwise reads
+ * the frame's gallery caption; the prompt that made the frame is guidance on top. It also gets the
+ * video profile's prompting guide, the clip's length and frame rate, and whether the model makes
+ * sound. Its themes are Library › Templates' Animate records; an uncensored theme, and
+ * explicit wording in a Custom instruction, need Uncensored Models.
+ *
+ *   input.writing = { kind: "animate", theme, instruction?, source, extend? }
+ *
+ * `extend` marks a continuation from a video's last frame, whose `source` is that video's prompt.
+ */
+import type { ModelProfile as Profile } from "./model/models.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.ts";
 import { AssistantError } from "./providers/assistant.ts";

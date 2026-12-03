@@ -77,7 +77,7 @@ test(
         },
       }),
     );
-    const server = fork(fileURLToPath(new URL("../index.js", import.meta.url)), [], {
+    const server = fork(fileURLToPath(new URL("../index.ts", import.meta.url)), [], {
       env: {
         ...process.env,
         PORT: "0",

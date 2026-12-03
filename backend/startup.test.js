@@ -15,7 +15,7 @@ for (const development of [false, true]) {
     { timeout: 15000 },
     async (t) => {
       const data = fs.mkdtempSync(path.join(os.tmpdir(), "studio-startup-"));
-      const child = fork(new URL("./index.js", import.meta.url), [], {
+      const child = fork(new URL("./index.ts", import.meta.url), [], {
         env: {
           ...process.env,
           STUDIO_COMMIT: commit,

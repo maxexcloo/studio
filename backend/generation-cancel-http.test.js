@@ -76,7 +76,7 @@ async function cancellationFixture(t, lostAcknowledgement = false) {
     url: `http://127.0.0.1:${text.address().port}`,
   };
   const launch = () =>
-    fork(fileURLToPath(new URL("./index.js", import.meta.url)), [], {
+    fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
       execArgv: [...process.execArgv, ...clusterDns],
       env: {
         PATH: process.env.PATH,

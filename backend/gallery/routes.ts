@@ -35,6 +35,7 @@ import { galleryAspects, galleryLoraNames, gallerySizeBands, topCaptionTags } fr
 import { compareGalleryItems } from "./order.ts";
 import type { GalleryQuery } from "./queries.ts";
 import { failedQueueItem, listedRecord, makePendingItems, storedChatRecord } from "./records.ts";
+import type { GalleryRatingChange } from "./store.ts";
 import {
   cleanupGalleryState,
   filterVisibleGallery,
@@ -70,11 +71,7 @@ type GalleryRequest = Request & { studioAccount?: RouteAccount };
 type AccountRequest = Pick<GalleryRequest, "studioAccount">;
 type ImageSearch = ReturnType<typeof createImageSearch>;
 type Comparison = Parameters<typeof comparisonMemberIds>[0][number] & { ownerId?: string };
-type Rated = (
-  req: AccountRequest,
-  items: (GalleryItem & { was: GalleryItem["rating"] | null })[],
-  issue: string,
-) => void;
+type Rated = (req: AccountRequest, items: GalleryRatingChange[], issue: string) => void;
 type Deleted = (req: AccountRequest, items: GalleryItem[]) => void;
 
 const unique = (values: unknown[]) =>

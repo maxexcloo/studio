@@ -46,7 +46,7 @@ type ProfileVariant = NonNullable<Parameters<typeof loraCompatibility>[1]> & {
 };
 type ProfileWithModes = ProfileVariant & { imageModes?: Record<string, ProfileVariant> };
 type LookupProfile = ProfileWithModes & {
-  backendOptions?: { profile: ProfileWithModes; ready?: boolean }[];
+  backendOptions?: { profile?: ProfileWithModes; ready?: boolean }[];
   family: string;
   id: string;
   ready?: boolean;
@@ -130,6 +130,7 @@ function loraFits(families: string[], profiles: LookupProfile[], targets: (Targe
     let match = false;
     let uncertain = false;
     for (const backend of backends) {
+      if (!backend) continue;
       const modes = Object.values(backend.imageModes || {}).map((mode) => ({
         ...backend,
         ...mode,

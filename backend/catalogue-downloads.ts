@@ -18,7 +18,7 @@ type DownloadPart = {
 type CatalogueEntry = Record<string, unknown> & {
   file: string;
   sha256?: string;
-  source?: Record<string, unknown> & { provider?: string };
+  source?: (Record<string, unknown> & { provider?: string }) | null;
 };
 
 // The commit each repository's files are fetched at, so a download is always the file its

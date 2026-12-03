@@ -132,7 +132,8 @@ type Downloads = {
   queued?: Download[];
   paused?: Pick<Download, "file" | "folder" | "status" | "error">[];
 };
-type RouteOptions = Pick<ImportOptions, "store" | "draftProfile" | "startDownload"> &
+type RouteOptions = Pick<ImportOptions, "store" | "draftProfile"> &
+  Partial<Pick<ImportOptions, "startDownload">> &
   Pick<LookupOptions, "families" | "hfRequest"> &
   Pick<UpdateOptions, "repoint"> & {
     presets: Pick<ReturnType<typeof registerPresetRoutes>, "importImage" | "resolvePreset">;

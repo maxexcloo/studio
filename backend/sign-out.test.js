@@ -34,7 +34,7 @@ test(
   async (t) => {
     const data = fs.mkdtempSync(path.join(os.tmpdir(), "studio-sign-out-"));
     const port = await freePort();
-    const child = spawn(process.execPath, ["backend/index.js"], {
+    const child = spawn(process.execPath, ["backend/index.ts"], {
       env: {
         ...process.env,
         NODE_TEST_CONTEXT: "",

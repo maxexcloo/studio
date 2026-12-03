@@ -1,30 +1,25 @@
 import type { QueueProgress } from "../shared/queue.ts";
 import { generationRecord } from "./domain/generation-record.ts";
+import type { ComfyHistoryEntry, GalleryRecord } from "./gallery/store.ts";
 
 type GenerationData = Parameters<typeof generationRecord>[0];
 type Prompt = [unknown, string, unknown, GenerationData?];
 type WorkerQueue = Partial<Record<"queue_running" | "queue_pending", Prompt[]>>;
 type HistoryMessage = [string, { timestamp?: unknown }?];
-type HistoryEntry = {
-  prompt?: Prompt;
+type HistoryEntry = ComfyHistoryEntry & {
   status?: { messages?: HistoryMessage[]; status_str?: string };
 };
 type History = Record<string, HistoryEntry>;
 
-type RecoveryItem = ReturnType<typeof generationRecord> & {
+export type RecoveryItem = Partial<GalleryRecord> & {
   status: string;
-  url?: string;
-  index?: number;
-  timing?: unknown;
-  promptId?: string;
-  failure?: unknown;
   error?: string;
   progress?: QueueProgress | null;
 };
 
 type RecoveredJob = {
   promptId?: string;
-  status: string;
+  status?: string;
   recovered?: boolean;
   terminalAt?: number;
   comfyBackend?: string;
@@ -292,7 +287,7 @@ export function createJobRecovery({
           const place = places.get(id);
           if (
             current?.recovered &&
-            ["cancelling", "cancelled"].includes(current.status) &&
+            ["cancelling", "cancelled"].includes(current.status ?? "") &&
             !completed.has(id)
           ) {
             if (place) {
@@ -374,7 +369,7 @@ export function createJobRecovery({
             }
           } else if (current?.recovered && current.comfyBackend) {
             if (!gone(id, current)) continue;
-            const status = ["cancelling", "cancelled"].includes(current.status)
+            const status = ["cancelling", "cancelled"].includes(current.status ?? "")
               ? "cancelled"
               : "failed";
             const error =

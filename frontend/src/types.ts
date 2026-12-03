@@ -1,5 +1,5 @@
 import type { ResultContext } from "../../shared/characters";
-import type { DreamInputs } from "../../shared/dream";
+import type { DreamInputs, DreamPair } from "../../shared/dream";
 import type { LoraBase, SlotMedia } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
@@ -215,7 +215,7 @@ export interface MediaItem {
     arm?: string;
     uncensored?: true;
     /** One side of a comparison: alike but for what `question` asks about. */
-    pair?: { id: string; side: 0 | 1 | 2; size?: 3; question: string; label: string };
+    pair?: DreamPair;
     projectId?: string;
     /** What fed it, where Dream recorded that. */
     inputs?: DreamInputs;

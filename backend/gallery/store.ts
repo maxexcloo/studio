@@ -9,6 +9,7 @@ import type { QueueMedia } from "../../shared/queue.ts";
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { localOutputFile } from "../comfy/comfy.ts";
+import type { DreamItem } from "../domain/dream.ts";
 import { generationRecord } from "../domain/generation-record.ts";
 import { createResultNumbers } from "../domain/result-numbers.ts";
 import { dataDir } from "../persistence/data-dir.ts";
@@ -64,7 +65,8 @@ import {
  * in place: queries filter and order on the indexed columns derived from each row, and this module
  * adds what SQL can't see (files on disk, delete markers, searches).
  */
-type GalleryRecord = MediaItem & {
+export type GalleryRecord = Omit<MediaItem, "dream"> & {
+  dream?: DreamItem["dream"];
   ownerId?: string;
   settings?: Record<string, unknown> & { profileId?: string };
   upscale?: MediaItem["upscale"] & { progress?: unknown; error?: string };
@@ -85,6 +87,7 @@ type GalleryWrite = MediaLookup &
     Partial<GalleryRecord>,
     "preview" | "status" | "ownerId" | "parentItemId" | "resultMetadata" | "viewed" | "upscale"
   >;
+export type GalleryRatingChange = GalleryRecord & { was?: GalleryRecord["rating"] | null };
 type GalleryFilter = (item: GalleryRecord) => boolean;
 type GalleryRank = (item: GalleryRecord) => number | undefined;
 type GalleryStatus = Pick<GalleryRecord, "status" | "rating">;
@@ -1552,7 +1555,7 @@ type HistoryNode = {
     lora_name?: string;
   };
 };
-type History = Parameters<typeof outputsFrom>[1] & {
+export type ComfyHistoryEntry = NonNullable<Parameters<typeof outputsFrom>[1]> & {
   prompt?: [
     unknown,
     unknown,
@@ -1563,7 +1566,7 @@ type History = Parameters<typeof outputsFrom>[1] & {
 
 export function recordsFromComfyHistory(
   worker: string,
-  history: Record<string, History> | null | undefined,
+  history: Record<string, ComfyHistoryEntry> | null | undefined,
 ) {
   const records = [];
   for (const [promptId, item] of Object.entries(history || {})) {
@@ -1609,6 +1612,9 @@ export function recordsFromComfyHistory(
       Object.entries(item?.outputs || {}).filter(([id]) => !graph[id]?._meta?.studioUpscale),
     );
     for (const output of outputsFrom(worker, { outputs: own })) {
+      const writing = storedWritingRecord(saved.writing);
+      const chat = storedChatRecord(saved.chat);
+      const resultSet = storedResultSet(saved.resultSet);
       const record = {
         ...output,
         id: output.url,
@@ -1630,18 +1636,14 @@ export function recordsFromComfyHistory(
         ...(typeof saved.originalPrompt === "string" && saved.originalPrompt
           ? { originalPrompt: saved.originalPrompt }
           : {}),
-        ...(storedChatRecord(saved.chat) ? { chat: storedChatRecord(saved.chat) } : {}),
-        ...(storedResultSet(saved.resultSet)
-          ? { resultSet: storedResultSet(saved.resultSet) }
-          : {}),
-        ...(storedWritingRecord(saved.writing)
-          ? { writing: storedWritingRecord(saved.writing) }
-          : {}),
+        ...(chat ? { chat } : {}),
+        ...(resultSet ? { resultSet } : {}),
+        ...(writing ? { writing } : {}),
         // A rebuilt Dream result goes back to Dream's pool rather than into the gallery.
         ...(saved.dream && typeof saved.dream === "object"
           ? {
               dream: {
-                state: "unseen",
+                state: "unseen" as const,
                 prompt: String(saved.dream.prompt || ""),
                 why: String(saved.dream.why || ""),
                 at: String(saved.dream.at || ""),

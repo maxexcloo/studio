@@ -607,7 +607,10 @@ export function registerAssistantRoutes(
           profile,
           prompt: body?.prompt,
           negative: body?.negative,
-          loras: await loras(req, names),
+          loras: await loras(
+            req,
+            names?.filter((name): name is string => typeof name === "string"),
+          ),
           liked: likes.loras || [],
           writer: writerOf(account),
         })),

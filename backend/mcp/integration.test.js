@@ -3087,7 +3087,7 @@ test(
     const envFile = path.join(dir, ".env");
     fs.writeFileSync(envFile, "");
     const here = path.dirname(fileURLToPath(import.meta.url));
-    const child = fork(path.join(here, "..", "index.js"), [], {
+    const child = fork(path.join(here, "..", "index.ts"), [], {
       cwd: path.resolve(here, "../.."),
       env: {
         PATH: process.env.PATH,
@@ -3345,7 +3345,7 @@ test(
     });
     await new Promise((resolve) => backend.listen(0, "127.0.0.1", resolve));
     const child = fork(
-      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.js"),
+      path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "index.ts"),
       [],
       {
         env: {

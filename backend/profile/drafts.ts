@@ -53,9 +53,9 @@ type ImportResource = {
     folder: string;
     sha256?: string;
     bytes?: number;
-    source?: { provider: string; url: string };
+    source?: Record<string, unknown>;
   };
-  spec?: Download & { file?: string; folder?: string };
+  spec?: (Download & { file?: string; folder?: string }) | null;
 };
 type ImportRecord = {
   id: string;
@@ -64,12 +64,12 @@ type ImportRecord = {
   title?: string;
   version?: string;
   sourceText?: string;
-  uncensored?: boolean;
+  uncensored?: boolean | null;
   links?: { civitaiCom?: string; hf?: string };
   input?: { url?: string };
   results?: { profileId?: string; guideId?: string };
   warnings?: string[];
-  draft?: { template: string; families: string[]; settings: string; uncensored: boolean };
+  draft?: unknown;
 };
 type DraftOptions = { index?: number | null; by?: string };
 type DraftInput = {

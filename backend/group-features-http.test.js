@@ -25,7 +25,7 @@ async function call(route, { method = "GET", body, cookie = "" } = {}) {
 }
 
 before(async () => {
-  child = fork(fileURLToPath(new URL("./index.js", import.meta.url)), [], {
+  child = fork(fileURLToPath(new URL("./index.ts", import.meta.url)), [], {
     env: {
       PATH: process.env.PATH,
       PORT: "0",
