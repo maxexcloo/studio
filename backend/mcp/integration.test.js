@@ -9270,7 +9270,7 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
     "/api/queue/:action",
     record("queue", (req) =>
       req.params.action === "cancel-all"
-        ? { outcomes: [{ job: { id: "composer-job" }, cancelRequested: true }] }
+        ? { outcomes: [{ job: { id: "composer-job", status: "running" }, cancelRequested: true }] }
         : { ok: true },
     ),
   );
@@ -9307,7 +9307,9 @@ test("Gallery, Queue, Dream, Taste and Reuse upscale act on the caller's own wor
   assert.equal(seen.at(-1).path, "/api/queue/pause");
   assert.deepEqual(data(await call(mine, "queue", { action: "cancel_all", scope: "account" })), {
     scope: "account",
-    cancelled: 1,
+    cancelled: 0,
+    cancel_requested: 1,
+    note: "Some jobs are still stopping and may finish and be saved.",
   });
   await failure(mine, "queue", { action: "move", job_id: "composer-job" });
   // Another account's list never adopts a job this account already holds.
