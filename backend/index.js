@@ -206,7 +206,7 @@ import { registerProfileEditorRoutes, repointProfiles } from "./profile/editor.j
 import { draftCheckpointProfile } from "./profile/import-draft.js";
 import { registerProfileRoutes } from "./profile/routes.js";
 import { seedSamples } from "./profile/seed.ts";
-import { guideStore, profileStore } from "./profile/store.js";
+import { guideStore, profileStore } from "./profile/store.ts";
 import { registerPromptHistoryRoutes } from "./prompt-history-routes.ts";
 import { createPromptStage } from "./prompt-stage.ts";
 import { promptStyleStore } from "./prompt-styles.ts";

@@ -38,6 +38,7 @@ import { defaultTextSide } from "./domain/generation-defaults.ts";
 import type { ModelImage } from "./domain/model-content.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
+import { isObject } from "./domain/values.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
@@ -400,7 +401,8 @@ export function registerAssistantRoutes(
       const noNegative = (await profiles({ studioAccount: account }))
         .filter((profile) => {
           try {
-            return guide(profile)?.negative?.effect === "none";
+            const negative = guide(profile)?.negative;
+            return isObject(negative) && negative.effect === "none";
           } catch {
             return false;
           }

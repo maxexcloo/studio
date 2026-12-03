@@ -22,7 +22,7 @@ import { graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { listEditableProfiles, readEditableProfile } from "./editor.js";
-import { guideStore, hashOf, profileStore } from "./store.js";
+import { guideStore, hashOf, profileStore } from "./store.ts";
 
 const currentId = (id) =>
   /^(image|video)-[a-z0-9.-]+$/.test(id) && !/-(comfyui|radiance|cloud)$/.test(id);

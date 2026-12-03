@@ -8,7 +8,7 @@ import { maxJobsPerCall, maxSplitJobs, mcpGenerationCount } from "./controls.ts"
 import { aboutTime, readyIn, scopeMarkdown } from "./media-replies.ts";
 import type { McpMedia } from "./media.ts";
 import type { assertProjectReuse } from "./project.ts";
-import { compactGuide } from "./prompting.js";
+import { compactGuide } from "./prompting.ts";
 import { tierOf, waitingNote, workerState } from "./tiers.ts";
 
 type QueuedJob = {

@@ -584,7 +584,7 @@ export function allCustomWorkflowRecords({ dedupe = true } = {}): WorkflowRecord
   const dir = userWorkflowsDir;
   const source = "custom";
   const items: WorkflowRecord[] = [];
-  // profile/store.js keeps each Studio profile's version and AI-Drafted marker beside them.
+  // profile/store.ts keeps each Studio profile's version and AI-Drafted marker beside them.
   const versions =
     readJson<Record<string, { aiDrafted?: boolean }>>(path.join(dir, ".studio-meta.json")) || {};
   // Dotfiles beside the profiles (.studio-meta.json) are Studio's records, not workflows.

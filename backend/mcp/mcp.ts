@@ -30,7 +30,7 @@ import {
 } from "../domain/writing-standard.ts";
 import { hostAllowed, hostnameOf } from "../http/request-guard.ts";
 import { appVersion } from "../persistence/data-dir.ts";
-import { livePrompting } from "../profile/store.js";
+import { livePrompting } from "../profile/store.ts";
 import { promptInstruction } from "../prompt-instructions.ts";
 import { gatewaySettings } from "../providers/assistant.ts";
 import { logEvent, logWarning } from "../runtime/crash-log.ts";

@@ -4,7 +4,7 @@ import test from "node:test";
 import { createAssistant } from "./assistant.js";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
-import { loadMcpPrompting } from "./mcp/prompting.js";
+import { loadMcpPrompting } from "./mcp/prompting.ts";
 import {
   animateClip,
   animateInstructions,

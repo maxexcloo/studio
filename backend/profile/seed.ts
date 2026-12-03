@@ -8,7 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { logger } from "../runtime/crash-log.ts";
-import type { createProfileStore } from "./store.js";
+import type { createProfileStore } from "./store.ts";
 
 export const samplesDirectory = fileURLToPath(new URL("../../config/profiles/", import.meta.url));
 
