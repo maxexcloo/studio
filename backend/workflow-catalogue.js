@@ -207,6 +207,7 @@ function automaticTags(item, prefs) {
   return [...new Set(tags)];
 }
 
+/** @param {{info?: Record<string, unknown>, profiles?: ReturnType<typeof import("./model/models.js").inferModels>["profiles"], preferences?: ReturnType<typeof loadWorkflowPreferences>}} options */
 export function workflowSummaries({
   info = {},
   profiles = [],
