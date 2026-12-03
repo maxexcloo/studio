@@ -18,18 +18,31 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import { graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
+import { type StudioDocument, graphFromJson, userWorkflowsDir } from "../custom-workflows.ts";
 import { isObject } from "../domain/values.ts";
 import { repointWorkflowPreferences } from "../workflow-catalogue.ts";
 import { listEditableProfiles, readEditableProfile } from "./editor.js";
 import { guideStore, hashOf, profileStore } from "./store.ts";
 
-const currentId = (id) =>
+type DefinitionParts = Record<string, string>;
+type Member = {
+  id: string;
+  name: string;
+  kind: string;
+  hash: string;
+  parts: DefinitionParts;
+};
+type GuideBindings = {
+  profiles?: Record<string, unknown>;
+  negatives?: Record<string, unknown>;
+};
+
+const currentId = (id: string) =>
   /^(image|video)-[a-z0-9.-]+$/.test(id) && !/-(comfyui|radiance|cloud)$/.test(id);
 const ignoredFields = new Set(["id", "name", "description"]);
 
 /** JSON with sorted keys, so key order never makes two definitions differ. */
-function sorted(value) {
+function sorted(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(sorted);
   if (!isObject(value)) return value;
   return Object.fromEntries(
@@ -40,7 +53,11 @@ function sorted(value) {
 }
 
 /** The parts of a profile that decide what it runs, each as comparable JSON. */
-function parts(raw, guides, meta) {
+function parts(
+  raw: StudioDocument,
+  guides: GuideBindings | null | undefined,
+  meta?: { aiDrafted?: boolean },
+): DefinitionParts {
   const block = raw?.studio || {};
   const graph = Object.fromEntries(
     Object.entries(graphFromJson(raw) || {}).map(([id, node]) => {
@@ -62,7 +79,7 @@ function parts(raw, guides, meta) {
   };
 }
 
-const differing = (left, right) =>
+const differing = (left: DefinitionParts, right: DefinitionParts) =>
   [...new Set([...Object.keys(left), ...Object.keys(right)])]
     .filter((key) => left[key] !== right[key])
     .sort();
@@ -75,26 +92,28 @@ const differing = (left, right) =>
 export function duplicateProfiles() {
   const guides = guideStore().read();
   const metas = profileStore({ workflowsDir: userWorkflowsDir }).metas();
-  const groups = new Map();
+  const groups = new Map<string, Member[]>();
   for (const item of listEditableProfiles()) {
     if (!item.readable) continue;
     const { text, hash } = readEditableProfile(item.id);
     const raw = JSON.parse(text);
     if ((raw?.studio?.id || item.id) !== item.id) continue;
     const key = `${item.kind}\u0000${item.name}`;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push({ ...item, hash, parts: parts(raw, guides, metas[item.id]) });
+    const group = groups.get(key) || [];
+    group.push({ ...item, hash, parts: parts(raw, guides, metas[item.id]) });
+    groups.set(key, group);
   }
   const merges = [];
   const different = [];
   const unresolved = [];
   for (const members of groups.values()) {
     if (members.length < 2) continue;
-    const clusters = new Map();
+    const clusters = new Map<string, Member[]>();
     for (const member of members) {
       const signature = hashOf(member.parts);
-      if (!clusters.has(signature)) clusters.set(signature, []);
-      clusters.get(signature).push(member);
+      const cluster = clusters.get(signature) || [];
+      cluster.push(member);
+      clusters.set(signature, cluster);
     }
     const sets = [...clusters.values()].map((set) => set.sort((a, b) => a.id.localeCompare(b.id)));
     for (const set of sets) {
@@ -145,7 +164,7 @@ export function duplicateProfiles() {
  * Merges what `duplicateProfiles` previews. Nothing to merge is a no-op, so a repeat is safe;
  * otherwise `hash` must be the preview's, and a changed plan is refused (409). Returns the merges.
  */
-export function mergeDuplicateProfiles({ hash, by = "" } = {}) {
+export function mergeDuplicateProfiles({ hash, by = "" }: { hash?: string; by?: string } = {}) {
   const plan = duplicateProfiles();
   if (!plan.merges.length) return { merged: [] };
   if (hash !== plan.hash)
