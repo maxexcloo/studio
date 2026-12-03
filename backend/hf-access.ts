@@ -59,8 +59,8 @@ export function mirroredUrl(value: string | URL, env = process.env) {
 /* ------------------------------------------------------------ Fetch */
 
 const redirects = new Set([301, 302, 303, 307, 308]);
-type Request = (url: string | URL, init?: RequestInit) => Promise<Response>;
-type RequestOptions = { env?: NodeJS.ProcessEnv; transport?: Request | null };
+export type HfRequest = (url: string | URL, init?: RequestInit) => Promise<Response>;
+type RequestOptions = { env?: NodeJS.ProcessEnv; transport?: HfRequest | null };
 
 /**
  * fetch for Hugging Face downloads: mirror and token applied, and
@@ -89,11 +89,12 @@ export async function hfFetch(
   throw new Error("Hugging Face kept redirecting the download.");
 }
 
+export type HfFile = { rfilename: string; size?: number; lfs?: { sha256?: string; size?: number } };
 type HubRevision = {
   sha?: string;
-  siblings?: { rfilename: string; size?: number; lfs?: { sha256?: string; size?: number } }[];
+  siblings?: HfFile[];
   tags?: string[];
-  cardData?: { base_model?: string | string[] };
+  cardData?: { base_model?: string | string[]; description?: string; instance_prompt?: string };
   gated?: boolean | string;
 };
 
@@ -104,7 +105,7 @@ type HubRevision = {
 export async function hfRevision(
   repo: string,
   revision: string,
-  { request = hfFetch }: { request?: Request } = {},
+  { request = hfFetch }: { request?: HfRequest } = {},
 ): Promise<HubRevision> {
   const [owner, name] = String(repo).split("/");
   const response = await request(

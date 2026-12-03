@@ -17,21 +17,16 @@ import {
   civitaiFolder,
   civitaiModelFiles,
 } from "../civitai/import.ts";
+import type { HfFile } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.js";
-import { civitaiLinks } from "./sources.js";
+import { type CivitaiModel, civitaiLinks } from "./sources.ts";
 import { nameParts } from "./substitutes.js";
 
-type CivitaiModel = {
-  mode?: string;
-  name?: string;
-  nsfw?: boolean;
-  type?: string;
-};
 type CivitaiOfferOptions = {
   familiesOf?: (base: string) => readonly string[];
   gguf?: boolean;
   limit?: number;
-  model?: CivitaiModel & { id?: number; modelVersions?: CivitaiVersion[] };
+  model?: CivitaiModel;
   now?: number;
   version?: CivitaiVersion;
 };
@@ -42,7 +37,7 @@ type HfOfferOptions = {
   limit?: number;
   repo?: string;
   revision?: string;
-  siblings?: { rfilename?: string; lfs?: { sha256?: string; size?: number }; size?: number }[];
+  siblings?: HfFile[];
 };
 type OfferRelation = "newer" | "older" | "precision" | "format";
 type Unavailable = {

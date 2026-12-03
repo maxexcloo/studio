@@ -3,7 +3,7 @@ import path from "node:path";
 import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.ts";
 import { civitaiAvailability } from "../library/availability.js";
-import { civitaiLinks } from "../library/sources.js";
+import { civitaiLinks } from "../library/sources.ts";
 import type { ModelProfile } from "../model/models.ts";
 import { modelLibraryUrl, refreshWorkerModels, workerModelFile } from "../worker-models.ts";
 import { civitaiAssetUrl, civitaiGenerationData, civitaiJson } from "./access.ts";
@@ -45,9 +45,11 @@ export type CivitaiVersion = {
   modelId?: number;
   name?: string;
   baseModel?: string;
+  description?: string;
   files?: CivitaiFile[];
+  settings?: { strength?: unknown };
   trainedWords?: string[];
-  model?: { type?: string; name?: string; mode?: string };
+  model?: { type?: string; name?: string; mode?: string; nsfw?: boolean };
 };
 type DownloadSpec = {
   id: string;
