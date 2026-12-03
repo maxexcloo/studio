@@ -13,7 +13,7 @@ const { customWorkflowGraph } = await import("./graphs.js");
 const { inpaintNodes } = await import("./comfy/inpaint.ts");
 const { mcpControls } = await import("./mcp/controls.js");
 const { inferModels } = await import("./model/models.js");
-const { sanitizeGenerateBody } = await import("./validation.js");
+const { sanitizeGenerateBody } = await import("./validation.ts");
 
 const graph = {
   1: { class_type: "CLIPTextEncode", inputs: { text: "source negative" } },

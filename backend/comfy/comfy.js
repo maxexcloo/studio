@@ -196,6 +196,7 @@ function hasNode(info, node) {
 export function missingNodes(info, nodes = []) {
   return nodes.filter((node) => !hasNode(info, node));
 }
+/** @returns {{ default?: number, min?: number, max?: number, step?: number, offset?: number }} */
 export function nodeRange(info, node, key, fallback = {}) {
   const meta = info?.[node]?.input?.required?.[key]?.[1];
   return typeof meta === "object" && !Array.isArray(meta) ? { ...fallback, ...meta } : fallback;

@@ -4,7 +4,7 @@ import fs from "node:fs";
 import test from "node:test";
 
 import { saveImportedWorkflow } from "./custom-workflows.js";
-import { sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
+import { sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 
 const exact = {
   UNETLoader: {

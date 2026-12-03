@@ -200,7 +200,7 @@ export function mcpControls(profile) {
 
 /**
  * The generate fields for a video `seconds` long: the profile's duration, or frames at its FPS on
- * the frame grid the worker accepts (counted from the minimum, as backend/validation.js does, and as
+ * the frame grid the worker accepts (counted from the minimum, as backend/validation.ts does, and as
  * the composer's Length chip offers). A length outside the profile's limits is refused with them.
  */
 export function videoLength(profile, seconds) {

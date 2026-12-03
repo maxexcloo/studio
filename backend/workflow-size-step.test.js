@@ -15,7 +15,7 @@ import {
   workflowFamilyValue,
 } from "./model/models.js";
 import { imageRequest, radianceInfo, videoRequest } from "./providers/radiance.ts";
-import { sanitizeGenerateBody } from "./validation.js";
+import { sanitizeGenerateBody } from "./validation.ts";
 
 process.env.STUDIO_WORKERS = JSON.stringify([
   {

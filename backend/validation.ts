@@ -1,4 +1,11 @@
-import { activeLora, loraDefaultStrength, maxLoras, slotMedia } from "../shared/profiles.ts";
+import {
+  type LoraBase,
+  activeLora,
+  loraDefaultStrength,
+  maxLoras,
+  slotMedia,
+} from "../shared/profiles.ts";
+import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -10,7 +17,53 @@ import { workflowLoraBase } from "./lora/radiance.js";
 import { inferModels, workflowFamilyStep } from "./model/models.js";
 import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
 
-function clampNumber(value, fallback, min, max) {
+type Range = ReturnType<typeof nodeRange>;
+type Input = GenerationInput & {
+  inpaint?: { mask?: unknown; strength?: unknown; feather?: unknown };
+  audioGuide?: { assetId?: unknown; frame?: unknown } | null;
+};
+type ReferenceProfile = {
+  capabilities?: { startImage?: boolean };
+  mediaInputs?: readonly {
+    id: string;
+    label?: string;
+    kind?: string;
+    required?: boolean;
+    min?: number;
+    max?: number;
+    strength?: Range;
+  }[];
+};
+type Profile = ReferenceProfile & {
+  displayName?: string;
+  label?: string;
+  loraBase?: LoraBase | null;
+  maxLoras?: number;
+  capabilities: Record<string, boolean>;
+  defaults: Record<string, unknown> & { fps?: number };
+  constraints: Record<string, Range>;
+  options: Record<string, string[]>;
+  workflow: string;
+  model: string;
+  kind: string;
+  prompting?: unknown;
+  imageModes?: Partial<Record<"reference" | "generate", Partial<Profile>>>;
+};
+type Workflow = ReferenceProfile & {
+  backend?: string;
+  kind: string;
+  graph?: Record<string, { class_type?: string }>;
+  controls?: { model?: { node?: string; input?: string } };
+  defaults?: Record<string, unknown>;
+  capabilities?: Record<string, boolean>;
+  requiredNodes?: string[];
+  loraStack?: { max?: number; adapter?: string; model?: string };
+  promptComposition?: { policy: string; version: number };
+};
+type LoraSelection = { name?: unknown; enabled?: unknown; strength?: unknown; triggers?: unknown };
+type NodeInfo = Record<string, unknown>;
+
+function clampNumber(value: unknown, fallback: unknown, min: unknown, max: unknown) {
   const number = Number(value);
   const safeFallback = Number.isFinite(Number(fallback)) ? Number(fallback) : 0;
   const safeMin = Number.isFinite(Number(min)) ? Number(min) : -Number.MAX_SAFE_INTEGER;
@@ -19,11 +72,11 @@ function clampNumber(value, fallback, min, max) {
   return Math.max(safeMin, Math.min(safeMax, number));
 }
 
-function clampInteger(value, fallback, min, max) {
+function clampInteger(value: unknown, fallback: unknown, min: unknown, max: unknown) {
   return Math.round(clampNumber(value, fallback, min, max));
 }
 
-function snapNumber(value, fallback, range = {}) {
+function snapNumber(value: unknown, fallback: unknown, range: Range = {}) {
   const step = Number(range.step || 1) || 1;
   const min = Number.isFinite(Number(range.min)) ? Number(range.min) : -Number.MAX_SAFE_INTEGER;
   const max = Number.isFinite(Number(range.max)) ? Number(range.max) : Number.MAX_SAFE_INTEGER;
@@ -36,12 +89,12 @@ function snapNumber(value, fallback, range = {}) {
   return Math.max(min, Math.min(max, snapped));
 }
 
-function snapInteger(value, fallback, range = {}) {
+function snapInteger(value: unknown, fallback: unknown, range: Range = {}) {
   return Math.round(snapNumber(value, fallback, range));
 }
 
 /** Video frames the worker can't render are refused, never moved to the nearest length it can. */
-function videoFrames(value, range = {}) {
+function videoFrames(value: unknown, range: Range = {}) {
   if (value === undefined || value === null || value === "")
     return snapInteger(value, range.default, range);
   const frames = Number(value);
@@ -56,7 +109,13 @@ function videoFrames(value, range = {}) {
   return frames;
 }
 
-function ensureOption(info, node, key, value, label) {
+function ensureOption(
+  info: NodeInfo,
+  node: string | undefined,
+  key: string,
+  value: unknown,
+  label: string,
+) {
   const selected = String(value || "");
   if (!selected) throw new Error(`${label} is required for this workflow.`);
   const options = optionsFor(info, node, key);
@@ -66,14 +125,15 @@ function ensureOption(info, node, key, value, label) {
 }
 
 function sanitizeLoras(
-  input = {},
-  info = {},
-  profile = null,
-  kind = "image",
-  { limit = maxLoras, adapter } = {},
+  input: Input,
+  info: NodeInfo,
+  profile: Profile,
+  { limit = maxLoras, adapter }: { limit?: number; adapter?: string } = {},
 ) {
-  const raw = Array.isArray(input.loras) ? input.loras : [];
-  const requested = raw.filter((item) => item?.name && activeLora(item));
+  const raw = (Array.isArray(input.loras) ? input.loras : []) as (LoraSelection | null)[];
+  const requested = raw.filter(
+    (item): item is LoraSelection => Boolean(item?.name) && activeLora(item),
+  );
   if (requested.length && profile?.loraBase?.accepts === false)
     throw new Error(optionalLoraPolicyIssue(requested[0], null, profile));
   if (!profile?.capabilities?.lora) return [];
@@ -125,13 +185,14 @@ function sanitizeLoras(
  * with a reference to paint on. The mask itself is checked when it is read
  * (inpaint.ts); here only its shape and the two settings.
  */
-function sanitizeInpaint(input, profile, referenceAssets) {
-  const mask = String(input.inpaint?.mask || "");
-  if (!mask || !profile.capabilities.inpaint || !referenceAssets.length) return null;
+function sanitizeInpaint(input: Input, profile: Profile, references: number) {
+  const inpaint = input.inpaint;
+  const mask = String(inpaint?.mask || "");
+  if (!mask || !profile.capabilities.inpaint || !references) return null;
   if (!mask.startsWith("data:image/png;base64,"))
     throw new Error("The painted mask didn't come through. Paint it again.");
-  const strength = Number(input.inpaint.strength);
-  const feather = Number(input.inpaint.feather);
+  const strength = Number(inpaint?.strength);
+  const feather = Number(inpaint?.feather);
   return {
     mask,
     strength: Number.isFinite(strength)
@@ -141,7 +202,10 @@ function sanitizeInpaint(input, profile, referenceAssets) {
   };
 }
 
-export function validateReferenceSlots(references, profile) {
+export function validateReferenceSlots(
+  references: readonly { slot?: string }[],
+  profile: ReferenceProfile,
+) {
   const slots = profile.mediaInputs || [];
   // Plain img2img advertises one start image through its capability rather than named slots.
   if (!slots.length && profile.capabilities?.startImage) {
@@ -168,13 +232,18 @@ export function validateReferenceSlots(references, profile) {
 }
 
 /** The models a workflow's model input takes on the worker. */
-const listedModels = (info, workflow) => {
+const listedModels = (info: NodeInfo, workflow: Pick<Workflow, "graph" | "controls">): string[] => {
   const control = workflow.controls?.model;
-  return optionsFor(info, workflow.graph?.[control?.node]?.class_type, control?.input);
+  const node = control?.node && workflow.graph?.[control.node];
+  return optionsFor(info, node ? node.class_type : undefined, control?.input);
 };
 
 /** A paired two-GPU image model for a batch, including jobs split by the provider's batch limit. */
-export function dualGpuImageModel(body, models, splitBatch = false) {
+export function dualGpuImageModel(
+  body: GenerationInput & { count: number; loras?: unknown[] },
+  models: { id: string; tp?: number }[] | undefined,
+  splitBatch = false,
+) {
   if (
     body.kind !== "image" ||
     (!splitBatch && body.count < 2) ||
@@ -182,7 +251,7 @@ export function dualGpuImageModel(body, models, splitBatch = false) {
     !models?.some(({ id, tp }) => id === body.modelName && tp === 1)
   )
     return;
-  const workflow = getCustomWorkflow(body.workflow, body.profileBackend);
+  const workflow = getCustomWorkflow(body.workflow, body.profileBackend as string | undefined);
   if (!workflow || !resolveImageMode(workflow, body).controls?.model) return;
   return [`${body.modelName}-fast`, `${body.modelName}-refs`].find((twin) =>
     models.some(({ id, tp }) => id === twin && tp === 2),
@@ -190,14 +259,22 @@ export function dualGpuImageModel(body, models, splitBatch = false) {
 }
 
 /** Whether every other open job on a worker runs the same profile and LoRAs as `job`. */
-export function sameModelPeers(job, others) {
-  const model = (item) =>
+export function sameModelPeers(
+  job: { input?: GenerationInput },
+  others: readonly { input?: GenerationInput }[],
+) {
+  const model = (item: { input?: GenerationInput }) =>
     JSON.stringify([item.input?.profileId, item.input?.profileBackend, item.input?.loras || []]);
   return others.every((other) => model(other) === model(job));
 }
 
 /** The negative a submission without one gets: the guide's recommended one with its LoRAs' own. */
-export const filledNegative = (guide, profile, cfg, loras = []) =>
+export const filledNegative = (
+  guide: unknown,
+  profile: Pick<Profile, "capabilities">,
+  cfg: number | undefined,
+  loras: { name: string }[] = [],
+) =>
   recommendedNegative(guide, {
     cfg,
     takesNegative: profile.capabilities?.negativePrompt !== false,
@@ -206,15 +283,15 @@ export const filledNegative = (guide, profile, cfg, loras = []) =>
   });
 
 export function sanitizeGenerateBody(
-  input = {},
-  info = {},
-  stats = {},
-  prompting = (profile) => profile.prompting,
+  input: Input = {},
+  info: NodeInfo = {},
+  stats: { radiance?: Parameters<typeof radianceSongGuide>[0] } = {},
+  prompting: (profile: Profile) => unknown = (profile) => profile.prompting,
 ) {
   const kind = input.kind === "video" ? "video" : "image";
   const workflow = String(input.workflow || "");
-  const installed = workflow.startsWith("custom:")
-    ? getCustomWorkflow(workflow, input.profileBackend)
+  const installed: Workflow | null = workflow.startsWith("custom:")
+    ? getCustomWorkflow(workflow, input.profileBackend as string | undefined)
     : null;
   const customWorkflow = installed && resolveImageMode(installed, input);
   const prompt = String(input.prompt || "").trim();
@@ -246,16 +323,18 @@ export function sanitizeGenerateBody(
   const missing = missingNodes(info, customWorkflow.requiredNodes);
   if (missing.length)
     throw new Error(`ComfyUI is missing nodes this model needs: ${missing.join(", ")}`);
-  const profiles =
+  const profiles: Profile[] =
     inferModels(info, stats, {
       profileBackends: installed?.backend ? { [workflow]: installed.backend } : {},
     }).profiles || [];
   const available = profiles.find(
     (item) => item.kind === kind && item.workflow === workflow && item.model === input.model,
   );
-  const selected = available?.imageModes?.[hasReferenceImage(input) ? "reference" : "generate"];
+  if (!available)
+    throw new Error("The worker doesn't list this model. Rescan models and try again.");
+  const selected = available.imageModes?.[hasReferenceImage(input) ? "reference" : "generate"];
   // A mode leaves out (undefined or "") what its graph lacks, so the profile's own default shows through.
-  const profile = available && {
+  const profile = {
     ...available,
     ...selected,
     defaults: {
@@ -267,7 +346,6 @@ export function sanitizeGenerateBody(
       ),
     },
   };
-  if (!profile) throw new Error("The worker doesn't list this model. Rescan models and try again.");
   if (
     customWorkflow?.controls?.model?.node &&
     customWorkflow?.controls?.model?.input &&
@@ -278,7 +356,7 @@ export function sanitizeGenerateBody(
       info,
       classType,
       customWorkflow.controls.model.input,
-      input.modelName || customWorkflow.defaults.model,
+      input.modelName || customWorkflow.defaults?.model,
       "Model",
     );
   }
@@ -321,7 +399,7 @@ export function sanitizeGenerateBody(
   const cfgRange = profile.constraints.cfg;
   const denoiseRange = nodeRange(info, "KSampler", "denoise", { default: 1, min: 0, max: 1 });
   // A missing value takes the profile's default, never ComfyUI's generic node default (CFG 8, denoise 1).
-  const fallback = (key, range) => profile.defaults[key] ?? range.default;
+  const fallback = (key: string, range: Range) => profile.defaults[key] ?? range.default;
 
   const resolutions = profile.options.resolutions || [];
   const resolution = profile.capabilities.resolution
@@ -336,16 +414,21 @@ export function sanitizeGenerateBody(
     throw new Error("Choose a supported rebalance for this model.");
   const model = String(input.modelName || customWorkflow?.defaults?.model || "");
   const loraBase = workflowLoraBase(customWorkflow, model);
-  const loras = sanitizeLoras(input, info, { ...profile, loraBase }, kind, {
-    limit: customWorkflow?.loraStack?.max ?? profile.maxLoras,
-    adapter: customWorkflow?.loraStack?.adapter,
-  });
+  const loras = sanitizeLoras(
+    input,
+    info,
+    { ...profile, loraBase },
+    {
+      limit: customWorkflow?.loraStack?.max ?? profile.maxLoras,
+      adapter: customWorkflow?.loraStack?.adapter,
+    },
+  );
   // A run with LoRAs moves to the stack's own model, which graphs.js sends and the item records;
   // otherwise a size and references one card can't hold move to its `-refs` twin where the worker has one.
   const models = listedModels(info, customWorkflow);
   const twin = `${model}-refs`;
   const familyStep = workflowFamilyStep(customWorkflow);
-  const dimension = (key, range) => {
+  const dimension = (key: "width" | "height", range: Range) => {
     const value = fallback(key, range);
     return familyStep
       ? snapDimension(clampNumber(input[key], value, range.min, range.max), {
@@ -432,7 +515,7 @@ export function sanitizeGenerateBody(
     fps: snapInteger(input.fps, fpsRange.default, fpsRange),
     referenceAssets,
     autoResizeInputs: input.autoResizeInputs !== false,
-    inpaint: sanitizeInpaint(input, available, referenceAssets),
+    inpaint: sanitizeInpaint(input, available, referenceAssets.length),
     // "reference": the first reference guides the picture but doesn't frame it; the picked size does.
     // A painted mask is an edit of that image, so it keeps the image's framing.
     referenceRole: input.referenceRole === "reference" && !input.inpaint ? "reference" : "edit",

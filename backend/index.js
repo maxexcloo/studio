@@ -233,7 +233,7 @@ import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
-import { filledNegative } from "./validation.js";
+import { filledNegative } from "./validation.ts";
 import {
   dedicatedModelLibrary,
   installedWorkerFiles,
@@ -1149,7 +1149,7 @@ const dream = createDream({
     return loadLoraLibrary(ownerId);
   },
   uncensoredLoras: uncensoredLoraNames,
-  // As submit validation (validation.js) would judge them: another family's LoRA is dropped.
+  // As submit validation (validation.ts) would judge them: another family's LoRA is dropped.
   loraName: (name) => loraName(name, catalogueLoraInfo(name)),
   fitLoras: (profile, loras) =>
     loras.flatMap((lora) => {

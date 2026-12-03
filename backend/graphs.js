@@ -47,7 +47,7 @@ async function applyMappedInputs(graph, workflow, body) {
     weightDtype: body.weightDtype || defaults.weightDtype || "default",
     width: body.width != null ? Number(body.width) : undefined,
     height: body.height != null ? Number(body.height) : undefined,
-    // A fixed-step or distilled profile sends no steps or CFG (validation.js), so its graph keeps its own.
+    // A fixed-step or distilled profile sends no steps or CFG (validation.ts), so its graph keeps its own.
     steps: body.steps == null || body.steps === "" ? undefined : Number(body.steps),
     cfg: body.cfg == null || body.cfg === "" ? undefined : Number(body.cfg),
     denoise: Number(body.denoise ?? 1),

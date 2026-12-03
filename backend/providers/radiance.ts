@@ -93,7 +93,7 @@ export const fixedVideoSteps = (model: string) =>
 /**
  * Qwen and Noct limits, shared by their profiles and requests. A one-GPU IQ8R entry's 8192-token
  * cache holds three references at 1344; its two-GPU `-refs` twin holds four at the native 2048,
- * and validation.js moves a run one card can't hold there where the worker lists it.
+ * and validation.ts moves a run one card can't hold there where the worker lists it.
  */
 export function radianceImageLimits(model: string) {
   if (!/^(qwen-image-2\.1-|noctq-)/.test(model))

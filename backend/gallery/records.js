@@ -251,7 +251,7 @@ export function generationSettings(body) {
     ...(!grok
       ? {
           ...(steps > 0 && { steps }),
-          // A distilled profile takes no CFG (backend/validation.js), so none is recorded for it.
+          // A distilled profile takes no CFG (backend/validation.ts), so none is recorded for it.
           ...(body.cfg !== undefined && body.cfg !== null ? { cfg: Number(body.cfg || 0) } : {}),
           sampler: body.sampler || "",
           scheduler: body.scheduler || "",

@@ -48,6 +48,8 @@ export function withLoraTriggers(prompt, stack = [], infos = {}) {
  * The negative to fill when the caller gave none: the guide's default where its effect is
  * "recommended" and the profile takes a negative above CFG 1, plus any stacked LoRA's own negative.
  * "optional" and "none" fill nothing. Returns '' when nothing is filled.
+ * @param {unknown} prompting
+ * @param {{ cfg?: number, takesNegative?: boolean, stack?: { name: string; enabled?: boolean; strength?: number }[], infos?: Record<string, { negative?: unknown }> }} [options]
  */
 export function recommendedNegative(
   prompting,
