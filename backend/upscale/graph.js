@@ -11,7 +11,7 @@ import { families } from "../family-catalogue.ts";
 import { classifyModel } from "../model/families.ts";
 import { nodePacks } from "../node-packs.ts";
 import { videoPattern } from "../persistence/media-paths.ts";
-import { modelFiles, vaeFile } from "./weights.js";
+import { modelFiles, vaeFile } from "./weights.ts";
 
 // SeedVR2 restores detail rather than interpolating it, so the pipeline mirrors
 // the reference workflow: soften the source with a lanczos pre-scale, then let

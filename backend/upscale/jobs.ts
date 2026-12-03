@@ -29,7 +29,7 @@ import {
   standaloneSource,
   submitStandalone,
   waitForStandalone,
-} from "./standalone.js";
+} from "./standalone.ts";
 
 type UpscaleItem = Parameters<typeof referenceImageBytes>[0] & {
   id: string;
@@ -368,7 +368,7 @@ export async function runStandaloneUpscale(
       callbacks.onSubmitting();
       // The worker accepts this ID idempotently. Recovery only polls it and never repeats a PUT.
       callbacks.onAccepted(job.id, plan);
-      await submitStandalone(job.backend, job.id, source, plan);
+      await submitStandalone(worker.id, job.id, source!, plan);
     }
     const learn = {
       quality: plan.quality,
@@ -385,7 +385,7 @@ export async function runStandaloneUpscale(
         );
     });
     clock.start();
-    const status = await waitForStandalone(job.backend, job.id, stopping);
+    const status = await waitForStandalone(worker.id, job.id, stopping);
     if (status === "cancelled") {
       target.patch({ status: "cancelled", progress: null });
       setTerminalJob(job.id, { status: "cancelled" });

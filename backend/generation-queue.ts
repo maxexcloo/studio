@@ -46,7 +46,7 @@ import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.ts";
-import { stopStandalone } from "./upscale/standalone.js";
+import { stopStandalone } from "./upscale/standalone.ts";
 import { sameModelPeers } from "./validation.ts";
 import { resultSource } from "./version-sources.ts";
 import {
