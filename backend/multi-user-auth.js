@@ -38,8 +38,8 @@ import {
   wrongCurrentPassword,
 } from "./account-store.js";
 import { directRoute } from "./domain/direct-route.ts";
-import { createGuessLimiter, waitWords } from "./guess-limit.js";
 import { accountCookieName, canAdmin, clientOf, cookieToken } from "./http/access.ts";
+import { createGuessLimiter, waitWords } from "./http/guess-limit.ts";
 import { hostnameOf } from "./http/request-guard.ts";
 import { queueGroupMutation } from "./multi-user-gate.js";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.js";

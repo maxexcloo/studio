@@ -18,7 +18,7 @@ import { digest } from "./values.js";
 const sessionLifetimeMs = 400 * 24 * 60 * 60 * 1000;
 const renewAfterMs = 24 * 60 * 60 * 1000;
 const agentSessionLifetimeMs = 24 * 60 * 60 * 1000;
-// Each account's newest sessions; an agent's sign-ins (agent-sign-in.js) count apart, so they never
+// Each account's newest sessions; an agent's sign-ins count apart, so they never
 // sign the person out.
 const maxSessions = { person: 500, agent: 10 };
 const kdf = "scrypt-n32768-r8-p1";
@@ -353,7 +353,7 @@ export function createAccountSession(accountId, { agent = false } = {}) {
   return { token, maxAge: Math.floor(lifetime / 1000) };
 }
 
-/** An agent's day-long session for the enabled account with this email (agent-sign-in.js). */
+/** An agent's day-long session for the enabled account with this email. */
 export function createEmailSession(email) {
   const key = usernameKey(email);
   const account = readStore().accounts.find((item) => usernameKey(item.username) === key);
