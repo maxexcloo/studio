@@ -1,13 +1,42 @@
-import { isCloudProfile, pictureSlots, withReferenceMode } from "../shared/profiles.ts";
-import { profileImageSize } from "../shared/resolution.ts";
-import { referenceImageSize } from "./domain/generation-defaults.ts";
-import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tiers.js";
+import { isCloudProfile, pictureSlots, withReferenceMode } from "../../shared/profiles.ts";
+import { profileImageSize } from "../../shared/resolution.ts";
+import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "../mcp/tiers.js";
+import { referenceImageSize } from "./generation-defaults.ts";
 
+type Side = "cloud" | "local";
+type Tier = keyof typeof tierDistance;
+type Slot = { id: string; kind?: string; required?: boolean; role?: string; label?: string };
+type Dimensions = { width?: number; height?: number };
+type FrameOptions = { preserve?: boolean };
+type VideoProfile<P = unknown> = NonNullable<Parameters<typeof profileImageSize>[0]> & {
+  id: string;
+  label?: string;
+  family?: string;
+  provider?: string;
+  backend?: string;
+  ready?: boolean;
+  availability?: string;
+  uncensored?: boolean;
+  imageModes?: { reference?: object };
+  mediaInputs?: Slot[];
+  backendOptions?: { id: string; ready?: boolean; profile?: P }[];
+  defaults?: { duration?: unknown; fps?: unknown; frames?: unknown };
+  constraints?: Record<
+    string,
+    { min?: number; max?: number; step?: number; offset?: number } | undefined
+  >;
+  capabilities?: { duration?: boolean; sound?: boolean };
+};
 /**
  * The video's size from its first frame: the image's proportions at the profile's default pixel
  * count and within its limits. Grok takes the first frame's aspect directly.
  */
-export function frameSize(profile, width, height, { preserve = false } = {}) {
+export function frameSize(
+  profile: VideoProfile,
+  width: number,
+  height: number,
+  { preserve = false }: FrameOptions = {},
+) {
   const mode = withReferenceMode(profile);
   if (preserve)
     return isCloudProfile(profile)
@@ -26,15 +55,22 @@ export function frameSize(profile, width, height, { preserve = false } = {}) {
  * staged start frame. Null where the run keeps its asked size: an image, a profile with manual
  * framing, no sized start frame, or a frame that only guides (`referenceRole` "reference").
  */
-export function startFrameSize(profile, body, options) {
+export function startFrameSize(
+  profile: VideoProfile | undefined,
+  body: {
+    kind?: string;
+    referenceRole?: string;
+    referenceAssets?: (Dimensions & { slot?: string })[];
+  },
+  options?: FrameOptions,
+) {
   if (body.kind !== "video" || profile?.aspectPolicy !== "reference") return null;
   if (body.referenceRole === "reference") return null;
   const slots = pictureSlots(profile.mediaInputs);
   const slot = slots.find((item) => item.role === "start") || slots[0];
   const frame = body.referenceAssets?.find((asset) => asset.slot === slot?.id);
-  return frame?.width > 0 && frame?.height > 0
-    ? frameSize(profile, frame.width, frame.height, options)
-    : null;
+  const { width = 0, height = 0 } = frame ?? {};
+  return width > 0 && height > 0 ? frameSize(profile, width, height, options) : null;
 }
 
 /**
@@ -49,8 +85,8 @@ export function startFrameSize(profile, body, options) {
  * it can't run). `profiles` are the account's own. Given the image's `width` and `height`, the
  * choice carries the video's `size` (frameSize).
  */
-export function animateProfile(
-  profiles,
+export function animateProfile<P extends VideoProfile<P>>(
+  profiles: P[],
   {
     defaultId,
     profileId,
@@ -63,6 +99,16 @@ export function animateProfile(
     prefer = "local",
     width,
     height,
+  }: Dimensions & {
+    defaultId?: string;
+    profileId?: string;
+    preferRadiance?: boolean;
+    localRunning?: boolean;
+    localParked?: boolean;
+    tier?: Tier;
+    preferred?: Partial<Record<Side, string>>;
+    where?: "auto" | Side;
+    prefer?: Side;
   },
 ) {
   // A parked worker was stopped on purpose; say so rather than call it not running.
@@ -71,10 +117,13 @@ export function animateProfile(
     (profile) => profile.kind === "video" && profile.ready !== false && profile.mediaInputs?.length,
   );
   const local = usable.filter(
-    (profile) => !isCloudProfile(profile) && !["offline", "parked"].includes(profile.availability),
+    (profile) =>
+      !isCloudProfile(profile) &&
+      profile.availability !== "offline" &&
+      profile.availability !== "parked",
   );
   const grok = usable.filter(isCloudProfile);
-  const pick = (pool, wanted) => {
+  const pick = (pool: P[], wanted: Tier): P => {
     const frames = pool.filter(takesFirstFrame);
     const framed = frames.length ? frames : pool;
     const radiance = preferRadiance
@@ -90,24 +139,25 @@ export function animateProfile(
   };
   const anyLocal = usable.filter((profile) => !isCloudProfile(profile));
   const offers = { cloud: grok.length > 0, local: anyLocal.length > 0 };
-  const refuse = (message) => {
+  const refuse = (message: string): never => {
     throw Object.assign(new Error(message), { offers });
   };
   if (profileId) {
-    const profile = usable.find((item) => item.id === profileId);
-    if (!profile) refuse("This video model is unavailable for animation.");
+    const profile =
+      usable.find((item) => item.id === profileId) ??
+      refuse("This video model is unavailable for animation.");
     return withSize(
       { profile, tier: tierOf(profile), cloud: isCloudProfile(profile), offers },
       width,
       height,
     );
   }
-  const choose = (pool) => {
+  const choose = (pool: P[]) => {
     const own = preferred[isCloudProfile(pool[0]) ? "cloud" : "local"];
     const profile = pool.find((item) => item.id === own) || pick(pool, tier);
     return { profile, tier: tierOf(profile) };
   };
-  const cloudChoice = (note) => {
+  const cloudChoice = (note: string) => {
     const choice = choose(grok);
     return withSize({ ...choice, cloud: true, offers, note }, width, height);
   };
@@ -141,7 +191,7 @@ export function animateProfile(
   );
 }
 /** The single input Dream can fill from a still or from the end of a video. */
-export function dreamVideoSlot(profile, extend = false) {
+export function dreamVideoSlot(profile: VideoProfile, extend = false) {
   const inputs = profile.mediaInputs || [];
   const first = inputs[0];
   const slot =
@@ -163,7 +213,22 @@ export function dreamVideoSlot(profile, extend = false) {
  * `choose` draws one of the ready profiles that take a still (Dream weighs them by keep rate and
  * turns away from the last one), or the account's default without it.
  */
-export function dreamVideoProfile(profiles, options) {
+export function dreamVideoProfile<P extends VideoProfile<P>>(
+  profiles: P[],
+  options: Dimensions & {
+    backend?: Side;
+    extend?: string;
+    extendBackend?: string;
+    cooldowns: ReadonlyMap<string, number>;
+    choose?: (profiles: P[]) => P | undefined;
+    allowUncensored?: boolean;
+    defaultId?: string;
+    localRunning?: boolean;
+    localParked?: boolean;
+    seconds?: number;
+    preferLength?: boolean;
+  },
+) {
   const {
     backend,
     extend,
@@ -190,7 +255,8 @@ export function dreamVideoProfile(profiles, options) {
       (allowUncensored !== false || !uncensoredDreamProfile(profile)) &&
       isCloudProfile(profile) === (backend === "cloud") &&
       profile.ready !== false &&
-      !["offline", "parked"].includes(profile.availability) &&
+      profile.availability !== "offline" &&
+      profile.availability !== "parked" &&
       dreamVideoSlot(profile, Boolean(extend)),
   );
   if (extend && !candidates.length) throw new Error("The source video's model isn't ready.");
@@ -202,8 +268,10 @@ export function dreamVideoProfile(profiles, options) {
     );
   const healthy = candidates.filter((profile) => !cooldowns.has(profile.id));
   if (!healthy.length) {
-    const [next] = candidates.toSorted((a, b) => cooldowns.get(a.id) - cooldowns.get(b.id));
-    const cooldownUntil = cooldowns.get(next.id);
+    const next = candidates.reduce((soonest, candidate) =>
+      cooldowns.get(candidate.id)! < cooldowns.get(soonest.id)! ? candidate : soonest,
+    );
+    const cooldownUntil = cooldowns.get(next.id)!;
     const time = new Date(cooldownUntil).toISOString().slice(11, 19);
     const label = next.label || next.id;
     const reason =
@@ -231,7 +299,7 @@ export function dreamVideoProfile(profiles, options) {
     (!extend && choose?.(eligible)) ||
     eligible.find((item) => item.id === defaultId) ||
     eligible[0];
-  const { input } = fitting.find((entry) => entry.profile === profile).length;
+  const { input } = fitting.find((entry) => entry.profile === profile)!.length;
   return withSize({ profile, length: input }, width, height, { preserve: Boolean(extend) });
 }
 
@@ -239,7 +307,7 @@ export function dreamVideoProfile(profiles, options) {
  * Dream's clips run `seconds` long, else 5 to 8 seconds: the profile's own length when it falls
  * there, else the nearest its frame grid allows.
  */
-export function dreamFrames(profile, seconds = 0) {
+export function dreamFrames(profile: VideoProfile, seconds = 0) {
   const fps = Number(profile.defaults?.fps);
   const frames = Number(profile.defaults?.frames);
   const grid = profile.constraints?.frames;
@@ -256,7 +324,7 @@ export function dreamFrames(profile, seconds = 0) {
   const fitted = Math.max(min, Math.min(max, offset + steps * step));
   return (fitted - offset) % step ? frames : fitted;
 }
-function dreamVideoLength(profile, seconds) {
+function dreamVideoLength(profile: VideoProfile, seconds: number) {
   const run = withReferenceMode(profile);
   if (run.capabilities?.duration === true) {
     const { min = 1, max = Infinity, step = 1, offset = min } = run.constraints?.duration ?? {};
@@ -272,20 +340,28 @@ function dreamVideoLength(profile, seconds) {
     seconds: fps > 0 ? (frames ?? Number(run.defaults?.frames ?? 0)) / fps : 0,
   };
 }
-const withSize = (choice, width, height, options) =>
+const withSize = <T extends { profile: VideoProfile }>(
+  choice: T,
+  width = 0,
+  height = 0,
+  options?: FrameOptions,
+): T & { size?: ReturnType<typeof frameSize> } =>
   width > 0 && height > 0
     ? { ...choice, size: frameSize(choice.profile, width, height, options) }
     : choice;
 
 /** An unpinned run may pick any of the combined profile's backends. */
-export function uncensoredDreamProfile(profile) {
+export function uncensoredDreamProfile(profile: VideoProfile<{ uncensored?: boolean }>) {
   return Boolean(
     profile.uncensored || profile.backendOptions?.some(({ profile }) => profile?.uncensored),
   );
 }
 
 /** The result an admitted video job animates: its first reference, else the result it came from. */
-export const animatedSourceId = (job) =>
+export const animatedSourceId = (job: {
+  input: { referenceAssets?: { assetId?: string }[] };
+  parentItemId?: string;
+}) =>
   String(job.input.referenceAssets?.[0]?.assetId || job.parentItemId || "").replace(
     /:last-frame$/,
     "",

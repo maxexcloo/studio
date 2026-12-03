@@ -3,8 +3,8 @@ import test from "node:test";
 
 import { resolutionSize } from "../shared/resolution.ts";
 import "./fixtures/sample-profiles.js";
-import { frameSize } from "./animate-profile.js";
 import { saveImportedWorkflow } from "./custom-workflows.js";
+import { frameSize } from "./domain/animate-profile.ts";
 import { profileAspectSize } from "./domain/generation-defaults.ts";
 import { createGenerationSubmission } from "./generation-routes.js";
 import { customWorkflowGraph } from "./graphs.js";

@@ -26,9 +26,9 @@ import {
   withResolution,
 } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.js";
-import { animateProfile, frameSize } from "../animate-profile.js";
 import { maxMaskBytes } from "../comfy/inpaint.ts";
 import { customImageBatchSize } from "../custom-workflows.js";
+import { animateProfile, frameSize } from "../domain/animate-profile.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { step } from "../event-loop.js";

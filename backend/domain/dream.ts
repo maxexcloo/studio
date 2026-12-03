@@ -57,7 +57,6 @@ import {
 } from "../../shared/resolution.ts";
 import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
-import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
 import { tracked } from "../event-loop.js";
 import { keptTriggers } from "../lora/prompts.js";
@@ -73,6 +72,7 @@ import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
+import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "./animate-profile.ts";
 import { captionCharacters } from "./captions.ts";
 import { failure } from "./direct-route.ts";
 import {
@@ -916,7 +916,7 @@ export function createDream(options: {
   access(ownerId: string): DreamAccess | null;
   /**
    * The account's ready, granted profiles, the deployment's default model per kind and that
-   * default by the side it runs on (work-defaults.js `defaultSides`).
+   * default by the side it runs on (generation-defaults.ts `defaultSides`).
    */
   catalogue(
     ownerId: string,
@@ -1028,7 +1028,7 @@ export function createDream(options: {
     },
   ): Promise<{
     profile: DreamProfile;
-    size?: { width: number; height: number };
+    size?: ReturnType<typeof frameSize>;
     length: { frames?: number; duration?: number };
   }>;
   /** The account's characters, or null where it may not use People. */

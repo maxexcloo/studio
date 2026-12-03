@@ -2,7 +2,6 @@ import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts"
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { visibleGenerationProfiles } from "./account-policy.js";
 import { accountAccessForId } from "./account-store.js";
-import { localFallbackInput, localFallbackProfile } from "./cloud-fallback.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
@@ -10,6 +9,7 @@ import { forgetComfyRun } from "./comfy/traces.js";
 import { logEvent, logWarning } from "./crash-log.js";
 import { customImageBatchSize, getCustomWorkflow, workflowOnBackend } from "./custom-workflows.js";
 import { createCloudQueueAdapter } from "./domain/cloud-adapter.ts";
+import { localFallbackInput, localFallbackProfile } from "./domain/cloud-fallback.ts";
 import { createGenerationQueueAdapter } from "./domain/generation-adapter.ts";
 import { GenerationQueue, mediaRank, modelOf, routeAdapters } from "./domain/queue.ts";
 import { queuePriority } from "./domain/store.ts";

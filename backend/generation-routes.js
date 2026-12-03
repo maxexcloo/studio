@@ -4,13 +4,13 @@ import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
-import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
 import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { inpaintInputNames, prepareInpaint } from "./comfy/inpaint.ts";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
+import { startFrameSize } from "./domain/animate-profile.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { families } from "./family-catalogue.js";
 import {
@@ -404,7 +404,7 @@ export function createGenerationSubmission({
     const originalPrompt = String(input.originalPrompt || "").trim();
     if (originalPrompt && originalPrompt !== body.prompt) body.originalPrompt = originalPrompt;
     else delete body.originalPrompt;
-    // The cloud model that refused this run before it moved here (cloud-fallback.js).
+    // The cloud model that refused this run before it moved here (cloud-fallback.ts).
     if (input.fallbackFrom) body.fallbackFrom = input.fallbackFrom;
     // The queue's writing stage wrote the prompt (prompt-stage.js): its results keep the thinking.
     const writing = storedWritingRecord(input.writing);

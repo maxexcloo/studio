@@ -173,7 +173,7 @@ export const videoResolutions = ["480p", "720p", "1080p"] as const;
 export const grokVideoDefaultResolution = videoResolutions[0];
 export const grokPinnedResolutions: string[] = videoResolutions.slice(0, 2);
 
-/** Studio's Video Length for new video drafts (backend/work-defaults.js); unset for Auto. */
+/** Studio's Video Length for new video drafts (backend/domain/generation-defaults.ts); unset for Auto. */
 export type VideoPreference = { videoSeconds?: number | null };
 
 export function grokVideoAspect(width: number, height: number) {

@@ -3,15 +3,33 @@ import {
   pictureSlots,
   profileForRun,
   withReferenceMode,
-} from "../shared/profiles.ts";
-import { referenceImageSize } from "./domain/generation-defaults.ts";
-import { savedVideoLength } from "./mcp/controls.js";
-import { chooseProfile } from "./mcp/tiers.js";
+} from "../../shared/profiles.ts";
+import type { FallbackFrom, GenerationInput } from "../../shared/queue.ts";
+import { savedVideoLength } from "../mcp/controls.js";
+import { chooseProfile } from "../mcp/tiers.js";
+import { referenceImageSize } from "./generation-defaults.ts";
 
-const referencesOf = (input) =>
-  (Array.isArray(input.referenceAssets) ? input.referenceAssets : []).filter(
-    (item) => item?.assetId,
-  );
+type Reference = { assetId?: string; slot?: string };
+type LocalProfile = NonNullable<Parameters<typeof referenceImageSize>[0]> & {
+  id: string;
+  model?: string;
+  workflow?: string;
+  provider?: string;
+  family?: string;
+  availability?: string;
+  ready?: boolean;
+  backend?: string;
+  backendOptions?: { id: string; profile?: LocalProfile; ready?: boolean }[];
+  imageModes?: { reference?: object };
+  mediaInputs?: { id: string; role?: string; kind?: string }[];
+  capabilities?: { sound?: boolean };
+};
+
+const referencesOf = (input: GenerationInput) =>
+  (Array.isArray(input.referenceAssets)
+    ? (input.referenceAssets as (Reference | null)[])
+    : []
+  ).filter((item): item is Reference => Boolean(item?.assetId));
 
 /**
  * The local profile a cloud job the provider refused continues on, from the account's `profiles`:
@@ -19,7 +37,11 @@ const referencesOf = (input) =>
  * runs locally, else the usual pick (mcp/tiers.js) among local profiles that can run now and take
  * its references. None when no local profile can.
  */
-export function localFallbackProfile(input, profiles, defaults = {}) {
+export function localFallbackProfile<P extends LocalProfile>(
+  input: GenerationInput,
+  profiles: P[],
+  defaults: { editModel?: string; imageModel?: string; videoModel?: string } = {},
+): P | undefined {
   const kind = input.kind === "video" ? "video" : "image";
   const references = referencesOf(input).length;
   const local = profiles.filter(
@@ -27,7 +49,8 @@ export function localFallbackProfile(input, profiles, defaults = {}) {
       profile.kind === kind &&
       !isCloudProfile(profile) &&
       profile.ready !== false &&
-      !["offline", "parked"].includes(profile.availability),
+      profile.availability !== "offline" &&
+      profile.availability !== "parked",
   );
   if (!local.length) return;
   const edit = references && kind === "image" ? defaults.editModel : "";
@@ -45,7 +68,11 @@ export function localFallbackProfile(input, profiles, defaults = {}) {
  * profile's size and its length within the profile's limits. `fallbackFrom` records the cloud
  * model and why it refused.
  */
-export function localFallbackInput(input, profile, fallbackFrom) {
+export function localFallbackInput(
+  input: GenerationInput,
+  profile: LocalProfile,
+  fallbackFrom: FallbackFrom,
+): GenerationInput {
   const {
     duration,
     height,
@@ -64,7 +91,7 @@ export function localFallbackInput(input, profile, fallbackFrom) {
     ...kept
   } = input;
   const references = referencesOf(input);
-  const backend = profileForRun(profile, references.length > 0, false);
+  const backend = profileForRun(profile, references.length > 0, false)!;
   const run = references.length ? withReferenceMode(backend) : backend;
   // A last frame keeps its end slot where the profile has one; the rest fill its slots in order.
   const slots = pictureSlots(run.mediaInputs || []);

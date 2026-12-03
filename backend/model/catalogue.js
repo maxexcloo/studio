@@ -13,7 +13,7 @@ import {
 import { comfy, noteComfyFetchError, noteComfyReachable, optionsFor } from "../comfy/comfy.js";
 import { logWarning } from "../crash-log.js";
 import { customWorkflowsRevision } from "../custom-workflows.js";
-import { mediaDefaultProfileKeys } from "../domain/generation-defaults.ts";
+import { mediaDefaultProfileKeys, workDefaults } from "../domain/generation-defaults.ts";
 import { step } from "../event-loop.js";
 import { families } from "../family-catalogue.js";
 import { uncensoredLoraNames } from "../lora/info.js";
@@ -22,7 +22,6 @@ import { parkedWorkers } from "../runtime/services.ts";
 import { sharedRequests } from "../shared-requests.js";
 import { recentProfileRuns } from "../stats.js";
 import { standaloneInfo } from "../upscale/standalone.js";
-import { workDefaults } from "../work-defaults.js";
 import {
   dedicatedModelLibrary,
   installedWorkerFiles,

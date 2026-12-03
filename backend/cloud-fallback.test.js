@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { localFallbackInput, localFallbackProfile } from "./cloud-fallback.js";
+import { localFallbackInput, localFallbackProfile } from "./domain/cloud-fallback.ts";
 
 const slot = (id, role) => ({ id, kind: "image", role });
 const grok = { id: "grok-image", kind: "image", provider: "cliproxyapi" };
