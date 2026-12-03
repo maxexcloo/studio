@@ -269,9 +269,9 @@ function checkPassword(password, label = "a password") {
 }
 
 export async function createLocalAccount({
-  username,
-  password,
-  role = accountRoles.user,
+  username = /** @type {unknown} */ (undefined),
+  password = /** @type {unknown} */ (undefined),
+  role = /** @type {(typeof accountRoles)[keyof typeof accountRoles]} */ (accountRoles.user),
   accessProfileId = "",
   identity = null,
   onlyIfEmpty = false,

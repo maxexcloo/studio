@@ -1,5 +1,7 @@
 import { BlockList, isIP } from "node:net";
 
+import type { Application, Request, Response } from "express";
+
 import {
   accountAccessForId,
   accountMcpToken,
@@ -37,13 +39,29 @@ import {
   verifyLocalAccount,
   wrongCurrentPassword,
 } from "./account-store.js";
-import { directRoute } from "./domain/direct-route.ts";
+import { type RouteAccount, type RouteRun, directRoute } from "./domain/direct-route.ts";
 import { accountCookieName, canAdmin, clientOf, cookieToken } from "./http/access.ts";
 import { createGuessLimiter, waitWords } from "./http/guess-limit.ts";
 import { hostnameOf } from "./http/request-guard.ts";
 import { queueGroupMutation } from "./multi-user-gate.ts";
 import { createOidcClient, oidcConfigFromEnv } from "./oidc.ts";
 import { logWarning } from "./runtime/crash-log.ts";
+
+type AuthRequest = NonNullable<Parameters<typeof clientOf>[0]> &
+  Partial<Pick<Request, "path" | "url" | "method">> & {
+    studioAccount?: RouteAccount;
+  };
+type AccountRequest = Request & AuthRequest;
+type OidcClient = ReturnType<typeof createOidcClient>;
+type RegisterOptions = {
+  availableProfiles?: () => Promise<unknown[]>;
+  cloudProfiles?: () => Promise<string[]>;
+  oidcClient?: OidcClient | null;
+};
+type AuthRoute = (req: AccountRequest, res: Response) => unknown;
+type RoutePattern = [method: string, path: RegExp];
+const errorMessage = (error: unknown) =>
+  error instanceof Error ? error.message : "Request failed.";
 
 export const multiUserEnabled = process.env.STUDIO_MULTI_USER === "1";
 const oidcStateCookie = `${accountCookieName}_oidc`;
@@ -53,7 +71,8 @@ const limiter = createGuessLimiter();
 const tailnet = new BlockList();
 tailnet.addSubnet("100.64.0.0", 10, "ipv4");
 tailnet.addSubnet("fd7a:115c:a1e0::", 48, "ipv6");
-const onTailnet = (address) => {
+const onTailnet = (address: string | undefined) => {
+  if (!address) return false;
   const type = isIP(address);
   return type > 0 && tailnet.check(address, type === 4 ? "ipv4" : "ipv6");
 };
@@ -65,7 +84,7 @@ const onTailnet = (address) => {
  * computer are trusted: never locked out. A client can choose its own bucket with these headers,
  * so they serve only rate limiting, never another trust decision (that stays with clientOf).
  */
-function guesser(req) {
+function guesser(req: AuthRequest) {
   const client = clientOf(req);
   const tailnetHost = hostnameOf(req.headers?.host).endsWith(".ts.net");
   if (!client.proxied)
@@ -87,7 +106,7 @@ function guesser(req) {
 }
 
 // Personal MCP tokens reach only the routes MCP itself calls, never account or studio administration.
-const mcpBearerRoutes = [
+const mcpBearerRoutes: RoutePattern[] = [
   // The account's own role and features (mcp/media.js access), as the status route reports them.
   ["GET", /^\/api\/accounts\/status$/],
   ["GET", /^\/api\/models$/],
@@ -176,7 +195,7 @@ const mcpBearerRoutes = [
   ["POST", /^\/api\/upscale(?:\/toggle)?$/],
 ];
 
-function mcpBearerRouteAllowed(method, routePath) {
+function mcpBearerRouteAllowed(method: string, routePath: string) {
   return mcpBearerRoutes.some(
     ([allowedMethod, pattern]) => allowedMethod === method && pattern.test(routePath),
   );
@@ -191,7 +210,7 @@ const routeId = "(?:[\\w.:-]|%3[Aa])+";
  * Studio's own credential for a gateway-linked administrator while Chat Gateway Admin Tools is on.
  * Nothing here deletes a model file, replaces a download or touches a GPU.
  */
-const mcpAdminRoutes = [
+const mcpAdminRoutes: RoutePattern[] = [
   ["GET", /^\/api\/library\/items$/],
   ["GET", /^\/api\/library\/imports$/],
   ["POST", /^\/api\/library\/imports$/],
@@ -254,14 +273,14 @@ const mcpAdminRoutes = [
   ["POST", /^\/api\/settings\/deployment$/],
 ];
 
-export function mcpAdminRouteAllowed(method, routePath) {
+export function mcpAdminRouteAllowed(method: string, routePath: string) {
   return mcpAdminRoutes.some(
     ([allowedMethod, pattern]) => allowedMethod === method && pattern.test(routePath),
   );
 }
 
 /** An administrator's access on an admin route, marked as MCP's so the routes record chat as its origin. */
-const asMcpAdmin = (access) =>
+const asMcpAdmin = (access: ReturnType<typeof accountAccessForId>) =>
   access?.authenticated && access.role === "administrator"
     ? { ...access, credential: "mcp-admin" }
     : null;
@@ -271,7 +290,12 @@ const asMcpAdmin = (access) =>
  * account's personal token (`{ token }`), as a bearer request is; or by Studio's own word for
  * `owner` (`{ internal: true }`: a gateway-linked account, a result or upload link).
  */
-export function mcpAccount(owner, credential, method, routePath) {
+export function mcpAccount(
+  owner: string,
+  credential: { token?: string; internal?: boolean } | null,
+  method: string,
+  routePath: string,
+) {
   if (credential?.token) {
     if (mcpBearerRouteAllowed(method, routePath)) return verifyAccountMcpToken(credential.token);
     if (mcpAdminRouteAllowed(method, routePath))
@@ -287,7 +311,7 @@ export function mcpAccount(owner, credential, method, routePath) {
   return access?.authenticated ? { ...access, credential: "mcp-token" } : null;
 }
 
-export function accountForRequest(req) {
+export function accountForRequest(req?: AuthRequest | null): RouteAccount {
   if (req?.studioAccount !== undefined) return req.studioAccount;
   const bearer = /^Bearer ([^\s]+)$/i.exec(String(req?.headers?.authorization || ""))?.[1] || "";
   const routePath = String(req?.path || req?.url || "").split("?")[0];
@@ -302,15 +326,19 @@ export function accountForRequest(req) {
   return account;
 }
 
-function appendCookie(res, cookie) {
+function appendCookie(
+  res: Pick<Response, "getHeader" | "setHeader"> & { headers?: Record<string, unknown> },
+  cookie: string,
+) {
   const current = res.getHeader?.("Set-Cookie") ?? res.headers?.["Set-Cookie"];
-  res.setHeader("Set-Cookie", [].concat(current || [], cookie));
+  const cookies = Array.isArray(current) ? current : current ? [String(current)] : [];
+  res.setHeader("Set-Cookie", [...cookies, cookie]);
 }
 
 // Behind a TLS-terminating proxy the socket is plain HTTP; a forged header only affects its sender.
-function secureRequest(req) {
+function secureRequest(req: AuthRequest) {
   return (
-    Boolean(req?.socket?.encrypted) ||
+    Boolean((req?.socket as { encrypted?: boolean } | undefined)?.encrypted) ||
     String(req?.headers?.["x-forwarded-proto"] || "")
       .split(",")[0]
       .trim()
@@ -318,7 +346,7 @@ function secureRequest(req) {
   );
 }
 
-function accountCookie(req, value, maxAge = 0) {
+function accountCookie(req: AuthRequest, value: string, maxAge = 0) {
   return [
     `${accountCookieName}=${value}`,
     "Path=/",
@@ -329,7 +357,7 @@ function accountCookie(req, value, maxAge = 0) {
   ].join("; ");
 }
 
-function publicStatus(req) {
+function publicStatus(req: AuthRequest) {
   // The chat site the navigation links to (LibreChat), if the deployment names one.
   const chat = process.env.STUDIO_CHAT_URL ? { chatUrl: process.env.STUDIO_CHAT_URL } : {};
   const account = multiUserEnabled ? accountForRequest(req) : null;
@@ -363,14 +391,14 @@ function publicStatus(req) {
   };
 }
 
-function requireAccountAdmin(req, res) {
+function requireAccountAdmin(req: AuthRequest, res: Response) {
   if (multiUserEnabled && canAdmin(req)) return true;
-  const { status, payload } = accountAdminRefusal();
+  const { status, payload } = accountAdminRefusal(null)!;
   res.status(status).json(payload);
   return false;
 }
 /** requireAccountAdmin for a shared route's account (domain/direct-route.ts): the refusal, or null. */
-function accountAdminRefusal(account) {
+function accountAdminRefusal(account: RouteAccount) {
   if (multiUserEnabled && account?.role === "administrator" && account.credential !== "mcp-token")
     return null;
   return {
@@ -383,37 +411,37 @@ function accountAdminRefusal(account) {
   };
 }
 
-let oidc = null;
+let oidc: OidcClient | null = null;
 
 /**
  * `availableProfiles` lists the grantable local profile ids; `cloudProfiles` the cloud ones,
  * which access profiles grant through their Cloud Models feature instead.
  */
 export function registerMultiUserAuthRoutes(
-  app,
-  { availableProfiles = async () => [], cloudProfiles = async () => [], oidcClient } = {},
+  app: Pick<Application, "get" | "post" | "patch">,
+  {
+    availableProfiles = async () => [],
+    cloudProfiles = async () => [],
+    oidcClient,
+  }: RegisterOptions = {},
 ) {
-  oidc =
-    oidcClient !== undefined
-      ? oidcClient
-      : multiUserEnabled && oidcConfigFromEnv()
-        ? createOidcClient(oidcConfigFromEnv())
-        : null;
+  const config = multiUserEnabled && oidcClient === undefined ? oidcConfigFromEnv() : null;
+  oidc = oidcClient !== undefined ? oidcClient : config ? createOidcClient(config) : null;
   // Single-user mode answers only the status route, even if an old account store remains.
-  const route = (method) => (path, handler) =>
+  const route = (method: "get" | "post" | "patch") => (path: string, handler: AuthRoute) =>
     app[method](path, (req, res) =>
       multiUserEnabled || path === "/api/accounts/status"
         ? handler(req, res)
         : res.status(404).json({ error: "Accounts are disabled." }),
     );
-  const [get, post, patch] = ["get", "post", "patch"].map(route);
+  const [get, post, patch] = (["get", "post", "patch"] as const).map(route);
   /** An administrator's account route that MCP's admin tools also call. */
-  const admin = (method, path, run) =>
+  const admin = (method: string, path: string, run: RouteRun) =>
     directRoute(app, method, path, (account, input) => {
       if (!multiUserEnabled) return { status: 404, payload: { error: "Accounts are disabled." } };
       return accountAdminRefusal(account) || run(account, input);
     });
-  let bootstrapping = null;
+  let bootstrapping: ReturnType<typeof createLocalAccount> | null = null;
 
   // Whoever asks, so the status finds the caller's account itself (MCP passes the one it found).
   app.get("/api/accounts/status", (req, res, next) => {
@@ -469,7 +497,7 @@ export function registerMultiUserAuthRoutes(
         }),
       );
     } catch (error) {
-      res.status(400).json({ error: error.message });
+      res.status(400).json({ error: errorMessage(error) });
     } finally {
       bootstrapping = null;
     }
@@ -512,7 +540,7 @@ export function registerMultiUserAuthRoutes(
   });
 
   // The provider's redirect back is a cross-site navigation, so this short-lived state cookie is Lax.
-  const stateCookie = (req, value, maxAge) =>
+  const stateCookie = (req: AuthRequest, value: string, maxAge: number) =>
     [
       `${oidcStateCookie}=${value}`,
       "Path=/api/accounts/oidc",
@@ -530,7 +558,7 @@ export function registerMultiUserAuthRoutes(
       res.setHeader("Cache-Control", "no-store");
       res.redirect(302, url);
     } catch (error) {
-      logWarning(`Single sign-on could not start: ${error.message}`);
+      logWarning(`Single sign-on could not start: ${errorMessage(error)}`);
       res.redirect(302, "/?sign-in=unavailable");
     }
   });
@@ -546,11 +574,11 @@ export function registerMultiUserAuthRoutes(
       });
       const result = signInWithOidcIdentity(identity);
       if (result.refused) return res.redirect(302, "/?sign-in=refused");
-      const session = createAccountSession(result.access.userId);
+      const session = createAccountSession(result.access!.userId);
       appendCookie(res, accountCookie(req, session.token, session.maxAge));
       res.redirect(302, "/");
     } catch (error) {
-      logWarning(`Single sign-on failed: ${error.message}`);
+      logWarning(`Single sign-on failed: ${errorMessage(error)}`);
       res.redirect(302, "/?sign-in=failed");
     }
   });
@@ -636,7 +664,7 @@ export function registerMultiUserAuthRoutes(
           keepSessionToken: cookieToken(req),
         });
       } catch (error) {
-        if (error.message === wrongCurrentPassword) return null;
+        if (errorMessage(error) === wrongCurrentPassword) return null;
         throw error;
       }
     });
@@ -689,7 +717,7 @@ export function registerMultiUserAuthRoutes(
         },
       };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   });
 
@@ -723,7 +751,7 @@ export function registerMultiUserAuthRoutes(
         payload: { ok: true, profile: saveAccessProfile(body, profiles, cloud) },
       };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   });
 
@@ -732,7 +760,7 @@ export function registerMultiUserAuthRoutes(
       deleteAccessProfile(params.id);
       return { status: 200, payload: { ok: true } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   });
 
@@ -761,7 +789,7 @@ export function registerMultiUserAuthRoutes(
         };
       return { status: 200, payload: { ok: true, account } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   });
 
@@ -770,7 +798,7 @@ export function registerMultiUserAuthRoutes(
       deleteAccount(params.id, actor?.userId);
       return { status: 200, payload: { ok: true } };
     } catch (error) {
-      return { status: 400, payload: { error: error.message } };
+      return { status: 400, payload: { error: errorMessage(error) } };
     }
   });
 }

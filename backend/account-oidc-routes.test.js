@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
     capabilities: ["image", "video", "upscale", "models"],
   },
 ]);
-const { registerMultiUserAuthRoutes, accountForRequest } = await import("./multi-user-auth.js");
+const { registerMultiUserAuthRoutes, accountForRequest } = await import("./multi-user-auth.ts");
 
 let identity = null;
 const routes = {};

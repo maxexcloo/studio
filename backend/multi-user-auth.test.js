@@ -15,7 +15,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 const { registerMultiUserAuthRoutes, accountForRequest, mcpAccount } =
-  await import("./multi-user-auth.js");
+  await import("./multi-user-auth.ts");
 const { readRuntimeDocument } = await import("./persistence/runtime.ts");
 const { routeErrors } = await import("./http/route-access.ts");
 
@@ -520,7 +520,7 @@ test("administrators can dismiss a pending gateway identity, which returns only 
 
 test("MCP admin routes take only an administrator's own token, or a gateway-linked administrator while Chat Gateway Admin Tools is on", async () => {
   const { rotateAccountMcpToken } = await import("./account-store.js");
-  const { mcpAdminRouteAllowed } = await import("./multi-user-auth.js");
+  const { mcpAdminRouteAllowed } = await import("./multi-user-auth.ts");
   const { canAdmin } = await import("./http/access.ts");
   const { fromChat } = await import("./http/route-access.ts");
   const signedIn = await call(

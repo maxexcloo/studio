@@ -80,7 +80,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const catalogue = createCatalogueStore({ dataDir, log: {} });
   const app = express();
   app.use(express.json());
-  // MCP's admin tools arrive with the administrator's MCP credential (multi-user-auth.js).
+  // MCP's admin tools arrive with the administrator's MCP credential (multi-user-auth.ts).
   app.use((req, _res, next) => {
     if (req.headers["x-test-chat"])
       req.studioAccount = { id: "admin-1", role: "administrator", credential: "mcp-admin" };

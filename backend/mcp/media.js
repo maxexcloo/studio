@@ -336,7 +336,7 @@ export class McpMedia {
     this.resolveSignedResult = resolveSignedResult;
     this.domainRequest = domainRequest;
     this.cloudVideoFailures = cloudVideoFailures;
-    // Each account owner's credential (multi-user-auth.js mcpAccount): `{ token }` or `{ internal: true }`.
+    // Each account owner's credential (multi-user-auth.ts mcpAccount): `{ token }` or `{ internal: true }`.
     this.credentials = new Map();
     this.uploads = new McpReferenceUploads(this);
     this.stopping = new AbortController();

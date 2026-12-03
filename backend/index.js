@@ -188,7 +188,7 @@ import {
   accountForRequest,
   multiUserEnabled,
   registerMultiUserAuthRoutes,
-} from "./multi-user-auth.js";
+} from "./multi-user-auth.ts";
 import { enforceMultiUserRequest } from "./multi-user-gate.ts";
 import { appVersion, dataDir, projectRoot } from "./persistence/data-dir.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
