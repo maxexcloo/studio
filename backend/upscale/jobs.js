@@ -7,7 +7,7 @@ import { cancelPrompt, promptTracker } from "../comfy/queue.js";
 import { forgetComfyRun } from "../comfy/traces.js";
 import { recordUpscale, upscaleEstimate } from "../domain/timings.ts";
 import { upscaleWork } from "../domain/upscale-timing.ts";
-import { outputsFrom } from "../gallery/records.js";
+import { outputsFrom } from "../gallery/records.ts";
 import { deleteGalleryFiles, findGalleryItem, updateGalleryJob } from "../gallery/store.js";
 import { nameSavesForRun, saveIntoStudioFolder } from "../graphs.ts";
 import { jobs, setTerminalJob, trackUpscale } from "../jobs.ts";

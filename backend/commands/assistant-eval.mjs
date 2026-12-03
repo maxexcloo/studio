@@ -15,7 +15,7 @@ process.on("exit", () => fs.rmSync(directory, { recursive: true, force: true }))
 const [{ evalsDir, loadEvals, runEvals }, { gatewaySettings }, { seedUncensoredStyles }] =
   await Promise.all([
     import("../assistant-evals.ts"),
-    import("../assistant.js"),
+    import("../providers/assistant.ts"),
     import("../fixtures/uncensored-styles.js"),
   ]);
 seedUncensoredStyles(directory);

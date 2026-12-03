@@ -16,7 +16,7 @@ import type { Profile } from "../frontend/src/types.ts";
 import { animationModifierIds, maxModifiers } from "../shared/animate.ts";
 import { isCloudProfile } from "../shared/profiles.ts";
 import { type GenerationInput, maxPromptCharacters } from "../shared/queue.ts";
-import { AssistantError, cleanPrompt, type createAssistant } from "./assistant.js";
+import { cleanPrompt, type createAssistant } from "./assistant.js";
 import { type ModelImage, userContent } from "./domain/model-content.ts";
 import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
 import type { PromptWriter } from "./domain/taste.ts";
@@ -33,6 +33,7 @@ import {
 import { families } from "./family-catalogue.ts";
 import { promptInstruction } from "./prompt-instructions.ts";
 import { promptStyleStore } from "./prompt-styles.ts";
+import { AssistantError } from "./providers/assistant.ts";
 
 /** An enabled Animate theme (Library › Templates) or Custom, by id; null for a modifier or unknown id. */
 export const animateTheme = (id: string, dataDir?: string) => {

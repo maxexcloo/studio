@@ -16,7 +16,7 @@ const {
   visibleGallery,
 } = await import("./gallery/store.js");
 const { setGallery } = await import("./fixtures/gallery.js");
-const { makePendingItems } = await import("./gallery/records.js");
+const { makePendingItems } = await import("./gallery/records.ts");
 const { galleryJobResponse } = await import("./gallery/routes.js");
 const { openDatabase, runtimeTransaction } = await import("./persistence/runtime.ts");
 const { Store } = await import("./domain/store.ts");
