@@ -11,7 +11,7 @@ import { civitaiLink, versionResource } from "../civitai/import.js";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { civitaiAvailability } from "./availability.js";
 import { catalogueKinds } from "./catalogue.js";
-import { civitaiOffers, hfOffers } from "./offers.js";
+import { civitaiOffers, hfOffers } from "./offers.ts";
 
 const modelFolders = new Set(Object.keys(catalogueKinds));
 /** Plain text from a Civitai description (HTML), for the catalogue. */
@@ -75,7 +75,7 @@ const roleOf = (folder) => catalogueKinds[folder] || "model";
 /**
  * A Civitai model or version link: the version's primary file as one resource, the catalogue
  * patch for a LoRA, a free version to suggest when this one is paid or in early access, and the
- * model's other versions and files that fit (library/offers.js). `familiesOf(baseModel)` gives
+ * model's other versions and files that fit (library/offers.ts). `familiesOf(baseModel)` gives
  * family ids; `gguf` says whether the worker has the GGUF loader.
  */
 export async function resolveCivitaiModel(
