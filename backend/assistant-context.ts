@@ -1,5 +1,5 @@
 import { isCloudProfile, profileForRun } from "../shared/profiles.ts";
-import { ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
+import { type AccountIdentity, ownedQuery, recordBelongsToRequest } from "./account-ownership.ts";
 import { downscaleReferences } from "./assistant-routes.js";
 import { families } from "./family-catalogue.js";
 import { eachGalleryItem } from "./gallery/store.js";
@@ -10,38 +10,68 @@ import { bytesForReferenceAccount, captionForReferenceAccount } from "./referenc
 import { logWarning } from "./runtime/crash-log.ts";
 import { defaultWorkerId } from "./workers.js";
 
+type AccountRequest = { studioAccount?: AccountIdentity };
+type Profile = {
+  id: string;
+  family?: string;
+  kind?: string;
+  label?: string;
+  provider?: string;
+  ready?: boolean;
+  backend?: string;
+  backendOptions?: { id: string; profile?: Profile; ready?: boolean }[];
+  editReferences?: boolean;
+  mediaInputs?: unknown[];
+  capabilities?: { img2img?: boolean; imageInput?: boolean };
+  imageModes?: { reference?: Partial<Profile> };
+};
+type LikedItem = {
+  ownerId?: string;
+  prompt?: string;
+  settings?: { profileId?: string; loras?: ({ name?: string } | null)[] };
+};
+
 /**
  * What the prompt assistant reads for an account: its profiles, their prompting guides, its LoRAs,
  * its liked prompts and reference images. `catalogueModels` and `installedLoras` are
  * model/catalogue.js's.
  */
-export function createAssistantContext({ catalogueModels, installedLoras }) {
+export function createAssistantContext({
+  catalogueModels,
+  installedLoras,
+}: {
+  catalogueModels: () => Promise<{ profiles?: Profile[] }>;
+  installedLoras: () => Promise<string[]>;
+}) {
   const guides = (() => {
     try {
       return livePrompting();
     } catch (error) {
-      logWarning(`The prompt assistant has no guides: ${error.message}`);
+      logWarning(`The prompt assistant has no guides: ${(error as Error).message}`);
       return () => null;
     }
   })();
-  const profiles = async (req) => {
+  const profiles = async (req: AccountRequest): Promise<Profile[]> => {
     try {
       return modelsForAccount(await catalogueModels(), req).profiles || [];
     } catch {
       return [];
     }
   };
-  const loras = async (req, available) => {
+  const loras = async (req: AccountRequest, available?: string[]) => {
     if (!accountMayUseLoras(req)) return [];
     try {
       const names = (available ?? (await installedLoras())).filter(loraAllowed(req.studioAccount));
-      const infos = await loraInfos(defaultWorkerId(), names);
+      const infos = (await loraInfos(defaultWorkerId(), names)) as Record<
+        string,
+        { families: string[]; triggers: string[] } | undefined
+      >;
       return names.map((name) => ({ name, info: infos[name] || { families: [], triggers: [] } }));
     } catch {
       return [];
     }
   };
-  const guide = (profile) => {
+  const guide = (profile: Profile) => {
     try {
       return guides(profile);
     } catch {
@@ -49,32 +79,32 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
     }
   };
   // The account's newest liked prompts on the same family, and their LoRAs.
-  const liked = async (req, profile, limit = 6) => {
+  const liked = async (req: AccountRequest, profile: Profile, limit = 6) => {
     const families = new Map((await profiles(req)).map((item) => [item.id, item.family]));
-    const same = (item, id = item.settings?.profileId) =>
-      id === profile.id || (profile.family && families.get(id) === profile.family);
-    const items = [];
-    for (const item of eachGalleryItem({
+    const same = (id?: string) =>
+      id === profile.id || (id && profile.family && families.get(id) === profile.family);
+    const examples: string[] = [];
+    const adapters = new Set<string>();
+    const gallery: Iterable<LikedItem> = eachGalleryItem({
       ...ownedQuery(req.studioAccount),
       rating: "liked",
       status: "done",
-    })) {
-      if (item.prompt && recordBelongsToRequest(item, req) && same(item)) items.push(item);
-      if (items.length === limit) break;
+    });
+    for (const item of gallery) {
+      const { prompt } = item;
+      if (prompt && recordBelongsToRequest(item, req) && same(item.settings?.profileId)) {
+        examples.push(prompt);
+        for (const lora of item.settings?.loras || []) if (lora?.name) adapters.add(lora.name);
+      }
+      if (examples.length === limit) break;
     }
     return {
-      examples: items.map((item) => item.prompt),
-      loras: [
-        ...new Set(
-          items.flatMap((item) =>
-            (item.settings?.loras || []).map((lora) => lora?.name).filter(Boolean),
-          ),
-        ),
-      ],
+      examples,
+      loras: [...adapters],
     };
   };
   /** A reference image as the text model reads it ({ mime, data }, downscaled), or null. */
-  async function image(account, id) {
+  async function image(account: AccountIdentity, id?: string) {
     if (!id) return null;
     const reference = await bytesForReferenceAccount(account, id);
     const [downscaled] = await downscaleReferences([
@@ -83,16 +113,17 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
     return downscaled || null;
   }
   /** What a reference image shows in words (its gallery caption), for a writer that can't see it; or "". */
-  const caption = (account, id) => (id ? captionForReferenceAccount(account, id) : "");
+  const caption = (account: AccountIdentity, id?: string) =>
+    id ? captionForReferenceAccount(account, id) : "";
   /**
    * The prompt guide for a result's profile or a selected editor's reference mode.
    */
-  async function target(account, profileId, edit = false) {
+  async function target(account: AccountIdentity, profileId: string, edit = false) {
     const listed = (await profiles({ studioAccount: account })).find(
       (item) => item.id === profileId,
     );
     if (!listed) return null;
-    const selected = edit ? profileForRun(listed, true) : listed;
+    const selected = edit ? profileForRun(listed, true)! : listed;
     if (
       edit &&
       (selected.kind !== "image" ||
@@ -106,7 +137,8 @@ export function createAssistantContext({ catalogueModels, installedLoras }) {
       return null;
     const mode = edit && selected.imageModes?.reference;
     const profile = mode ? { ...selected, ...mode } : selected;
-    const family = families[String(profile.family || "").replaceAll("-", "_")];
+    const familyId = String(profile.family || "").replaceAll("-", "_") as keyof typeof families;
+    const family = families[familyId] as { references?: number; img2img?: boolean } | undefined;
     const edits =
       isCloudProfile(profile) || profile.editReferences || family?.references
         ? "instruction"
