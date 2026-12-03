@@ -11,7 +11,7 @@ process.env.STUDIO_DATA_DIR = scratch;
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { jobs, setTerminalJob } = await import("./jobs.js");
 const { runRadianceJob, recoverRadianceJob, orderedRadianceReferences, stopRadianceImage } =
-  await import("./radiance-jobs.js");
+  await import("./radiance-jobs.ts");
 const { createGenerationQueueAdapter } = await import("./domain/generation-adapter.ts");
 const { GenerationQueue } = await import("./domain/queue.ts");
 const { Store } = await import("./domain/store.ts");

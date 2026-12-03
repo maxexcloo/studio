@@ -485,7 +485,7 @@ export function createGenerationSubmission({
     }
     // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.ts).
     // The mask itself goes no further: it is never stored with the run. Radiance takes the mask
-    // itself (radiance-jobs.js).
+    // itself (radiance-jobs.ts).
     if (body.inpaint && !isRadianceWorker(workerById(backend))) {
       try {
         body.inpaint = await prepareInpaint(account, body);
