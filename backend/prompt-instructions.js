@@ -31,10 +31,15 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
     if (current.has(id)) return current.get(id);
     const { text: bundled, ...details } = definition(id);
     const baseline = defaults?.instructions[id];
-    const initial = baseline?.text ?? bundled;
+    const persistedDefault = baseline?.text ?? bundled;
+    // A reset must use the current placeholders even when the live text predates them.
+    const initial =
+      JSON.stringify(promptVariables(persistedDefault)) === JSON.stringify(promptVariables(bundled))
+        ? persistedDefault
+        : bundled;
     const number = versionsIn(dir(id)).at(-1);
     const saved = number && (!baseline || number > baseline.version) ? version(id, number) : null;
-    const text = saved?.useDefault ? initial : (saved?.text ?? initial);
+    const text = saved?.text ?? persistedDefault;
     const editedAt = saved?.at ?? (baseline && defaults.at);
     const record = Object.freeze({
       id,
@@ -42,7 +47,6 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
       usedBy: promptInstructionUsedBy[id],
       text,
       initial,
-      variables: promptVariables(bundled),
       hash: hashOf({ text, initial, number }),
       version: number ?? null,
       isDefault: text === initial,
@@ -59,7 +63,7 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
       );
     if (typeof text !== "string" || !text.trim() || text.length > maxInstructionLength)
       throw failure(`Enter prompt text of up to ${maxInstructionLength} characters.`);
-    const required = saved.variables;
+    const required = promptVariables(saved.initial);
     if (JSON.stringify(promptVariables(text)) !== JSON.stringify(required))
       throw failure(
         `Keep the placeholders from the default prompt: ${required.map((name) => `{{${name}}}`).join(", ") || "(none)"}.`,
@@ -71,7 +75,6 @@ export function createPromptInstructionStore({ dataDir = currentDataDir() } = {}
       text,
       by,
       at: new Date().toISOString(),
-      ...(text === saved.initial ? { useDefault: true } : {}),
     });
     current.delete(id);
     return get(id);
