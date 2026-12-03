@@ -19,6 +19,7 @@ import {
   withSet,
 } from "./generation-results.ts";
 import type { RegisterTool } from "./mcp.ts";
+import type { ReusePlan } from "./media-reuse.ts";
 import { type McpMedia, mcpJson, setItems } from "./media.js";
 import { namedInTier } from "./models.ts";
 import {
@@ -43,13 +44,6 @@ type SetRun = {
   profile: ModelProfile;
   plan: QueuePlan;
 };
-type ReusePlan = {
-  profile: ModelProfile;
-  args: QueuePlan & { prompts: string[] };
-  tierNote?: string;
-  droppedLoras?: string[];
-};
-
 export function registerReuseTool({
   tool,
   server,
@@ -364,7 +358,7 @@ export function registerReuseTool({
           );
         const item: MediaItem | undefined = upload
           ? await media.galleryUpload(owner, job_id, signal)
-          : await media.finishedOutput(owner, id, output_index, { signal });
+          : await media.finishedOutput(owner, id!, output_index, { signal });
         if (!item?.id) throw new Error("This result has no finished output to upscale.");
         if (face_detail && item.type === "video") throw new Error("Face Detail is for images.");
         // The account's own Upscale menu choices fill what the call leaves out, as in the app.
@@ -401,7 +395,7 @@ export function registerReuseTool({
         throw new Error(
           "Studio runs prompts exactly as given. Revise the result's full prompt yourself (status shows it) and pass it as prompt (for animate, the motion), with the user's words as request, or leave request out to run the prompt unchanged. Call reuse again.",
         );
-      const item = await media.source(owner, id, output_index);
+      const item = await media.source(owner, id!, output_index);
       const comparing = mode === "compare";
       if (comparing && (item.type !== "image" || count !== 1))
         throw new Error("Compare recreates one finished image at a time.");
