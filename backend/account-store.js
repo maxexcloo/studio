@@ -14,8 +14,13 @@ import { dataDir } from "./data-dir.js";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { digest } from "./values.js";
 
-const sessionLifetimeMs = 30 * 24 * 60 * 60 * 1000;
-const maxSessions = 500;
+// The longest browsers keep a cookie; each visit renews a person's session (renewAccountSession).
+const sessionLifetimeMs = 400 * 24 * 60 * 60 * 1000;
+const renewAfterMs = 24 * 60 * 60 * 1000;
+const agentSessionLifetimeMs = 24 * 60 * 60 * 1000;
+// Each account's newest sessions; an agent's sign-ins (agent-sign-in.js) count apart, so they never
+// sign the person out.
+const maxSessions = { person: 500, agent: 10 };
 const kdf = "scrypt-n32768-r8-p1";
 const scrypt = promisify(crypto.scrypt);
 // Async, on libuv's thread pool: scryptSync at this cost blocks the server for 50-100 ms per guess.
@@ -74,9 +79,18 @@ function readStore() {
 function saveStore() {
   const store = readStore();
   const now = Date.now();
+  const kept = new Map();
   store.sessions = store.sessions
-    .filter((session) => Number(session.expiresAt) > now)
-    .slice(-maxSessions);
+    .toReversed()
+    .filter((session) => {
+      if (Number(session.expiresAt) <= now) return false;
+      const kind = session.agent ? "agent" : "person";
+      const key = `${kind}:${session.accountId}`;
+      const count = (kept.get(key) ?? 0) + 1;
+      kept.set(key, count);
+      return count <= maxSessions[kind];
+    })
+    .toReversed();
   writeRuntimeDocument(dataDir, "accounts", store);
 }
 
@@ -321,28 +335,30 @@ export async function verifyLocalAccount(username, password) {
   return access.authenticated ? access : null;
 }
 
-export function createAccountSession(accountId) {
+export function createAccountSession(accountId, { agent = false } = {}) {
   const store = readStore();
   const account = store.accounts.find((item) => item.id === accountId && item.disabled !== true);
   if (!account) throw new Error("That account is unavailable.");
   const token = crypto.randomBytes(32).toString("base64url");
   const now = Date.now();
+  const lifetime = agent ? agentSessionLifetimeMs : sessionLifetimeMs;
   store.sessions.push({
     tokenHash: tokenHash(token),
     accountId,
+    ...(agent && { agent }),
     createdAt: new Date(now).toISOString(),
-    expiresAt: now + sessionLifetimeMs,
+    expiresAt: now + lifetime,
   });
   saveStore();
-  return { token, maxAge: Math.floor(sessionLifetimeMs / 1000) };
+  return { token, maxAge: Math.floor(lifetime / 1000) };
 }
 
-/** A session for the enabled account with this email (agent-sign-in.js). */
+/** An agent's day-long session for the enabled account with this email (agent-sign-in.js). */
 export function createEmailSession(email) {
   const key = usernameKey(email);
   const account = readStore().accounts.find((item) => usernameKey(item.username) === key);
   if (!account) throw new Error("No account has that email.");
-  return { accountId: account.id, ...createAccountSession(account.id) };
+  return { accountId: account.id, ...createAccountSession(account.id, { agent: true }) };
 }
 
 export function accountSession(token) {
@@ -357,6 +373,21 @@ export function accountSession(token) {
   if (!account) return null;
   const access = accessFor(account);
   return access.authenticated ? access : null;
+}
+
+/** Rolls a person's session forward to a full lifetime, at most daily; null for agents and unknown tokens. */
+export function renewAccountSession(token) {
+  if (!token) return null;
+  const now = Date.now();
+  const session = readStore().sessions.find(
+    (item) => item.tokenHash === tokenHash(token) && Number(item.expiresAt) > now,
+  );
+  if (!session || session.agent) return null;
+  if (now + sessionLifetimeMs - Number(session.expiresAt) >= renewAfterMs) {
+    session.expiresAt = now + sessionLifetimeMs;
+    saveStore();
+  }
+  return { token, maxAge: Math.floor((session.expiresAt - now) / 1000) };
 }
 
 export function verifyAccountMcpToken(token) {

@@ -5,7 +5,6 @@ import {
   Checkbox,
   Input,
   Menu,
-  Modal,
   SegmentedControl,
   Stack,
   Switch,
@@ -20,6 +19,7 @@ import { api, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import {
   FilterChoices,
   SectionHeader,
@@ -87,25 +87,39 @@ function usedIn(style: PromptStyle): readonly string[] {
   return style.kind === "change" ? (style.actions ?? ["edit", "recreate"]) : [style.kind];
 }
 
+const usedInLabel = (style: PromptStyle) =>
+  menus
+    .filter(({ value }) => usedIn(style).includes(value))
+    .map(({ label }) => label)
+    .join(" & ");
+
 /** A style's ID is unique within its menu; a refetch replaces the objects an open dialog holds. */
 const same = (a: PromptStyle, b: PromptStyle) => a.id === b.id && a.kind === b.kind;
 
 function StyleEditor({
   style,
-  kind,
+  menu,
   list: { styles, hash },
   close,
 }: {
   style: PromptStyle | null;
-  kind: Kind;
+  menu: string | null;
   list: PromptStyleList;
   close: () => void;
 }) {
-  const phone = usePhone();
   useReturnFocus();
   const { save, refresh } = useSaveStyles();
+  const action = menu === "edit" || menu === "recreate" ? menu : undefined;
   const [draft, setDraft] = useState<PromptStyle>(
-    style || { id: "", kind, label: "", description: "", instruction: "", enabled: true },
+    style || {
+      id: "",
+      kind: action ? "change" : menu === "animate" ? "animate" : "improve",
+      actions: action ? [action] : undefined,
+      label: "",
+      description: "",
+      instruction: "",
+      enabled: true,
+    },
   );
   const change = (patch: Partial<PromptStyle>) => setDraft((current) => ({ ...current, ...patch }));
   const mutation = useMutation({
@@ -135,12 +149,7 @@ function StyleEditor({
     draft.description.trim() &&
     draft.instruction.trim();
   return (
-    <Modal
-      opened
-      onClose={close}
-      title={style ? "Edit Template" : "New Template"}
-      fullScreen={phone}
-    >
+    <PhoneModal opened onClose={close} title={style ? "Edit Template" : "New Template"}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -157,7 +166,11 @@ function StyleEditor({
                 data={Object.entries(menuKinds).map(([value, label]) => ({ value, label }))}
                 value={draft.kind}
                 onChange={(kind) =>
-                  change({ kind: kind as Kind, actions: undefined, modifier: undefined })
+                  change({
+                    kind: kind as Kind,
+                    actions: kind === "change" && action ? [action] : undefined,
+                    modifier: undefined,
+                  })
                 }
               />
             </Input.Wrapper>
@@ -217,7 +230,7 @@ function StyleEditor({
           />
           <Input.Wrapper
             label="Offered To"
-            description="Uncensored Only styles may write explicit prompts and are offered only to accounts with Uncensored Models."
+            description="Uncensored Only styles may write explicit prompts and are offered only to accounts with Uncensored access."
           >
             <SegmentedControl
               aria-label="Offered To"
@@ -234,7 +247,7 @@ function StyleEditor({
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
 
@@ -307,7 +320,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           filters={
             includedMenus.length > 1 && (
               <FilterChoices
-                label="Used In"
+                label="Used By"
                 data={includedMenus}
                 value={menuFilter}
                 onChange={setMenu}
@@ -318,13 +331,13 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
           onClearFilters={() => setMenu(null)}
           actions={
             <>
-              <Button
+              <ToolbarAction
+                label="Versions"
+                icon={icons.versions}
                 variant="default"
                 disabled={!list.data?.meta?.version}
                 onClick={() => setVersionsFrom(list.data?.hash)}
-              >
-                Versions…
-              </Button>
+              />
               <ToolbarAction
                 label="New Template"
                 icon={icons.add}
@@ -363,9 +376,9 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
             style.label,
             style.description,
             style.instruction,
-            menuKinds[style.kind],
+            usedInLabel(style),
           ]}
-          empty="No Templates"
+          empty="No templates."
           initialSort={{ key: "name", descending: false }}
           columns={[
             {
@@ -403,13 +416,9 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
                   name={style.label}
                   flags={
                     <>
-                      {style.modifier && <Badge size="sm">Modifier</Badge>}
+                      {style.modifier && <Badge>Modifier</Badge>}
                       {style.uncensored && (
-                        <Badge
-                          size="sm"
-                          color="orange"
-                          leftSection={<icons.uncensored size={12} />}
-                        >
+                        <Badge color="orange" leftSection={<icons.uncensored size={12} />}>
                           Uncensored
                         </Badge>
                       )}
@@ -423,13 +432,11 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
             },
             {
               key: "menu",
-              header: "Used In",
-              sortValue: (style) => menuKinds[style.kind],
+              header: "Used By",
+              sortValue: usedInLabel,
               cell: (style) => (
                 <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
-                  {usedIn(style)
-                    .map((id) => menus.find(({ value }) => value === id)?.label)
-                    .join(" & ")}
+                  {usedInLabel(style)}
                 </Text>
               ),
             },
@@ -459,13 +466,7 @@ export function PromptTemplates({ heading }: { heading: ReactNode }) {
       {editing && (
         <StyleEditor
           style={editing.style}
-          kind={
-            menuFilter === "animate" || menuFilter === "improve"
-              ? menuFilter
-              : menuFilter === null
-                ? "improve"
-                : "change"
-          }
+          menu={menuFilter}
           list={editing.list}
           close={() => setEditing(undefined)}
         />

@@ -1,17 +1,23 @@
 import { Button, Paper, Transition } from "@mantine/core";
 import { useClickOutside, useDisclosure, useMergedRef } from "@mantine/hooks";
+import { useQueryClient } from "@tanstack/react-query";
 import { ArrowLeft } from "lucide-react";
 import { type CSSProperties, memo, useEffect, useId, useRef, useState } from "react";
 
-import { api, failure } from "../../api";
-import type { MediaKind, ReferenceAsset } from "../../types";
+import { failure } from "../../api";
+import type { MediaKind } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 import { closingPopup, layerAbove, popupLayer } from "../../ui/popupClicks";
 import { TextEntrySheet } from "../../ui/TextEntrySheet";
 import { useKeyboard, useTypingIn } from "../../ui/useKeyboard";
 import { usePhone, useTouch } from "../../ui/usePhone";
 import { ComposerPromptProvider, GenerationForm } from "./GenerationForm";
-import { galleryReferenceType, useGalleryReference, useReferenceFiles } from "./references";
+import {
+  galleryReferenceType,
+  referenceAssetQuery,
+  useGalleryReference,
+  useReferenceFiles,
+} from "./references";
 
 import classes from "./ComposerDock.module.css";
 const composerLayers = `[role="dialog"], [data-composer-layer], ${popupLayer}`;
@@ -39,6 +45,7 @@ export const ComposerDock = memo(function ComposerDock({
   onKindChange: (kind: MediaKind) => void;
   onCompared: (comparisonId: string) => void;
 }) {
+  const client = useQueryClient();
   const [opened, { open, close }] = useDisclosure(compose);
   // The compact bar stays under the expanded panel until it has slid in, so nothing blinks and
   // keystrokes typed meanwhile land in the shared draft.
@@ -126,8 +133,9 @@ export const ComposerDock = memo(function ComposerDock({
   // An image shared to the installed app (POST /share) arrives as a reference to place.
   useEffect(() => {
     if (!shared) return;
-    void api<{ asset: ReferenceAsset }>(`/api/reference-assets/${encodeURIComponent(shared)}`)
-      .then(({ asset }) => placement.place(asset))
+    void client
+      .fetchQuery(referenceAssetQuery(shared))
+      .then((asset) => placement.place(asset))
       .catch(failure);
     onDropState("shared");
   }, [shared]);
@@ -232,6 +240,7 @@ export const ComposerDock = memo(function ComposerDock({
           tabbing.current = event.key === "Tab";
           if (
             !opened &&
+            !event.defaultPrevented &&
             event.target instanceof HTMLTextAreaElement &&
             event.key === "Enter" &&
             !event.metaKey &&

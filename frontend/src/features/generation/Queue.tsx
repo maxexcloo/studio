@@ -20,11 +20,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronDown, CircleAlert, GripVertical, type LucideIcon } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useCallback, useEffect, useId, useState } from "react";
+import { ChevronDown, GripVertical, type LucideIcon } from "lucide-react";
+import { type ReactNode, Suspense, useCallback, useEffect, useId, useState } from "react";
+import { Link } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import { loraName } from "../../../../shared/profiles";
 import {
+  type FallbackFrom,
   type QueueCancelAllResponse,
   type QueuePause,
   type QueueResponse,
@@ -36,24 +39,33 @@ import {
   queueSetGroup,
   terminalStatuses,
 } from "../../../../shared/queue";
-import { queueJobTitle, queueSetTitle } from "../../../../shared/queueLabels";
+import { queueJobTitle, queueSetTitle } from "../../../../shared/queue-labels";
 import { api, post } from "../../api";
 import type { MediaItem, Profile, QueueJob, ReferenceAsset } from "../../types";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { NameWithFlags } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useAccount, useIsAdmin } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
+import { useMediaAction } from "../gallery/useMediaAction";
 import { useTryAgain } from "../gallery/useTryAgain";
+import { followed, viewerPath } from "../gallery/viewerLink";
 import type { ModelDownload } from "../library/queries";
 import { downloadActions, useDownloadAction } from "../library/useModelDownloads";
 import { useGenerationActions } from "./GenerationProvider";
-import { JobProgressBar, jobReason, jobStatus } from "./JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  failedForGood,
+  jobReason,
+  jobStatus,
+  retryable,
+} from "./JobProgress";
 import { loraInfoQuery } from "./LoraPicker";
 import { isProfile, shownProfileName } from "./payload";
 import { WritingStream } from "./PromptWriting";
@@ -237,19 +249,70 @@ export function QueueJobAction({
   job,
   items = job.items,
   compact = false,
+  onEdit,
   onRetried,
 }: {
   job: QueueJob;
   /** The failed tiles an accepted retry replaces. */
   items?: MediaItem[];
   compact?: boolean;
+  /** Called once a permanent failure's Edit has staged it in the composer. */
+  onEdit?: () => void;
   /** Receives the replacement job once a retry is accepted. */
+  onRetried?: (jobId: string) => void;
+}) {
+  // A retry won't change a permanent failure, so its item opens in the composer to change instead.
+  if (job.status === "failed" && job.permanent && items[0])
+    return <EditJob item={items[0]} compact={compact} onEdit={onEdit} />;
+  return <StopOrRetry job={job} items={items} compact={compact} onRetried={onRetried} />;
+}
+function EditJob({
+  item,
+  compact,
+  onEdit,
+}: {
+  item: MediaItem;
+  compact: boolean;
+  onEdit?: () => void;
+}) {
+  const edit = useMediaAction(item, onEdit);
+  const onClick = () => edit.mutate({ operation: "image" });
+  return compact ? (
+    <RowButton
+      label="Edit"
+      name="Edit in Composer"
+      icon={icons.edit}
+      pending={edit.isPending}
+      onClick={onClick}
+    />
+  ) : (
+    <Button
+      variant="filled"
+      size="sm"
+      radius="xl"
+      leftSection={<icons.edit size={16} />}
+      loading={edit.isPending}
+      onClick={onClick}
+    >
+      Edit
+    </Button>
+  );
+}
+function StopOrRetry({
+  job,
+  items,
+  compact,
+  onRetried,
+}: {
+  job: QueueJob;
+  items: MediaItem[];
+  compact: boolean;
   onRetried?: (jobId: string) => void;
 }) {
   const action = useQueueAction(job.id);
   const retryJobs = useTryAgain(items);
   const [retrying, setRetrying] = useState(false);
-  if (terminalStatuses.has(job.status) && job.status !== "failed") return null;
+  if (terminalStatuses.has(job.status) && !failedForGood(job)) return null;
   const retry = job.status === "failed";
   const label = retry ? "Retry" : job.cancelling ? "Stopping" : "Stop";
   const pending = action.isPending || retrying;
@@ -277,7 +340,6 @@ export function QueueJobAction({
       size="sm"
       radius="xl"
       leftSection={retry ? <icons.retry size={16} /> : <icons.stop size={16} />}
-      loading={pending}
       disabled={pending || job.cancelling}
       onClick={() => void onClick()}
     >
@@ -307,7 +369,6 @@ function RowButton({
         variant="subtle"
         color="gray"
         aria-label={name ?? label}
-        loading={pending}
         disabled={pending || disabled}
         onClick={onClick}
       >
@@ -316,8 +377,9 @@ function RowButton({
     </Tooltip>
   );
 }
-const loadSortable = () => import("./SortableQueue");
-const SortableQueue = lazy(loadSortable);
+const [SortableQueue, loadSortable] = lazyLoaded(() =>
+  import("./SortableQueue").then((module) => module.default),
+);
 /**
  * A run's recorded settings in short: the profile, size, length, steps, seed, LoRAs and outputs.
  * `loraName` lists each LoRA by name with its strength instead of counting them.
@@ -464,7 +526,7 @@ function RowLead({
 }
 
 const kindIcon = (job: QueueJob, failed: boolean) =>
-  failed ? CircleAlert : job.input?.kind === "video" ? icons.video : icons.image;
+  failed ? icons.failed : job.input?.kind === "video" ? icons.video : icons.image;
 
 function queueProfile(job: QueueJob, profiles: Profile[]) {
   const recorded = job.items?.[0]?.settings;
@@ -488,60 +550,80 @@ function QueueRow({
   sortable,
   drag,
   fixed,
+  onOpenItem,
 }: {
   job: QueueJob;
   fixed?: boolean;
   /** Shows its drag handle, which works once `drag` arrives with the sortable list. */
   sortable: boolean;
   drag?: QueueRowDrag;
+  onOpenItem?: () => void;
 }) {
   const [opened, setOpened] = useState(false);
   const detailsId = useId();
-  const failed = job.status === "failed";
+  const failed = failedForGood(job);
+  // A failure opens its gallery item, where the viewer shows its details and actions.
+  const item = failed ? job.items[0] : undefined;
   const Kind = kindIcon(job, failed);
   const { profile, model } = queueProfile(job, useGenerationActions().profiles);
   const paused = job.reason === pausedReason;
   const reason = jobReason(job);
+  const explained = failed ? explainedFailure(job.items) : undefined;
   const status = [jobStatus(job, { model }), paused && reason].filter(Boolean).join(" · ");
+  const fallback = job.input?.fallbackFrom as FallbackFrom | undefined;
+  const summary = (
+    <Stack gap={2}>
+      <NameWithFlags
+        name={
+          <Text size="sm" lineClamp={2}>
+            {queueJobTitle(job)}
+          </Text>
+        }
+        flags={job.dream && <Badge color="gray">Dream</Badge>}
+      />
+      <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
+        {status}
+      </Text>
+      {fallback && (
+        <Text size="xs" c="dimmed" lineClamp={1} title={fallback.reason}>
+          Retried on {model || "a local model"}
+        </Text>
+      )}
+      {reason && !paused && (
+        <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2} title={reason}>
+          {explained ? `${explained.title}. ${explained.hint}` : reason}
+        </Text>
+      )}
+      <JobProgressBar job={job} />
+    </Stack>
+  );
   return (
     <div ref={drag?.elementRef} className={classes.row}>
       <Group wrap="nowrap" gap="sm" py="xs">
         <RowLead sortable={sortable} drag={drag} fixed={fixed} icon={Kind} alert={failed} />
-        {/* Opens the inputs below; only the handle drags, so a tap here never moves the row. */}
-        <UnstyledButton
-          className={classes.toggle}
-          aria-expanded={opened}
-          aria-controls={detailsId}
-          onClick={() => setOpened((open) => !open)}
-        >
-          <Stack gap={2}>
-            <NameWithFlags
-              name={
-                <Text size="sm" lineClamp={2}>
-                  {queueJobTitle(job)}
-                </Text>
-              }
-              flags={
-                job.dream && (
-                  <Badge size="xs" color="gray" miw="max-content">
-                    Dream
-                  </Badge>
-                )
-              }
-            />
-            <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2}>
-              {status}
-            </Text>
-            {reason && !paused && (
-              <Text size="xs" c={failed ? "red" : "dimmed"} lineClamp={2} title={reason}>
-                {reason}
-              </Text>
-            )}
-            <JobProgressBar job={job} />
-          </Stack>
-        </UnstyledButton>
-        {failed && <ClearJob job={job} />}
-        <QueueJobAction job={job} compact />
+        {/* Only the handle drags, so a tap here never moves the row. */}
+        {item ? (
+          <UnstyledButton
+            className={classes.toggle}
+            component={Link}
+            to={viewerPath(item)}
+            state={followed}
+            onClick={onOpenItem}
+          >
+            {summary}
+          </UnstyledButton>
+        ) : (
+          <UnstyledButton
+            className={classes.toggle}
+            aria-expanded={opened}
+            aria-controls={detailsId}
+            onClick={() => setOpened((open) => !open)}
+          >
+            {summary}
+          </UnstyledButton>
+        )}
+        {job.status === "failed" && <ClearJob job={job} />}
+        <QueueJobAction job={job} compact onEdit={onOpenItem} />
       </Group>
       {job.status === "writing" && (
         <div className={classes.details}>
@@ -686,20 +768,22 @@ function QueueSetRow({
   const act = (key: QueueAction["action"]) => action.mutateAsync({ id: "", group, action: key });
   const done = members.filter((job) => job.status === "completed").length;
   const total = members.filter((job) => job.status !== "cancelled").length;
-  const failed = members.filter((job) => job.status === "failed").map((job) => job.id);
-  const unfinished = members.some((job) => !terminalStatuses.has(job.status));
+  const failed = members.filter(failedForGood).map((job) => job.id);
+  const retried = members.filter(retryable).map((job) => job.id);
+  const unfinished = members.some((job) => !terminalStatuses.has(job.status) || job.retrying);
   const Kind = kindIcon(members[0], !unfinished && failed.length > 0);
   // The set's state as its leading unfinished job's: one running, else the first waiting.
   const lead =
     entry.jobs.find((job) => activeStatuses.has(job.status)) ??
-    entry.jobs.find((job) => !terminalStatuses.has(job.status));
+    entry.jobs.find((job) => !terminalStatuses.has(job.status)) ??
+    entry.jobs.find((job) => job.retrying);
   const { profiles } = useGenerationActions();
   const model = lead && queueProfile(lead, profiles).model;
   const reason = lead && jobReason(lead);
   const retryJobs = useTryAgain(members.flatMap((job) => job.items));
   const retry = async () => {
     setRetrying(true);
-    await retryJobs(failed);
+    await retryJobs(retried);
     setRetrying(false);
   };
   const retryButton = (
@@ -719,7 +803,7 @@ function QueueSetRow({
           drag={drag}
           fixed={fixed}
           icon={Kind}
-          alert={Kind === CircleAlert}
+          alert={Kind === icons.failed}
         />
         <UnstyledButton
           className={classes.toggle}
@@ -790,7 +874,11 @@ function QueueSetRow({
               )}
               {(waiting || paused) && unfinished && <Menu.Divider />}
               {waiting && active && (
-                <Menu.Item color="red" onClick={() => setConfirming("cancel-waiting")}>
+                <Menu.Item
+                  color="red"
+                  leftSection={<icons.cancelWaiting size={16} />}
+                  onClick={() => setConfirming("cancel-waiting")}
+                >
                   Cancel Waiting
                 </Menu.Item>
               )}
@@ -808,7 +896,7 @@ function QueueSetRow({
         )}
         {!unfinished && failed.length > 0 && (
           <>
-            {retryButton}
+            {retried.length > 0 && retryButton}
             {clearable && !opened && (
               <RowButton
                 disabled={retrying}
@@ -856,7 +944,7 @@ function QueueSetRow({
               row(part.jobs[0])
             ),
           )}
-          {unfinished && failed.length > 0 && (
+          {unfinished && retried.length > 0 && (
             <Group justify="end" py="xs">
               {retryButton}
             </Group>
@@ -957,7 +1045,6 @@ function ClearJob({ job }: { job: QueueJob }) {
         aria-label="Clear"
         variant="subtle"
         color="gray"
-        loading={action.isPending}
         disabled={action.isPending}
         onClick={() => action.mutate({ id: job.id, action: "clear" })}
       >
@@ -990,7 +1077,7 @@ export function QueueActions() {
     }) > 0;
   const everyone = usePausesEveryone();
   const [confirming, setConfirming] = useState<keyof typeof bulk>();
-  const failed = (queue.data?.jobs ?? []).filter((job) => job.status === "failed");
+  const failed = (queue.data?.jobs ?? []).filter(failedForGood);
   const retryJobs = useTryAgain(failed.flatMap((job) => job.items));
   const [retrying, setRetrying] = useState(false);
   if (!queue.data) return null;
@@ -1003,7 +1090,7 @@ export function QueueActions() {
   const dreaming = jobs.some((job) => job.dream && !terminalStatuses.has(job.status));
   const text = {
     "cancel-all": [
-      `Studio stops your ${stopping} unfinished ${stopping === 1 ? "generation" : "generations"}.`,
+      `Studio stops your ${plural(stopping, "unfinished generation")}.`,
       "Results already saving are kept.",
       dreaming ? "Dream's work waits for Dream's own pause." : "",
     ]
@@ -1013,7 +1100,7 @@ export function QueueActions() {
   };
   const retryAll = async () => {
     setRetrying(true);
-    await retryJobs(failed.map((job) => job.id));
+    await retryJobs(failed.filter(retryable).map((job) => job.id));
     setRetrying(false);
   };
   const queueAction = (label: string, Icon: LucideIcon, onClick: () => void, pending = false) => (
@@ -1022,8 +1109,7 @@ export function QueueActions() {
         aria-label={label}
         variant="subtle"
         color="gray"
-        loading={pending}
-        disabled={action.isPending || retrying}
+        disabled={action.isPending || retrying || pending}
         onClick={onClick}
       >
         <Icon size={16} />
@@ -1037,7 +1123,7 @@ export function QueueActions() {
         queueAction(bulk["clear-failed"].label, bulk["clear-failed"].icon, () =>
           setConfirming("clear-failed"),
         )}
-      {failed.length > 0 &&
+      {failed.some(retryable) &&
         queueAction("Retry Failed", icons.retry, () => void retryAll(), retrying)}
       {queueAction(pause.label, pause.held ? icons.resume : icons.pause, () =>
         pause.actions.forEach((key) => action.mutate({ id: "", action: key })),
@@ -1048,7 +1134,6 @@ export function QueueActions() {
             aria-label="Stop All"
             variant="subtle"
             color="gray"
-            loading={stoppingAll}
             disabled={stoppingAll}
             onClick={() => setConfirming("cancel-all")}
           >
@@ -1096,7 +1181,14 @@ function pauseControl(paused: QueuePause, everyone: boolean) {
   return { held, label: held ? "Resume" : "Pause", actions };
 }
 /** The account's work, then an administrator's model downloads (`useModelDownloads`). */
-export function Queue({ downloads }: { downloads: ModelDownload[] }) {
+export function Queue({
+  downloads,
+  onOpenItem,
+}: {
+  downloads: ModelDownload[];
+  /** Called as a row opens its gallery item or the composer, leaving the queue. */
+  onOpenItem?: () => void;
+}) {
   const queue = useQueue();
   const action = useQueueAction();
   const everyone = usePausesEveryone();
@@ -1116,7 +1208,7 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
           pause.held && (
             <Button
               variant="default"
-              loading={action.isPending}
+              disabled={action.isPending}
               onClick={() => pause.actions.forEach((key) => action.mutate({ id: "", action: key }))}
             >
               Resume
@@ -1124,7 +1216,7 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
           )
         }
       >
-        Empty Queue
+        The queue is empty.
       </EmptyState>
     );
   }
@@ -1143,7 +1235,14 @@ export function Queue({ downloads }: { downloads: ModelDownload[] }) {
   for (const [group, rows] of groups) if (rows.length < 2) groups.delete(group);
   const waitingRows = new Set(entries.filter((entry) => entry.jobs.some(movableJob)));
   const jobRow = (job: QueueJob, drag?: QueueRowDrag, handle = false, fixed = false) => (
-    <QueueRow key={job.id} job={job} sortable={handle} drag={drag} fixed={fixed} />
+    <QueueRow
+      key={job.id}
+      job={job}
+      sortable={handle}
+      drag={drag}
+      fixed={fixed}
+      onOpenItem={onOpenItem}
+    />
   );
   const row = (entry: QueueEntry, drag?: QueueRowDrag) => {
     const sortable = groups.has(groupByEntry.get(entry)?.group ?? "");

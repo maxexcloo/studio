@@ -39,7 +39,8 @@ test("Upscale's menu sets quality and Face Detail like Animate's settings and ru
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  await expect(page.getByRole("menuitemradio", { name: "SeedVR2", exact: true })).toBeDisabled();
+  // A lone model is no choice, so the menu doesn't offer one.
+  await expect(page.getByRole("menuitem", { name: "Model", exact: true })).toHaveCount(0);
   // Quality is Balanced until another is chosen.
   const quality = page.getByRole("radiogroup", { name: "Upscale Quality", exact: true });
   await expect(quality.getByRole("radio", { name: "Balanced", exact: true })).toBeChecked();
@@ -95,24 +96,20 @@ test("Upscale remembers the selected engine and sends it with the gallery reques
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  await page.getByRole("menuitem", { name: "Upscale Model" }).click();
+  await page.getByRole("menuitem", { name: "Model", exact: true }).click();
   await page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" }).click();
-  const run = page.getByRole("menuitem", { name: "Upscale", exact: true }).last();
-  await expect(run).toBeHidden();
-  await viewerAction(page, "Upscale");
-  await run.click();
+  // Like Edit's Model, the choice keeps the menu open to run with it.
+  await page.getByRole("menuitem", { name: "Upscale", exact: true }).last().click();
   await expect.poll(() => submitted[0]?.engine).toBe("kandinsky-image");
   await viewerAction(page, "Upscale");
-  await page.getByRole("menuitem", { name: "Upscale Model" }).click();
+  await page.getByRole("menuitem", { name: "Model", exact: true }).click();
   await expect(page.getByRole("menuitemradio", { name: "Kandinsky ImageSR 2.0" })).toHaveAttribute(
     "aria-checked",
     "true",
   );
 });
 
-test("Upscale lists Face Detail, disabled and off when the worker can't run it", async ({
-  page,
-}) => {
+test("Upscale leaves out Face Detail when the worker can't run it", async ({ page }) => {
   const state = await fixtures(page);
   state.gallery.push({ ...source });
   await page.route("**/api/upscale/status*", (route) =>
@@ -127,9 +124,8 @@ test("Upscale lists Face Detail, disabled and off when the worker can't run it",
   await page.goto("/images");
   await page.getByRole("button", { name: "Open image: Upscale Study", exact: true }).click();
   await viewerAction(page, "Upscale");
-  const face = page.getByRole("menuitem", { name: "Face Detail", exact: true });
-  await expect(face).toBeDisabled();
-  await expect(face).toHaveAttribute("aria-checked", "false");
+  await expect(page.getByRole("menuitem", { name: "Upscale", exact: true }).last()).toBeVisible();
+  await expect(page.getByText("Face Detail", { exact: true })).toHaveCount(0);
 });
 
 test("Upscale quality, 2K/4K size and face detail reach one submission while pending", async ({

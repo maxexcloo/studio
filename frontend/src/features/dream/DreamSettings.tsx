@@ -56,7 +56,7 @@ export function DreamPreferences() {
   const locked = (key: keyof DreamSettings) => lockedKeys.includes(key);
   const note = (key: keyof DreamSettings) => (locked(key) ? ` ${lockedByAdministrator}` : "");
   const toggle = (
-    key: "enabled" | "images" | "uncensored" | "useLoadedProfile" | "videos",
+    key: "enabled" | "images" | "useLoadedProfile" | "videos",
     label: string,
     description = "",
     name = label,
@@ -91,6 +91,7 @@ export function DreamPreferences() {
   );
   return (
     <Stack gap="lg">
+      {/* Owner-specified order, not A–Z. */}
       <SettingGroup title="General">
         {dream.data.reason && (
           <Text size="xs" c="dimmed" role="status" aria-label="Dream Status">
@@ -112,23 +113,6 @@ export function DreamPreferences() {
           "Run on Loaded Model",
           "Skip the idle delay when the model is already loaded.",
         )}
-        {dream.data.uncensoredAvailable &&
-          toggle("uncensored", "Uncensored", "Allow explicit themes.")}
-      </SettingGroup>
-      <SettingGroup title="Images">
-        {toggle(
-          "images",
-          "Make Images",
-          "Generate still images while Studio is idle.",
-          "Enable Dream Images",
-        )}
-        {number(
-          "dailyImages",
-          "Daily Images",
-          `The most images Dream makes a day, up to ${limits.dailyImages}.`,
-          !settings.images,
-          limits.dailyImages,
-        )}
       </SettingGroup>
       <SettingGroup title="Mix">
         {dreamMixKeys.map((key) => (
@@ -144,6 +128,21 @@ export function DreamPreferences() {
             />
           </SettingRow>
         ))}
+      </SettingGroup>
+      <SettingGroup title="Images">
+        {toggle(
+          "images",
+          "Make Images",
+          "Generate still images while Studio is idle.",
+          "Enable Dream Images",
+        )}
+        {number(
+          "dailyImages",
+          "Daily Images",
+          `The most images Dream makes a day, up to ${limits.dailyImages}.`,
+          !settings.images,
+          limits.dailyImages,
+        )}
       </SettingGroup>
       <SettingGroup title="Videos">
         {toggle("videos", "Make Videos", "Animate images you keep or like.", "Enable Dream Videos")}

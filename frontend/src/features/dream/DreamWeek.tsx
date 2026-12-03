@@ -3,10 +3,10 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 
 import type { DreamDigestRow, DreamPassReason } from "../../../../shared/dream";
+import { plural } from "../../../../shared/plural";
 import { DataTable } from "../../ui/DataTable";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
 import { MediaViewer } from "../gallery/MediaViewer";
 import { Thumbnail } from "./DiscardedDreams";
@@ -38,7 +38,7 @@ export function DreamWeek() {
     );
   const { top, best, passedThemes, reasons, next } = week.data;
   if (!week.data.kept && !week.data.passed)
-    return <EmptyState fill>No Verdicts This Week</EmptyState>;
+    return <EmptyState fill>No verdicts this week.</EmptyState>;
   const current = viewing ? top.find((item) => item.id === viewing) : undefined;
   const rows = (["models", "loras", "themes"] as const).flatMap((kind) =>
     best[kind].map((row) => ({
@@ -84,7 +84,7 @@ export function DreamWeek() {
           rows={rows}
           rowKey={(row) => `${row.kind}:${row.name}`}
           rowName={(row) => row.name}
-          empty="Too Few Verdicts Yet"
+          empty="Too few verdicts yet."
           columns={[
             {
               key: "name",

@@ -49,6 +49,9 @@ const stateLabel = {
   finished: "Finished",
   unavailable: "Unavailable",
 };
+// Every pass's pickers share one width, wide enough for an account name and its count.
+const pickerWidth = 200;
+
 const scopeLabels: Record<PassScope, string> = {
   all: "All",
   missing: "Missing",
@@ -110,7 +113,6 @@ export function GalleryPass({
   return (
     <SettingRow
       label={label}
-      wide={scopeLabel ? !users : Boolean(users)}
       description={
         <>
           {description}
@@ -128,8 +130,8 @@ export function GalleryPass({
       {users && (
         <Select
           aria-label={`${label} Users`}
+          w={pickerWidth}
           size="xs"
-          w={scopeLabel ? 160 : undefined}
           data={users.map(({ value, label, ownerId }) => {
             const total =
               value === owner && data
@@ -154,8 +156,8 @@ export function GalleryPass({
       {scopeLabel && (
         <Select
           aria-label={scopeLabel}
+          w={pickerWidth}
           size="xs"
-          w={190}
           data={(["all", "missing", "outdated"] as const).map((value) => ({
             value,
             label: data
@@ -173,7 +175,7 @@ export function GalleryPass({
           size="compact-sm"
           variant="default"
           aria-label={`Stop ${label}`}
-          loading={change.isPending}
+          disabled={change.isPending}
           onClick={() => change.mutate("stop")}
         >
           Stop
@@ -183,8 +185,9 @@ export function GalleryPass({
           size="compact-sm"
           variant="default"
           aria-label={`Catch Up ${label}`}
-          loading={change.isPending}
-          disabled={!data || data.state === "unavailable" || !data.scopes[scope]}
+          disabled={
+            !data || data.state === "unavailable" || !data.scopes[scope] || change.isPending
+          }
           onClick={() => change.mutate("start")}
         >
           Catch Up

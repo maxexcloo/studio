@@ -3,6 +3,8 @@ import net from "node:net";
 
 import { Agent, fetch as undiciFetch } from "undici";
 
+import { mayUseFeature } from "../account-policy.js";
+import { promptAssistantOff } from "../assistant-routes.js";
 import { logWarning } from "../crash-log.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { detectLink } from "../library/sources.js";
@@ -10,10 +12,11 @@ import { imageMimes } from "../reference-names.js";
 import { readStreamUpload, saveUpload } from "../references.js";
 import { localRefusal } from "../route-access.js";
 import {
+  checkSubreddit,
   importRedditPost,
   inspectRedditPost,
   isRedditLink,
-  resolveRedlibMultiFeed,
+  recreateRedditImage,
 } from "./reddit.js";
 
 /**
@@ -128,7 +131,13 @@ function libraryLink(link) {
  */
 export function registerLinkImportRoute(
   app,
-  { importLink, uploaded = () => {}, fetchReddit = fetch, fetchMedia = fetchPublic } = {},
+  {
+    importLink,
+    uploaded = () => {},
+    fetchReddit = fetch,
+    fetchMedia = fetchPublic,
+    describeImage,
+  } = {},
 ) {
   directRoute(
     app,
@@ -145,21 +154,41 @@ export function registerLinkImportRoute(
         });
         return { status: 200, payload: { ok: true, ...result } };
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     },
     { stopOnDisconnect: true },
   );
+  if (describeImage)
+    directRoute(
+      app,
+      "POST",
+      "/api/gallery/import/reddit/recreate",
+      async (account, { body, stop }) => {
+        if (account && !mayUseFeature(account, "promptAssistant"))
+          return { status: 403, payload: { error: promptAssistantOff } };
+        const payload = await recreateRedditImage(
+          body?.url,
+          (image) => describeImage(account, image),
+          {
+            fetch: fetchReddit,
+            stop,
+          },
+        );
+        return { status: 200, payload };
+      },
+      { stopOnDisconnect: true },
+    );
   directRoute(
     app,
     "POST",
-    "/api/gallery/import/reddit/feed",
+    "/api/gallery/import/reddit/status",
     async (account, { body, stop }) => {
       const refused = account ? null : localRefusal(account);
       if (refused) return refused;
       try {
-        const path = await resolveRedlibMultiFeed(body?.url, { fetch: fetchReddit, stop });
-        return { status: 200, payload: { path } };
+        const status = await checkSubreddit(body?.subreddit, { fetch: fetchReddit, stop });
+        return { status: 200, payload: { status } };
       } catch (error) {
         return { status: 400, payload: { error: error.message } };
       }
@@ -211,7 +240,7 @@ export function registerLinkImportRoute(
       return { status: 201, payload: { ok: true, imported: 1, failed: [] } };
     } catch (error) {
       logWarning("Link import failed", { account: account?.userId, reason: error.message });
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 }

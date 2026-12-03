@@ -2,6 +2,7 @@ import { setTimeout as delay } from "node:timers/promises";
 
 import sharp from "sharp";
 
+import { slotMedia } from "../shared/profiles.ts";
 import { accountAccessForId } from "./account-store.js";
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { logEvent } from "./crash-log.js";
@@ -25,7 +26,11 @@ import {
   videoFailure,
   videoRequest,
 } from "./providers/radiance.ts";
-import { audioGuideBytesForAccount, preparedReference } from "./references.js";
+import {
+  audioGuideBytesForAccount,
+  clipReferenceForAccount,
+  preparedReference,
+} from "./references.js";
 import { generationEstimate, recordGeneration } from "./timings.js";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
@@ -34,6 +39,15 @@ import { resolveImageMode } from "./workflow-modes.js";
 const videoPollMs = 2000;
 const modelPollMs = 1000;
 const activeImages = new Set();
+const imageRequests = new Map();
+
+export function stopRadianceImage(id) {
+  const request = imageRequests.get(id);
+  if (!request) return false;
+  // Radiance cancels its image ticket when the requesting connection closes.
+  request.abort();
+  return true;
+}
 
 /** Synchronous images can still save while Studio drains. Videos have their own recovery IDs. */
 export async function drainRadianceImages(deadline) {
@@ -60,17 +74,29 @@ export function orderedRadianceReferences(body) {
     ? slots.flatMap((slot) =>
         references
           .filter((reference) => reference.slot === slot.id)
-          .map((reference) => (slot.role ? { ...reference, role: slot.role } : reference)),
+          .map((reference) => ({
+            ...reference,
+            ...(slot.role ? { role: slot.role } : {}),
+            ...(slotMedia(slot) !== "image" ? { kind: slotMedia(slot) } : {}),
+          })),
       )
     : references;
 }
 
-/** The run's references as PNGs with their slots' roles, in order, sized as ComfyUI's staging would size them. */
+/**
+ * The run's references in order: pictures as PNGs with their slots' roles, sized as ComfyUI's
+ * staging would size them, and video and audio slots' clips and sounds.
+ */
 async function referenceImages(body) {
   const account = body.ownerId ? accountAccessForId(body.ownerId) : undefined;
   const images = [];
   for (const reference of orderedRadianceReferences(body)) {
     if (!reference?.assetId) continue;
+    if (reference.kind === "video" || reference.kind === "audio") {
+      const clip = await clipReferenceForAccount(account, reference.assetId, reference.kind);
+      images.push({ ...clip, kind: reference.kind });
+      continue;
+    }
     const prepared = await preparedReference(account, reference.assetId, body);
     const bytes = await sharp(prepared.buffer).rotate().png().toBuffer();
     images.push({ bytes, role: reference.role });
@@ -101,18 +127,14 @@ async function storeOutput(id, index, bytes, type, ownerId) {
 
 function showProgress(id, phase, progress = {}) {
   if (ended(id)) return;
-  const finishing = stopping(id) && phase !== "Saving";
   jobs.set(id, {
     ...jobs.get(id),
-    ...(finishing && {
-      error: "Radiance is finishing accepted work. Studio will save any result.",
-    }),
     progress: {
       value: 0,
       max: 0,
       steps: false,
       node: "",
-      phase: finishing ? "Finishing accepted work" : phase,
+      phase,
       ...progress,
     },
   });
@@ -266,8 +288,8 @@ function radianceTiming(body, marks) {
 }
 
 /**
- * Radiance images have no remote job record: keep the response connected even after Stop, then
- * save accepted results. Videos keep their provider ID and exact submitted body in the existing
+ * Radiance images have no remote job record. Stop disconnects the request and recovery waits for
+ * idle. Videos keep their provider ID and exact submitted body in the existing
  * provider journal, and are deleted only after their outputs and gallery records are durable.
  */
 export async function runRadianceJob(id, body, worker, options) {
@@ -356,14 +378,28 @@ async function runRadiance(
             steps: record.values.steps,
           };
           imageEstimate = generationEstimate(imageTimingBody, { radiance: true, warm: true });
-          made = await withModelTiming(
-            id,
-            client,
-            record.values.model,
-            marks,
-            client.images(request.route, request.body, AbortSignal.timeout(radianceWorkMs)),
-            imageEstimate,
-          );
+          const controller = new AbortController();
+          imageRequests.set(id, controller);
+          try {
+            made = await withModelTiming(
+              id,
+              client,
+              record.values.model,
+              marks,
+              client.images(
+                request.route,
+                request.body,
+                AbortSignal.any([controller.signal, AbortSignal.timeout(radianceWorkMs)]),
+              ),
+              imageEstimate,
+            );
+          } catch (error) {
+            if (!controller.signal.aborted) throw error;
+            if (!ended(id)) jobs.delete(id);
+            return;
+          } finally {
+            imageRequests.delete(id);
+          }
         }
         if (marks) marks.received = Date.now();
       }
@@ -468,8 +504,10 @@ async function runRadiance(
       return;
     }
     const failure = describeFailure({ message: error.message });
+    // Radiance refuses an adapter when host memory (its pinned pools or the cgroup) leaves too
+    // little headroom; a restart frees it. Incompatible adapters fail differently and stay terminal.
     const loraHostPressure =
-      /^Radiance: loras: .*of memory is available, .*more is still to be allocated \(the pinned host pools\b/i.test(
+      /^Radiance: loras: .* more is still to be allocated\b.*\(--host-headroom-mib\)/i.test(
         error.message,
       );
     if (
@@ -516,7 +554,10 @@ export async function recoverRadianceJob(job, store, client) {
     if (body && !(await (client || (worker && new RadianceClient(worker.url)))?.idle()))
       return /** @type {const} */ ({
         status: "starting",
-        reason: "Waiting for its worker to finish the interrupted run.",
+        reason:
+          job.cancelRequested || job.stallTimeout
+            ? "Waiting for Radiance to confirm the generation has stopped."
+            : "Waiting for its worker to finish the interrupted run.",
       });
     const seed = record?.values?.seed;
     return /** @type {const} */ ({

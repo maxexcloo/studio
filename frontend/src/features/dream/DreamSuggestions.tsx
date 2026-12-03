@@ -5,7 +5,6 @@ import { useState } from "react";
 import {
   type ChangeAction,
   type ChangeRequest,
-  type VariationDirection,
   imageChangeActions,
 } from "../../../../shared/suggestions";
 import { menuWidth } from "../../theme";
@@ -31,7 +30,6 @@ import {
   useMediaIteration,
   useMediaReview,
 } from "../gallery/useMediaAction";
-import { VariationDialog, keepAndVaryAction } from "../gallery/VariationDialog";
 import {
   assistMenu,
   changeTemplateChoices,
@@ -43,15 +41,13 @@ import { CustomDialog } from "../generation/CustomDialog";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import type { DeckCard } from "./deck";
+import { sideLabel } from "./deck";
 import { sideControl, sideIconSize } from "./DreamReviewActions";
-import { sideLabel } from "./PairCard";
 
 interface DreamSuggestionsProps {
   card: DeckCard;
   side: number;
   onMore: () => void;
-  /** Accepts the card, as Keep & Vary does once its variations are staged. */
-  onKeep: () => void;
   onApplied?: () => void;
 }
 
@@ -66,7 +62,6 @@ function ItemSuggestions({
   item,
   side,
   onMore,
-  onKeep,
   onApplied,
 }: DreamSuggestionsProps & { item: MediaItem }) {
   const stage = useStageComparison();
@@ -94,9 +89,13 @@ function ItemSuggestions({
 
   const assistant = useQuery(assistantQuery).data;
   const image = item.type === "image";
-  const { menu: modelChoices, profileId: selectedEdit, profiles } = useActionProfile("image");
-  const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item);
-  const [varying, setVarying] = useState<VariationDirection | "explore">();
+  const {
+    menu: modelChoices,
+    profileId: selectedEdit,
+    profiles,
+    editModel,
+  } = useActionProfile("image");
+  const canEdit = selectedEdit || automaticEditProfile(profiles ?? [], item, editModel);
   const iteration = useMediaIteration(item);
   const prepare = useMediaAction(item, onApplied);
   const change = useItemChange(item, {
@@ -129,13 +128,7 @@ function ItemSuggestions({
     disabled: change.pending || iteration.isPending,
     onPick: setSuggested,
   });
-  const canVary =
-    change.available &&
-    Boolean(prompt.trim()) &&
-    item.type === "image" &&
-    (card.kind === "dream" || card.kind === "library");
   const more: Action[] = [
-    ...(canVary ? [keepAndVaryAction(setVarying)] : []),
     ...(canAskForMore
       ? [
           {
@@ -195,7 +188,7 @@ function ItemSuggestions({
     <ActionIcon
       {...sideControl}
       data-touch-target
-      aria-label="Suggestions"
+      aria-label="AI"
       disabled={unavailable}
       loading={loading}
     >
@@ -206,7 +199,7 @@ function ItemSuggestions({
   return (
     <>
       <Menu {...menuBounds} position="top-end" width={menuWidth} onChange={setOpened}>
-        <PopupTooltip label="Suggestions">
+        <PopupTooltip label="AI">
           <Menu.Target>{trigger}</Menu.Target>
         </PopupTooltip>
         <Menu.Dropdown>
@@ -250,18 +243,6 @@ function ItemSuggestions({
           />
         </Menu.Dropdown>
       </Menu>
-      {varying && (
-        <VariationDialog
-          item={item}
-          direction={varying}
-          prompt={prompt}
-          onClose={() => setVarying(undefined)}
-          onApplied={() => {
-            onKeep();
-            onApplied?.();
-          }}
-        />
-      )}
       {animating && (
         <AnimateDialog item={item} {...animating} onClose={() => setAnimating(undefined)} />
       )}

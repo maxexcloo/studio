@@ -8,7 +8,7 @@ import { CopyButton } from "../../ui/CopyButton";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { ownAccountQuery } from "../auth/AccountGate";
+import { ownAccountQuery } from "./accounts";
 import { useSettingsSection } from "./SettingsNavigation";
 
 export interface McpTokenStatus {
@@ -133,7 +133,7 @@ export function PersonalMcpToken({ children }: { children?: ReactNode }) {
               size="compact-sm"
               variant="default"
               leftSection={<icons.add size={16} />}
-              loading={busy}
+              disabled={busy}
               onClick={() => void change(false)}
             >
               Create

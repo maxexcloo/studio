@@ -1,7 +1,7 @@
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { QueueMedia } from "../../shared/queue.ts";
-import { CliProxyMedia, type CloudRequest } from "../providers/cliproxy.ts";
+import { CliProxyMedia, type CloudRequest, quotaRefusal } from "../providers/cliproxy.ts";
 import type { JobObservation, QueueAdapter } from "./queue.ts";
 import { type OwnedJob, Store } from "./store.ts";
 
@@ -11,24 +11,13 @@ interface ProviderRecord {
   providerId?: string;
   outputs: QueueMedia[];
   reason?: string;
-  /**
-   * Submitted by a Studio that retries moderation refusals; records from before have none, so
-   * their refusals just fail.
-   */
-  softenable?: boolean;
-  /** The one resubmit after a moderation refusal: why the first prompt was refused. */
-  retried?: { reason: string };
+  fallBack?: true;
 }
 interface CloudAdapterOptions {
   store: Store;
   provider: CliProxyMedia;
   resolve(job: OwnedJob): Promise<CloudRequest>;
   rememberPrompt?(job: OwnedJob): void;
-  /**
-   * The job's prompt rewritten by the prompt assistant to pass moderation, keeping its subject,
-   * scene, action and camera; throws when it cannot.
-   */
-  soften?(job: OwnedJob, prompt: string, reason: string): Promise<string>;
   saveMedia(
     job: OwnedJob,
     index: number,
@@ -71,7 +60,6 @@ export function createCloudQueueAdapter({
   provider,
   resolve,
   rememberPrompt,
-  soften,
   saveMedia,
   saveGallery,
   now = Date.now,
@@ -96,6 +84,7 @@ export function createCloudQueueAdapter({
             ? "cancelled"
             : "running",
     reason: value.reason || "",
+    fallBack: value.fallBack,
     providerJobId: value.providerId,
     backend: "cliproxyapi",
     outputs: value.outputs,
@@ -106,65 +95,14 @@ export function createCloudQueueAdapter({
     return state;
   };
 
-  /**
-   * Fails a refused job, or once, when moderation refused it with nothing saved yet, has the prompt
-   * assistant soften its prompt and submits it again; the job keeps both prompts.
-   */
-  async function refused(
-    job: OwnedJob,
-    state: ProviderRecord,
-    message: string,
-  ): Promise<JobObservation> {
+  function refused(job: OwnedJob, state: ProviderRecord, message: string): JobObservation {
     polls.delete(job.id);
-    const reason = refusal(message);
-    if (
-      soften &&
-      !cancelled(job) &&
-      state.softenable &&
-      !state.retried &&
-      !state.outputs.length &&
-      moderation.test(message)
-    ) {
-      const latest = store.job(job.ownerId, job.id)!;
-      const original = String(latest.input.refusedPrompt || latest.input.prompt || "");
-      let prompt: string;
-      try {
-        prompt = (await soften(latest, original, message)).trim();
-        if (!prompt || prompt === original) throw new Error("it returned the same prompt");
-      } catch (error) {
-        return result(
-          save(job, {
-            ...state,
-            state: "failed",
-            reason: `${reason} Rewriting the prompt to retry failed: ${(error as Error).message}`,
-          }),
-        );
-      }
-      if (cancelled(job)) return result(save(job, { ...state, state: "cancelled" }));
-      const retrying = store.save({
-        ...latest,
-        input: { ...latest.input, prompt, refusedPrompt: original },
-      });
-      let input: CloudRequest;
-      try {
-        input = await resolve(retrying);
-      } catch (error) {
-        return result(save(job, { ...state, state: "failed", reason: (error as Error).message }));
-      }
-      const { reference: _reference, lastFrame: _lastFrame, ...request } = input;
-      return send(
-        retrying,
-        input,
-        save(job, { state: "submitting", request, outputs: [], retried: { reason } }),
-      );
-    }
     return result(
       save(job, {
         ...state,
         state: "failed",
-        reason: state.retried
-          ? `${reason} It was retried once with a prompt the assistant rewrote, which was refused too: ${store.job(job.ownerId, job.id)?.input.prompt}`
-          : reason,
+        reason: refusal(message),
+        ...(quotaRefusal.test(message) || moderation.test(message) ? { fallBack: true } : {}),
       }),
     );
   }
@@ -335,11 +273,7 @@ export function createCloudQueueAdapter({
       }
       rememberPrompt?.(job);
       const { reference: _reference, lastFrame: _lastFrame, ...request } = input;
-      return send(
-        job,
-        input,
-        save(job, { state: "submitting", request, outputs: [], softenable: true }),
-      );
+      return send(job, input, save(job, { state: "submitting", request, outputs: [] }));
     },
     async observe(job) {
       const state = record(job);

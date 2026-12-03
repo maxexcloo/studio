@@ -1,9 +1,7 @@
 import {
   Alert,
-  Badge,
   Button,
   FocusTrap,
-  Modal,
   NumberInput,
   Select,
   SimpleGrid,
@@ -22,7 +20,8 @@ import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { LoadingState } from "../../ui/LoadingState";
-import { NameWithFlags } from "../../ui/NameWithFlags";
+import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SettingGroup } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -67,6 +66,13 @@ export async function definitionVersionText(kind: DefinitionKind, id: string, nu
   );
   return version.text || pretty(version.pack);
 }
+/** A lowercase, hyphenated ID from a name, as the backend takes one. */
+const idFromName = (name: string) =>
+  name
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 80);
 function object(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === "object" && !Array.isArray(value);
 }
@@ -92,6 +98,7 @@ function DefinitionForm({
     initialValues: { id, text: loaded.text || pretty(loaded.pack || { name: "", summary: "" }) },
   });
   const [tab, setTab] = useState<string | null>("details");
+  const [idEdited, setIdEdited] = useState(false);
   const [check, setCheck] = useState<Check | null>(null);
   // A restored version opens as an unsaved change over the current one.
   useEffect(() => {
@@ -119,6 +126,10 @@ function DefinitionForm({
   const backendBlock = backends && object(backends[backend]) ? backends[backend] : undefined;
   const metadata = block && backendBlock ? { ...block, ...backendBlock } : block;
   const metadataRaw = backendBlock ? { graph: backendBlock.graph, studio: metadata } : raw;
+  function setId(id: string) {
+    form.setFieldValue("id", id);
+    if (kind === "profile") field("id", id);
+  }
   function field(name: string, value: unknown) {
     if (!raw || !block) return;
     const next =
@@ -193,17 +204,6 @@ function DefinitionForm({
       }}
     >
       <Stack gap="md" flex={1} mih={0} style={{ overflowY: "auto" }}>
-        <TextInput
-          label="Definition ID"
-          value={form.values.id}
-          readOnly={!creating}
-          required
-          error={collision ? "This ID already exists." : undefined}
-          onChange={(event) => {
-            form.setFieldValue("id", event.currentTarget.value);
-            if (kind === "profile") field("id", event.currentTarget.value);
-          }}
-        />
         {loaded.warnings?.length ? (
           <Alert color="yellow" title="Workflow Import Review">
             {loaded.warnings.map((message, index) => (
@@ -234,7 +234,25 @@ function DefinitionForm({
                     label="Name"
                     required
                     value={String(metadata.name || "")}
-                    onChange={(event) => field("name", event.currentTarget.value)}
+                    onChange={(event) => {
+                      field("name", event.currentTarget.value);
+                      if (creating && !idEdited && kind !== "profile")
+                        setId(idFromName(event.currentTarget.value));
+                    }}
+                  />
+                  <TextInput
+                    label="Definition ID"
+                    description={
+                      creating ? "Follows the name until edited; fixed once created." : undefined
+                    }
+                    value={form.values.id}
+                    readOnly={!creating}
+                    required
+                    error={collision ? "This ID already exists." : undefined}
+                    onChange={(event) => {
+                      setIdEdited(true);
+                      setId(event.currentTarget.value);
+                    }}
                   />
                   {kind === "profile" ? (
                     <>
@@ -336,7 +354,7 @@ function DefinitionForm({
                       </SettingGroup>
                     </>
                   ) : (
-                    <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <>
                       <TextBox
                         label="Summary"
                         autosize
@@ -378,7 +396,7 @@ function DefinitionForm({
                           onChange={(value) => field("rules", value.split("\n"))}
                         />
                       )}
-                    </SimpleGrid>
+                    </>
                   )}
                 </>
               )}
@@ -463,8 +481,9 @@ function DefinitionForm({
       >
         <Button
           type="submit"
-          loading={save.isPending}
-          disabled={!!error || collision || busy || (!creating && !form.isDirty())}
+          disabled={
+            !!error || collision || busy || (!creating && !form.isDirty()) || save.isPending
+          }
         >
           {creating ? "Create" : "Save"}
         </Button>
@@ -510,7 +529,7 @@ export function DefinitionEditor({
   // A guide's many text fields take the Library's room on desktop, its footer pinned below them.
   const roomy = kind === "guide" && !phone;
   return (
-    <Modal
+    <PhoneModal
       id={dialog}
       opened
       onClose={closeWhenTop(dialog, close)}
@@ -520,17 +539,10 @@ export function DefinitionEditor({
         ) : (
           <NameWithFlags
             name={<VersionTitle title={title} version={meta?.version} />}
-            flags={
-              meta?.aiDrafted && (
-                <Badge component="span" size="sm" color="orange">
-                  AI
-                </Badge>
-              )
-            }
+            flags={meta?.aiDrafted && <AiFlag />}
           />
         )
       }
-      fullScreen={phone}
       size={roomy ? workspaceModal.size : undefined}
       styles={
         roomy
@@ -569,6 +581,6 @@ export function DefinitionEditor({
           close={close}
         />
       )}
-    </Modal>
+    </PhoneModal>
   );
 }

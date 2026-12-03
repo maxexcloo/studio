@@ -45,7 +45,7 @@ export function DreamHistory({ media }: { media: DreamMedia }) {
         rowKey={(item) => item.key}
         rowName={(item) => item.action}
         loading={history.isPending && "Loading History"}
-        empty="No Retained Activity"
+        empty="No retained activity."
         columns={[
           {
             key: "action",

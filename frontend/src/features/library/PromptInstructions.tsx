@@ -1,16 +1,4 @@
-import {
-  Alert,
-  Box,
-  Button,
-  Code,
-  Flex,
-  Group,
-  Menu,
-  Modal,
-  Stack,
-  Tabs,
-  Text,
-} from "@mantine/core";
+import { Alert, Box, Button, Code, Flex, Group, Menu, Stack, Tabs, Text } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
@@ -19,6 +7,7 @@ import { api } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { FilterChoices, SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
 import { TextBox } from "../../ui/TextBox";
 import { usePhone } from "../../ui/usePhone";
@@ -51,7 +40,6 @@ function InstructionEditor({
   close: () => void;
 }) {
   const client = useQueryClient();
-  const phone = usePhone();
   useReturnFocus();
   const [text, changeText] = useState(restored ?? instruction.text);
   const path = instructionPath(instruction.id);
@@ -117,12 +105,11 @@ function InstructionEditor({
     </Stack>
   );
   return (
-    <Modal
+    <PhoneModal
       opened
       onClose={close}
       title={<VersionTitle title={instruction.label} version={instruction.version} />}
       size="xl"
-      fullScreen={phone}
     >
       <form
         onSubmit={(event) => {
@@ -200,15 +187,14 @@ function InstructionEditor({
           >
             <Button
               type="submit"
-              loading={save.isPending}
-              disabled={!text.trim() || text === instruction.text}
+              disabled={!text.trim() || text === instruction.text || save.isPending}
             >
               Save
             </Button>
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }
 
@@ -217,13 +203,10 @@ const workflows = new Set([
   "animate",
   "caption-gallery",
   "card-ideas",
-  "character-sheet",
   "chat-admin",
   "chat-media",
   "describe-card",
   "describe-character",
-  "describe-outfit",
-  "describe-scene",
   "describe-upload",
   "draft-guide",
   "draft-profile",
@@ -236,7 +219,6 @@ const workflows = new Set([
   "flux3-text",
   "gallery-title",
   "group-issues",
-  "improve-card",
   "inspect-image",
   "negative",
   "project-brief",
@@ -347,8 +329,14 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
           rowName={({ label }) => label}
           loading={list.isPending && `Loading ${label}`}
           query={query}
-          searchText={({ area, label, text, usedBy }) => [label, area, usedBy, text]}
-          empty={`No ${label}`}
+          searchText={(instruction) => [
+            instruction.label,
+            instruction.area,
+            instruction.usedBy,
+            instruction.text,
+            writes(instruction),
+          ]}
+          empty={`No ${label.toLowerCase()}.`}
           initialSort={{ key: mixed ? "writes" : "name", descending: false }}
           columns={[
             {
@@ -365,6 +353,20 @@ export function PromptInstructions({ heading }: { heading: ReactNode }) {
                 />
               ),
             },
+            ...(areas.length > 1
+              ? [
+                  {
+                    key: "workflow",
+                    header: "Workflow",
+                    sortValue: ({ area }: PromptInstruction) => area,
+                    cell: ({ area }: PromptInstruction) => (
+                      <Text size={phone ? "xs" : "sm"} c={phone ? "dimmed" : undefined}>
+                        {area}
+                      </Text>
+                    ),
+                  },
+                ]
+              : []),
             ...(mixed
               ? [
                   {

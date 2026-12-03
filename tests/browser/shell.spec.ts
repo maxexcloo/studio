@@ -15,12 +15,22 @@ test("Nested pickers consume outside presses one layer at a time", async ({ page
   // Keep native popovers on touch projects too, rather than their full-screen phone sheets.
   await page.setViewportSize({ width: 1200, height: 900 });
   await fixtures(page);
+  await page.route("**/api/loras/info", (route) =>
+    route.fulfill({
+      json: {
+        loras: {
+          "detail.safetensors": { title: "Detail Slider", families: ["test"], type: "slider" },
+          "soft-style.safetensors": { title: "Soft Style", families: ["other"], type: "style" },
+        },
+      },
+    }),
+  );
   await create(page);
   const composerUrl = page.url();
   await openLoraChoices(page);
   const parent = page.getByRole("dialog", { name: "LoRAs", exact: true });
-  const family = parent.getByRole("combobox", { name: "Family", exact: true });
-  const families = parent.getByRole("listbox", { name: "Family", exact: true });
+  const family = parent.getByRole("button", { name: "Filter LoRAs", exact: true });
+  const families = page.getByRole("dialog", { name: "Filter LoRAs", exact: true });
   const sort = parent.getByRole("button", { name: "Sort LoRAs", exact: true });
   const videos = page.getByRole("link", { name: "Videos", exact: true });
   const press = (target: typeof videos) => (isMobile ? target.tap() : target.click());
@@ -94,14 +104,106 @@ test("A phone text menu stays a menu and a tap outside returns to the composer u
   await expect.poll(() => state.jobs.length).toBe(1);
 });
 
-test("Chat opens the deployment's chat site in a new tab", async ({ page }) => {
+test("Chat frames the deployment's chat site edge to edge and offers it in its own tab", async ({
+  page,
+  isMobile,
+}) => {
+  // The site scrolls its own list to the top on Studio's `studio:scroll-top`.
+  const site = `<h1>Chat</h1><script>
+    addEventListener("message", ({ data }) => {
+      if (data?.type === "studio:scroll-top") document.querySelector("h1").textContent = "Top";
+    });
+  </script>`;
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: site }),
+  );
   await fixtures(page);
   await page.goto("/images");
   const chat = page
     .getByRole("navigation", { name: "Creative Modes" })
     .getByRole("link", { name: "Chat", exact: true });
-  await expect(chat).toHaveAttribute("href", "https://chat.example.test");
-  await expect(chat).toHaveAttribute("target", "_blank");
+  await chat.click();
+  await expect(page).toHaveURL(/\/chat$/);
+  await expect(chat).toHaveAttribute("aria-current", "page");
+  // The frame follows Studio's colour scheme, here the system's.
+  const frame = page.getByTitle("Chat", { exact: true });
+  await expect(frame).toHaveAttribute("src", "https://chat.example.test/?theme=system");
+  await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Chat");
+  // A signed-out frame can't sign in, so the header's menu opens the same page at the top level.
+  await page.getByRole("button", { name: "Actions", exact: true }).click();
+  const open = page.getByRole("menuitem", { name: "Open Chat", exact: true });
+  await expect(open).toHaveAttribute("href", "https://chat.example.test/");
+  await expect(open).toHaveAttribute("target", "_blank");
+  await page.keyboard.press("Escape");
+  // The frame fills the page below the header, edge to edge.
+  const box = (await frame.boundingBox())!;
+  const header = (await page.getByRole("banner").boundingBox())!;
+  const viewport = page.viewportSize()!;
+  expect(box.x).toBe(0);
+  expect(box.width).toBe(viewport.width);
+  expect(box.y).toBeCloseTo(header.y + header.height, 0);
+  expect(box.y + box.height).toBeCloseTo(viewport.height, 0);
+  // A phone's tap on the header's empty space takes the framed chat to its top.
+  if (!isMobile) return;
+  await page.getByRole("banner").tap({ position: { x: viewport.width / 2, y: 2 } });
+  await expect(page.frameLocator('iframe[title="Chat"]').getByRole("heading")).toHaveText("Top");
+});
+
+test("Returning to Chat keeps the open conversation and draft @shared", async ({ page }) => {
+  await fixtures(page);
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      body: new URL(route.request().url()).pathname.startsWith("/c/")
+        ? '<h1>Open Conversation</h1><textarea aria-label="Message"></textarea>'
+        : '<a href="/c/conversation">Open Conversation</a>',
+    }),
+  );
+  await page.goto("/images");
+  const modes = page.getByRole("navigation", { name: "Creative Modes" });
+  const chat = modes.getByRole("link", { name: "Chat", exact: true });
+  await chat.click();
+  const frame = page.frameLocator('iframe[title="Chat"]');
+  await frame.getByRole("link", { name: "Open Conversation" }).click();
+  const draft = frame.getByRole("textbox", { name: "Message" });
+  await draft.fill("An unsent draft");
+
+  await modes.getByRole("link", { name: "Images", exact: true }).click();
+  await expect(page.getByTitle("Chat", { exact: true })).toBeHidden();
+  await chat.click();
+  await expect(frame.getByRole("heading", { name: "Open Conversation" })).toBeVisible();
+  await expect(draft).toHaveValue("An unsent draft");
+});
+
+test("The top inset scrolls Browse Civitai back to its first results @shared", async ({ page }) => {
+  await fixtures(page);
+  await page.route("**/api/civitai/models**", (route) =>
+    route.fulfill({
+      json: {
+        items: Array.from({ length: 40 }, (_, id) => ({
+          id: id + 1,
+          name: `Civitai Model ${id + 1}`,
+          type: "Checkpoint",
+          baseModel: "SDXL 1.0",
+          downloads: 1,
+        })),
+        nextCursor: null,
+      },
+    }),
+  );
+  await page.goto("/images?civitai=%2Fmodels");
+  const browser = page.getByRole("dialog", { name: "Browse Civitai" });
+  await expect(browser.getByRole("button", { name: "Civitai Model 1", exact: true })).toBeVisible();
+  await page.addStyleTag({
+    content: ".mantine-Modal-content[data-full-screen] { padding-top: 24px !important; }",
+  });
+  const results = browser.locator("[data-scroll-owner]").first();
+  await results.evaluate((element) => element.scrollTo(0, element.scrollHeight));
+  await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+
+  const box = (await browser.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2, box.y + 6);
+  await expect.poll(() => results.evaluate((element) => element.scrollTop)).toBe(0);
 });
 
 test("Popups anchored to the composer stay put while the gallery scrolls", async ({ page }) => {

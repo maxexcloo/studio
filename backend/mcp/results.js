@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import { z } from "zod";
 
+import { appendGalleryFilters } from "../../shared/gallery-filters.ts";
 import { galleryOrigins } from "../../shared/gallery-origin.ts";
 import {
   galleryCollectionSortLabels,
@@ -10,7 +11,8 @@ import {
   gallerySortLabels,
   seededReviewSort,
 } from "../../shared/gallery-sort.ts";
-import { maxJobsPerCall, maxSplitJobs } from "./controls.js";
+import { similarThresholds } from "../domain/image-search.ts";
+import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
 import { comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
 import {
   maxUploadBase64,
@@ -35,13 +37,8 @@ const job = {
 export const output = { ...job, output_index: z.number().int().min(0).max(999).default(0) };
 
 // The prompt a result ran, as the chat shows it; status and reuse replies give the full text.
-export const shortPrompt = (prompt, max = 200) => {
-  const flat = String(prompt).replace(/\s+/g, " ").trim();
-  return (flat.length > max ? `${flat.slice(0, max - 1)}…` : flat).replace(
-    /[\\`*_[\]<>#|]/g,
-    "\\$&",
-  );
-};
+export const shortPrompt = (prompt, max = 200) =>
+  clip(prompt, max).replace(/[\\`*_[\]<>#|]/g, "\\$&");
 
 export function registerResultTools({
   tool,
@@ -65,6 +62,10 @@ export function registerResultTools({
     "Check job and outputs.",
     { ...job, wait_seconds: wait },
     async ({ job_id, wait_seconds }, signal) => {
+      if (media.uploadHandle(owner, job_id))
+        throw new Error(
+          "This gallery upload has no job status. For an image, pass it to generate in reference_asset_ids or to search in similar.",
+        );
       const { jobId: id, index } = await resolveOutput(job_id, signal);
       const status = await media.job(owner, id, wait_seconds, { signal });
       const ref = media.refOf(id, index);
@@ -155,12 +156,71 @@ export function registerResultTools({
       before: date.optional(),
       after: date.optional(),
       cursor: z.string().trim().optional(),
+      similar: z
+        .string()
+        .trim()
+        .min(1)
+        .max(200)
+        .optional()
+        .describe("Image ref or upload share link."),
+      strictness: z.enum(Object.keys(similarThresholds)).optional(),
+      view: z.string().trim().max(80).optional().describe("Saved view name."),
     },
     async (
-      { liked, disliked, summary, group, sort, review, review_seed, viewed, ...args },
+      {
+        liked,
+        disliked,
+        summary,
+        group,
+        sort,
+        review,
+        review_seed,
+        viewed,
+        similar,
+        strictness,
+        view: viewName,
+        ...args
+      },
       signal,
     ) => {
       if (liked && disliked) throw new Error("Pass liked or disliked, not both.");
+      // A saved view brings its search, sort and filters; other arguments narrow it further.
+      if (viewName) {
+        if (group || review || similar)
+          throw new Error("view lists individual results. Omit group, review and similar.");
+        const { preferences } = await media.request("GET", "/api/preferences", undefined, owner, {
+          signal,
+        });
+        const views = preferences.galleryViews || [];
+        const saved = views.find((entry) => entry.name.toLowerCase() === viewName.toLowerCase());
+        if (!saved)
+          throw new Error(
+            `No saved view is named ${viewName}. Saved views: ${views.map((entry) => entry.name).join(", ") || "none"}.`,
+          );
+        args.query ||= saved.search;
+        sort ??= summary || saved.filters.uploads ? undefined : saved.sort;
+        args.uploads ||= Boolean(saved.filters.uploads);
+        args.viewFilters = [
+          ...appendGalleryFilters(new URLSearchParams(), saved.filters).entries(),
+        ].filter(([key]) => key !== "uploads");
+      }
+      if (strictness && !similar) throw new Error("strictness is for similar.");
+      if (similar && (group || summary || review || sort || args.uploads))
+        throw new Error(
+          "similar ranks results itself. Omit group, summary, review, sort and uploads.",
+        );
+      // Find Similar: the gallery ranked by likeness to one finished image of the account's.
+      if (similar) {
+        const upload = media.uploadHandle(owner, similar);
+        const found = upload
+          ? await media.galleryUpload(owner, upload, signal)
+          : await target(similar, 0, signal).then(({ jobId, index }) =>
+              media.finishedOutput(owner, jobId, index, { signal }),
+            );
+        if (found?.type !== "image") throw new Error("Choose a finished image for similar.");
+        args.similar = found.id;
+        args.strictness = strictness;
+      }
       const rating = liked ? "liked" : disliked ? "disliked" : undefined;
       const seeded = sort && seededReviewSort(sort);
       if (review && (group || summary || args.uploads))
@@ -212,7 +272,6 @@ export function registerResultTools({
           owner,
           { signal },
         );
-        const path = kind === "video" ? "videos" : "images";
         const scope = group === "chats" ? "chat" : "set";
         return mcpJson({
           collections: collections.map(({ id, title, subject, count }) => ({
@@ -220,7 +279,7 @@ export function registerResultTools({
             title,
             ...(subject && { subject }),
             count,
-            link: `${media.publicUrl}/${path}?${new URLSearchParams({ [scope]: id })}`,
+            link: media.galleryUrl(owner, { kind, [scope]: id }),
           })),
           result_count: total,
           ...(nextOffset !== null && { cursor: String(nextOffset) }),
@@ -374,7 +433,7 @@ export function registerResultTools({
           {
             type: "text",
             text: [
-              `${counted}, ${sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
+              `${counted}, ${args.similar ? "most alike first" : sortLabels[sort ?? "newest"].toLowerCase()}${nextPage || ""}. Pass a ref (and output_index for a later output) to reuse, review or result.\n\n${lines.join("\n")}${picture}`,
               comparisonContext(comparisons),
             ]
               .filter(Boolean)

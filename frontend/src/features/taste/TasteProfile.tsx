@@ -3,7 +3,6 @@ import {
   Button,
   Group,
   Menu,
-  Modal,
   Pill,
   SimpleGrid,
   Stack,
@@ -44,9 +43,10 @@ import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { PreviewList } from "../../ui/PreviewList";
-import { SectionHeader, SectionToolbar } from "../../ui/SectionToolbar";
+import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextBox } from "../../ui/TextBox";
@@ -59,6 +59,7 @@ import { loraInfoQuery } from "../generation/LoraPicker";
 import { isProfile, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
+import { suggestionsKey } from "./suggestions";
 import { TasteVariety } from "./TasteReflection";
 
 import classes from "./TasteProfile.module.css";
@@ -120,7 +121,7 @@ function useTasteChange(inlineError = false) {
       api<Taste>("/api/taste", { method: "PUT", body: JSON.stringify({ preferences }) }),
     onSuccess: (next) => {
       client.setQueryData(tasteQuery.queryKey, next);
-      void client.invalidateQueries({ queryKey: ["suggestions"], refetchType: "none" });
+      void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
     },
   });
 }
@@ -153,19 +154,16 @@ function TasteEditDialog({
   onClose: () => void;
   children: ReactNode;
 }) {
-  const phone = usePhone();
   return (
-    <Modal
+    <PhoneModal
       id={id}
       opened={opened}
       onClose={closeWhenTop(id, onClose)}
       title={title}
-      size="lg"
-      fullScreen={phone}
       classNames={{ content: classes.editDialog }}
     >
       {opened && children}
-    </Modal>
+    </PhoneModal>
   );
 }
 
@@ -240,8 +238,7 @@ function TextForm({
       {saving.error && <Alert color="red">{saving.error.message}</Alert>}
       <DialogFooter pending={saving.isPending} onCancel={onClose}>
         <Button
-          loading={saving.isPending}
-          disabled={text.trim() === initial.trim()}
+          disabled={text.trim() === initial.trim() || saving.isPending}
           onClick={() => saving.mutate()}
         >
           Save
@@ -466,7 +463,7 @@ function KeepRateTable({
         rows={rows}
         rowKey={(row) => row.value}
         rowName={(row) => row.name}
-        empty="None"
+        empty="None."
         compact
         columns={[
           {
@@ -537,7 +534,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
   };
   const saved = (next: Taste) => {
     client.setQueryData(tasteQuery.queryKey, next);
-    void client.invalidateQueries({ queryKey: ["suggestions"], refetchType: "none" });
+    void client.invalidateQueries({ queryKey: suggestionsKey, refetchType: "none" });
   };
   const refresh = useMutation({
     meta: { inlineError: true },
@@ -671,15 +668,14 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
           label="Taste"
           actions={
             data?.writer && (
-              <Button
-                size="compact-sm"
-                leftSection={<icons.refresh size={16} />}
+              <ToolbarAction
+                label="Refresh"
+                icon={icons.refresh}
+                variant="default"
                 aria-label="Refresh Taste Summary"
                 disabled={refresh.isPending || !data.signals}
                 onClick={() => refresh.mutate()}
-              >
-                Refresh
-              </Button>
+              />
             )
           }
         />
@@ -687,7 +683,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
       {error && <Alert color="red">{error.message}</Alert>}
       {taste.isPending && <LoadingState label="Loading Taste" />}
       {data && (
-        <SettingGroup title="Preferences">
+        <SettingGroup title="Your Rules">
           <SettingRow
             label="Exclusions"
             description={
@@ -809,7 +805,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
               {!keepRates.isPending &&
                 !keepRates.error &&
                 !learntPatterns.length &&
-                !ratings.length && <EmptyState inline>No Details Yet</EmptyState>}
+                !ratings.length && <EmptyState inline>No details yet.</EmptyState>}
               {learntPatterns.length > 0 && (
                 <SimpleGrid cols={phone ? 1 : 2} spacing="sm">
                   {learntPatterns.map((pattern) => (
@@ -931,7 +927,7 @@ export function TasteProfile({ heading }: { heading: ReactNode }) {
             value={selectedModels}
             onChange={setSelectedModels}
             searchable
-            empty="No Models Available"
+            empty="No models available."
           />
           {dialogChange.error && <Alert color="red">{dialogChange.error.message}</Alert>}
           <DialogFooter onCancel={() => setEditingModels(undefined)}>
@@ -1027,8 +1023,7 @@ function ExclusionsForm({
       {saving.error && <Alert color="red">{saving.error.message}</Alert>}
       <DialogFooter pending={saving.isPending} onCancel={onClose}>
         <Button
-          loading={saving.isPending}
-          disabled={JSON.stringify(draft) === JSON.stringify(initial)}
+          disabled={JSON.stringify(draft) === JSON.stringify(initial) || saving.isPending}
           onClick={() => saving.mutate()}
         >
           Save

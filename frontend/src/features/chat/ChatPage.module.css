@@ -1,0 +1,21 @@
+/* The page around the chat never scrolls or bounces: the chat scrolls inside its frame. */
+:global(html):has(.frame:not([hidden])),
+:global(body):has(.frame:not([hidden])) {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* The chat fills the page below the header, edge to edge, above the safe area and any phone
+   keyboard; while iOS pans the page to the keyboard, its top follows the visible top. A frame
+   keeps its default size unless given one, so the size restates the insets. */
+.frame {
+  --chat-top: max(var(--app-shell-header-offset, 68px), var(--chat-keyboard-top, 0px));
+  --chat-bottom: calc(env(safe-area-inset-bottom) + var(--chat-keyboard, 0px));
+  position: fixed;
+  top: var(--chat-top);
+  left: env(safe-area-inset-left);
+  width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right));
+  height: calc(100% - var(--chat-top) - var(--chat-bottom));
+  border: 0;
+  background: var(--mantine-color-body);
+}

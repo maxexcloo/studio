@@ -1,6 +1,6 @@
-import type { CardKind, ResultContext } from "../../shared/characters";
+import type { ResultContext } from "../../shared/characters";
 import type { DreamInputs } from "../../shared/dream";
-import type { LoraBase } from "../../shared/profiles";
+import type { LoraBase, SlotMedia } from "../../shared/profiles";
 import type { Review } from "../../shared/projects";
 import type { QueueJob as SharedQueueJob } from "../../shared/queue";
 import type { Resolution, VideoPreference } from "../../shared/resolution";
@@ -30,7 +30,7 @@ export interface Profile {
   uncensored?: boolean;
   /** Drafted by the assistant and not yet approved; only administrators see it. */
   aiDrafted?: boolean;
-  /** Most of its runs in the last week failed (backend stats.js). */
+  /** The provider reported a failed load or the model's recent failure rate is high. */
   failing?: boolean;
   /** A combined profile: the backend it runs on now, and every backend it has. */
   backend?: string;
@@ -64,6 +64,8 @@ export interface Profile {
   >;
   mediaInputs?: {
     id: string;
+    /** A picture, or a Gallery video as a clip or its sound (shared/profiles.ts SlotMedia). */
+    kind?: SlotMedia;
     label?: string;
     required?: boolean;
     max?: number;
@@ -111,18 +113,6 @@ export interface GenerationInput extends Record<string, unknown> {
   kind: MediaKind;
   profileId: string;
   prompt: string;
-  /** Exact card contributions, so reapplying an edited card can replace what was inserted. */
-  cardParts?: Record<
-    string,
-    {
-      kind: CardKind;
-      text: string;
-      ownsText: boolean;
-      cardReferenceIds?: string[];
-      selectedReferenceId?: string;
-      references?: Pick<ReferenceAsset, "id" | "slot">[];
-    }
-  >;
   negative: string;
   width: number;
   height: number;
@@ -147,8 +137,6 @@ export interface GenerationInput extends Record<string, unknown> {
   audioGuide?: { assetId: string; frame?: number };
   /** True draws a transparent background where the profile can (`capabilities.transparent`). */
   transparent?: boolean;
-  /** The backend a combined profile runs on; the profile's current one when absent. */
-  profileBackend?: string;
 }
 export interface MediaItem {
   id: string;
@@ -179,8 +167,6 @@ export interface MediaItem {
   resultMetadata?: ResultMetadata;
   /** What the image shows, from Gallery Captions; older captions have no tags. */
   caption?: { text: string; tags?: string[]; model?: string; at?: string };
-  /** The character recorded on a previously checked result. */
-  identity?: { characterId: string };
   /** A prompt that would recreate an item made without one (an upload); Recreate uses it. */
   suggestedPrompt?: string;
   /** Self-review against its project's brief (backend/domain/review.ts). */
@@ -197,6 +183,8 @@ export interface MediaItem {
   settings?: Record<string, unknown>;
   model?: string;
   filename?: string;
+  /** Why a run failed (backend/failures.js): a headline, what to do and the worker's own words. */
+  failure?: { title: string; hint: string; summary: string };
   /** The originating chat and turn recorded when a chat requested this run. */
   chat?: { conversationId: string; turnId?: string };
   /** The saved file's name, for downloads. */
@@ -220,7 +208,6 @@ export interface MediaItem {
     prompt: string;
     why: string;
     brief?: string;
-    cardContext?: ResultContext;
     at: string;
     state: "unseen" | "kept" | "discarded";
     decidedAt?: string;
@@ -293,7 +280,7 @@ export interface Models {
   familyLabels?: Record<string, string>;
   profiles: Profile[];
   /** The account's defaults, on the side its Images and Videos preferences choose. */
-  defaults?: { imageModel?: string; videoModel?: string };
+  defaults?: { editModel?: string; imageModel?: string; videoModel?: string };
   /** Why a default runs on the other side from the account's preference. */
   defaultNotes?: Partial<Record<MediaKind, string>>;
   backends?: Record<

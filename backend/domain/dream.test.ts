@@ -8,7 +8,7 @@ import test, { type TestContext } from "node:test";
 
 import express from "express";
 
-import type { CardKind, Character, ResultContext } from "../../shared/characters.ts";
+import type { Character } from "../../shared/characters.ts";
 import {
   type DreamSettings,
   defaultDreamLimits,
@@ -38,6 +38,8 @@ import {
   deckOrder,
   dreamRequest,
   motionBeat,
+  motionRepeats,
+  motionSlot,
   remasterTargets,
   turnShares,
 } from "./dream.ts";
@@ -94,7 +96,7 @@ function fixture(t: TestContext, catalogue = profiles) {
     areas: () => ({ dream: { taste: state.tasteOn } }),
   });
   const projects = createProjects({
-    cards: (ownerId) => (ownerId === "alice" ? state.cards : null),
+    characters: (ownerId) => (ownerId === "alice" ? state.characters : null),
     dataDir,
     now: () => state.clock,
   });
@@ -135,7 +137,6 @@ function fixture(t: TestContext, catalogue = profiles) {
       prompt: string;
       title?: string;
       motifs?: string[];
-      cardContext?: ResultContext;
     }[],
     calls: [] as { model: string; system: string; user: string }[],
     logs: [] as string[],
@@ -145,8 +146,8 @@ function fixture(t: TestContext, catalogue = profiles) {
     rolls: [] as number[],
     /** The next draws out of other sizes; every other draw is 0. */
     draws: {} as Record<number, number[]>,
-    /** The account's cards, or null without Characters. */
-    cards: { characters: [], outfits: [], scenes: [] } as Record<CardKind, Character[]> | null,
+    /** The account's characters, or null without People. */
+    characters: [] as Character[] | null,
     /** The local video profile Dream would choose, or why none can. */
     video: "wan",
     animateModifiers: {} as Record<string, string[]>,
@@ -159,15 +160,17 @@ function fixture(t: TestContext, catalogue = profiles) {
     gone: new Set<string>(),
     sliders: new Set<string>(),
     videoLoraMatches: (_prompt: string, _avoid: string, _names: string[]): string[] => [],
-    visibleSliders: async (
+    targeted: new Set<string>(),
+    descriptions: {} as Record<string, string>,
+    visibleLoras: async (
       _caption: string,
       _negative: unknown,
       _names: string[],
     ): Promise<string[]> => [],
     /** How alike two images are, as Image Search's vectors would say. */
     likeness: (_a: DreamItem, _b: DreamItem): number | undefined => undefined,
-    /** The text model's reply when asked for new projects and cards, and for brief edits. */
-    ideas: { projects: [], cards: [] } as unknown,
+    /** The text model's reply when asked for new projects, and for brief edits. */
+    ideas: { projects: [] } as unknown,
     edits: { edits: [] } as unknown,
     /** Recurring issues and their rules (domain/issues.ts). */
     issues: [] as Issue[],
@@ -236,6 +239,13 @@ function fixture(t: TestContext, catalogue = profiles) {
             [query.dreamArm].flat().some((arm) => item.dream?.arm?.startsWith(arm))) &&
           (query.notDreamArm === undefined || item.dream?.arm !== query.notDreamArm) &&
           (!query.notDream || !item.dream) &&
+          (query.downstream === undefined ||
+            state.items.some(
+              (child) =>
+                child.ownerId === ownerId &&
+                child.parentItemId === item.id &&
+                child.status === "done",
+            ) === query.downstream) &&
           (query.dreamPair === undefined || Boolean(item.dream?.pair) === query.dreamPair) &&
           (!query.dreamPassReason || item.dream?.passReason === query.dreamPassReason) &&
           (!query.dreamDecidedSince || (item.dream?.decidedAt || "") >= query.dreamDecidedSince) &&
@@ -249,6 +259,7 @@ function fixture(t: TestContext, catalogue = profiles) {
           (!query.status || item.status === query.status) &&
           (!query.conversationIds || query.conversationIds.includes(item.chat?.conversationId)) &&
           (!query.ids || query.ids.includes(String(item.id))) &&
+          (!query.jobIds || query.jobIds.includes(String(item.jobId))) &&
           !query.notIds?.includes(String(item.id)) &&
           (query.dreamDraft === undefined || item.dream?.draft === query.dreamDraft) &&
           eligibleJob(ownerId, item, query) &&
@@ -339,8 +350,10 @@ function fixture(t: TestContext, catalogue = profiles) {
     loraSlider: (name) => state.sliders.has(name),
     matchVideoLoras: (_profile, prompt, avoid, names) =>
       state.videoLoraMatches(prompt, avoid, names),
-    visibleSliders: (_ownerId, _profile, caption, negative, names) =>
-      state.visibleSliders(caption, negative, names),
+    loraDescription: (name) => state.descriptions[name],
+    loraTargeted: (name) => state.targeted.has(name),
+    visibleLoras: (_ownerId, _profile, caption, negative, names) =>
+      state.visibleLoras(caption, negative, names),
     inspiration: () => state.inspiration,
     reference: (_account, itemId, frame) => {
       if (state.gone.has(itemId)) throw new Error("That image is no longer in the gallery.");
@@ -361,9 +374,9 @@ function fixture(t: TestContext, catalogue = profiles) {
         defaultId: state.video,
       });
     },
-    cards: () => state.cards,
+    characters: () => state.characters,
     inbox: {
-      propose: (ownerId, account) => inbox.propose(ownerId, account),
+      propose: (ownerId) => inbox.propose(ownerId),
       drafts: (ownerId) => inbox.drafts(ownerId),
     },
     // Like the queue's writing stage, then the generation route: a Dream job's pending tile
@@ -411,16 +424,6 @@ function fixture(t: TestContext, catalogue = profiles) {
     writer,
     text: () => ({ side: "cloud", uncensored: false }),
     online: async () => state.online.text === true,
-    cards: () => state.cards,
-    createCard: (_account, kind, fields) => {
-      const card = { id: `${kind}-${state.cards![kind].length + 1}`, ...fields } as Character;
-      state.cards![kind].push(card);
-      return card;
-    },
-    deleteCard: (_ownerId, kind, id) => {
-      state.cards![kind] = state.cards![kind].filter((card) => card.id !== id);
-    },
-    reference: (_account, itemId) => ({ id: `asset-${itemId}` }),
     likeness: (a, b) => state.likeness(a, b),
     dream,
     items: (ownerId, ids) =>
@@ -719,11 +722,39 @@ test("Dream applies shared delays to the owner's manual and MCP generation reque
   assert.equal(live("alice")[0]?.input.kind, "video");
 });
 
-test("Consecutive Dream clips change their action, camera technique and tone", () => {
-  const beats = Array.from({ length: 12 }, (_, turn) => motionBeat(turn).split(", "));
-  for (let turn = 1; turn < beats.length; turn++)
-    for (let part = 0; part < 3; part++)
-      assert.notEqual(beats[turn].at(-3 + part), beats[turn - 1].at(-3 + part));
+test("Dream clips mix energy, shots and camera by their target shares, cutting only where the clip allows", () => {
+  const slots: ReturnType<typeof motionSlot>[] = [];
+  for (let clip = 0; clip < 20; clip++) slots.push(motionSlot(slots, 8, () => 0));
+  const count = (part: keyof (typeof slots)[number], value: unknown) =>
+    slots.filter((slot) => slot[part] === value).length;
+  assert.deepEqual(
+    ["calm", "moderate", "high"].map((energy) => count("energy", energy)),
+    [5, 8, 7],
+  );
+  assert.deepEqual(
+    [1, 2, 3].map((shots) => count("shots", shots)),
+    [10, 7, 3],
+  );
+  assert.ok(slots.every((slot, index) => !index || slot.camera !== slots[index - 1].camera));
+  assert.ok(
+    Array.from({ length: 10 }, (_, clip) => motionSlot([], 5, (size) => clip % size)).every(
+      (slot) => slot.shots === 1,
+    ),
+  );
+});
+
+test("A Dream clip leaves out the stock beats and spoken lines recent clips repeated", () => {
+  const clips = [
+    'She breaks into a laugh and says "come look at this".',
+    "He sets the cup down and wipes the counter.",
+    "She turns to the camera and laughs.",
+    ...Array.from({ length: 7 }, (_, index) => `The kettle boils over, take ${index}.`),
+  ];
+  assert.deepEqual(motionRepeats(clips), [
+    "Recent clips kept repeating these beats; leave them out this time: laughing, giggling or chuckling.",
+    'Lines recent clips already spoke; write a different line or none: "come look at this"',
+  ]);
+  assert.deepEqual(motionRepeats(clips.slice(2)), []);
 });
 
 test("A finished Dream job starts the next at once, without waiting for the next tick", async (t) => {
@@ -782,14 +813,15 @@ test("Dream stops at today's cap per kind, however much waits unseen, and animat
   assert.deepEqual(video?.input.referenceAssets, [
     { assetId: `asset-${second.id}`, source: "gallery", slot: "start" },
   ]);
-  // Animate's writer sees the frame: Dream asks for one shot with a story beat, its first in the
-  // rotation, knowing what the still was made for, with natural faces.
+  // Animate's writer sees the frame: Dream asks for a clip with an event, following the variety
+  // slot it records on the card, knowing what the still was made for, with natural faces.
   const writing = video?.input.writing as Record<string, string>;
   assert.deepEqual([writing.kind, writing.theme, writing.source], ["animate", "custom", "dream 2"]);
-  assert.match(writing.instruction, /tells a small story/);
-  assert.match(writing.instruction, /no cuts, scene changes/);
-  assert.ok(writing.instruction.includes(`This clip's beat: ${motionBeat(0)}`));
-  assert.match(writing.instruction, /rather than a slow push-in or zoom/);
+  assert.match(writing.instruction, /something happens/);
+  assert.match(writing.instruction, /no slow motion/);
+  const motion = video?.dream?.motion;
+  assert.ok(motion);
+  assert.ok(writing.instruction.includes(`This clip's plan: ${motionBeat(motion)}`));
   assert.ok(writing.instruction.includes(`Dream made it for: ${second.dream?.why}`));
   assert.match(writing.instruction, /believable expressions that suit the moment/);
   assert.equal(await dreamOnce(), undefined);
@@ -815,14 +847,14 @@ test("Dream draws a ready profile by its taste, explores concepts alongside prof
   liked("b", "qwen");
   liked("d", "qwen");
   taste.record("alice", [tasteSignal("discard", "c", { profileId: "flux" })]);
-  await dream.save("alice", { enabled: true, videos: false, uncensored: true });
+  await dream.save("alice", { enabled: true, videos: false });
   const job = await dreamOnce();
   assert.equal(job?.input.profileId, "qwen");
   assert.equal(job?.dream?.arm, "exploit");
   assert.match(state.calls[0].user, /- liked [ab]/);
   // An exploited idea features something they like.
   assert.match(state.calls[0].system, /Keep this taste they like: fox\./);
-  // No uncensored grant: Uncensored never applies, whatever the setting says.
+  // Without Uncensored, Dream writes safe for work.
   assert.equal(state.calls[0].model, "writer");
   assert.match(state.calls[0].system, /safe for work/);
   state.access.alice!.uncensored = true;
@@ -933,7 +965,7 @@ test("Dream draws from the models and tags a person favours over those it learnt
     /Avoids: surreal props\nLikes: quiet candid portraits\nPreferred Styles: documentary photography/,
   );
   assert.match(system, /Treat recurring props and settings as incidental/);
-  assert.match(system, /Choose your own starting point/);
+  assert.match(system, /Choose the starting point for the idea/);
   // A fresh concept features no tag.
   assert.doesNotMatch(system, /Keep this taste they like/);
   state.tasteOn = false;
@@ -1090,7 +1122,7 @@ test("Fresh concepts rotate inspirations without overriding a model experiment",
     assert.ok(job);
     assert.equal((job.input.writing as { explore?: boolean }).explore, true);
     seen.push((job.input.writing as { inspiration: string }).inspiration);
-    assert.match(state.calls.at(-1)!.system, /distinct silhouette/);
+    assert.match(state.calls.at(-1)!.system, /distinct viewpoint, subject position and silhouette/);
     assert.match(
       state.calls.at(-1)!.system,
       /Do not copy its complete concept or merely paraphrase it/,
@@ -1402,7 +1434,15 @@ test("Dream rotates a liked Gallery image through size, model and LoRA recreatio
   assert.deepEqual([model?.input.prompt, model?.input.seed], [input.prompt, "17"]);
   assert.deepEqual([model?.input.width, model?.input.height], [768, 1024]);
   nineImages(1);
+  // An added slider or concept must show in the liked image.
+  state.targeted.add("ink.safetensors");
+  const shots: string[] = [];
+  state.visibleLoras = async (text, _negative, names) => {
+    shots.push(text);
+    return names;
+  };
   const lora = await dreamOnce();
+  assert.deepEqual(shots, [input.prompt]);
   assert.equal(lora?.parentItemId, liked.id);
   assert.equal(lora?.input.profileId, native.id);
   assert.deepEqual(lora?.input.loras, [
@@ -1862,7 +1902,7 @@ test("Dream history exposes only the owner's retained Dream activity and availab
   assert.equal(alice.status, 200);
   assert.deepEqual(
     alice.body.items.map((item: { action: string }) => item.action),
-    ["Passed Gallery Image", "Kept"],
+    ["Passed in Library", "Accepted"],
   );
   assert.equal(alice.body.items[1].item.title, "Old Result");
   assert.equal(alice.body.items[1].item.id, undefined);
@@ -1927,7 +1967,6 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
     shown.unseen.map((item: DreamItem) => item.prompt),
     ["dream 1", "dream 2", "dream 3"],
   );
-  assert.equal(shown.uncensoredAvailable, false);
   assert.equal((await request("", undefined, "GET", "bob")).body.unseen.length, 0);
   const [one, two, three] = shown.unseen.map((item: DreamItem) =>
     encodeURIComponent(String(item.id)),
@@ -1940,7 +1979,6 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
     undefined,
   );
   assert.equal((await request("/settings", { videos: "yes" }, "PUT")).status, 400);
-  assert.equal((await request("/settings", { uncensored: true }, "PUT")).status, 403);
   const saved = await request("/settings", { paused: true, dailyVideos: 2 }, "PUT");
   assert.equal(saved.body.settings.paused, true);
   assert.equal(saved.body.settings.dailyVideos, 2);
@@ -1954,11 +1992,11 @@ test("Dream routes are owner-scoped: keep, discard and variations move results a
   assert.equal((await request(`/${two}/discard`, {})).body.item.dream.state, "discarded");
   const history = (await request("/history")).body.items;
   assert.equal(
-    history.find((entry: { action: string }) => entry.action === "Kept").item.id,
+    history.find((entry: { action: string }) => entry.action === "Accepted").item.id,
     decodeURIComponent(one),
   );
   assert.equal(
-    history.find((entry: { action: string }) => entry.action === "Discarded").item.id,
+    history.find((entry: { action: string }) => entry.action === "Passed").item.id,
     undefined,
   );
   assert.deepEqual(
@@ -2525,32 +2563,27 @@ test("Discard pagination counts only the chosen media and retains owner scope", 
   assert.ok([...first.items, ...second.items].every((item) => item.ownerId === "alice"));
 });
 
-test("Dream pins account-owned cards and uses the project's model, size and LoRA constraints", async (t) => {
+test("Dream pins an account-owned person and uses the project's model, size and LoRA constraints", async (t) => {
   const { dream, dreamOnce, projects, state } = fixture(t, [
     ...profiles,
     {
       id: "identity",
       kind: "image",
-      mediaInputs: [{ id: "face", role: "identity" }],
+      editReferences: true,
+      mediaInputs: [{ id: "face" }],
       defaults: { width: 1024, height: 1024, steps: 30 },
       constraints: { width: { max: 2048 }, height: { max: 2048 } },
     },
   ]);
-  const card = (id: string, name: string, description: string): Character => ({
-    id,
-    name,
-    description,
-    referenceIds: [],
+  state.characters!.push({
+    id: "ivy",
+    name: "Ivy March",
+    description: "a photographer with auburn curls and grey eyes",
+    referenceIds: ["ivy-reference"],
     createdAt: "",
     updatedAt: "",
   });
-  state.cards!.characters.push({
-    ...card("ivy", "Ivy March", "a photographer with auburn curls and grey eyes"),
-    referenceIds: ["ivy-reference"],
-  });
-  state.cards!.outfits.push(card("coat", "Olive Coat", "an olive wool coat over black trousers"));
-  state.cards!.scenes.push(card("station", "Snowy Station", "inside a snowy railway station"));
-  const pins = { characters: "ivy", outfits: "coat", scenes: "station" };
+  const pins = { characters: "ivy" };
   assert.throws(() => projects.create("bob", { name: "Station", cards: pins }), /no longer exists/);
   const project = projects.create("alice", {
     name: "Station",
@@ -2575,12 +2608,11 @@ test("Dream pins account-owned cards and uses the project's model, size and LoRA
   assert.deepEqual(job.input.referenceAssets, [
     { assetId: "ivy-reference", slot: "face", source: "character" },
   ]);
-  assert.match(String(job.input.prompt), /auburn curls.*olive wool coat.*snowy railway station/);
+  assert.match(String(job.input.prompt), /^The person from the reference image, .*auburn curls/);
   assert.match(
-    state.calls.find((call) => call.system.includes("pinned card"))!.user,
-    /Pinned Character: Ivy March/,
+    state.calls.find((call) => call.system.includes("pinned person"))!.user,
+    /Pinned Person: Ivy March/,
   );
-  assert.equal(job.dream?.cardContext?.outfit?.name, "Olive Coat");
   projects.update("alice", project.id, { cards: {} }, "you");
   assert.equal(projects.list("alice")[0].cards, undefined);
   assert.deepEqual(projects.undo("alice", project.id).cards, pins);
@@ -2606,7 +2638,7 @@ test("The Inbox offers liked chat work from separate generations and attaches it
   assert.equal(proposal.evidence.length, 2);
   assert.equal(inbox.drafts("alice").length, 0);
   assert.deepEqual(projects.chats("alice"), {});
-  await inbox.accept("alice", { userId: "alice", role: "user" }, proposal.id);
+  await inbox.accept("alice", proposal.id);
   assert.equal(projects.chats("alice")["recent-chat"].projectId, projects.list("alice")[0].id);
   await inbox.undo("alice", proposal.id);
   assert.deepEqual(projects.chats("alice"), {});
@@ -2842,8 +2874,9 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
       loras: [{ name: "film.safetensors", strength: 0.8 }],
     }),
   ]);
+  state.descriptions["film.safetensors"] = "Analogue film grain";
   assert.deepEqual(loras((await dreamOnce())!), [["film.safetensors", 0.8]]);
-  assert.match(state.calls.at(-1)!.user, /loads these LoRAs: film\.safetensors/);
+  assert.match(state.calls.at(-1)!.user, /stays clearly visible: film \(Analogue film grain\)$/m);
   // An explored idea tries an unrated LoRA no result has taught yet, and the why line says so.
   delete state.loras.alice.ratings["ink.safetensors"];
   state.rolls = [99];
@@ -2853,6 +2886,22 @@ test("Dream loads a LoRA drawn by taste and like, at its learnt strength, and ex
   assert.match(state.calls.at(-1)!.system, /change at least two/i);
   assert.equal((tried.input.writing as { explore?: boolean }).explore, true);
   assert.match(String(tried.dream?.why), /^Testing ink · /);
+  // A slider or concept whose target the written shot doesn't show is left out before it runs.
+  state.targeted.add("film.safetensors");
+  const checked: string[] = [];
+  state.visibleLoras = async (text) => {
+    checked.push(text);
+    return [];
+  };
+  const hidden = store.job("alice", (await dreamOnce())!.id)!;
+  assert.deepEqual(hidden.input.loras, []);
+  assert.equal(checked.at(-1), hidden.input.prompt);
+  assert.match(
+    String(hidden.dream?.inputs?.choice),
+    / · Left out film, which wouldn't show in this shot$/,
+  );
+  state.visibleLoras = async (_text, _negative, names) => names;
+  assert.deepEqual(loras((await dreamOnce())!), [["film.safetensors", 0.8]]);
   // Without LoRA access nothing is added.
   state.loras = {};
   const next = (await dreamOnce())!;
@@ -2887,12 +2936,11 @@ test("Dream loads uncensored LoRAs only with Uncensored on", async (t) => {
   const explicit = { ...profiles[0], options: { loras: ["explicit.safetensors"] } };
   const { dream, state, store, dreamOnce } = fixture(t, [explicit]);
   state.loras.alice = { ratings: { "explicit.safetensors": "liked" } };
-  state.access.alice!.uncensored = true;
   const lorasOf = (job: { id: string }) =>
     (store.job("alice", job.id)!.input.loras as { name: string }[]).map((lora) => lora.name);
   await dream.save("alice", { enabled: true });
   assert.deepEqual(lorasOf((await dreamOnce())!), []);
-  await dream.save("alice", { enabled: true, uncensored: true });
+  state.access.alice!.uncensored = true;
   assert.deepEqual(lorasOf((await dreamOnce())!), ["explicit.safetensors"]);
 });
 
@@ -3074,8 +3122,8 @@ test("Dream mostly compares models and LoRAs, rarely steps or guidance, and step
   ) => {
     const { dream, state, store, live, dreamOnce } = fixture(t, catalogue);
     if (slider) {
-      state.sliders.add("fox.safetensors");
-      state.visibleSliders = async (caption, negative, names) => {
+      state.targeted.add("fox.safetensors");
+      state.visibleLoras = async (caption, negative, names) => {
         slider.checks.push({ caption, negative, names });
         return slider.visible ? names : [];
       };
@@ -3810,6 +3858,21 @@ test("A comparison varies one thing on a kept image's prompt; answers keep, disc
     taste.read("alice").signals.filter((signal) => signal.kind === "preferred").length,
     0,
   );
+  // A side liked before the verdict stays liked, and must be kept.
+  const sideA = sides.find((item) => item.dream?.pair?.side === 0)!;
+  assert.equal((await request(`/pairs/${pair}/answer`, { answer: "b", liked: ["a"] })).status, 400);
+  assert.equal(
+    (await request(`/pairs/${pair}/answer`, { answer: "both", liked: ["a"] })).status,
+    200,
+  );
+  assert.deepEqual(
+    [sideA, sideB].map((item) => [item.dream?.state, item.rating]),
+    [
+      ["kept", "liked"],
+      ["kept", undefined],
+    ],
+  );
+  assert.equal((await request("/undo", undo)).status, 200);
   assert.equal((await request(`/pairs/${pair}/answer`, { answer: "b" })).status, 200);
   // The same image never starts a second comparison.
   assert.deepEqual(dream.read("alice").compared, ["base"]);
@@ -3843,7 +3906,7 @@ test("A Dream job's writing request keeps its own fields through admission", () 
     kind: "dream",
     project: "beach",
     draft: "draft-beach",
-    pins: { scenes: "scene-beach", unknown: "ignored" },
+    pins: { characters: "chr-mara", scenes: "scene-beach" },
     seed: "a red kite",
     vary: "scene",
     note: "Continuing Beach",
@@ -3868,7 +3931,7 @@ test("A Dream job's writing request keeps its own fields through admission", () 
     draft: "draft-beach",
     seed: "a red kite",
     vary: "scene",
-    pins: { scenes: "scene-beach" },
+    pins: { characters: "chr-mara" },
     series: {
       id: "set-1",
       place: "a diner",
@@ -3880,8 +3943,8 @@ test("A Dream job's writing request keeps its own fields through admission", () 
   });
 });
 
-test("Ideas recur in liked results, cards in two and projects in three, within limits, never repeating what the account has", () => {
-  const liked = [{ id: "a" }, { id: "b" }, { id: "c" }];
+test("Project ideas recur in three liked results, never repeating a project, suggestion or each other", () => {
+  const liked = ["a", "b", "c", "d", "e", "f", "g"].map((id) => ({ id }));
   const found = ideasFrom(
     {
       projects: [
@@ -3892,36 +3955,22 @@ test("Ideas recur in liked results, cards in two and projects in three, within l
           results: [1, 2, 3],
         },
         { name: "Diners", description: "all-night diners", styles: "", results: [1, 2] },
-        { name: "Teens", description: "a 16 year old", styles: "", results: [1, 2, 3] },
-        { name: "Beach", description: "the sea", styles: "", results: [1, 2, 3] },
-      ],
-      cards: [
-        { kind: "Character", name: "Mara", description: "red hair, freckles", results: [1, 3, 3] },
-        { kind: "outfit", name: "Green Cloak", description: "a long green cloak", results: [2] },
-        { kind: "character", name: "Kid", description: "a 16 year old", results: [1, 2] },
-        { kind: "scene", name: "Harbour", description: "a harbour at dusk", results: [2, 3] },
-        { kind: "scene", name: "harbour", description: "the same harbour", results: [1, 2] },
-        { kind: "character", name: "Ava", description: "dark hair", results: [1, 2] },
-        { kind: "prop", name: "Lamp", description: "a brass lamp", results: [1, 2] },
+        { name: "Rainy Rooftops", description: "rooftops in rain", styles: "", results: [5, 6, 7] },
+        { name: "Night Ferries", description: "Mara on ferries", styles: "", results: [1, 2, 4] },
+        { name: "Misty Harbours", description: "harbours", styles: "", results: [4, 5, 6] },
+        { name: "The Beach", description: "the sea", styles: "", results: [1, 4, 7] },
       ],
     },
-    {
-      liked,
-      taken: new Set(["card:characters:ava", "project:beach"]),
-      at: "now",
-    },
+    { liked, names: ["Beach", "Sunny Piers"], at: "now" },
   );
   assert.deepEqual(
     found.map(({ kind, title, evidence }) => [kind, title, evidence]),
     [
       ["project", "Neon Rooftops", ["a", "b", "c"]],
-      ["project", "Teens", ["a", "b", "c"]],
-      ["card", "Mara", ["a", "c"]],
-      ["card", "Kid", ["a", "b"]],
-      ["card", "Harbour", ["b", "c"]],
+      ["project", "Misty Harbours", ["d", "e", "f"]],
     ],
   );
-  assert.deepEqual(ideasFrom(null, { liked, taken: new Set(), at: "" }), []);
+  assert.deepEqual(ideasFrom(null, { liked, names: [], at: "" }), []);
 });
 
 test("The Inbox proposes from likes while idle; a proposed project runs draft samples that Accept keeps and Dismiss deletes", async (t) => {
@@ -3946,21 +3995,12 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
       context: { outfit: { name: "Green Wool Coat", description: "Green boiled wool" } },
     },
   });
-  state.cards!.outfits.push({
-    id: "outfit",
-    name: "Green Wool Coat",
-    description: "Green boiled wool",
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
   await dream.save("alice", { enabled: true, videos: false, dailyImages: 10 });
   state.ideas = {
     projects: [
       { name: "Rooftops", description: "Mara on rooftops", styles: "neon", results: [1, 2, 3] },
       { name: "Harbours", description: "harbours at dusk", styles: "film", results: [4, 5, 6] },
     ],
-    cards: [{ kind: "character", name: "Mara", description: "red hair", results: [1, 2] }],
   };
   await dreamOnce();
   const asked = state.calls.filter((call) => call.system.startsWith("You find what recurs"));
@@ -3975,14 +4015,9 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     [
       ["project", "Rooftops"],
       ["project", "Harbours"],
-      ["card", "Mara"],
     ],
   );
-  const [rooftops, harbours, mara] = proposals();
-  assert.deepEqual(
-    mara.evidence.map((item) => item.id),
-    ["1", "2"],
-  );
+  const [rooftops, harbours] = proposals();
   // Each proposed project gets its samples, written to its brief, before Dream returns to its own work.
   state.replies = [
     ...["neon", "rain", "dawn"].map((look) => ({ prompt: `Mara on a rooftop in ${look}` })),
@@ -4014,11 +4049,9 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
   const titles = (answer: { body: { proposals: { title: string }[] } }) =>
     answer.body.proposals.map((proposal) => proposal.title);
   const drafted = () => state.items.filter((item) => item.dream?.state === "draft").length;
-  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/dismiss`, { reason: "dull" })), [
-    "Mara",
-  ]);
+  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/dismiss`, { reason: "dull" })), []);
   assert.equal(drafted(), 3);
-  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/undo`, {})), ["Harbours", "Mara"]);
+  assert.deepEqual(titles(await request(`/inbox/${harbours.id}/undo`, {})), ["Harbours"]);
   assert.equal(proposals()[0].drafts!.length, 3);
   // Then its samples go once Undo has passed, and its reason teaches the next batch.
   await request(`/inbox/${harbours.id}/dismiss`, { reason: "too quiet" });
@@ -4039,203 +4072,34 @@ test("The Inbox proposes from likes while idle; a proposed project runs draft sa
     assert.equal(item.dream?.state, "unseen");
   }
   assert.equal((await request(`/inbox/${rooftops.id}/undo`, {})).status, 409);
-  // A card proposal makes the card from the results it recurs in.
-  state.cards!.characters.push({
-    id: "existing",
-    name: "ｍＡＲＡ",
-    description: "Someone already saved earlier",
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
-  assert.equal((await request(`/inbox/${mara.id}/accept`, {})).status, 409);
-  assert.equal(state.cards!.characters.length, 1);
-  state.cards!.characters.pop();
-  await request(`/inbox/${mara.id}/accept`, {
-    change: { card: { name: "Mara", description: "red hair, freckles" } },
-  });
-  assert.deepEqual(state.cards!.characters, [
-    {
-      id: "characters-1",
-      name: "Mara",
-      description: "red hair, freckles",
-      referenceIds: ["asset-1", "asset-2"],
-    },
-  ]);
-  state.cards!.characters[0].description = "red hair, freckles, glasses";
-  assert.equal((await request(`/inbox/${mara.id}/undo`, {})).status, 409);
-  assert.equal(state.cards!.characters[0].description, "red hair, freckles, glasses");
-  // A batch waits six hours; then a dismissed idea stays snoozed and the writer hears why.
+  // A batch waits six hours; then the writer hears why an idea was dismissed and what was
+  // suggested lately, and nothing suggested lately comes back.
   await dream.tick();
   assert.equal(state.calls.filter((call) => call.system.startsWith("You find")).length, 1);
+  state.ideas = {
+    projects: [
+      { name: "Rooftops", description: "Mara on rooftops", styles: "neon", results: [1, 2, 3] },
+      { name: "Lighthouses", description: "lighthouses at night", styles: "", results: [4, 5, 6] },
+    ],
+  };
   state.clock += 6 * 3_600_000;
   await dream.tick();
   const again = state.calls.filter((call) => call.system.startsWith("You find")).at(-1)!;
   assert.match(again.user, /- Harbours: too quiet/);
   assert.doesNotMatch(again.user, /dull/);
+  assert.match(again.user, /Recently suggested:\n- Harbours: harbours at dusk\n- Rooftops: Mara/);
   assert.deepEqual(
     proposals().map((proposal) => proposal.title),
-    ["Rooftops"],
+    ["Lighthouses"],
   );
-  const [againRooftops] = proposals();
-  await request(`/inbox/${againRooftops.id}/accept`, {});
+  const [lighthouses] = proposals();
+  await request(`/inbox/${lighthouses.id}/accept`, {});
   const [edited] = projects.list("alice");
   projects.update("alice", edited.id, { name: "Terraces" }, "you");
-  assert.equal((await request(`/inbox/${againRooftops.id}/undo`, {})).status, 409);
+  assert.equal((await request(`/inbox/${lighthouses.id}/undo`, {})).status, 409);
   assert.equal(projects.list("alice")[0].name, "Terraces");
   // Clear Inbox dismisses everything.
   assert.deepEqual((await request("/inbox/clear", {})).body.proposals, []);
-});
-
-test("Independent matching named results save a card with Undo, while weaker evidence waits", async (t) => {
-  const { state, generated, inbox } = fixture(t);
-  const source = (id: string, set: string, ownerId = "alice", place?: string) => ({
-    id,
-    ownerId,
-    type: "image",
-    status: "done",
-    prompt: "Walking outside a ferry terminal",
-    rating: "liked",
-    resultSet: {
-      id: set,
-      title: "Ferryside",
-      index: 0,
-      context: {
-        outfit: { name: "Green Wool Coat", description: "Green boiled wool" },
-        ...(place && { scene: { name: "Night Ferry", description: place } }),
-      },
-    },
-  });
-  const account = state.access.alice!.account!;
-  generated(
-    source("first", "same-set", "alice", "A dark ferry terminal"),
-    source("second", "same-set"),
-    source("different-owner", "other", "bob"),
-  );
-  await inbox.propose("alice", account);
-  const initial = inbox.read("alice");
-  assert.equal(initial.savedCards, undefined);
-  assert.deepEqual(
-    initial.proposals.map((entry) => entry.title),
-    ["Green Wool Coat", "Night Ferry"],
-  );
-  assert.deepEqual(state.cards!.outfits, []);
-
-  state.clock += 6 * 3_600_000;
-  generated(
-    source("third", "another-set", "alice", "A dark ferry terminal"),
-    source("fourth", "fourth-set", "alice", "An open-air terminal in daylight"),
-  );
-  await inbox.propose("alice", account);
-  const settled = inbox.read("alice");
-  assert.deepEqual(
-    settled.proposals.map((entry) => entry.title),
-    ["Night Ferry"],
-  );
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name, referenceIds }) => [name, referenceIds]),
-    [["Green Wool Coat", ["asset-first"]]],
-  );
-  assert.equal(settled.savedCards?.[0].title, "Green Wool Coat");
-  assert.deepEqual(state.cards!.scenes, []);
-  await inbox.undo("alice", settled.savedCards![0].id);
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", account);
-  assert.deepEqual(state.cards!.outfits, []);
-  assert.equal(inbox.read("alice").savedCards, undefined);
-});
-
-test("A saved card stays gone once deleted, its images under another name wait, and a bare dismissal teaches", async (t) => {
-  const { state, generated, inbox } = fixture(t);
-  const account = state.access.alice!.account!;
-  const liked = (id: string, outfit?: string) => ({
-    id,
-    ownerId: "alice",
-    type: "image",
-    status: "done",
-    prompt: `By the ferry ${id}`,
-    rating: "liked",
-    jobId: `job-${id}`,
-    ...(outfit && {
-      resultSet: {
-        id: `set-${id}`,
-        title: "Ferryside",
-        index: 0,
-        context: { outfit: { name: outfit, description: "Green boiled wool" } },
-      },
-    }),
-  });
-  generated(
-    liked("1", "Green Wool Coat"),
-    liked("2", "Green Wool Coat"),
-    ...["3", "4", "5", "6"].map((id) => liked(id)),
-  );
-  state.online.text = true;
-  const mara = [
-    { kind: "character", name: "Mara", description: "red hair", results: [3, 4] },
-    { kind: "character", name: "Her Mara", description: "red-haired woman", results: [4, 5] },
-  ];
-  state.ideas = {
-    projects: [],
-    cards: [{ kind: "outfit", name: "Wool Coat", description: "green", results: [1, 2] }, ...mara],
-  };
-  await inbox.propose("alice", account);
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name }) => name),
-    ["Green Wool Coat"],
-  );
-  const [proposal] = inbox.read("alice").proposals;
-  assert.deepEqual(
-    inbox.read("alice").proposals.map(({ title }) => title),
-    ["Mara"],
-  );
-  await inbox.dismiss("alice", proposal.id);
-  state.cards!.outfits = [];
-  state.ideas = { projects: [], cards: mara };
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", account);
-  assert.deepEqual(state.cards!.outfits, []);
-  assert.deepEqual(inbox.read("alice").proposals, []);
-  const asked = state.calls.filter((call) => call.system.startsWith("You find")).at(-1)!;
-  assert.match(asked.user, /turned these down.*\n- Mara$/m);
-});
-
-test("Dream keeps card evidence quoted from its prompts and learns from two kept runs", async (t) => {
-  const { dream, state, dreamOnce, inbox } = fixture(t);
-  const outfit = { name: "Green Wool Coat", description: "heavy wool with three brass toggles" };
-  state.owners = ["alice"];
-  state.replies.push(
-    {
-      prompt:
-        "The Green Wool Coat, heavy wool with three brass toggles, hangs beside a clock in a bright photo studio.",
-      cardContext: {
-        outfit,
-        scene: { name: "Night Ferry Terminal", description: "bright photo studio" },
-      },
-    },
-    {
-      prompt:
-        "A sailor folds the Green Wool Coat, heavy wool with three brass toggles, as fog swallows the harbour.",
-      cardContext: { outfit },
-    },
-  );
-  await dream.save("alice", { enabled: true, dailyImages: 2 });
-  const first = await dreamOnce();
-  const second = await dreamOnce();
-  assert.deepEqual(first?.dream?.cardContext, { outfit });
-  assert.deepEqual(second?.dream?.cardContext, { outfit });
-  assert.equal(
-    first?.input.prompt,
-    "The Green Wool Coat, heavy wool with three brass toggles, hangs beside a clock in a bright photo studio.",
-  );
-  for (const item of dream.unseen("alice")) dream.keep("alice", String(item.id));
-  state.clock += 6 * 3_600_000;
-  await inbox.propose("alice", state.access.alice!.account);
-  assert.deepEqual(
-    state.cards!.outfits.map(({ name }) => name),
-    [outfit.name],
-  );
-  assert.deepEqual(state.cards!.scenes, []);
 });
 
 test("Brief edits, pacing and rules wait in the Inbox; Accept changes a project as Dream, with one Undo", async (t) => {
@@ -4356,24 +4220,9 @@ test("Brief edits, pacing and rules wait in the Inbox; Accept changes a project 
   );
 });
 
-test("A series follows a Super Liked concept, visiting liked scene cards first", async (t) => {
+test("A series follows a Super Liked concept through drawn places and times", async (t) => {
   const fx = fixture(t);
   const { dream, state, store, dreamOnce, taste } = fx;
-  const scene = {
-    createdAt: new Date(state.clock).toISOString(),
-    updatedAt: new Date(state.clock).toISOString(),
-    referenceIds: [],
-  };
-  state.cards!.scenes.push(
-    {
-      ...scene,
-      id: "shed",
-      name: "Shed",
-      description: "a corrugated iron shed",
-      rating: "disliked",
-    },
-    { ...scene, id: "pier", name: "Pier", description: "a pier over dark water", rating: "liked" },
-  );
   const input = {
     kind: "image",
     profileId: "flux",
@@ -4425,17 +4274,16 @@ test("A series follows a Super Liked concept, visiting liked scene cards first",
   }
   // Each result moves on to a later time and a new place, hearing the ones before it.
   const written = state.calls.slice(-4);
-  assert.match(written[0].system, /Write image 1 of 4/);
+  assert.match(written[0].system, /You write result 1 of 4/);
   assert.match(
     written[0].user,
-    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs: fox.safetensors\nPlace: Pier: a pier over dark water\nTime: dusk/,
+    /Seed prompt: Mara, red hair and freckles, in a leather jacket\nIt loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: fox\nPlace: a rooftop bar above the city\nTime: dusk/,
   );
-  assert.match(written[1].user, /Place: a rooftop bar above the city\nTime: early evening/);
-  assert.ok(written.every(({ user }) => !user.includes("a corrugated iron shed")));
+  assert.match(written[1].user, /Place: a neon-lit back street in the rain\nTime: early evening/);
   assert.match(written[3].user, /Results so far:\n- dream 1\n- dream 2\n- dream 3/);
   assert.match(
     store.job("alice", jobs[0].id)!.dream!.why,
-    /^Mara · Night Out \(1 of 4\): Pier, Dusk/,
+    /^Mara · Night Out \(1 of 4\): Rooftop Bar, Dusk/,
   );
   const request = await serve(t, fx);
   const setId = sets[0].id;
@@ -4641,7 +4489,7 @@ test("Dream sometimes animates with an account's checked modifiers without chang
     prompt: "another still",
     rating: "liked",
   });
-  state.rolls = [0, 99];
+  state.rolls = [99];
   assert.equal(modifiersOf(await dreamOnce()), undefined);
   generated({
     id: "clip",
@@ -4743,7 +4591,7 @@ test("A project makes a series within the image quota and animates only its like
   assert.equal(await dreamOnce(), undefined);
 });
 
-test("Dream videos animate liked stills for most videos and Dream's keeps for the rest, extend kept videos, each once", async (t) => {
+test("Dream videos animate liked stills before Dream's keeps and extend kept videos, each once", async (t) => {
   const wan = profiles[2];
   const radiance = { ...wan, backend: "radiance", mediaInputs: [{ id: "first", role: "start" }] };
   const { dream, state, generated, dreamOnce, walks } = fixture(t, [
@@ -4781,12 +4629,10 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   dreamed("best", 9);
   dreamed("miss", 3, "indoors");
   dreamed("unseen", 10, "", false);
-  // A roll under 70 starts from the likes.
+  // Likes come first, then Dream's keeps, the best reviewed first.
   const first = await dreamOnce();
   assert.equal(frameOf(first).assetId, "asset-liked");
-  assert.equal(first?.dream?.arm, "animate");
-  // Above it, from Dream's keeps, the best reviewed first.
-  state.rolls = [70];
+  assert.deepEqual([first?.dream?.arm, first?.dream?.source], ["animate", "liked-new"]);
   const kept = await dreamOnce();
   assert.equal(frameOf(kept).assetId, "asset-best");
   assert.equal(kept?.dream?.projectId, "beach");
@@ -4814,9 +4660,7 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   assert.deepEqual(extension?.input.referenceAssets, [
     { assetId: "last-frame-clip", source: "gallery", slot: "first" },
   ]);
-  assert.equal(extension?.input.profileBackend, "radiance");
   assert.equal(extension?.dream?.arm, "extend");
-  assert.equal(extension?.exactReferences, true);
   const { extend, source, instruction } = extension!.input.writing as {
     extend?: boolean;
     source?: string;
@@ -4843,6 +4687,46 @@ test("Dream videos animate liked stills for most videos and Dream's keeps for th
   state.clock += 3_600_000;
   assert.ok(await dreamOnce());
   assert.deepEqual(walks(), [], "Dream never walks the whole gallery");
+});
+
+test("Dream videos start from likes nothing was made from, resting a set that just made one", async (t) => {
+  const { dream, state, generated, dreamOnce } = fixture(t);
+  state.idleMinutes.video = 0;
+  await dream.save("alice", { enabled: true, dailyImages: 0, videos: true, dailyVideos: 10 });
+  const still = (id: string, set?: string) =>
+    generated({
+      id,
+      ownerId: "alice",
+      type: "image",
+      status: "done",
+      prompt: `still ${id}`,
+      rating: "liked",
+      ...(set ? { resultSet: { id: set, title: "Pair", index: 0 } } : {}),
+    });
+  still("worked");
+  still("first", "pair");
+  still("second", "pair");
+  generated({
+    id: "edit",
+    ownerId: "alice",
+    type: "image",
+    status: "done",
+    prompt: "an edit",
+    parentItemId: "worked",
+  });
+  const sources = [];
+  for (let video = 0; video < 3; video++) {
+    const job = await dreamOnce();
+    sources.push([
+      (job!.input.referenceAssets as { assetId: string }[])[0].assetId,
+      job!.dream?.source,
+    ]);
+  }
+  assert.deepEqual(sources, [
+    ["asset-first", "liked-new"],
+    ["asset-worked", "liked-worked"],
+    ["asset-second", "liked-new-held"],
+  ]);
 });
 
 test("Dream lets a waiting foreground video take its turn before creating more images", async (t) => {
@@ -5038,28 +4922,23 @@ test("Dream resumes videos as soon as the first compatible model leaves cooldown
 });
 
 test("administrator overrides win over account choices, which they leave saved, and lock them", async (t) => {
-  const { dream, projects, inbox, notes, state, dataDir, dreamOnce } = fixture(t);
-  await dream.save("alice", { uncensored: true, dailyImages: 12, paused: false, videos: false });
-  state.overrides = { enabled: true, uncensored: false };
-  assert.deepEqual(dream.locked(), ["enabled", "uncensored"]);
+  const { dream, projects, inbox, notes, state, dataDir } = fixture(t);
+  await dream.save("alice", { enabled: false, dailyImages: 12, paused: false, videos: false });
+  state.overrides = { enabled: true };
+  assert.deepEqual(dream.locked(), ["enabled"]);
   assert.deepEqual(dream.read("alice").settings, {
     ...dreamDefaults,
     dailyImages: 12,
     paused: false,
     videos: false,
   });
-  const forced = await dreamOnce();
-  assert.equal(forced?.dream?.uncensored, undefined);
-  assert.match(state.calls[0].system, /safe for work/);
-  await assert.rejects(dream.save("alice", { uncensored: true }), { status: 409 });
+  await assert.rejects(dream.save("alice", { enabled: false }), { status: 409 });
   // Saving the forced value, or anything else, still works.
   await dream.save("alice", { enabled: true, dailyImages: 18 });
   assert.deepEqual(
     (readRuntimeDocument(dataDir, "dream:alice") as { settings: Partial<DreamSettings> }).settings,
-    { uncensored: true, dailyImages: 18, enabled: true, paused: false, videos: false },
+    { enabled: true, dailyImages: 18, paused: false, videos: false },
   );
-  state.overrides = {};
-  assert.equal(dream.read("alice").settings.uncensored, true);
   assert.deepEqual(dream.read("bob").settings, dreamDefaults);
 
   state.overrides = { imageBackend: "cloud" };
@@ -5069,7 +4948,7 @@ test("administrator overrides win over account choices, which they leave saved, 
   assert.deepEqual((await request("")).body.locked, ["imageBackend"]);
 });
 
-test("Dream's content setting limits image and video model choices and waiting work", async (t) => {
+test("Uncensored limits Dream's image and video model choices and waiting work", async (t) => {
   const unrestrictedVideo = { ...profiles[2], id: "wan-unrestricted", uncensored: true };
   const { dream, state, dreamOnce, generated } = fixture(t, [
     {
@@ -5082,7 +4961,7 @@ test("Dream's content setting limits image and video model choices and waiting w
     ...profiles.slice(1),
     unrestrictedVideo,
   ]);
-  state.access.alice!.uncensored = true;
+  state.access.alice!.uncensored = false;
   state.video = unrestrictedVideo.id;
   state.idleMinutes.video = 0;
   await dream.save("alice", { enabled: true });
@@ -5093,7 +4972,7 @@ test("Dream's content setting limits image and video model choices and waiting w
   state.writingRefusal = "";
   assert.equal((await dreamOnce())?.input.profileId, "qwen");
   assert.equal(dream.text("alice").censoredOnly, true);
-  await dream.save("alice", { uncensored: true });
+  state.access.alice!.uncensored = true;
   assert.equal(dream.text("alice").censoredOnly, undefined);
   const unrestrictedImage = (await dreamOnce())!;
   assert.equal(unrestrictedImage.input.profileId, "flux");
@@ -5115,7 +4994,7 @@ test("Dream's content setting limits image and video model choices and waiting w
   assert.equal(video.input.profileId, unrestrictedVideo.id);
   assert.equal(await dream.queuedProfileIssue(video), undefined);
 
-  await dream.save("alice", { uncensored: false });
+  state.access.alice!.uncensored = false;
   for (const job of [unrestrictedImage, video])
     assert.match((await dream.queuedProfileIssue(job))!, /does not allow the selected model/);
   assert.equal(
@@ -5356,7 +5235,7 @@ test("long Dream videos progress from the latest kept clip, one segment per verd
   assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
-test("long Dream videos stop on a Pass and never use old likes without a new verdict", async (t) => {
+test("a passed Dream segment is retried once from the kept clip, never old likes without a new verdict", async (t) => {
   const { dream, state, generated, dreamOnce } = await longerVideoFixture(t, 30);
   generated(dreamVideo("opening", 5_000), {
     ...dreamVideo("old-like", 5_000),
@@ -5366,15 +5245,21 @@ test("long Dream videos stop on a Pass and never use old likes without a new ver
   dream.keep("alice", "opening");
   const first = await dreamOnce();
   assert.equal(first?.dream?.videoTotalSeconds, 30);
+  assert.equal(await dreamOnce(), undefined, "Waits for the segment's verdict");
   const joined = state.items.find((item) => item.jobId === first!.id)!;
-  joined.playbackDurationMs = 11_000;
   dream.pass("alice", [joined.id!], "skip");
+  const retry = await dreamOnce();
+  assert.equal(retry?.parentItemId, "opening");
+  assert.notEqual(retry?.id, first?.id);
+  assert.deepEqual(retry?.input.referenceAssets, first?.input.referenceAssets);
+  dream.pass("alice", [state.items.find((item) => item.jobId === retry!.id)!.id!], "skip");
   assert.equal(await dreamOnce(), undefined);
   assert.equal(joined.dream?.state, "discarded");
+  assert.equal(state.items.find((item) => item.id === "opening")?.dream?.state, "kept");
 });
 
 test("retrying a failed Dream continuation uses the same source and cannot bypass the daily ceiling", async (t) => {
-  const { dream, state, store, generated, dreamOnce } = await longerVideoFixture(t);
+  const { dream, state, store, generated, dreamOnce, live } = await longerVideoFixture(t);
   state.limits.hardCeiling = true;
   state.limits.dailyVideos = 1;
   generated(dreamVideo("opening", 5_000));
@@ -5391,8 +5276,13 @@ test("retrying a failed Dream continuation uses the same source and cannot bypas
   state.limits.dailyVideos = 2;
   dream.undo("alice", ["opening"]);
   dream.keep("alice", "opening");
-  assert.equal(await dreamOnce(), undefined);
   const retried = queue.retry("alice", first.id);
+  await dream.tick();
+  assert.deepEqual(
+    live("alice").map((job) => job.id),
+    [retried?.id],
+    "A Retry stands for the failed segment",
+  );
   assert.equal(retried?.parentItemId, "opening");
   assert.deepEqual(retried?.input.referenceAssets, first.input.referenceAssets);
   assert.equal(retried?.dream?.videoTotalSeconds, 20);
@@ -5412,35 +5302,35 @@ test("long Dream videos probe a legacy clip's playback rather than using its gen
 });
 
 test("Dream remasters a kept or liked clip once, larger or on a stronger tier", async (t) => {
-  const video = (id: string, label: string, width: number) => ({
+  const video = (id: string, label: string, width: number, steps: number) => ({
     id,
     kind: "video",
     label,
-    defaults: { width, height: width, fps: 24, frames: 121 },
+    defaults: { width, height: width, fps: 24, frames: 121, steps },
     constraints: { frames: { min: 9, max: 241, step: 8, offset: 1 } },
     mediaInputs: [{ id: `${id}-start`, role: "start", required: true }],
   });
-  const fast = video("ltx-fast", "LTX · Fast", 1024);
+  const fast = video("ltx-fast", "LTX Distilled · 8 Steps", 1024, 8);
   const quality = {
-    ...video("ltx-quality", "LTX · Quality", 1024),
+    ...video("ltx-quality", "LTX · 30 Steps", 1024, 30),
     options: { loras: ["film.safetensors", "motion.safetensors"] },
   };
-  const small = video("small", "Small · Quality", 512);
+  const small = video("small", "Small · 30 Steps", 512, 30);
   assert.deepEqual(
-    remasterTargets({ width: 512, height: 512 }, "LTX · Quality", [fast, quality, small]).map(
+    remasterTargets({ width: 512, height: 512 }, quality, [fast, quality, small]).map(
       (profile) => profile.id,
     ),
     ["ltx-quality"],
     "Never a weaker tier, and the same tier only at a larger frame",
   );
   assert.deepEqual(
-    remasterTargets({ width: 1024, height: 1024 }, "LTX · Fast", [fast, quality, small]).map(
+    remasterTargets({ width: 1024, height: 1024 }, fast, [fast, quality, small]).map(
       (profile) => profile.id,
     ),
     ["ltx-quality"],
     "A stronger tier remasters a fast clip at its size, never smaller",
   );
-  assert.deepEqual(remasterTargets({ width: 1024, height: 1024 }, "LTX · Quality", [quality]), []);
+  assert.deepEqual(remasterTargets({ width: 1024, height: 1024 }, quality, [quality]), []);
 
   const fx = fixture(t, [...profiles, fast, quality]);
   fx.state.loras.alice = { ratings: {} };
@@ -5489,7 +5379,7 @@ test("Dream remasters a kept or liked clip once, larger or on a stronger tier", 
   assert.equal(remaster?.dream?.arm, "remaster");
   assert.equal(remaster.parentItemId, "quick");
   assert.equal(remaster.dream.projectId, "beach");
-  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · Quality at \d+×\d+$/);
+  assert.match(remaster.dream.why, /^Remaster · Clip quick · LTX · 30 Steps at \d+×\d+$/);
   assert.equal(remaster.input.profileId, "ltx-quality");
   assert.equal(remaster.input.prompt, "the camera follows quick");
   assert.equal((remaster.input.writing as { title?: string }).title, "Clip quick");

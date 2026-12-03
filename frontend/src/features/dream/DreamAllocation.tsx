@@ -1,15 +1,15 @@
-import { ActionIcon, Button, Group, Popover, Progress, Stack, Text } from "@mantine/core";
+import { ActionIcon, Button, Group, Progress, Stack, Text } from "@mantine/core";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useId } from "react";
+import { useState } from "react";
 
 import { dreamLimitReached } from "../../../../shared/dream";
 import { post } from "../../api";
+import { ChipPopup } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { PopupTooltip } from "../../ui/PopupTooltip";
-import { type Dream, type DreamMedia, dreamQuery } from "./queries";
+import { type Dream, type DreamMedia, dreamQuery, dreamQuota } from "./queries";
 
 export function DreamAllocation({ dream }: { dream: Dream }) {
-  const title = useId();
+  const [opened, setOpened] = useState(false);
   const client = useQueryClient();
   const reset = useMutation({
     mutationFn: (kind: DreamMedia) => post<Dream>("/api/dream/reset-limit", { kind }),
@@ -28,7 +28,6 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         enabled: settings.images,
         limit: settings.dailyImages,
         used: usage.images,
-        today: today.images,
         admitted: admitted?.images,
         ceiling: limits.dailyImages,
       },
@@ -38,7 +37,6 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
         enabled: settings.videos,
         limit: settings.dailyVideos,
         used: usage.videos,
-        today: today.videos,
         admitted: admitted?.videos,
         ceiling: limits.dailyVideos,
       },
@@ -57,59 +55,60 @@ export function DreamAllocation({ dream }: { dream: Dream }) {
     return null;
 
   return (
-    <Popover position="bottom-end" width="var(--studio-popup-width)" trapFocus returnFocus>
-      <PopupTooltip label="Daily Dream Limit Reached">
-        <Popover.Target>
-          <ActionIcon variant="subtle" color="yellow" aria-label="Dream Allocation">
-            <icons.details size={18} />
-          </ActionIcon>
-        </Popover.Target>
-      </PopupTooltip>
-      <Popover.Dropdown aria-labelledby={title}>
-        <Stack gap="sm">
-          <Text id={title} fw={500}>
-            Daily Dream Allocation
-          </Text>
-          {allocations.map(
-            ({ kind, label, limit, used, today, capped, hardCapped, admitted, ceiling }) => (
-              <Stack key={kind} gap={4}>
-                <Group gap="xs" justify="space-between" wrap="nowrap">
-                  <Text size="sm">{label}</Text>
-                  <Text size="xs" c="dimmed">
-                    {hardCapped
-                      ? `${admitted} of ${ceiling} today`
-                      : `${used} of ${limit} ${used === today ? "today" : "since reset"}`}
-                  </Text>
-                </Group>
-                <Progress
-                  size="xs"
-                  value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
-                  aria-label={`${label} Allocation`}
-                />
-                {hardCapped && (
-                  <Text size="xs" c="dimmed">
-                    Administrator's daily ceiling reached.
-                  </Text>
-                )}
-                {capped && !hardCapped && (
-                  <Group justify="flex-end">
-                    <Button
-                      size="compact-sm"
-                      variant="default"
-                      aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
-                      loading={reset.isPending && reset.variables === kind}
-                      disabled={reset.isPending && reset.variables !== kind}
-                      onClick={() => reset.mutate(kind)}
-                    >
-                      Reset Limit
-                    </Button>
-                  </Group>
-                )}
-              </Stack>
-            ),
-          )}
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <ChipPopup
+      title="Daily Dream Allocation"
+      actions={
+        <Text size="xs" c="dimmed">
+          {dreamQuota(dream)}
+        </Text>
+      }
+      floating
+      tooltip="Daily Dream Limit Reached"
+      position="bottom-end"
+      opened={opened}
+      onOpenedChange={setOpened}
+      target={
+        <ActionIcon
+          variant="subtle"
+          color="yellow"
+          aria-label="Dream Allocation"
+          onClick={() => setOpened(!opened)}
+        >
+          <icons.details size={18} />
+        </ActionIcon>
+      }
+    >
+      <Stack gap="sm">
+        {allocations.map(({ kind, label, limit, used, capped, hardCapped }) => (
+          <Stack key={kind} gap={4}>
+            <Text size="sm">{label}</Text>
+            <Progress
+              size="xs"
+              value={hardCapped ? 100 : Math.min(100, (used / limit) * 100)}
+              aria-label={`${label} Allocation`}
+            />
+            {hardCapped && (
+              <Text size="xs" c="dimmed">
+                Administrator's daily ceiling reached.
+              </Text>
+            )}
+            {capped && !hardCapped && (
+              <Group justify="flex-end">
+                <Button
+                  size="compact-sm"
+                  variant="default"
+                  aria-label={kind === "image" ? "Reset Image Limit" : "Reset Video Limit"}
+                  loading={reset.isPending && reset.variables === kind}
+                  disabled={reset.isPending && reset.variables !== kind}
+                  onClick={() => reset.mutate(kind)}
+                >
+                  Reset Limit
+                </Button>
+              </Group>
+            )}
+          </Stack>
+        ))}
+      </Stack>
+    </ChipPopup>
   );
 }

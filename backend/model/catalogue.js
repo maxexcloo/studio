@@ -49,6 +49,7 @@ const inferredModels = new WeakMap();
 function inferred(info = none, stats = none, { configuredOnly = false, loras } = {}) {
   const revision = [
     customWorkflowsRevision(),
+    process.env[mediaDefaultProfileKeys.edit],
     process.env[mediaDefaultProfileKeys.image],
     process.env[mediaDefaultProfileKeys.video],
     JSON.stringify(loras),
@@ -301,6 +302,7 @@ export function createModelCatalogue({ store, runtime, directCloud }) {
           .map((profile) => ({
             ...profile,
             ready: undefined,
+            failing: undefined,
             availability: stopped.has(worker.id) ? "parked" : "offline",
             readiness: "unknown",
           }));

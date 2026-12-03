@@ -14,6 +14,9 @@
 :where([data-phone]) .labels > [data-label] {
   display: none;
 }
+/* Counts hold room for four digits while they load. */
 .count {
   font-variant-numeric: tabular-nums;
+  min-width: 4ch;
+  text-align: end;
 }

@@ -1,5 +1,7 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
 import fs from "node:fs";
+import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,7 +10,7 @@ const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-radiance-jobs-"));
 process.env.STUDIO_DATA_DIR = scratch;
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 const { jobs, setTerminalJob } = await import("./jobs.js");
-const { runRadianceJob, recoverRadianceJob, orderedRadianceReferences } =
+const { runRadianceJob, recoverRadianceJob, orderedRadianceReferences, stopRadianceImage } =
   await import("./radiance-jobs.js");
 const { createGenerationQueueAdapter } = await import("./domain/generation-adapter.ts");
 const { GenerationQueue } = await import("./domain/queue.ts");
@@ -20,12 +22,14 @@ const { RuntimeController, memoryStore } = await import("./runtime/controller.ts
 const { KubernetesEngine } = await import("./runtime/kubernetes.ts");
 const { saveImportedWorkflow } = await import("./custom-workflows.js");
 const { makePendingItems } = await import("./gallery/records.js");
-const { putGalleryItems, galleryItems } = await import("./gallery/store.js");
+const { putGalleryItems, galleryItems, pageGallery, updateGalleryJob } =
+  await import("./gallery/store.js");
 const { readImageMetadata } = await import("./image-metadata.js");
 const { mediaFile } = await import("./media-paths.js");
 const { recordGeneration } = await import("./timings.js");
 const sharp = (await import("sharp")).default;
 const { createGenerationSubmission } = await import("./generation-routes.js");
+const { RadianceClient } = await import("./providers/radiance.ts");
 const { reloadWorkers } = await import("./workers.js");
 const png = await sharp({ create: { width: 32, height: 32, channels: 3, background: "blue" } })
   .png()
@@ -102,17 +106,18 @@ saveImportedWorkflow({
   },
 });
 
-test("Stop keeps accepted Radiance images and saves each with its own seed", async () => {
+test("Stop keeps Radiance images that arrive before the request closes", async () => {
   const id = "stop-accepted";
   const body = { ...bodyFor(id), count: 2 };
   pending(id, body);
   await runRadianceJob(id, body, worker, {
     store,
     client: {
-      images: async (_, __, signal) => {
+      images: async () => {
+        const outputs = [png, png];
         jobs.set(id, { ...jobs.get(id), status: "cancelling" });
-        assert.equal(signal.aborted, false);
-        return [png, png];
+        assert.equal(stopRadianceImage(id), true);
+        return outputs;
       },
     },
   });
@@ -133,6 +138,73 @@ test("Stop keeps accepted Radiance images and saves each with its own seed", asy
       new RegExp(`Seed: ${output.settings.seed}(,|$)`),
     );
   }
+});
+
+test("Stop disconnects a Radiance image request and holds its place until the worker is idle", async (t) => {
+  const id = "stop-running-image";
+  const body = { ...bodyFor(id), kind: "image" };
+  const store = new Store(openDatabase(":memory:"));
+  t.after(() => store.close());
+  const session = store.createSession("").id;
+  const job = store.enqueue("", session, body, "image", undefined, "worker:radiance", id);
+  store.save({ ...job, status: "running", admittedAt: Date.now() });
+  const next = store.enqueue("", session, body, "image", undefined, job.resource);
+  pending(id, body);
+
+  const started = Promise.withResolvers();
+  const disconnected = Promise.withResolvers();
+  const server = http.createServer((req, res) => {
+    if (req.url !== "/v1/images/generations") {
+      res.writeHead(404).end();
+      return;
+    }
+    req.resume();
+    res.once("close", disconnected.resolve);
+    started.resolve();
+  });
+  server.listen(0, "127.0.0.1");
+  t.after(() => {
+    server.closeAllConnections();
+    server.close();
+  });
+  await once(server, "listening");
+  let idle = false;
+  const client = new RadianceClient(`http://127.0.0.1:${server.address().port}`, undefined, "");
+  client.idle = async () => idle;
+  const submitted = [];
+  const queue = new GenerationQueue(
+    store,
+    createGenerationQueueAdapter({
+      jobs,
+      items: (job) => galleryItems({ jobId: job.id }),
+      submitGeneration: async (job) => {
+        submitted.push(job.id);
+        return { status: 200, payload: {} };
+      },
+      cancelPrompt: async ({ id }) => {
+        assert.equal(stopRadianceImage(id), true);
+      },
+      recover: (job) => recoverRadianceJob(job, store, client),
+      settled: async (job) => {
+        if (job.status === "cancelled") updateGalleryJob(job.id, { status: "cancelled" });
+      },
+    }),
+  );
+  const run = runRadianceJob(id, body, worker, { store, client });
+  await started.promise;
+  assert.equal(pageGallery({ query: { jobId: id } }).items[0].status, "pending");
+  await queue.cancel("", id);
+  await Promise.all([run, disconnected.promise]);
+  await queue.tick();
+  assert.equal(store.job("", id).status, "starting");
+  assert.match(store.job("", id).reason, /Waiting for Radiance to confirm/);
+  assert.deepEqual(submitted, []);
+
+  idle = true;
+  await queue.tick();
+  assert.equal(store.job("", id).status, "cancelled");
+  assert.deepEqual(submitted, [next.id]);
+  assert.deepEqual(pageGallery({ query: { jobId: id } }).items, []);
 });
 
 test("an image run records its queue wait, observed model load, sampling and save", async (t) => {
@@ -583,6 +655,12 @@ test("Radiance journals a temporary LoRA host-memory refusal for recovery", asyn
     { id: "lora-host-pressure", message: refusal, status: 503 },
     { id: "lora-host-validation", message: refusal, status: 400 },
     {
+      id: "lora-cgroup-pressure",
+      message:
+        "Radiance: loras: the memory cgroup at /sys/fs/cgroup leaves 9.03 GiB, 0 B more is still to be allocated, and this wants 1.11 GiB with 8.00 GiB to spare (--host-headroom-mib)",
+      status: 503,
+    },
+    {
       id: "lora-not-compatible",
       message: "Radiance: loras: none of the adapters' modules is a module of this model",
       status: 400,
@@ -605,6 +683,7 @@ test("Radiance journals a temporary LoRA host-memory refusal for recovery", asyn
   }
   assert.match(db.job(owner, "lora-host-pressure").memoryRecovery || "", /pinned host pools/);
   assert.match(db.job(owner, "lora-host-validation").memoryRecovery || "", /pinned host pools/);
+  assert.match(db.job(owner, "lora-cgroup-pressure").memoryRecovery || "", /memory cgroup/);
   assert.equal(db.job(owner, "lora-not-compatible").memoryRecovery, undefined);
 });
 

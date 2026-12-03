@@ -167,7 +167,7 @@ export function DreamProjects({
             </Stack>
           ) : (
             <EmptyState>
-              Create a project to steer Dream with a brief, pinned cards, and generation limits.
+              Create a project to steer Dream with a brief, a pinned person and generation limits.
             </EmptyState>
           )}
           <ProjectInbox projects={list} />

@@ -9,6 +9,7 @@ import {
   presetInput,
   presetParts,
 } from "../../../../shared/generation-presets";
+import { plural } from "../../../../shared/plural";
 import { api } from "../../api";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -16,7 +17,6 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { ChosenMark } from "../../ui/NameWithFlags";
-import { plural } from "../../ui/plural";
 import { useRemembered } from "../auth/useRemembered";
 import { iconChipProps } from "./chip";
 import { defaultProfile, initialInput, inputForProfile, useGeneration } from "./GenerationProvider";
@@ -335,7 +335,7 @@ export function PresetPicker({
           </Text>
         ) : (
           <EmptyState fill>
-            {records.length ? "Choose a Saved Preset" : "No Saved Presets"}
+            {records.length ? "Choose a saved preset." : "No saved presets."}
           </EmptyState>
         )}
       </Stack>

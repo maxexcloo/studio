@@ -11,7 +11,6 @@ export const dreamDefaults = {
   /** Seconds per video clip, or 0 for Auto (5 to 8). */
   videoSeconds: 0,
   videoTotalSeconds: 0 as (typeof dreamVideoTotals)[number],
-  uncensored: false,
   useLoadedProfile: true,
   imageBackend: "local" as "local" | "cloud",
   videoBackend: "local" as "local" | "cloud",
@@ -139,7 +138,6 @@ export function dreamCardCounts(
  */
 export const dreamOverrideKeys = {
   enabled: "STUDIO_DREAM_OVERRIDE_ENABLED",
-  uncensored: "STUDIO_DREAM_OVERRIDE_UNCENSORED",
 };
 export type DreamOverride = keyof typeof dreamOverrideKeys;
 /**
@@ -210,7 +208,7 @@ export interface DreamDigestRow {
 export interface DreamDigest<Item> {
   kept: number;
   passed: number;
-  /** The best kept results: Super Liked, then liked, then the best reviewed and newest. */
+  /** The best kept results: liked in Dream, then liked elsewhere, then the best reviewed and newest. */
   top: Item[];
   /** The best keep rates, from at least two verdicts each. */
   best: Record<"models" | "loras" | "themes", DreamDigestRow[]>;

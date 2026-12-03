@@ -1,10 +1,13 @@
 import { Button, Divider, Menu, Text } from "@mantine/core";
+import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { useNavigate } from "react-router";
+import { useLocation, useNavigate } from "react-router";
 
+import { maxCharacterImages } from "../../../../shared/characters";
 import { compareVariants } from "../../../../shared/compare";
+import { plural } from "../../../../shared/plural";
 import { failure, post } from "../../api";
 import { menuWidth } from "../../theme";
 import { ActionBarGroups, ActionMenuItems, useActionMenuBounds } from "../../ui/ActionBar";
@@ -12,8 +15,12 @@ import { icons } from "../../ui/icons";
 import { layerAbove } from "../../ui/popupClicks";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
 import { usePhone } from "../../ui/usePhone";
+import { useGroupFeature } from "../auth/AccountGate";
+import { SavePersonDialog } from "../characters/SavePersonDialog";
 import { assistMenu } from "../generation/AskChange";
-import { useQueueAction } from "../generation/Queue";
+import { useOpenComposer } from "../generation/openComposer";
+import { queueQuery, useQueueAction } from "../generation/Queue";
+import { useGalleryReference, useReferenceModel } from "../generation/references";
 import { animateThemeActions } from "./animateThemes";
 import { DeleteMediaDialog } from "./DeleteMediaDialog";
 import { mediaDownload } from "./download";
@@ -37,7 +44,7 @@ import { showDisliked, useRatings } from "./useMediaRating";
 import { useRecreateMany } from "./useRecreateMany";
 import { useRecreateOn } from "./useRecreateOn";
 import type { useTryAgain } from "./useTryAgain";
-import { galleryViewPath } from "./viewerLink";
+import { galleryKind, galleryViewPath } from "./viewerLink";
 
 import classes from "./GallerySelectionBar.module.css";
 
@@ -65,8 +72,9 @@ export function GallerySelectionBar({
   const menuAt = useLastWhileClosing(menu);
   const [confirm, setConfirm] = useState(false);
   const [choosingModel, setChoosingModel] = useState(false);
+  const [savingPerson, setSavingPerson] = useState(false);
   const cancel = useQueueAction();
-  const [busy, setBusy] = useState<"retry" | "stop" | null>(null);
+  const [busy, setBusy] = useState<"retry" | "stop" | "references" | null>(null);
   const latestSelection = useRef(selection);
   latestSelection.current = selection;
   /**
@@ -82,8 +90,16 @@ export function GallerySelectionBar({
   const ready = selected.filter((item) => item.status === "done" && item.url);
   const running = selected.filter((item) => !finished(item));
   const deletable = selected.filter(finished);
+  const queued = useQuery(queueQuery).data?.jobs;
+  // A permanent failure won't change on a retry, so only Edit offers it again.
   const retryJobs = new Set(
-    selected.flatMap((item) => (item.status === "failed" && item.jobId ? [item.jobId] : [])),
+    selected.flatMap((item) =>
+      item.status === "failed" &&
+      item.jobId &&
+      !queued?.some((job) => job.id === item.jobId && job.permanent)
+        ? [item.jobId]
+        : [],
+    ),
   );
   const runningJobs = [...new Set(running.map((item) => item.jobId).filter(Boolean))] as string[];
   const allRated = (rating: string) =>
@@ -103,6 +119,14 @@ export function GallerySelectionBar({
   const ratings = useRatings();
   const uploads = ready.filter((item) => item.uploaded);
   const recreate = useRecreateMany();
+  // Up to four finished images, all selected, become one person.
+  const people = useGroupFeature("characters");
+  const personImages = ready.filter((item) => item.type === "image");
+  const savesPerson =
+    people &&
+    personImages.length === selected.length &&
+    selected.length > 0 &&
+    selected.length <= maxCharacterImages;
   const finishedImages = ready.filter((item) => item.type === "image" && !item.uploaded);
   // Recreate On compares each with its own run, so it needs one.
   const recreatable = finishedImages.filter((item) => item.jobId);
@@ -206,6 +230,32 @@ export function GallerySelectionBar({
       setBusy(null);
     }
   }
+  const location = useLocation();
+  const openComposer = useOpenComposer();
+  const referenceModel = useReferenceModel();
+  const references = useGalleryReference();
+  const referenceImages = ready.filter((item) => item.type === "image");
+  // The images fill the free reference places of a model with room for them all, else the most
+  // room, and the composer opens; what didn't fit is said, and when none could go in, the
+  // selection stays.
+  async function placeReferences() {
+    setBusy("references");
+    try {
+      referenceModel.choose(referenceImages.length);
+      const added = await references.addAll(referenceImages);
+      if (!added.length) return settle(referenceImages.map((item) => item.id));
+      const left = referenceImages.length - added.length;
+      if (left)
+        notifications.show({
+          message: `Left out ${plural(left, "image")}: the model has no room for more references.`,
+        });
+      settle();
+      const kind = galleryKind(location.pathname);
+      if (kind) openComposer(kind, { returnToSource: true });
+    } finally {
+      setBusy(null);
+    }
+  }
   const pending = busy !== null;
   // Only what acts on the selection as a whole; an item's own actions stay on its tile and viewer.
   // Only the actions that apply to what's selected show.
@@ -241,6 +291,14 @@ export function GallerySelectionBar({
           ),
           last: [],
         }),
+      }),
+    ((referenceImages.length > 0 && referenceModel.available) || busy === "references") &&
+      itemAction("edit", {
+        label: "Reference in Composer",
+        icon: icons.reference,
+        disabled: pending,
+        loading: busy === "references",
+        onClick: () => void placeReferences(),
       }),
     // Each image upscales with Upscale's remembered settings.
     (upscale.available || upscale.isPending) &&
@@ -309,6 +367,12 @@ export function GallerySelectionBar({
                 ]
               : []),
           ],
+        ],
+      }),
+    savesPerson &&
+      itemAction("discover", {
+        menu: [
+          [itemAction("savePerson", { disabled: pending, onClick: () => setSavingPerson(true) })],
         ],
       }),
     // Phones that share natively offer Download and Share; elsewhere Share is Download itself.
@@ -444,8 +508,7 @@ export function GallerySelectionBar({
               size="compact-sm"
               variant="subtle"
               color="gray"
-              disabled={action.disabled}
-              loading={action.loading}
+              disabled={action.disabled || action.loading}
               onClick={action.onClick}
             >
               {action.label}
@@ -511,6 +574,13 @@ export function GallerySelectionBar({
           )
         }
       />
+      {savingPerson && (
+        <SavePersonDialog
+          images={personImages}
+          onClose={() => setSavingPerson(false)}
+          onSaved={() => settle()}
+        />
+      )}
       <DeleteMediaDialog
         opened={confirm}
         ids={deletable.map((item) => item.id)}

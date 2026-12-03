@@ -3,7 +3,6 @@ import {
   Button,
   Divider,
   type FloatingPosition,
-  Loader,
   Menu,
   Paper,
   type PaperProps,
@@ -17,10 +16,16 @@ import { ChevronDown, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-
 import {
   type ComponentProps,
   Fragment,
+  type MouseEvent,
   type ReactNode,
+  type RefObject,
+  createContext,
+  memo,
+  use,
   useEffect,
   useId,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
 } from "react";
@@ -28,7 +33,6 @@ import {
 import { menuWidth, popupMiddlewares } from "../theme";
 import { icons } from "./icons";
 import { ChosenMark } from "./NameWithFlags";
-import { PopupTooltip } from "./PopupTooltip";
 import { useVisibleRect } from "./useKeyboard";
 import { usePhone, useTouch } from "./usePhone";
 
@@ -58,6 +62,7 @@ export interface Action {
   selected?: boolean;
   color?: "red";
   disabled?: boolean;
+  /** Its work is running: the action greys out until it finishes. */
   loading?: boolean;
   /** Anchor attributes make the action a link (downloads). */
   link?: { href?: string; download?: string | boolean };
@@ -129,7 +134,7 @@ const itemLabel = ({ label, description }: Action, describedBy: string) =>
   description ? (
     <>
       {label}
-      <Text id={describedBy} size="xs" c="dimmed" lineClamp={2}>
+      <Text id={describedBy} size="xs" c="dimmed" lineClamp={1}>
         {description}
       </Text>
     </>
@@ -143,6 +148,47 @@ function useSideMenus() {
   const phone = usePhone();
   const touch = useTouch();
   return !phone && !touch;
+}
+
+/** Whether a side menu where it was placed, flipped or shifted would cover a menu it opens from. */
+function coversParents({
+  x,
+  y,
+  rects,
+  elements,
+}: {
+  x: number;
+  y: number;
+  rects: Record<"floating" | "reference", { x: number; y: number; width: number; height: number }>;
+  elements: { reference: unknown };
+}) {
+  const trigger = elements.reference as Element;
+  const { left, top } = trigger.getBoundingClientRect();
+  const box = {
+    left: left + x - rects.reference.x,
+    top: top + y - rects.reference.y,
+    width: rects.floating.width,
+    height: rects.floating.height,
+  };
+  for (
+    let menu = trigger.closest("[data-menu-dropdown]");
+    menu;
+    menu = menu.parentElement?.closest("[data-menu-dropdown]") ?? null
+  ) {
+    // Side menus start over their parent's border and padding, beside its items.
+    const parent = menu.getBoundingClientRect();
+    const style = getComputedStyle(menu);
+    const insetLeft = parseFloat(style.borderLeftWidth) + parseFloat(style.paddingLeft);
+    const insetRight = parseFloat(style.borderRightWidth) + parseFloat(style.paddingRight);
+    if (
+      box.left < parent.right - insetRight &&
+      box.left + box.width > parent.left + insetLeft &&
+      box.top < parent.bottom &&
+      box.top + box.height > parent.top
+    )
+      return true;
+  }
+  return false;
 }
 
 /** The groups as Menu items. Render inside a Menu.Dropdown. */
@@ -228,7 +274,13 @@ export function ActionMenuItems({
       </div>
     );
   return (
-    <div className={classes.menuPage}>
+    <div
+      className={classes.menuPage}
+      onKeyDown={(event) => {
+        if (event.key === "ArrowLeft" && (event.target as Element).matches("[data-menu-item]"))
+          goBack();
+      }}
+    >
       <Menu.Item
         id={backId}
         aria-label="Back"
@@ -279,18 +331,8 @@ function MenuRows({
     <Fragment key={group[0].id}>
       {index > 0 && <Menu.Divider />}
       {group.map((action, position) => {
-        const {
-          id,
-          label,
-          icon: Icon,
-          pressed,
-          checked,
-          selected,
-          color,
-          disabled,
-          link,
-          onClick,
-        } = action;
+        const { id, label, icon: Icon, pressed, checked, selected, color, link, onClick } = action;
+        const disabled = action.disabled || action.loading;
         const describedBy = `${childUid}-${index}-${position}-description`;
         const radioMenu = action.menu?.some((group) =>
           group.some((option) => option.selected !== undefined),
@@ -310,7 +352,7 @@ function MenuRows({
               />
             </div>
           );
-        if (action.menu && !action.loading) {
+        if (action.menu) {
           const open = expanded === id;
           const trigger = {
             color,
@@ -333,17 +375,19 @@ function MenuRows({
                   ...popupMiddlewares,
                   size: {
                     padding: 12,
-                    ...(!leaf &&
-                      onOversized && {
-                        apply({ availableHeight, elements }) {
-                          if (
-                            open &&
+                    ...(onOversized && {
+                      apply(state) {
+                        const { availableHeight, elements } = state;
+                        if (!open) return;
+                        if (
+                          (!leaf &&
                             availableHeight > 0 &&
-                            elements.floating.scrollHeight > availableHeight + 1
-                          )
-                            onOversized([id]);
-                        },
-                      }),
+                            elements.floating.scrollHeight > availableHeight + 1) ||
+                          coversParents(state)
+                        )
+                          onOversized([id]);
+                      },
+                    }),
                   },
                 }}
               >
@@ -399,6 +443,9 @@ function MenuRows({
               aria-expanded={false}
               closeMenuOnClick={false}
               onClick={(event) => drill(id, event.detail === 0)}
+              onKeyDown={(event) => {
+                if (event.key === "ArrowRight") drill(id, true);
+              }}
             >
               {itemLabel(action, describedBy)}
             </Menu.Item>
@@ -408,13 +455,7 @@ function MenuRows({
           <Menu.Item
             key={id}
             color={color}
-            leftSection={
-              action.loading ? (
-                <Loader size={14} />
-              ) : (
-                Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />
-              )
-            }
+            leftSection={Icon && <Icon size={16} fill={pressed ? "currentColor" : "none"} />}
             rightSection={
               isSetting(action) ? (
                 // The row is the control; the switch only shows its state.
@@ -440,7 +481,6 @@ function MenuRows({
                 : (props) => <button {...props} role="menuitemradio" />
             }
             aria-checked={selected ?? checked}
-            aria-busy={action.loading || undefined}
             {...described(action, describedBy)}
             disabled={disabled}
             closeMenuOnClick={!action.keepOpen}
@@ -484,14 +524,18 @@ export function useActionMenuBounds(opened: boolean) {
 
 /** A control's options as a menu opening on the `position` side; the tooltip never lingers over it. */
 export function OptionsMenu({
-  action,
+  action: given,
+  latest,
   position,
   target,
 }: {
   action: Action;
+  /** The bar's latest actions by id, which a memoised control's menu reads as it opens. */
+  latest?: RefObject<Map<string, Action>>;
   position: FloatingPosition;
   target: ReactNode;
 }) {
+  const action = latest?.current.get(given.id) ?? given;
   // Each opening starts at the top level.
   const [opening, setOpening] = useState(0);
   const [opened, setOpened] = useState(false);
@@ -514,17 +558,20 @@ export function OptionsMenu({
       }
       onChange={(open) => {
         setOpened(open);
-        // The closing menu lets go of focus at once rather than at the end of its transition: an
-        // option that turns its control busy disables it, so focus can't return there, and keys
-        // meanwhile would land in the fading menu instead of the page around it.
+        // The closing menu hands focus back at once rather than at the end of its transition, so
+        // keys meanwhile reach the page rather than the fading menu, and a dialog an option opens
+        // returns focus to the control. An option that turns its control busy disables it, so
+        // focus may not stay there.
         const focused = document.activeElement;
-        if (!open && focused instanceof HTMLElement && dropdown.current?.contains(focused))
+        if (!open && focused instanceof HTMLElement && dropdown.current?.contains(focused)) {
           focused.blur();
+          opener.current?.focus({ preventScroll: true });
+        }
       }}
       onOpen={() => {
         opener.current =
           document.activeElement instanceof HTMLElement ? document.activeElement : null;
-        action.onOpen?.();
+        (latest?.current.get(given.id) ?? given).onOpen?.();
         setOpening((count) => count + 1);
       }}
     >
@@ -540,107 +587,164 @@ export function OptionsMenu({
  * A bar action: an icon with a tooltip, or `labelled` its name beside its icon. A control with
  * options shows ▾, except ⋯ More, and opens them on click.
  */
-function ActionControl({
-  action,
-  labelled,
-  stacked,
-  menuPosition,
-}: {
-  action: Action;
-  labelled: boolean;
-  stacked: boolean;
-  menuPosition: FloatingPosition;
-}) {
-  const { label, icon: Icon, pressed, color, disabled, loading, link, onClick } = action;
-  const options = hasOptions(action);
-  // ⋯ already says it holds more, so it carries no ▾.
-  const chevron = options && Icon !== icons.more;
-  // A disabled control that says why stays hoverable and focusable (Mantine's `data-disabled`) so
-  // its tooltip can show.
-  const reason = disabled && action.description;
-  const props = {
-    className: classes.action,
-    variant: "subtle",
-    color: color || (pressed ? undefined : "gray"),
-    "aria-pressed": pressed,
-    loading,
-    ...(reason
-      ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
-      : { disabled }),
-    ...(options || reason
-      ? {}
-      : link
-        ? { component: "a" as const, ...(disabled ? { download: link.download } : link) }
-        : { onClick }),
-  } as const;
-  const icon = Icon && <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />;
-  const emphasis = action.emphasis && { variant: action.emphasis, color: undefined, radius: "xl" };
-  const control =
-    labelled && stacked && !emphasis ? (
-      // The name under the icon, its ▾ beside the name.
-      <Button
-        size="compact-xs"
-        classNames={{ root: classes.stacked, label: classes.stackedLabel }}
-        {...props}
-      >
-        {icon}
-        <span>
-          {label}
-          {chevron && <ChevronDown size={10} />}
-        </span>
-      </Button>
-    ) : labelled ? (
-      <Button
-        size={emphasis ? undefined : "compact-sm"}
-        leftSection={icon}
-        rightSection={chevron ? <ChevronDown size={14} /> : undefined}
-        {...props}
-        {...emphasis}
-      >
-        {label}
-      </Button>
-    ) : chevron ? (
-      // The icon with a small ▾, as round as the plain icons beside it.
-      <Button
-        size="sm"
-        radius="xl"
-        aria-label={label}
-        rightSection={<ChevronDown size={12} />}
-        classNames={{ root: classes.options, section: classes.chevron }}
-        {...props}
-      >
-        {icon}
-      </Button>
-    ) : (
-      <ActionIcon aria-label={label} {...props}>
-        {icon}
-      </ActionIcon>
+const ActionControl = memo(
+  function ActionControl({
+    action,
+    latest,
+    labelled,
+    stacked,
+    menuPosition,
+  }: {
+    action: Action;
+    latest: RefObject<Map<string, Action>>;
+    labelled: boolean;
+    stacked: boolean;
+    menuPosition: FloatingPosition;
+  }) {
+    const { label, icon: Icon, pressed, color, link } = action;
+    const onClick = () => latest.current.get(action.id)?.onClick?.();
+    const disabled = action.disabled || action.loading;
+    const options = hasOptions(action);
+    // ⋯ already says it holds more, so it carries no ▾.
+    const chevron = options && Icon !== icons.more;
+    // A disabled control that says why stays hoverable and focusable (Mantine's `data-disabled`) so
+    // its tooltip can show.
+    const reason = disabled && action.description;
+    // The bar's one tooltip names an icon, or says why a control is disabled.
+    const tooltip = use(BarTooltip);
+    const tip =
+      labelled && !reason
+        ? {}
+        : {
+            onMouseEnter: (event: MouseEvent<HTMLElement>) => {
+              if (event.currentTarget.ariaExpanded !== "true")
+                tooltip.show(
+                  event.currentTarget,
+                  reason ? (
+                    <>
+                      {label}
+                      <br />
+                      {reason}
+                    </>
+                  ) : (
+                    label
+                  ),
+                );
+            },
+            onMouseLeave: (event: MouseEvent<HTMLElement>) => tooltip.hide(event.currentTarget),
+            onPointerDown: (event: MouseEvent<HTMLElement>) => tooltip.hide(event.currentTarget),
+          };
+    const props = {
+      ...tip,
+      className: classes.action,
+      variant: "subtle",
+      color: color || (pressed ? undefined : "gray"),
+      "aria-pressed": pressed,
+      ...(reason
+        ? { "data-disabled": true, "aria-disabled": true, "aria-description": reason }
+        : { disabled }),
+      ...(options || reason
+        ? {}
+        : link
+          ? { component: "a" as const, ...(disabled ? { download: link.download } : link) }
+          : { onClick }),
+    } as const;
+    const icon = Icon && (
+      <Icon size={labelled ? 16 : 18} fill={pressed ? "currentColor" : "none"} />
     );
-  const tip = {
-    label: reason ? (
-      <>
-        {label}
-        <br />
-        {reason}
-      </>
-    ) : (
-      label
-    ),
-    disabled: labelled && !reason,
-  };
-  if (!options) return <Tooltip {...tip}>{control}</Tooltip>;
-  return (
-    <OptionsMenu
-      action={action}
-      position={menuPosition}
-      target={
-        <PopupTooltip {...tip}>
-          <Menu.Target>{control}</Menu.Target>
-        </PopupTooltip>
-      }
-    />
-  );
-}
+    const emphasis = action.emphasis && {
+      variant: action.emphasis,
+      color: undefined,
+      radius: "xl",
+    };
+    const control =
+      labelled && stacked && !emphasis ? (
+        // The name under the icon, its ▾ beside the name.
+        <Button
+          size="compact-xs"
+          classNames={{ root: classes.stacked, label: classes.stackedLabel }}
+          {...props}
+        >
+          {icon}
+          <span>
+            {label}
+            {chevron && <ChevronDown size={10} />}
+          </span>
+        </Button>
+      ) : labelled ? (
+        <Button
+          size={emphasis ? undefined : "compact-sm"}
+          leftSection={icon}
+          rightSection={chevron ? <ChevronDown size={14} /> : undefined}
+          {...props}
+          {...emphasis}
+        >
+          {label}
+        </Button>
+      ) : chevron ? (
+        // The icon with a small ▾, as round as the plain icons beside it.
+        <Button
+          size="sm"
+          radius="xl"
+          aria-label={label}
+          rightSection={<ChevronDown size={12} />}
+          classNames={{ root: classes.options, section: classes.chevron }}
+          {...props}
+        >
+          {icon}
+        </Button>
+      ) : (
+        <ActionIcon aria-label={label} {...props}>
+          {icon}
+        </ActionIcon>
+      );
+    if (!options) return control;
+    return (
+      <OptionsMenu
+        action={action}
+        latest={latest}
+        position={menuPosition}
+        target={<Menu.Target>{control}</Menu.Target>}
+      />
+    );
+  },
+  // A step between items renders only the controls whose look changed; their clicks and menus read
+  // the bar's latest actions.
+  (last, next) =>
+    last.labelled === next.labelled &&
+    last.stacked === next.stacked &&
+    last.menuPosition === next.menuPosition &&
+    controlLook(last.action).every((value, index) => value === controlLook(next.action)[index]),
+);
+
+// Options' values, without their handlers, icons or observers.
+const optionLook = (_key: string, value: unknown) =>
+  typeof value === "function" || (typeof value === "object" && value && "$$typeof" in value)
+    ? undefined
+    : value;
+
+const controlLook = (action: Action) => [
+  action.id,
+  action.label,
+  action.description,
+  action.icon,
+  action.pressed,
+  action.color,
+  action.disabled,
+  action.loading,
+  action.emphasis,
+  action.link?.href,
+  action.link?.download,
+  // An open menu shows its options' settings (Animate's Length) as they change.
+  action.menu && JSON.stringify(action.menu, optionLook),
+];
+
+const BarTooltip = createContext({
+  show: (_target: HTMLElement, _label: ReactNode) => {},
+  hide: (_target: HTMLElement) => {},
+});
+
+let lastFit = { key: "", room: 0, dropped: 0 };
 
 /**
  * The action bar shared by the viewer and gallery selection: icon controls in divided groups; the
@@ -670,10 +774,16 @@ export function ActionBarGroups({
   const phone = usePhone();
   const row = useRef<HTMLDivElement>(null);
   const actions = shown(groups).flat();
+  const latest = useRef(new Map<string, Action>());
+  latest.current = new Map(actions.map((action) => [action.id, action]));
   const named = actions.filter((action) => (!phone || equal) && labelled.includes(action.id));
   // Removing a label can shrink the bar. Try the full labels again when the room grows.
   const key = `${phone}:${actions.map((action) => `${action.id}:${action.label}`).join()}`;
-  const [fitted, setFitted] = useState({ key, room: 0, dropped: 0 });
+  // A bar remounted with the same actions (the viewer's next item) starts from the last fit, rather
+  // than laying out once per dropped name again.
+  const [fitted, setFitted] = useState(() =>
+    lastFit.key === key ? lastFit : { key, room: 0, dropped: 0 },
+  );
   const dropped = fitted.key === key ? fitted.dropped : 0;
   const tight = fit && dropped >= named.length;
   const wrap = fit && dropped > named.length;
@@ -688,15 +798,32 @@ export function ActionBarGroups({
     else if (!wrap && bar.scrollWidth > bar.clientWidth)
       setFitted({ key, room, dropped: dropped + 1 });
     else if (fitted.room !== room) setFitted({ key, room, dropped });
+    else lastFit = fitted;
   });
   useEffect(() => {
     if (!fit) return;
-    const observer = new ResizeObserver(() => setFitted((last) => ({ ...last })));
+    // Its first report is the size the layout effect has already fitted.
+    let first = true;
+    const observer = new ResizeObserver(() => {
+      if (!first) setFitted((last) => ({ ...last }));
+      first = false;
+    });
     observer.observe(row.current!.parentElement!);
     // Names measured before the font loaded fit again with it.
-    void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
+    if (document.fonts.status !== "loaded")
+      void document.fonts.ready.then(() => setFitted((last) => ({ ...last, room: 0 })));
     return () => observer.disconnect();
   }, [fit]);
+  const setTip = useRef<SetTip>(() => {});
+  const tooltip = useMemo(
+    () => ({
+      show: (target: HTMLElement, label: ReactNode) =>
+        setTip.current({ target, label, opened: true }),
+      hide: (target: HTMLElement) =>
+        setTip.current((tip) => (tip?.target === target ? { ...tip, opened: false } : tip)),
+    }),
+    [],
+  );
   return (
     <div
       ref={row}
@@ -707,29 +834,45 @@ export function ActionBarGroups({
       data-stacked={stacked || undefined}
       data-equal={equal || undefined}
     >
-      {shown(groups).map((group, index) => {
-        const controls = group.map((action) => (
-          <ActionControl
-            key={action.id}
-            action={action}
-            labelled={names.has(action.id)}
-            stacked={stacked}
-            menuPosition={menuPosition}
-          />
-        ));
-        return wrap ? (
-          <div key={group[0].id} className={classes.group}>
-            {controls}
-          </div>
-        ) : (
-          <Fragment key={group[0].id}>
-            {index > 0 && <Divider orientation="vertical" className={classes.divider} />}
-            {controls}
-          </Fragment>
-        );
-      })}
+      <BarTooltip value={tooltip}>
+        {shown(groups).map((group, index) => {
+          const controls = group.map((action) => (
+            <ActionControl
+              key={action.id}
+              action={action}
+              latest={latest}
+              labelled={names.has(action.id)}
+              stacked={stacked}
+              menuPosition={menuPosition}
+            />
+          ));
+          return wrap ? (
+            <div key={group[0].id} className={classes.group}>
+              {controls}
+            </div>
+          ) : (
+            <Fragment key={group[0].id}>
+              {index > 0 && <Divider orientation="vertical" className={classes.divider} />}
+              {controls}
+            </Fragment>
+          );
+        })}
+      </BarTooltip>
+      <BarTip setTip={setTip} />
     </div>
   );
+}
+
+type Tip = { target: HTMLElement; label: ReactNode; opened: boolean } | undefined;
+type SetTip = (tip: Tip | ((tip: Tip) => Tip)) => void;
+
+/** The bar's one tooltip, held apart so showing it renders nothing else. */
+function BarTip({ setTip }: { setTip: { current: SetTip } }) {
+  const [tip, set] = useState<Tip>();
+  setTip.current = set;
+  return tip ? (
+    <Tooltip target={tip.target} opened={tip.opened} label={tip.label} hideDetached />
+  ) : null;
 }
 
 /** The viewer's floating bar surface. */

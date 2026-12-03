@@ -7,7 +7,7 @@ import { DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { NameWithFlags } from "../../ui/NameWithFlags";
+import { AiFlag, NameWithFlags } from "../../ui/NameWithFlags";
 import { closeWhenTop } from "../../ui/popupClicks";
 
 /** One saved version as a Versions list shows it; the server names who saved it (`savedBy`). */
@@ -75,7 +75,6 @@ export function VersionsDialog<Value>({
       id={id}
       onClose={closeWhenTop(id, close)}
       title={<VersionTitle title={`${name} Versions`} version={current} />}
-      size="lg"
     >
       {versions.error && <Alert color="red">{versions.error.message}</Alert>}
       {restore.error && <Alert color="red">{restore.error.message}</Alert>}
@@ -85,7 +84,7 @@ export function VersionsDialog<Value>({
         rowKey={({ version }) => String(version)}
         rowName={({ version }) => `Version ${version}`}
         loading={versions.isPending && "Loading Versions"}
-        empty="No Versions"
+        empty="No versions."
         initialSort={{ key: "version", descending: true }}
         columns={[
           {
@@ -102,16 +101,8 @@ export function VersionsDialog<Value>({
                 flags={
                   (version === current || aiDrafted) && (
                     <>
-                      {version === current && (
-                        <Badge size="sm" color="gray">
-                          Current
-                        </Badge>
-                      )}
-                      {aiDrafted && (
-                        <Badge size="sm" color="orange">
-                          AI
-                        </Badge>
-                      )}
+                      {version === current && <Badge color="gray">Current</Badge>}
+                      {aiDrafted && <AiFlag />}
                     </>
                   )
                 }

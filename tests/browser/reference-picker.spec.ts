@@ -132,13 +132,8 @@ test("Escape closes only the innermost reference layer; selection applies at onc
   await expect(menu).toBeHidden();
   await expect(picker).toBeVisible();
   await picker.getByRole("button", { name: "Filter Gallery", exact: true }).click();
-  const models = picker.getByRole("combobox", { name: "Models", exact: true });
+  const models = picker.getByRole("textbox", { name: "Search Models", exact: true });
   await models.click();
-  const options = picker.getByRole("listbox");
-  await expect(options).toBeVisible();
-  await page.keyboard.press("Escape");
-  await expect(options).toBeHidden();
-  await expect(picker).toBeVisible();
   // Each Escape closes the topmost layer: the filters, then the picker.
   await models.press("Escape");
   await expect(page.getByRole("dialog", { name: "Filter Gallery", exact: true })).toBeHidden();
@@ -393,6 +388,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     type: "image",
     status: "done",
     prompt: index === 147 ? fullPrompt : `Result ${index}`,
+    title: `Result ${index}`,
     settings: { profileName: "Reference Model" },
     url: image,
     thumbnailUrl: image,
@@ -448,7 +444,8 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
   const previewButton = grid
     .getByRole("listitem")
     .filter({
-      has: page.getByRole("button", { name: `Use reference: ${fullPrompt}`, exact: true }),
+      // A tile is named by its result's title, never its whole prompt.
+      has: page.getByRole("button", { name: "Use reference: Result 147", exact: true }),
     })
     .getByRole("button", { name: "Preview", exact: true });
   await previewButton.click();
@@ -501,7 +498,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     await expect(preview).toBeHidden();
   } else {
     const beside = (name: string) =>
-      page.locator("[data-popup]").getByRole("img", { name, exact: true });
+      page.locator("[data-peek]").getByRole("img", { name, exact: true });
     await expect(beside("Result 148")).toBeVisible();
     await expect(preview).toHaveCount(0);
     await page.keyboard.press("Escape");
@@ -510,7 +507,7 @@ test("The reference grid pages and virtualises as it scrolls, and a tile preview
     await page.mouse.move(0, 0);
     // Away from where the click opened the preview, which a resting pointer does not peek from.
     await previewButton.hover({ position: { x: 4, y: 4 } });
-    await expect(beside(fullPrompt)).toBeVisible();
+    await expect(beside("Result 147")).toBeVisible();
     // Pressing Preview while the image shows opens it full screen.
     await previewButton.click();
     await expect(preview).toBeVisible();
@@ -709,5 +706,5 @@ test("Liked narrows the reference choices, and Uploads leaves the Show filters o
   await picker.getByRole("button", { name: "Filter Uploads", exact: true }).click();
   const uploadFilters = page.getByRole("dialog", { name: "Filter Uploads", exact: true });
   await expect(uploadFilters).toBeVisible();
-  await expect(uploadFilters.getByRole("group", { name: "Show", exact: true })).toHaveCount(0);
+  await expect(uploadFilters.getByRole("group", { name: "Origin", exact: true })).toHaveCount(0);
 });

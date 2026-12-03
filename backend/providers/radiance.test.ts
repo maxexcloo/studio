@@ -193,6 +193,54 @@ test("a video sized for another model's area shrinks to H3's on the 32-pixel gri
   assert.equal((body as Record<string, unknown>).size, "992x992");
 });
 
+test("H3 Quality stops at a 192-frame clip and FastH3 at 294", () => {
+  const video = { prompt: "Waves", width: 1344, height: 768, steps: 8, seed: 1 };
+  assert.throws(
+    () => videoRequest({ ...video, model: "minimax-h3-i8", frames: 209 }),
+    /from 124 to 192/,
+  );
+  assert.throws(
+    () => videoRequest({ ...video, model: "fasth3-8-step-v2-i8", frames: 311 }),
+    /from 124 to 294/,
+  );
+  const seconds = (model: string, frames: number) =>
+    (videoRequest({ ...video, model, frames }).body as Record<string, unknown>).seconds;
+  assert.equal(seconds("minimax-h3-i8", 192), "8");
+  assert.equal(seconds("fasth3-8-step-v2-i8", 294), "12.250");
+});
+
+test("H3 opens a clip pinned to frames with MiniMax's alignment line, once", () => {
+  const values = {
+    model: "minimax-h3-i8",
+    prompt: "Waves",
+    width: 1344,
+    height: 768,
+    frames: 192,
+    steps: 30,
+    seed: 1,
+  };
+  const bytes = new Uint8Array([1]);
+  const prompt = (images: { bytes: Uint8Array; role?: string }[], text = "Waves") =>
+    (videoRequest({ ...values, prompt: text }, images).body as FormData).get("prompt");
+  const start =
+    "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced.";
+  const both =
+    "How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the 8.00-second mark of the target video.";
+  const endOnly =
+    "How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the 8.00-second mark of the target video.";
+  assert.equal(prompt([{ bytes, role: "start" }]), `${start}\n\nWaves`);
+  assert.equal(prompt([{ bytes, role: "end" }]), `${endOnly}\n\nWaves`);
+  assert.equal(
+    prompt([
+      { bytes, role: "start" },
+      { bytes, role: "end" },
+    ]),
+    `${both}\n\nWaves`,
+  );
+  assert.equal(prompt([{ bytes, role: "start" }], `${start}\n\nWaves`), `${start}\n\nWaves`);
+  assert.equal((videoRequest(values).body as { prompt: string }).prompt, "Waves");
+});
+
 test("The model catalogue keeps observed Song Guide support for the same cold load", async () => {
   const model = { id: "minimax-h3-i8", state: "cold", loads: 5 };
   const observed = {
@@ -274,6 +322,43 @@ test("video references take their slots' roles: H3 frames or references, LTX-2.5
     () => videoRequest({ ...video, model: "minimax-h3-i8" }, [picture("start"), picture()]),
     /not both/,
   );
+  // ref2va: each kind numbered from 1 in slot order, a clip's sound beside it, sounds as WAV.
+  const wav = new Uint8Array([2]);
+  const clip = (sound?: Uint8Array) => ({
+    bytes: new Uint8Array([3]),
+    kind: "video" as const,
+    sound,
+  });
+  const sound = { bytes: wav, kind: "audio" as const };
+  const refs = videoRequest({ ...video, model: "fasth3-8-step-v2-i8" }, [
+    picture(),
+    clip(),
+    clip(wav),
+    sound,
+  ]).body as FormData;
+  assert.equal(refs.get("task"), "ref2va");
+  assert.deepEqual(
+    [...refs.keys()].filter((key) => key.startsWith("ref_")),
+    ["ref_image_1", "ref_video_1", "ref_video_2", "ref_video_audio_2", "ref_audio_1"],
+  );
+  assert.equal((refs.get("ref_video_1") as File).type, "video/mp4");
+  assert.equal((refs.get("ref_audio_1") as File).type, "audio/wav");
+  assert.equal(
+    (videoRequest({ ...video, model: "minimax-h3-i8" }, [picture()]).body as FormData).get("task"),
+    "ref2va",
+  );
+  assert.throws(
+    () => videoRequest({ ...video, model: "minimax-h3-i8" }, [picture("start"), clip()]),
+    /not both/,
+  );
+  assert.throws(
+    () =>
+      videoRequest(
+        { ...video, model: "minimax-h3-i8" },
+        Array.from({ length: 4 }, () => sound),
+      ),
+    /3 reference videos and 3 sounds/,
+  );
   // LTX-2.5: its own grid and canvas; the distilled release keeps its eight steps and reaches past
   // 960 × 544 through its latent upsampler; the base is guided.
   const ltx = { width: 1920, height: 1088, frames: 121 };
@@ -318,7 +403,7 @@ test("the client reads model states and keeps Radiance's own words on failure", 
     "http://radiance:8000/",
     (async (url: string) => answers[new URL(url).pathname]) as typeof fetch,
   );
-  assert.deepEqual(await client.models(), [{ id: "krea-2-turbo-iq8r", state: "parked" }]);
+  assert.deepEqual(await client.models(), [{ id: "krea-2-turbo-iq8r", state: "parked", tp: 1 }]);
   await assert.rejects(client.images("/v1/images/generations", {}, AbortSignal.timeout(1000)), {
     message: "Radiance: Unknown model: krea-9",
     status: 404,
@@ -364,6 +449,24 @@ test("Radiance counts as idle only while its live view shows every card free and
     throw new Error("unreachable");
   }) as typeof fetch);
   assert.equal(await failing.idle(), false);
+});
+
+test("Radiance counts as busy only with given models while nothing else runs or waits", async () => {
+  const live = (models: object[]) =>
+    new RadianceClient("http://radiance:8000", (async () =>
+      Response.json({
+        live: { cards: [{ busy: 1 }], models },
+      })) as unknown as typeof fetch).onlyBusyWith(["kromafine", "kromafine-fast"]);
+  assert.equal(await live([{ id: "kromafine-fast", in_flight: 1, waiting: 2 }]), true);
+  assert.equal(
+    await live([
+      { id: "qwen", in_flight: 0, waiting: 0 },
+      { id: "kromafine", in_flight: 1 },
+    ]),
+    true,
+  );
+  assert.equal(await live([{ id: "qwen", in_flight: 0, waiting: 1 }]), false);
+  assert.equal(await live([{ id: "kromafine:lora", parent: "kromafine", in_flight: 1 }]), true);
 });
 
 test("one-GPU Qwen and Noct fit their actual conditioning limits without constraining FLUX3", () => {

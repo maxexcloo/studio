@@ -187,7 +187,7 @@ export function registerReflectionRoutes(app: object, { reflection }: { reflecti
       return { status: 200, payload: { converging: reflection.converging(ownerId) } };
     const zone = typeof query.zone === "string" && query.zone ? query.zone : "UTC";
     if (zone !== "UTC" && !Intl.supportedValuesOf("timeZone").includes(zone))
-      return { status: 400, payload: { ok: false, error: "Supply a valid time zone." } };
+      return { status: 400, payload: { error: "Supply a valid time zone." } };
     return { status: 200, payload: reflection.read(ownerId, zone) };
   });
 }

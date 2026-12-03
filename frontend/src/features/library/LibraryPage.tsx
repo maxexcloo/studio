@@ -1,14 +1,13 @@
 import { Alert } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
-import type { CardKind } from "../../../../shared/characters";
-import { post } from "../../api";
+import { failure, post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { WorkspaceSections, useWorkspaceSection } from "../../ui/WorkspaceSections";
 import { LibraryCards } from "../characters/LibraryCards";
-import { charactersQuery, promptCardsQuery } from "../characters/queries";
+import { charactersQuery } from "../characters/queries";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { loraTestProfile, useStageComparison } from "../compare/variants";
 import { modelsQuery, useGenerationActions } from "../generation/GenerationProvider";
 import { loraLibraryQuery } from "../generation/loraLibrary";
@@ -22,7 +21,6 @@ import {
   libraryItemCategory,
 } from "./LibraryCatalogueTable";
 import { LibraryImports } from "./LibraryImports";
-import { LibraryInbox } from "./LibraryInbox";
 import { librarySections, useLibraryNavigation } from "./LibraryNavigation";
 import { LibraryPresets } from "./LibraryPresets";
 import { GuideDefinitions, ProfileDefinitions, guidesQuery } from "./ProfileDefinitions";
@@ -48,15 +46,6 @@ export function LibraryPage() {
   const [deleting, setDeleting] = useState<LibraryItem | null>(null);
   const client = useQueryClient();
   const { active: activeSection } = useWorkspaceSection(options);
-  const cardSection = (kind: CardKind) => (heading: ReactNode) => (
-    <LibraryCards
-      kind={kind}
-      heading={heading}
-      active={activeSection === kind}
-      query={cardSearch}
-      onQueryChange={setCardSearch}
-    />
-  );
   const catalogueActive = ["files", "loras"].includes(activeSection);
   const catalogue = useQuery({
     ...catalogueQuery,
@@ -80,7 +69,7 @@ export function LibraryPage() {
       for (const query of [catalogueQuery, loraInfoQuery, loraLibraryQuery, modelsQuery])
         void client.invalidateQueries({ queryKey: query.queryKey });
       setDeleting(null);
-      if (note) notifications.show({ color: "yellow", message: note });
+      if (note) failure(note);
     },
   });
   const install = useMutation({
@@ -91,6 +80,7 @@ export function LibraryPage() {
     },
   });
   const compare = useStageComparison();
+  const civitai = useCivitaiLink();
   const models = useQuery(modelsQuery);
   const loraInfo = useQuery(loraInfoQuery);
   // Test LoRA compares the LoRA's strengths on the sample prompt of an import that brought it,
@@ -116,11 +106,7 @@ export function LibraryPage() {
     onSuccess: ({ failed }) => {
       void client.invalidateQueries({ queryKey: catalogueQuery.queryKey });
       void client.invalidateQueries({ queryKey: downloadsQuery.queryKey });
-      if (failed?.length)
-        notifications.show({
-          color: "red",
-          message: failed.map((failure) => `${failure.key}: ${failure.error}`).join(" "),
-        });
+      if (failed?.length) failure(failed.map(({ key, error }) => `${key}: ${error}`).join(" "));
     },
   });
   const items = catalogue.data?.items || [];
@@ -152,6 +138,7 @@ export function LibraryPage() {
         onInstall={admin && section === "loras" ? (item) => install.mutate(item) : undefined}
         installingKey={install.isPending ? install.variables?.key : undefined}
         onCheckUpdates={admin ? () => update.mutate(undefined) : undefined}
+        onBrowse={admin && section === "loras" ? () => civitai.open("models", ["LORA"]) : undefined}
         onTest={section === "loras" ? (item) => testLora.mutate(item) : undefined}
         canTest={(item) =>
           Boolean(loraTestProfile(models.data, loraInfo.data?.loras, item.file || ""))
@@ -181,18 +168,15 @@ export function LibraryPage() {
           characters: [charactersQuery],
           guides: [guidesQuery],
           imports: [importsQuery],
-          outfits: [promptCardsQuery("outfits")],
           presets: [presetsQuery],
           profiles: [editableProfilesQuery],
-          scenes: [promptCardsQuery("scenes")],
           templates: [promptStylesQuery],
           instructions: [promptInstructionsQuery],
         }}
         content={{
-          characters: cardSection("characters"),
-          inbox: (heading) => <LibraryInbox heading={heading} active={activeSection === "inbox"} />,
-          outfits: cardSection("outfits"),
-          scenes: cardSection("scenes"),
+          characters: (heading) => (
+            <LibraryCards heading={heading} query={cardSearch} onQueryChange={setCardSearch} />
+          ),
           imports: (heading) => (
             <LibraryImports heading={heading} active={activeSection === "imports"} admin={admin} />
           ),

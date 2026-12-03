@@ -35,6 +35,23 @@ const inDotFolder = (subfolder) =>
     .split(/[\\/]/)
     .some((part) => part.startsWith("."));
 
+// A few folders hold every file, so each is resolved once (gallery pages check thousands of files).
+const mediaFolders = new Map();
+function mediaFolder(subfolder) {
+  let folder = mediaFolders.get(subfolder);
+  if (folder !== undefined) return folder;
+  const resolved = path.resolve(mediaRoot, subfolder);
+  folder =
+    !inDotFolder(subfolder) &&
+    !path.isAbsolute(subfolder) &&
+    isInside(mediaRoot, resolved, { orSame: true })
+      ? resolved
+      : null;
+  if (mediaFolders.size >= 1000) mediaFolders.clear();
+  mediaFolders.set(subfolder, folder);
+  return folder;
+}
+
 /** Where a media file lives (or would live); null for anything outside the media folder or in a dot folder. */
 export function mediaPath(filename, subfolder = "") {
   if (
@@ -44,9 +61,8 @@ export function mediaPath(filename, subfolder = "") {
     !outputMediaPattern.test(String(filename))
   )
     return null;
-  if (inDotFolder(subfolder) || path.isAbsolute(String(subfolder || ""))) return null;
-  const file = path.resolve(mediaRoot, String(subfolder || ""), String(filename));
-  return isInside(mediaRoot, file) ? file : null;
+  const folder = mediaFolder(String(subfolder || ""));
+  return folder && `${folder}${path.sep}${filename}`;
 }
 
 /** An existing media file, checked on its real path so a symlink cannot lead outside; null otherwise. */

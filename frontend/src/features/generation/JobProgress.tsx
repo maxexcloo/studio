@@ -2,7 +2,7 @@ import { Progress } from "@mantine/core";
 
 import { type QueueStatus, activeStatuses, pendingStatuses } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
-import type { QueueJob } from "../../types";
+import type { MediaItem, QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
 
 type JobState = {
@@ -13,6 +13,8 @@ type JobState = {
   queueWorker?: string;
   backend?: QueueJob["backend"];
   cancelling?: boolean;
+  retrying?: boolean;
+  permanent?: boolean;
   reason?: string;
 };
 
@@ -44,10 +46,11 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
   const { progress, queuePosition, status } = job;
   const base =
     (job.cancelling && "Stopping") ||
+    (job.retrying && status === "failed" && "Retrying Automatically") ||
     (job.operation === "upscale" && status === "running" && "Upscaling") ||
     (queueLabel && status === "waiting" && "Waiting") ||
     statusLabels[status];
-  const heading = queueLabel?.model ? `${base} – ${queueLabel.model}` : base;
+  const heading = queueLabel?.model ? `${base} · ${queueLabel.model}` : base;
   if (pendingStatuses.has(status) && queuePosition !== undefined) {
     const resource =
       status === "writing" ? "Prompt" : job.queueWorker || titleCase(job.backend || "Worker");
@@ -76,6 +79,16 @@ export function jobStatus(job: JobState, queueLabel?: { model?: string }) {
     .filter(Boolean)
     .join(" · ");
 }
+
+/** Failed for good: Studio isn't about to run it again by itself. */
+export const failedForGood = (job: JobState) =>
+  job.status === "failed" && (job.permanent || !job.retrying);
+/** Failed for good, but running it again may work. */
+export const retryable = (job: JobState) => failedForGood(job) && !job.permanent;
+
+/** A failure Studio recognised, with a headline and what to do; others show the worker's words. */
+export const explainedFailure = (items: MediaItem[] = []) =>
+  items.find((item) => item.failure?.hint)?.failure;
 
 export function jobReason(job: JobState) {
   return (

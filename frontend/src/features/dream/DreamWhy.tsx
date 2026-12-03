@@ -9,7 +9,7 @@ import { followed, viewerPath } from "../gallery/viewerLink";
 import type { DreamItem } from "./queries";
 
 /** How Dream came to make a result, from its arm (backend `DreamOrigin.arm`). */
-function source(arm = "") {
+export function dreamSource(arm = "") {
   const [kind, axis] = arm.split(":");
   if (kind === "explore")
     return axis === "profile"
@@ -50,7 +50,7 @@ export function DreamWhy({ item, question }: { item: DreamItem; question?: strin
     enabled: Boolean(dream && item.parentItemId && !recorded),
   }).data?.item;
   if (!dream) return null;
-  const from = dream.pair ? "Comparison" : source(dream.arm);
+  const from = dream.pair ? "Comparison" : dreamSource(dream.arm);
   const sourceResult = recorded ?? parent;
   const sourceLink = sourceResult
     ? {

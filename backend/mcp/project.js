@@ -1,7 +1,6 @@
 // A chat's project (domain/projects.ts): the project tool, and how generate keeps to its brief and constraints.
 import { z } from "zod";
 
-import { cardKinds } from "../../shared/characters.ts";
 import {
   briefSummary,
   fitProjectInput,
@@ -23,14 +22,12 @@ const tierWords = {
   "super fast": "turbo",
   ...Object.fromEntries(mcpTiers.map((t) => [t, t])),
 };
-const escape = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
 const maxChats = 500;
 const keptReferencesMs = 30 * 60_000;
 
 function requestedName(title, request, subject = "set|series") {
   if (!title || !request) return false;
-  const name = escape(title);
+  const name = RegExp.escape(title);
   const quoted = String.raw`(?:["“]${name}["”]|['‘]${name}['\u2019])`;
   const target = String.raw`(?:it|this(?:\s+(?:${subject}))?|(?:the|that|our|my)\s+(?:${subject}))`;
   const direct = String.raw`(?:call|name|title|label)\s+${target}\s+(?:as\s+)?(?:${quoted}|${name}(?=\s*(?:[.!?,;:]|$)))`;
@@ -251,7 +248,7 @@ export function assertAvoided({ name, brief }, prompts) {
     .filter(Boolean)
     .map((term) => ({
       term,
-      exact: new RegExp(`(?<![\\p{L}\\p{N}])${escape(term)}(?![\\p{L}\\p{N}])`, "iu"),
+      exact: new RegExp(`(?<![\\p{L}\\p{N}])${RegExp.escape(term)}(?![\\p{L}\\p{N}])`, "iu"),
     }));
   for (const [index, prompt] of prompts.entries())
     for (const { term, exact } of terms)
@@ -554,7 +551,7 @@ export function registerProjectTool({ tool, server, media, owner, refs, chat, na
       local_taste: z.boolean().optional().describe("Project-only ratings."),
       animation_theme: z.string().optional().describe('Theme ID, or "" for Automatic.'),
       cards: z
-        .partialRecord(z.enum(Object.keys(cardKinds)), z.string().min(1))
+        .partialRecord(z.enum(["characters"]), z.string().min(1))
         .optional()
         .describe("Library IDs. {} clears."),
       description: z.string().optional(),

@@ -1,12 +1,7 @@
 // Gallery records built from a run: its pending tiles, recorded settings and what ComfyUI's history
 // says it made. Pure functions, so code that only builds records never loads the gallery (store.js).
 import { animationModifierIds } from "../../shared/animate.ts";
-import {
-  cardKinds,
-  maxCardDescription,
-  maxCardName,
-  maxContextNotes,
-} from "../../shared/characters.ts";
+import { maxCardDescription, maxCardName, maxContextNotes } from "../../shared/characters.ts";
 import { videoPosterUrl } from "../../shared/media.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import { titleCase } from "../../shared/titles.ts";
@@ -115,7 +110,7 @@ export function storedResultSet(value) {
 function storedContext(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
   const context = {};
-  for (const { name: kind } of Object.values(cardKinds)) {
+  for (const kind of ["character", "outfit", "scene"]) {
     const name = shortText(value[kind]?.name, maxCardName);
     const description = shortText(value[kind]?.description, maxCardDescription);
     if (name) context[kind] = { name, ...(description ? { description } : {}) };
@@ -133,7 +128,6 @@ function storedContext(value) {
  * in every list.
  */
 export function listedRecord({
-  cardSuggestions: _cards,
   editSteps: _edit,
   motionIdeas: _motions,
   nextSteps: _steps,
@@ -152,7 +146,7 @@ export function listedRecord({
  */
 export function storedWritingRecord(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return null;
-  if (!["animate", "request", "dream", "set", "sheet"].includes(value.kind)) return null;
+  if (!["animate", "request", "dream", "set"].includes(value.kind)) return null;
   const model = typeof value.model === "string" ? value.model.trim().slice(0, 200) : "";
   const thinking = typeof value.thinking === "string" ? value.thinking.trim().slice(0, 20_000) : "";
   const modifiers = value.kind === "animate" ? animationModifierIds(value.modifiers) : [];
@@ -227,7 +221,7 @@ export function generationSettings(body) {
     comfyBackend: body.comfyBackend || defaultWorkerId(),
     workflow: body.workflow || "",
     profileId: body.profileId || "",
-    // The backend a combined profile ran on, so Exact Repeat and Recreate run it there again.
+    // The backend Studio routed a combined profile's run to.
     ...(body.profileBackend ? { profileBackend: String(body.profileBackend) } : {}),
     // The profile's name when it ran, for Details once the profile is renamed or removed.
     ...(body.profileName ? { profileName: String(body.profileName).slice(0, 200) } : {}),
@@ -238,6 +232,8 @@ export function generationSettings(body) {
     ...(body.quality ? { quality: String(body.quality) } : {}),
     ...(body.rebalance ? { rebalance: String(body.rebalance) } : {}),
     ...(body.transparent ? { transparent: true } : {}),
+    // The cloud model that refused the run before it moved to this one, and why.
+    ...(body.fallbackFrom ? { fallbackFrom: body.fallbackFrom } : {}),
     // The prompt as typed, before its LoRAs' trigger words, for reuse in the prompt field.
     ...(body.typedPrompt !== undefined ? { typedPrompt: String(body.typedPrompt) } : {}),
     ...(!grok

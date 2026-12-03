@@ -1,21 +1,15 @@
-import {
-  Button,
-  Divider,
-  Group,
-  Input,
-  MultiSelect,
-  Scroller,
-  SegmentedControl,
-  Stack,
-  Text,
-} from "@mantine/core";
+import { Button, Divider, Group, Scroller, SegmentedControl, Stack } from "@mantine/core";
 import { queryOptions, useQuery } from "@tanstack/react-query";
 import { ChevronDown, X } from "lucide-react";
 import { Fragment, type ReactNode, useState } from "react";
 
+import {
+  type GalleryDate,
+  type GalleryFacet,
+  galleryFacets,
+} from "../../../../shared/gallery-filters";
 import { galleryOrigins } from "../../../../shared/gallery-origin";
-import { loraName, profileNameParts } from "../../../../shared/profiles";
-import { titleCase } from "../../../../shared/titles";
+import { loraName, modelKeyName, profileNameParts } from "../../../../shared/profiles";
 import { api } from "../../api";
 import type { MediaKind, Profile } from "../../types";
 import { ChipPopup } from "../../ui/ChipPopup";
@@ -53,9 +47,6 @@ export interface FilterChip {
 }
 const keysOf = (option: GalleryFilterOption) => option.keys || [option.value];
 
-const facets = ["model", "lora", "size", "aspect", "tag", "origin"] as const;
-type Facet = (typeof facets)[number];
-type GalleryDate = "" | "day" | "week" | "month" | "year";
 /** Every rating menu's choices. All is liked and unrated: disliked results stay hidden. */
 export const ratingChoices: { value: GalleryReviewRating; label: string }[] = [
   { value: "all", label: "All" },
@@ -80,18 +71,17 @@ export const galleryDates: {
   value: Exclude<GalleryDate, "">;
   label: string;
   chip: string;
-  days: number;
 }[] = [
-  { value: "day", label: "Today", chip: "Today", days: 0 },
-  { value: "week", label: "Week", chip: "Past Week", days: 7 },
-  { value: "month", label: "Month", chip: "Past Month", days: 30 },
-  { value: "year", label: "Year", chip: "Past Year", days: 365 },
+  { value: "day", label: "Today", chip: "Today" },
+  { value: "week", label: "Week", chip: "Past Week" },
+  { value: "month", label: "Month", chip: "Past Month" },
+  { value: "year", label: "Year", chip: "Past Year" },
 ];
 
 /**
  * Every gallery filter: the facets (any value matches), a date range, a rating and Uploads.
  */
-export interface GalleryFilterValues extends Record<Facet, string[]> {
+export interface GalleryFilterValues extends Record<GalleryFacet, string[]> {
   date: GalleryDate;
   /** Limit the results to liked, unrated or disliked items; empty is All. */
   rating: Exclude<GalleryReviewRating, "all"> | "";
@@ -114,27 +104,7 @@ export const emptyGalleryFilters: GalleryFilterValues = {
   uploads: false,
 };
 
-/** The gallery request's filter parameters. */
-export function appendGalleryFilters(params: URLSearchParams, filters: GalleryFilterValues) {
-  for (const key of facets) for (const value of filters[key]) params.append(key, value);
-  if (filters.rating === "unrated") params.set("unrated", "1");
-  else if (filters.rating) params.set("rating", filters.rating);
-  if (filters.comparison) params.set("comparison", filters.comparison);
-  if (filters.viewed) params.set("viewed", filters.viewed);
-  params.set("uploads", filters.uploads ? "1" : "0");
-  if (filters.date) params.set("since", dateCutoff(filters.date).toISOString());
-  return params;
-}
-
-/** When a date choice starts. */
-function dateCutoff(date: Exclude<GalleryDate, "">) {
-  const since = new Date();
-  since.setHours(0, 0, 0, 0);
-  since.setDate(since.getDate() - galleryDates.find((option) => option.value === date)!.days);
-  return since;
-}
-
-export const galleryFacetsQuery = (kind?: MediaKind) =>
+const galleryFacetsQuery = (kind?: MediaKind) =>
   queryOptions({
     queryKey: ["gallery-filters", kind || ""],
     queryFn: () =>
@@ -147,29 +117,6 @@ export const galleryFacetsQuery = (kind?: MediaKind) =>
         tags: GalleryFilterOption[];
       }>(`/api/gallery/filters?type=${kind || ""}`),
   });
-
-/**
- * A recorded model no profile names (a file or a removed profile's id), read as words without its
- * folder, extension, backend or quantisation: "flux1-dev-fp8_e4m3fn.safetensors" reads "Flux1 Dev".
- */
-function modelKeyName(key: string) {
-  const words = (
-    key
-      .replace(/^custom:/, "")
-      .split(/[\\/]/)
-      .pop() || key
-  )
-    .replace(/\.(safetensors|gguf|ckpt|pth?|bin|sft)$/i, "")
-    .split(/[-_\s]+/)
-    .filter(
-      (word) =>
-        word &&
-        !/^(comfyui|radiance|bf16|fp(4|8|16|32)|iq\d+r|i8|nvfp4|mxfp4|e4m3fn|e5m2|scaled|gguf|nf4|int[48]|q\d(_k)?(_[a-z0-9]+)?)$/i.test(
-          word,
-        ),
-    );
-  return titleCase(words.join(" ")) || key;
-}
 
 /** One option per clean name, standing for every recorded value with that name, A–Z. */
 function byName(keys: string[], name: (key: string) => string): GalleryFilterOption[] {
@@ -226,7 +173,7 @@ function useFacetOptions(kind: MediaKind | undefined, value: GalleryFilterValues
       aspect: facets.data?.aspects || [],
       tag: facets.data?.tags || [],
       origin: galleryOrigins as GalleryFilterOption[],
-    } satisfies Record<Facet, GalleryFilterOption[]>,
+    } satisfies Record<GalleryFacet, GalleryFilterOption[]>,
   };
 }
 
@@ -277,7 +224,7 @@ export function useActiveFilters(
         ]
       : []),
     ...extra,
-    ...facets.flatMap((facet) => {
+    ...galleryFacets.flatMap((facet) => {
       const chosen = options[facet].filter((option) =>
         keysOf(option).some((key) => value[facet].includes(key)),
       );
@@ -397,38 +344,14 @@ function ChoiceChip({
   );
 }
 
-/** A filter chip that turns on and off with one tap, pressed while on. */
-function FilterToggle({
-  label,
-  on,
-  onToggle,
-  title,
-}: {
-  label: string;
-  on: boolean;
-  onToggle: () => void;
-  title?: string;
-}) {
-  return (
-    <Button
-      {...chipProps}
-      aria-pressed={on}
-      title={title}
-      variant={on ? "light" : "default"}
-      onClick={onToggle}
-    >
-      {label}
-    </Button>
-  );
-}
-
 /**
- * The Show filters the gallery and reference picker share.
+ * The Origin filter the gallery and reference picker share, with the picker's choice of Originals
+ * Only.
  */
 export function ShowToggles({
   value,
   onChange,
-  label = "Show",
+  label = "Origin",
   originalsOnly = false,
   onOriginalsOnly,
 }: Omit<FilterProps, "kind"> & {
@@ -437,37 +360,23 @@ export function ShowToggles({
   onOriginalsOnly?: (on: boolean) => void;
 }) {
   return (
-    <Input.Wrapper label={label} labelElement="div">
-      <Group gap={6} mt={4} role="group" aria-label={label}>
-        <FilterToggle
-          label="All Origins"
-          on={!value.origin.length}
-          onToggle={() => onChange({ ...value, origin: [] })}
+    <Stack gap="md">
+      <FilterChoices
+        multiple
+        label={label}
+        data={galleryOrigins}
+        value={value.origin}
+        onChange={(origin) => onChange({ ...value, origin })}
+      />
+      {onOriginalsOnly && (
+        <FilterChoices
+          label="Versions"
+          data={[{ value: "originals", label: "Originals Only" }]}
+          value={originalsOnly ? "originals" : null}
+          onChange={(choice) => onOriginalsOnly(Boolean(choice))}
         />
-        {galleryOrigins.map(({ value: origin, label }) => (
-          <FilterToggle
-            key={origin}
-            label={label}
-            on={value.origin.includes(origin)}
-            onToggle={() =>
-              onChange({
-                ...value,
-                origin: value.origin.includes(origin)
-                  ? value.origin.filter((item) => item !== origin)
-                  : [...value.origin, origin],
-              })
-            }
-          />
-        ))}
-        {onOriginalsOnly && (
-          <FilterToggle
-            label="Originals Only"
-            on={originalsOnly}
-            onToggle={() => onOriginalsOnly(!originalsOnly)}
-          />
-        )}
-      </Group>
-    </Input.Wrapper>
+      )}
+    </Stack>
   );
 }
 
@@ -489,7 +398,7 @@ export function GalleryFilterPanel({
   toggles?: ReactNode;
   datePicker?: ReactNode;
   mediaFacets?: boolean;
-  /** Offers the rating choices, where no view menu does. */
+  /** Offers the rating choices. */
   rating?: boolean;
   viewed?: boolean;
   comparison?: boolean;
@@ -504,75 +413,32 @@ export function GalleryFilterPanel({
       ...value.tag.filter((tag) => !counts.has(tag)).map((tag) => ({ value: tag, label: tag })),
     ],
   };
-  // A clean name stands for all its recorded values; typing any part of it finds it.
-  const many = (key: Facet, label: string) => (
-    <MultiSelect
-      size="sm"
-      aria-label={label}
+  // A clean name stands for all its recorded values; searching any part of it finds it.
+  const many = (key: GalleryFacet, label: string, searchable = false) => (
+    <FilterChoices
+      multiple
+      searchable={searchable}
       label={label}
-      placeholder={value[key].length ? undefined : "Any"}
-      data={lists[key]}
-      renderOption={
-        key === "tag"
-          ? ({ option }) => (
-              <Group gap={6} wrap="nowrap">
-                {option.label}
-                <Text span size="xs" c="dimmed">
-                  {counts.get(option.value)}
-                </Text>
-              </Group>
-            )
-          : undefined
-      }
+      data={lists[key].map((option) => ({
+        ...option,
+        count: key === "tag" ? counts.get(option.value) : undefined,
+      }))}
       value={lists[key]
         .filter((option) => keysOf(option).some((item) => value[key].includes(item)))
         .map((option) => option.value)}
       onChange={(next) =>
         onChange({
           ...value,
-          // In the order they were picked.
           [key]: next.flatMap((picked) =>
             keysOf(lists[key].find((option) => option.value === picked)!),
           ),
         })
       }
-      searchable
-      clearable
-      nothingFoundMessage="No Matches"
-      rightSection={value[key].length ? undefined : <ChevronDown size={14} />}
-      rightSectionPointerEvents="none"
-      comboboxProps={{ withinPortal: false }}
     />
   );
-  const choices = (key: "aspect" | "size", label: string) => (
-    <Input.Wrapper label={label}>
-      <Group gap={6} mt={4} role="group" aria-label={label}>
-        {options[key].map((option) => {
-          const on = value[key].includes(option.value);
-          return (
-            <FilterToggle
-              key={option.value}
-              label={option.label}
-              title={option.description}
-              on={on}
-              onToggle={() =>
-                onChange({
-                  ...value,
-                  [key]: on
-                    ? value[key].filter((item) => item !== option.value)
-                    : [...value[key], option.value],
-                })
-              }
-            />
-          );
-        })}
-      </Group>
-    </Input.Wrapper>
-  );
-  // Sections sort by name; Date keeps its order from Today back.
   const sections: { key: string; node: ReactNode }[] = [];
   if (mediaFacets && options.aspect.length > 0)
-    sections.push({ key: "Aspect Ratio", node: choices("aspect", "Aspect Ratio") });
+    sections.push({ key: "Aspect Ratio", node: many("aspect", "Aspect Ratio") });
   if (comparison)
     sections.push({
       key: "Comparison Status",
@@ -599,8 +465,8 @@ export function GalleryFilterPanel({
     ),
   });
   if (mediaFacets) {
-    sections.push({ key: "LoRAs", node: many("lora", "LoRAs") });
-    sections.push({ key: "Models", node: many("model", "Models") });
+    sections.push({ key: "LoRAs", node: many("lora", "LoRAs", true) });
+    sections.push({ key: "Models", node: many("model", "Models", true) });
   }
   if (rating)
     sections.push({
@@ -614,17 +480,16 @@ export function GalleryFilterPanel({
             onChange({
               ...value,
               rating: (choice ?? "") as GalleryFilterValues["rating"],
-              uploads: false,
             })
           }
         />
       ),
     });
-  if (toggles) sections.push({ key: "Show", node: toggles });
+  if (toggles) sections.push({ key: "Origin", node: toggles });
   if (mediaFacets && options.size.length > 0)
-    sections.push({ key: "Size", node: choices("size", "Size") });
+    sections.push({ key: "Size", node: many("size", "Size") });
   if (mediaFacets && lists.tag.length > 0)
-    sections.push({ key: "Tags", node: many("tag", "Tags") });
+    sections.push({ key: "Tags", node: many("tag", "Tags", true) });
   if (viewed)
     sections.push({
       key: "Viewed Status",
@@ -637,6 +502,7 @@ export function GalleryFilterPanel({
         />
       ),
     });
+  sections.sort((a, b) => compareNames(a.key, b.key));
   return (
     <Stack gap="md">
       {facets.error && (

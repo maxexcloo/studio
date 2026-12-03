@@ -9,7 +9,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { type PointerEvent, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type Change,
@@ -25,6 +25,7 @@ import { api } from "../../api";
 import { type Action, type ActionGroups } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
+import { keepFocus } from "../../ui/keepFocus";
 import { keepResultMenus } from "../taste/suggestions";
 import { recordUsage } from "../usage/recordUsage";
 import { SuggestionImpression } from "../usage/SuggestionImpression";
@@ -36,9 +37,6 @@ import {
 } from "./PromptAssistant";
 
 import classes from "./AskChange.module.css";
-
-// Pressing a field action keeps focus (and the phone keyboard) in the text.
-const keepFocus = (event: PointerEvent) => event.preventDefault();
 
 const actionLabels: Record<ChangeAction, string> = {
   edit: "Edit",
@@ -151,8 +149,7 @@ export function SendButton({
       <ActionIcon
         variant="filled"
         aria-label={label}
-        disabled={disabled}
-        loading={loading}
+        disabled={disabled || loading}
         onPointerDown={keepFocus}
         onClick={onClick}
       >
@@ -314,19 +311,33 @@ export const assistMenu = ({
   last: Action[];
 }): ActionGroups => {
   if (loading) return [[{ id: "loading", label: "Loading…", disabled: true }]];
-  const choices = keepTemplateOrder
-    ? templates
-    : [...templates].sort((a, b) => compareNames(a.label, b.label));
   const tail = [...custom, ...(suggestions ? [suggestions.refresh] : [])];
-  const ideas = suggestions?.options ?? [];
   return [
     settings,
-    choices.length ? ideas.map((idea) => ({ ...idea, icon: idea.icon ?? icons.assistant })) : ideas,
-    choices,
+    [...templateGroups(templates, keepTemplateOrder), ...(suggestions?.options ?? [])],
     tail,
     ...others,
     last,
   ];
+};
+
+/** Every template sits in a group, A–Z; ungrouped ones gather under General. */
+const templateGroups = (templates: Action[], keepOrder: boolean) => {
+  const loose = templates.filter((action) => !action.menu);
+  const general = keepOrder ? loose : [...loose].sort((a, b) => compareNames(a.label, b.label));
+  return [
+    ...templates.filter((action) => action.menu),
+    ...(general.length
+      ? [
+          {
+            id: "template-group:general",
+            label: "General",
+            disabled: general.every((action) => action.disabled) || undefined,
+            menu: [general],
+          },
+        ]
+      : []),
+  ].sort((a, b) => compareNames(a.label, b.label));
 };
 
 function templateChoices<T extends AssistantChangeOption>(
@@ -348,20 +359,17 @@ function templateChoices<T extends AssistantChangeOption>(
       disabled,
       onClick: () => pick(choice),
     };
-    if (!group) {
-      choices.push(option);
-      continue;
-    }
-    let members = groups.get(group);
+    const name = group || "General";
+    let members = groups.get(name);
     if (!members) {
       members = [];
-      groups.set(group, members);
-      choices.push({ id: `change-group:${group}`, label: group, disabled, menu: [members] });
+      groups.set(name, members);
+      choices.push({ id: `change-group:${name}`, label: name, disabled, menu: [members] });
     }
     members.push(option);
   }
   for (const members of groups.values()) members.sort((a, b) => compareNames(a.label, b.label));
-  return choices;
+  return choices.sort((a, b) => compareNames(a.label, b.label));
 }
 
 export function instructionTemplates(
@@ -453,7 +461,8 @@ export const requestTool = (
 });
 
 /**
- * The proposed action and the words it changes, below the prompt it fills.
+ * The proposed action and what it changes, below the prompt it fills: the writer's summary, or
+ * the changed words where it gave none.
  */
 export function ProposalLabel({
   proposal,
@@ -465,13 +474,13 @@ export function ProposalLabel({
   /** Names an action differently where it means something else, such as the composer's Recreate. */
   labels?: Partial<Record<ChangeAction, string>>;
 }) {
-  const { action, label, prompt } = proposal;
+  const { action, label, prompt, summary } = proposal;
   const changed = useMemo(
-    () => (action !== "upscale" && changeSummary(before, prompt, 160)) || label,
-    [action, before, label, prompt],
+    () => summary || (action !== "upscale" && changeSummary(before, prompt, 160)) || label,
+    [action, before, label, prompt, summary],
   );
   return (
-    <Text component="span" size="xs" className={classes.change}>
+    <Text component="span" size="xs" c="dimmed" className={classes.change}>
       <Badge component="span" size="xs" aria-label="Proposed Action">
         {labels?.[action] ?? actionLabels[action]}
       </Badge>

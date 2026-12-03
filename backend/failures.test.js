@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import test from "node:test";
 
+import { normalizeComfyError } from "./comfy/comfy.js";
 import { describeFailure, failureTitles } from "./failures.js";
 
 test("configuration documents every generation failure headline", () => {
@@ -49,24 +50,17 @@ test("a run with no saved image becomes a visible failure", () => {
   assert.match(failure.hint, /Save Image/);
 });
 
-test("each fixable failure names its one-click fix", () => {
+test("known failures get their headline", () => {
   assert.equal(
     describeFailure({
       message: "torch.OutOfMemoryError: CUDA out of memory. Tried to allocate 2 GiB",
-    }).fix,
-    "memory",
-  );
-  assert.equal(
-    describeFailure({
-      message: "Error while deserializing header: invalid header",
-      nodeType: "VAELoader",
-    }).fix,
-    "redownload",
+    }).title,
+    "The GPU ran out of memory",
   );
   assert.equal(
     describeFailure({ message: "Prompt outputs failed validation: Value not in list: ckpt_name" })
-      .fix,
-    "rescan",
+      .title,
+    "ComfyUI can't find a file this run uses",
   );
   assert.equal(
     describeFailure({ message: "ComfyUI no longer has this run. It may have restarted." }).title,
@@ -78,18 +72,42 @@ test("each fixable failure names its one-click fix", () => {
   );
 });
 
-test("an unrelated memory message is not called out of memory", () => {
-  assert.notEqual(
-    describeFailure({ message: "CUDA error: an illegal memory access was encountered" }).fix,
-    "memory",
+test("a rejected workflow input names its node and input", () => {
+  const raw = JSON.stringify({
+    error: {
+      type: "prompt_outputs_failed_validation",
+      message: "Prompt outputs failed validation",
+    },
+    node_errors: {
+      12: {
+        class_type: "LoadImage",
+        errors: [
+          {
+            type: "custom_validation_failed",
+            message: "Custom validation failed for node",
+            details: "image - Invalid image file: ref.png",
+            extra_info: { input_name: "image" },
+          },
+        ],
+      },
+    },
+  });
+  const friendly = normalizeComfyError(raw);
+  assert.equal(
+    friendly,
+    "Prompt outputs failed validation: LoadImage (image): Custom validation failed for node: image - Invalid image file: ref.png",
   );
+  const failure = describeFailure({ message: raw, friendly });
+  assert.equal(failure.title, "A workflow input was missing or invalid");
+  assert.match(failure.hint, /the LoadImage node's image input/);
+  assert.ok(failure.permanent);
 });
 
-test("a missing node names its class from ComfyUI's validation answer", () => {
-  const raw = `Comfy 400: {"error": {"type": "missing_node_type", "message": "Node 'Face fix' not found. The custom node may not be installed.", "extra_info": {"node_id": "4", "class_type": "FaceDetailer", "node_title": "Face fix"}}, "node_errors": {}}`;
-  const failure = describeFailure({ message: raw });
-  assert.equal(failure.fix, "node");
-  assert.equal(failure.missingNode, "FaceDetailer");
+test("an unrelated memory message is not called out of memory", () => {
+  assert.notEqual(
+    describeFailure({ message: "CUDA error: an illegal memory access was encountered" }).title,
+    "The GPU ran out of memory",
+  );
 });
 
 test("the plain summary leads while ComfyUI's own words stay in the detail", () => {
@@ -139,7 +157,6 @@ test("Radiance startup memory failures explain the model load and stay eligible 
   assert.equal(failure.title, "Radiance ran out of memory loading the model");
   assert.match(failure.hint, /worker's available memory/);
   assert.equal(failure.summary, message);
-  assert.equal(failure.fix, "retry");
   assert.equal(failure.permanent, false);
 });
 
@@ -148,7 +165,7 @@ test("an image transport failure names Radiance", () => {
     message: "Radiance: image connection failed while waiting for a response (ECONNRESET).",
   });
   assert.equal(failure.title, "Lost the connection to Radiance");
-  assert.equal(failure.fix, "retry");
+  assert.equal(failure.permanent, false);
 });
 
 test("missing parts fail for good; a dropped connection or a full GPU may not", () => {

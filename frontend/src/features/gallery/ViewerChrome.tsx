@@ -32,17 +32,20 @@ export function ViewerMetadata({
   const { profiles } = useGenerationActions();
   const summary = modelSummary(item, profiles);
   const { width, height } = mediaSource(item);
+  // A comparison's variant may name the model or steps the summary also gives; each shows once.
   const line = [
-    variant ?? comparisonVariant(item),
-    summary,
-    width && height ? `${width} × ${height}` : "",
-    videoDuration(item),
+    ...new Set([
+      variant ?? comparisonVariant(item),
+      ...summary.split(" · "),
+      width && height ? `${width} × ${height}` : "",
+      videoDuration(item),
+    ]),
   ]
     .filter(Boolean)
     .join(" · ");
   return (
     line && (
-      <Text size="xs" lh={1.25} truncate={!full} title={full ? undefined : line}>
+      <Text size="xs" lh={1.25} truncate={!full}>
         {line}
       </Text>
     )
@@ -57,12 +60,7 @@ export function ViewerTitle({
 }: TextProps & { item: MediaItem; title?: string; component?: "h2" }) {
   const timestamp = mediaTimestamp(item);
   return (
-    <Text
-      size="sm"
-      lh={1.25}
-      {...props}
-      title={[title, timestamp?.label].filter(Boolean).join(" · ")}
-    >
+    <Text size="sm" lh={1.25} {...props}>
       <Text component="strong" inherit fw={700}>
         {title}
       </Text>
@@ -75,6 +73,27 @@ export function ViewerTitle({
         </>
       )}
     </Text>
+  );
+}
+
+/**
+ * The viewer header's title and metadata panel. `wrap` lets the title take two lines and the
+ * metadata wrap, where nothing beside it needs the room.
+ */
+export function ViewerInfo({
+  item,
+  variant,
+  wrap,
+}: {
+  item: MediaItem;
+  variant?: string;
+  wrap?: boolean;
+}) {
+  return (
+    <Paper withBorder radius="md" px="sm" py={4} miw={0}>
+      <ViewerTitle item={item} {...(wrap ? { lineClamp: 2 } : { truncate: true })} />
+      <ViewerMetadata item={item} variant={variant} full={wrap} />
+    </Paper>
   );
 }
 
@@ -113,12 +132,7 @@ export function ViewerChrome({
     >
       <Group gap={6} wrap="nowrap" miw={0}>
         {/* Docked Details carries the title itself. */}
-        {item && !hideInfo && !(details?.opened && !details.phone) && (
-          <Paper withBorder radius="md" px="sm" py={4} miw={0}>
-            <ViewerTitle item={item} truncate />
-            <ViewerMetadata item={item} />
-          </Paper>
-        )}
+        {item && !hideInfo && !(details?.opened && !details.phone) && <ViewerInfo item={item} />}
         {label}
       </Group>
       <Group gap={6} wrap="nowrap" className={classes.topActions}>

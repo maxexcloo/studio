@@ -10,11 +10,13 @@ import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
 import { AccountMenuContent } from "../auth/AccountMenu";
+import { leaveForChat, useChatPage } from "../chat/links";
 
 export function HeaderOptions() {
   const location = useLocation();
   const { data } = useAccount();
   const phone = usePhone();
+  const chatPage = useChatPage();
   const installId = useId();
   const [install, setInstall] = useState(false);
   const canShowInstall = phone && document.documentElement.dataset.standalone === undefined;
@@ -32,6 +34,21 @@ export function HeaderOptions() {
           </Menu.Target>
         </PopupTooltip>
         <Menu.Dropdown>
+          {chatPage && (
+            <>
+              <Menu.Item
+                component="a"
+                href={chatPage.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={leaveForChat}
+                leftSection={<icons.external size={16} />}
+              >
+                Open Chat
+              </Menu.Item>
+              <Menu.Divider />
+            </>
+          )}
           <AccountMenuContent name={name} multi={multi}>
             {canShowInstall && (
               <Menu.Item
@@ -41,14 +58,17 @@ export function HeaderOptions() {
                 Install Studio
               </Menu.Item>
             )}
-            <Menu.Item
-              component={Link}
-              to="/library"
-              state={{ backgroundLocation: location }}
-              leftSection={<icons.library size={16} />}
-            >
-              Library
-            </Menu.Item>
+            {/* Wider screens open Library from its header icon. */}
+            {phone && (
+              <Menu.Item
+                component={Link}
+                to="/library"
+                state={{ backgroundLocation: location }}
+                leftSection={<icons.library size={16} />}
+              >
+                Library
+              </Menu.Item>
+            )}
             <Menu.Item
               component={Link}
               to="/settings"

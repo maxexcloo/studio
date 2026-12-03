@@ -18,6 +18,7 @@ import {
   type DrawerRootProps,
   FloatingIndicator,
   Input,
+  type MantineTheme,
   Menu,
   Modal,
   MultiSelect,
@@ -37,6 +38,7 @@ import {
   Tooltip,
   alpha,
   createTheme,
+  defaultCssVariablesResolver,
   getDefaultZIndex,
   rem,
 } from "@mantine/core";
@@ -65,8 +67,6 @@ export const backgrounds = {
 } as const satisfies Record<Background, { label: string; light: string; dark: string }>;
 /** Every action and row menu's width; their icons are 16px. */
 export const menuWidth = 220;
-/** Like's tint wherever a rating is coloured: Super Like, a set member's Like and a LoRA's Like. */
-export const likeColour = "pink";
 /** Popups flip and shift to stay 12 px inside the screen. */
 export const popupMiddlewares = { flip: true, shift: { padding: 12, crossAxis: true } };
 export type MotionSpeed = Appearance["motion"];
@@ -128,6 +128,12 @@ const dropdown = {
   "--popover-border-color": "var(--mantine-color-default-border)",
   boxShadow: "var(--mantine-shadow-lg)",
 } as CSSProperties;
+// Menus and wide chip popups (References, LoRAs) take the solid raised surface centred dialogs use.
+export const solidSurface = {
+  background: "var(--studio-glass-solid)",
+  backdropFilter: "none",
+  WebkitBackdropFilter: "none",
+} satisfies CSSProperties;
 // Title rows sit on their surface; dialogs scroll only their body beneath them.
 const overlayHeader = { background: "transparent" } satisfies CSSProperties;
 const overlayTitle = { fontWeight: 600 } satisfies CSSProperties;
@@ -359,7 +365,10 @@ export function studioTheme({
           middlewares: { ...popupMiddlewares, size: { padding: 12 } },
         },
         classNames: { dropdown: classes.menuDropdown },
-        styles: { dropdown, item: { minHeight: touch ? bar : 36 } },
+        styles: {
+          dropdown: { ...dropdown, ...solidSurface },
+          item: { minHeight: touch ? bar : 36 },
+        },
       }),
       // Dialogs sit centred on a raised plane: a dimmed backdrop (a blur there halves the frame
       // rate), a clear border and a deep shadow. Full-screen dialogs (the viewer, phone panels) fill
@@ -608,17 +617,23 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       "--studio-panel-min-height": "min(6rem, 18dvh)",
       "--studio-popup-width": "25rem",
       "--studio-popup-wide-width": "56rem",
+      "--studio-picker-height": "clamp(18rem, calc(100dvh - 440px), 620px)",
       "--studio-motion-duration": `${theme.other.motionDuration}ms`,
       "--studio-motion-exit": `${exitDuration(theme.other.motionDuration)}ms`,
       "--studio-ease-enter": easing.enter,
       "--studio-ease-exit": easing.exit,
       "--studio-scroll-behavior": theme.other.motionDuration ? "smooth" : "auto",
-      "--studio-like": `var(--mantine-color-${likeColour}-5)`,
       "--studio-glass-filter": transparency ? "blur(24px) saturate(1.5)" : "none",
-      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
+      // Page layers under Mantine's header (app), dialogs (modal) and popups (popover): sticky
+      // toolbars, then controls floating over the page, then the composer dock over the header.
+      "--studio-z-sticky": "5",
+      "--studio-z-float": "6",
+      "--studio-z-dock": "calc(var(--mantine-z-index-app) + 1)",
       "--mantine-primary-color-filled-hover": alpha("var(--mantine-primary-color-filled)", 0.9),
     },
+    // Mantine sets its placeholder per scheme, so each scheme restates it.
     dark: {
+      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
       "--mantine-color-body": background.dark,
       "--mantine-color-default": "#18181b",
       "--mantine-color-default-hover": "#27272a",
@@ -629,6 +644,7 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
       ...glassTokens("dark", transparency),
     },
     light: {
+      "--mantine-color-placeholder": "var(--mantine-color-dimmed)",
       "--mantine-color-body": background.light,
       "--mantine-color-default": "#ffffff",
       "--mantine-color-default-hover": "#f4f4f5",
@@ -646,3 +662,12 @@ export const cssVariablesResolver: CSSVariablesResolver = (theme) => {
     },
   };
 };
+
+// Mantine sets scheme variables on the root only, so a surface that stays dark in either scheme
+// (Dream's fullscreen stage) restates them beside its data-mantine-color-scheme="dark".
+export const darkScheme = (theme: MantineTheme) =>
+  ({
+    colorScheme: "dark",
+    ...defaultCssVariablesResolver(theme).dark,
+    ...cssVariablesResolver(theme).dark,
+  }) as CSSProperties;

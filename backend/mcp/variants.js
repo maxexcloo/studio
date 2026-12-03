@@ -2,6 +2,7 @@
 import { z } from "zod";
 
 import { compareVariants, comparisonTitle, letter } from "../../shared/compare.ts";
+import { withReferenceMode } from "../../shared/profiles.ts";
 import { prepareLoras } from "./controls.js";
 import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
@@ -20,7 +21,7 @@ export function registerVariantsTool({
   resolveOutput,
 }) {
   const api = (method, path, body, signal) => media.request(method, path, body, owner, { signal });
-  const link = (id) => `${media.publicUrl}/compare/${encodeURIComponent(id)}`;
+  const link = (id) => media.compareUrl(owner, id);
   const summary = ({
     id,
     createdAt,
@@ -269,12 +270,12 @@ export function registerVariantsTool({
           media.profiles("image", owner),
           media.loraInfos(owner),
         ]);
-        const { profileId, profileBackend, referenceAssets } = item.settings;
+        const { profileId, referenceAssets } = item.settings;
         const base = profiles.find(({ id }) => id === profileId);
         if (!base) throw new Error("The image's model is unavailable.");
         const references = Boolean(referenceAssets?.length);
-        const run = media.runProfile(base, { backend: profileBackend, references, loras: true });
-        const profile = references ? { ...run, ...run.imageModes?.reference } : run;
+        const run = media.runProfile(base, { references, loras: true });
+        const profile = references ? withReferenceMode(run) : run;
         variants = variants.map((option) => {
           if (!option.loras?.length) return option;
           const notes = [];

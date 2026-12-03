@@ -2,41 +2,28 @@ import { ActionIcon, Group, Menu, getDefaultZIndex } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import type { CardKind } from "../../../../shared/characters";
 import { post } from "../../api";
 import { menuWidth } from "../../theme";
 import type { ReferenceAsset } from "../../types";
 import { type Action, ActionMenuItems } from "../../ui/ActionBar";
 import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { ProposalLabel, assistMenu, proposalUndo, suggested } from "../generation/AskChange";
+import { assistMenu, proposalUndo, suggested } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
 
-type Field = "name" | "description";
 // Above the card's dialog, which sits over the desktop References popover (CardDialog).
 const zIndex = getDefaultZIndex("overlay") + 1;
-const nouns = { name: "Name", description: "Description" } as const;
 
 /**
- * A card field's AI menu: for a description, Improve rewrites the typed text to its kind's rules;
- * with `images` the text model reads, Suggestions of names or descriptions written from them, asked
- * for when it opens, then Custom… to say what to write and Refresh for others. Either replaces the
- * field in place, with Undo first in this menu and the change shown below it (`below`) until the
- * field next changes.
+ * A character's Name AI menu: Suggestions of names written from the `images` the text model reads,
+ * asked for when it opens, then Custom… to say what to write and Refresh for others. A pick replaces
+ * the field in place, with Undo first in this menu until the field next changes.
  */
-export function useCardIdeas({
-  kind,
-  field,
-  name = "",
+function useCardIdeas({
   images,
   value,
   onChange,
 }: {
-  kind: CardKind;
-  field: Field;
-  /** The card's name, which Improve writes for. */
-  name?: string;
-  /** Images the text model reads, for Suggestions; none without a model that reads them. */
   images: ReferenceAsset[];
   value: string;
   onChange: (value: string) => void;
@@ -46,14 +33,13 @@ export function useCardIdeas({
   const [custom, setCustom] = useState(false);
   const [picked, setPicked] = useState<{ before: string; after: string; how: string } | null>(null);
   const assetIds = images.map((asset) => asset.id);
-  const suggesting = assetIds.length > 0;
   const ask = (body: { request?: string; avoid?: string[] }) =>
-    post<{ options: string[] }>("/api/assistant/cards/ideas", { kind, field, assetIds, ...body });
-  const queryKey = ["card-ideas", kind, field, ...assetIds];
+    post<{ options: string[] }>("/api/assistant/cards/ideas", { assetIds, ...body });
+  const queryKey = ["card-ideas", "name", ...assetIds];
   const ideas = useQuery({
     queryKey,
     queryFn: () => ask({}),
-    enabled: requested && suggesting,
+    enabled: requested,
     staleTime: Infinity,
   });
   const standing = picked && value === picked.after ? picked : null;
@@ -68,40 +54,15 @@ export function useCardIdeas({
       if (request) pick(answer.options[0], "Custom");
     },
   });
-  const improve = useMutation({
-    mutationFn: () =>
-      post<{ description: string }>("/api/assistant/cards/improve", {
-        kind,
-        name: name.trim(),
-        description: value,
-      }),
-    onSuccess: ({ description }) => pick(description, "Improve"),
-  });
   const options = [...(ideas.data?.options ?? [])].sort(compareNames).map((idea): Action => ({
     id: `idea:${idea}`,
     label: idea,
     onClick: () => pick(idea, "Suggest"),
   }));
-  const noun = nouns[field];
-  // A description's Improve, after any Suggestions.
-  const improving: Action[][] =
-    field === "description"
-      ? [
-          [
-            {
-              id: "improve",
-              label: "Improve",
-              icon: icons.assistant,
-              disabled: !value.trim() || improve.isPending,
-              onClick: () => improve.mutate(),
-            },
-          ],
-        ]
-      : [];
   return {
     action: {
       id: "card-ideas",
-      label: suggesting ? `Suggest ${noun}` : "Improve",
+      label: "Suggest Name",
       icon: icons.assistant,
       heading: false,
       menu: [
@@ -112,51 +73,37 @@ export function useCardIdeas({
               setPicked(null);
             }),
         ),
-        ...(suggesting
-          ? assistMenu({
-              suggestions: suggested(options, {
-                loading: again.isPending || ideas.isFetching,
-                answered: Boolean(ideas.data || ideas.error || again.error),
-                failure: again.error?.message || ideas.error?.message,
-                onRefresh: () => again.mutate(undefined),
-              }),
-              templates: [],
-              custom: [
-                {
-                  id: "custom",
-                  label: "Custom…",
-                  icon: icons.custom,
-                  onClick: () => setCustom(true),
-                },
-              ],
-              others: improving,
-              last: [],
-            })
-          : improving),
+        ...assistMenu({
+          suggestions: suggested(options, {
+            loading: again.isPending || ideas.isFetching,
+            answered: Boolean(ideas.data || ideas.error || again.error),
+            failure: again.error?.message || ideas.error?.message,
+            onRefresh: () => again.mutate(undefined),
+          }),
+          templates: [],
+          custom: [
+            {
+              id: "custom",
+              label: "Custom…",
+              icon: icons.custom,
+              onClick: () => setCustom(true),
+            },
+          ],
+          others: [],
+          last: [],
+        }),
       ],
-      // Suggestions load as the menu opens; Improve alone runs on click.
-      ...(suggesting ? { onOpen: () => setRequested(true) } : {}),
+      onOpen: () => setRequested(true),
     } satisfies Action,
-    busy: improve.isPending ? "Improving…" : undefined,
-    error: improve.error?.message,
-    below: standing && (
-      <ProposalLabel
-        proposal={{ action: "edit", label: standing.how, request: "", prompt: value }}
-        before={standing.before}
-        labels={{ edit: standing.how }}
-      />
-    ),
     dialog: (
       <CustomDialog
         opened={custom}
         onClose={() => setCustom(false)}
-        title={`Custom ${noun}`}
+        title="Custom Name"
         zIndex={zIndex}
         action="Ask"
         label="Request"
-        placeholder={
-          field === "name" ? "What kind of name, like “short and Japanese”" : "What to stress"
-        }
+        placeholder="What kind of name, like “short and Japanese”"
         onSend={(request) => again.mutate(request)}
       />
     ),

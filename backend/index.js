@@ -10,7 +10,6 @@ import path from "node:path";
 import express from "express";
 import sharp from "sharp";
 
-import { cardKinds } from "../shared/characters.ts";
 import {
   isCloudProfile,
   loraDefaultStrength,
@@ -36,21 +35,16 @@ import {
   verifyAccountMcpToken,
 } from "./account-store.js";
 import { listenForAgentSignIn } from "./agent-sign-in.js";
-import { dreamVideoProfile } from "./animate-profile.js";
+import { animatedSourceId, dreamVideoProfile } from "./animate-profile.js";
 import { createAssistantContext } from "./assistant-context.js";
-import { promptAssistantOff, registerAssistantRoutes } from "./assistant-routes.js";
-import { isSlider, matchVideoLoras } from "./assistant.js";
-import { registerCardReferenceRoutes } from "./card-references.js";
 import {
-  addPickedReference,
-  cardOf,
-  refusal as cardRefusal,
-  createCard,
-  deleteCard,
-  listCards,
-  registerCardRoutes,
-} from "./cards.js";
-import { createCharacterSheets } from "./character-sheets.js";
+  describeExternalImage,
+  promptAssistantOff,
+  registerAssistantRoutes,
+} from "./assistant-routes.js";
+import { isSlider, isTargeted, matchVideoLoras } from "./assistant.js";
+import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.js";
+import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
 import {
   comfy,
@@ -172,7 +166,7 @@ import {
   loraInfos,
   uncensoredLoraNames,
 } from "./lora/info.js";
-import { recommendedNegative } from "./lora/prompts.js";
+import { withLoraTriggers } from "./lora/prompts.js";
 import { registerLoraRoutes } from "./lora/routes.js";
 import { loadLoraLibrary } from "./lora/stacks.js";
 import { registerMcpRoutes } from "./mcp/mcp.js";
@@ -239,6 +233,7 @@ import { installShutdown } from "./shutdown.js";
 import { registerStatusRoutes } from "./status-routes.js";
 import { registerUpscaleRoutes } from "./upscale/routes.js";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
+import { filledNegative } from "./validation.js";
 import { defaultSides, dreamWorkSettings } from "./work-defaults.js";
 import {
   dedicatedModelLibrary,
@@ -280,6 +275,12 @@ app.use((req, res, next) => {
     "close",
     track(() => routeLabel(req.method, req.originalUrl)),
   );
+  // Defaults a route may tighten (result links send no referrer and allow no framing).
+  res.set({
+    "Content-Security-Policy": "frame-ancestors 'self'",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "X-Content-Type-Options": "nosniff",
+  });
   next();
 });
 // Before anything reads a body: other websites and rebound hostnames stop here (request-guard.js).
@@ -293,7 +294,7 @@ for (const [name, migrate] of [
   try {
     migrate();
   } catch (error) {
-    logWarning(`The ${name} store couldn't take in the older files yet: ${error.message}`);
+    logWarning(`The ${name} start-up step failed: ${error.message}`);
   }
 }
 // GPU deployments Studio scales (runtime/bootstrap.ts); the control MCP tools and Settings › Workers drive it.
@@ -364,8 +365,8 @@ const mcp = registerMcpRoutes(app, {
       .map((job) => ({ reason: job.reason, at: Date.parse(job.updatedAt) })),
   cloudHeld: cloudLocalOnly,
   chatTaste: (ownerId) => tasteLines(taste.area(ownerId, "chats")),
+  accountPreferences,
 });
-app.use(express.json({ limit: "25mb" }));
 const cloudProvider = configuredCliProxy();
 const directCloud =
   cloudProvider &&
@@ -484,7 +485,6 @@ function requireSignedIn(req, res, next) {
   if (multiUserEnabled) return enforceMultiUserRequest(req, res, next, { accountForRequest });
   if (clientOf(req).thisComputer) return next();
   res.status(403).json({
-    ok: false,
     reason: "this-computer",
     error:
       "Only this computer can open this single-user Studio. Use account mode (STUDIO_MULTI_USER=1) for other devices.",
@@ -492,6 +492,8 @@ function requireSignedIn(req, res, next) {
 }
 
 app.use(requireSignedIn);
+// Bodies are read only once the gate lets a request through.
+app.use(express.json({ limit: "25mb" }));
 const runtimeRequester = (req) =>
   req.studioAccount?.userId ? `account:${req.studioAccount.userId}` : "local";
 registerRuntimeStatus(
@@ -554,6 +556,23 @@ const installedFiles = (info) => ({
     .filter((name) => name.startsWith("bbox/"))
     .map((name) => name.slice("bbox/".length)),
 });
+// The model library's last known files, refreshed in the background when unavailable.
+const latestInstalled = async () => {
+  if (dedicatedModelLibrary()) {
+    const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(5000) }).catch(
+      () => null,
+    );
+    if (inventory) return { files: installedWorkerFiles(inventory), current: true };
+  }
+  const { info, current } = libraryInventory({ refresh: true });
+  if (!info)
+    throw new Error(
+      modelLibraryWorker()
+        ? "Installed files are unknown until the model library's worker first answers."
+        : noWorkerMessage("models"),
+    );
+  return { files: installedFiles(info), current };
+};
 const libraryRoutes = registerLibraryRoutes(app, {
   presets: presetRoutes,
   catalogue: loraCatalogue,
@@ -568,23 +587,7 @@ const libraryRoutes = registerLibraryRoutes(app, {
     dedicatedModelLibrary()
       ? installedWorkerFiles(await refreshWorkerModels())
       : installedFiles((await loadComfyContext(defaultWorkerId())).info),
-  // The Library's list: the model library's last known files at once, refreshed in the background.
-  latestInstalled: async () => {
-    if (dedicatedModelLibrary()) {
-      const inventory = await refreshWorkerModels({ signal: AbortSignal.timeout(5000) }).catch(
-        () => null,
-      );
-      if (inventory) return { files: installedWorkerFiles(inventory), current: true };
-    }
-    const { info, current } = libraryInventory({ refresh: true });
-    if (!info)
-      throw new Error(
-        modelLibraryWorker()
-          ? "Installed files are unknown until the model library's worker first answers."
-          : noWorkerMessage("models"),
-      );
-    return { files: installedFiles(info), current };
-  },
+  latestInstalled,
   // Lookup says which ready profiles a link's base model fits.
   readyProfiles: async () =>
     ((await mediaModels(false)).models.profiles || []).filter(
@@ -691,6 +694,7 @@ registerGalleryReadRoutes(app, {
   store,
   near: (text) => imageSearch.near(text),
   similar: (item, strictness) => imageSearch.similar(item, strictness),
+  resultLink: mcp.resultLink,
 });
 
 registerLoraRoutes(app, { installedLoras });
@@ -747,10 +751,18 @@ const itemsRated = (ownerId, items, issue = "", strict = false, teach = true) =>
     strict,
   );
 };
+// Animating someone's own finished image likes it, whatever its rating was.
+const likeAnimated = (job) => {
+  const id = animatedSourceId(job);
+  const source = id && galleryItem(id, job.ownerId);
+  if (source?.type === "image" && source.status === "done" && source.rating !== "liked")
+    itemsRated(job.ownerId, setGalleryRatings([source.id], "liked", job.ownerId));
+};
 // A manual or chat iteration teaches taste.
 const jobAdmitted = (job) => {
   if (job.priority !== queuePriority.dream && (job.parentJobId || job.parentItemId))
     taste.record(job.ownerId, [tasteSignal("iterate", job.id, job.input)]);
+  if (job.priority !== queuePriority.dream && job.input.kind === "video") likeAnimated(job);
   captioner.interrupt();
   selfReview.interrupt();
   imageSearch.interrupt();
@@ -781,7 +793,14 @@ registerCardRoutes(app);
 registerVideoEditRoutes(app, { store });
 registerRecreateRoute(app, { store, describe: describeNow });
 registerGalleryImportRoute(app, { uploaded: (item) => void imageSearch.completed([item]) });
+const describeImage = (account, image) => describeExternalImage(assistantEngine, account, image);
+registerCivitaiBrowseRoutes(app, {
+  catalogue: () => loraCatalogue().entries({ throttleMs: 5000 }),
+  describeImage,
+  installed: async () => (await latestInstalled()).files,
+});
 registerLinkImportRoute(app, {
+  describeImage,
   importLink: libraryRoutes.importLink,
   uploaded: (item) => void imageSearch.completed([item]),
 });
@@ -826,7 +845,6 @@ const queueRuntime = createGenerationQueue({
   completed: (items) => {
     void enrichCompleted(items);
     void imageSearch.completed(items);
-    void characterSheets.completed(items);
     if (items.some((item) => item.dream)) dream.wake();
   },
   directCloud,
@@ -856,21 +874,14 @@ const admitGeneration = createGenerationAdmission({
   imageBatchSize: (input) => (input.kind === "image" ? customImageBatchSize(input) : undefined),
   admitted: jobAdmitted,
 });
-// Make Sheet (character-sheets.js): a character's design sheet, cut into its views once made.
-const characterSheets = createCharacterSheets({
-  admit: admitGeneration,
-  profiles: (account) => assistant.profiles({ studioAccount: account }),
-  account: (ownerId) => {
-    if (!multiUserEnabled) return undefined;
-    const account = ownerId ? accountAccessForId(ownerId) : null;
-    return account?.authenticated ? account : null;
-  },
-});
-characterSheets.register(app);
 app.post("/api/generate", async (req, res) => {
   const result = await admitGeneration(req.body || {}, req.studioAccount);
   res.status(result.status).json(result.payload);
 });
+const ownsItem = (ownerId, id) => {
+  const item = galleryItem(id);
+  return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
+};
 registerQueueRoutes(app, {
   store,
   queue: generationQueue,
@@ -881,10 +892,8 @@ registerQueueRoutes(app, {
     galleryJobItems(jobId)
       .filter((item) => (item.ownerId || "") === ownerId && !isGalleryHidden(item))
       .map(listedRecord),
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  hasMedia: hasGalleryMedia,
+  ownsItem,
   removeRetryTiles: (ownerId, jobIds) =>
     removeGalleryItems(galleryItems({ ownerId, jobIds, status: "failed" }, { ordered: false })),
 });
@@ -907,7 +916,7 @@ registerMigrationRoutes(app, {
   dataDir,
   adminRefusal,
 });
-const comparisons = registerCompareRoutes(app, {
+registerCompareRoutes(app, {
   store,
   admit: admitGeneration,
   validate: validateGenerationInput,
@@ -971,23 +980,6 @@ const comparisons = registerCompareRoutes(app, {
   // A pick proposes the project's new styles in Dream's Inbox; nothing changes until accepted.
   picked: ({ ownerId, projectId, axis }, choice, by) =>
     inbox.picked(ownerId, projectId, axis, choice, by),
-  card: (ownerId, comparisonId) => {
-    const found = cardOf(ownerId, comparisonId);
-    if (!found) return null;
-    const { kind, card, view } = found;
-    return { kind, id: card.id, name: card.name, ...(view ? { view } : {}) };
-  },
-  pickedReference: (ownerId, comparisonId, itemId) => {
-    try {
-      addPickedReference(ownerId, comparisonId, itemId);
-    } catch (error) {
-      logWarning(`Generate References: the pick of ${comparisonId} was not kept: ${error.message}`);
-    }
-  },
-});
-registerCardReferenceRoutes(app, {
-  profiles: (account) => assistant.profiles({ studioAccount: account }),
-  queue: comparisons.queue,
 });
 registerTasteRoutes(app, { taste, adminRefusal });
 registerChatChoiceRoutes(app, { dataDir });
@@ -1014,18 +1006,15 @@ registerReflectionRoutes(app, {
 /** Whether what the owner is offered may be worded explicitly: Uncensored Models, always in single-user mode. */
 const explicitFor = (ownerId) =>
   !ownerId || mayUseFeature(accountAccessForId(ownerId), "uncensoredModels");
-/** The account's cards of each kind, or null where it may not use Characters. */
-const accountCards = (ownerId) => {
-  if (cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined)) return null;
-  return Object.fromEntries(Object.keys(cardKinds).map((kind) => [kind, listCards(kind, ownerId)]));
-};
+/** The account's characters, or null where it may not use Characters. */
+const accountCharacters = (ownerId) =>
+  cardRefusal(ownerId ? accountAccessForId(ownerId) : undefined) ? null : listCharacters(ownerId);
 // Suggestions (domain/suggestions.ts): composer ideas from taste and next steps from each result.
 const suggestions = createSuggestions({
   taste,
   writer: tasteWriter,
   online: textOnline,
   explicit: explicitFor,
-  cards: accountCards,
   item: (ownerId, jobId, itemId) =>
     (itemId ? unseenDreamItem(ownerId, itemId, jobId) : undefined) ??
     filterVisibleGallery(
@@ -1069,7 +1058,7 @@ registerSuggestionRoutes(app, {
 });
 // Dream (domain/dream.ts): idle-time results from each account's taste and resolved settings.
 // It only queues work; it never places GPU workloads.
-const projects = createProjects({ cards: accountCards, dataDir });
+const projects = createProjects({ characters: accountCharacters, dataDir });
 const chatNotes = createChatNotes({ dataDir });
 const dream = createDream({
   dataDir,
@@ -1129,16 +1118,13 @@ const dream = createDream({
   writer: assistantEngine,
   text: textWriter,
   guide: assistant.guide,
-  // As submit validation (validation.js) recommends it.
   negative: (profile, input) =>
-    recommendedNegative(assistant.guide(profile), {
-      cfg: profile.capabilities?.cfg === false ? undefined : (input.cfg ?? profile.defaults?.cfg),
-      takesNegative: profile.capabilities?.negativePrompt !== false,
-      stack: input.loras || [],
-      infos: Object.fromEntries(
-        (input.loras || []).map(({ name }) => [name, catalogueLoraInfo(name)]),
-      ),
-    }),
+    filledNegative(
+      assistant.guide(profile),
+      profile,
+      profile.capabilities?.cfg === false ? undefined : (input.cfg ?? profile.defaults?.cfg),
+      input.loras,
+    ),
   gallery: (ownerId, query) => galleryItems({ ownerId, ...query }),
   unseenReadiness: unseenDreamReadiness,
   count: (ownerId, query) => countGalleryItems({ ownerId, ...query }),
@@ -1183,18 +1169,26 @@ const dream = createDream({
       avoid,
       loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
     }),
-  visibleSliders: async (ownerId, profile, caption, negative, names) =>
-    (
-      await assistantEngine?.matchLoras({
-        profile,
-        prompt: caption,
-        negative,
-        loras: names.map((name) => ({ name, info: catalogueLoraInfo(name) })),
-        limit: names.length,
-        writer: textWriter(ownerId),
-        signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
-      })
-    )?.loras.map(({ name }) => name) ?? [],
+  loraDescription: (name) => catalogueLoraInfo(name).description,
+  loraTargeted: (name) => isTargeted({ name, info: catalogueLoraInfo(name) }),
+  // With the trigger words a run adds, since a concept's trigger puts its target in the shot.
+  visibleLoras: async (ownerId, profile, text, negative, names) => {
+    const infos = Object.fromEntries(names.map((name) => [name, catalogueLoraInfo(name)]));
+    const stack = names.map((name) => ({ name, strength: 1 }));
+    return (
+      (
+        await assistantEngine?.matchLoras({
+          profile,
+          prompt: withLoraTriggers(text, stack, infos),
+          negative,
+          loras: names.map((name) => ({ name, info: infos[name] })),
+          limit: names.length,
+          writer: textWriter(ownerId),
+          signal: AbortSignal.any([stopping.signal, AbortSignal.timeout(10_000)]),
+        })
+      )?.loras.map(({ name }) => name) ?? []
+    );
+  },
   // Library imports and their Inspiration are administration, shared across Studio, so only an
   // administrator's Dream, or single-user mode's, draws on them. A saved Civitai image is listed
   // once, by its gallery copy; files that are not installed drop out where Dream fits the LoRAs to
@@ -1252,9 +1246,9 @@ const dream = createDream({
       localParked: models.backends?.video?.parked === true,
     });
   },
-  cards: accountCards,
+  characters: accountCharacters,
   inbox: {
-    propose: (ownerId, account) => inbox.propose(ownerId, account),
+    propose: (ownerId) => inbox.propose(ownerId),
     drafts: (ownerId) => inbox.drafts(ownerId),
   },
   admit: admitGeneration,
@@ -1269,10 +1263,6 @@ const inbox = createInbox({
   writer: assistantEngine,
   text: dream.text,
   online: textOnline,
-  cards: accountCards,
-  createCard,
-  deleteCard,
-  reference: (account, itemId) => referenceAssetForAccount(account, itemId),
   likeness: (a, b) => imageSearch.likeness(a, b),
   dream,
   items: (ownerId, ids) => resultNumbers.numbered(galleryItems({ ownerId, ids })),
@@ -1496,10 +1486,7 @@ registerJobRoutes(app, { store, queue: generationQueue });
 const mcpDomainRequest = createMcpDomainRequest({
   app,
   admit: admitGeneration,
-  ownsItem: (ownerId, id) => {
-    const item = galleryItem(id);
-    return Boolean(item && (item.ownerId || "") === ownerId && !isGalleryHidden(item));
-  },
+  ownsItem,
 });
 registerGalleryErrorRoutes(app);
 
@@ -1522,9 +1509,7 @@ registerComfyMediaRoutes(app);
 const dist = path.join(projectRoot, "dist");
 // An unknown API route must fail as JSON, never fall through to the app page.
 app.all("/api/*splat", (_req, res) =>
-  res
-    .status(404)
-    .json({ ok: false, error: "Unknown API route. If Studio was updated, restart it." }),
+  res.status(404).json({ error: "Unknown API route. If Studio was updated, restart it." }),
 );
 
 if (fs.existsSync(dist)) serveApp(app, dist);
@@ -1547,6 +1532,7 @@ server.once("error", (error) => {
   process.exit(1);
 });
 const agentSignIn = multiUserEnabled ? listenForAgentSignIn() : undefined;
+await imageSearch.warm();
 let warmup;
 let galleryRecovery;
 let jobRecovery;

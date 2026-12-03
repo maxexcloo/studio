@@ -105,9 +105,7 @@ explicit slot IDs when references are reordered.
 ### Reference Roles
 
 A slot's `role` says where its reference goes (`start`, `end` or a plain
-`reference`) or what it guides: `identity`, `layout` (Pose/Layout), `outfit`,
-`pose` or `style`. Use Outfit or Pose only where the mapped input guides that
-aspect of an edit.
+`reference`) or what it guides: `style`.
 A guiding slot may map the graph input that sets how strongly it guides, such
 as an IP-Adapter's `weight` or `StyleModelApply`'s `strength`; the composer then
 offers a Strength for it, and MCP `generate` takes `reference_strengths`:
@@ -126,9 +124,7 @@ The graph's saved value is the default; `min` and `max` default to 0 and 2.
 Slots without a role or strength are plain references. On an image profile that doesn't
 edit with its references, the start slot (else the first) is an img2img start
 image unless it guides, and the References sheet says so; its Strength there is
-the profile's mapped `denoise`. A character's image goes into an `identity` slot
-(such as PuLID's face input), and Studio picks such a profile for a character
-alongside the families that edit with references.
+the profile's mapped `denoise`.
 
 ## Power LoRA Loader
 

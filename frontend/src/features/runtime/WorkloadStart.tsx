@@ -2,9 +2,14 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 
 import type { RuntimeOperation, RuntimePreview } from "../../../../shared/runtime";
-import { api, post } from "../../api";
+import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
+import {
+  PlacementChanges,
+  applyPlacement,
+  previewPlacement,
+  runtimeStatusQuery,
+} from "./placement";
 
 interface StartRequest {
   label: string;
@@ -33,8 +38,7 @@ export function useWorkloadStart(enabled: boolean) {
     },
   });
   const preview = useMutation({
-    mutationFn: (candidates: string[]) =>
-      post<RuntimePreview>("/api/runtime/preview", { start: candidates }),
+    mutationFn: (candidates: string[]) => previewPlacement({ start: candidates }),
   });
   const operation = useQuery({
     queryKey: ["runtime-operation", operationId],

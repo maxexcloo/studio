@@ -20,7 +20,6 @@ import type { Account } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { StudioLogo } from "../../ui/StudioLogo";
-import type { McpTokenStatus } from "../settings/PersonalMcpToken";
 
 interface AccountStatus {
   mode: string;
@@ -31,7 +30,6 @@ interface AccountStatus {
   /** The chat site (STUDIO_CHAT_URL) the navigation links to, if the deployment names one. */
   chatUrl?: string;
   redlibEmbedUrl?: string;
-  redlibMultiUrl?: string;
   redlibUrl?: string;
 }
 export const accountQuery = queryOptions({
@@ -52,10 +50,6 @@ export function useGroupFeature(
 ) {
   return useAccount().data?.account?.features?.[feature] !== false;
 }
-export const ownAccountQuery = queryOptions({
-  queryKey: ["own-account"],
-  queryFn: () => api<{ account: Account; mcp?: McpTokenStatus }>("/api/accounts/me"),
-});
 // Remember the page in this tab through the sign-in redirect.
 const oidcAttempt = "studio-oidc-attempt";
 const oidcStart = "/api/accounts/oidc/start";
@@ -223,7 +217,7 @@ export function AccountGate({ children }: { children: ReactNode }) {
                   <Button
                     type="submit"
                     leftSection={bootstrap ? <icons.add size={16} /> : undefined}
-                    loading={signIn.isPending}
+                    disabled={signIn.isPending}
                     fullWidth
                     mt="sm"
                   >

@@ -1,4 +1,5 @@
 import { ownerIdForRequest } from "./account-ownership.js";
+import { directRoute } from "./domain/direct-route.ts";
 import {
   clearPromptHistory,
   forgetPrompts,
@@ -8,21 +9,30 @@ import {
   setPromptLiked,
 } from "./prompt-history.js";
 
-/** Each account's prompt history (prompt-history.js): list, like, forget and clear. */
+/**
+ * Each account's prompt history (prompt-history.js): list, like, forget and clear. MCP's
+ * preferences tool shares the listing and Keep Recent Prompts.
+ */
 export function registerPromptHistoryRoutes(app) {
-  app.get("/api/prompts", (req, res) => {
-    res.setHeader("Cache-Control", "private, no-store, max-age=0");
-    const ownerId = ownerIdForRequest(req);
-    res.json({
-      prompts: listPrompts(req.query.kind, ownerId),
-      enabled: promptHistoryEnabled(req.query.kind, ownerId),
-    });
+  directRoute(app, "GET", "/api/prompts", (account, { query }) => {
+    const ownerId = account?.userId || "";
+    return {
+      status: 200,
+      headers: { "Cache-Control": "private, no-store, max-age=0" },
+      payload: {
+        prompts: listPrompts(query.kind, ownerId),
+        enabled: promptHistoryEnabled(query.kind, ownerId),
+      },
+    };
   });
 
-  app.post("/api/prompts/enabled", (req, res) => {
-    const ownerId = ownerIdForRequest(req);
-    const prompts = setPromptHistoryEnabled(req.body?.enabled !== false, ownerId);
-    res.json({ ok: true, prompts, enabled: promptHistoryEnabled("positive", ownerId) });
+  directRoute(app, "POST", "/api/prompts/enabled", (account, { body }) => {
+    const ownerId = account?.userId || "";
+    const prompts = setPromptHistoryEnabled(body?.enabled !== false, ownerId);
+    return {
+      status: 200,
+      payload: { ok: true, prompts, enabled: promptHistoryEnabled("positive", ownerId) },
+    };
   });
 
   app.post("/api/prompts/pin", (req, res) => {

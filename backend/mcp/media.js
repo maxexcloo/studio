@@ -9,12 +9,19 @@ import {
   isCloudVideoProfile,
   loraName,
   loraRejection,
+  modelKeyName,
+  pictureSlots,
   profileBackendLabels,
-  runBackend,
+  profileForRun,
+  profileOnBackend,
+  slotMedia,
+  withReferenceMode,
 } from "../../shared/profiles.ts";
 import {
-  isResolution,
+  availableResolutions,
+  decodesTiled,
   maxImageCount,
+  profileStartingSize,
   selectedResolution,
   withResolution,
 } from "../../shared/resolution.ts";
@@ -27,9 +34,9 @@ import { topCaptionTags } from "../gallery/filters.js";
 import { profileAspectSize } from "../generation-defaults.js";
 import { maxMaskBytes } from "../inpaint.js";
 import { compatibleLoras } from "../lora/policy.js";
-import { recommendedNegative } from "../lora/prompts.js";
 import { mcpLinkKey, mcpOwnership } from "../persistence/mcp-ownership.ts";
 import { runtimeDatabase, savedDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { quotaRefusal } from "../providers/cliproxy.ts";
 import { imageMimes } from "../reference-names.js";
 import {
   assertAdjustable,
@@ -40,6 +47,7 @@ import {
   mcpGenerationCount,
   prepareLoras,
   resolveLoraName,
+  savedVideoLength,
   varyLoras,
   videoLength,
 } from "./controls.js";
@@ -115,6 +123,8 @@ const sheetGap = 8;
 const sheetGround = "#18181b";
 // An "all" Result covers a conversation's most recent results.
 const maxListedResults = 24;
+// A result link's public page shows at most this many of its newest results.
+const maxPageResults = 100;
 // A search summary reads at most this many results, and names the most common few of each.
 const summaryItems = 5000;
 const summaryTop = 12;
@@ -134,8 +144,11 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before,
   after,
+  viewFilters,
 }) => ({
   q: query,
   type: kind,
@@ -152,8 +165,11 @@ const galleryFilters = ({
   size,
   tag,
   sort,
+  similar,
+  strictness,
   before: before && `${before}T23:59:59.999Z`,
   since: after,
+  viewFilters,
 });
 const maxShownResults = 8;
 /** Refuses prompts × count over `max` (the schemas cap each alone), saying how to split. */
@@ -171,8 +187,6 @@ export function assertJobCount(prompts = 1, count = 1, max = maxJobsPerCall) {
 // A cloud provider that refused for authorisation or quota is skipped this long, so cloud video the user asks for doesn't queue doomed jobs.
 const cloudPauseMilliseconds = 10 * 60 * 1000;
 const cloudQuotaMessage = "Cloud video unavailable (quota).";
-const cloudRefusal =
-  /\b(?:401|402|403|429)\b|quota|unauthori[sz]ed|forbidden|insufficient|credit|billing|rate.?limit|exhausted/i;
 const aborted = () => {
   const error = new Error(
     "The wait ended because the request was cancelled. The generation continues; collect it later with result.",
@@ -279,8 +293,28 @@ export function outputIndex(item) {
  * A page titled `title` (in its tab and heading), with `css` beside the shared style; the static
  * CSP allows inline style and no script.
  */
-export const resultPage = (title, body, css = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title><style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+export const resultPage = (title, body, css = "", head = "") =>
+  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>${head}<style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
+
+/**
+ * A result link's public page (McpMedia.publicPage): its results' media, or a note that it is
+ * still running, which refreshes the page, and Open in Studio for a signed-in viewer.
+ */
+export function resultsPage({ title, items, running, studio }) {
+  const figure = ({ type, caption, src, preview }) =>
+    `<figure>${
+      type === "video"
+        ? `<video src="${escapeHtml(src)}" controls playsinline preload="metadata"></video>`
+        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}" loading="lazy"></a>`
+    }${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
+  const image = items.find((item) => item.preview)?.preview;
+  return resultPage(
+    title,
+    `${running ? "<p>Still generating. The page refreshes until it finishes.</p>" : ""}<main${items.length === 1 ? ' class="one"' : ""}>${items.map(figure).join("")}</main><p><a href="${escapeHtml(studio)}">Open in Studio</a></p>`,
+    "main{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}figure{margin:0}img,video{display:block;width:100%;height:auto;border-radius:.25rem}main.one{grid-template-columns:1fr}main.one img,main.one video{max-height:80vh;object-fit:contain}figcaption{margin-top:.25rem}",
+    `<meta property="og:title" content="${escapeHtml(title)}">${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ""}${running ? '<meta http-equiv="refresh" content="10">' : ""}`,
+  );
+}
 
 export class McpMedia {
   constructor({
@@ -410,14 +444,13 @@ export class McpMedia {
     );
     return (id) => names.get(id) || "";
   }
-  /** A gallery item's readable model: its profile's short name, else what the item recorded. */
+  /** A gallery item's readable model: its profile's short name, else what the item recorded, read as words. */
   async itemModels(owner) {
     const named = await this.profileNames(owner);
-    return (item) =>
-      named(item.settings?.profileId) ||
-      item.settings?.modelName ||
-      item.model ||
-      item.settings?.profileId;
+    return (item) => {
+      const recorded = item.settings?.modelName || item.model || item.settings?.profileId;
+      return named(item.settings?.profileId) || (recorded ? modelKeyName(recorded) : undefined);
+    };
   }
   async profiles(kind = "all", owner = "") {
     const models = await this.catalogue(owner);
@@ -446,30 +479,16 @@ export class McpMedia {
     };
   }
   profileForBackend(profile, backend) {
-    const option = profile.backendOptions?.find((option) => option.id === backend);
-    if (!option?.profile) return profile;
-    const { backendOptions, failing, workerIds, availability, readiness } = profile;
-    return this.profileWithPrompting({
-      ...option.profile,
-      backendOptions,
-      failing,
-      workerIds,
-      availability,
-      readiness,
-      ready: option.ready,
-      readyReason: option.reason,
-    });
+    const run = profileOnBackend(profile, backend);
+    return run === profile ? profile : this.profileWithPrompting(run);
   }
   /**
    * The profile a run uses: a combined profile's backend for a run with or without references and
    * LoRAs (runBackend), whose own sizes, slots and defaults then apply.
    */
-  runProfile(profile, { backend, references = false, loras = false } = {}) {
-    if (!profile.backend) return profile;
-    return this.profileForBackend(
-      profile,
-      runBackend(profile.backendOptions, profile.backend, backend, references, loras),
-    );
+  runProfile(profile, { references = false, loras = false } = {}) {
+    const run = profileForRun(profile, references, loras);
+    return run === profile ? profile : this.profileWithPrompting(run);
   }
 
   /**
@@ -496,7 +515,10 @@ export class McpMedia {
     const ready = eligible ? listed.filter(eligible) : listed;
     if (eligible && listed.length && !ready.length)
       throw new Error("No available model offers the requested controls.");
-    const defaultId = models.defaults?.[kind === "video" ? "videoModel" : "imageModel"];
+    const editId = references && kind === "image" ? models.defaults?.editModel : "";
+    const defaultId = ready.some((profile) => profile.id === editId)
+      ? editId
+      : models.defaults?.[kind === "video" ? "videoModel" : "imageModel"];
     const defaultSide = isCloudProfile(ready.find((profile) => profile.id === defaultId));
     // Near the cloud's usage limit a cloud default gives way to a local profile; asked for, it still runs.
     const held =
@@ -518,7 +540,7 @@ export class McpMedia {
       const infos = await this.loraInfos(owner);
       const usable = (listed) => {
         const backend = this.runProfile(listed, { references: Boolean(references), loras: true });
-        const profile = references ? { ...backend, ...backend.imageModes?.reference } : backend;
+        const profile = references ? withReferenceMode(backend) : backend;
         return (
           profile.capabilities?.lora !== false &&
           loras.every(({ name }) => {
@@ -629,7 +651,7 @@ export class McpMedia {
    * the same failure again never extends the pause; returns whether this was one.
    */
   noteCloudRefusal(text, at = Date.now()) {
-    if (!cloudRefusal.test(String(text || ""))) return false;
+    if (!quotaRefusal.test(String(text || ""))) return false;
     this.cloudUnavailableUntil = Math.max(this.cloudUnavailableUntil, at + cloudPauseMilliseconds);
     return true;
   }
@@ -665,8 +687,11 @@ export class McpMedia {
     );
     if (!profile) throw new Error("Choose a ready profile from models.");
     profile = this.runProfile(profile, {
-      backend: request.profile_backend,
-      references: Boolean(request.reference_asset_ids?.length),
+      references: Boolean(
+        request.reference_asset_ids?.length ||
+        request.video_reference_ids?.length ||
+        request.audio_reference_ids?.length,
+      ),
       loras: Boolean(request.loras?.length),
     });
     const cloud = isCloudVideoProfile(profile);
@@ -675,8 +700,7 @@ export class McpMedia {
       throw new Error(
         `${cloudQuotaMessage} The cloud provider refused recent jobs, so Studio queues no cloud video for about ${this.cloudPause()} more minute${this.cloudPause() > 1 ? "s" : ""}. Tell the user video needs the local video worker until the quota returns.`,
       );
-    if (request.reference_asset_ids?.length)
-      profile = { ...profile, ...profile.imageModes?.reference };
+    if (request.reference_asset_ids?.length) profile = withReferenceMode(profile);
     const { controls: adjustable, args, ignored: skipped } = assertAdjustable(profile, request);
     const {
       profile_id,
@@ -689,6 +713,8 @@ export class McpMedia {
       write,
       loras = [],
       reference_asset_ids = [],
+      video_reference_ids = [],
+      audio_reference_ids = [],
       reference_role,
       reference_strengths = [],
       mask_asset_id,
@@ -697,9 +723,6 @@ export class McpMedia {
       guide_frame,
       // Set by generate only, never by a caller: the slot each reference fills, by place.
       reference_slots = [],
-      // Set by generate only: each prompt's own references after those, `{ assetId, slot }` (a shot's
-      // outfit and scene card images, shared/characters.ts cardImageSlots).
-      prompt_references = [],
       count = mcpGenerationCount,
       seed,
       negative_prompt,
@@ -723,16 +746,8 @@ export class McpMedia {
     const stack = loras.length ? prepareLoras(profile, infos, loras, loraNotes) : [];
     // What the submission changed or left out, said before anything else in the reply.
     const changes = [skipped, ...loraNotes];
-    // The guide's recommended negative when the caller gave none (only where the profile takes one, above CFG 1).
-    if (negative_prompt === undefined && adjustable.negative_prompt) {
-      const filled = recommendedNegative(profile.prompting, {
-        cfg: cfg ?? profile.defaults?.cfg,
-        stack,
-        infos,
-      });
-      if (filled) controls.negative = filled;
-    }
-    const slots = profile.mediaInputs || [];
+    const allSlots = profile.mediaInputs || [];
+    const slots = pictureSlots(allSlots);
     // Each reference fills the slot at its place, unless generate placed it (a character's image
     // goes to an Identity slot).
     const placed = reference_asset_ids.map((id, index) => ({
@@ -746,13 +761,21 @@ export class McpMedia {
       throw new Error(
         `${profile.label || profile.id}${profile.backend ? ` on ${profileBackendLabels[profile.backend] || profile.backend}` : ""} takes ${slots.length ? `at most ${slots.length}` : "no"} reference${slots.length === 1 ? "" : "s"}; pass ${slots.length ? `${slots.length} or fewer` : "none"}.`,
       );
-    if (slots.some((slot) => slot.required && !placed.some((item) => item.slot === slot.id)))
+    // Video and audio slots take Gallery videos (generate checked them), in slot order.
+    for (const [kind, ids] of [
+      ["video", video_reference_ids],
+      ["audio", audio_reference_ids],
+    ]) {
+      const open = allSlots.filter((slot) => slotMedia(slot) === kind);
+      if (ids.length > open.length)
+        throw new Error(
+          `${profile.label || profile.id} takes ${open.length ? `at most ${open.length}` : "no"} ${kind} reference${open.length === 1 ? "" : "s"}.`,
+        );
+      placed.push(...ids.map((id, index) => ({ slot: open[index].id, assetId: id })));
+    }
+    if (allSlots.some((slot) => slot.required && !placed.some((item) => item.slot === slot.id)))
       throw new Error("Supply the references required by this profile.");
-    for (const id of [
-      ...reference_asset_ids,
-      ...prompt_references.flat().map((item) => item.assetId),
-    ])
-      this.own(owner, id, "assets");
+    for (const id of reference_asset_ids) this.own(owner, id, "assets");
     if (reference_role !== undefined) {
       if (!reference_asset_ids.length || profile.aspectPolicy !== "reference")
         throw new Error(
@@ -785,9 +808,12 @@ export class McpMedia {
             maxImageCount,
           )
         : 1;
+    const { resolution: startingResolution } = profileStartingSize(profile);
     const body = {
       ...profile.defaults,
       ...profileAspectSize(profile),
+      ...(startingResolution && { resolution: startingResolution }),
+      ...savedVideoLength(profile, profile.videoPreference?.videoSeconds),
       // Smart upscale only when the call asked for it, never from a profile default.
       autoUpscale: null,
       ...controls,
@@ -816,8 +842,17 @@ export class McpMedia {
           }
         : {}),
     };
-    // A video's length comes only from Reuse's length (videoLength).
-    for (const key of ["width", "height", "steps", "duration", "frames", "fps"])
+    // Explicit sizes and lengths take precedence over the starting defaults.
+    for (const key of [
+      "width",
+      "height",
+      "steps",
+      "duration",
+      "frames",
+      "fps",
+      "sound",
+      "transparent",
+    ])
       if (args[key] !== undefined) body[key] = args[key];
     // A profile framed by its reference draws at the primary reference's proportions, as the
     // composer does, unless that reference only guides (reference_role "reference").
@@ -840,8 +875,13 @@ export class McpMedia {
         );
       body.resolution = native;
     } else {
-      if (resolution && !isResolution(resolution))
-        throw new Error("This model does not offer that resolution.");
+      const offered = availableResolutions(profile);
+      if (resolution && !offered.includes(resolution))
+        throw new Error(
+          offered.length
+            ? `Choose a native resolution for this model: ${offered.join(", ")}.`
+            : `${profile.label || profile.id} has no resolution choice; leave resolution out.`,
+        );
       body.resolutionTier = resolution || selectedResolution(body, profile);
     }
     Object.assign(body, withResolution(body, profile));
@@ -883,12 +923,7 @@ export class McpMedia {
       body.inpaint = { mask: `data:image/png;base64,${mask.toString("base64")}` };
     }
     const ignored = changes.filter(Boolean).join(" ");
-    // Large draws decode in tiles, matching the browser's generation path.
-    if (
-      profile.kind === "image" &&
-      (Math.max(body.width, body.height) >= 2048 || body.width * body.height >= 2048 * 1152)
-    )
-      body.tiledDecode = true;
+    if (decodesTiled(profile.kind, body.width, body.height)) body.tiledDecode = true;
     const writing = write?.animate ? { kind: "animate", ...write.animate } : null;
     const vary = Boolean(result_set) && !request.comparison && stack.some((lora) => !lora.fixed);
     // How long the set should take, asked alongside submission; it never holds up or fails the set.
@@ -931,9 +966,6 @@ export class McpMedia {
               clientJobId: id,
               ...(resultSet ? { resultSet } : {}),
               prompt: ran ?? "",
-              ...(prompt_references[position]?.length
-                ? { referenceAssets: [...placed, ...prompt_references[position]] }
-                : {}),
               ...(vary
                 ? {
                     loras: varyLoras(stack, infos, (result_set.first ?? 0) + position).map(
@@ -1183,11 +1215,15 @@ export class McpMedia {
       ...(page.nextCursor ? { cursor: page.nextCursor } : {}),
     };
   }
-  /** One page of the account's finished gallery items that match `filters` (GET /api/gallery). */
-  async galleryPage(owner, filters, limit, cursor, signal) {
+  /**
+   * One page of the account's finished gallery items that match `filters` (GET /api/gallery),
+   * with a saved view's parameters (`viewFilters`) added as they are.
+   */
+  async galleryPage(owner, { viewFilters = [], ...filters }, limit, cursor, signal) {
     const params = new URLSearchParams({ q: filters.q, includeFailed: "0", limit: String(limit) });
     for (const [key, value] of Object.entries({ ...filters, q: undefined, cursor }))
       if (value) params.set(key, value);
+    for (const [key, value] of viewFilters) params.append(key, value);
     const page = await this.request("GET", `/api/gallery?${params}`, undefined, owner, { signal });
     return { ...page, items: page.items || [] };
   }
@@ -1337,7 +1373,7 @@ export class McpMedia {
         : -1;
       return {
         id: comparison.id,
-        link: `${this.publicUrl}/compare/${safeId(comparison.id)}`,
+        link: this.compareUrl(owner, comparison.id),
         variants,
         winner: winner < 0 ? null : variants[winner],
       };
@@ -1680,13 +1716,21 @@ export class McpMedia {
     });
     return id;
   }
-  /** A job or exact output in Studio's viewer. Media links retain their original bytes. */
+  /** A job or exact output on its public page (publicPage). Media links retain their original bytes. */
   pageUrl(owner, jobId, index) {
     const id =
       index === undefined
         ? this.shortId(owner, jobId)
         : this.groupLink(owner, jobId, `page:${index}`, { jobId, index, page: true });
     return `${this.publicUrl}/mcp/results/${id}`;
+  }
+  /** A saved comparison's side-by-side page. */
+  compareUrl(owner, id) {
+    return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `compare:${id}`, "compare", { comparison: id })}`;
+  }
+  /** One gallery item's media, such as an upload or a saved frame, which no MCP job made. */
+  itemUrl(owner, id) {
+    return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `item:${id}`, "item", { item: id })}`;
   }
   galleryUrl(owner, gallery) {
     return `${this.publicUrl}/mcp/results/${this.groupLink(owner, `gallery:${JSON.stringify(gallery)}`, "gallery", { gallery })}`;
@@ -1738,11 +1782,13 @@ export class McpMedia {
       if (
         !link ||
         link.audience !== this.publicUrl ||
-        (short[2] && (link.page || link.all || link.gallery)) ||
+        (short[2] && (link.page || link.all || link.gallery || link.comparison || link.item)) ||
         (link.sheet && !short[2])
       )
         throw new Error("Invalid result link.");
       if (link.gallery) return { owner: link.owner, gallery: link.gallery };
+      if (link.comparison) return { owner: link.owner, comparison: link.comparison };
+      if (link.item) return { owner: link.owner, item: link.item };
       if (link.all) return { owner: link.owner, scope: link.scope, all: true };
       if (link.sheet) {
         for (const [jobId] of link.sheet) this.own(link.owner, jobId);
@@ -1807,6 +1853,17 @@ export class McpMedia {
     const output = this.available(job, index);
     return this.readOutput(output, owner);
   }
+  uploadHandle(owner, value) {
+    const ref = value.trim();
+    if (ref.startsWith(uploadResultPrefix)) return ref;
+    const prefix = `${this.publicUrl}/mcp/results/`;
+    const token = ref.startsWith(prefix) ? ref.slice(prefix.length) : ref;
+    const match = shortPattern.exec(token);
+    if (!match || match[2]) return;
+    const link = this.rows.link(match[1]);
+    if (link?.item && link.owner === owner && link.audience === this.publicUrl)
+      return `${uploadResultPrefix}${link.item}`;
+  }
   async galleryUpload(owner, ref, signal) {
     const id = ref.slice(uploadResultPrefix.length);
     const { item } = await this.request(
@@ -1820,18 +1877,22 @@ export class McpMedia {
       throw new Error(`No available upload for "${ref}".`);
     return item;
   }
+  /** The gallery record of an owned job's finished output `index`, if there is one. */
+  async finishedOutput(owner, jobId, index, { settings = false, signal } = {}) {
+    this.own(owner, jobId);
+    const { items = [] } = await this.request(
+      "GET",
+      `/api/gallery/jobs/${safeId(jobId)}${settings ? "?settings=1" : ""}`,
+      undefined,
+      owner,
+      { signal },
+    );
+    return items.find((item) => outputIndex(item) === index && item.status === "done");
+  }
   /** A finished, visible output's gallery record with its prompt and settings, for Reuse to run it again or animate it. */
   async source(owner, jobId, index) {
     this.available(await this.job(owner, jobId), index);
-    const { items = [] } = await this.request(
-      "GET",
-      `/api/gallery/jobs/${safeId(jobId)}?settings=1`,
-      undefined,
-      owner,
-    );
-    const item = items.find(
-      (entry) => entry.jobId === jobId && outputIndex(entry) === index && entry.status === "done",
-    );
+    const item = await this.finishedOutput(owner, jobId, index, { settings: true });
     if (!item?.settings?.profileId || !item.prompt)
       throw new Error(
         "This result has no recorded profile or prompt to reuse. Call generate instead.",
@@ -1848,18 +1909,23 @@ export class McpMedia {
       throw new Error(
         "The profile behind this result is no longer available to this account. Call generate instead.",
       );
-    // A saved run keeps its backend's controls and limits as well as its backend id.
-    const backend = settings.profileBackend;
-    const selected = this.profileForBackend(base, backend);
-    const savedReferences = (settings.referenceAssets || []).filter((asset) => asset?.assetId);
+    const recordedReferences = (settings.referenceAssets || []).filter((asset) => asset?.assetId);
+    // The run again takes the controls and limits of the backend Studio routes it to now.
+    const selected = this.runProfile(base, {
+      references: recordedReferences.length > 0,
+      loras: Array.isArray(settings.loras) && settings.loras.some(activeLora),
+    });
+    // Video and audio slots' Gallery videos go back in their own arguments, in slot order.
+    const kindOf = (asset) =>
+      slotMedia(selected.mediaInputs?.find((slot) => slot.id === asset.slot));
+    const clipIds = (kind) =>
+      recordedReferences.filter((asset) => kindOf(asset) === kind).map(({ assetId }) => assetId);
+    const savedReferences = recordedReferences.filter((asset) => kindOf(asset) === "image");
     const references = savedReferences.map(({ assetId }) => assetId);
-    const profile = references.length
-      ? { ...selected, ...selected.imageModes?.reference }
-      : selected;
+    const profile = references.length ? withReferenceMode(selected) : selected;
     const controls = mcpControls(profile);
     const args = {
       profile_id: base.id,
-      ...(backend && base.backend ? { profile_backend: backend } : {}),
       prompts: [prompt || item.prompt],
       count,
       ...(references.length
@@ -1868,6 +1934,8 @@ export class McpMedia {
             reference_slots: savedReferences.map(({ slot }) => slot),
           }
         : {}),
+      ...(clipIds("video").length ? { video_reference_ids: clipIds("video") } : {}),
+      ...(clipIds("audio").length ? { audio_reference_ids: clipIds("audio") } : {}),
     };
     if (settings.referenceRole && controls.reference_role)
       args.reference_role = settings.referenceRole;
@@ -1947,16 +2015,14 @@ export class McpMedia {
       count,
       ...(references.length ? { reference_asset_ids: references } : {}),
     };
-    const controls = mcpControls(
-      references.length ? { ...profile, ...profile.imageModes?.reference } : profile,
-    );
+    const controls = mcpControls(references.length ? withReferenceMode(profile) : profile);
     if (controls.aspect && item.width > 0 && item.height > 0)
       Object.assign(args, profileAspectSize(profile, { aspect: `${item.width}:${item.height}` }));
     return { profile, args };
   }
   /**
    * Generate arguments that animate a finished image from its first frame, or extend a video from
-   * its last (saved joined onto it), with the chosen video profile and `length` in seconds.
+   * its last (saved joined onto it), with the chosen video profile and `length` in seconds (else a remembered `savedLength` that fits).
    */
   async animate(
     owner,
@@ -1969,6 +2035,7 @@ export class McpMedia {
       count = 1,
       where = "auto",
       length,
+      savedLength,
       profile: named = null,
       note: namedNote = "",
     } = {},
@@ -2032,13 +2099,13 @@ export class McpMedia {
       throw new Error(
         `${base.label || base.id} takes no starting image, so it cannot animate this result. Pass tier instead, or a profile_id that takes one.`,
       );
-    const profile = { ...base, ...base.imageModes?.reference };
+    const profile = withReferenceMode(base);
     const args = {
       profile_id: base.id,
       prompts: [prompt || item.prompt],
       count,
       reference_asset_ids: [frame.id],
-      ...(length ? videoLength(profile, length) : {}),
+      ...(length ? videoLength(profile, length) : savedVideoLength(profile, savedLength)),
     };
     const controls = mcpControls(profile);
     const size = controls.aspect ? frameSize(base, width, height) : null;
@@ -2052,13 +2119,31 @@ export class McpMedia {
   async signedResult(owner, jobId, index) {
     if (!this.resolveSignedResult) throw new Error("The signed result is unavailable.");
     const result = await this.resolveSignedResult(owner, jobId, index);
-    if (!result?.content || !result?.mime) throw new Error("The signed result is unavailable.");
+    if (!(result?.content || result?.file) || !result.mime)
+      throw new Error("The signed result is unavailable.");
     return result;
+  }
+  /** A gallery item's finished media, read as its owner (`credential`) and rechecked here. */
+  async itemMedia(owner, id, credential) {
+    const { item } = await this.request(
+      "GET",
+      `/api/gallery/items/${safeId(id)}`,
+      undefined,
+      owner,
+      { credential },
+    );
+    if (
+      item?.status !== "done" ||
+      !mcpOutputPath(item.url) ||
+      (item.dream && item.dream.state !== "kept")
+    )
+      throw new Error("Result not found.");
+    return this.readOutput(item, owner, { credential });
   }
   /** A chat-sized JPEG of an image output; other media pass through unchanged. */
   async previewOf(result) {
     if (!imageMimes.includes(result.mime)) return result;
-    const content = await sharp(result.content, { limitInputPixels: 80000000 })
+    const content = await sharp(result.content ?? result.file, { limitInputPixels: 80000000 })
       .rotate()
       .resize({ width: previewSize, height: previewSize, fit: "inside", withoutEnlargement: true })
       .flatten({ background: "#fff" })
@@ -2076,7 +2161,8 @@ export class McpMedia {
       .map((item) => item.value)
       .filter((item) => imageMimes.includes(item.mime));
     if (!images.length) throw new Error("The sheet's images are unavailable.");
-    const open = (image) => sharp(image.content, { limitInputPixels: 80000000 }).rotate();
+    const open = (image) =>
+      sharp(image.content ?? image.file, { limitInputPixels: 80000000 }).rotate();
     const { info } = await open(images[0]).toBuffer({ resolveWithObject: true });
     const columns = Math.ceil(Math.sqrt(images.length));
     const rows = Math.ceil(images.length / columns);
@@ -2109,8 +2195,8 @@ export class McpMedia {
       .toBuffer();
     return { content, mime: "image/jpeg" };
   }
-  async readOutput(output, owner = "") {
-    const { content, mime } = await this.call("GET", output.url, undefined, owner);
+  async readOutput(output, owner = "", options = {}) {
+    const { content, mime } = await this.call("GET", output.url, undefined, owner, options);
     if (content.length > 128000000) throw new Error("Download large results directly from Studio.");
     return { content, mime };
   }
@@ -2492,11 +2578,12 @@ export class McpMedia {
     };
   }
   /**
-   * Where a result link opens in Studio: the gallery showing the chat's results, this turn's
+   * Where a result link's Open in Studio goes: the gallery showing the chat's results, this turn's
    * first (a conversation's All Results link shows the whole chat), with a job's own result open
-   * in the viewer. Studio's sign-in decides who sees them.
+   * in the viewer, or a comparison's own page. Studio's sign-in decides who sees them.
    */
   async studioUrl(claims) {
+    if (claims.comparison) return `${this.publicUrl}/compare/${safeId(claims.comparison)}`;
     const path = (kind) => (kind === "video" ? "videos" : "images");
     if (claims.gallery) {
       const { kind, chat, turn, set } = claims.gallery;
@@ -2532,6 +2619,83 @@ export class McpMedia {
       (claims.index !== undefined && job?.outputs?.[index]?.galleryItemId);
     if (claims.index !== undefined && !target) throw new Error("Result not found.");
     return `${this.publicUrl}/${path(record.kind || job?.kind)}${target ? `/${safeId(target)}` : ""}${params.size ? `?${params}` : ""}`;
+  }
+  /**
+   * What a page, group or comparison link shows without sign-in (resultsPage): its owner's
+   * finished results, each read as the owner (`credential`) and rechecked here, at most
+   * `maxPageResults`, and whether more are still `running`; a link with nothing left throws.
+   */
+  async publicPage(claims, credential) {
+    const { owner } = claims;
+    const get = (route) => this.request("GET", route, undefined, owner, { credential });
+    const owned = (item) =>
+      item?.status === "done" &&
+      typeof item.jobId === "string" &&
+      mcpOutputPath(item.url) &&
+      this.rows.jobOwner(item.jobId) === owner;
+    const caption = (item) =>
+      [item.number && `#${item.number}`, item.resultMetadata?.title || item.title]
+        .filter(Boolean)
+        .join(" · ");
+    let items = [];
+    let title = "";
+    let running = false;
+    if (claims.comparison) {
+      const { variants = [], ...comparison } = await get(
+        `/api/comparisons/${safeId(claims.comparison)}`,
+      );
+      // A comparison made in Studio holds the account's own jobs, which its owner here takes.
+      for (const { jobId } of variants)
+        if (typeof jobId === "string" && this.rows.jobOwner(jobId) === undefined)
+          this.rows.setJobOwner(jobId, owner);
+      items = variants
+        .filter(({ item }) => owned(item))
+        .map(({ label, item }) => ({ ...item, caption: label }));
+      title = comparison.title || "Comparison";
+    } else if (claims.gallery) {
+      const { kind, chat, turn, set } = claims.gallery;
+      const params = new URLSearchParams({ type: kind, includeFailed: "0", limit: maxPageResults });
+      for (const [key, value] of Object.entries({ chat, turn, set }))
+        if (value) params.set(key, value);
+      const listed = (await get(`/api/gallery?${params}`)).items || [];
+      items = listed.filter(owned);
+      running = listed.some((item) => item.status === "pending");
+      title =
+        (set && listed.find((item) => item.resultSet?.id === set)?.resultSet?.title) ||
+        `${chat ? "Chat " : ""}${kind === "video" ? "Videos" : "Images"}`;
+    } else {
+      const jobIds = claims.all
+        ? this.rows.latestRefs(claims.scope, maxPageResults).map(({ jobId }) => jobId)
+        : [claims.jobId];
+      for (const jobId of jobIds.filter((id) => this.rows.jobOwner(id) === owner))
+        items.push(
+          ...((await get(`/api/gallery/jobs/${safeId(jobId)}`)).items || []).filter(
+            (item) =>
+              owned(item) && (claims.index === undefined || outputIndex(item) === claims.index),
+          ),
+        );
+      items = items.slice(-maxPageResults);
+      if (!items.length && !claims.all) {
+        const job = await this.job(owner, claims.jobId, 0, { credential });
+        running = !terminal.has(job.status);
+      }
+    }
+    if (!items.length && !running) throw new Error("Result not found.");
+    const titles = new Set(items.map((item) => item.resultMetadata?.title || item.title || ""));
+    return {
+      title: title || (titles.size === 1 && [...titles][0]) || "Result",
+      running,
+      studio: await this.studioUrl(claims).catch(() => this.publicUrl),
+      items: items.map((item) => {
+        const src = this.url(owner, item.jobId, outputIndex(item));
+        return {
+          type: item.type,
+          caption: item.caption ?? caption(item),
+          src,
+          ...(item.type === "video" ? {} : { preview: `${src}.jpg` }),
+        };
+      }),
+    };
   }
   summary(job) {
     return Object.fromEntries(

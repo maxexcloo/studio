@@ -1,7 +1,7 @@
 import { Alert, Button, Select, Stack, Text } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
 
-import { guidingRoles } from "../../../../shared/profiles";
+import { guidingRoles, slotMedia } from "../../../../shared/profiles";
 import { post } from "../../api";
 import { DataTable } from "../../ui/DataTable";
 import { LoadingState } from "../../ui/LoadingState";
@@ -223,7 +223,7 @@ export function WorkflowConnections({
         heading="Control"
         nodes={nodes}
         disabled={disabled}
-        empty="No Control Mappings"
+        empty="No control mappings."
         rows={Object.entries(controls).map(([key, mapping]) => {
           const legacy = key === "startImage" && mediaInputs.length > 0;
           return {
@@ -243,8 +243,10 @@ export function WorkflowConnections({
           heading="Reference"
           nodes={nodes}
           disabled={disabled}
-          empty="No Reference Inputs"
+          empty="No reference inputs."
           rows={mediaInputs.flatMap((slot, index) => {
+            // Video and audio slots reach Radiance as files of their own, without a graph input.
+            if (record(slot) && slotMedia(slot) !== "image") return [];
             const label = record(slot)
               ? String(slot.label || slot.id || `Reference ${index + 1}`)
               : `Reference ${index + 1}`;

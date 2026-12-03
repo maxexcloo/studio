@@ -1,10 +1,10 @@
 import { type InfiniteData, useMutation, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
-import { plural } from "../../ui/plural";
 import { comparisonsQuery } from "../compare/queries";
 import { queueQuery } from "../generation/Queue";
 import { galleryKey } from "./queries";
@@ -70,7 +70,7 @@ export function DeleteMediaDialog({
         setFailure(null);
         close();
       }}
-      title={ids.length === 1 ? "Delete Item" : "Delete Selected Items"}
+      title={ids.length === 1 ? "Delete Item" : "Delete Items"}
       action="Delete"
       pending={deletion.isPending}
       disabled={!ids.length}

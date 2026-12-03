@@ -1,12 +1,13 @@
-import { Badge } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
+import { Badge, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { isCloudProfile, slotCapacity } from "../../../../shared/profiles";
+import { failure } from "../../api";
 import type { GenerationInput, Models, Profile } from "../../types";
 import { compareNames } from "../../ui/DataTable";
-import { plural } from "../../ui/plural";
+import { AiFlag } from "../../ui/NameWithFlags";
 import { useIsAdmin } from "../auth/AccountGate";
 import { servicesStatusQuery } from "../runtime/ServiceHealth";
 import { useWorkloadStart } from "../runtime/WorkloadStart";
@@ -19,13 +20,13 @@ import {
   useGeneration,
 } from "./GenerationProvider";
 import { modelFamilyLabel } from "./modelFamily";
-import { backendLabel, isProfile, profileName } from "./payload";
+import { isProfile, profileName } from "./payload";
 
 /**
  * Readiness from the profile's files and its assigned workers; unknown placement shows nothing.
  * Workers stopped on purpose read Stopped, with the workloads an administrator can start.
  */
-function profileReadiness(profile: Profile, workers: Models["workers"]) {
+export function profileReadiness(profile: Profile, workers: Models["workers"]) {
   if (profile.ready === false) return { label: "Needs Setup", color: "yellow" };
   const assigned = workers?.filter((worker) => profile.workerIds?.includes(worker.id));
   if (!assigned?.length) return undefined;
@@ -138,7 +139,7 @@ export function ProfileSelect({
       name={name}
       searchable
       clearable={clearable}
-      nothingFoundMessage="No Matches"
+      nothingFoundMessage="No matches."
       data={[
         ...(unset && !clearable ? [{ value: "", label: unset }] : []),
         ...profileOptions(profiles),
@@ -158,20 +159,14 @@ export function ProfileSelect({
             checked={checked}
             badges={
               <>
-                {profile?.aiDrafted && (
-                  <Badge size="xs" color="orange">
-                    AI
-                  </Badge>
-                )}
+                {profile?.aiDrafted && <AiFlag />}
                 {profile?.failing && (
-                  <Badge size="xs" color="red" title="Most of its runs in the last week failed">
+                  <Badge color="red" title="Recent model load or generation failures">
                     Failing
                   </Badge>
                 )}
                 {status && status.label !== "Ready" && (
-                  <Badge size="xs" color={status.color}>
-                    {status.label}
-                  </Badge>
+                  <Badge color={status.color}>{status.label}</Badge>
                 )}
               </>
             }
@@ -191,23 +186,26 @@ export function ProfilePicker({
   value,
   onChange,
   startParked = false,
+  person,
 }: {
   value?: GenerationInput;
   onChange?: (value: GenerationInput) => void;
   /** An administrator choosing a parked profile also starts its worker. */
   startParked?: boolean;
+  /** The model the run uses instead while the prompt names people (characters/people.ts). */
+  person?: { profile: Profile; note: string; why: string };
 } = {}) {
   const context = useGeneration();
   const client = useQueryClient();
   const admin = useIsAdmin();
   const runtime = useWorkloadStart(admin && startParked);
   const readinessOf = useReadiness();
-  const failure = runtime.starting?.error;
+  const startError = runtime.starting?.error;
   useEffect(() => {
-    if (!failure) return;
-    notifications.show({ color: "red", message: failure });
+    if (!startError) return;
+    failure(startError);
     runtime.dismiss();
-  }, [failure]);
+  }, [startError]);
   const draft = useDraft();
   const input = value || draft.input;
   const workers = context.models.data?.workers;
@@ -217,9 +215,6 @@ export function ProfilePicker({
     : defaultProfile(context.models.data, input.kind);
   const selectedLabel = selected && profileLabel(selected, available);
   const readiness = selected && readinessOf(selected);
-  // A combined profile's run uses the input's backend (a rerun keeps the one that ran), else the
-  // profile's; only the composer's Backend chip shows it, where it is switched.
-  const selectedBackend = selected?.backend && (input.profileBackend || selected.backend);
   return (
     <>
       <ProfileSelect
@@ -239,23 +234,34 @@ export function ProfilePicker({
             );
           }
         }}
-        swatch={runtime.starting && !failure ? "yellow" : readiness?.color}
+        swatch={runtime.starting && !startError ? "yellow" : readiness?.color}
         title={
-          selectedLabel &&
-          [
-            selectedLabel,
-            selectedBackend && backendLabel(selectedBackend),
-            runtime.starting && !failure
-              ? `Starting: ${runtime.starting.progress}`
-              : readiness?.label === "Stopped" && !admin
-                ? "Stopped by an Administrator"
-                : readiness?.label,
-            selected?.readyReason,
-          ]
-            .filter(Boolean)
-            .join(" · ")
+          person?.why ||
+          (selectedLabel &&
+            [
+              selectedLabel,
+              runtime.starting && !startError
+                ? `Starting: ${runtime.starting.progress}`
+                : readiness?.label === "Stopped" && !admin
+                  ? "Stopped by an Administrator"
+                  : readiness?.label,
+              selected?.readyReason,
+            ]
+              .filter(Boolean)
+              .join(" · "))
         }
-        label={selectedLabel || "Choose a Model"}
+        label={
+          person ? (
+            <>
+              {profileLabel(person.profile, available)}
+              <Text span size="xs" c="green" ml={6}>
+                {person.note}
+              </Text>
+            </>
+          ) : (
+            selectedLabel || "Choose a Model"
+          )
+        }
       />
       {runtime.dialog}
     </>

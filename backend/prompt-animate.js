@@ -181,12 +181,12 @@ export function animateIssue(writing, { allowed }) {
   if (theme.custom && !writing.instruction)
     return { status: 400, error: "Describe what should happen." };
   if (theme.uncensored && !allowed("uncensoredModels"))
-    return { status: 403, error: `${theme.label} needs Uncensored Models for this account.` };
+    return { status: 403, error: `${theme.label} needs Uncensored access for this account.` };
   for (const id of writing.modifiers || []) {
     const modifier = animateModifier(id);
     if (!modifier) return { status: 400, error: "Choose a known animation modifier." };
     if (modifier.uncensored && !allowed("uncensoredModels"))
-      return { status: 403, error: `${modifier.label} needs Uncensored Models for this account.` };
+      return { status: 403, error: `${modifier.label} needs Uncensored access for this account.` };
   }
   return null;
 }

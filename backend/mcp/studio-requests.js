@@ -1,4 +1,3 @@
-import fs from "node:fs";
 import querystring from "node:querystring";
 
 import { outputFilenameBelongsToRequest } from "../account-ownership.js";
@@ -41,15 +40,14 @@ export async function resolveSignedMcpResult(owner, jobId, index) {
     !outputFilenameBelongsToRequest(filename, subfolder, request)
   )
     return null;
+  const mime = outputMime(filename);
+  if (mime === "application/octet-stream") return null;
+  // Studio media is served from its folder only, whichever worker made it, as a file to stream.
+  const file = localOutputFile(filename, subfolder, type);
+  if (file) return { file, mime };
+  if (type === mediaType) return null;
   try {
-    // Studio media is read from its folder only, whichever worker made it.
-    const file = localOutputFile(filename, subfolder, type);
-    if (type === mediaType && !file) return null;
-    const bytes = file
-      ? await fs.promises.readFile(file)
-      : await comfyFile(item.url, { timeout: 120000 });
-    const mime = outputMime(filename);
-    return mime === "application/octet-stream" ? null : { content: Buffer.from(bytes), mime };
+    return { content: Buffer.from(await comfyFile(item.url, { timeout: 120000 })), mime };
   } catch {
     return null;
   }

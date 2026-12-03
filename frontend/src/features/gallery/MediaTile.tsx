@@ -1,6 +1,5 @@
 import { Button, Checkbox, Loader, Paper, Stack, Text, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert } from "lucide-react";
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -14,7 +13,13 @@ import { finishedItemStatuses, terminalStatuses } from "../../../../shared/queue
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { useTouch } from "../../ui/usePhone";
-import { JobProgressBar, jobReason, jobStatus, statusLabels } from "../generation/JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  jobReason,
+  jobStatus,
+  statusLabels,
+} from "../generation/JobProgress";
 import { queueQuery, useQueueAction, withQueuePosition } from "../generation/Queue";
 import { galleryReferenceType } from "../generation/references";
 import { comparisonVariant, mediaTimestamp, mediaTitle, videoDuration } from "./mediaLabels";
@@ -23,6 +28,7 @@ import { mediaSource } from "./mediaSource";
 import { upscaling, useStopUpscale } from "./UpscaleControls";
 import type { useHoldToSelect } from "./useGalleryLayout";
 import type { SelectionActions } from "./useGallerySelection";
+import { useMediaAction } from "./useMediaAction";
 import { VideoDurationBadge } from "./VideoPlayButton";
 
 import classes from "./MediaTile.module.css";
@@ -52,17 +58,22 @@ function TileStatus({
 }) {
   const job = useQueueJob(item.jobId, item.status !== "done");
   const action = useQueueAction(job?.id);
+  const edit = useMediaAction(item);
   const [retrying, setRetrying] = useState(false);
   const active = !finished(item);
-  const failed = item.status === "failed";
-  const label = active
-    ? jobStatus(job ?? { status: "queued" })
-    : statusLabels[failed ? "failed" : "cancelled"];
-  const reason = failed
-    ? job?.reason || ("error" in item && typeof item.error === "string" ? item.error : "")
-    : active
-      ? jobReason(job ?? { status: "queued" })
-      : "";
+  // Studio runs it again once its worker recovers, so it reads as pending, without Retry.
+  const recovering = item.status === "failed" && Boolean(job?.retrying);
+  const failed = item.status === "failed" && !recovering;
+  const label =
+    active || recovering
+      ? jobStatus(job ?? { status: "queued" })
+      : statusLabels[failed ? "failed" : "cancelled"];
+  const reason =
+    item.status === "failed"
+      ? job?.reason || ("error" in item && typeof item.error === "string" ? item.error : "")
+      : active
+        ? jobReason(job ?? { status: "queued" })
+        : "";
   // A multi-output run shows one Cancel, on its first unfinished placeholder.
   const owner = job?.items.find((entry) => !finished(entry));
   const cancellable =
@@ -71,20 +82,22 @@ function TileStatus({
     !job.cancelling &&
     !terminalStatuses.has(job.status) &&
     (!owner || owner.id === item.id);
-  const retryable = failed && job?.status === "failed" && onTryAgain;
+  const permanent = failed && job?.status === "failed" && job.permanent;
+  const retryable = failed && job?.status === "failed" && !job.permanent && onTryAgain;
+  const editable = permanent;
   return (
     <>
       <div className={classes.status} data-failed={failed || undefined}>
-        {active ? (
+        {active || recovering ? (
           <Loader size="sm" color="gray" />
         ) : (
-          <CircleAlert size={20} color={failed ? "var(--mantine-color-red-6)" : undefined} />
+          <icons.failed size={20} color={failed ? "var(--mantine-color-red-6)" : undefined} />
         )}
         <Text size="sm" fw={600} c={failed ? "red" : undefined} lineClamp={3} title={label}>
           {label}
         </Text>
         <Text size="xs" c="dimmed" lineClamp={2} title={reason || undefined}>
-          {reason || mediaTitle(item)}
+          {(failed && explainedFailure([item])?.title) || reason || mediaTitle(item)}
         </Text>
       </div>
       {active && job && (
@@ -92,7 +105,7 @@ function TileStatus({
           <JobProgressBar job={job} />
         </div>
       )}
-      {(cancellable || retryable) && (
+      {(cancellable || retryable || editable) && (
         <div className={classes.statusAction}>
           {cancellable ? (
             <Button
@@ -101,10 +114,22 @@ function TileStatus({
               radius="xl"
               leftSection={<icons.stop size={14} />}
               aria-label={`Stop ${mediaTitle(item)}`}
-              loading={action.isPending}
+              disabled={action.isPending}
               onClick={() => action.mutate({ id: job.id, action: "cancel" })}
             >
               Stop
+            </Button>
+          ) : editable ? (
+            <Button
+              size="compact-sm"
+              variant="default"
+              radius="xl"
+              leftSection={<icons.edit size={14} />}
+              aria-label={`Edit ${mediaTitle(item)}`}
+              loading={edit.isPending}
+              onClick={() => edit.mutate({ operation: "image" })}
+            >
+              Edit
             </Button>
           ) : (
             <Button
@@ -113,7 +138,7 @@ function TileStatus({
               radius="xl"
               leftSection={<icons.retry size={14} />}
               aria-label={`Retry ${mediaTitle(item)}`}
-              loading={retrying}
+              disabled={retrying}
               onClick={async () => {
                 setRetrying(true);
                 try {
@@ -165,7 +190,7 @@ function TileUpscale({ item }: { item: MediaItem }) {
             radius="xl"
             leftSection={<icons.stop size={14} />}
             aria-label={`Stop Upscale of ${mediaTitle(item)}`}
-            loading={stop.isPending}
+            disabled={stop.isPending}
             onClick={stop.stop}
           >
             Stop Upscale
@@ -245,7 +270,19 @@ export function MediaTile({
   const retries = Math.max(0, attempt - lastRendition);
   const previewFailed = retries > 5;
   const retryTimer = useRef(0);
-  useLayoutEffect(() => () => window.clearTimeout(retryTimer.current), [source, preview]);
+  useLayoutEffect(() => () => window.clearTimeout(retryTimer.current), [source, preview, attempt]);
+  // Keep the previous image in the tile until the replacement is ready to paint.
+  const [shown, setShown] = useState<{ key: string; url: string }>();
+  const loading =
+    preview && !previewFailed ? { key: `${preview}#${attempt}`, url: preview } : undefined;
+  const pictures = [shown, loading?.key === shown?.key ? undefined : loading].filter(
+    (picture) => picture !== undefined,
+  );
+  const retryPreview = () => {
+    const next = { source, count: attempt + 1 };
+    if (attempt < lastRendition || retries >= 5) setRetry(next);
+    else retryTimer.current = window.setTimeout(() => setRetry(next), 1000 * 2 ** retries);
+  };
   const title = mediaTitle(item);
   const markOrigin = galleryTile && item.status === "done";
   const timestamp = markOrigin ? mediaTimestamp(item) : undefined;
@@ -342,15 +379,13 @@ export function MediaTile({
             }}
           />
         )}
-        {preview && !previewFailed && (
+        {pictures.map((picture) => (
           <img
-            key={`${preview}#${attempt}`}
-            ref={(element) => {
-              // Cached images are complete before paint, so they never fade in again.
-              if (element?.complete && element.naturalWidth) element.dataset.loaded = "";
-            }}
+            key={picture.key}
             className={classes.media}
-            src={preview}
+            data-loaded={picture.key === shown?.key || undefined}
+            data-replacement={Boolean(shown && picture.key !== shown.key) || undefined}
+            src={picture.url}
             alt=""
             width={media.width || 1024}
             height={media.height || 1024}
@@ -359,16 +394,20 @@ export function MediaTile({
             decoding="async"
             draggable={false}
             onLoad={(event) => {
-              event.currentTarget.dataset.loaded = "";
+              if (picture.key === shown?.key) return;
+              const img = event.currentTarget;
+              void img.decode().then(
+                () => {
+                  if (img.isConnected) setShown(picture);
+                },
+                () => {
+                  if (img.isConnected) retryPreview();
+                },
+              );
             }}
-            onError={() => {
-              const next = { source, count: attempt + 1 };
-              if (attempt < lastRendition || retries >= 5) setRetry(next);
-              else
-                retryTimer.current = window.setTimeout(() => setRetry(next), 1000 * 2 ** retries);
-            }}
+            onError={picture.key === loading?.key ? retryPreview : undefined}
           />
-        )}
+        ))}
         {item.status === "done" && !upscaleShown
           ? caption !== "none" && (
               <div className={classes.caption} data-pinned={caption === "pinned" || undefined}>

@@ -20,15 +20,15 @@ async function updates(page: Page, action: "Check" | "Update All") {
   await page.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
-test("The Library opens on Presets and groups Cards, Model Setup and Prompting", async ({
+test("The Library opens on Presets and groups Model Setup, Prompting and People", async ({
   page,
 }) => {
   await fixtures(page);
   await page.goto("/library");
   const groups = {
-    Cards: ["Inbox", "Characters", "Outfits", "Scenes"],
-    "Model Setup": ["Imports", "Files", "LoRAs", "Models"],
+    "Model Setup": ["Files", "Imports", "LoRAs", "Models"],
     Prompting: ["Guides", "Instructions", "Presets", "Templates"],
+    Yours: ["People"],
   };
   const order = Object.values(groups).flat();
   if ((page.viewportSize()?.width || 1440) < 768) {
@@ -52,106 +52,8 @@ test("The Library opens on Presets and groups Cards, Model Setup and Prompting",
       ).toHaveText(links);
     await expect(nav.getByRole("link")).toHaveText(order);
   }
-  for (const label of groups.Cards) {
-    await section(page, "Library", label);
-    await expect(
-      page.getByRole("region", { name: `Library: ${label}`, exact: true }),
-    ).toBeVisible();
-  }
-});
-
-test("Inbox applies quick decisions immediately and restores only failed selections", async ({
-  page,
-}) => {
-  await fixtures(page);
-  const suggestions = ["Harbour", "Workshop"].map((name) => ({
-    id: name.toLowerCase(),
-    kind: "scenes",
-    name,
-    description: `A quiet ${name.toLowerCase()}.`,
-    provenance: "explicit",
-    source: { id: `source-${name}`, thumbnailUrl: image },
-  }));
-  let release!: () => void;
-  const held = new Promise<void>((resolve) => (release = resolve));
-  await page.route("**/api/card-inbox", (route) => route.fulfill({ json: { suggestions } }));
-  await page.route("**/api/card-inbox/*/*", async (route) => {
-    const path = new URL(route.request().url()).pathname;
-    if (path.endsWith("/accept")) await held;
-    if (path.endsWith("/workshop/accept"))
-      return route.fulfill({ status: 400, json: { error: "The workshop could not be accepted." } });
-    const index = suggestions.findIndex(({ id }) => path.includes(`/${id}/`));
-    if (index >= 0) suggestions.splice(index, 1);
-    return route.fulfill({ json: { ok: true } });
-  });
-  await page.goto("/library");
-  await section(page, "Library", "Inbox");
-  const inbox = page.getByRole("region", { name: "Library: Inbox", exact: true });
-  const harbour = page.getByRole("checkbox", { name: "Select Harbour", exact: true });
-  const workshop = page.getByRole("checkbox", { name: "Select Workshop", exact: true });
-  await expect(harbour).toBeVisible();
-  await page.getByRole("checkbox", { name: "Select All", exact: true }).check();
-  await page.getByRole("button", { name: "Accept Selected", exact: true }).click();
-  try {
-    await expect(harbour).toHaveCount(0);
-    await expect(workshop).toHaveCount(0);
-    await expect(inbox).toBeVisible();
-  } finally {
-    release();
-  }
-  await expect(workshop).toBeChecked();
-  await expect(page.getByText("The workshop could not be accepted.")).toBeVisible();
-  await expect(harbour).toHaveCount(0);
-  const confirmed = page.waitForResponse(
-    (response) => response.url().endsWith("/api/card-inbox") && response.ok(),
-  );
-  await inbox.getByRole("button", { name: "Decline", exact: true }).click();
-  await expect(workshop).toHaveCount(0);
-  await confirmed;
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/library#inbox$/);
-
-  const close = page.getByRole("button", { name: "Close Library", exact: true });
-  await close.click();
-  await expect(close).toBeHidden();
-  await openNav(page, "Library");
-  await expect(page.getByRole("region", { name: "Library: Presets", exact: true })).toBeVisible();
-  await expect(page).toHaveURL(/\/library$/);
-  await page.goto("/library#inbox");
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
-  await close.click();
-  await expect(close).toBeHidden();
-
-  suggestions.push({
-    id: "garden",
-    kind: "scenes",
-    name: "Garden",
-    description: "A courtyard garden.",
-    provenance: "explicit",
-    source: { id: "source-Garden", thumbnailUrl: image },
-  });
-  await openNav(page, "Library");
-  await section(page, "Library", "Inbox");
-  await expect(inbox.getByRole("checkbox", { name: "Select Garden", exact: true })).toBeVisible();
-});
-
-test("The Library Inbox stays reachable after a failed read and offers retry @shared", async ({
-  page,
-}) => {
-  await fixtures(page);
-  let available = false;
-  await page.route("**/api/card-inbox", (route) =>
-    available
-      ? route.fulfill({ json: { suggestions: [] } })
-      : route.fulfill({ status: 500, json: { error: "Inbox is temporarily unavailable." } }),
-  );
-  await page.goto("/library");
-  await section(page, "Library", "Inbox");
-  const inbox = page.getByRole("region", { name: "Library: Inbox", exact: true });
-  await expect(inbox.getByText("Inbox is temporarily unavailable.", { exact: true })).toBeVisible();
-  available = true;
-  await inbox.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(inbox.getByText("No Suggestions", { exact: true })).toBeVisible();
+  await section(page, "Library", "People");
+  await expect(page.getByRole("region", { name: "Library: People", exact: true })).toBeVisible();
 });
 
 test("The queue lists model downloads to stop, resume, retry or discard one at a time", async ({
@@ -235,7 +137,7 @@ test("The queue lists model downloads to stop, resume, retry or discard one at a
         // Like the server while ComfyUI is parked: discarding writes to its model library.
         if (parked) {
           parked = false;
-          return route.fulfill({ status: 409, json: { ok: false, error: parkedError } });
+          return route.fulfill({ status: 409, json: { error: parkedError } });
         }
         state.paused = state.paused.filter((item) => item.id !== id);
         state.recent = state.recent.map((item) =>
@@ -402,12 +304,12 @@ test("Catalogue checks updates and queues only the explicitly chosen available o
     "Update Available",
   );
   expect(applied).toEqual([]);
-  await table.getByRole("button", { name: "Actions for base.safetensors", exact: true }).click();
+  await table.getByRole("button", { name: "Actions for Base Model", exact: true }).click();
   await page.getByRole("menuitem", { name: "Update to Version 2", exact: true }).click();
   await expect(table.getByRole("row").filter({ hasText: "base.safetensors" })).toContainText(
     "Updating",
   );
-  await table.getByRole("button", { name: "Actions for paid.safetensors", exact: true }).click();
+  await table.getByRole("button", { name: "Actions for Paid Version Model", exact: true }).click();
   await page.getByRole("menuitem", { name: "Update to Free 2", exact: true }).click();
   await expect(table.getByRole("row").filter({ hasText: "paid.safetensors" })).toContainText(
     "Updating",
@@ -420,7 +322,7 @@ test("Catalogue checks updates and queues only the explicitly chosen available o
     "Replacement verified; existing file retained because a profile still uses it.",
   );
   await expect(original.getByText("Installed", { exact: true })).toBeVisible();
-  await original.getByRole("button", { name: "Actions for base.safetensors", exact: true }).click();
+  await original.getByRole("button", { name: "Actions for Base Model", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: /^Update to / })).toHaveCount(0);
   await page.keyboard.press("Escape");
   expect(applied).toHaveLength(2);
@@ -487,12 +389,12 @@ test("Update All applies every free update in one request", async ({ page }) => 
   expect(requests).toEqual([{ all: true }]);
 });
 
-test("An available LoRA can be installed from the catalogue and moves to Installed", async ({
+test("A paused LoRA installation can be resumed from the catalogue and moves to Installed", async ({
   page,
 }) => {
   await fixtures(page);
   const key = "loras/film.safetensors";
-  let state = "available";
+  let state = "paused";
   await page.route("**/api/library/items", (route) =>
     route.fulfill({
       json: {
@@ -505,7 +407,7 @@ test("An available LoRA can be installed from the catalogue and moves to Install
             kind: "lora",
             installed: state === "installed",
             installable: state !== "installed",
-            ...(state === "downloading" ? { install: { state } } : {}),
+            ...(state === "installed" ? {} : { install: { state } }),
           },
         ],
       },
@@ -522,15 +424,16 @@ test("An available LoRA can be installed from the catalogue and moves to Install
   await chooseView(page, "LoRAs", "Available");
   const table = page.getByRole("table", { name: "Library LoRAs", exact: true });
   const row = table.getByRole("row", { name: /Film Grain/ });
+  await expect(row).toContainText("Install Paused");
   await row.getByRole("button", { name: "Actions for Film Grain", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Install", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Resume Install", exact: true }).click();
   await expect(row).toContainText("Installing");
   state = "installed";
   await expect(row).toHaveCount(0);
   await chooseView(page, "LoRAs", "Installed");
-  await expect(row).toContainText("Installed");
+  await expect(row).toBeVisible();
   await chooseView(page, "LoRAs", "Outdated");
-  await expect(page.getByText("Everything Is Up to Date", { exact: true })).toBeVisible();
+  await expect(page.getByText("Everything is up to date.", { exact: true })).toBeVisible();
 });
 
 test("A checkpoint profile draft can be retried after failure and refreshed into the model choices", async ({
@@ -703,7 +606,17 @@ test("Imports switch views by what they need: Download All Missing, substitutes 
   await expect(substitutes).toBeHidden();
   expect(requests).toEqual([
     { path: "/api/library/imports/download-missing", body: {} },
-    { path: "/api/library/imports/imp-close/substitute", body: { index: 0, accept: true } },
+    {
+      path: "/api/library/imports/imp-close/substitute",
+      body: {
+        index: 0,
+        accept: true,
+        expected: {
+          file: "checkpoints/dreamshaper_8.safetensors",
+          substitute: "dreamshaper_9.safetensors",
+        },
+      },
+    },
   ]);
   await page.getByRole("button", { name: "Clear Stale", exact: true }).click();
   await page
@@ -714,23 +627,28 @@ test("Imports switch views by what they need: Download All Missing, substitutes 
   await expect(page.getByRole("button", { name: "Clear Stale", exact: true })).toBeHidden();
 });
 
-test("LoRA row actions start with Edit and end with Delete, and deletion requires confirmation", async ({
-  page,
-}) => {
+test("Library edits LoRA visibility, then confirms deletion", async ({ page }) => {
   await fixtures(page);
-  const key = "loras/texture.safetensors";
+  const key = "loras/soft-style.safetensors";
   const item = {
     key,
     title: "Soft Texture",
-    file: "texture.safetensors",
+    file: "soft-style.safetensors",
     folder: "loras",
     kind: "lora",
     installed: true,
   };
+  let hidden: boolean | undefined;
   const removals: string[] = [];
   await page.route("**/api/library/items", (route) =>
-    route.fulfill({ json: { items: removals.length ? [] : [item] } }),
+    route.fulfill({ json: { items: removals.length ? [] : [{ ...item, hidden }] } }),
   );
+  await page.route("**/api/library/catalogue", (route) => {
+    const { key: edited, patch } = route.request().postDataJSON();
+    expect(edited).toBe(key);
+    hidden = patch.hidden === true || undefined;
+    return route.fulfill({ json: { ok: true, key } });
+  });
   await page.route("**/api/library/catalogue/remove", (route) => {
     removals.push(route.request().postDataJSON().key);
     return route.fulfill({ json: { ok: true, key, fileRemoved: true } });
@@ -739,6 +657,25 @@ test("LoRA row actions start with Edit and end with Delete, and deletion require
   const actions = page.getByRole("button", { name: "Actions for Soft Texture", exact: true });
   await actions.click();
   await expect(page.getByRole("menuitem")).toHaveText(["Edit", "Copy File Name", "Test", "Delete"]);
+  await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeEnabled();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  const editor = page.getByRole("dialog", { name: "Edit Soft Texture", exact: true });
+  const visibility = editor.getByRole("checkbox", { name: "Hidden", exact: true });
+  await visibility.check();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
+  const row = page.getByRole("row", { name: /Soft Texture/ });
+  await expect(row.getByText("Hidden", { exact: true })).toBeVisible();
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeDisabled();
+  await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
+  await expect(visibility).toBeChecked();
+  await visibility.uncheck();
+  await editor.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(row.getByText("Hidden", { exact: true })).toBeHidden();
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "Test", exact: true })).toBeEnabled();
   await page.getByRole("menuitem", { name: "Delete", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Delete LoRA", exact: true });
   await expect(dialog).toBeVisible();
@@ -881,7 +818,7 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   const table = page.getByRole("table", { name: "Library Files", exact: true });
   await expect(table.getByRole("row")).toHaveCount(3);
   const names = table.getByRole("button", { name: /^Edit / });
-  await expect(names).toHaveText(["Flux.safetensors", "xl.safetensors"]);
+  await expect(names).toHaveText(["Flux Base", "XL Base"]);
   // Files sort by type, then family and name, until a header chooses otherwise; phones fold Type.
   if (!test.info().project.use.isMobile)
     await expect(table.getByRole("columnheader", { name: "Type", exact: true })).toHaveAttribute(
@@ -893,7 +830,7 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   await expect(name).toHaveAttribute("aria-sort", "ascending");
   await name.getByRole("button").click();
   await expect(name).toHaveAttribute("aria-sort", "descending");
-  await expect(names).toHaveText(["xl.safetensors", "Flux.safetensors"]);
+  await expect(names).toHaveText(["XL Base", "Flux Base"]);
   await page.getByRole("button", { name: "Filter Files", exact: true }).click();
   await page
     .getByRole("radiogroup", { name: "Family", exact: true })
@@ -915,12 +852,52 @@ test("Catalogue views, sorting, search and filters order and narrow the list", a
   await expect(table).toContainText("Flux.safetensors");
   await expect(table).not.toContainText("xl.safetensors");
   await (await toolbarSearch(page, "Files")).fill("nothing");
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Clear Search", exact: true }).click();
   await page.keyboard.press("Escape");
   await chooseView(page, "Files", "Available");
   await expect(table.getByRole("row")).toHaveCount(2);
   await expect(table).toContainText("later.safetensors");
+});
+
+test("LoRA rows distinguish same-title files and show unknown installation status", async ({
+  page,
+}) => {
+  await fixtures(page);
+  let inventoryError: string | undefined;
+  const item = (id: string, family: string) => ({
+    key: `loras/${id}.safetensors`,
+    title: "Film Grain",
+    file: `${id}.safetensors`,
+    folder: "loras",
+    kind: "lora",
+    families: [family],
+    installed: !inventoryError,
+  });
+  await page.route("**/api/library/items", (route) =>
+    route.fulfill({
+      json: {
+        items: [item("film-sdxl", "sdxl"), item("film-flux", "flux2_dev")],
+        inventoryError,
+      },
+    }),
+  );
+  await page.goto("/library#loras");
+  const table = page.getByRole("table", { name: "Library LoRAs", exact: true });
+  for (const id of ["film-sdxl", "film-flux"]) {
+    const label = `Film Grain (loras/${id}.safetensors)`;
+    const row = table.getByRole("row", { name: label, exact: true });
+    await expect(row.getByRole("button", { name: `Edit ${label}`, exact: true })).toBeVisible();
+    await expect(
+      row.getByRole("button", { name: `Actions for ${label}`, exact: true }),
+    ).toBeVisible();
+  }
+
+  inventoryError = "Installed files are unknown.";
+  await page.reload();
+  await expect(page.getByText("Installation status unknown.", { exact: true })).toBeVisible();
+  await chooseView(page, "LoRAs", "Available");
+  await expect(table.getByText("Unknown", { exact: true })).toHaveCount(2);
 });
 
 test("Library shows import grades and what each imported image is missing", async ({ page }) => {
@@ -1050,6 +1027,34 @@ test("Library › Presets lists what each preset holds, renames with unique name
   await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
     "A grey heron",
   );
+});
+
+test("Selecting Presets takes a click, Space or Enter anywhere on a row", async ({ page }) => {
+  const state = await fixtures(page);
+  state.presets.push({
+    id: "heron",
+    title: "Heron",
+    input: { prompt: "A grey heron" },
+    parts: ["prompt"],
+    savedAt: stamp,
+  });
+  await page.goto("/library#presets");
+  const table = page.getByRole("table", { name: "Presets", exact: true });
+  const row = table.getByRole("row", { name: "Heron", exact: true });
+  const check = row.getByRole("checkbox", { name: "Select Heron", exact: true });
+  await expect(row).toBeVisible();
+  await page
+    .getByRole("region", { name: "Library: Presets", exact: true })
+    .getByRole("button", { name: "Select Items", exact: true })
+    .click();
+  await row.getByText("Heron", { exact: true }).click();
+  await expect(check).toBeChecked();
+  await row.press(" ");
+  await expect(check).not.toBeChecked();
+  await row.press("Enter");
+  await expect(check).toBeChecked();
+  await check.click();
+  await expect(check).not.toBeChecked();
 });
 
 test("Library preset loading confirms replacement and restores saved references without old run context", async ({

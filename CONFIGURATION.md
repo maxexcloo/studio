@@ -82,7 +82,7 @@ Single sign-on (Pocket ID or another OpenID Connect provider) needs `STUDIO_OIDC
 MCP clients reach `/mcp` in one of three ways:
 
 - **Personal token:** an account's own token from Settings › Account, where only that account can view and copy it again, as `Authorization: Bearer <token>`, or in the path (`/mcp/<token>`) for a client that sends no headers. Only an administrator's own token reaches the admin tools.
-- **Trusted gateway:** a chat gateway such as Bifrost (for LibreChat) sends `STUDIO_MCP_API_KEY` with its user's ID in `x-ai-user-id` (and email in `x-ai-user-email`, which links or creates the matching ordinary account). Administrators link other IDs in **Settings › Users › Chat Gateway**. `x-studio-conversation-id` scopes result numbers to one chat, and `x-studio-turn-id` (LibreChat's `{{LIBRECHAT_BODY_PARENTMESSAGEID}}`) groups each turn's results; result links open them in Studio's gallery.
+- **Trusted gateway:** a chat gateway such as Bifrost (for LibreChat) sends `STUDIO_MCP_API_KEY` with its user's ID in `x-ai-user-id` (and email in `x-ai-user-email`, which links or creates the matching ordinary account). Administrators link other IDs in **Settings › Users › Chat Gateway**. `x-studio-conversation-id` scopes result numbers to one chat, and `x-studio-turn-id` (LibreChat's `{{LIBRECHAT_BODY_PARENTMESSAGEID}}`) groups each turn's results; result links show them without sign-in and open them in Studio's gallery.
 - **GPU control:** `STUDIO_CONTROL_MCP_API_KEY` gets only the GPU tools (`gpu_status`, `workloads`, `preview`, `apply`, `mode`, `restart`, `operation`) and needs [Runtime Control](#runtime-control).
 
 `STUDIO_MCP_PUBLIC_URL` is the internet-facing host: it takes only personal tokens, and signed result, upload and export links use it. The shared keys work only on the other allowed hosts, such as the in-cluster service name.
@@ -91,11 +91,11 @@ MCP clients reach `/mcp` in one of three ways:
 
 Every MCP action calls the route its UI action calls with the caller's own credential, so ownership, group features and administrator checks apply as in the app.
 
-`STUDIO_CHAT_URL` (such as `https://chat.example.com`) adds a Chat item to the navigation that opens that chat site in a new tab; unset, there is none.
+`STUDIO_CHAT_URL` (such as `https://chat.example.com`) adds a Chat page that frames that chat site, with Open Chat for its own tab, and Chat About This on results; unset, there is none. The chat site must allow Studio's origin in its `frame-ancestors` and keep its sessions long enough, since a framed page cannot sign in again.
 
 `STUDIO_REDLIB_URL` (such as `https://reddit.example.com`) is the [Redlib](https://github.com/redlib-org/redlib) front end that importing a Reddit post reads from; unset, that import is refused.
 
-`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Redlib**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate. Set `STUDIO_REDLIB_MULTI_URL` to also accept named Redlib Multi list links in **Add Feed**. Studio copies the list into the account’s feeds when saved.
+`STUDIO_REDLIB_EMBED_URL` adds **Import › Browse Reddit**. Use a private, separate browser origin that permits the exact Studio origin as a frame ancestor and implements the Studio post selection bridge. Keep the ordinary Redlib origin and its frame policy separate.
 
 ### LibreChat Without a Gateway
 
@@ -126,7 +126,7 @@ Set `REFUSELESS_API_KEY` or `DEEPSEEK_API_KEY` to show that provider's available
 
 ## Downloads & Imports
 
-Library › Imports downloads to the `models` worker. `CIVITAI_API_TOKEN` and `HF_TOKEN` open restricted files and stay on the server; `HF_ENDPOINT` points Hugging Face downloads at a mirror; with `NODE_USE_ENV_PROXY=1`, Node sends Studio's requests through `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`, except the image and video links Import › From URL fetches, which connect directly so Studio can refuse private addresses.
+Library › Imports downloads to the `models` worker. `CIVITAI_API_TOKEN` and `HF_TOKEN` open restricted files, and Browse Civitai's listings, and stay on the server; `HF_ENDPOINT` points Hugging Face downloads at a mirror; with `NODE_USE_ENV_PROXY=1`, Node sends Studio's requests through `HTTPS_PROXY`, `HTTP_PROXY` and `NO_PROXY`, except the image and video links Import › From URL fetches, which connect directly so Studio can refuse private addresses.
 
 ## Profiles, Guides & Catalogue
 
@@ -158,11 +158,9 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_ASSISTANT_KEY`              | Prompt assistant API key                                                                    | none                                         |                        |
 | `STUDIO_ASSISTANT_URL`              | Prompt assistant Chat Completions endpoint                                                  | none: no assistant                           |                        |
 | `STUDIO_BENCHMARK_IMAGE`            | BetterBench image for text speed benchmarks ([Runtime Control](#runtime-control))           | none: no BetterBench                         |                        |
-| `STUDIO_QUALITYBENCH_IMAGE`         | QualityBench image for text quality benchmarks ([Runtime Control](#runtime-control))        | none: no QualityBench                        |                        |
 | `STUDIO_BENCHMARK_SECRET`           | Secret holding the benchmarked workload's key in `API_KEY`                                  | none                                         |                        |
-| `STUDIO_CARD_IMAGES`                | MCP `generate` also sends the images of the outfit and scene cards its shots name           | `0`                                          |                        |
 | `STUDIO_CHAT_IMAGES_DIR`            | Folder `chat-uploads.js` watches ([MCP & Chat Gateway](#mcp--chat-gateway))                 | required by `chat-uploads.js`                |                        |
-| `STUDIO_CHAT_URL`                   | Chat site the navigation's Chat item opens                                                  | none: no Chat item                           |                        |
+| `STUDIO_CHAT_URL`                   | Chat site the Chat page frames                                                              | none: no Chat page                           |                        |
 | `STUDIO_CLIPROXYAPI_IMAGE_MODEL`    | Image model for a cloud profile that names none ([Cloud Models](#cloud-models))             | the provider's advertised Grok image model   |                        |
 | `STUDIO_CLIPROXYAPI_KEY`            | CLIProxyAPI key                                                                             | required with `STUDIO_CLIPROXYAPI_URL`       |                        |
 | `STUDIO_CLIPROXYAPI_MANAGEMENT_KEY` | CLIProxyAPI management key, to show Grok's weekly usage in Status                           | none: usage reads Unknown                    |                        |
@@ -171,6 +169,7 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_CLOUD_USAGE_LIMIT`          | Percent of Grok's weekly credits past which Dream and chats run new work locally            | `80`                                         |                        |
 | `STUDIO_CONTROL_MCP_API_KEY`        | Key for the MCP GPU control tools                                                           | none                                         |                        |
 | `STUDIO_DATA_DIR`                   | Data folder                                                                                 | `/data` in the image, else `data/`           |                        |
+| `STUDIO_DEFAULT_EDIT_PROFILE`       | Image profile ID edits with references start on when no model is chosen                     | the best ready editor for the image          | Where Work Runs        |
 | `STUDIO_DEFAULT_IMAGE_PROFILE`      | Profile ID new image drafts, chat runs and Dream start on; its side is where images run     | the first ready profile                      | Where Work Runs        |
 | `STUDIO_DEFAULT_TEXT_PROFILE`       | Text model for prompt writing and other text work; a `local/` one runs text locally         | the gateway's default                        | Where Work Runs        |
 | `STUDIO_DEFAULT_VIDEO_PROFILE`      | Profile ID new video drafts, chat runs and Dream start on; its side is where videos run     | the first ready profile                      | Where Work Runs        |
@@ -178,8 +177,10 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_DREAM_IMAGE_BACKEND`        | `local` or `cloud`: where every account's Dream images run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_IMAGE_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its images          | `0`                                          | Dream (Administration) |
 | `STUDIO_DREAM_IMAGE_SWITCH_MINUTES` | Minutes the shared queue must be idle before Dream changes local image models or LoRAs      | `5`                                          | Dream (Administration) |
+| `STUDIO_DREAM_MAX_DAILY_IMAGES`     | Most Dream images an account may choose per day                                             | `500`                                        | Dream (Administration) |
+| `STUDIO_DREAM_MAX_DAILY_VIDEOS`     | Most Dream videos an account may choose per day                                             | `100`                                        | Dream (Administration) |
+| `STUDIO_DREAM_MAX_UNSEEN`           | Most unseen Dream results an account may choose before Dream pauses                         | `60`                                         | Dream (Administration) |
 | `STUDIO_DREAM_OVERRIDE_ENABLED`     | Dream on or off for every account                                                           | each account's choice                        | Dream (Administration) |
-| `STUDIO_DREAM_OVERRIDE_UNCENSORED`  | Uncensored on or off for every account                                                      | each account's choice                        | Dream (Administration) |
 | `STUDIO_DREAM_VIDEO_BACKEND`        | `local` or `cloud`: where every account's Dream videos run                                  | `local`                                      | Where Work Runs        |
 | `STUDIO_DREAM_VIDEO_IDLE_MINUTES`   | Minutes after an account's latest generation request before Dream makes its videos          | `5`                                          | Dream (Administration) |
 | `STUDIO_ENV_FILE`                   | Settings file read on startup                                                               | `/data/.env` in the image, else `.env`       |                        |
@@ -205,13 +206,14 @@ The dry run reports mappings, counts and conflicts; a conflict stops the apply a
 | `STUDIO_OIDC_LABEL`                 | Single sign-on button label                                                                 | Single Sign-On                               |                        |
 | `STUDIO_OIDC_REDIRECT_URI`          | `https://<studio>/api/accounts/oidc/callback`                                               | none                                         |                        |
 | `STUDIO_PROMPT_IDEAS`               | Offer ideas in the composer's AI menu                                                       | `1`                                          | Studio                 |
+| `STUDIO_QUALITYBENCH_IMAGE`         | QualityBench image for text quality benchmarks ([Runtime Control](#runtime-control))        | none: no QualityBench                        |                        |
 | `STUDIO_RADIANCE_KEY`               | API key Studio sends to Radiance                                                            | none                                         |                        |
 | `STUDIO_REDLIB_EMBED_URL`           | Dedicated private Redlib browser origin                                                     | none: embedded browsing disabled             |                        |
-| `STUDIO_REDLIB_MULTI_URL`           | Redlib Multi origin for importing named feeds                                               | none: only direct Redlib feed links accepted |                        |
 | `STUDIO_REDLIB_URL`                 | Redlib front end for Reddit imports                                                         | none: Reddit imports refused                 |                        |
 | `STUDIO_SELF_REVIEW`                | Score recent Dream project images against their project's brief                             | `1`                                          | Studio                 |
 | `STUDIO_SUGGESTED_PROMPTS`          | Write prompts for uploads and other items without one                                       | `1`                                          | Studio                 |
 | `STUDIO_TASTE_UPDATES`              | Summarise each account's taste as it rates                                                  | `1`                                          | Studio                 |
+| `STUDIO_USAGE_STATISTICS`           | Count supported actions and wait times across this Studio                                   | `0`                                          | Studio                 |
 | `STUDIO_VIDEO_SECONDS`              | Video Length in seconds for new video drafts and Dream, and Animate until someone picks one | each profile's own (Auto)                    |                        |
 | `STUDIO_WORKERS`                    | Workers as a JSON array ([Workers](#workers))                                               | discovered by runtime control, else none     |                        |
 | `STUDIO_WORKER_TOKEN`               | Token shared with the packaged ComfyUI worker                                               | none                                         |                        |
@@ -257,6 +259,10 @@ Try a smaller size, fewer outputs or a lighter profile. Check other workloads on
 #### ComfyUI can't find a file this run uses
 
 ComfyUI returned "Value not in list". Check that the profile's model, LoRA, text encoder and VAE filenames match the selected worker's files and model paths. Correct the owned configuration or worker mount, then refresh the worker's model list.
+
+#### A workflow input was missing or invalid
+
+ComfyUI rejected the workflow before running it; the failure names the node and input when ComfyUI reports them. Check that the reference, file or value that input receives exists on the worker and suits the node, then retry.
 
 #### A LoRA doesn't fit this model
 

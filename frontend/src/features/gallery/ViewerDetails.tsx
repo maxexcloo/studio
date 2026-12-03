@@ -47,7 +47,7 @@ export function ViewerDetails({
 }) {
   const id = useId();
   const closeSheet = closeWhenTop(id, close);
-  const swipe = useSwipeClose("down", closeSheet);
+  const swipe = useSwipeClose(closeSheet);
   const saved = useQuery({
     ...galleryItemQuery(item.id),
     enabled: opened && item.status === "done" && Boolean(item.url),
@@ -62,7 +62,7 @@ export function ViewerDetails({
   const details = (of: MediaItem) => (
     <>
       {children}
-      <MediaDetails key={of.id} item={of} related={related} open={follow} zIndex={zIndex} />
+      <MediaDetails key={of.id} item={of} related={related} open={follow} />
     </>
   );
   if (phone)

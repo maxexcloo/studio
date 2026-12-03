@@ -1,6 +1,6 @@
-import { activeLora, isCloudProfile } from "../../../../shared/profiles.ts";
+import { activeLora, isCloudProfile, profileForRun } from "../../../../shared/profiles.ts";
 import type { GenerationInput, MediaItem, Profile } from "../../types";
-import { isProfile, profileForBackend, takesReferences } from "../generation/payload.ts";
+import { isProfile, takesReferences } from "../generation/payload.ts";
 
 /** The LoRAs a result was made with, as its settings recorded them. */
 export const enabledLoras = (settings: MediaItem["settings"]) =>
@@ -9,7 +9,7 @@ export const enabledLoras = (settings: MediaItem["settings"]) =>
     : undefined;
 
 export function referenceProfilePriority(profile: Profile) {
-  const run = profileForBackend(profile, undefined, true)!;
+  const run = profileForRun(profile, true)!;
   if (profile.availability || run.ready === false) return 3;
   if (isCloudProfile(profile)) return 2;
   return run.backend === "radiance" ? 0 : 1;
@@ -22,11 +22,11 @@ const distilled = (profile: Profile) =>
   fast.test(`${profile.displayName || profile.label} ${profile.variantLabel || ""}`);
 
 /**
- * The ready editor for an item: any local editor before Cloud, then the source's family where its
+ * The ready editor for an item: Studio's default edit model when it can, else any local editor before Cloud, then the source's family where its
  * LoRAs can carry over, a full model before a distilled one, the source's family, Radiance before
  * ComfyUI, and the source's own profile.
  */
-export function automaticEditProfile(profiles: Profile[], item: MediaItem) {
+export function automaticEditProfile(profiles: Profile[], item: MediaItem, defaultId?: string) {
   const priorId = item.settings?.profileId;
   const made = (profile: Profile) =>
     priorId ? isProfile(profile, priorId) : profile.model === item.model;
@@ -55,5 +55,5 @@ export function automaticEditProfile(profiles: Profile[], item: MediaItem) {
     const index = left.rank.findIndex((value, at) => value !== right.rank[at]);
     return index < 0 ? 0 : left.rank[index] - right.rank[index];
   });
-  return ranked[0]?.profile;
+  return (ranked.find(({ profile }) => profile.id === defaultId) ?? ranked[0])?.profile;
 }

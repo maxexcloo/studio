@@ -76,7 +76,7 @@ export function DiscardedDreams({ media }: { media: DreamMedia }) {
       </Alert>
     );
   const items = discarded.data.pages.flatMap((page) => page.items);
-  if (!items.length) return <EmptyState fill>No Discards</EmptyState>;
+  if (!items.length) return <EmptyState fill>No discards.</EmptyState>;
   const current = viewing ? items.find((item) => item.id === viewing) : undefined;
   if (viewing && !current) setViewing(null);
   return (

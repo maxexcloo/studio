@@ -89,7 +89,6 @@ test("A comparison names its blocked variant and only sends each model's compati
   await expect(
     page.getByRole("button", { name: "Generate Image", exact: true }),
   ).toHaveAccessibleDescription(missingPrompt);
-  if (isMobile) await expect(page.getByText(missingPrompt, { exact: true })).toBeInViewport();
   await prompt(page).fill("Draw a copper fox");
   await openLoraChoices(page);
   await page.getByRole("button", { name: "Detail Slider", exact: true }).click();
@@ -104,7 +103,7 @@ test("A comparison names its blocked variant and only sends each model's compati
   if (isMobile) await expect(page.getByText(reason, { exact: true })).toBeInViewport();
   await openReferenceChoices(page);
   await page
-    .getByRole("button", { name: "Use reference: Copper fox reference", exact: true })
+    .getByRole("button", { name: "Use reference: Copper Fox Reference", exact: true })
     .click();
   await expect(page.getByRole("dialog", { name: "References", exact: true })).toBeHidden();
   await runComparison(page);
@@ -604,16 +603,17 @@ test("Compare Selected sets chosen images side by side, number keys pick the win
   await expect(page).toHaveURL(/\/compare\/compare-1$/);
   expect(state.comparisons[0].itemIds).toEqual(["batch-0", "batch-1"]);
   await expect(page.getByText("A tin owl", { exact: true })).toBeVisible();
+  // Number keys wait while a vote saves and its views refresh, as its button shows.
   await page.keyboard.press("2");
   await expect(
     page.getByRole("button", { name: "Clear Winner Variant B", exact: true }),
-  ).toBeAttached();
+  ).toBeEnabled();
   expect(state.comparisons[0].vote).toBe("job-batch");
   expect(state.comparisons[0].winnerItemId).toBe("batch-1");
   await page.keyboard.press("1");
-  await expect(
-    page.getByRole("button", { name: "Clear Winner Variant A", exact: true }),
-  ).toHaveAttribute("aria-pressed", "true");
+  const winnerA = page.getByRole("button", { name: "Clear Winner Variant A", exact: true });
+  await expect(winnerA).toHaveAttribute("aria-pressed", "true");
+  await expect(winnerA).toBeEnabled();
   expect(state.comparisons[0].winnerItemId).toBe("batch-0");
   await page.keyboard.press("1");
   await expect(
@@ -680,7 +680,7 @@ test("Details opens the exact comparison variant and keeps the result set access
 }) => {
   const state = await fixtures(page);
   const resultSet = { id: "owl-comparison", title: "Owl Studies" };
-  const checkpoint = "owltextureportraitdocumentarystudyexperimentcheckpointbf16";
+  const checkpoint = "owl_texture_portrait_documentary_study_experiment_checkpoint_int8_convrot";
   const items = ["A tin owl", "A glass owl"].map((prompt, index) => ({
     id: `owl-${index}`,
     jobId: `owl-job-${index}`,
@@ -708,8 +708,12 @@ test("Details opens the exact comparison variant and keeps the result set access
     vote: null,
   });
   await page.goto("/compare/owl-comparison");
-  const radiance = page.getByText("Backend: Radiance · Checkpoint: owl-iq8r", { exact: true });
-  const comfyui = page.getByText(`Backend: ComfyUI · Checkpoint: ${checkpoint}`, { exact: true });
+  // Each run names its model in words, without its folder, extension or quantisation.
+  const radiance = page.getByText("Backend: Radiance · Model: Owl", { exact: true });
+  const comfyui = page.getByText(
+    "Backend: ComfyUI · Model: Owl Texture Portrait Documentary Study Experiment Checkpoint",
+    { exact: true },
+  );
   await expect(radiance).toBeVisible();
   await expect(comfyui).toBeVisible();
   expect(await comfyui.evaluate((element) => element.scrollWidth <= element.clientWidth)).toBe(
@@ -740,6 +744,75 @@ test("Details opens the exact comparison variant and keeps the result set access
   await expect(
     viewer.getByRole("group", { name: "Viewer Header" }).getByText("Glass Owl", { exact: true }),
   ).toBeVisible();
+});
+
+test("The viewer shows a comparison's sides together, picks one and lists its shortcuts @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const items = ["A tin owl", "A glass owl"].map((prompt, index) => ({
+    id: `side-owl-${index}`,
+    jobId: `side-owl-job-${index}`,
+    type: "image",
+    status: "done",
+    url: image,
+    thumbnailUrl: image,
+    prompt,
+    width: index ? 768 : 1024,
+    height: 1024,
+    createdAt: stamp,
+  }));
+  state.gallery.push(...items);
+  state.comparisons.push({
+    id: "side-owls",
+    jobIds: items.map(({ jobId }) => jobId),
+    requests: items.map(({ prompt }) => ({ input: { prompt } })),
+    labels: ["Variant A", "Variant B"],
+    vote: null,
+  });
+  await page.goto("/compare/side-owls");
+  await page.getByRole("button", { name: "Open Variant A", exact: true }).click();
+  const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
+  await viewer.getByRole("button", { name: "Side by Side", exact: true }).click();
+  const sides = viewer.getByRole("group", { name: "Sides", exact: true });
+  const first = sides.getByRole("button", { name: "Variant A", exact: true });
+  const second = sides.getByRole("button", { name: "Variant B", exact: true });
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  // Each side keeps its own aspect at one height.
+  const [a, b] = await Promise.all([first.boundingBox(), second.boundingBox()]);
+  expect(Math.round(a!.height)).toBe(Math.round(b!.height));
+  expect(a!.width).toBeGreaterThan(b!.width);
+
+  // The picked side is the one the viewer's actions and Details answer for.
+  const shown = viewer.getByRole("status", { name: "Current Result", exact: true });
+  await second.click();
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+  await expect(shown).toHaveText("Variant B");
+  await page.keyboard.press("1");
+  await expect(first).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("ArrowRight");
+  await expect(second).toBeFocused();
+  await page.keyboard.press("Space");
+  await expect(second).toHaveAttribute("aria-pressed", "true");
+
+  // Z shows the focused side alone, and Escape steps back to the sides once Details is closed.
+  const details = viewer.getByRole("button", { name: "Generation Details", exact: true });
+  if ((await details.getAttribute("aria-expanded")) === "true") await details.click();
+  await second.focus();
+  await page.keyboard.press("z");
+  await expect(sides).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(sides).toBeVisible();
+  await first.dblclick();
+  await expect(sides).toBeHidden();
+  await expect(shown).toHaveText("Variant A");
+
+  await page.keyboard.press("?");
+  const shortcuts = page.getByRole("dialog", { name: "Shortcuts" });
+  await expect(shortcuts).toContainText("Pick a Side");
+  await page.keyboard.press("Escape");
+  await expect(shortcuts).toBeHidden();
+  await expect(viewer).toBeVisible();
 });
 
 test("Use This Video opens the video draft from a saved comparison", async ({ page }) => {
@@ -1053,14 +1126,9 @@ test("A large portrait comparison keeps its controls and detailed images availab
     const firstBounds = (await first.boundingBox())!;
     const secondBounds = (await second.boundingBox())!;
     expect(Math.abs(firstBounds.y - secondBounds.y)).toBeLessThan(2);
-    if (width < 400) {
-      expect(firstBounds.x).toBeLessThan(width * 0.08);
-      expect(secondBounds.x + secondBounds.width).toBeGreaterThan(width * 0.92);
-    }
-    expect((await heading.boundingBox())!.height).toBeLessThan((await again.boundingBox())!.height);
     await expect.poll(() => source(first)).toEqual({ path: "/comfy/thumb", width: 1600 });
   }
-  await expect(page.getByText(/^Checkpoint:/)).toHaveCount(0);
+  await expect(page.getByText(/^Model:/)).toHaveCount(0);
   expect(originals.size).toBe(0);
 
   await page.setViewportSize({ width: 390, height: 750 });

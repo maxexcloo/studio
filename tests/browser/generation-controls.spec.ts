@@ -13,6 +13,7 @@ import {
   loadSaved,
   openPresets,
   openReferenceChoices,
+  openTemplateGroup,
   pressGenerate,
   profiles,
   promptMenu,
@@ -232,7 +233,7 @@ test("Edit framing uses the portrait reference while Reference mode retains the 
   await size.click();
   await openReferenceChoices(page);
   await page
-    .getByRole("button", { name: "Use reference: Portrait framing source", exact: true })
+    .getByRole("button", { name: "Use reference: Portrait Framing Source", exact: true })
     .click();
   await closeReferences(page);
   await expect(size).toHaveText("Reference · 2:3");
@@ -319,7 +320,7 @@ test("Grok video uses the source framing, keeps resolution selectable and expose
   await resolution.getByText("1080P", { exact: true }).click();
   await aspect.click();
   await openReferenceChoices(page);
-  await page.getByRole("button", { name: "Use reference: Thin portrait", exact: true }).click();
+  await page.getByRole("button", { name: "Use reference: Thin Portrait", exact: true }).click();
   await closeReferences(page);
   await expect(aspect).toHaveText("Reference · 1:2 · 1080P");
   await aspect.click();
@@ -370,7 +371,7 @@ test("A saved End-only preset restores its explicit slot without creating a Star
   await page.getByRole("button", { name: "Choose References", exact: true }).click();
   await showReferenceStack(page);
   await page.getByRole("button", { name: "Slot 2 · End", exact: true }).click();
-  await page.getByRole("button", { name: "Use reference: Closing frame", exact: true }).click();
+  await page.getByRole("button", { name: "Use reference: Closing Frame", exact: true }).click();
   await closeReferences(page);
   await page.getByRole("button", { name: "Presets", exact: true }).click();
   await saveCurrent(page, "End Frame Only", ["References"]);
@@ -637,7 +638,7 @@ test("Generation actions stay in place while the prompt grows and pickers open",
   await openReferenceChoices(page);
   await page
     .getByRole("button", {
-      name: "Use reference: A reference for the pinned generation actions",
+      name: "Use reference: Reference",
       exact: true,
     })
     .click();
@@ -1255,11 +1256,9 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
   await expect(negative).toBeVisible();
   await expect(tools).toHaveCount(0);
   await expect(negativeTools).toHaveCount(0);
-  await expect(
-    sheet.getByRole("button", { name: "AI Negative Prompt Actions", exact: true }),
-  ).toBeVisible();
+  await expect(sheet.getByRole("button", { name: /^AI for (Negative )?Prompt$/ })).toHaveCount(2);
   // The menu opens from the text's corner and leaves the keyboard down.
-  await sheet.getByRole("button", { name: "AI Prompt Actions", exact: true }).click();
+  await sheet.getByRole("button", { name: "AI for Prompt", exact: true }).first().click();
   const menu = page.getByRole("menu");
   await expect(menu).toBeVisible();
   await expect(prompt).not.toBeFocused();
@@ -1278,7 +1277,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI Prompt Actions", "Copy", "Clear"]);
+    .toEqual(["AI for Prompt", "Copy", "Clear"]);
   await expect(output).toBeHidden();
   await expect(bar.getByRole("button", { name: "Generate Image", exact: true })).toBeHidden();
   const done = bar.getByRole("button", { name: "Done", exact: true });
@@ -1325,7 +1324,7 @@ test("Typing in either prompt in the phone Generate sheet gives it the screen ab
         .getByRole("button")
         .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label"))),
     )
-    .toEqual(["AI Negative Prompt Actions", "Copy", "Clear"]);
+    .toEqual(["AI for Negative Prompt", "Copy", "Clear"]);
   await done.click();
   await expect(negative).not.toBeFocused();
   await expect(negative).toHaveValue("Blurry feathers");
@@ -1370,6 +1369,7 @@ test("A phone prompt's AI menu lets the keyboard go and fits above it", async ({
       return box.y >= 0 && box.y + box.height <= visible && box.width < 390;
     })
     .toBe(true);
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await expect(menu).toBeHidden();
   await expect(prompt).toHaveValue("A cinematic amber bird");
@@ -1419,7 +1419,7 @@ test("Profile search waits for a touch and preserves typing and selection", asyn
   await expect(page.locator("html")).not.toHaveAttribute("data-profile-search-focused");
   await search.tap();
   await search.fill("No Such Profile");
-  await expect(page.getByText("No Matches", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await search.fill("Image Quality");
   await expect(search).toBeFocused();
   const option = page.getByRole("option", { name: /Image Quality/ });

@@ -1,14 +1,6 @@
 import { createHash, randomUUID } from "node:crypto";
 
 import {
-  type CardKind,
-  type Character,
-  cardKinds,
-  maxCardDescription,
-  maxCardName,
-  suggestedCards,
-} from "../../shared/characters.ts";
-import {
   type Accepted,
   type Inbox,
   type Proposal,
@@ -34,8 +26,8 @@ import {
   writeRuntimeDocument,
 } from "../persistence/runtime.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
-import type { GenerationAccount } from "./admission.ts";
 import type { ChatNotes } from "./chat-notes.ts";
+import { failure } from "./direct-route.ts";
 import type { DreamItem } from "./dream.ts";
 import type { Issue } from "./issues.ts";
 import { type Projects, mergedConstraints, projectPatch, stylesWithChoice } from "./projects.ts";
@@ -54,7 +46,6 @@ interface AcceptedRecord {
   id: string;
   title: string;
   at: string;
-  autoKey?: string;
   undo: {
     /** A project it made, or changed (`change`, the change's id). */
     projectId?: string;
@@ -64,24 +55,20 @@ interface AcceptedRecord {
     rule?: string;
     /** What accepting the rule added to Taste. */
     adoption?: Adoption;
-    card?: { kind: CardKind; id: string };
   };
 }
 interface InboxRecord {
   proposals: Stored[];
   /** Newest first. */
   accepted: AcceptedRecord[];
-  /**
-   * Dismissed proposals' keys, each proposed again only after `until`; a card's evidence too, so
-   * the same images under another name wait as well.
-   */
-  snoozed: { key: string; until: string; evidence?: string[] }[];
+  /** Dismissed proposals' keys, each proposed again only after `until`. */
+  snoozed: { key: string; until: string }[];
   /** What the person turned down, newest first, with any reason they gave, which the text model reads. */
   reasons: { title: string; reason: string }[];
   /** Proposals declined within `limits.declinedMs`, newest first, with their drafts kept for Undo. */
   declined?: { proposal: Stored; index: number; at: string; reason: string }[];
-  /** Keys of the cards Dream saved on its own, which it never proposes again once gone. */
-  autoSaved?: string[];
+  /** The projects Dream proposed lately, newest first, which the text model reads to avoid repeats. */
+  suggested?: { name: string; description: string }[];
   /** When the latest batch began, and how many proposals Dream made on its latest day. */
   batchAt?: string;
   made?: { day: string; count: number };
@@ -113,8 +100,12 @@ const limits = {
   declinedMs: 60_000,
   accepted: 20,
   reasons: 20,
+  suggested: 30,
 };
-/** Ideas come from the newest `from` liked images, once there are `after`. */
+/**
+ * Chats come from the newest `from` liked images, and ideas from `from` drawn across their history,
+ * once there are `after`.
+ */
 const likes = { from: 40, after: 6 };
 /**
  * Pacing weighs projects with at least `judged` judged results: keeping under `low` of them
@@ -124,7 +115,6 @@ const pacing = { judged: 12, low: 0.2, high: 0.6, read: 80 };
 const edits = { misses: 3, keeps: 4, read: 60, fields: projectBriefTextFields };
 const variety = "vary the setting, pose, framing and lighting from one result to the next";
 const evidenceShown = 6;
-const namedCardsPerBatch = 3;
 const whyCharacters = 160;
 
 const clean = (value: unknown, limit: number) =>
@@ -133,7 +123,6 @@ const clean = (value: unknown, limit: number) =>
     .trim()
     .slice(0, limit);
 const lower = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const revisionOf = (record: object) =>
   createHash("sha256").update(JSON.stringify(record)).digest("hex");
 const parsed = (text: string): Record<string, unknown> | null => {
@@ -152,21 +141,11 @@ const numbered = (value: unknown, items: { id?: string }[]) => [
     }),
   ),
 ];
-const comparable = (text: string) => lower(text.normalize("NFKC"));
-const cardKey = (kind: CardKind, name: string) => `card:${kind}:${comparable(name)}`;
-const cardNames: Record<string, CardKind> = {
-  character: "characters",
-  outfit: "outfits",
-  scene: "scenes",
-};
-
 function imageEvidence(item: DreamItem) {
-  const context = item.dream?.cardContext ?? item.resultSet?.context;
-  const details = Object.values(cardKinds).flatMap(({ name: kind }) => {
-    const card = context?.[kind];
-    return card
-      ? [`${kind}: ${clean(card.name, maxCardName)}. ${clean(card.description, 120)}`]
-      : [];
+  const context = item.resultSet?.context;
+  const details = (["character", "outfit", "scene"] as const).flatMap((kind) => {
+    const named = context?.[kind];
+    return named ? [`${kind}: ${clean(named.name, 60)}. ${clean(named.description, 120)}`] : [];
   });
   const caption = clean(item.caption?.text, 200);
   return [clean(item.prompt, 400), ...(caption ? [`Caption: ${caption}`] : []), ...details].join(
@@ -174,122 +153,37 @@ function imageEvidence(item: DreamItem) {
   );
 }
 
-/** Named contexts are strong evidence only when separate runs agree on the description. */
-function namedCards(liked: DreamItem[], owned: Record<CardKind, Character[]>, at: string) {
-  const groups = new Map<
-    string,
-    {
-      kind: CardKind;
-      name: string;
-      entries: { id: string; job: string; set: string; description: string }[];
-    }
-  >();
-  for (const { id, jobId, dream, resultSet } of liked) {
-    const context = dream?.cardContext ?? resultSet?.context;
-    if (!id || !jobId || !context) continue;
-    for (const kind of Object.keys(cardKinds) as CardKind[]) {
-      const card = context[cardKinds[kind].name];
-      if (!card) continue;
-      const name = clean(card.name, maxCardName + 1);
-      const description = clean(card.description, maxCardDescription + 1);
-      if (!name || name.length > maxCardName || description.length > maxCardDescription) continue;
-      const key = cardKey(kind, name);
-      const group = groups.get(key) ?? { kind, name, entries: [] };
-      group.entries.push({ id, job: jobId, set: resultSet?.id ?? jobId, description });
-      groups.set(key, group);
-    }
-  }
-  return [...groups]
-    .flatMap(([key, { kind, name, entries }]) => {
-      if (owned[kind].some((card) => cardKey(kind, card.name) === key)) return [];
-      const source = entries.find((entry) => entry.description);
-      if (!source) return [];
-      const description = comparable(source.description);
-      const jobs = new Set<string>();
-      const sets = new Set<string>();
-      const evidence = entries
-        .filter((entry) => {
-          if (
-            comparable(entry.description) !== description ||
-            jobs.has(entry.job) ||
-            sets.has(entry.set)
-          )
-            return false;
-          jobs.add(entry.job);
-          sets.add(entry.set);
-          return true;
-        })
-        .slice(0, evidenceShown)
-        .map((entry) => entry.id);
-      const auto =
-        evidence.length >= 2 &&
-        entries.every(
-          (entry) => !entry.description || comparable(entry.description) === description,
-        );
-      const proposal: Stored = {
-        id: randomUUID(),
-        key,
-        kind: "card",
-        title: name,
-        why:
-          evidence.length === 1
-            ? `A named ${cardKinds[kind].name} in an image you kept`
-            : `A named ${cardKinds[kind].name} shared by ${evidence.length} images you kept`,
-        at,
-        change: { card: { kind, name, description: source.description } },
-        evidence,
-      };
-      return [{ proposal, auto }];
-    })
-    .sort((a, b) => Number(b.auto) - Number(a.auto));
-}
+const nameWords = (name: string) =>
+  new Set(
+    lower(name)
+      .split(/[^a-z0-9]+/)
+      .filter((word) => word.length > 2 && !["and", "for", "the", "with"].includes(word)),
+  );
+/** Whether two sets share at least half of the smaller one. */
+const overlaps = (a: Set<string>, b: Set<string>) => {
+  const shared = [...a].filter((entry) => b.has(entry)).length;
+  return shared > 0 && shared * 2 >= Math.min(a.size, b.size);
+};
 
 /**
- * The usable ideas in the text model's reply: cards of a known kind within a card's limits
- * recurring in at least two of the `liked` results it numbered from 1, and projects recurring in
- * at least three; none the account has (`taken`, as keys).
+ * The usable ideas in the text model's reply: projects recurring in at least three of the `liked`
+ * results it numbered from 1. An idea goes when half its name's words are in one of `names`
+ * (the account's projects and recent suggestions) or an earlier idea's, or half its images are
+ * an earlier idea's.
  */
 export function ideasFrom(
   reply: Record<string, unknown> | null,
-  { liked, taken, at }: { liked: { id?: string }[]; taken: Set<string>; at: string },
+  { liked, names, at }: { liked: { id?: string }[]; names: string[]; at: string },
 ): Stored[] {
-  const seen = new Set(taken);
+  const named = names.map(nameWords);
+  const shown: Set<string>[] = [];
   const list = (key: string) => (Array.isArray(reply?.[key]) ? (reply![key] as any[]) : []);
-  const cards = list("cards").flatMap((entry): Stored[] => {
-    const kind = cardNames[String(entry?.kind || "").toLowerCase()];
-    const name = clean(entry?.name, maxCardName + 1);
-    const description = clean(entry?.description, maxCardDescription + 1);
-    const evidence = numbered(entry?.results, liked);
-    if (
-      !kind ||
-      !name ||
-      name.length > maxCardName ||
-      !description ||
-      description.length > maxCardDescription ||
-      evidence.length < 2 ||
-      seen.has(cardKey(kind, name))
-    )
-      return [];
-    seen.add(cardKey(kind, name));
-    return [
-      {
-        id: randomUUID(),
-        key: cardKey(kind, name),
-        kind: "card",
-        title: name,
-        why: `A ${cardKinds[kind].name} in ${evidence.length} images you liked`,
-        at,
-        change: { card: { kind, name, description } },
-        evidence,
-      },
-    ];
-  });
   const projects = list("projects").flatMap((entry): Stored[] => {
     const name = clean(entry?.name, maxProjectName + 1);
     const description = clean(entry?.description, maxProjectBrief + 1);
     const styles = clean(entry?.styles, maxProjectBrief + 1);
     const evidence = numbered(entry?.results, liked);
-    const key = `project:${lower(name)}`;
+    const words = nameWords(name);
     if (
       !name ||
       name.length > maxProjectName ||
@@ -297,14 +191,16 @@ export function ideasFrom(
       description.length > maxProjectBrief ||
       styles.length > maxProjectBrief ||
       evidence.length < 3 ||
-      seen.has(key)
+      named.some((other) => overlaps(words, other)) ||
+      shown.some((other) => overlaps(new Set(evidence), other))
     )
       return [];
-    seen.add(key);
+    named.push(words);
+    shown.push(new Set(evidence));
     return [
       {
         id: randomUUID(),
-        key,
+        key: `project:${lower(name)}`,
         kind: "project",
         title: name,
         why: clean(entry?.why, whyCharacters) || `A theme in ${evidence.length} images you liked`,
@@ -320,7 +216,7 @@ export function ideasFrom(
       },
     ];
   });
-  return [...projects, ...cards];
+  return projects;
 }
 
 /**
@@ -371,10 +267,10 @@ function editsFrom(
 
 /**
  * Dream › Projects' Inbox, per account in the runtime document store as `inbox:<ownerId>`: while
- * Studio is idle, Dream proposes new projects and cards from what recurs in liked results, brief
+ * Studio is idle, Dream proposes new projects from what recurs in liked results, brief
  * edits from a project's misses and keeps, rules from recurring issues (domain/issues.ts) and
  * pacing from how each project's results fare, in batches under daily and per-project caps.
- * Corroborated named cards are saved with Undo. Other changes wait for the person to accept them.
+ * Changes wait for the person to accept them.
  * A dismissal snoozes a proposal and teaches the next batch, with any reason given.
  */
 export function createInbox(options: {
@@ -388,20 +284,12 @@ export function createInbox(options: {
   text(ownerId: string): PromptWriter;
   /** Whether the text model is reachable. */
   online(): Promise<boolean>;
-  /** The account's cards, or null where it may not use Characters. */
-  cards(ownerId: string): Record<CardKind, Character[]> | null;
-  createCard(
-    account: GenerationAccount | undefined,
-    kind: CardKind,
-    fields: { name: string; description: string; referenceIds: string[] },
-  ): Character;
-  deleteCard(ownerId: string, kind: CardKind, id: string): void;
-  /** A gallery image as a reference asset, or a throw where it can't be one. */
-  reference(account: GenerationAccount | undefined, itemId: string): { id: string };
   likeness(a: DreamItem, b: DreamItem): number | undefined;
   /** Dream's results and samples (domain/dream.ts). */
   dream: {
     liked(ownerId: string, limit: number): DreamItem[];
+    /** `limit` liked images drawn across their ages and past use. */
+    likedSpread(ownerId: string, limit: number): Promise<DreamItem[]>;
     projectStats(ownerId: string): Record<string, ProjectStats<DreamItem>>;
     projectResults(
       ownerId: string,
@@ -442,7 +330,7 @@ export function createInbox(options: {
         .filter((entry) => entry.kind === "project")
         .map((entry) => entry.id),
     );
-  /** Whether a proposal still applies: its project, rule and card are as it found them. */
+  /** Whether a proposal still applies: its project and rule are as it found them. */
   function current(ownerId: string, proposal: Stored) {
     if (proposal.sourceChat && Object.hasOwn(projects.chats(ownerId), proposal.sourceChat))
       return false;
@@ -450,21 +338,12 @@ export function createInbox(options: {
       return Boolean(projectOf(ownerId, proposal.projectId));
     if (proposal.kind === "rule")
       return !options.taste.adopted(ownerId, proposal.change.rule || "");
-    if (proposal.kind === "card") return Boolean(options.cards(ownerId));
     return true;
   }
   /** The waiting proposals that still apply, with their evidence and samples. */
   function read(ownerId: string): Inbox<DreamItem> {
     const record = load(ownerId);
     const proposals = record.proposals.filter((entry) => current(ownerId, entry));
-    const automatic = record.accepted.filter((entry) => entry.autoKey);
-    const cards = automatic.length ? options.cards(ownerId) : null;
-    const savedCards = automatic.flatMap(({ id, title, undo }) => {
-      if (!undo.card) return [];
-      const { kind, id: cardId } = undo.card;
-      const card = cards?.[kind].find((item) => item.id === cardId);
-      return card && revisionOf(card) === undo.revision ? [{ id, title, kind }] : [];
-    });
     const found = new Map(
       options
         .items(
@@ -474,7 +353,6 @@ export function createInbox(options: {
         .map((item) => [String(item.id), item]),
     );
     return {
-      ...(savedCards.length ? { savedCards } : {}),
       proposals: proposals.map(({ key: _key, sourceChat, evidence, ...proposal }) => ({
         ...proposal,
         evidence: evidence.flatMap((id) => (found.has(id) ? [found.get(id)!] : [])),
@@ -484,60 +362,29 @@ export function createInbox(options: {
       })),
     };
   }
-  /**
-   * Whether a card proposal's evidence images are already references of the account's cards of
-   * its kind: the same card under another name.
-   */
-  function savedImages(ownerId: string, account: GenerationAccount | undefined) {
-    const cards = options.cards(ownerId);
-    return (proposal: Stored) => {
-      const kind = proposal.change.card?.kind;
-      if (!cards || !kind) return false;
-      const ids = new Set(cards[kind].flatMap((card) => card.referenceIds));
-      return proposal.evidence.some((itemId) => {
-        try {
-          return ids.has(options.reference(account, itemId).id);
-        } catch {
-          return false;
-        }
-      });
-    };
-  }
-  /**
-   * Adds the proposals that aren't snoozed or waiting already, within the caps; answers how many.
-   * A card whose evidence is behind a waiting or snoozed card of its kind, or a saved one
-   * (`saved`), is that card under another name, and one Dream saved on its own once is not offered
-   * again.
-   */
-  function offer(record: InboxRecord, found: Stored[], saved?: (proposal: Stored) => boolean) {
+  /** Adds the proposals that aren't snoozed or waiting already, within the caps; answers how many. */
+  function offer(record: InboxRecord, found: Stored[]) {
     const live = record.snoozed.filter((entry) => Date.parse(entry.until) > now());
     const snoozed = new Set(live.map((entry) => entry.key));
     let added = 0;
     for (const proposal of found) {
       if (record.made?.day !== today()) record.made = { day: today(), count: 0 };
       if (record.made.count >= limits.daily || record.proposals.length >= limits.pending) break;
-      if (
-        snoozed.has(proposal.key) ||
-        record.proposals.some((entry) => entry.key === proposal.key) ||
-        record.autoSaved?.includes(proposal.key)
-      )
-        continue;
-      const kind = proposal.change.card?.kind;
-      if (
-        kind &&
-        ([...record.proposals, ...live].some(
-          (entry) =>
-            entry.key.startsWith(`card:${kind}:`) &&
-            proposal.evidence.some((id) => entry.evidence?.includes(id)),
-        ) ||
-          saved?.(proposal))
-      )
+      if (snoozed.has(proposal.key) || record.proposals.some((entry) => entry.key === proposal.key))
         continue;
       const sameProject = record.proposals.filter(
         (entry) => proposal.projectId && entry.projectId === proposal.projectId,
       );
       if (sameProject.length >= limits.perProject) continue;
       record.proposals.push(proposal);
+      if (proposal.change.project)
+        record.suggested = [
+          {
+            name: proposal.change.project.name,
+            description: proposal.change.project.brief.description,
+          },
+          ...(record.suggested ?? []),
+        ].slice(0, limits.suggested);
       record.made.count++;
       added++;
     }
@@ -702,46 +549,27 @@ export function createInbox(options: {
           ...record.reasons.map(({ title, reason }) => `- ${title}${reason ? `: ${reason}` : ""}`),
         ]
       : [];
-  /** New projects and cards from what recurs in the newest liked images. */
-  async function ideasFor(
-    ownerId: string,
-    record: InboxRecord,
-    writer: InboxWriter,
-    liked: DreamItem[],
-  ) {
+  /** New projects from what recurs in liked images drawn across the account's history. */
+  async function ideasFor(ownerId: string, record: InboxRecord, writer: InboxWriter) {
+    const liked = await options.dream.likedSpread(ownerId, likes.from);
     if (liked.length < likes.after) return null;
-    const cards = options.cards(ownerId);
-    const owned = cards
-      ? (Object.keys(cardKinds) as CardKind[]).flatMap((kind) =>
-          cards[kind].map(({ name, description, rating }) => ({ kind, name, description, rating })),
-        )
-      : [];
-    // Descriptions let the writer tell a saved card under another name from a new one.
-    const cardLine = ({ kind, name, description, rating }: (typeof owned)[number]) =>
-      `- ${cardKinds[kind].name}: ${name}${rating ? ` (${rating})` : ""}. ${clean(description, 120)}`;
     const list = projects.list(ownerId);
-    const taken = new Set([
-      ...owned.map(({ kind, name }) => cardKey(kind, name)),
-      ...list.map((project) => `project:${lower(project.name)}`),
-      ...record.proposals.map((entry) => entry.key),
-    ]);
+    const suggested = [
+      ...record.proposals.flatMap(({ change: { project } }) =>
+        project ? [{ name: project.name, description: project.brief.description }] : [],
+      ),
+      ...(record.suggested ?? []),
+    ].filter(
+      (entry, index, all) =>
+        all.findIndex((other) => lower(other.name) === lower(entry.name)) === index,
+    );
     const { text } = await writer.chat({
       call: "dream",
       model: await writer.model("dream", false, options.text(ownerId)),
       messages: [
         {
           role: "system",
-          content: promptInstruction("suggest-projects", {
-            cards: (cards ? [promptInstruction("find-recurring-cards")] : []).join("\n"),
-            ratedCards: (owned.some((card) => card.rating)
-              ? [promptInstruction("use-liked-cards")]
-              : []
-            ).join("\n"),
-            americanEnglish,
-            cardsContext: cards
-              ? ', "cards": [{"kind": "character", "name": "Mara Voss", "description": "<lasting looks>", "results": [1, 4]}, {"kind": "outfit", "name": "Green Wool Coat", "description": "<clothing>", "results": [2, 4]}, {"kind": "scene", "name": "Night Ferry Terminal", "description": "<place>", "results": [3, 5]}]'
-              : "",
-          }),
+          content: promptInstruction("suggest-projects", { americanEnglish }),
         },
         {
           role: "user",
@@ -752,25 +580,24 @@ export function createInbox(options: {
             ...(list.length
               ? list.map((project) => `- ${project.name}: ${briefSummary(project.brief)}`)
               : ["(none yet)"]),
-            ...(cards
+            ...(suggested.length
               ? [
-                  "Their cards:",
-                  ...(owned.length
-                    ? [
-                        ...suggestedCards(owned),
-                        ...owned.filter((card) => card.rating === "disliked"),
-                      ].map(cardLine)
-                    : ["(none yet)"]),
+                  "Recently suggested:",
+                  ...suggested.map(({ name, description }) => `- ${name}: ${description}`),
                 ]
               : []),
             ...declined(record),
           ].join("\n"),
         },
       ],
-      temperature: 0.4,
+      temperature: 0.8,
       maxTokens: 2500,
     });
-    return ideasFrom(parsed(text), { liked, taken, at: stamp() });
+    return ideasFrom(parsed(text), {
+      liked,
+      names: [...list.map((project) => project.name), ...suggested.map((entry) => entry.name)],
+      at: stamp(),
+    });
   }
   /** Brief edits for projects whose results keep missing, or whose keeps share something. */
   async function editsFor(ownerId: string, record: InboxRecord, writer: InboxWriter) {
@@ -858,24 +685,13 @@ export function createInbox(options: {
         throw failure(`Write the rule in at most ${maxTasteRule} characters.`, 400);
       return { rule };
     }
-    if (kind === "card") {
-      const name = clean(edited.card?.name, maxCardName + 1);
-      const description = clean(edited.card?.description, maxCardDescription + 1);
-      if (!name || name.length > maxCardName || !description)
-        throw failure("Name and describe the card.", 400);
-      if (description.length > maxCardDescription)
-        throw failure(`Describe the card in at most ${maxCardDescription} characters.`, 400);
-      return { card: { kind: proposal.change.card!.kind, name, description } };
-    }
     return proposal.change;
   }
   /** Applies a proposal's change, answering what Undo takes back. */
   function apply(
     ownerId: string,
-    account: GenerationAccount | undefined,
     proposal: Stored,
     change: ProposalChange,
-    auto = false,
   ): AcceptedRecord["undo"] {
     if (proposal.kind === "project") {
       const project = projects.create(ownerId, projectPatch(change.project), proposal.why);
@@ -898,51 +714,19 @@ export function createInbox(options: {
         throw failure("The project already has that change.", 409);
       return { projectId: project.id, change: changeId };
     }
-    if (proposal.kind === "rule") {
-      const rule = change.rule!;
-      return { rule, adoption: options.taste.adopt(ownerId, rule) };
-    }
-    const { kind, name, description } = change.card!;
-    const owned = options.cards(ownerId);
-    if (!owned) throw failure("Characters are off for this account.", 403);
-    if (owned[kind].some((card) => cardKey(kind, card.name) === cardKey(kind, name)))
-      throw failure(`You already have a ${cardKinds[kind].name} named ${name}.`, 409);
-    const references = [
-      ...new Set(
-        proposal.evidence.flatMap((itemId) => {
-          try {
-            return [options.reference(account, itemId).id];
-          } catch {
-            return [];
-          }
-        }),
-      ),
-    ];
-    if (
-      auto &&
-      (references.length < 2 ||
-        owned[kind].some(
-          (card) =>
-            comparable(card.description) === comparable(description) ||
-            card.referenceIds.some((id) => references.includes(id)),
-        ))
-    )
-      throw failure("This card needs a review before saving.", 409);
-    const referenceIds = references.slice(0, cardKinds[kind].images.max);
-    const card = options.createCard(account, kind, { name, description, referenceIds });
-    return { card: { kind, id: card.id }, revision: revisionOf(card) };
+    const rule = change.rule!;
+    return { rule, adoption: options.taste.adopt(ownerId, rule) };
   }
   function rememberAccepted(
     record: InboxRecord,
-    { id, title, key }: Stored,
+    { id, title }: Stored,
     undo: AcceptedRecord["undo"],
-    auto = false,
   ) {
     record.proposals = record.proposals.filter((entry) => entry.id !== id);
-    record.accepted = [
-      { id, title, at: stamp(), undo, ...(auto && { autoKey: key }) },
-      ...record.accepted,
-    ].slice(0, limits.accepted);
+    record.accepted = [{ id, title, at: stamp(), undo }, ...record.accepted].slice(
+      0,
+      limits.accepted,
+    );
   }
   async function removeProject(ownerId: string, projectId: string) {
     await options.dream.detachProject(ownerId, projectId);
@@ -972,11 +756,7 @@ export function createInbox(options: {
       ...record.snoozed.filter(
         (entry) => Date.parse(entry.until) > now() && !gone.some((g) => g.key === entry.key),
       ),
-      ...gone.map((entry) => ({
-        key: entry.key,
-        until,
-        ...(entry.kind === "card" ? { evidence: entry.evidence } : {}),
-      })),
+      ...gone.map((entry) => ({ key: entry.key, until })),
     ];
     record.reasons = [
       ...gone.map((entry) => ({ title: entry.title, reason: words })),
@@ -1000,7 +780,7 @@ export function createInbox(options: {
      * A batch, at most every `limits.batchMs`: pacing and rules, then the text model's ideas and
      * brief edits while there is room. Answers whether it asked the text model.
      */
-    async propose(ownerId: string, account?: GenerationAccount) {
+    async propose(ownerId: string) {
       await options.dream.dropDrafts(ownerId, keep(load(ownerId)));
       const record = load(ownerId);
       if (now() - (Date.parse(record.batchAt || "") || 0) < limits.batchMs) return false;
@@ -1010,35 +790,6 @@ export function createInbox(options: {
       const liked = options.dream.liked(ownerId, likes.from);
       offer(record, [...chatsFor(ownerId, liked), ...pacingFor(ownerId), ...rulesFor(ownerId)]);
       save(ownerId, record);
-      const cards = options.cards(ownerId);
-      const saved = savedImages(ownerId, account);
-      if (cards && (account?.userId || "") === ownerId) {
-        const found = namedCards(liked, cards, stamp()).slice(0, namedCardsPerBatch);
-        runtimeTransaction(options.dataDir, () => {
-          for (const { proposal, auto } of found) {
-            const pending = record.proposals.find((entry) => entry.key === proposal.key);
-            if (!pending && !offer(record, [proposal], saved)) continue;
-            if (!auto) continue;
-            if (pending) {
-              if (
-                comparable(pending.change.card!.description) !==
-                comparable(proposal.change.card!.description)
-              )
-                continue;
-              proposal.id = pending.id;
-            }
-            try {
-              const undo = apply(ownerId, account, proposal, proposal.change, true);
-              rememberAccepted(record, proposal, undo, true);
-              record.autoSaved = [proposal.key, ...(record.autoSaved || [])].slice(0, 500);
-            } catch (error) {
-              const status = (error as Error & { status?: number }).status;
-              if (status !== 400 && status !== 409) throw error;
-            }
-          }
-          save(ownerId, record);
-        });
-      }
       const writer = options.writer;
       const room = (latest: InboxRecord) =>
         latest.proposals.length < limits.pending &&
@@ -1049,11 +800,11 @@ export function createInbox(options: {
         const found = room(load(ownerId)) ? await ask(ownerId, load(ownerId), writer) : null;
         if (!found) return false;
         const latest = load(ownerId);
-        offer(latest, found, saved);
+        offer(latest, found);
         save(ownerId, latest);
         return true;
       };
-      const ideas = await asked((owner, latest, writer) => ideasFor(owner, latest, writer, liked));
+      const ideas = await asked(ideasFor);
       const briefs = await asked(editsFor);
       return ideas || briefs;
     },
@@ -1088,7 +839,6 @@ export function createInbox(options: {
     /** Applies a proposal, or its edited change; answers the Inbox and what Undo takes back. */
     async accept(
       ownerId: string,
-      account: GenerationAccount | undefined,
       id: string,
       edited?: ProposalChange,
     ): Promise<Accepted<DreamItem>> {
@@ -1096,7 +846,7 @@ export function createInbox(options: {
         const record = load(ownerId);
         const proposal = find(record, id);
         if (!current(ownerId, proposal)) throw failure("That proposal no longer applies.", 409);
-        const undo = apply(ownerId, account, proposal, changeOf(proposal, edited));
+        const undo = apply(ownerId, proposal, changeOf(proposal, edited));
         const latest = load(ownerId);
         rememberAccepted(latest, proposal, undo);
         save(ownerId, latest);
@@ -1131,7 +881,7 @@ export function createInbox(options: {
       }
       const accepted = load(ownerId).accepted.find((entry) => entry.id === id);
       if (!accepted) throw failure("There is nothing to undo.", 409);
-      const { projectId, change, revision, rule, adoption, card, chat } = accepted.undo;
+      const { projectId, change, revision, adoption, chat } = accepted.undo;
       if (projectId && !change) {
         const project = projectOf(ownerId, projectId);
         if (!project || revisionOf(project) !== revision)
@@ -1148,20 +898,8 @@ export function createInbox(options: {
           if (projectOf(ownerId, projectId)?.previous?.change !== change)
             throw failure("A later change replaced it; undo that in the project first.", 409);
           projects.undo(ownerId, projectId);
-        } else if (rule) {
-          if (adoption) options.taste.unadopt(ownerId, adoption);
-        } else if (card) {
-          const current = options.cards(ownerId)?.[card.kind].find((entry) => entry.id === card.id);
-          if (!current || revisionOf(current) !== revision)
-            throw failure("Undo can only remove a card unchanged since it was accepted.", 409);
-          options.deleteCard(ownerId, card.kind, card.id);
-        }
+        } else if (adoption) options.taste.unadopt(ownerId, adoption);
         const record = load(ownerId);
-        if (accepted.autoKey)
-          record.snoozed.push({
-            key: accepted.autoKey,
-            until: new Date(now() + limits.snoozeMs).toISOString(),
-          });
         record.accepted = record.accepted.filter((entry) => entry.id !== id);
         save(ownerId, record);
       });

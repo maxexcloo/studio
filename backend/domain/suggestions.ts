@@ -1,6 +1,5 @@
 import { createHash, randomInt } from "node:crypto";
 
-import { type Card, type CardKind, cardKinds, maxCards } from "../../shared/characters.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
@@ -11,26 +10,24 @@ import {
   type NextStep,
   type PromptIdea,
   type Suggestions,
-  type VariationDirection,
   changeActions,
-  directionVariants,
   imageChangeActions,
-  maxMenuBrief,
   maxSuggestionReferences,
   maxSuggestions,
-  variationDirections,
+  menuBrief,
 } from "../../shared/suggestions.ts";
 import { shortTitle } from "../../shared/titles.ts";
 import { changeTemplate } from "../prompt-styles.js";
 import { promptInstruction } from "./../prompt-instructions.js";
-import { type RouteAccount, directRoute } from "./direct-route.ts";
-import { explicitExclusions, namedMotif } from "./dream-concepts.ts";
+import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
+import { explicitExclusions, namedMotif, similarPrompt } from "./dream-concepts.ts";
 import { type IdleItem, createIdleWork } from "./idle-work.ts";
 import { type ModelImage, userContent } from "./model-content.ts";
 import { type PromptWriter, type Taste, type TasteWriter, tasteLines } from "./taste.ts";
 import {
   americanEnglish,
   applyChange,
+  australianEnglish,
   avoidFiller,
   contentRule,
   fidelity,
@@ -91,7 +88,6 @@ interface WritingTarget {
   label: string;
   guide: unknown;
   edits?: "instruction" | "description";
-  profileBackend?: string;
 }
 /** The composer's draft a change is asked for, which has no result yet. */
 interface Draft {
@@ -116,18 +112,8 @@ const metadataKey = (item?: SuggestionItem) => {
 };
 /** Ideas avoid this many of the latest shown in the same menu. */
 const shownIdeas = maxSuggestions;
+const recentMotionLimit = maxSuggestions * 2;
 const maxRequest = 500;
-const directionRequests: Record<VariationDirection, string> = {
-  light:
-    "Give the same scene distinct lighting: the time of day, light source, direction and color of the light. Keep the subject's identity, pose, outfit, setting and visual style.",
-  outfit:
-    "Give the same subject a distinct outfit suited to the original setting. Keep the subject's identity, pose, setting and visual style.",
-  pose: "Give the same subject a distinct pose, gesture or action suited to the setting. Keep the subject's identity, outfit, setting, lighting and visual style.",
-  scene:
-    "Give the same subject a distinct setting. Keep the subject's identity, outfit and visual style.",
-  style:
-    "Give the same subject a distinct visual treatment through lighting, color and camera or artistic medium. Keep the subject's identity, setting and outfit.",
-};
 // How an edit's prompt is worded on the model that runs it; without a known model, as a description.
 const editPrompts = {
   instruction:
@@ -184,16 +170,6 @@ const recreateAreas = [
   "a different visual medium or photographic process",
   "a contrasting light or color treatment",
 ];
-const openingFrameAngles = [
-  "a gesture that uses the opening pose",
-  "an interaction with a nearby subject or prop",
-  "motion of a visible object or its material",
-  "a change in the weather, water or light already present",
-  "a camera move that follows or reveals a specific detail",
-  "a contrast between motion and stillness across the frame",
-  "a near-to-far change in focus that shifts attention",
-  "an expression or eye-line change with a clear payoff",
-];
 const variety = () => promptInstruction("suggestion-variety");
 // Image change suggestions swap the source's own named parts; motion ideas have their own angles.
 const specifics = (kind: "image" | "video") =>
@@ -213,18 +189,17 @@ const imageAngles = [
   "the weather or season",
   "a rendering style or medium",
 ];
-const motionAngles = [
+const openingFrameMotionAngles = [
   "the subject's action",
   "a camera move",
   "an interaction",
-  "the weather or atmosphere",
-  "the pace",
   "a change of expression",
   "a reveal",
   "the sound",
   "a foreground detail moving",
   "a background element moving",
 ];
+const motionAngles = [...openingFrameMotionAngles, "the weather or atmosphere", "the pace"];
 /** `count` different angles in random order. */
 function angles(list: readonly string[], count: number) {
   const pool = [...list];
@@ -238,7 +213,10 @@ const angleReference = "the sampled angles below";
 const viewerAngles = (kind: "image" | "video", action?: ImageChange) =>
   kind === "video"
     ? angles(motionAngles, maxSuggestions)
-    : [action !== "recreate" && angles(editAreas, 4), action !== "edit" && angles(recreateAreas, 4)]
+    : [
+        action !== "recreate" && angles(editAreas, editAreas.length),
+        action !== "edit" && angles(recreateAreas, recreateAreas.length),
+      ]
         .filter(Boolean)
         .join("; ");
 const data =
@@ -278,7 +256,6 @@ const empty = <T = PromptIdea>(reason: string): Suggestions<T> => ({
   suggestions: [],
   reason,
 });
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 // The Library › Templates kind whose fixed options share a menu with each surface's steps.
 const fixedKinds = { viewer: "change", animate: "animate", draft: "improve" } as const;
 const sameLabel = (label: string) => label.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -416,13 +393,14 @@ const viewerInstruction = (
   });
 /** A reply's distinct steps, except the menu's `offered` ones; a motion request is its prompt. */
 function readSteps(reply: { steps?: unknown } | null, offered: string[], motion = false) {
+  const motions: string[] = [];
   const labels = new Set<string>();
   const requests = new Set<string>();
   return (Array.isArray(reply?.steps) ? reply.steps : [])
     .map((step: Record<string, unknown>): NextStep => {
       const request = clean(step?.request, maxRequest);
       const prompt = motion ? request : promptText(step?.prompt);
-      const brief = clean(step?.brief, maxMenuBrief).trimEnd();
+      const brief = menuBrief(clean(step?.brief));
       return {
         label: shortTitle(clean(step?.label, 40), 4),
         ...(brief && { brief }),
@@ -435,6 +413,10 @@ function readSteps(reply: { steps?: unknown } | null, offered: string[], motion 
       const label = sameLabel(step.label);
       const request = sameLabel(step.request);
       if (!label || !request || labels.has(label) || requests.has(request)) return false;
+      if (motion) {
+        if (motions.some((seen) => similarPrompt(seen, step.request))) return false;
+        motions.push(step.request);
+      }
       labels.add(label);
       requests.add(request);
       return true;
@@ -464,7 +446,6 @@ export function createSuggestions({
   save,
   ideas,
   preparingSteps,
-  cards = () => null,
   target = async () => null,
   draftReferences = async () => [],
   promptWriter = () => undefined,
@@ -489,7 +470,6 @@ export function createSuggestions({
   preparingSteps?: (item: SuggestionItem) => Promise<void> | undefined;
   /** The Settings › Studio switch for the composer's prompt ideas (STUDIO_PROMPT_IDEAS). */
   ideas: () => boolean;
-  cards?: (ownerId: string) => Record<CardKind, Card[]> | null;
   /** The owner's selected Edit model or the one the result was made with. */
   target?: (
     ownerId: string,
@@ -510,7 +490,22 @@ export function createSuggestions({
   >();
   type Choice = PromptIdea | NextStep;
   const shown = new Map<string, { current: Choice[]; recent: Choice[] }>();
-  type ImageMenus = { menus: SavedResultSteps; reason?: string };
+  const recentMotion = new Map<string, NextStep[]>();
+  type ImageMenus = { menus: SavedResultSteps; changed?: SavedField[]; reason?: string };
+  const motionHistoryKey = (ownerId: string, uncensored: boolean) =>
+    JSON.stringify([ownerId, uncensored]);
+  function rememberMotion(key: string, steps: NextStep[]) {
+    if (!steps.length) return;
+    const previous = recentMotion.get(key) ?? [];
+    recentMotion.delete(key);
+    if (recentMotion.size >= cacheLimit) recentMotion.delete(recentMotion.keys().next().value!);
+    recentMotion.set(
+      key,
+      [
+        ...new Map([...steps, ...previous].map((idea) => [describeIdea(idea), idea])).values(),
+      ].slice(0, recentMotionLimit),
+    );
+  }
   const writingImageMenus = new Map<string, { value: Promise<ImageMenus>; signal?: AbortSignal }>();
   function sourceItem(ownerId: string, jobId?: string, itemId?: string) {
     const source = item(ownerId, jobId, itemId);
@@ -604,13 +599,22 @@ export function createSuggestions({
       return imageMenus(model, ownerId, source, exclusions, readPicture, signal);
     }
     const task = service.enrichTask(source, ownerId, true);
-    const persisted = imageMenuFields.flatMap((field) => {
+    const persisted: SavedResultSteps = {};
+    for (const field of imageMenuFields) {
       const saved = source[field];
-      return saved?.sourceMetadata === sourceMetadata && Boolean(saved?.uncensored) === uncensored
-        ? (saved?.steps ?? []).filter(allowedIdea(exclusions))
-        : [];
-    });
-    const previous = persisted.length ? (shown.get(key)?.recent ?? persisted) : persisted;
+      if (
+        !saved ||
+        saved.sourceMetadata !== sourceMetadata ||
+        Boolean(saved.uncensored) !== uncensored
+      )
+        continue;
+      const steps = saved.steps
+        .filter(unlike(fixed(field === "motionIdeas" ? "animate" : "change")))
+        .filter(allowedIdea(exclusions));
+      if (steps.length) persisted[field] = { ...saved, steps };
+    }
+    const saved = Object.values(persisted).flatMap((menu) => menu.steps);
+    const previous = saved.length ? (shown.get(key)?.recent ?? saved) : saved;
     const value = (async (): Promise<ImageMenus> => {
       try {
         model.settings();
@@ -645,24 +649,37 @@ export function createSuggestions({
           signal,
         });
         if (signal?.aborted) return { menus: {}, reason: "Suggestion writing was interrupted." };
-        const menus = task.keep(json(text));
-        if (!hasResultMenus(menus))
-          return { menus: {}, reason: "The text model did not write ideas for every menu." };
+        const menus = task.keep(json(text), false);
         const previousRequests = new Set(
           previous.map((step) => sameLabel("request" in step ? step.request : step.prompt)),
         );
         const previousLabels = new Set(previous.map(({ label }) => sameLabel(label)));
-        for (const field of imageMenuFields) {
-          const menu = menus[field]!;
+        const changed = imageMenuFields.filter((field) => {
+          const menu = menus[field];
+          if (!menu) return false;
           menu.steps = menu.steps.filter(
             ({ label, request }) =>
-              !previousLabels.has(sameLabel(label)) && !previousRequests.has(sameLabel(request)),
+              !previousLabels.has(sameLabel(label)) &&
+              !previousRequests.has(sameLabel(request)) &&
+              (field !== "motionIdeas" ||
+                !previous.some(
+                  (step) => "request" in step && similarPrompt(step.request, request),
+                )),
           );
-        }
-        if (!hasResultMenus(menus))
-          return { menus: {}, reason: "No new suggestions. Previous choices kept." };
+          if (menu.steps.length) return true;
+          delete menus[field];
+          return false;
+        });
+        if (!changed.length)
+          return {
+            menus: {},
+            reason: saved.length
+              ? "No new suggestions. Previous choices kept."
+              : "The text model did not write any suggestions.",
+          };
         save(source, menus);
-        const suggestions = imageMenuFields.flatMap((field) => menus[field]!.steps);
+        rememberMotion(motionHistoryKey(ownerId, uncensored), menus.motionIdeas?.steps ?? []);
+        const suggestions = Object.values(menus).flatMap((menu) => menu.steps);
         const distinct = new Map(
           [...suggestions, ...previous].map((step) => [describeIdea(step), step]),
         );
@@ -672,7 +689,7 @@ export function createSuggestions({
           current: suggestions,
           recent: [...distinct.values()].slice(0, maxSuggestions * 6),
         });
-        return { menus };
+        return { menus: { ...persisted, ...menus }, changed };
       } catch (error) {
         return {
           menus: {},
@@ -691,7 +708,7 @@ export function createSuggestions({
   async function write(
     model: Writer,
     ownerId: string,
-    surface: Exclude<SuggestionSurface, "change">,
+    surface: Exclude<SuggestionSurface, "change" | "animate">,
     kind: "image" | "video",
     context: string,
     {
@@ -700,7 +717,6 @@ export function createSuggestions({
       writing,
       hasReferences,
       uncensored = false,
-      cardDraft,
       hasDraft,
       action,
       exclusions = [],
@@ -710,7 +726,6 @@ export function createSuggestions({
       writing?: WritingTarget | null;
       hasReferences?: boolean;
       uncensored?: boolean;
-      cardDraft?: string;
       hasDraft?: boolean;
       action?: ImageChange;
       exclusions?: string[];
@@ -720,17 +735,14 @@ export function createSuggestions({
     const system = {
       composer: () =>
         promptInstruction("suggest-composer", {
-          request: (cardDraft === undefined
-            ? [
-                hasReferences
-                  ? promptInstruction("ideas-from-references", { maxSuggestions, kind })
-                  : promptInstruction("new-prompt-ideas", { maxSuggestions, kind }),
-                promptInstruction("prompt-idea-variety", {
-                  angles: angleReference,
-                }),
-              ]
-            : [promptInstruction("ideas-with-applied-cards", { maxSuggestions, kind })]
-          ).join("\n"),
+          request: [
+            hasReferences
+              ? promptInstruction("ideas-from-references", { maxSuggestions, kind })
+              : promptInstruction("new-prompt-ideas", { maxSuggestions, kind }),
+            promptInstruction("prompt-idea-variety", {
+              angles: angleReference,
+            }),
+          ].join("\n"),
           contentRule: contentRule(uncensored),
           guide: targetLines(writing).join("\n"),
           withoutGuide: !writing?.guide && promptInstruction("ideas-without-model-guide"),
@@ -738,7 +750,6 @@ export function createSuggestions({
           standalonePrompt: standalonePrompt(),
           suggestionChoices: suggestionChoices(kind, uncensored),
           variety: variety(),
-          draftContext: cardDraft !== undefined && promptInstruction("keep-applied-cards"),
           americanEnglish,
           avoidFiller: avoidFiller(),
           data: hasDraft ? draftData : data,
@@ -763,33 +774,12 @@ export function createSuggestions({
           avoidFiller: avoidFiller(),
           data: draftData,
         }),
-      // Animate's instruction says what happens; its writer turns the instruction into the prompt.
-      animate: () =>
-        promptInstruction("suggest-motion", {
-          availableImages: images.length
-            ? "what the attached image shows"
-            : "the source caption, then the source prompt",
-          maxSuggestions,
-          contentRule: contentRule(uncensored),
-          suggestionChoices: [
-            suggestionChoices("video", uncensored),
-            openingFrameGrounding,
-            promptInstruction("opening-frame-idea-directions", {
-              angles: angleReference,
-            }),
-          ].join("\n"),
-          americanEnglish,
-          avoidFiller: avoidFiller(),
-          data,
-        }),
       viewer: () => viewerInstruction(kind, images.length > 0, uncensored, action, hasDraft),
     }[surface]();
     const sampledAngles =
       surface === "viewer"
         ? viewerAngles(kind, action)
-        : surface === "animate"
-          ? angles(openingFrameAngles, 6)
-          : angles(kind === "video" ? motionAngles : imageAngles, maxSuggestions);
+        : angles(kind === "video" ? motionAngles : imageAngles, maxSuggestions);
     let text: string;
     try {
       ({ text } = await model.chat({
@@ -828,7 +818,7 @@ export function createSuggestions({
       const prompts = new Set<string>();
       const ideas = (Array.isArray(reply?.ideas) ? reply.ideas : [])
         .map((idea: Record<string, unknown>): PromptIdea => {
-          const brief = clean(idea?.brief, maxMenuBrief).trimEnd();
+          const brief = menuBrief(clean(idea?.brief));
           return {
             label: shortTitle(clean(idea?.label, 40), 4),
             ...(brief && { brief }),
@@ -840,8 +830,6 @@ export function createSuggestions({
           const title = sameLabel(label);
           const words = sameLabel(prompt);
           if (!title || !words || labels.has(title) || prompts.has(words)) return false;
-          if (cardDraft !== undefined && cardDraft.length + 2 + prompt.length > maxPromptCharacters)
-            return false;
           labels.add(title);
           prompts.add(words);
           return true;
@@ -849,7 +837,7 @@ export function createSuggestions({
         .slice(0, maxSuggestions) as PromptIdea[];
       return ideas.length ? { suggestions: ideas } : empty("The text model's reply was unusable.");
     }
-    const steps = readSteps(reply, offered, surface === "animate").filter(allowedIdea(exclusions));
+    const steps = readSteps(reply, offered).filter(allowedIdea(exclusions));
     return steps.length ? { suggestions: steps } : empty("The text model's reply was unusable.");
   }
 
@@ -964,12 +952,10 @@ export function createSuggestions({
     actions: ChangeAction[],
     {
       profileId,
-      directions,
       referenceIds,
       signal,
     }: {
       profileId?: string;
-      directions?: VariationDirection[];
       referenceIds: string[];
       signal?: AbortSignal;
     },
@@ -1014,33 +1000,19 @@ export function createSuggestions({
               `- ${draft && action !== "upscale" ? draftGuides[action](kind, editing) : actionGuides[action](kind, editing, loses)}`,
           ),
         ];
-    // One direction alone gets several variations of it, to compare.
-    const alone = directions?.length === 1 ? directions[0] : undefined;
     const system = promptInstruction("write-change", {
       sourceContext: draft
         ? promptInstruction("change-composer-prompt", { kind })
         : promptInstruction("change-finished-result", { kind }),
       sourceImage:
         (pictures.length > 0 || notes.length > 0) && promptInstruction("keep-source-details"),
-      action: (directions
-        ? [
-            promptInstruction("write-distinct-variations"),
-            ...directions.map((direction) => `${direction}: ${directionRequests[direction]}`),
-            ...(alone
-              ? [
-                  `Write ${directionVariants} ${alone} variations, each unlike the others, changing only the ${alone}.`,
-                ]
-              : []),
-            promptInstruction("name-each-variation"),
-          ]
-        : [
-            ...actionRules,
-            promptInstruction("write-changed-prompt"),
-            kind === "image" &&
-              (offered.includes("edit") || offered.includes("recreate")) &&
-              promptInstruction("write-style-change"),
-          ]
-      )
+      action: [
+        ...actionRules,
+        promptInstruction("write-changed-prompt"),
+        kind === "image" &&
+          (offered.includes("edit") || offered.includes("recreate")) &&
+          promptInstruction("write-style-change"),
+      ]
         .filter(Boolean)
         .join("\n"),
       guide: (fixed
@@ -1065,16 +1037,7 @@ export function createSuggestions({
       contentRule: contentRule(explicit(ownerId)),
       americanEnglish,
       avoidFiller: avoidFiller(),
-      replyFormat: alone
-        ? `Reply with JSON only: {"${alone}": [${Array.from(
-            { length: directionVariants },
-            () => `{"label": "<label>", "prompt": "<the prompt>"}`,
-          ).join(", ")}]}.`
-        : directions
-          ? `Reply with JSON only, keyed by direction: {${directions
-              .map((direction) => `"${direction}": {"label": "<label>", "prompt": "<the prompt>"}`)
-              .join(", ")}}.`
-          : `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>"}.`,
+      replyFormat: `Reply with JSON only: {${fixed ? "" : `"action": "<${offered.join("|")}>", `}"label": "<label>", "prompt": "<the prompt>", "summary": "<one or two plain sentences, at most 30 words, on what changed and why>"}. Write "summary" in ${australianEnglish} for the person; only "prompt" uses American English.`,
     });
     let text: string;
     try {
@@ -1091,7 +1054,7 @@ export function createSuggestions({
                 draft ? `Prompt: ${source.prompt || "(empty)"}` : describeItem(source),
                 ...notes,
                 "",
-                directions ? "Apply the requested directions." : `Request: ${request}`,
+                `Request: ${request}`,
               ].join("\n"),
               pictures,
               true,
@@ -1108,28 +1071,6 @@ export function createSuggestions({
       );
     }
     const reply = json(text);
-    if (directions) {
-      const original = promptText(source.prompt);
-      const written = alone
-        ? (Array.isArray(reply?.[alone]) ? reply[alone] : [])
-            .slice(0, directionVariants)
-            .map((variation: unknown) => [alone, variation] as const)
-        : directions.map((direction) => [direction, reply?.[direction]] as const);
-      const suggestions = written.map(([direction, variation]) => ({
-        action: "recreate" as const,
-        label: shortTitle(clean((variation as { label?: unknown })?.label, 40), 4),
-        request: direction,
-        prompt: promptText((variation as { prompt?: unknown })?.prompt),
-      }));
-      if (
-        suggestions.length !== (alone ? directionVariants : directions.length) ||
-        suggestions.some(({ label, prompt }) => !label || !prompt || prompt === original) ||
-        new Set(suggestions.map(({ prompt }) => prompt)).size !== suggestions.length
-      ) {
-        return empty("The text model didn't write distinct prompts. Try again.");
-      }
-      return { suggestions };
-    }
     const action =
       fixed && reply?.action === undefined
         ? fixed
@@ -1139,11 +1080,12 @@ export function createSuggestions({
         ? promptText(source.prompt || (!("draft" in source) && source.suggestedPrompt))
         : promptText(reply?.prompt);
     const label = shortTitle(clean(reply?.label, 40), 4);
+    const summary = clean(reply?.summary, 300);
     if (!action || !label || (!prompt && action !== "upscale"))
       return empty("The text model's reply was unusable.");
-    const profileBackend = action === "edit" ? editWriting?.profileBackend : undefined;
+
     return {
-      suggestions: [{ action, label, request, prompt, ...(profileBackend && { profileBackend }) }],
+      suggestions: [{ action, label, request, prompt, ...(summary && { summary }) }],
     };
   }
 
@@ -1159,24 +1101,41 @@ export function createSuggestions({
       const motions = fixed(fixedKinds.animate);
       const exclusions = explicitExclusions(taste.exclusions(ownerId));
       const shape = '[{"label":"...","brief":"...","request":"..."}]';
+      const history = motionHistoryKey(ownerId, uncensored);
+      const alreadyOffered = new Set(source.motionIdeas?.steps.map(describeIdea));
+      const otherMotions =
+        recentMotion
+          .get(history)
+          ?.filter(allowedIdea(exclusions))
+          .filter((idea) => !alreadyOffered.has(describeIdea(idea))) ?? [];
       return {
         instructions: withBrief(
           [
-            'For the "steps" task write up to four ideas in each group. Give each a Title Case label of up to four words.',
-            '"edit": bounded changes that preserve the framing and main subject.',
-            '"recreate": distinct versions that develop the framing, setting, action or visual treatment.',
-            `"motion": what an existing subject, object or visible relationship does when this image becomes a short video. Give each a plausible trigger or first motion and a visible end state. ${openingFrameGrounding}`,
-            "Ground the choices in what the attached image shows, or in its caption and prompt.",
+            'For the "steps" task write three groups of ideas, each with a Title Case label of up to four words.',
+            `"edit": up to ${maxSuggestions} bounded changes that preserve the framing and main subject.`,
+            `"recreate": up to ${maxSuggestions} distinct versions that develop the framing, setting, action or visual treatment.`,
+            "Ground the edit and recreate choices in what the attached image shows, or in its caption and prompt.",
             `Choose compatible angles from ${angleReference}.`,
             specifics("image"),
             promptInstruction("image-mixed-ideas"),
-            promptInstruction("opening-frame-idea-directions", { angles: angleReference }),
             variety(),
             changeChoices("image", uncensored),
             resultGrounding,
-            contentRule(uncensored),
-            americanEnglish,
-            data,
+            // Animate's own instruction, editable in Library, last so its rules close the task.
+            '"motion": the Animate menu\'s ideas, written as follows; the list it asks for becomes the value of "motion".',
+            promptInstruction("suggest-motion", {
+              availableImages: "the attached image, or its caption and prompt",
+              maxSuggestions,
+              contentRule: contentRule(uncensored),
+              suggestionChoices: [
+                suggestionChoices("video", uncensored),
+                openingFrameGrounding,
+                `Sampled motion angles: ${angles(openingFrameMotionAngles, 5)}. Use these as starting points where they fit the opening frame.`,
+              ].join("\n"),
+              americanEnglish,
+              avoidFiller: avoidFiller(),
+              data,
+            }),
           ].join("\n"),
           viewerAngles("image"),
         ),
@@ -1188,20 +1147,31 @@ export function createSuggestions({
             ? [`The menu already offers (suggest different ideas): ${offered.join(", ")}`]
             : []),
           motions.length && `The Animate menu already offers: ${motions.join(", ")}`,
+          otherMotions.length &&
+            `Recent animation ideas to move away from: ${otherMotions.map(describeIdea).join("; ")}`,
         ]
           .filter(Boolean)
           .join("\n"),
-        keep(reply: unknown): SavedResultSteps {
+        keep(reply: unknown, keepMotionHistory = true): SavedResultSteps {
           const groups = reply as { edit?: unknown; recreate?: unknown; motion?: unknown } | null;
           const edit = readSteps({ steps: groups?.edit }, offered).filter(allowedIdea(exclusions));
           const recreate = readSteps({ steps: groups?.recreate }, offered).filter(
             allowedIdea(exclusions),
           );
-          const motion = readSteps({ steps: groups?.motion }, motions, true).filter(
-            allowedIdea(exclusions),
-          );
+          const motion = readSteps({ steps: groups?.motion }, motions, true)
+            .filter(allowedIdea(exclusions))
+            .filter(
+              (idea) =>
+                !otherMotions.some((previous) => similarPrompt(previous.request, idea.request)),
+            );
+          if (keepMotionHistory) rememberMotion(history, motion);
           const general = readSteps(
-            { steps: [...edit.slice(0, 3), ...recreate.slice(0, 3)] },
+            {
+              steps: [
+                ...edit.slice(0, maxSuggestions / 2),
+                ...recreate.slice(0, maxSuggestions / 2),
+              ],
+            },
             offered,
           );
           const kept: SavedResultSteps = {};
@@ -1230,7 +1200,12 @@ export function createSuggestions({
         },
         { prepared: source, readPicture: () => image(source), signal },
       );
-      const problem = answer.reason ?? answer.notice;
+      const problem =
+        answer.reason ??
+        answer.notice ??
+        (answer.resultMenus && Object.values(answer.resultMenus).some((steps) => !steps.length)
+          ? "The text model did not write ideas for every menu."
+          : undefined);
       if (problem && !signal.aborted) throw new Error(problem);
     },
     /** Looks at one owned still without changing the item, its rating or the queue. */
@@ -1311,10 +1286,8 @@ export function createSuggestions({
         fresh?: unknown;
         request?: unknown;
         templateId?: unknown;
-        directions?: unknown;
         actions?: unknown;
         action?: unknown;
-        cardIds?: unknown;
         savedOnly?: unknown;
         includeMenus?: unknown;
       },
@@ -1362,38 +1335,12 @@ export function createSuggestions({
       ) {
         if (
           fromTemplate &&
-          (typeof body.templateId !== "string" ||
-            !body.templateId ||
-            body.request !== undefined ||
-            body.directions !== undefined)
+          (typeof body.templateId !== "string" || !body.templateId || body.request !== undefined)
         )
           throw failure("Choose one change template or write a request.", 400);
         const template = fromTemplate ? changeTemplate(body.templateId, explicit(ownerId)) : null;
         if (fromTemplate && !template) throw failure("That template is no longer available.", 404);
         const request = template?.instruction || clean(body.request, maxRequest);
-        // In the order asked for, which the variations keep.
-        const directions =
-          body.directions === undefined
-            ? undefined
-            : variationDirections
-                .filter(
-                  (direction) =>
-                    Array.isArray(body.directions) && body.directions.includes(direction),
-                )
-                .sort(
-                  (a, b) =>
-                    (body.directions as unknown[]).indexOf(a) -
-                    (body.directions as unknown[]).indexOf(b),
-                );
-        if (
-          directions &&
-          (surface !== "change" ||
-            !Array.isArray(body.directions) ||
-            !directions.length ||
-            directions.length !== body.directions.length)
-        ) {
-          throw failure("Choose distinct Light, Outfit, Pose, Scene or Style directions.", 400);
-        }
         const templateActions: readonly ChangeAction[] | undefined = template
           ? (template.actions ?? imageChangeActions)
           : undefined;
@@ -1408,7 +1355,7 @@ export function createSuggestions({
         if (surface === "draft" && body.kind !== "image" && body.kind !== "video")
           throw failure("Choose an image or video draft.", 400);
         if (surface === "change" && !jobId && !itemId) throw failure("Choose a result.", 400);
-        if (!request && !directions) throw failure("Describe the change.", 400);
+        if (!request) throw failure("Describe the change.", 400);
         if (!actions.length) throw failure("Choose the actions the change may take.", 400);
         let source: SuggestionItem | Draft | undefined =
           surface === "draft"
@@ -1421,8 +1368,6 @@ export function createSuggestions({
         if (!source) throw failure("Result not found.", 404);
         if (template && ("draft" in source ? source.kind !== "image" : source.type !== "image"))
           throw failure("Choose an image for this template.", 400);
-        if (directions && ("draft" in source || source.type !== "image"))
-          throw failure("Choose an image to vary.", 400);
         if (!("draft" in source) && source.status !== "done")
           return empty("Changes are offered for finished results.");
         if (!("draft" in source) && typeof body.prompt === "string" && body.prompt.trim())
@@ -1437,8 +1382,7 @@ export function createSuggestions({
         if (!(await online())) return empty("The text model is offline.");
         if (signal?.aborted) return empty("Suggestion writing was interrupted.");
         return change(model, ownerId, source, request, actions, {
-          profileId: drafted || (!directions && actions.includes("edit")) ? profileId : undefined,
-          directions,
+          profileId: drafted || actions.includes("edit") ? profileId : undefined,
           referenceIds,
           signal,
         });
@@ -1542,12 +1486,17 @@ export function createSuggestions({
             : empty(result.reason);
         return {
           suggestions: result.menus[field]?.steps ?? [],
+          ...(!result.changed?.includes(field) && {
+            notice: savedChoices.length
+              ? "No new suggestions. Previous choices kept."
+              : "The text model did not write ideas for this menu.",
+          }),
           ...((fresh || includeMenus) && {
             resultMenus: {
-              viewer: result.menus.nextSteps!.steps,
-              edit: result.menus.editSteps!.steps,
-              recreate: result.menus.recreateSteps!.steps,
-              animate: result.menus.motionIdeas!.steps,
+              viewer: result.menus.nextSteps?.steps ?? [],
+              edit: result.menus.editSteps?.steps ?? [],
+              recreate: result.menus.recreateSteps?.steps ?? [],
+              animate: result.menus.motionIdeas?.steps ?? [],
             },
           }),
         };
@@ -1555,36 +1504,11 @@ export function createSuggestions({
       const kind = drafted ? (body.kind as "image" | "video") : "image";
       const prompt = drafted || edited ? promptText(body.prompt) : "";
       if (surface === "draft" && !prompt) return empty("Write a prompt to change first.");
-      let cardDraft: string | undefined;
-      let appliedCards: string[] = [];
-      if (surface === "composer" && body.cardIds !== undefined) {
-        const ids = body.cardIds;
-        if (
-          !Array.isArray(ids) ||
-          ids.length > maxCards ||
-          ids.some((id) => typeof id !== "string" || !id || id.length > 80)
-        )
-          throw failure("Choose the cards applied to the draft.", 400);
-        if (ids.length) {
-          const owned = cards(ownerId);
-          if (!owned) throw failure("Characters are off for this account.", 403);
-          const requested = new Set(ids);
-          appliedCards = (Object.keys(cardKinds) as CardKind[]).flatMap((kind) =>
-            owned[kind]
-              .filter((card) => requested.delete(card.id))
-              .map((card) => `${cardKinds[kind].name}: ${card.name} — ${card.description}`),
-          );
-          if (requested.size) throw failure("Card not found.", 404);
-          if (!prompt) throw failure("Apply the cards to the draft first.", 400);
-          cardDraft = body.prompt as string;
-        }
-      }
       const key = JSON.stringify([
         ownerId,
         surface,
         kind,
-        cardDraft ?? prompt,
-        appliedCards,
+        prompt,
         profileId ?? "",
         referenceIds,
         source?.jobId ?? jobId ?? "",
@@ -1623,7 +1547,8 @@ export function createSuggestions({
         ]);
         if (drafted && profileId && !writing) return empty("The selected model is unavailable.");
         if (signal?.aborted) return empty("Suggestion writing was interrupted.");
-        if (source && surface === "viewer")
+        // Only the viewer reaches here with a result: Animate's image menus are written above.
+        if (source)
           return stepsFor(model, ownerId, source, exclusions, {
             image: picture,
             save: !edited,
@@ -1634,34 +1559,22 @@ export function createSuggestions({
             refreshing: fresh,
           });
         const notes = referenceNotes(draftContext);
-        const context = source
-          ? [
-              "Opening frame:",
-              `Prompt: ${sourcePrompt(source)}`,
-              ...resultNotes(source),
-              exclusionLine(exclusions),
-            ].join("\n")
-          : [
-              ...(surface === "draft"
-                ? [`The draft prompt: ${prompt}`]
-                : prompt
-                  ? [`They have started this prompt: ${prompt}`]
-                  : []),
-              ...(appliedCards.length ? ["Applied cards:", ...appliedCards] : []),
-              ...notes,
-              "",
-              ...(prompt || notes.length
-                ? preferences
-                : ((examples ?? (guidance && tasteExamples(guidance)))?.lines ?? [])),
-            ].join("\n");
+        const context = [
+          ...(surface === "draft"
+            ? [`The draft prompt: ${prompt}`]
+            : prompt
+              ? [`They have started this prompt: ${prompt}`]
+              : []),
+          ...notes,
+          "",
+          ...(prompt || notes.length
+            ? preferences
+            : ((examples ?? (guidance && tasteExamples(guidance)))?.lines ?? [])),
+        ].join("\n");
         const menu = JSON.stringify([
           ownerId,
           surface,
-          surface === "composer"
-            ? [kind, appliedCards, cardDraft ?? prompt]
-            : surface === "draft"
-              ? [kind, prompt]
-              : [source?.jobId, source?.id, sourceMetadata],
+          [kind, prompt],
           uncensored,
           profileId ?? "",
           referenceIds,
@@ -1671,36 +1584,23 @@ export function createSuggestions({
         const ideas = await write(
           model,
           ownerId,
-          source ? "animate" : surface,
-          source ? "image" : kind,
+          surface as "composer" | "draft",
+          kind,
           latest.length
             ? `${context}\n\nAlready suggested (offer different ones): ${latest.map(describeIdea).join("; ")}`
             : context,
           {
-            images: picture ? [picture] : referenceImages(draftContext),
+            images: referenceImages(draftContext),
             hasReferences: notes.length > 0,
             hasDraft: Boolean(prompt),
             writing,
             uncensored,
-            cardDraft,
             signal,
             exclusions,
           },
         );
         if (ideas.reason || signal?.aborted) return ideas;
-        const result = finishChoices(menu, ideas.suggestions, savedChoices, fresh);
-        if (source && surface === "animate" && !result.notice)
-          saveSteps(source, "motionIdeas", result.suggestions, uncensored);
-        return {
-          ...result,
-          suggestions:
-            cardDraft === undefined
-              ? result.suggestions
-              : result.suggestions.map((idea) => ({
-                  ...idea,
-                  prompt: `${cardDraft}\n\n${idea.prompt}`,
-                })),
-        };
+        return finishChoices(menu, ideas.suggestions, savedChoices, fresh);
       })();
       remember(key, answer, signal);
       return answer;
@@ -1762,13 +1662,13 @@ export function registerSuggestionRoutes(
       path,
       async (account, { body, stop }) => {
         const refused = refusal(account);
-        if (refused) return { status: 403, payload: { ok: false, error: refused } };
+        if (refused) return { status: 403, payload: { error: refused } };
         try {
           const answer = await run(account?.userId || "", body || {}, { signal: stop });
           return { status: 200, payload: answer };
         } catch (error) {
           const { status = 500, message } = error as Error & { status?: number };
-          return { status, payload: { ok: false, error: message } };
+          return { status, payload: { error: message } };
         }
       },
       { stopOnDisconnect: true },

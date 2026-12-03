@@ -23,8 +23,9 @@ interface WorkValues {
   dreamVideoBackend: "local" | "cloud";
   videoSeconds: number | null;
 }
-export interface Deployment {
+interface Deployment {
   defaults: {
+    edit: Setting;
     image: Setting;
     video: Setting;
     text: Setting;
@@ -62,6 +63,7 @@ const applied = (data: Deployment, { key, value }: Change): Deployment => {
     ...data,
     defaults: {
       ...data.defaults,
+      edit: setting(data.defaults.edit),
       image: setting(data.defaults.image),
       video: setting(data.defaults.video),
       text: setting(data.defaults.text),

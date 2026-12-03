@@ -82,7 +82,7 @@ export function setPrompts(store, job, item) {
 export function registerResultSetRoutes(app, { store, admit, item, defaultImageProfile }) {
   directRoute(app, "POST", "/api/result-sets/more", async (account, { body }) => {
     if (body?.scope !== undefined && !["image", "set"].includes(body.scope))
-      return { status: 400, payload: { ok: false, error: "Choose image or set scope." } };
+      return { status: 400, payload: { error: "Choose image or set scope." } };
     const image = body?.scope === "image";
     const ownerId = account?.userId || "";
     const found = item(ownerId, String(body?.itemId || ""));
@@ -94,18 +94,15 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
     let profile;
     if (image && found?.type === "image" && !found.jobId && found.status === "done" && found.url) {
       const prompt = recreationPrompt(found);
-      if (!prompt)
-        return { status: 400, payload: { ok: false, error: "That image has no source prompt." } };
+      if (!prompt) return { status: 400, payload: { error: "That image has no source prompt." } };
       profile = await defaultImageProfile(ownerId, account);
-      if (!profile)
-        return { status: 409, payload: { ok: false, error: "No image model is available." } };
+      if (!profile) return { status: 409, payload: { error: "No image model is available." } };
       job = recreateSource(store, found, prompt);
     }
     if (!job)
       return {
         status: 404,
         payload: {
-          ok: false,
           error: image ? "That source image is unavailable." : "That result set is unavailable.",
         },
       };
@@ -124,7 +121,7 @@ export function registerResultSetRoutes(app, { store, admit, item, defaultImageP
     // Its character and chat context carry over; each new prompt is untitled.
     const { variation: _variation, ...kept } = set || {};
     if (image && !imagePrompt(found, job)?.trim())
-      return { status: 400, payload: { ok: false, error: "That image has no source prompt." } };
+      return { status: 400, payload: { error: "That image has no source prompt." } };
     if (image) delete input.typedPrompt;
     const jobIds = [];
     const queueSet = set?.id || randomUUID();

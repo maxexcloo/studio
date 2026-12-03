@@ -10,12 +10,14 @@ import {
 } from "@mantine/core";
 import { useIsMutating, useQuery } from "@tanstack/react-query";
 import { ArrowUp } from "lucide-react";
-import { type ReactNode, Suspense, lazy, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, Suspense, useLayoutEffect, useMemo, useRef, useState } from "react";
 
-import { activeLora, maxLoras, slotCapacity } from "../../../../shared/profiles";
+import { activeLora, maxLoras, profileForRun, slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, MediaKind, Profile, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { icons } from "../../ui/icons";
+import { keepFocus } from "../../ui/keepFocus";
+import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { TextToolsBar } from "../../ui/TextBox";
 import { useFailureBanner } from "../../ui/useFailureBanner";
@@ -26,7 +28,6 @@ import { loraInfoQuery, useLoraPicker } from "./LoraPicker";
 import {
   generationLoras,
   primaryReference,
-  profileForBackend,
   referenceDetails,
   runReferenceSlots,
   splitReferenceSlots,
@@ -35,12 +36,12 @@ import {
 import { type DraftChange, PromptFields, useGenerationPromptAssistant } from "./PromptFields";
 import type { usePromptIdeas } from "./PromptIdeas";
 import { ReferencePicker } from "./ReferencePicker";
-import { composerGalleryPlacement, galleryPlacementPendingReason } from "./references";
+import { composerGalleryPlacement, galleryPlacementPendingReason, targetMedia } from "./references";
 import { useReferenceBrowser } from "./useReferenceBrowser";
 
 import textClasses from "../../ui/TextBox.module.css";
 import classes from "./GenerationEditor.module.css";
-const MaskEditor = lazy(() => import("./MaskEditor"));
+const [MaskEditor] = lazyLoaded(() => import("./MaskEditor").then((module) => module.default));
 
 /** The one submit label and blocked reason shared by every generation editor. */
 export function useSubmitState({
@@ -80,6 +81,8 @@ export function useSubmitState({
   };
 }
 
+const emptyPromptReason = "Describe what you want to create.";
+
 /** Why a run can't be submitted yet, if it can't; Compare checks each variant with it. */
 export function submitBlockedReason({
   input,
@@ -99,12 +102,7 @@ export function submitBlockedReason({
     referenceCount > 0,
     loraMetadata,
   ).filter(activeLora);
-  const profile = profileForBackend(
-    listedProfile,
-    input.profileBackend,
-    referenceCount > 0,
-    enabledLoras.length > 0,
-  );
+  const profile = profileForRun(listedProfile, referenceCount > 0, enabledLoras.length > 0);
   if (profile && input.audioGuide && !profile.capabilities.audioGuide)
     return "Clear the song guide or choose a model that supports it.";
   const slots = runReferenceSlots(profile);
@@ -118,9 +116,7 @@ export function submitBlockedReason({
     (slot) => slot.required && !placed.some((asset) => asset.slot === slot.id),
   );
   // A combined profile is ready when the backend this run uses is, whatever its current one is.
-  const backend = profile?.backendOptions?.find(
-    (option) => option.id === (input.profileBackend || profile.backend),
-  );
+  const backend = profile?.backendOptions?.find((option) => option.id === profile.backend);
   return !profile
     ? "Choose an available model first."
     : (backend ? backend.ready === false : profile.ready === false)
@@ -128,13 +124,13 @@ export function submitBlockedReason({
         ? `${backend.label} isn't ready: ${backend.reason}`
         : "This model isn't ready."
       : !input.prompt.trim()
-        ? "Describe what you want to create."
+        ? emptyPromptReason
         : referenceCount > referenceMaximum
-          ? `This backend takes at most ${referenceMaximum} reference images. Choose another backend or remove references.`
+          ? `This model takes at most ${referenceMaximum} reference images. Remove references or choose another model.`
           : unused.length
-            ? "Some references don't fit this backend's slots. Remove them or choose another backend."
+            ? "Some references don't fit this model's slots. Remove them or choose another model."
             : enabledLoras.length > loraMaximum
-              ? `This backend takes at most ${loraMaximum} enabled LoRAs. Disable or remove LoRAs, or choose another backend.`
+              ? `This model takes at most ${loraMaximum} enabled LoRAs. Disable or remove LoRAs, or choose another model.`
               : requiredReference
                 ? "Add a reference image."
                 : undefined;
@@ -172,7 +168,6 @@ export function GenerationEditor({
   profile: listedProfile,
   onChange,
   onReferencesChange,
-  onCharacterProfile,
   onKindChange,
   onClear,
   onUndoClear,
@@ -198,15 +193,6 @@ export function GenerationEditor({
   profile?: Profile;
   onChange: (patch: Partial<GenerationInput>) => void;
   onReferencesChange: (references: ReferenceAsset[]) => void;
-  /** The composer's: a picked character moves the draft to a model that keeps faces. */
-  onCharacterProfile: (
-    profile: Profile,
-    next: {
-      references: ReferenceAsset[];
-      prompt: string;
-      cardParts?: GenerationInput["cardParts"];
-    },
-  ) => void;
   /** Receives the profile the gallery would choose for that output, if any. */
   onKindChange: (kind: MediaKind, profile?: Profile) => void;
   onClear: () => void;
@@ -242,8 +228,8 @@ export function GenerationEditor({
 }) {
   const anyReferences = Boolean(references.length || input.referenceAssets.length);
   const profile = useMemo(
-    () => profileForBackend(listedProfile, input.profileBackend, anyReferences),
-    [listedProfile, input.profileBackend, anyReferences],
+    () => profileForRun(listedProfile, anyReferences),
+    [listedProfile, anyReferences],
   );
   const { models } = useGeneration();
   useFailureBanner(models.error);
@@ -279,7 +265,7 @@ export function GenerationEditor({
   }, [focusPrompt, models.isPending]);
   const details = referenceDetails(references, input, profile);
   const primary = primaryReference(details, profile);
-  const referenceProfile = profileForBackend(listedProfile, input.profileBackend, true);
+  const referenceProfile = profileForRun(listedProfile, true);
   const supportsReferences = runReferenceSlots(referenceProfile).length > 0;
   const inpaint = input.inpaint as
     | { assetId?: string; mask?: string; strength?: number; feather?: number }
@@ -295,19 +281,9 @@ export function GenerationEditor({
         onInputChange={onChange}
         value={references}
         onChange={onReferencesChange}
-        onCharacterProfile={onCharacterProfile}
       />
     ),
-    [
-      referenceOpen,
-      referenceBrowser,
-      profile,
-      settled,
-      onChange,
-      references,
-      onReferencesChange,
-      onCharacterProfile,
-    ],
+    [referenceOpen, referenceBrowser, profile, settled, onChange, references, onReferencesChange],
   );
   const settings = useMemo(
     () => ({ opened: settingsOpen, onOpenedChange: setSettingsOpen }),
@@ -341,7 +317,8 @@ export function GenerationEditor({
       profile={profile}
       onChange={onChange}
       references={supportsReferences || details.length ? referencePicker : undefined}
-      hasReferences={!!details.length}
+      // Clips never frame the run, so only a placed picture offers Edit or Reference.
+      hasReferences={details.some((asset) => targetMedia(profile, asset.slot) === "image")}
       mask={mask}
       presets={presets}
       compare={input.kind === "image" ? compare : undefined}
@@ -361,6 +338,12 @@ export function GenerationEditor({
         }}
       >
         <div className={classes.fields} data-generation-fields aria-label="Generation Fields">
+          {/* An empty prompt only greys Generate out; phones name every other reason. */}
+          {phone && blockedReason && blockedReason !== emptyPromptReason && (
+            <Text size="xs" c="dimmed">
+              {blockedReason}
+            </Text>
+          )}
           <TextToolsBar.Provider value={fill ? toolsBar : null}>
             <PromptFields
               textareaRef={prompt}
@@ -378,11 +361,6 @@ export function GenerationEditor({
           {!fill && inputs}
           {!!error && (
             <Alert color="red">{error instanceof Error ? error.message : String(error)}</Alert>
-          )}
-          {phone && blockedReason && (
-            <Text size="xs" c="dimmed">
-              {blockedReason}
-            </Text>
           )}
         </div>
         <div className={fill ? `${classes.footer} ${textClasses.footerSurface}` : classes.footer}>
@@ -438,8 +416,10 @@ export function GenerationEditor({
                   flex={phone ? 1 : undefined}
                   disabled={pending}
                   {...blockedProps(blockedReason)}
+                  // Phones show the bare verb (Generate, Edit); the name keeps what it makes.
+                  aria-label={phone ? submitLabel : undefined}
                 >
-                  {submitLabel}
+                  {phone ? submitLabel.split(" ")[0] : submitLabel}
                 </Button>
               </Tooltip>
               {fill && (
@@ -447,7 +427,7 @@ export function GenerationEditor({
                   className={classes.typing}
                   radius="xl"
                   // The text keeps focus until the press ends, so the bar keeps Done under it.
-                  onMouseDown={(event) => event.preventDefault()}
+                  onMouseDown={keepFocus}
                   onClick={onDone}
                 >
                   Done

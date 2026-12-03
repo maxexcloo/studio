@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
+import { plural } from "../../shared/plural.ts";
 import {
   type RuntimeOperation,
   type RuntimePodLog,
@@ -9,6 +10,7 @@ import {
   type RuntimeQueueStatus,
   type RuntimeStatus,
   type WorkloadPhase,
+  samePlacement,
 } from "../../shared/runtime.ts";
 import type { ServiceKind } from "../../shared/services.ts";
 import { logEvent } from "../crash-log.js";
@@ -71,12 +73,19 @@ export interface RuntimeStore {
   write(record: RuntimeRecord): void;
 }
 
+export interface WaitingOptions {
+  includeModelWait?: boolean;
+  foregroundOnly?: boolean;
+}
+
 /** The generation queue's work on each workload (generation-queue.js). */
 export interface WorkloadQueue {
   /** Each workload's accepted jobs and a preview of the queue waiting to start. */
   load(workloads: string[]): RuntimeQueueStatus["workloads"];
   /** The lowest scheduling rank of unpaused work waiting to start on a workload; Infinity if none. */
-  waitingTier(workload: string, options?: { includeModelWait?: boolean }): number;
+  waitingTier(workload: string, options?: WaitingOptions): number;
+  /** When the oldest such job of that rank was queued, in epoch milliseconds; Infinity if none. */
+  waitingSince(workload: string, rank: number, options?: WaitingOptions): number;
   /** The reason a failed job needs Radiance to free its host memory. */
   memoryFailure?(workload: string): string | undefined;
   /** Queues the failed jobs again after the old pod is gone. */
@@ -111,7 +120,6 @@ interface Options {
   radianceIdle?: (workload: Workload) => Promise<boolean>;
 }
 
-const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 const minutes = (ms: number) => plural(Math.round(ms / 60_000), "minute");
 const historyLimit = 100;
 /** Why work for a parked workload waits, in the words every surface uses. */
@@ -127,13 +135,14 @@ const noSwapWork = "No work is waiting for the GPU switch.";
 const wantedMs = 30_000;
 /** How long Radiance has had no work before Studio restarts it to free host memory. */
 const quietMs = 60_000;
+// Settings › Workers' note while restartWhenIdle waits to free a Radiance pod's host memory.
+const memoryRecoveryReason =
+  "Restarts once idle to free host memory, then retries the work that failed.";
 const isRadiance = (workload: Workload) => workload.backend === "radiance";
 const isSwappable = (workload: Workload) => !isRadiance(workload);
 const needsStartApproval = (workload: Workload) =>
   workload.backend === "comfyui" ||
   (!workload.backend && (workload.kind === "image" || workload.kind === "video"));
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 /** A store for a runtime document that lasts only as long as the process. */
 export const memoryStore = <T>() => {
   let stored: T | undefined;
@@ -160,10 +169,13 @@ export class RuntimeController {
   private swapUsedAt: number;
   /** Until when waiting ComfyUI work doesn't swap the GPUs, and why it waits. */
   private swapHold?: { until: number; reason: string };
+  /** When the last automatic switch began, and whether it went to the administrator's placement. */
+  private turn?: { home: boolean; at: number };
   /** When work last started or finished on each workload. */
   private usedAt = new Map<string, number>();
   private stopping = new Set<string>();
   private stopListeners = new Set<(id: string) => void>();
+  private changeListeners = new Set<() => void>();
   private current?: RuntimeOperation;
   /** Who cancelled the running change, which stops at its next check. */
   private cancelledBy?: string;
@@ -258,7 +270,7 @@ export class RuntimeController {
   /** A swap has ended once the placement is the administrator's again. */
   private settleHome() {
     const { home, desired } = this.record;
-    if (home && desired && sameSet(home, desired)) delete this.record.home;
+    if (home && desired && samePlacement(home, desired)) delete this.record.home;
   }
 
   private timestamp() {
@@ -310,7 +322,8 @@ export class RuntimeController {
 
   private parkedCache?: { until: number; result: Promise<Set<string>> };
   /**
-   * The workloads deliberately scaled to zero, cached for five seconds since every status read asks.
+   * The workloads deliberately scaled to zero, cached for five seconds since every status read asks;
+   * a change forgets it as it begins and ends.
    * A deployment Studio cannot read is not parked, so its worker still shows as down.
    */
   parked(): Promise<Set<string>> {
@@ -419,9 +432,11 @@ export class RuntimeController {
           // Flux upgrades reset the GPU releases to zero replicas: drift from Studio's placement.
           ...(phase === "down"
             ? { reason: "Stopped outside Studio; its last placement had it running." }
-            : state.reason
-              ? { reason: state.reason }
-              : {}),
+            : isRadiance(workload) && this.queue?.memoryFailure?.(workload.id)
+              ? { reason: memoryRecoveryReason }
+              : state.reason
+                ? { reason: state.reason }
+                : {}),
         };
       }),
     };
@@ -490,6 +505,11 @@ export class RuntimeController {
     } finally {
       this.claimed = false;
     }
+  }
+
+  /** Hears each change end, whether it completed or failed. */
+  onChange(listener: () => void) {
+    this.changeListeners.add(listener);
   }
 
   /** Hears the id of each workload Studio stops, including to restart it. */
@@ -567,6 +587,7 @@ export class RuntimeController {
     this.save();
     this.current = operation;
     this.admissionStates.clear();
+    this.parkedCache = undefined;
     for (const id of plan.stop) this.stopping.add(id);
     this.settled = this.run(operation, plan, swap);
     return structuredClone(operation);
@@ -693,6 +714,7 @@ export class RuntimeController {
       this.stopping.clear();
       this.forced.clear();
       this.admissionStates.clear();
+      this.parkedCache = undefined;
       this.draining = false;
       operation.finishedAt = this.timestamp();
       operation.after = await this.states().then(
@@ -713,6 +735,7 @@ export class RuntimeController {
       this.cancelledBy = undefined;
       this.current = undefined;
       this.save();
+      for (const listener of this.changeListeners) listener();
     }
   }
 
@@ -775,10 +798,12 @@ export class RuntimeController {
           `Waiting for ${onDemand.label} — ${held ? this.swapHold!.reason : "Studio is switching the GPUs."}`,
         );
       }
-      if (this.record.home)
+      if (this.record.home) {
+        if (priority !== undefined) void this.swapOnDemand().catch(() => {});
         throw new RuntimeUnavailable(
           `Waiting for ${workload.label} — Studio switches the GPUs back once the other work finishes.`,
         );
+      }
     }
     throw new RuntimeUnavailable(
       parked
@@ -837,19 +862,11 @@ export class RuntimeController {
     this.claim();
     try {
       const states = await this.states();
-      let plan = this.plan(desired, states);
-      const home = this.record.home?.filter((id) => states.has(id));
-      // Older temporary placements could start ComfyUI without approval. Restore home instead
-      // when an outside stop would otherwise start one of those workloads again.
-      if (
-        home &&
-        plan.start.some((id) => !home.includes(id) && needsStartApproval(this.workload(id)))
-      )
-        plan = this.plan(home, states);
+      const plan = this.plan(desired, states);
       const startedHome = plan.stop.some((id) => this.record.home?.includes(id));
       if (
         !startedHome &&
-        sameSet(desired, plan.target) &&
+        samePlacement(desired, plan.target) &&
         desired.every((id) => holds(states.get(id)!))
       )
         return;
@@ -870,7 +887,9 @@ export class RuntimeController {
    * on-demand workloads waiting work asks for, in the order it first asked, as many as fit, keeping
    * placed ones that have work or are still asked for; what no longer fits, Radiance included,
    * stops once its accepted work finishes, as in any change. Once no on-demand work has waited or
-   * run for swapIdleMs, the administrator's placement returns. A cancelled startup can return immediately.
+   * run for swapIdleMs, the administrator's placement returns. Higher-priority foreground work
+   * or a cancelled startup can return a free placement immediately, and Dream work waiting its
+   * turn returns it once the accepted work finishes.
    */
   async swapOnDemand(returnUnused = false) {
     if (this.swaps !== "automatic" || this.current || this.claimed) return;
@@ -882,10 +901,14 @@ export class RuntimeController {
       const home = this.record.home ?? desired;
       const comfy = this.workloads.filter(isSwappable).map((item) => item.id);
       const queue = this.queue;
-      if (this.record.home && queue) {
+      const canReturn = this.record.home && !comfy.some((id) => this.active.get(id));
+      let foregroundReturn = false;
+      let dreamReturn = false;
+      if (queue) {
         const homeTier = Math.min(...home.map((id) => queue.waitingTier(id)));
         // Restarting Studio resets Dream's model timer even for work that asked for this swap.
         if (
+          this.record.home &&
           desired.some((id) => {
             if (!comfy.includes(id)) return false;
             const tier = queue.waitingTier(id, { includeModelWait: true });
@@ -893,9 +916,38 @@ export class RuntimeController {
           })
         )
           this.swapUsedAt = now;
+        const away = [...new Set([...desired, ...this.wanted.keys()])].filter(
+          (id) => comfy.includes(id) && !home.includes(id),
+        );
+        const awayTier = Math.min(
+          ...away.map((id) => queue.waitingTier(id, { includeModelWait: true })),
+        );
+        if (canReturn) {
+          const foregroundTier = Math.min(
+            ...home.map((id) => queue.waitingTier(id, { foregroundOnly: true })),
+          );
+          foregroundReturn = Number.isFinite(foregroundTier) && foregroundTier < awayTier;
+        }
+        // While only Dream work waits on both sides, the side with the best rank, then the oldest
+        // job, holds the GPUs. At the same rank, a switch's side keeps them until the work that
+        // waited there when it began has started, so a turn runs a batch rather than one job.
+        const since = (ids: string[], includeModelWait = false) =>
+          Math.min(...ids.map((id) => queue.waitingSince(id, homeTier, { includeModelWait })));
+        const homeSince = since(home);
+        const awaySince = since(away, true);
+        const turn = this.turn;
+        const turnHolds =
+          turn && (turn.home ? homeSince : awaySince) < turn.at ? turn.home : undefined;
+        dreamReturn =
+          Number.isFinite(awayTier) &&
+          [...home, ...away].every(
+            (id) => !Number.isFinite(queue.waitingTier(id, { foregroundOnly: true })),
+          ) &&
+          (homeTier < awayTier || (homeTier === awayTier && (turnHolds ?? homeSince < awaySince)));
       }
       let target: string[];
-      if (this.wanted.size) {
+      if (foregroundReturn || dreamReturn) target = home;
+      else if (this.wanted.size) {
         if (this.swapHold && this.swapHold.until > now) return;
         const fits = (ids: string[]) =>
           Object.entries(this.pools).every(([pool, capacity]) => this.usage(ids, pool) <= capacity);
@@ -910,21 +962,21 @@ export class RuntimeController {
             fits([...target, id])
           )
             target.push(id);
-      } else if (
-        this.record.home &&
-        !comfy.some((id) => this.active.get(id)) &&
-        (returnUnused || now - this.swapUsedAt >= swapIdleMs)
-      )
-        target = home;
+      } else if (canReturn && (returnUnused || now - this.swapUsedAt >= swapIdleMs)) target = home;
       else return;
-      if (sameSet(target, desired)) return;
+      if (samePlacement(target, desired)) return;
       const states = await this.states();
       this.record.home = home;
       const names = (ids: string[]) => ids.map((id) => this.workload(id).label).join(", ");
       const back = target === home;
-      const returnReason = returnUnused
-        ? "after the waiting work went away"
-        : `after ${minutes(swapIdleMs)} without waiting work`;
+      const returnReason = foregroundReturn
+        ? "for higher-priority waiting work"
+        : dreamReturn
+          ? "for Dream work waiting its turn"
+          : returnUnused
+            ? "after the waiting work went away"
+            : `after ${minutes(swapIdleMs)} without waiting work`;
+      this.turn = { home: back, at: now };
       const { id } = this.begin(
         "apply",
         this.plan(target, states),

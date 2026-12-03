@@ -7,12 +7,14 @@ import {
   type PopoverProps,
   Stack,
   Text,
+  Tooltip,
 } from "@mantine/core";
-import type { FocusEvent, KeyboardEvent, ReactNode } from "react";
+import { type FocusEvent, type KeyboardEvent, type ReactNode, useId } from "react";
 
-import { popupMiddlewares } from "../theme";
+import { popupMiddlewares, solidSurface } from "../theme";
 import { ClearButton } from "./ClearButton";
 import { DialogFooter } from "./ConfirmDialog";
+import { closeWhenTop } from "./popupClicks";
 import { PopupTooltip } from "./PopupTooltip";
 import { usePhone, useTouch } from "./usePhone";
 import { useSwipeClose } from "./useSwipeClose";
@@ -154,6 +156,7 @@ export function ChipPopup({
   const phone = usePhone();
   const touch = useTouch();
   const close = () => onOpenedChange(false);
+  const sheetId = useId();
   const footer = (
     <DialogFooter leading={leading}>
       {onClear && <ClearButton disabled={clearDisabled} onClear={onClear} />}
@@ -161,7 +164,7 @@ export function ChipPopup({
     </DialogFooter>
   );
   // Pulling the phone sheet down by its header, or its content from the top, closes it.
-  const swipe = useSwipeClose("down", close);
+  const swipe = useSwipeClose(close);
   // The popup handles its own Escape, so the composer's Drawer behind it stays open. A dialog it
   // opens, such as a card editor, portals elsewhere and keeps its own Escape.
   const layer = {
@@ -177,13 +180,20 @@ export function ChipPopup({
   if (phone && !floating)
     return (
       <>
-        {target}
+        <Tooltip
+          label={typeof tooltip === "string" ? tooltip : title}
+          disabled={!tooltip || opened}
+        >
+          {target}
+        </Tooltip>
         <Modal.Root
+          id={sheetId}
           opened={opened}
-          onClose={close}
+          // Mantine's onClose is only Escape here, as Close closes itself. Escape inside the sheet
+          // is the panel's own, so this acts once focus has left, such as when its row is gone.
+          onClose={closeWhenTop(sheetId, () => document.activeElement === document.body && close())}
           fullScreen
           trapFocus={trap}
-          closeOnEscape={false}
           returnFocus
           classNames={{ content: classes.sheet, body: classes.sheetBody }}
         >
@@ -206,7 +216,7 @@ export function ChipPopup({
               </div>
               {name}
               {actions}
-              <Modal.CloseButton aria-label={`Close ${title}`} />
+              <Modal.CloseButton aria-label={`Close ${title}`} onClick={close} />
             </Modal.Header>
             <Modal.Body>{children}</Modal.Body>
             {footer}
@@ -237,17 +247,20 @@ export function ChipPopup({
         inert={!opened}
         aria-labelledby=""
         maw="calc(100vw - 24px)"
+        style={wide ? solidSurface : undefined}
         onKeyDown={onKeyDown}
       >
         {/* Touch screens focus the popup itself, so its first field doesn't raise the keyboard. */}
         {touch && <FocusTrap.InitialFocus />}
         <Stack gap="sm">
-          <div className={aside ? classes.columns : undefined}>
-            <Stack gap="sm">
-              <PopupHeading title={title} detail={detail} name={name} actions={actions} />
-              {spacious ? <div className={classes.popupBody}>{children}</div> : children}
-            </Stack>
-            {aside && <div className={classes.aside}>{aside}</div>}
+          <div className={classes.scroll}>
+            <div className={aside ? classes.columns : undefined}>
+              <Stack gap="sm">
+                <PopupHeading title={title} detail={detail} name={name} actions={actions} />
+                {spacious ? <div className={classes.popupBody}>{children}</div> : children}
+              </Stack>
+              {aside && <div className={classes.aside}>{aside}</div>}
+            </div>
           </div>
           {(leading || onClear || primary) && footer}
         </Stack>

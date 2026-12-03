@@ -1,19 +1,12 @@
 import { createHash, randomInt, randomUUID } from "node:crypto";
 
-import {
-  type CardKind,
-  type Character,
-  type ResultContext,
-  cardKinds,
-  identitySlot,
-  keepsIdentity,
-  suggestedCards,
-} from "../../shared/characters.ts";
+import { type Character, type ResultContext, keepsIdentity } from "../../shared/characters.ts";
 import {
   type ChatNote,
   type DreamCounts,
   type DreamInputs,
   type DreamLimits,
+  type DreamPairSide,
   type DreamPassReason,
   type DreamResultSet,
   type DreamSettings,
@@ -32,7 +25,13 @@ import {
   dreamSet,
   withinDreamLimits,
 } from "../../shared/dream.ts";
-import { activeLora, isCloudProfile, maxLoras } from "../../shared/profiles.ts";
+import {
+  activeLora,
+  isCloudProfile,
+  maxLoras,
+  profileOnBackend,
+  runBackend,
+} from "../../shared/profiles.ts";
 import {
   type Project,
   type ProjectConstraints,
@@ -56,6 +55,7 @@ import {
   resolutions,
   snapDimension,
 } from "../../shared/resolution.ts";
+import { resultDisplayTitle } from "../../shared/result-metadata.ts";
 import type { DreamActivity } from "../../shared/taste.ts";
 import { dreamVideoSlot, frameSize, uncensoredDreamProfile } from "../animate-profile.js";
 import { logger } from "../crash-log.js";
@@ -72,10 +72,11 @@ import { animateTheme } from "../prompt-animate.js";
 import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
-import { resolveImageMode, runProfile } from "../workflow-modes.js";
+import { resolveImageMode } from "../workflow-modes.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { captionCharacters } from "./captions.ts";
+import { failure } from "./direct-route.ts";
 import {
   clean,
   cooledMotifs,
@@ -121,8 +122,6 @@ export interface DreamOrigin {
   brief?: string;
   at: string;
   uncensored?: true;
-  /** Named card details quoted from the written prompt. */
-  cardContext?: ResultContext;
   /** A new idea's optional motifs, paused for later ideas once it is passed as too similar. */
   motifs?: string[];
   pair?: DreamPair;
@@ -136,6 +135,10 @@ export interface DreamOrigin {
   arm?: string;
   /** Maximum joined playback length of a verdict-driven video continuation. */
   videoTotalSeconds?: number;
+  /** A clip's variety slot, where Dream's own motion instruction wrote it. */
+  motion?: MotionSlot;
+  /** Why a video started from its source (`videoSources`), such as "liked-new". */
+  source?: string;
   /** The project whose brief the idea follows. */
   projectId?: string;
   /** What fed it, merged with what its writing stage drew (`WrittenPrompt`). */
@@ -187,11 +190,18 @@ interface DreamPair {
   value: string | number;
 }
 type PairAxis = "profile" | "lora" | "strength" | "steps" | "cfg" | "wording";
-export type { PairAnswer } from "../../shared/dream.ts";
 type DreamState = "unseen" | "kept" | "discarded" | "draft";
 /** Every Dream result's state: the whole pool. */
 const poolStates: DreamState[] = ["unseen", "kept", "discarded"];
-type DreamVideoSource = { item: DreamItem; extend: boolean; project?: Project };
+/** A Dream video's source, and why it was chosen (recorded on the card as `dream.source`). */
+type DreamVideoSource = { item: DreamItem; extend: boolean; project?: Project; reason: string };
+/** A source's set, job and prompt, which its near copies share. */
+const lineage = (item: DreamItem) =>
+  [
+    item.resultSet?.id && `set:${item.resultSet.id}`,
+    item.jobId && `job:${item.jobId}`,
+    item.prompt && `prompt:${item.prompt}`,
+  ].filter((key): key is string => Boolean(key));
 /**
  * A gallery read narrowed in SQL (gallery/store.js): Dream states, arms (by prefix) and comparison
  * sides, liked or disliked items (`rating`), liked items with kept results (`liked`), kind, status,
@@ -204,6 +214,8 @@ type DreamQuery = {
   notDreamArm?: string;
   /** Leaves out every Dream result. */
   notDream?: true;
+  /** Keeps (or leaves out) items something finished was made from. */
+  downstream?: boolean;
   dreamPair?: boolean;
   dreamPassReason?: DreamPassReason;
   dreamDecidedSince?: string;
@@ -285,7 +297,13 @@ export interface DreamProfile extends NonNullable<Parameters<typeof availableRes
   /** The LoRA files this profile can load. */
   options?: { loras?: string[]; resolutions?: string[] };
   backend?: string;
-  backendOptions?: { id: string; profile?: DreamProfile; ready?: boolean }[];
+  backendOptions?: {
+    id: string;
+    profile?: DreamProfile;
+    ready?: boolean;
+    references?: number;
+    loras?: boolean;
+  }[];
   aspectPresets?: {
     label: string;
     w: number;
@@ -321,13 +339,7 @@ const text = (value: unknown, limit = maxPromptCharacters) =>
 /** A Dream job's writing request as admission keeps it (prompt-stage.js): only its own fields. */
 export function dreamRequest(value: Record<string, unknown>): DreamWriting {
   const series = value.series as Record<string, unknown> | undefined;
-  const rawPins = value.pins as Record<string, unknown> | undefined;
-  const pins = Object.fromEntries(
-    Object.keys(cardKinds).flatMap((kind) => {
-      const id = text(rawPins?.[kind], 100);
-      return id ? [[kind, id]] : [];
-    }),
-  );
+  const pinned = text((value.pins as Record<string, unknown> | undefined)?.characters, 100);
   const strings = Object.fromEntries(
     (
       [
@@ -348,7 +360,7 @@ export function dreamRequest(value: Record<string, unknown>): DreamWriting {
     ...(value.uncensored === true ? { uncensored: true } : {}),
     ...(value.explore === true ? { explore: true as const } : {}),
     ...strings,
-    ...(Object.keys(pins).length ? { pins } : {}),
+    ...(pinned ? { pins: { characters: pinned } } : {}),
     ...(series && typeof series === "object" && text(series.id, 64)
       ? {
           series: {
@@ -443,22 +455,22 @@ export function deckOrder(
 }
 
 /**
- * The video profiles that would remaster a clip made at its size on a model of `sourceLabel`'s tier:
- * none weaker or framing it smaller, each framing it at `remasterScale` times its pixels or of a
- * stronger tier.
+ * The video profiles that would remaster a clip made at its size on `source`, a profile or its
+ * recorded defaults (tierOf): none weaker or framing it smaller, each framing it at
+ * `remasterScale` times its pixels or of a stronger tier.
  */
 export function remasterTargets(
   { width, height }: { width: number; height: number },
-  sourceLabel: string,
+  source: Pick<DreamProfile, "defaults">,
   profiles: DreamProfile[],
 ) {
   if (!(width > 0 && height > 0)) return [];
-  const source = tierRanks[tierOf({ label: sourceLabel })];
+  const sourceRank = tierRanks[tierOf(source)];
   return profiles.filter((profile) => {
     const rank = tierRanks[tierOf(profile)];
     const frame = frameSize(profile, width, height);
     const scale = frame ? (frame.width * frame.height) / (width * height) : 0;
-    return rank >= source && scale >= 1 && (rank > source || scale >= remasterScale);
+    return rank >= sourceRank && scale >= 1 && (rank > sourceRank || scale >= remasterScale);
   });
 }
 
@@ -499,6 +511,8 @@ const ideaDraws = 3;
 const seriesShare = 2;
 /** Percent of videos that extend one of the account's videos rather than animate a still. */
 const extendShare = 35;
+/** A Dream video's source keeps its set, job and prompt resting this long (`busyLineages`). */
+const sourceRestMs = 86_400_000;
 /** Percent of standalone still animations that try a checked modifier when one is available. */
 const animateModifierShare = 25;
 /** Percent of compatible video runs that try one more LoRA when the source supports it. */
@@ -508,8 +522,6 @@ const remasterShare = 10;
 /** A remaster's frame has at least this many times its source's pixels, unless its model is a stronger tier. */
 const remasterScale = 1.25;
 const tierRanks: Record<string, number> = { turbo: 0, fast: 1, standard: 2, quality: 3 };
-/** Percent of animated stills drawn from the account's likes first, the rest from Dream's keeps. */
-const likedStillShare = 70;
 /** The weight left to the video model Dream used last, so consecutive videos change model. */
 const lastVideoModelWeight = 0.25;
 /**
@@ -523,7 +535,7 @@ const handOffMs = 3_600_000;
 /** A handed-off project continues from its latest few chat images and its newest few picks. */
 const seedLatest = 6;
 const seedPicks = 6;
-/** Where a series is set, where the account has no scene card to set it in. */
+/** Where a series is set. */
 const seriesPlaces: [string, string][] = [
   ["Rooftop Bar", "a rooftop bar above the city"],
   ["Back Street", "a neon-lit back street in the rain"],
@@ -632,7 +644,7 @@ const maxBackoffMs = 600_000;
 const recentDays = 30;
 /** Dream sets a profile aside once its last three Dream jobs within six hours all failed. */
 const failStreak = 3;
-/** Percent of an account's ideas written uncensored, where Uncensored is on and allowed. */
+/** Percent of an account's ideas written uncensored, where it has Uncensored. */
 const uncensoredPercent = 40;
 const failWindowMs = 6 * 3_600_000;
 const judgedLimit = 2000;
@@ -654,40 +666,149 @@ const visitGapMs = 30 * 60_000;
 const roundTo = (value: number, step: number) => Math.round(value / step) * step;
 /** Added to a recommended negative prompt, where the profile uses one. */
 const faceNegative = () => promptInstruction("dream-negative");
-/** Camera techniques, actions and tones Dream's clips rotate through, so consecutive ones differ. */
-const motionTechniques = [
-  "a tracking shot that moves alongside the subject",
-  "a handheld follow that stays close to the action",
-  "a low-angle hold that lets the action rise into frame",
-  "a rack focus from the foreground to the subject as the action starts",
-  "an arc around the subject as they move",
-  "a quick pan to whatever they react to",
-  "a locked-off frame that the action crosses",
-  "a pull-back that reveals more of the place as the action lands",
+/**
+ * A Dream clip's variety slot, recorded on its card as `dream.motion`: its energy, number of shots,
+ * camera, event and tone.
+ */
+export interface MotionSlot {
+  energy: string;
+  shots: number;
+  camera: string;
+  event: string;
+  tone: string;
+}
+/** Each part's choices as [value, target share, what the writer is told]. */
+type MotionChoices<T> = [T, number, string][];
+const motionEnergies: MotionChoices<string> = [
+  ["calm", 25, "calm: unhurried real-time movement around one small but visible event"],
+  ["moderate", 40, "moderate: purposeful real-time movement, a clear event and a reaction"],
+  [
+    "high",
+    35,
+    "high action: fast, physical, full-body movement with visible momentum, such as running, jumping, dancing, throwing, catching, a collision or a chase",
+  ],
 ];
-const motionActions = [
-  "a full-body move: they stand, walk, turn or change position",
-  "handling a prop that is in the frame",
-  "an exchange with someone in the frame, or someone stepping in from out of frame",
-  "a playful or surprising moment that ends in a laugh or a reaction",
-  "a reveal: they show, open or uncover something in the scene",
-  "the weather, light or something in the place changes and they respond",
+const motionShots: MotionChoices<number> = [
+  [1, 50, "one continuous take"],
+  [2, 35, "two shots: cut on the action at about the middle to a new angle or shot size"],
+  [3, 15, "three shots: cut on the action at about each third to a new angle or shot size"],
 ];
-const motionTones = ["playful", "tender", "confident", "tense", "wistful"];
-/** The `turn`th clip's camera technique, action and tone; consecutive turns differ in each. */
-export function motionBeat(turn: number) {
-  const at = <T>(items: T[]) => items[turn % items.length];
-  return `${at(motionActions)}, filmed as ${at(motionTechniques)}, with a ${at(motionTones)} tone.`;
+/** A clip this long or longer may cut once; one at least `threeShotSeconds` long, twice. */
+const twoShotSeconds = 6;
+const threeShotSeconds = 8;
+const motionCameras: MotionChoices<string> = [
+  ["handheld", 1, "handheld, close to the action, with a slight shake"],
+  ["orbit", 1, "an arc around the subject as they move"],
+  ["pull-back", 1, "a pull-back that reveals more of the place as the event lands"],
+  ["push-in", 1, "a push-in at medium speed, timed to the event"],
+  ["static", 1, "a locked-off frame that the action crosses or fills"],
+  ["tracking", 1, "a tracking shot that moves alongside the subject"],
+];
+const motionEvents: MotionChoices<string> = [
+  ["exchange", 1, "an exchange with someone in frame, or someone stepping in from out of frame"],
+  ["mishap", 1, "a surprise or mishap in the scene and how they deal with it"],
+  ["move", 1, "a full-body move: they get up, walk, run, turn or change position"],
+  ["place", 1, "something in the place changes and they respond"],
+  ["prop", 1, "they use a prop that is in the frame, and it does something"],
+  ["reveal", 1, "a reveal: they show, open or uncover something in the scene"],
+];
+const motionTones: MotionChoices<string> = [
+  "confident",
+  "playful",
+  "tender",
+  "tense",
+  "wistful",
+].map((tone) => [tone, 1, tone]);
+/** The clips a new clip's slot balances against. */
+const motionSlotHistory = 20;
+/**
+ * The next clip's slot: in each part, the choice furthest below its target share among the `recent`
+ * slots (oldest first), ties drawn by `random`, cutting only where the clip's `seconds` allow it.
+ */
+export function motionSlot(
+  recent: Partial<MotionSlot>[],
+  seconds: number,
+  random: (size: number) => number,
+): MotionSlot {
+  const window = recent.slice(-motionSlotHistory);
+  const choose = <T>(choices: MotionChoices<T>, part: keyof MotionSlot) => {
+    const total = choices.reduce((sum, [, share]) => sum + share, 0);
+    const behind = ([value, share]: MotionChoices<T>[number]) =>
+      (share / total) * (window.length + 1) - window.filter((slot) => slot[part] === value).length;
+    const most = Math.max(...choices.map(behind));
+    const tied = choices.filter((choice) => behind(choice) > most - 1e-9);
+    return tied[random(tied.length)][0];
+  };
+  const shots = motionShots.filter(
+    ([count]) => count === 1 || seconds >= (count === 2 ? twoShotSeconds : threeShotSeconds),
+  );
+  return {
+    energy: choose(motionEnergies, "energy"),
+    shots: choose(shots, "shots"),
+    camera: choose(motionCameras, "camera"),
+    event: choose(motionEvents, "event"),
+    tone: choose(motionTones, "tone"),
+  };
+}
+/** What the writer is told of a clip's `slot`. */
+export function motionBeat(slot: MotionSlot) {
+  const told = <T>(choices: MotionChoices<T>, value: T) =>
+    choices.find(([choice]) => choice === value)![2];
+  return [
+    `Energy: ${told(motionEnergies, slot.energy)}.`,
+    `Shots: ${told(motionShots, slot.shots)}.`,
+    `Camera: ${told(motionCameras, slot.camera)}.`,
+    `Event: ${told(motionEvents, slot.event)}.`,
+    `Tone: ${slot.tone}.`,
+  ].join(" ");
 }
 /** Dream's recent clip prompts shown to the writer, so a new clip doesn't repeat them. */
 const recentMotionPrompts = 5;
+/** Stock beats Dream's clips drift into; one in at least a fifth of recent clips is left out. */
+const stockBeats: [string, RegExp][] = [
+  ["laughing, giggling or chuckling", /\b(laugh|giggl|chuckl)/i],
+  ["grinning or smiling", /\b(grin|smil)/i],
+  [
+    "looking or turning to the camera",
+    /\b(look|glanc|gaz|turn)\w*\b[^.]{0,40}\b(camera|lens|viewer)\b/i,
+  ],
+  [
+    "touching, tucking or flipping hair",
+    /\b(tuck|flip|brush|push|toss|sweep)\w*\b[^.]{0,30}\bhair\b/i,
+  ],
+  ["rocking back on the heels", /\bback on(to)? (her|his|their) heels\b/i],
+  ["a sigh, exhale or long breath", /\b(sigh|exhal|breath)/i],
+];
+/** The clips a new clip is compared with for stock beats and spoken lines. */
+const motionHistory = 10;
+/** What the recent clip `prompts` (oldest first) repeated, for the writer to leave out of the next. */
+export function motionRepeats(prompts: string[]) {
+  const recent = prompts.slice(-motionHistory);
+  const beats = stockBeats
+    .filter(
+      ([, pattern]) => recent.filter((prompt) => pattern.test(prompt)).length * 5 >= recent.length,
+    )
+    .map(([label]) => label);
+  const lines = new Set(
+    recent.flatMap((prompt) =>
+      [...prompt.matchAll(/["“]([^"”]{3,80})["”]/g)].map((match) => match[1]),
+    ),
+  );
+  return [
+    beats.length &&
+      `Recent clips kept repeating these beats; leave them out this time: ${beats.join("; ")}.`,
+    lines.size &&
+      `Lines recent clips already spoke; write a different line or none: ${[...lines].map((line) => `"${line}"`).join(" ")}`,
+  ].filter(Boolean);
+}
 /**
- * Animate's Custom instruction for Dream's clips (prompt-animate.js): one shot that tells a small
- * story in its `turn`'s beat, knowing what the still was made for and the clips Dream made lately.
+ * Animate's Custom instruction for Dream's clips (prompt-animate.js): a clip in which something
+ * happens, following its variety `slot`, knowing what the still was made for and the clips Dream
+ * made lately.
  */
-const motionInstruction = (uncensored: boolean, turn: number, context: string) =>
+const motionInstruction = (uncensored: boolean, slot: MotionSlot, context: string) =>
   promptInstruction("dream-motion", {
-    beat: motionBeat(turn),
+    beat: motionBeat(slot),
     expressions: naturalFaces(),
     extendedThemes: uncensored ? promptInstruction("extended-themes-motion") : "",
     context,
@@ -741,8 +862,6 @@ function largerImageSize(
     if (larger(next.width, next.height)) return { label: tier, resolutionTier: tier, ...next };
   }
 }
-
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 
 /**
  * Each project's share of Dream's project turns: kept and liked results over judged ones and the
@@ -861,10 +980,15 @@ export function createDream(options: {
   loraName(name: string): string;
   loraSlider(name: string): boolean;
   matchVideoLoras(profile: DreamProfile, prompt: string, avoid: string, names: string[]): string[];
-  visibleSliders(
+  /** What a LoRA does, from its catalogue description. */
+  loraDescription(name: string): string | undefined;
+  /** Whether a LoRA is a slider or concept, whose one target must be visible to show. */
+  loraTargeted(name: string): boolean;
+  /** Of `names`, those whose target the shot `text` describes visibly (the assistant's LoRA check). */
+  visibleLoras(
     ownerId: string,
     profile: DreamProfile,
-    caption: string,
+    text: string,
     negative: GenerationInput["negative"],
     names: string[],
   ): Promise<string[]>;
@@ -908,14 +1032,14 @@ export function createDream(options: {
     size?: { width: number; height: number };
     length: { frames?: number; duration?: number };
   }>;
-  /** The account's character, outfit and scene cards, or null where it may not use Characters. */
-  cards(ownerId: string): Record<CardKind, Character[]> | null;
+  /** The account's characters, or null where it may not use People. */
+  characters(ownerId: string): Character[] | null;
   /**
    * The Inbox (domain/inbox.ts): it proposes while Studio is idle (answering whether it asked the
    * text model), and lists the new projects it proposes, which Dream samples.
    */
   inbox?: {
-    propose(ownerId: string, account?: GenerationAccount): Promise<boolean>;
+    propose(ownerId: string): Promise<boolean>;
     drafts(ownerId: string): { id: string; project: ProjectContent }[];
   };
   admit(
@@ -1446,34 +1570,69 @@ export function createDream(options: {
     };
   }
   /**
-   * What a Dream video starts from, each used once: for a share of videos one of the account's
-   * videos to extend, its liked videos spread by use and age (like-spread.ts) before its kept Dream
-   * videos, the best reviewed first, never an extension Dream made; otherwise a still to animate,
-   * from its liked images (spread the same way) for `likedStillShare` of videos and from Dream's kept images (best reviewed first) for the rest,
-   * each falling back to the other. Liked project stills take the next animation turns.
+   * The lineage of each source a Dream video started from that is still unseen or was made within
+   * `sourceRestMs`, as `lineage` keys: another source sharing one waits behind the rest.
    */
-  async function videoSources(ownerId: string, record: DreamRecord) {
+  function busyLineages(ownerId: string) {
+    const recent = store
+      .jobsSince(ownerId, new Date(now() - sourceRestMs).toISOString())
+      .filter((job) => job.dream && kindOf(job.input) === "video");
+    const unseen = pool(ownerId, "unseen").filter((item) => item.type === "video");
+    const ids = [...recent, ...unseen].map((entry) => entry.parentItemId).filter(Boolean);
+    return new Set(options.items(ownerId, ids.map(String)).flatMap(lineage));
+  }
+  /**
+   * What a Dream video starts from, each used once: for a share of videos one of the account's
+   * videos to extend, otherwise a still to animate. Liked project stills come first, then liked
+   * results nothing has been made from yet (spread by use and age, like-spread.ts), then Dream's
+   * kept ones that are just as new (best reviewed first), then liked and kept results that already
+   * led somewhere. A source from the same set, job or prompt as a recent or unseen video waits
+   * behind all of these. Each carries why it was chosen (`reason`), recorded on the card.
+   */
+  async function videoSources(ownerId: string, record: DreamRecord): Promise<DreamVideoSource[]> {
     const animated = new Set(record.animated);
     const extended = new Set(record.extended);
     const done = (item: DreamItem, type: string) => item.type === type && item.status === "done";
     const score = (item: DreamItem) => item.review?.score ?? 0;
     const best = (a: DreamItem, b: DreamItem) => score(b) - score(a);
     const liked = await readyGenerations(ownerId, { liked: true, status: "done" });
+    const worked = new Set(
+      options
+        .gallery(ownerId, { liked: true, status: "done", downstream: true })
+        .map((item) => String(item.id)),
+    );
+    const busy = busyLineages(ownerId);
+    const held = (item: DreamItem) => lineage(item).some((key) => busy.has(key));
+    /** Liked then kept, each new before worked, with held sources after the rest. */
+    const ranked = (items: DreamItem[], likes: (items: DreamItem[]) => DreamItem[]) => {
+      const tiers = (["liked", "kept"] as const).flatMap((pool) =>
+        [false, true].map((used) => {
+          const tier = items.filter(
+            (item) =>
+              (item.rating === "liked") === (pool === "liked") &&
+              worked.has(String(item.id)) === used,
+          );
+          return {
+            items: pool === "liked" ? likes(tier) : tier.sort(best),
+            reason: `${pool}${used ? "-worked" : "-new"}`,
+          };
+        }),
+      );
+      const all = tiers.flatMap(({ items, reason }) => items.map((item) => ({ item, reason })));
+      return [
+        ...all.filter(({ item }) => !held(item)),
+        ...all
+          .filter(({ item }) => held(item))
+          .map(({ item, reason }) => ({ item, reason: `${reason}-held` })),
+      ];
+    };
     const videos = record.settings.videoTotalSeconds
       ? []
       : liked.filter(
           (item) =>
             done(item, "video") && item.dream?.arm !== "extend" && !extended.has(String(item.id)),
         );
-    const [video] = [
-      ...likeUses.order(
-        ownerId,
-        "extend",
-        videos.filter((item) => item.rating === "liked"),
-        random,
-      ),
-      ...videos.filter((item) => item.rating !== "liked").sort(best),
-    ];
+    const [video] = ranked(videos, (items) => likeUses.order(ownerId, "extend", items, random));
     const { all, projects } = turnProjects(ownerId);
     const active = new Map(projects.map((project) => [project.id, project]));
     const projectIds = new Set(all.map(({ id }) => id));
@@ -1486,31 +1645,34 @@ export function createDream(options: {
         !used[String(item.id)]?.animate &&
         (!record.projectSeries || dreamSet(item)?.id !== record.projectSeries.id),
     );
-    const otherStills = stills.filter((item) => !projectIds.has(item.dream?.projectId ?? ""));
-    const starred = likeUses.order(
-      ownerId,
-      "animate",
-      otherStills.filter((item) => item.rating === "liked"),
-      random,
-    );
-    const kept = otherStills.filter((item) => !item.rating && !item.review?.miss).sort(best);
-    const order = chance(likedStillShare) ? [...starred, ...kept] : [...kept, ...starred];
-    const sources = order.map((item) => ({ item, extend: false }));
+    const sources = ranked(
+      stills.filter(
+        (item) =>
+          !projectIds.has(item.dream?.projectId ?? "") &&
+          (item.rating === "liked" || !item.review?.miss),
+      ),
+      (items) => likeUses.order(ownerId, "animate", items, random),
+    ).map((source) => ({ ...source, extend: false }));
     const remaining =
-      video && chance(extendShare) ? [{ item: video, extend: true }, ...sources] : sources;
+      video && chance(extendShare)
+        ? [{ ...video, extend: true, reason: `extend-${video.reason}` }, ...sources]
+        : sources;
     return [
-      ...likeUses.order(ownerId, "animate", projectStills, random).map((item) => ({
-        item,
-        extend: false,
-        project: active.get(item.dream!.projectId!),
-      })),
+      ...ranked(projectStills, (items) => likeUses.order(ownerId, "animate", items, random)).map(
+        ({ item, reason }) => ({
+          item,
+          extend: false,
+          project: active.get(item.dream!.projectId!),
+          reason: `project-${reason}`,
+        }),
+      ),
       ...remaining,
     ];
   }
   /**
    * The series to continue, or for a share of images a new one following a drawn liked or kept
-   * image (`seedPick`) through a night or a day (`seriesOutings`): from a drawn time on, through places from the account's
-   * scene cards and drawn ones. Null otherwise; a series whose image is no longer liked or kept,
+   * image (`seedPick`) through a night or a day (`seriesOutings`): from a drawn time on, through
+   * drawn places. Null otherwise; a series whose image is no longer liked or kept,
    * or whose profile is gone, ends.
    */
   async function seriesNext(ownerId: string, record: DreamRecord, profiles: DreamProfile[]) {
@@ -1528,22 +1690,10 @@ export function createDream(options: {
     const seed = await seedPick(ownerId, record, profiles);
     if (!seed || !chance(seriesShare)) return null;
     const outing = pick(seriesOutings);
-    const scenes = suggestedCards(options.cards(ownerId)?.scenes || []).filter(
-      (scene) => scene.description,
-    );
-    const placeOf = (scene: Character): [string, string] => [
-      scene.name,
-      `${scene.name}: ${scene.description}`,
-    ];
-    const favourites = scenes.filter((scene) => scene.rating === "liked").map(placeOf);
-    const places = [
-      ...scenes.filter((scene) => scene.rating !== "liked").map(placeOf),
-      ...outing.places,
-    ];
+    const places = [...outing.places];
     const first = random(outing.times.length - dreamSeriesLength + 1);
     const stops = outing.times.slice(first, first + dreamSeriesLength).map(([timeTitle, night]) => {
-      const pool = favourites.length ? favourites : places;
-      const [placeTitle, place] = pool.splice(random(pool.length), 1)[0];
+      const [placeTitle, place] = places.splice(random(places.length), 1)[0];
       return { title: `${placeTitle}, ${timeTitle}`, place, night };
     });
     const series: DreamSeries = {
@@ -1575,34 +1725,25 @@ export function createDream(options: {
       handedOff: (project: Project) => latest.has(project.id),
     };
   }
-  function projectCards(ownerId: string, pins: ProjectContent["cards"]) {
-    if (!pins) return { character: undefined, outfit: undefined, scene: undefined };
-    const owned = options.cards(ownerId);
-    const character = owned?.characters.find((card) => card.id === pins.characters);
-    const outfit = owned?.outfits.find((card) => card.id === pins.outfits);
-    const scene = owned?.scenes.find((card) => card.id === pins.scenes);
-    if (
-      (pins.characters && !character?.referenceIds.length) ||
-      (pins.outfits && !outfit) ||
-      (pins.scenes && !scene)
-    )
-      return null;
-    return { character, outfit, scene };
+  /** A project's pinned character: undefined without a pin, null once it is gone or has no image. */
+  function pinnedCharacter(ownerId: string, pins: ProjectContent["cards"]) {
+    if (!pins?.characters) return undefined;
+    const character = options.characters(ownerId)?.find((entry) => entry.id === pins.characters);
+    return character?.referenceIds.length ? character : null;
   }
   /**
    * Up to two notes the account's chats gave (MCP) as soft hints for an idea: a project's own, or
-   * else standing notes and those that came with a liked result or a pinned card.
+   * else standing notes and those that came with a liked result or the pinned character.
    */
   /** Up to two chat notes that fit the idea, shortened. */
   function chatNotes(
     ownerId: string,
     projectId: string | undefined,
     project: ProjectContent | undefined,
-    pinned: NonNullable<ReturnType<typeof projectCards>>,
+    pinned: Character | undefined,
   ) {
     const notes = options.notes?.(ownerId) ?? [];
     if (!notes.length || (project && !projectId)) return [];
-    const pins = Object.values(pinned).map((card) => card?.id);
     const jobIds = notes.flatMap((note) => note.results ?? []);
     const liked = new Set(
       jobIds.length
@@ -1614,7 +1755,7 @@ export function createDream(options: {
         ? note.project === projectId
         : !note.project &&
           ((!note.results && !note.card) ||
-            (note.card && pins.includes(note.card)) ||
+            (note.card && note.card === pinned?.id) ||
             note.results?.some((id) => liked.has(id))),
     );
     return shuffled(relevant)
@@ -1623,8 +1764,7 @@ export function createDream(options: {
   }
   const characterSlot = (profile: DreamProfile) =>
     keepsIdentity(profile)
-      ? identitySlot(profile) ||
-        profile.mediaInputs?.find((slot) => !slot.role || slot.role === "reference")?.id
+      ? profile.mediaInputs?.find((slot) => !slot.role || slot.role === "reference")?.id
       : undefined;
   /**
    * The sizes a profile can draw within the project's aspects and resolutions: each allowed
@@ -1651,14 +1791,14 @@ export function createDream(options: {
     );
   }
   function projectProfiles(ownerId: string, project: ProjectContent, profiles: DreamProfile[]) {
-    const cards = projectCards(ownerId, project.cards);
-    if (!cards) return [];
+    const character = pinnedCharacter(ownerId, project.cards);
+    if (character === null) return [];
     const allowed = project.constraints.profiles;
     return profiles.filter(
       (profile) =>
         kindOf(profile) === "image" &&
         (!allowed.length || allowed.includes(profile.id)) &&
-        (!cards.character || characterSlot(profile)) &&
+        (!character || characterSlot(profile)) &&
         projectSizes(profile, project.constraints).length > 0,
     );
   }
@@ -1998,7 +2138,7 @@ export function createDream(options: {
    * a like adds one) less its recent share (`spread`), at the strength that scored best, else
    * its recommended strength; never a disliked one, and none without LoRA access. Where the person
    * set their favourite LoRAs, it is one of those, drawn evenly. A profile whose LoRA results keep
-   * well loads one more often (`keptLoras`).
+   * well loads one more often (`keptLoras`), and one whose comparisons looked alike less often.
    */
   function exploitLoras(
     ownerId: string,
@@ -2020,11 +2160,13 @@ export function createDream(options: {
         .filter((name) => library.ratings[name] !== "disliked" && loraAllowed(target, name))
         .map((name) => ({ name, strength: learnt.get(name)?.strength, enabled: true as const })),
     );
+    const verdicts = effectVerdicts(ownerId, comparedHistory(ownerId));
     const lora = drawn(
       candidates.map((lora): [DreamLora, number] => [
         lora,
         ((learnt.get(lora.name)?.score ?? 0) + (library.ratings[lora.name] === "liked" ? 1 : 0)) *
-          weigh(`lora:${lora.name}`),
+          weigh(`lora:${lora.name}`) *
+          tieShare(verdicts, lora.name),
       ]),
     );
     return lora ? [lora] : [];
@@ -2179,11 +2321,7 @@ export function createDream(options: {
       (item) => item.id === job.input.profileId,
     );
     if (!profile) throw new Error("The model is no longer ready.");
-    const refusal = dreamProfileIssue(
-      job,
-      profile,
-      record.settings.uncensored && access.uncensored,
-    );
+    const refusal = dreamProfileIssue(job, profile, access.uncensored);
     if (refusal) throw new Error(refusal);
     const request = job.input.writing as DreamWriting;
     const { reword, like, project: projectId, pins, draft, series, explore } = request;
@@ -2192,24 +2330,17 @@ export function createDream(options: {
       : draft
         ? options.inbox?.drafts(ownerId).find((entry) => entry.id === draft)?.project
         : undefined;
-    const pinned = projectCards(ownerId, pins);
-    if (!pinned) throw new Error("A pinned card is no longer available in the Library.");
-    const { character, outfit, scene } = pinned;
+    const character = pinnedCharacter(ownerId, pins);
+    if (character === null)
+      throw new Error("The pinned person is no longer available in the Library.");
     if (
       character &&
       (!Array.isArray(job.input.referenceAssets) ||
         !job.input.referenceAssets.some(({ assetId }) => character.referenceIds.includes(assetId)))
     )
       throw new Error(
-        "The pinned character's reference changed. Dream will use the new one next time.",
+        "The pinned person's reference changed. Dream will use the new one next time.",
       );
-    const pinnedContext: ResultContext = {};
-    for (const [kind, card] of Object.entries(pinned))
-      if (card)
-        pinnedContext[kind as "character" | "outfit" | "scene"] = {
-          name: card.name,
-          description: card.description,
-        };
     const brief = project
       ? (
           [
@@ -2220,13 +2351,11 @@ export function createDream(options: {
               project.brief.loras?.filter((name) => loraAllowed(project, name)).join(", "),
             ],
             ["Avoid", project.brief.avoid],
-            ["Pinned Character", character && `${character.name}: ${character.description}`],
-            ["Pinned Outfit", outfit && `${outfit.name}: ${outfit.description}`],
-            ["Pinned Scene", scene && `${scene.name}: ${scene.description}`],
+            ["Pinned Person", character && `${character.name}: ${character.description}`],
           ] as const
         ).filter(([, value]) => value)
       : [];
-    const uncensored = request.uncensored && record.settings.uncensored && access.uncensored;
+    const uncensored = request.uncensored && access.uncensored;
     // A project's idea moves on from the project's own latest ideas and draws on the results liked
     // in it; the account's lists serve ideas outside projects.
     const projectItems = project
@@ -2265,11 +2394,18 @@ export function createDream(options: {
     const { written, idea, conceptMotifs } = await writeDreamPrompt({
       writer,
       textWriter: text(ownerId),
-      request,
+      // The writer reads what each LoRA does, so it can keep that in the shot.
+      request: {
+        ...request,
+        loras: request.loras?.map((name) => {
+          const about = options.loraDescription(name);
+          return `${options.loraName(name)}${about ? ` (${about})` : ""}`;
+        }),
+      },
       progress,
       context: () => {
         const guide = options.guide(profile);
-        const notes = chatNotes(ownerId, projectId, project, pinned);
+        const notes = chatNotes(ownerId, projectId, project, character);
         // A series' earlier prompts give each shot continuity and a distinct moment.
         const set = job.input.resultSet as DreamResultSet | undefined;
         const shots = series
@@ -2301,7 +2437,7 @@ export function createDream(options: {
           guide,
           uncensored: Boolean(uncensored),
           visualDraw: createHash("sha256").update(job.id).digest().readUInt32BE(),
-          pinnedContext,
+          ...(character ? { pinnedCharacter: character.description } : {}),
           projectName: project?.name,
           brief,
           projectIdeas:
@@ -2345,23 +2481,6 @@ export function createDream(options: {
                   !similar.some((item) => similarPrompt(prompt, item.prompt || item.dream?.prompt)),
               )
               .slice(0, least + random(most - least + 1));
-            const library = options.cards(ownerId);
-            // A project draws only on the cards it pins.
-            const openCards =
-              library && !project
-                ? (["outfits", "scenes"] as const).flatMap((kind) =>
-                    pins?.[kind]
-                      ? []
-                      : shuffled(suggestedCards(library[kind]))
-                          .filter((card) => card.description)
-                          .slice(0, 2)
-                          .map(({ name, description }) => ({
-                            label: cardKinds[kind].name,
-                            name,
-                            description: clean(description, 160),
-                          })),
-                  )
-                : [];
             // A fresh idea varies renders from its own project or from outside projects.
             const rendered = (newConcept ? (projectItems ?? dreamResults(ownerId)) : [])
               .filter(
@@ -2382,7 +2501,7 @@ export function createDream(options: {
               .gallery(ownerId, { rating: "disliked", limit: avoidDislikes })
               .map((item) => subjectOf(item.title, item.prompt || item.dream?.prompt))
               .filter(Boolean);
-            return { likedPrompts, openCards, repeats, observations, passed };
+            return { likedPrompts, repeats, observations, passed };
           },
         };
       },
@@ -2408,7 +2527,39 @@ export function createDream(options: {
       }
       write(ownerId, latest);
     }
-    return written;
+    // A comparison's sides keep the stack its caption was checked against (comparison).
+    const loaded = job.dream?.pair ? [] : requestedLoras(job.input).map(({ name }) => name);
+    const shown = await shownLoras(ownerId, profile, written.prompt, job.input.negative, loaded);
+    const hidden = loaded.filter((name) => !shown.includes(name));
+    if (!hidden.length) return written;
+    return {
+      ...written,
+      loras: (job.input.loras as { name: string }[]).filter(({ name }) => !hidden.includes(name)),
+      inputs: {
+        ...written.inputs,
+        choice: `${job.dream?.inputs?.choice ?? "Runs"} · Left out ${hidden.map(options.loraName).join(", ")}, which wouldn't show in this shot`,
+      },
+    };
+  }
+
+  /**
+   * Of `names`, those whose effect can show in the shot `text` describes: a slider or concept
+   * needs its target visible, and counts as hidden without text or when the check fails; others
+   * always show.
+   */
+  async function shownLoras(
+    ownerId: string,
+    profile: DreamProfile,
+    text: string,
+    negative: GenerationInput["negative"],
+    names: string[],
+  ) {
+    const targeted = names.filter(options.loraTargeted);
+    if (!targeted.length) return names;
+    const visible = text.trim()
+      ? await options.visibleLoras(ownerId, profile, text, negative, targeted).catch(() => [])
+      : [];
+    return names.filter((name) => !targeted.includes(name) || visible.includes(name));
   }
 
   function session(ownerId: string, record: DreamRecord) {
@@ -2442,7 +2593,7 @@ export function createDream(options: {
     const writer = options.writer;
     if (!writer)
       return { status: "unavailable", reason: "The prompt assistant is not configured." };
-    const allowUncensored = record.settings.uncensored && access.uncensored;
+    const allowUncensored = access.uncensored;
     let checkText = !allowUncensored;
     let reason = "";
     let idle = "";
@@ -2641,7 +2792,7 @@ export function createDream(options: {
       const possible = target
         ? projectProfiles(ownerId, target, catalogue.profiles)
         : catalogue.profiles;
-      const cards = target && projectCards(ownerId, target.cards);
+      const character = target && pinnedCharacter(ownerId, target.cards);
       // Familiar images continue a handed-off project's chat work, else a drawn liked or kept
       // image, changing one thing in turn.
       familiar &&= !draft;
@@ -2772,16 +2923,16 @@ export function createDream(options: {
       }
       // One of the sizes the project allows, at random.
       const allowedSize = target && shuffled(projectSizes(profile, target.constraints))[0];
-      if (cards && cards.character)
+      if (character)
         references = [
           {
-            assetId: cards.character.referenceIds[0],
+            assetId: character.referenceIds[0],
             slot: characterSlot(profile),
             source: "character",
           },
         ];
       // Uncensored goes to a share of ideas, so the rest stay plain.
-      const uncensored = uncensoredShare(record, access);
+      const uncensored = uncensoredShare(access);
       const explore = Boolean(axis);
       // A fresh concept leaves the featured tag out, so familiar motifs don't lead it.
       const feature =
@@ -2844,7 +2995,7 @@ export function createDream(options: {
           : {}),
         loras,
         referenceAssets: references,
-        ...(cards && cards.character ? { referenceRole: "reference" } : {}),
+        ...(character ? { referenceRole: "reference" } : {}),
         ...allowedSize?.size,
         ...(allowedSize?.resolution
           ? profile.options?.resolutions?.includes(allowedSize.resolution)
@@ -2936,6 +3087,17 @@ export function createDream(options: {
     );
   };
 
+  /** The backend Studio routes a run of `input` on a combined profile to (runBackend). */
+  const routedBackend = (profile: DreamProfile, input: GenerationInput) =>
+    profile.backend
+      ? runBackend(
+          profile.backendOptions ?? [],
+          profile.backend,
+          Array.isArray(input.referenceAssets) && input.referenceAssets.length > 0,
+          Array.isArray(input.loras) && input.loras.some(activeLora),
+        )
+      : undefined;
+
   function recreatedModel(
     source: DreamProfile,
     profiles: DreamProfile[],
@@ -2947,7 +3109,7 @@ export function createDream(options: {
     const refs = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
     for (const listed of shuffled(profiles)) {
       if (listed.id === source.id) continue;
-      const backend = input.profileBackend ?? listed.backend;
+      const backend = routedBackend(listed, input);
       const pinned = listed.backendOptions?.find(
         (entry) => entry.id === backend && entry.profile && entry.ready !== false,
       );
@@ -2982,7 +3144,6 @@ export function createDream(options: {
           profileId: profile.id,
           model: profile.model,
           workflow: profile.workflow,
-          profileBackend: pinned?.id,
           ...canvas,
           referenceAssets: input.referenceAssets,
           referenceRole: input.referenceRole,
@@ -2994,21 +3155,33 @@ export function createDream(options: {
     }
   }
 
-  function recreatedLora(
+  /** A liked image's stack with one more LoRA that shows in its `shot`, else one strength changed. */
+  async function recreatedLora(
     ownerId: string,
     profile: DreamProfile,
     stack: DreamLora[],
     input: GenerationInput,
+    shot: string,
   ) {
     const library = options.loraLibrary(ownerId);
     if (!library || input.inpaint) return;
     if (!fittingStack(profile, stack)) return;
-    const available = [...libraryLoras(ownerId, profile), ...libraryLoras(ownerId, profile, true)];
-    const added = available.find(
+    const available = [
+      ...libraryLoras(ownerId, profile),
+      ...libraryLoras(ownerId, profile, true),
+    ].filter(
       (lora) =>
         !stack.some((existing) => existing.name === lora.name) &&
         fittingStack(profile, [...stack, lora]),
     );
+    const shown = await shownLoras(
+      ownerId,
+      profile,
+      shot,
+      input.negative,
+      available.map(({ name }) => name),
+    );
+    const added = available.find(({ name }) => shown.includes(name));
     if (added)
       return {
         input: { ...input, loras: [...(Array.isArray(input.loras) ? input.loras : []), added] },
@@ -3079,18 +3252,24 @@ export function createDream(options: {
       if (!source || !(width > 0 && height > 0)) continue;
       const cloud = isCloudProfile(source.profile);
       if (!cloud && !hasSeed) continue;
-      const profileBackend = saved.profileBackend ?? source.input.profileBackend;
-      if (
-        source.profile.backendOptions?.length &&
-        !source.profile.backendOptions.some(
-          (option) => option.id === profileBackend && option.profile && option.ready !== false,
-        )
-      )
-        continue;
-      const profile: DreamProfile = runProfile(source.profile, profileBackend);
       const referenceAssets = saved.referenceAssets ?? source.input.referenceAssets;
       const referenceRole = saved.referenceRole ?? source.input.referenceRole;
       const sizing: GenerationInput = { ...source.input, referenceAssets, referenceRole };
+      // The same seed matches only on the backend it ran on, so one routed elsewhere now is skipped.
+      const profileBackend = routedBackend(source.profile, {
+        ...sizing,
+        loras: saved.loras ?? source.input.loras,
+      });
+      const recorded = saved.profileBackend ?? source.input.profileBackend;
+      if (
+        (recorded && profileBackend && recorded !== profileBackend) ||
+        (source.profile.backendOptions?.length &&
+          !source.profile.backendOptions.some(
+            (option) => option.id === profileBackend && option.profile && option.ready !== false,
+          ))
+      )
+        continue;
+      const profile: DreamProfile = profileOnBackend(source.profile, profileBackend)!;
       const savedModel = saved.modelName;
       const currentModel =
         resolveImageMode(profile, sizing).defaults?.model ?? profile.defaults?.model;
@@ -3130,6 +3309,7 @@ export function createDream(options: {
         base,
         profile,
         prompt,
+        shot: item.caption?.text || prompt,
         seed: hasSeed ? seed : undefined,
         size,
         target,
@@ -3144,6 +3324,7 @@ export function createDream(options: {
         base,
         profile,
         prompt,
+        shot,
         seed,
         size,
         target,
@@ -3155,7 +3336,7 @@ export function createDream(options: {
         let variant;
         if (axis === "profile") variant = recreatedModel(profile, ready, base, stack, size);
         else if (axis === "lora")
-          variant = recreatedLora(ownerId, profile, stack, { ...base, resolutionTier });
+          variant = await recreatedLora(ownerId, profile, stack, { ...base, resolutionTier }, shot);
         else if (target) {
           const { label, ...resolution } = target;
           variant = {
@@ -3198,12 +3379,12 @@ export function createDream(options: {
     return false;
   }
 
-  /** Whether a job is Uncensored: a fixed share of them, where the setting and Uncensored Models allow. */
-  function uncensoredShare(record: DreamRecord, access: DreamAccess) {
-    return record.settings.uncensored && access.uncensored && chance(uncensoredPercent);
+  /** Whether a job is Uncensored: a fixed share of them, where the account has Uncensored. */
+  function uncensoredShare(access: DreamAccess) {
+    return access.uncensored && chance(uncensoredPercent);
   }
   function allowsUncensored(ownerId: string) {
-    return read(ownerId).settings.uncensored && options.access(ownerId)?.uncensored === true;
+    return options.access(ownerId)?.uncensored === true;
   }
   function text(ownerId: string): TextWriter {
     const writer = options.text(ownerId);
@@ -3258,10 +3439,36 @@ export function createDream(options: {
     return item;
   }
 
-  const continuationId = (ownerId: string, id: string) =>
+  const continuationId = (ownerId: string, id: string, attempt = 0) =>
     `dream-extend-${createHash("sha256")
-      .update(JSON.stringify([ownerId, id]))
+      .update(JSON.stringify(attempt ? [ownerId, id, attempt] : [ownerId, id]))
       .digest("hex")}`;
+
+  /**
+   * The attempt at a source's next segment to queue, "waiting" while the latest is queued, running
+   * or unjudged, or "done" once it is kept or has missed twice. A failed or passed segment is
+   * retried once; the segments before it stay as they were kept.
+   */
+  function segmentState(ownerId: string, id: string, extended?: string[]) {
+    for (const attempt of [1, 0]) {
+      let job = store.job(ownerId, continuationId(ownerId, id, attempt));
+      if (!job) continue;
+      // A Retry of a failed segment stands for it.
+      while (job.status === "failed" && job.replacementJobId)
+        job = store.job(ownerId, job.replacementJobId)!;
+      if (job.status === "cancelled") return "done";
+      if (job.status === "failed" && job.memoryRecovery) return "waiting";
+      const results =
+        job.status === "completed" ? options.gallery(ownerId, { jobIds: [job.id] }) : [];
+      if (job.status === "failed" || results.some((item) => item.dream?.state === "discarded"))
+        return attempt ? "done" : 1;
+      if (job.status !== "completed" || results.some((item) => item.dream?.state === "unseen"))
+        return "waiting";
+      return "done";
+    }
+    // Extended by Dream's Extend arm before a target length was set.
+    return extended?.includes(id) ? "done" : 0;
+  }
 
   function planContinuations(ownerId: string, items: DreamItem[]) {
     const videos = items.filter((item) => item.type === "video" && item.rating !== "disliked");
@@ -3270,13 +3477,7 @@ export function createDream(options: {
     if (!record.settings.videoTotalSeconds) return;
     const pending = new Set(record.continuations);
     for (const { id } of videos) {
-      if (
-        !id ||
-        pending.has(id) ||
-        record.extended?.includes(id) ||
-        store.job(ownerId, continuationId(ownerId, id))
-      )
-        continue;
+      if (!id || pending.has(id) || segmentState(ownerId, id, record.extended) === "done") continue;
       if (continuationSource(ownerId, id)) pending.add(id);
     }
     if (pending.size === (record.continuations?.length ?? 0)) return;
@@ -3300,11 +3501,13 @@ export function createDream(options: {
     };
     for (const id of record.continuations ?? []) {
       const item = continuationSource(ownerId, id);
-      const clientJobId = continuationId(ownerId, id);
-      if (!item || record.extended?.includes(id) || store.job(ownerId, clientJobId)) {
+      const attempt = segmentState(ownerId, id, record.extended);
+      if (attempt === "waiting") continue;
+      if (!item || attempt === "done") {
         forget(id);
         continue;
       }
+      const clientJobId = continuationId(ownerId, id, attempt);
       const duration = item.playbackDurationMs || (await options.videoDuration(item));
       const seconds = duration ? target - duration / 1000 : 0;
       // Ignore a remainder shorter than one LTX frame-grid step at 24 fps.
@@ -3320,7 +3523,7 @@ export function createDream(options: {
         continue;
       }
       const project = options.projects(ownerId).find(({ id }) => id === item.dream?.projectId);
-      const source = { item, extend: true, project };
+      const source = { item, extend: true, project, reason: "continue" };
       const refused = await animate(ownerId, record, access, source, reference, key, {
         seconds,
         target,
@@ -3328,7 +3531,6 @@ export function createDream(options: {
       });
       if (refused) continue;
       markUsed(ownerId, source);
-      forget(id);
       return true;
     }
   }
@@ -3429,7 +3631,7 @@ export function createDream(options: {
   function videoLoras(
     ownerId: string,
     profile: DreamProfile,
-    { item, extend, project }: DreamVideoSource,
+    { item, extend, project }: Pick<DreamVideoSource, "item" | "extend" | "project">,
     input: GenerationInput,
     uncensored: boolean,
   ): { stack: DreamLora[]; tried?: string } | null {
@@ -3519,7 +3721,7 @@ export function createDream(options: {
     ownerId: string,
     record: DreamRecord,
     access: DreamAccess,
-    { item, extend, project = videoSourceProject(ownerId, item) }: DreamVideoSource,
+    { item, extend, project, reason }: DreamVideoSource,
     reference: { id: string; source?: string },
     key: string,
     continuation?: { seconds: number; target: number; clientJobId: string },
@@ -3538,7 +3740,7 @@ export function createDream(options: {
       choice = await options.videoProfile(ownerId, access.account, {
         backend: record.settings.videoBackend,
         seconds: continuation?.seconds ?? record.settings.videoSeconds,
-        allowUncensored: record.settings.uncensored && access.uncensored,
+        allowUncensored: access.uncensored,
         width: Number(item.width) || 0,
         height: Number(item.height) || 0,
         ...(extend ? { extend: String(item.settings?.profileId || "") } : {}),
@@ -3563,13 +3765,11 @@ export function createDream(options: {
     const selectedTheme =
       project?.animationTheme && animateTheme(project.animationTheme, options.dataDir);
     const theme =
-      selectedTheme &&
-      !selectedTheme.custom &&
-      (!selectedTheme.uncensored || (record.settings.uncensored && access.uncensored))
+      selectedTheme && !selectedTheme.custom && (!selectedTheme.uncensored || access.uncensored)
         ? selectedTheme
         : undefined;
-    const allowUncensored = record.settings.uncensored && access.uncensored;
-    const uncensored = !extend && (theme?.uncensored || uncensoredShare(record, access));
+    const allowUncensored = access.uncensored;
+    const uncensored = !extend && (theme?.uncensored || uncensoredShare(access));
     const sourceInput = {
       ...(item.jobId ? store.jobInput(ownerId, item.jobId) : undefined),
       ...item.settings,
@@ -3621,6 +3821,7 @@ export function createDream(options: {
       why && `Dream made it for: ${why}`,
       brief && `Keep the action consistent with this project brief: ${brief}`,
       avoid && `The project asks to avoid: ${avoid}`,
+      ...motionRepeats(recentClips.map((job) => String(job.input.prompt || "")).filter(Boolean)),
       !extend &&
         recent.length &&
         `Recent clips. Choose a different action, camera path or spoken line when the frame allows:
@@ -3628,6 +3829,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     ]
       .filter(Boolean)
       .join("\n");
+    const { frames, duration } = choice.length;
+    const motion =
+      extend || theme
+        ? undefined
+        : motionSlot(
+            recentClips.map((job) => job.dream?.motion ?? {}),
+            duration ?? Number(frames) / Number(profile.defaults?.fps),
+            random,
+          );
     const writing = {
       kind: "animate",
       theme: (!extend && theme?.id) || "custom",
@@ -3638,9 +3848,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ]
             .filter(Boolean)
             .join("\n")
-        : theme
-          ? context
-          : motionInstruction(Boolean(uncensored), recentClips.length, context),
+        : motion
+          ? motionInstruction(Boolean(uncensored), motion, context)
+          : context,
       source: clean(item.prompt || item.dream?.prompt, maxPromptCharacters),
       ...(modifier ? { modifiers: [modifier.id] } : {}),
       ...(extend ? { extend: true } : {}),
@@ -3664,7 +3874,6 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         autoUpscale: null,
         kind: "video",
         profileId: profile.id,
-        ...(extendBackend ? { profileBackend: extendBackend } : {}),
         ...(profile.model ? { model: profile.model } : {}),
         ...(profile.workflow ? { workflow: profile.workflow } : {}),
         count: 1,
@@ -3690,7 +3899,6 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       { sessionId: session(ownerId, record), operation: "animate", parentItemId: String(item.id) },
       {
         priority: queuePriority.dream,
-        ...(extend ? { exactReferences: true as const } : {}),
         dream: {
           prompt: "",
           why: "",
@@ -3702,6 +3910,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ...(project?.id || item.dream?.projectId
             ? { projectId: project?.id || item.dream?.projectId }
             : {}),
+          ...(motion && { motion }),
+          source: reason,
         },
       },
     );
@@ -3716,7 +3926,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
    * a start frame or one whose prompt names an exclusion. Answers whether it queued one.
    */
   async function remaster(ownerId: string, record: DreamRecord, access: DreamAccess) {
-    const allowUncensored = record.settings.uncensored && access.uncensored;
+    const allowUncensored = access.uncensored;
     const used = new Set(record.remastered);
     const forbidden = explicitExclusions(options.taste.area(ownerId, "dream").exclusions);
     const cooldowns = profileCooldowns(ownerId, 1);
@@ -3744,11 +3954,11 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           const [frame] = (input?.referenceAssets ?? []) as Record<string, unknown>[];
           if (!input || !prompt || !frame?.assetId || namedMotif(prompt, forbidden)) return [];
           const sourceId = String(item.settings?.profileId || input.profileId || "");
-          const sourceLabel =
-            profiles.find((profile) => profile.id === sourceId)?.label ||
-            String(item.settings?.profileName || "");
+          const source = profiles.find((profile) => profile.id === sourceId);
+          const sourceLabel = source?.label || String(item.settings?.profileName || "");
           const size = { width: Number(item.width), height: Number(item.height) };
-          const targets = remasterTargets(size, sourceLabel, ready);
+          // A removed profile's clip ranks by the steps it ran with.
+          const targets = remasterTargets(size, source ?? { defaults: input }, ready);
           return targets.length
             ? [[item, { input, prompt, frame, size, sourceLabel, targets }] as const]
             : [];
@@ -3863,7 +4073,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     access: DreamAccess,
     { series, seed }: NonNullable<Awaited<ReturnType<typeof seriesNext>>>,
   ) {
-    const uncensored = uncensoredShare(record, access);
+    const uncensored = uncensoredShare(access);
     const { id, title, index, length } = series;
     const { profile, input: source } = seed;
     const stop = series.stops[index];
@@ -3939,12 +4149,28 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     settings?: GenerationInput;
     reword?: boolean;
   };
-  /** Complete, settled trials show whether changing one adapter's strength affected the choice. */
-  function strengthVerdicts(ownerId: string, history: DreamItem[]) {
+  /** The latest judged comparisons. */
+  const comparedHistory = (ownerId: string) =>
+    options.gallery(ownerId, {
+      dreamState: poolStates,
+      dreamPair: true,
+      type: "image",
+      limit: diversity.results,
+    });
+  /** A LoRA's share of its draw weight after its verdicts: a single tie means little, and it keeps
+   * at least a quarter, so exploration never settles on a few LoRAs. */
+  const tieShare = (verdicts: Map<string, number>, name: string) =>
+    1 / Math.max(1, Math.min(4, verdicts.get(name) || 0));
+  /**
+   * Complete, settled trials show whether adding one adapter or changing its strength affected the
+   * choice: positive where the sides looked alike (Too Similar, or all kept together), negative
+   * where one was chosen.
+   */
+  function effectVerdicts(ownerId: string, history: DreamItem[]) {
     const pairs = new Map<string, DreamItem[]>();
     for (const item of history) {
       const pair = item.dream?.pair;
-      if (pair?.axis !== "strength" || item.status !== "done") continue;
+      if ((pair?.axis !== "strength" && pair?.axis !== "lora") || item.status !== "done") continue;
       const sides = pairs.get(pair.id) ?? [];
       sides.push(item);
       pairs.set(pair.id, sides);
@@ -3969,15 +4195,9 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         ({ settings }) =>
           new Map(requestedLoras(settings || {}).map(({ name, strength }) => [name, strength])),
       );
-      const names = [...baseline.keys()];
-      if (
-        others.some(
-          (stack) => stack.size !== names.length || names.some((name) => !stack.has(name)),
-        )
-      )
-        continue;
-      const changed = names.filter((name) =>
-        others.some((stack) => stack.get(name) !== baseline.get(name)),
+      const names = new Set([baseline, ...others].flatMap((stack) => [...stack.keys()]));
+      const changed = [...names].filter((name) =>
+        others.some((stack) => (stack.get(name) ?? 0) !== (baseline.get(name) ?? 0)),
       );
       if (changed.length !== 1) continue;
       const [adapter] = changed;
@@ -4062,13 +4282,8 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         return alternatives.length ? [pick(alternatives)] : [];
       });
     if (loras.length || added.length) {
-      const history = options.gallery(ownerId, {
-        dreamState: poolStates,
-        dreamPair: true,
-        type: "image",
-        limit: diversity.results,
-      });
-      const verdicts = strengthVerdicts(ownerId, history);
+      const history = comparedHistory(ownerId);
+      const verdicts = effectVerdicts(ownerId, history);
       const tested = new Map<string, number>();
       for (const item of history)
         for (const { name } of requestedLoras(item.settings || {}))
@@ -4154,8 +4369,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           question: "Which LoRA Strength?",
           axis: "strength",
           trials: [lora.name],
-          // A single tie means little. Keep at least a quarter of the draw weight.
-          weight: pairWeights.strength / Math.max(1, Math.min(4, verdicts.get(lora.name) || 0)),
+          weight: pairWeights.strength * tieShare(verdicts, lora.name),
           sides: [
             same(`${options.loraName(lora.name)} ${lora.strength}`, lora.strength, {
               loras: stack,
@@ -4221,19 +4435,15 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     const draw = (offered: typeof choices) =>
       drawn(offered.map((choice) => [choice, choice.weight ?? pairWeights[choice.axis]]))!;
     let picked = draw(choices);
-    const sliders = (picked.trials ?? []).filter(options.loraSlider);
-    if (sliders.length) {
-      const caption = base.item.caption?.text?.trim();
-      const visible = caption
-        ? await options
-            .visibleSliders(ownerId, base.profile, caption, base.input.negative, sliders)
-            .catch(() => [])
-        : [];
-      if (sliders.some((name) => !visible.includes(name)))
+    const trials = picked.trials ?? [];
+    if (trials.some(options.loraTargeted)) {
+      const caption = base.item.caption?.text ?? "";
+      const shown = await shownLoras(ownerId, base.profile, caption, base.input.negative, trials);
+      if (trials.some((name) => !shown.includes(name)))
         picked = draw(
           choices.filter(
             (choice) =>
-              !choice.trials?.some((name) => options.loraSlider(name) && !visible.includes(name)),
+              !choice.trials?.some((name) => options.loraTargeted(name) && !shown.includes(name)),
           ),
         );
     }
@@ -4406,8 +4616,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
             const { enabled, paused } = read(ownerId).settings;
             const access = options.access(ownerId);
             if (!enabled || paused || !access) continue;
-            if (await tracked("Dream: proposals", () => inbox.propose(ownerId, access.account)))
-              break;
+            if (await tracked("Dream: proposals", () => inbox.propose(ownerId))) break;
           } catch (error) {
             tickFailed(error);
           }
@@ -4489,14 +4698,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
     exploring,
     history(ownerId: string): DreamActivity[] {
       const labels = {
-        "calibrate-like": "Chose Gallery Image",
-        "calibrate-pass": "Passed Gallery Image",
+        "calibrate-like": "Liked in Library",
+        "calibrate-pass": "Passed in Library",
         compare: "Compared",
         delete: "Deleted",
-        discard: "Discarded",
+        discard: "Passed",
         dislike: "Disliked",
         iterate: "Iterated",
-        keep: "Kept",
+        keep: "Accepted",
         like: "Liked",
         "pair-both": "Chose Both",
         "pair-neither": "Chose Neither",
@@ -4511,7 +4720,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           ...(item && item.dream?.state !== "discarded"
             ? { id: signal.itemId, number: item.number }
             : {}),
-          title: signal.title || signal.prompt || "Result",
+          title: signal.title || signal.prompt || resultDisplayTitle(item || {}),
           media: signal.media,
         };
       };
@@ -4801,8 +5010,14 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           planContinuations(ownerId, options.items(ownerId, ids));
       });
     },
-    /** Keeps the chosen sides and passes the rest. */
-    answer(ownerId: string, pairId: string, answer: PairVerdict, like = false) {
+    /** Keeps the chosen sides and passes the rest, liking every kept side with `like`, or those in `liked`. */
+    answer(
+      ownerId: string,
+      pairId: string,
+      answer: PairVerdict,
+      like = false,
+      likedSides: DreamPairSide[] = [],
+    ) {
       const sides = orderedSides(unseen(ownerId).filter((item) => item.dream?.pair?.id === pairId));
       if (!completeComparison(sides)) throw failure("That comparison is unavailable.", 404);
       const selected = dreamPairSides.slice(0, sides.length);
@@ -4812,8 +5027,10 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
           : answer === "neither"
             ? []
             : dreamPairSides.filter((side) => answer.includes(side));
-      if (marked.some((side) => !selected.includes(side)))
+      if ([...marked, ...likedSides].some((side) => !selected.includes(side)))
         throw failure("That side is unavailable.", 400);
+      if (likedSides.some((side) => !marked.includes(side)))
+        throw failure("Keep the sides you like.", 400);
       const kept = selected.map((side) => marked.includes(side));
       return runtimeTransaction(options.dataDir, () => {
         const record = read(ownerId);
@@ -4823,7 +5040,7 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
         const decidedAt = stamp();
         const items = sides.map((item, index) => {
           const keep = kept[index];
-          const liked = like && keep;
+          const liked = keep && (like || likedSides.includes(selected[index]));
           const rating = keep && item.rating !== "disliked" ? item.rating : undefined;
           const dream: DreamMark = {
             ...item.dream!,
@@ -4935,6 +5152,35 @@ ${recent.map((prompt) => `- ${prompt}`).join("\n")}`,
       generations(ownerId, { liked: true, type: "image", status: "done" })
         .filter((item) => clean(item.prompt, 1))
         .slice(0, limit),
+    /**
+     * Liked images with prompts, `limit` drawn across their ages and spread by use (like-spread.ts),
+     * so each batch of project ideas reads a different part of what the account likes.
+     */
+    async likedSpread(ownerId: string, limit: number) {
+      const pool = await agePools(now(), (range) =>
+        readyGenerations(ownerId, {
+          liked: true,
+          type: "image",
+          status: "done",
+          ...range,
+          sample: limit,
+        }),
+      );
+      const drawn = likeUses
+        .order(
+          ownerId,
+          "project",
+          pool.filter((item) => clean(item.prompt, 1)),
+          random,
+        )
+        .slice(0, limit);
+      likeUses.used(
+        ownerId,
+        "project",
+        drawn.map((item) => item.id),
+      );
+      return drawn;
+    },
     /** A proposed project's samples. */
     drafts: (ownerId: string, proposalId: string) =>
       draftItems(ownerId).filter((item) => item.dream?.draft === proposalId),

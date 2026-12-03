@@ -215,9 +215,10 @@ export const matchesWorkerBackend = (worker, profile, backend) =>
  */
 export const allowedProfile = (worker, profile) =>
   worker.capabilities.includes(capabilityForProfile(profile)) &&
-  (profile.backendOptions?.map((option) => option.id) || [""]).some((backend) =>
-    matchesWorkerBackend(worker, profile, backend),
-  );
+  (profile.backendOptions?.length
+    ? profile.backendOptions.map((option) => option.id)
+    : [profile.backend]
+  ).some((backend) => matchesWorkerBackend(worker, profile, backend));
 
 const readinessRank = (ready) => (ready === true ? 2 : ready === false ? 0 : 1);
 
@@ -298,6 +299,9 @@ export function mergeWorkerModels(entries, empty = {}) {
     ...base,
     profiles,
     defaults: {
+      editModel: images.some((profile) => profile.id === process.env[mediaDefaultProfileKeys.edit])
+        ? process.env[mediaDefaultProfileKeys.edit]
+        : "",
       imageModel: selected(
         images,
         process.env[mediaDefaultProfileKeys.image] || first("image")?.defaults?.imageModel,

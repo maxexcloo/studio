@@ -9,6 +9,8 @@ import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime
 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-deployment-settings-"));
 process.env.STUDIO_DATA_DIR = temporary;
+// Account mode, so the routes refuse what isn't an administrator's.
+process.env.STUDIO_MULTI_USER = "1";
 process.env.STUDIO_DEFAULT_IMAGE_PROFILE = "deployment-profile";
 delete process.env.STUDIO_GALLERY_CAPTIONS;
 delete process.env.STUDIO_IMAGE_SEARCH;
@@ -74,9 +76,10 @@ test("saving writes SQLite, refuses deployment values and clears back to the def
 
 test("Dream overrides force only what is set, off included, and deployment locks apply", () => {
   assert.deepEqual(settings.dreamOverrides(), {});
-  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_UNCENSORED", "0");
-  assert.deepEqual(settings.dreamOverrides(), { uncensored: false });
-  assert.equal(settings.describeDreamPolicy().uncensored.source, "studio");
+  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_ENABLED", "0");
+  assert.deepEqual(settings.dreamOverrides(), { enabled: false });
+  assert.equal(settings.describeDreamPolicy().enabled.source, "studio");
+  settings.saveDeploymentSetting("STUDIO_DREAM_OVERRIDE_ENABLED", "");
   assert.equal(settings.describeDreamPolicy().enabled.value, null);
   process.env.STUDIO_DREAM_OVERRIDE_ENABLED = "1";
   try {
@@ -124,8 +127,6 @@ test("Generation administration validates and applies Dream overrides and the de
       workloadModels: () => ["local/text-default"],
     },
   );
-  const previous = process.env.STUDIO_MULTI_USER;
-  process.env.STUDIO_MULTI_USER = "1";
   try {
     const request = async (method, body, account = { role: "administrator" }) => {
       const response = {
@@ -134,7 +135,7 @@ test("Generation administration validates and applies Dream overrides and the de
           this.statusCode = code;
           return this;
         },
-        setHeader() {},
+        set() {},
         json(payload) {
           this.body = payload;
         },
@@ -158,12 +159,8 @@ test("Generation administration validates and applies Dream overrides and the de
       }
     }
     for (const [key, value] of [
-      // Paused is each account's own; it is not an override.
-      ["STUDIO_DREAM_OVERRIDE_PAUSED", false],
       ["STUDIO_DREAM_VIDEO_BACKEND", "auto"],
       ["STUDIO_VIDEO_SECONDS", 7],
-      // Only the overridable settings are here; daily caps stay each account's.
-      ["STUDIO_DREAM_DAILY_IMAGES", 10],
     ]) {
       assert.equal((await request("POST", { key, value })).statusCode, 400);
     }
@@ -216,7 +213,5 @@ test("Generation administration validates and applies Dream overrides and the de
   } finally {
     if (process.env.STUDIO_DEFAULT_TEXT_PROFILE)
       settings.saveDeploymentSetting("STUDIO_DEFAULT_TEXT_PROFILE", "");
-    if (previous === undefined) delete process.env.STUDIO_MULTI_USER;
-    else process.env.STUDIO_MULTI_USER = previous;
   }
 });

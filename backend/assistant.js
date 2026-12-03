@@ -1,9 +1,4 @@
-import {
-  cardKinds,
-  maxCardDescription,
-  maxCardName,
-  maxContextNotes,
-} from "../shared/characters.ts";
+import { maxCardDescription, maxCardName, maxContextNotes } from "../shared/characters.ts";
 import {
   loraCompatibility,
   loraName,
@@ -72,52 +67,20 @@ const titleInstructions = () =>
     plainWords,
     titleRule,
   });
-// A character card's description (Make Character), which leads a prompt with the card's images.
-// Clothing stays out: a card's character changes outfits, and a described one fights the prompt's.
+// A character's description, which leads a prompt with its images. Clothing stays out: a
+// character changes outfits, and a described one fights the prompt's.
 const characterInstructions = () =>
   promptInstruction("describe-character", {
     maxCardDescription,
   });
-// The same for outfit and scene cards (shared/characters.ts cardKinds): only what the card adds.
-const cardInstructions = {
-  characters: characterInstructions,
-  outfits: () =>
-    promptInstruction("describe-outfit", {
-      maxCardDescription,
-    }),
-  scenes: () =>
-    promptInstruction("describe-scene", {
-      maxCardDescription,
-    }),
-};
-// A card's name and description ideas from its images (the card editors' ▾ beside each field).
-const cardIdeaInstructions = {
-  name: (kind, count) =>
-    promptInstruction("card-name-ideas", {
-      count,
-      cardKind: cardKinds[kind].name,
-      media:
-        kind === "characters"
-          ? "a proper first name that suits them, never a real person's name or identity or a description of their looks"
-          : "two to four words naming it, fitting how it looks",
-      maxCardName,
-    }),
-  description: (kind, count) =>
-    promptInstruction("card-description-ideas", {
-      description: cardInstructions[kind](),
-      count,
-    }),
-};
-// What makes an image a good reference for each card kind, for rating a card's images.
-const cardRatings = {
-  characters: "rate-character-reference",
-  outfits: "rate-outfit-reference",
-  scenes: "rate-scene-reference",
-};
-const rateInstructions = (kind, count) =>
-  promptInstruction("rate-card-reference", {
+// Name ideas for a character from its images (Save Person).
+const nameIdeaInstructions = (count) =>
+  promptInstruction("card-name-ideas", {
     count,
-    criteria: promptInstruction(cardRatings[kind]),
+    cardKind: "character",
+    media:
+      "a proper first name that suits them, never a real person's name or identity or a description of their looks",
+    maxCardName,
   });
 // The calls idle work makes on its own, and how many of them run at once.
 const backgroundCalls = new Set(["caption", "enrich", "review", "title"]);
@@ -136,10 +99,8 @@ const reasoningEfforts = {
   loras: "none",
   negative: null,
   profile: "none",
-  rate: "none",
   review: "none",
   rewrite: null,
-  sheet: null,
   suggestions: "none",
   taste: "none",
   title: "none",
@@ -453,6 +414,8 @@ function captionReply(parsed, raw = "") {
 const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
 export const isSlider = ({ name, info = {} }) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
+/** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
+export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";
 const loraKeywords = (name, info) =>
   new Set([
     ...meaningful(loraName(name, info)),
@@ -949,7 +912,7 @@ export function createAssistant(
       .slice(0, maxContextNotes);
     if (!preset) throw new AssistantError("Choose a known preset.", { status: 400 });
     if (preset.uncensored && !explicit)
-      throw new AssistantError(`${preset.label} needs Uncensored Models for this account.`, {
+      throw new AssistantError(`${preset.label} needs Uncensored access for this account.`, {
         status: 403,
       });
     const asked = String(instruction || "")
@@ -1096,7 +1059,7 @@ export function createAssistant(
   /**
    * LoRA suggestions for a prompt: the deterministic pre-filter, ranked by the model as JSON (at
    * most `limit`, only from the candidates). Without candidates there is no call; without a usable
-   * reply only non-slider keyword matches come back.
+   * reply only untargeted keyword matches come back.
    */
   async function matchLoras({
     profile = {},
@@ -1132,10 +1095,10 @@ export function createAssistant(
     const positive = one(prompt, maxPromptCharacters);
     const excluded =
       profile.capabilities?.negativePrompt !== false && one(negative, maxPromptCharacters);
-    const sliderRule = listed.some(({ type }) => type === "slider")
+    const targetRule = candidates.some(isTargeted)
       ? `
-Check each slider's exact target against the full positive and negative prompts. Omit it if any sentence says the target is covered, hidden, out of frame, too small to see, or the effect itself should be avoided. An eyelid slider needs visible eyes. A skin-detail slider needs bare skin at the exact spot. A coat covering the shoulders rules out a skin-detail slider for those shoulders. A negative prompt excluding shoulder freckles rules out that effect even on bare shoulders. A mention of the same area is insufficient. Leave the shot unchanged.
-For sliders, use this exact entry shape: {"name": "candidate name", "evidence": "bare shoulders", "strength": 0.8, "reason": "short reason"}. Evidence must be a verbatim phrase from the positive prompt establishing that the target itself is visible. If you cannot quote that evidence, omit the slider. Use a nonzero strength.`
+Sliders and concepts change one target. Check each one's exact target against the full positive and negative prompts. Omit it if any sentence says the target is covered, hidden, out of frame, too small to see, or the effect itself should be avoided. An eyelid slider needs visible eyes. A skin-detail slider needs bare skin at the exact spot. A body-part slider or concept needs that part in frame: a close-up of the face rules out one for the chest, hips or legs. A size or shape target still shows through fitted clothing, but not under loose or bulky layers. A coat covering the shoulders rules out a skin-detail slider for those shoulders. A negative prompt excluding shoulder freckles rules out that effect even on bare shoulders. A mention of the same area is insufficient. Leave the shot unchanged.
+For sliders and concepts, use this exact entry shape: {"name": "candidate name", "evidence": "bare shoulders", "strength": 0.8, "reason": "short reason"}. Evidence must be a verbatim phrase from the positive prompt establishing that the target itself is visible. If you cannot quote that evidence, omit it. Use a nonzero strength.`
       : "";
     const system = promptInstruction("suggest-loras", {
       model: profile.label || profile.id || "in use",
@@ -1148,7 +1111,7 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
         call: "loras",
         model,
         messages: [
-          { role: "system", content: system + sliderRule },
+          { role: "system", content: system + targetRule },
           {
             role: "user",
             content: `Prompt: ${positive}${excluded ? `\nNegative prompt: ${excluded}` : ""}`,
@@ -1170,12 +1133,13 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
         if (!found || result.some((entry) => entry.name === found.name)) continue;
         const slider = isSlider(found);
         const evidence = typeof item.evidence === "string" ? one(item.evidence, 240) : "";
-        if (slider) {
+        if (isTargeted(found)) {
           const keywords = loraKeywords(found.name, found.info);
           if (
             !evidence ||
             !positive.toLowerCase().includes(evidence.toLowerCase()) ||
-            !meaningful(evidence).some((word) => !keywords.has(word))
+            // A concept's own words describe its target; a slider's only name the area.
+            (slider && !meaningful(evidence).some((word) => !keywords.has(word)))
           )
             continue;
         }
@@ -1194,7 +1158,7 @@ For sliders, use this exact entry shape: {"name": "candidate name", "evidence": 
       rethrowCancel(error);
       return {
         loras: candidates
-          .filter((item) => !isSlider(item))
+          .filter((item) => !isTargeted(item))
           .slice(0, limit)
           .map((item) => suggestion(item, "Matches words in your prompt")),
         source: "prefilter",
@@ -1426,11 +1390,8 @@ Prompt: ${context}`
     return read;
   }
 
-  /**
-   * A card's description from its image, for a character (the default), outfit or scene card; the
-   * caller checks the model reads images.
-   */
-  async function character({ kind = "characters", image, explicit = false, signal } = {}) {
+  /** A character's description from its image; the caller checks the model reads images. */
+  async function character({ image, explicit = false, signal } = {}) {
     const model = await modelFor("character", explicit);
     const reply = await chat({
       call: "character",
@@ -1439,15 +1400,12 @@ Prompt: ${context}`
         {
           role: "system",
           content: promptInstruction("describe-card", {
-            description: cardInstructions[kind](),
+            description: characterInstructions(),
             americanEnglish,
             contentRule: contentRule(explicit),
           }),
         },
-        {
-          role: "user",
-          content: userContent(`Describe this ${cardKinds[kind].name}.`, [image], true),
-        },
+        { role: "user", content: userContent("Describe this character.", [image], true) },
       ],
       temperature: 0.3,
       signal,
@@ -1458,50 +1416,11 @@ Prompt: ${context}`
   }
 
   /**
-   * A card's draft description, written without an image, rewritten to its kind's rules (Improve
-   * in the card editors and the MCP `cards` tool), keeping what it says.
+   * Names for a character from its images, or one for a custom `request`, unlike those already
+   * shown (`avoid`); the caller checks the model reads images.
    */
-  async function improveCard({ kind, name, description, request = "", explicit = false, signal }) {
-    const model = await modelFor("character", explicit);
-    const reply = await chat({
-      call: "character",
-      model,
-      messages: [
-        {
-          role: "system",
-          content: promptInstruction("improve-card", {
-            cardKind: cardKinds[kind].name,
-            description: cardInstructions[kind](),
-            americanEnglish,
-            contentRule: contentRule(explicit),
-          }),
-        },
-        {
-          role: "user",
-          content: [
-            name && `Name: ${one(name, maxCardName)}`,
-            `Draft: ${one(description, maxCardDescription)}`,
-            request && `What the person wants: ${one(request, 300)}`,
-          ]
-            .filter(Boolean)
-            .join("\n"),
-        },
-      ],
-      temperature: 0.4,
-      signal,
-    });
-    const improved = one(reply.text, maxCardDescription).replace(/^["'“]+|["'”.\s]+$/g, "");
-    if (!improved) throw new AssistantError("unusable reply");
-    return { description: improved, model };
-  }
-
-  /**
-   * Names or descriptions (`field`) for a card from its images, or one for a custom `request`,
-   * unlike those already shown (`avoid`); the caller checks the model reads images.
-   */
-  async function cardIdeas({ kind, field, images, request = "", avoid = [], explicit, signal }) {
+  async function nameIdeas({ images, request = "", avoid = [], explicit, signal }) {
     const model = await modelFor("card-ideas", explicit);
-    const limit = field === "name" ? maxCardName : maxCardDescription;
     const count = request ? 1 : maxCardIdeas;
     const reply = await chat({
       call: "card-ideas",
@@ -1510,7 +1429,7 @@ Prompt: ${context}`
         {
           role: "system",
           content: promptInstruction("card-ideas", {
-            suggestion: cardIdeaInstructions[field](kind, count),
+            suggestion: nameIdeaInstructions(count),
             americanEnglish,
             contentRule: contentRule(explicit),
             suggestionChoices: suggestionChoices("card", explicit),
@@ -1520,10 +1439,10 @@ Prompt: ${context}`
           role: "user",
           content: userContent(
             [
-              `Suggest ${field === "name" ? "names" : "descriptions"} for this ${cardKinds[kind].name}.`,
+              "Suggest names for this character.",
               request && `What the person wants: ${one(request, 300)}`,
               avoid.length &&
-                `Offer different ones from: ${avoid.map((idea) => one(idea, limit)).join(" | ")}`,
+                `Offer different ones from: ${avoid.map((idea) => one(idea, maxCardName)).join(" | ")}`,
             ]
               .filter(Boolean)
               .join("\n"),
@@ -1538,43 +1457,12 @@ Prompt: ${context}`
     const options = [
       ...new Set(
         (Array.isArray(replyJson(reply.text)?.options) ? replyJson(reply.text).options : [])
-          .map((idea) => one(idea, limit).replace(/^["'“]+|["'”.\s]+$/g, ""))
+          .map((idea) => one(idea, maxCardName).replace(/^["'“]+|["'”.\s]+$/g, ""))
           .filter(Boolean),
       ),
     ].slice(0, count);
     if (!options.length) throw new AssistantError("unusable reply");
     return { options, model };
-  }
-
-  /**
-   * How well each image serves as a card's reference, from 1 to 5 with a few words why, in the
-   * images' order; the caller checks the model reads images.
-   */
-  async function rateCardImages({ kind, images, explicit = false, signal } = {}) {
-    const model = await modelFor("rate", explicit);
-    const reply = await chat({
-      call: "rate",
-      model,
-      messages: [
-        { role: "system", content: rateInstructions(kind, images.length) },
-        {
-          role: "user",
-          content: userContent(`Rate these ${cardKinds[kind].name} images.`, images, true),
-        },
-      ],
-      temperature: 0.2,
-      signal,
-    });
-    const ratings = replyJson(reply.text)?.ratings;
-    if (!Array.isArray(ratings) || ratings.length !== images.length)
-      throw new AssistantError("unusable reply");
-    return {
-      ratings: ratings.map((item) => ({
-        rating: Math.min(5, Math.max(1, Math.round(Number(item?.rating) || 1))),
-        note: one(String(item?.note || ""), 120),
-      })),
-      model,
-    };
   }
 
   /** A gallery item's title of a few words, summarised from its prompt; throws on an unusable reply. */
@@ -1700,9 +1588,7 @@ Prompt: ${context}`
     enrich,
     review,
     character,
-    cardIdeas,
-    improveCard,
-    rateCardImages,
+    nameIdeas,
     title,
     draftGuide,
     draftProfile,

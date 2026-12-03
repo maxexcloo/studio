@@ -1,6 +1,7 @@
 import {
   type PairVerdict,
   dreamDefaults,
+  dreamPairSides,
   dreamPairVerdicts,
   dreamPassReasons,
   dreamSeriesLength,
@@ -40,14 +41,13 @@ export function registerDreamRoutes(
   const owner = (account: RouteAccount) => account?.userId || "";
   const refused = {
     status: 403,
-    payload: { ok: false, error: "Dream is off for this account." },
+    payload: { error: "Dream is off for this account." },
   };
   const refuse = (error: unknown) => {
     const { status = 500, message } = error as Error & { status?: number };
-    return { status, payload: { ok: false, error: message } };
+    return { status, payload: { error: message } };
   };
   const show = (ownerId: string) => {
-    const access = dream.access(ownerId);
     const record = dream.read(ownerId);
     const unseen = listed(dream.unseen(ownerId));
     const daily = dream.daily(ownerId, record);
@@ -60,7 +60,6 @@ export function registerDreamRoutes(
       today,
       ...(admitted && { admitted }),
       ...(usage.images !== today.images || usage.videos !== today.videos ? { usage } : {}),
-      uncensoredAvailable: Boolean(access?.uncensored),
       locked: dream.locked(),
       ...dream.status(ownerId, daily),
     };
@@ -121,14 +120,9 @@ export function registerDreamRoutes(
     for (const key of Object.keys(dreamDefaults) as (keyof DreamSettings)[]) {
       if (body[key] === undefined) continue;
       const error = dreamSettingError(key, body[key], dream.limits());
-      if (error) return { status: 400, payload: { ok: false, error } };
+      if (error) return { status: 400, payload: { error } };
       Object.assign(patch, { [key]: body[key] });
     }
-    if (patch.uncensored && !dream.access(owner(account))?.uncensored)
-      return {
-        status: 403,
-        payload: { ok: false, error: "Uncensored themes need Uncensored Models for this account." },
-      };
     try {
       await dream.save(owner(account), patch);
     } catch (error) {
@@ -147,7 +141,7 @@ export function registerDreamRoutes(
   route("POST", "/api/dream/reset-limit", (account, { body }) => {
     const kind = body?.kind;
     if (kind !== "image" && kind !== "video")
-      return { status: 400, payload: { ok: false, error: "Choose Images or Videos." } };
+      return { status: 400, payload: { error: "Choose Images or Videos." } };
     const ownerId = owner(account);
     return answer(() => {
       dream.resetLimit(ownerId, kind);
@@ -274,9 +268,7 @@ export function registerDreamRoutes(
     inboxAnswer(() => inbox.clear(owner(account), reason(body))),
   );
   route("POST", "/api/dream/inbox/:proposalId/accept", (account, { params, body }) =>
-    inboxAnswer(() =>
-      inbox.accept(owner(account), account || undefined, params.proposalId, body?.change),
-    ),
+    inboxAnswer(() => inbox.accept(owner(account), params.proposalId, body?.change)),
   );
   route("POST", "/api/dream/inbox/:proposalId/dismiss", (account, { params, body }) =>
     inboxAnswer(() => inbox.dismiss(owner(account), params.proposalId, reason(body))),
@@ -317,34 +309,41 @@ export function registerDreamRoutes(
       new Set(ids).size !== ids.length ||
       !dreamPassReasons.includes(reason)
     )
-      return { status: 400, payload: { ok: false, error: "Choose a Pass reason." } };
+      return { status: 400, payload: { error: "Choose a Pass reason." } };
     if (
       shownPairId !== undefined &&
       (typeof shownPairId !== "string" || !shownPairId || ids.length !== 1)
     )
-      return { status: 400, payload: { ok: false, error: "Choose one comparison image to pass." } };
+      return { status: 400, payload: { error: "Choose one comparison image to pass." } };
     return answer(() => {
       dream.pass(owner(account), ids, reason, shownPairId);
       return { ok: true };
     });
   });
   route("POST", "/api/dream/pairs/:pairId/answer", (account, { params, body }) => {
-    const { answer, like } = body || {};
+    const { answer, like, liked = [] } = body || {};
     if (!dreamPairVerdicts.includes(answer as PairVerdict))
       return {
         status: 400,
-        payload: { ok: false, error: "Choose comparison sides, all sides or none." },
+        payload: { error: "Choose comparison sides, all sides or none." },
       };
     if (
       like !== undefined &&
       (typeof like !== "boolean" || (like && (answer === "both" || answer === "neither")))
     )
-      return { status: 400, payload: { ok: false, error: "Name the sides to like." } };
+      return { status: 400, payload: { error: "Name the sides to like." } };
+    // Sides liked one by one before the verdict stay liked.
+    if (
+      !Array.isArray(liked) ||
+      liked.some((side) => !dreamPairSides.includes(side)) ||
+      new Set(liked).size !== liked.length
+    )
+      return { status: 400, payload: { error: "Name the liked sides by letter." } };
     try {
       return {
         status: 200,
         payload: {
-          items: dream.answer(owner(account), params.pairId, answer as PairVerdict, like),
+          items: dream.answer(owner(account), params.pairId, answer as PairVerdict, like, liked),
         },
       };
     } catch (error) {
@@ -367,7 +366,7 @@ export function registerDreamRoutes(
           Array.isArray(overrides) ||
           Object.values(overrides).some((choice) => choice !== "like" && choice !== "discard")))
     )
-      return { status: 400, payload: { ok: false, error: "Choose a verdict for the set." } };
+      return { status: 400, payload: { error: "Choose a verdict for the set." } };
     return answer(() => {
       dream.answerSet(owner(account), params.setId, ids, verdict, likedId, overrides);
       return { ok: true };
@@ -384,7 +383,7 @@ export function registerDreamRoutes(
       (rating !== undefined &&
         (ids.length !== 1 || (rating !== "liked" && rating !== "disliked" && rating !== null)))
     )
-      return { status: 400, payload: { ok: false, error: "Undo a result, comparison or set." } };
+      return { status: 400, payload: { error: "Undo a result, comparison or set." } };
     try {
       dream.undo(owner(account), ids, { rating, setId });
       return { status: 200, payload: { ok: true } };
@@ -406,7 +405,7 @@ export function registerDreamRoutes(
   route("POST", "/api/dream/:itemId/variations", async (account, { params, body }) => {
     const count = body?.count ?? 4;
     if (!Number.isInteger(count) || (count as number) < 1 || (count as number) > 8)
-      return { status: 400, payload: { ok: false, error: "Choose 1–8 variations." } };
+      return { status: 400, payload: { error: "Choose 1–8 variations." } };
     try {
       const { item, result } = await dream.variations(
         owner(account),

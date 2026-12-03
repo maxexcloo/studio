@@ -1,4 +1,4 @@
-import { isCloudProfile } from "../shared/profiles.ts";
+import { isCloudProfile, pictureSlots, withReferenceMode } from "../shared/profiles.ts";
 import { profileImageSize } from "../shared/resolution.ts";
 import { referenceImageSize } from "./generation-defaults.js";
 import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tiers.js";
@@ -8,7 +8,7 @@ import { chooseProfile, takesFirstFrame, tierDistance, tierOf } from "./mcp/tier
  * count and within its limits. Grok takes the first frame's aspect directly.
  */
 export function frameSize(profile, width, height, { preserve = false } = {}) {
-  const mode = { ...profile, ...profile.imageModes?.reference };
+  const mode = withReferenceMode(profile);
   if (preserve)
     return isCloudProfile(profile)
       ? { width, height }
@@ -29,8 +29,8 @@ export function frameSize(profile, width, height, { preserve = false } = {}) {
 export function startFrameSize(profile, body, options) {
   if (body.kind !== "video" || profile?.aspectPolicy !== "reference") return null;
   if (body.referenceRole === "reference") return null;
-  const slot =
-    profile.mediaInputs?.find((item) => item.role === "start") || profile.mediaInputs?.[0];
+  const slots = pictureSlots(profile.mediaInputs);
+  const slot = slots.find((item) => item.role === "start") || slots[0];
   const frame = body.referenceAssets?.find((asset) => asset.slot === slot?.id);
   return frame?.width > 0 && frame?.height > 0
     ? frameSize(profile, frame.width, frame.height, options)
@@ -257,7 +257,7 @@ export function dreamFrames(profile, seconds = 0) {
   return (fitted - offset) % step ? frames : fitted;
 }
 function dreamVideoLength(profile, seconds) {
-  const run = { ...profile, ...profile.imageModes?.reference };
+  const run = withReferenceMode(profile);
   if (run.capabilities?.duration === true) {
     const { min = 1, max = Infinity, step = 1, offset = min } = run.constraints?.duration ?? {};
     const value = seconds
@@ -283,3 +283,10 @@ export function uncensoredDreamProfile(profile) {
     profile.uncensored || profile.backendOptions?.some(({ profile }) => profile?.uncensored),
   );
 }
+
+/** The result an admitted video job animates: its first reference, else the result it came from. */
+export const animatedSourceId = (job) =>
+  String(job.input.referenceAssets?.[0]?.assetId || job.parentItemId || "").replace(
+    /:last-frame$/,
+    "",
+  );

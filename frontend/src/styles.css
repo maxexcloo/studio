@@ -24,6 +24,25 @@ textarea,
 select {
   touch-action: manipulation;
 }
+/* Holding a control or menu on a touch screen must not select its text or open the iOS callout;
+   fields inside stay editable. */
+:where(
+  button,
+  label,
+  [role="button"],
+  [role="menuitem"],
+  [role="menuitemcheckbox"],
+  [role="menuitemradio"],
+  [role="option"],
+  [role="radio"],
+  [role="switch"],
+  [role="tab"],
+  .mantine-Menu-dropdown
+) {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
 /* iOS zooms into a focused field whose text is under 16px and leaves the page zoomed. */
 @media (pointer: coarse) {
   input,

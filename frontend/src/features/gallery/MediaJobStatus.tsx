@@ -1,14 +1,55 @@
 import { Alert, Button, Group, Loader, Paper, Stack, Text, ThemeIcon } from "@mantine/core";
-import { CircleAlert } from "lucide-react";
+import { useState } from "react";
 
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
-import { JobProgressBar, jobReason, jobStatus, statusLabels } from "../generation/JobProgress";
+import {
+  JobProgressBar,
+  explainedFailure,
+  jobReason,
+  jobStatus,
+  statusLabels,
+} from "../generation/JobProgress";
 import { WritingStream } from "../generation/PromptWriting";
 import { QueueJobAction, useQueue } from "../generation/Queue";
+import { useTryAgain } from "./useTryAgain";
 
 import classes from "./MediaJobStatus.module.css";
+
+/** Retry for a failure cleared from the queue, whose run is still recorded. */
+function RetryCleared({
+  item,
+  jobId,
+  onRetried,
+}: {
+  item: MediaItem;
+  jobId: string;
+  onRetried?: (jobId: string) => void;
+}) {
+  const tryAgain = useTryAgain([item]);
+  const [pending, setPending] = useState(false);
+  const retry = async () => {
+    setPending(true);
+    try {
+      const replacement = (await tryAgain([jobId])).get(jobId);
+      if (replacement) onRetried?.(replacement);
+    } finally {
+      setPending(false);
+    }
+  };
+  return (
+    <Button
+      size="sm"
+      radius="xl"
+      leftSection={<icons.retry size={16} />}
+      loading={pending}
+      onClick={() => void retry()}
+    >
+      Retry
+    </Button>
+  );
+}
 
 /** Only a matching account-owned durable queue record can expose retry or cancellation. */
 export function MediaJobStatus({
@@ -26,10 +67,12 @@ export function MediaJobStatus({
   const status = job ? job.status : item.status;
   const failed = status === "failed";
   const cancelled = status === "cancelled";
-  const active = job && !terminalStatuses.has(job.status);
+  // A failure Studio retries by itself reads as pending work.
+  const active = job && (!terminalStatuses.has(job.status) || job.retrying);
   const progress = job?.progress;
   const reason = (job && jobReason(job)) || savedError;
   const queueError = item.jobId ? queue.error : null;
+  const explained = failed ? explainedFailure([item]) : undefined;
 
   if (!loading && !active && !cancelled) {
     return (
@@ -44,12 +87,15 @@ export function MediaJobStatus({
       >
         <Group gap="xs" wrap="nowrap">
           <ThemeIcon color={failed ? "red" : "gray"} variant="light" radius="md">
-            <CircleAlert size={16} aria-hidden />
+            <icons.failed size={16} aria-hidden />
           </ThemeIcon>
-          <Text fw={600}>{failed ? "Generation Failed" : "Generation Unavailable"}</Text>
+          <Text fw={600}>
+            {explained?.title || (failed ? "Generation Failed" : "Generation Unavailable")}
+          </Text>
         </Group>
         <Stack className={classes.reason} gap="xs" tabIndex={0}>
-          <Text size="sm">
+          {explained && <Text size="sm">{explained.hint}</Text>}
+          <Text size={explained ? "xs" : "sm"} c={explained ? "dimmed" : undefined}>
             {reason ||
               (failed
                 ? "No error was recorded for this generation."
@@ -68,6 +114,7 @@ export function MediaJobStatus({
         {queueError ? (
           <Group justify="flex-end">
             <Button
+              variant="default"
               size="sm"
               leftSection={<icons.refresh size={16} />}
               disabled={queue.isFetching}
@@ -79,6 +126,10 @@ export function MediaJobStatus({
         ) : job?.status === "failed" ? (
           <Group justify="flex-end">
             <QueueJobAction job={job} items={[item]} onRetried={onRetried} />
+          </Group>
+        ) : failed && item.jobId ? (
+          <Group justify="flex-end">
+            <RetryCleared item={item} jobId={item.jobId} onRetried={onRetried} />
           </Group>
         ) : null}
       </Paper>
@@ -101,7 +152,7 @@ export function MediaJobStatus({
         <Loader
           size="sm"
           color="gray"
-          aria-label={loading ? "Loading Generation Status" : statusLabels[job!.status]}
+          aria-label={loading ? "Loading Generation Status" : jobStatus(job!)}
         />
       )}
       <Text size="lg" fw={600} ta="center">

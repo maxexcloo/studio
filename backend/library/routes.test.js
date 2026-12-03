@@ -171,9 +171,21 @@ test("an import from chat goes through the same pipeline, records chat as its or
   assert.equal(install.status, "downloading");
   assert.equal(started[0].file, "watercolour-v2.safetensors");
   assert.equal(started[0].sha256, catalogue.entry(key).sha256);
-  assert.equal(
-    (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" })).ok,
-    false,
+  const metadata = { hidden: true, tags: ["watercolour"], guidance: "Use a textured surface." };
+  await call("PATCH", "/api/library/catalogue", { key, patch: metadata });
+  const editedItem = (await call("GET", "/api/library/items")).items.find(
+    (item) => item.key === key,
+  );
+  assert.deepEqual(
+    { hidden: editedItem.hidden, tags: editedItem.tags, guidance: editedItem.guidance },
+    metadata,
+  );
+  await call("PATCH", "/api/library/catalogue", { key, patch: { hidden: null } });
+  const shown = (await call("GET", "/api/library/items")).items.find((item) => item.key === key);
+  assert.equal(shown.hidden, undefined);
+  assert.ok(
+    (await call("POST", "/api/library/catalogue/install", { key: "loras/unknown.safetensors" }))
+      .error,
   );
   const png = fs.readFileSync(new URL("../fixtures/images/a1111.png", import.meta.url));
   const picture = await call("POST", "/api/library/imports/image", {
@@ -220,7 +232,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
     key: "loras/watercolour-v2.safetensors",
     patch: { bytes: 5 },
   });
-  assert.equal(refused.ok, false, "an edit changes no provenance");
+  assert.ok(refused.error, "an edit changes no provenance");
   const undone = await call("POST", "/api/library/catalogue/undo", {
     key: "loras/watercolour-v2.safetensors",
   });
@@ -243,12 +255,12 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const kept = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/in-use.safetensors",
   });
-  assert.deepEqual([kept.ok, kept.users], [false, ["the Fast profile"]], "a used entry stays");
+  assert.deepEqual(kept.users, ["the Fast profile"], "a used entry stays");
   catalogue.edit("loras/failed.safetensors", { title: "Failed Removal" });
   const failed = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/failed.safetensors",
   });
-  assert.equal(failed.ok, false);
+  assert.ok(failed.error);
   assert.deepEqual(
     forgotten,
     ["watercolour-v2.safetensors"],
@@ -302,7 +314,7 @@ test("an import from chat goes through the same pipeline, records chat as its or
   const absent = await call("POST", "/api/library/catalogue/remove", {
     key: "loras/absent.safetensors",
   });
-  assert.equal(absent.ok, false);
+  assert.ok(absent.error);
   assert.equal(forgotten.includes("absent.safetensors"), false);
 });
 

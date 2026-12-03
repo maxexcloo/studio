@@ -8,14 +8,14 @@
 - Runtime state is authoritative. Studio reads and writes only Studio names on disk (`studio` media folder, the `studio` profile block); no legacy names or fallbacks. Runtime files are moved or renamed only by `migrate-runtime` ([Data & Migrations](CONFIGURATION.md#data--migrations)), never implicitly.
 - User-facing text calls generation profiles models; code, APIs and stored data keep `profile`.
 - Keep externally used names stable: MCP tool names (lowercase snake_case with lowercase titles, such as `generate` and `upload_link`), `/api` routes, the profile file format and result links, including the `heiss-mcp-result-link-v2` sealing label.
-- Studio owns live generation profiles, prompting guides, prompt styles and model/LoRA catalogue definitions in its runtime data folder, including uncensored content. Administrators edit and approve them in Studio. Live data is the only source: the samples in `config/profiles/` and the built-in prompt styles seed only a data folder that has never held them, so both seeds stay censored-only and an uncensored style is a flag on administrator data.
+- Studio owns live generation profiles, prompting guides, prompt styles and model/LoRA catalogue definitions in its runtime data folder, including uncensored content. Administrators edit and approve them in Studio. Live data is the only source: the samples in `config/profiles/`, the built-in prompt styles and the writer instructions in `backend/prompt-instruction-defaults.js` seed only a data folder that has never held them, so a changed seed reaches production only once saved in Library, and the seeds stay censored-only with an uncensored style as a flag on administrator data.
 - The whole repository is AGPL-3.0 (`LICENSE`). Keep the MIT notices for HEISS UI, J-AI Studio and MantineHub in `NOTICE`, shipped in both images, and their credits in Settings › About and `README.md`.
 - Read [UI Patterns](#ui-patterns) before UI work. Keep that section to cross-cutting interaction rules and apply each rule everywhere it occurs.
 
 ## Delivery
 
 - The container image on GHCR, built and verified by CI, is the only delivery. There is no `docs/` website, desktop launcher, packaged download, self-updater or release signing; do not add them.
-- Studio builds the app and `studio-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
+- Studio builds the app, `studio-worker` and `studio-upscale-worker` GPU images. Deployment configuration belongs to kubelab (`apps/base/studio`). Radiance on both GPUs is the default placement and switches its own models. Starting a parked ComfyUI workload requires approval of a placement in Settings › Workers or MCP. Other on-demand workloads can still swap in after accepted work and higher-priority Radiance work finish, then return to the administrator's placement once idle. While only Dream work waits on both sides, the side whose waiting job ranks first, then has waited longest, takes the GPUs once accepted work finishes, and keeps them until the work that waited there when its turn began has started. After Radiance fails to pin host memory, Studio restarts it when idle and runs the failed job once more.
 - Every green `main` commit publishes images and deploys through kubelab. CI owns versioning and releases: a `main` commit whose tree a pull request run already verified releases that run's image without rebuilding or retesting it, and Release opens kubelab's `studio-release` pull request to bump the Studio and worker tags. Deploy tracks it until Kubelab's Check passes and the pull request merges. If Deploy fails or `KUBELAB_TOKEN` is missing, tick the manual-run box on kubelab's Dependency Dashboard (issue 23) so the hosted Renovate app deploys the release instead.
 - Open a pull request for large changes. Merge only what is ready for production, including any real-model verification it needs.
 - Single-user mode keeps working for local development.
@@ -65,7 +65,10 @@ recur across features.
 ### Theme & Layout
 
 - Keep the theme independent of app features: tokens and component defaults
-  only. Follow the system colour scheme by default. Shared glass surfaces
+  only. Follow the system colour scheme by default. Chrome (header, toolbars,
+  docks, viewer controls), small chip popups, popovers and tooltips are glass;
+  menus, wide chip popups and centred dialogs take the solid raised surface,
+  since a blur under content that scrolls or animates costs frames. Glass
   must remain readable over media in both schemes.
 - Follow the theme's size and emphasis scale. Give each view one filled
   primary action; use secondary and subtle treatments for other actions.
@@ -80,6 +83,14 @@ recur across features.
   `WorkspaceSections` navigation, with scrolling inside a stable body. Mount
   sections on first visit, preserve visited forms and edits, and render a
   section failure inline without taking down the workspace.
+- Browse Reddit and Browse Civitai share `BrowserFrame`: a top bar of title,
+  where it is, search and Close, whose bare stretches scroll the page to its
+  top; Refresh floating at the bottom left and the page's actions in a pill at
+  the bottom right, with room to scroll the content past both. Each kind of
+  listing opens in the account's remembered view (sort and period), which the
+  pill's View and the view menu beside search change. Saved places live in the
+  pill's Lists (`BrowserLists`): a list opens to its entries with Remove and
+  Back to Lists, and Open shows a whole list in its default view.
 - Use one section heading and toolbar; group further parts with `SettingGroup`.
   Use compact `DataTable` rows for dense records and cards for visual content.
   Phone tables fold secondary information into the main cell. A record's flags
@@ -134,7 +145,8 @@ recur across features.
   field when there is room, otherwise open it from an icon. A Library or Settings list's Filter
   popover shows each filter's choices inline as chips (`FilterChoices`), All
   first, never a dropdown; its sections sort alphabetically.
-- Named controls that open a picker or menu show ▾ (Animate ▾, Copy ▾), small
+- Named controls that open a picker or menu show ▾ (Animate ▾, Copy ▾), except
+  the gallery's Import, small
   beside an action bar's icon; ⋯ already means more, so it never carries one.
   Icon-only controls use accessible names and tooltips.
 - Every menu has one shape: settings (segmented choices, switches, checked
@@ -142,7 +154,8 @@ recur across features.
   or leaves it. Menus group related actions with the usual action first and
   Delete last, and share their sizing and item style. An action's settings sit
   in its menu, not a separate dialog. An option whose label alone is ambiguous
-  carries a one-line `description`, except in item action and assistant menus.
+  carries a one-line `description`, except in item action menus; assistant
+  menus show each suggestion's brief and template's description.
   A chosen option shows a check after its name, in every list (`ChosenMark`;
   the theme's Select, MultiSelect and ComboboxPopover defaults).
 - Media categories use Images, Videos, Text, with Cloud after Videos where it
@@ -165,8 +178,11 @@ recur across features.
   The context menu shows Discover and Share options in unlabelled sections.
   Desktop menus that fit open options in side submenus on hover or by keyboard.
   Scrollable and phone menus move into their options and provide Back. Assistant menus share `assistMenu`:
-  suggestions and templates share one list, with category submenus and
-  Custom… and Refresh at the top level. An empty prompt offers only its ideas.
+  after any settings, one section lists the templates, each inside a group
+  submenu (General for ungrouped ones) with the groups A–Z, followed directly
+  by the suggestions as plain items; Custom… and Refresh follow the divider.
+  An empty prompt offers only its ideas. They open, apply, Undo
+  and close the same on every surface, the phone editor included.
   Desktop bars name Retry, Stop and the menus and show the rest as icons;
   phone media item bars use icons with accessible names and menu indicators. When they
   outgrow their row the last names drop, then phones narrow the controls, and
@@ -178,29 +194,45 @@ recur across features.
   does nothing until a theme runs.
 - Like and Dislike rate an item and teach taste. A Dislike never deletes: it
   hides the item with Undo, and the gallery's Disliked filter shows it again.
-  Dream's Accept keeps a result unrated. Super Like accepts and rates it.
-- The Dream Deck alone has its own look, as dating apps have it: cards filled
-  by their media with the text over the bottom on a dark scrim, large round
-  Pass (✕), Super Like (♥) and Accept (✓) buttons, and swipes that tilt the card
-  and stamp its answer while the next card waits behind. Its actions sit below
-  the card.
-  Undo steps back through the session's judgements.
-  Dream shows one card per unseen idea, set or comparison. Expand a set to
-  inspect its members. A verdict applies to the whole set. Library rates
-  existing results. Both use the same Images and Videos selector. The fullscreen
-  preview fills the stage above the verdicts and shares the viewer's
-  gestures, top chrome, media controls and Details surface. Verdicts in
-  fullscreen use the buttons. Passing a Dream result dislikes it and keeps it in
-  Discards for reference. Holding Pass or opening its context menu opens the
-  reason menu at the press point. Too Similar and Glitch pass without a rating
-  and stay out of Dream's preference keep rates.
-  Comparisons in the deck and fullscreen video
-  offer Pass, the lettered choices and Accept. Fullscreen image comparisons
-  offer the single-image verdicts. Accept keeps the image shown and Super Like
-  also rates it.
-  On a set, Deny All dislikes every member. Super Like keeps the set and rates
-  the image shown, or the cover when the set is closed. An explicit Like
-  or Deny on a member overrides the set verdict for that member.
+  Dream's Accept keeps a result unrated. Like accepts and rates it. Animating
+  your own image likes it, server-side, whatever its rating was.
+- Dream is one view, with its own look as dating apps have it: the card on a
+  black stage, dark in either scheme, the gallery viewer's title and metadata
+  panel over the media's top left (title up to two lines, metadata wrapping),
+  its caption row under the media (what the card is and why Dream made it,
+  side thumbnails, video controls), and one floating verdict pill:
+  Undo and Report, large round Pass (✕), Like (👍) and Accept (✓), then Animate
+  ▾ and AI, the four side controls one size and never folded into a menu at any
+  width; video cards keep Report, and their Animate continues the clip. Verdict
+  names say what they will do (Pass Both, Accept A, Like 1 & 3). Swipes on the
+  media are verdicts that tilt the card and stamp its answer while the next
+  card waits behind: left Pass, right Accept, up Like; down opens Details. A
+  tap or C shows the media alone, where left and right still Pass and Accept,
+  up opens Details and down brings the card back. Nothing in the view moves
+  from side to side or card to card. Undo steps back through the session's
+  judgements. Dream shows one card per unseen idea, set or comparison. Gallery
+  Review rates existing results in the same view, and Dream's Review opens it
+  rather than repeating it.
+- A comparison or set shows its sides side by side on desktop, as does the
+  gallery viewer's Side by Side for a comparison, each side sized to its media
+  with its name on the corner: a click, 1–3 or Space picks one, Select All
+  in the caption row or ⌘/Ctrl+A picks every side of a set or three-way
+  comparison (Select None once all are picked), ←/→ move
+  between them, and a double click or Z shows one alone; the viewer's actions
+  and Details follow its picked side. Phones show one side at a time,
+  switched on the thumbnails, and pick on the media or the shown thumbnail.
+  Pass passes the whole card. Accept keeps the picks and
+  passes the rest, or keeps every side when nothing is picked. Like keeps and
+  rates the picks, passing the rest; with nothing picked it rates the side
+  shown, keeping only that side of a comparison and the whole of a set.
+  Each side's own Like, under its Pick and marked on its thumbnail, likes
+  that side without ending the card; liked sides stay kept and liked
+  whatever the verdict, so Pass becomes Pass Rest, and Undo takes the last
+  side Like back first. They are sent with the card's verdict.
+- Passing a Dream result dislikes it and keeps it in Discards for reference.
+  Holding Pass or opening its context menu opens the reason menu at the press
+  point. Too Similar and Glitch pass without a rating and stay out of Dream's
+  preference keep rates.
 - An action nothing available can run (no model animates images, none takes
   references, none edits) is greyed out, whole menu included, without a message
   saying why; an existing tooltip may stay. The gallery selection bar and its
@@ -222,7 +254,8 @@ recur across features.
   reacts. On phones the first outside tap consumes the pointer and click,
   leaving the control beneath for the next tap. A closing layer no longer
   counts while it fades out. In the viewer, Escape first leaves a text box,
-  keeping its edit, then closes the docked Details, then the viewer.
+  keeping its edit, then leaves media alone, then closes the docked Details,
+  then returns from one side to a comparison's sides, then closes the viewer.
   `ui/popupClicks.ts` owns this: custom handlers defer to `layerAbove(owner)`,
   and dialogs that can have another dialog above use `closeWhenTop`.
 - A trigger's tooltip is a `PopupTooltip` wrapping `Popover.Target` or
@@ -256,18 +289,18 @@ recur across features.
   or the AI icon when the box has an AI tool; the AI icon (`icons.assistant`)
   marks prompt assistance. An AI tool with a single option runs it on
   click, named by that option, and is a menu only while a proposal adds
-  Undo. The viewer keeps its prompt send beside the text.
+  Undo. The viewer keeps its prompt send beside the text, never in its editor.
   Composer fields edit in place: at rest the phone Generate sheet's prompt,
   and its Negative Prompt when shown, share the room between its heading and
   the chips, which wrap onto as many rows as they need; each box shows only
   its AI menu in its corner, if it has one. Typing shows a Prompt or Negative Prompt heading above the field
   and one action bar: the box's menu,
   Copy and Clear/Reset/Undo as icons, then Done, which returns to the sheet,
-  in place of the output, Clear and Generate. There Reset returns
-  to the text the box had when typing began. Other phone text boxes open the
+  in place of the output, Clear and Generate. Other phone text boxes open the
   shared full-screen editor, and AI tools stay beside the text before it
-  opens. That editor shares the same tools row and keeps its heading and close
-  button. The viewer offers Suggestions and Templates beside the prompt and in
+  opens. That editor shares the same heading, tools row and Done, and keeps its
+  close button. In both, Reset returns to the text the box had when typing
+  began. The viewer offers suggestions and templates beside the prompt and in
   its editor. The tools menu stays
   an anchored menu on phones, fitted to the visual viewport. A box without
   tools has no ⋯, Copy or Clear.
@@ -279,7 +312,9 @@ recur across features.
   visible names where their icons alone are ambiguous. Preserve focus trapping,
   Escape and return focus in dialogs and viewers.
 - Scope shortcuts to the active surface; do not capture typing, composition or
-  another overlay. Right-click, the Menu key and Shift+F10 open the same
+  another overlay. On desktop, Dream and the gallery viewer list their keys in
+  a Shortcuts popover that ? also opens (`ShortcutsPopover`), from the lists
+  Settings › About shows. Right-click, the Menu key and Shift+F10 open the same
   context menu. Holds cancel on movement and their release opens nothing.
 
 ### Generation & Media
@@ -292,11 +327,13 @@ recur across features.
   itself; there is no worker choice. Trigger words apply when submitting,
   without altering the typed prompt.
 - Replacing unsaved work with a preset asks first. Assistant proposals replace
-  text in place, leaving the box's look unchanged, and show the action and
-  changed words below the field. Proposal Undo uses Clear in the composer
+  text in place, leaving the box's look unchanged, and show the action below
+  the field with a quiet sentence or two on what changed and why, from the
+  writer's `summary` (the changed words where it gave none), never a copy of
+  the field. Proposal Undo uses Clear in the composer
   and comes first in the viewer's AI menu. Suggestions
   never act on their own, and nothing floats over the text. They preload for
-  the viewer and for upcoming Library review cards, with the current card's
+  the viewer and for upcoming Gallery Review cards, with the current card's
   secondary menus warmed after upcoming cards' Suggestions. Result menus read
   prepared suggestions on open and offer Get Suggestions on a cold result. An
   empty composer prompt's ideas load once the page is idle and again after one
@@ -314,23 +351,22 @@ recur across features.
   stop navigation at the first and last item, and on closing reveal and focus
   the current tile.
 - The gallery viewer fits media between its header and bottom controls.
-  Desktop controls float on the viewer backdrop, and phone controls use a
-  separate bottom dock. A touch tap cycles through actions, actions with
-  thumbnails and media alone. Hiding the chrome gives its space back to
-  the media. Swipe up opens Details. In Dream fullscreen a tap or C shows or
-  hides all its chrome at once: the header, the card's text over its scrim
-  and the verdicts. Dream and Review align fitted media to the top when a
-  bottom caption overlays it and centre it when the media has no bottom
-  caption. Swipe up opens Details. A video's play/pause and sound share
-  `VideoControls`, shown over a media corner or at the trailing end of a
-  Dream or Review card's metadata row.
+  The header keeps its title and metadata to one line each, leaving the full
+  text to Details, so media stays put between items. Desktop controls float
+  on the viewer backdrop, and phone controls use a separate bottom dock. A
+  touch tap cycles through actions, actions with thumbnails and media alone;
+  on desktop C shows the media alone or brings the controls back.
+  Hiding the chrome gives its space back to
+  the media. Swipe up opens Details, except on Dream's card, where up is Like
+  and down opens Details. A video's play/pause and sound share `VideoControls`,
+  shown over a media corner or at the trailing end of Dream's caption row.
 - The gallery defaults to newest first, with a tile per result. Sets and
   versions have separate thumbnail strips in the viewer. Version grouping
   has one owner in `gallery/versions.ts`. Viewing and upscale
   comparison share `MediaZoom`. Display, thumbnails, sharing and downloads
   respect the saved original/upscale choice through `mediaSource`.
 - Reserve media dimensions, virtualise large galleries, lazy-load images and
-  avoid autoplaying tile videos. Only the Dream Deck's top card plays its
+  avoid autoplaying tile videos. Only Dream's top card plays its
   videos, in step, with sound on by default and the viewer's explicit mute
   choice remembered. A comparison plays audio from only the selected side.
   Dream and the viewer retry silently if sound blocks autoplay. Offer Play if playback still

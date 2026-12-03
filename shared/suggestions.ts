@@ -12,9 +12,16 @@ export interface NextStep {
   prompt?: string;
 }
 /** The number of distinct ideas requested for a generated suggestion picker. */
-export const maxSuggestions = 6;
+export const maxSuggestions = 10;
 /** Maximum length of the line under a suggestion or template name. */
 export const maxMenuBrief = 60;
+/** A brief within the limit, cut at a word with an ellipsis rather than mid-word. */
+export const menuBrief = (text: string) => {
+  const line = text.replace(/\s+/g, " ").trim();
+  if (line.length <= maxMenuBrief) return line;
+  const cut = line.slice(0, maxMenuBrief - 1);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 1)).replace(/[\s,;:.-]+$/, "")}…`;
+};
 /** Maximum reference images supplied to a composer suggestion. */
 export const maxSuggestionReferences = 4;
 /** Improve Prompt's general-purpose choices, in menu order. */
@@ -31,15 +38,9 @@ export type ChangeRequest = string | { templateId: string };
 export interface Change extends NextStep {
   action: ChangeAction;
   prompt: string;
-  /** The reference backend that supplied an Edit prompt's guide on a combined profile. */
-  profileBackend?: string;
+  /** What changed and why, in a sentence or two for the person. */
+  summary?: string;
 }
-export const variationDirections = ["light", "outfit", "pose", "scene", "style"] as const;
-export type VariationDirection = (typeof variationDirections)[number];
-/** Explore Three Directions: one variation each. */
-export const exploreDirections: VariationDirection[] = ["scene", "outfit", "style"];
-/** Varying one direction alone writes this many variations of it, to compare. */
-export const directionVariants = 4;
 export type ResultSuggestionMenus = Record<"viewer" | ImageChangeAction | "animate", NextStep[]>;
 /** `POST /api/suggestions`: none, with the reason, where the account or the text model can't. */
 export type Suggestions<T = PromptIdea> =

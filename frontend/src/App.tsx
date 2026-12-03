@@ -1,24 +1,31 @@
-import { AppShell, FocusTrap, Modal } from "@mantine/core";
+import { AppShell, FocusTrap } from "@mantine/core";
 import { type ReactNode, Suspense, useEffect } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router";
 
 import { AccountGate, useGroupFeature } from "./features/auth/AccountGate";
 import { useRemembered } from "./features/auth/useRemembered";
+import { ChatPage } from "./features/chat/ChatPage";
 import { GalleryPage, loadReview } from "./features/gallery/GalleryPage";
+import { loadZoomImage } from "./features/gallery/lazyZoomImage";
 import { loadMediaComparison } from "./features/gallery/MediaViewer";
-import { loadZoomImage } from "./features/gallery/zoomImage";
+import { viewerPathId } from "./features/gallery/viewerLink";
 import { GenerationProvider } from "./features/generation/GenerationProvider";
-import { LibraryTitle, libraryCardsRedirect } from "./features/library/LibraryNavigation";
+import { LibraryTitle } from "./features/library/LibraryNavigation";
 import { SettingsTitle } from "./features/settings/SettingsNavigation";
 import { AppHeader } from "./features/shell/AppHeader";
 import { useAppearance } from "./ui/Appearance";
 import { lazyLoaded } from "./ui/lazyLoaded";
 import { LoadingState } from "./ui/LoadingState";
+import { PhoneModal } from "./ui/PhoneModal";
 import { closeWhenTop } from "./ui/popupClicks";
+import { useHeldWhile } from "./ui/useHeldWhile";
 import { DialogKeyboard } from "./ui/useKeyboard";
 import { useLastWhileClosing } from "./ui/useLastWhileClosing";
 import { usePhone } from "./ui/usePhone";
 import { workspaceModal } from "./ui/workspaceModal";
+const [CivitaiBrowser] = lazyLoaded(() =>
+  import("./features/civitai/CivitaiBrowser").then((module) => module.CivitaiBrowser),
+);
 const [ComparePage, loadCompare] = lazyLoaded(() =>
   import("./features/compare/ComparePage").then((module) => module.ComparePage),
 );
@@ -52,22 +59,13 @@ function Workspace() {
       <Route path="*" element={element} />
     </Routes>
   );
-  // The personal Inbox is a temporary stop. Opening Library resumes the last regular section.
+  // Opening Library or Settings resumes the last section.
   const [sections, setSections] = useRemembered("sections", noSections);
-  const rememberSection = overlay === "library" && location.hash === "#inbox" ? "" : location.hash;
   useEffect(() => {
-    if (overlay && rememberSection)
-      setSections((saved) => ({ ...saved, [overlay]: rememberSection }));
-  }, [overlay, rememberSection, setSections]);
-  const remembered = overlay && sections[overlay];
-  const resumeSection =
-    !location.hash && (overlay !== "library" || remembered !== "#inbox") && remembered;
-  const sectionRedirect =
-    overlay === "library" && (location.hash || resumeSection) === "#cards"
-      ? libraryCardsRedirect(location.search)
-      : resumeSection
-        ? { hash: resumeSection, search: location.search }
-        : null;
+    if (overlay && location.hash) setSections((saved) => ({ ...saved, [overlay]: location.hash }));
+  }, [overlay, location.hash, setSections]);
+  const resumeSection = !location.hash && overlay && sections[overlay];
+  const sectionRedirect = resumeSection ? { hash: resumeSection, search: location.search } : null;
   // Warm the other modes, panels and media tools once the signed-in workspace is idle.
   useEffect(() => {
     const preload = () => {
@@ -91,8 +89,14 @@ function Workspace() {
     search: "",
     hash: "",
   };
-  const mode = (overlay ? background : location).pathname;
+  const workspaceLocation = overlay ? background : location;
+  const mode = workspaceLocation.pathname;
   const gallery = /^\/(?:images|videos?)(?:\/|$)/.test(mode);
+  // The viewer covers the header, which keeps its last render while the viewer steps.
+  const header = useHeldWhile(
+    <AppHeader mode={mode} />,
+    !overlay && Boolean(viewerPathId(location.pathname)),
+  );
   if (mode.startsWith("/dream") && !dream) return <Navigate to="/images" replace />;
   return (
     <AppShell
@@ -102,9 +106,7 @@ function Workspace() {
       // The header and the page's sticky controls follow one inset in the same frame.
       transitionDuration={0}
     >
-      <AppShell.Header withBorder={!gallery}>
-        <AppHeader mode={mode} />
-      </AppShell.Header>
+      <AppShell.Header withBorder={!gallery}>{header}</AppShell.Header>
       <AppShell.Main>
         <div
           className="studio-page studio-content"
@@ -112,10 +114,12 @@ function Workspace() {
             maxWidth: appearance.layout === "fixed" ? "var(--studio-workspace-width)" : undefined,
           }}
         >
-          <Routes location={overlay ? background : location}>
+          <ChatPage location={workspaceLocation} />
+          <Routes location={workspaceLocation}>
             <Route path="/images/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/videos/:id?" element={<GalleryPage activeRouteKey={location.key} />} />
             <Route path="/video" element={<GalleryPage activeRouteKey={location.key} />} />
+            <Route path="/chat/*" element={null} />
             <Route
               path="/compare/:id"
               element={
@@ -139,7 +143,7 @@ function Workspace() {
           </Routes>
         </div>
       </AppShell.Main>
-      <Modal
+      <PhoneModal
         id="workspace"
         opened={!!overlay}
         onClose={closeWhenTop("workspace", () =>
@@ -170,7 +174,6 @@ function Workspace() {
           // The size container WorkspaceSections' navigation fills.
           body: { flex: 1, minHeight: 0, overflowY: "auto", containerType: "size" },
         }}
-        fullScreen={phone}
       >
         {/* Initial focus lands here, so the close button doesn't show a focus ring on open. */}
         <FocusTrap.InitialFocus />
@@ -193,7 +196,13 @@ function Workspace() {
             ),
           )
         )}
-      </Modal>
+      </PhoneModal>
+      {/* Browse Civitai opens over any page, Library included, from its link. */}
+      {new URLSearchParams(location.search).has("civitai") && (
+        <Suspense fallback={null}>
+          <CivitaiBrowser />
+        </Suspense>
+      )}
     </AppShell>
   );
 }

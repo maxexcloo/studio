@@ -274,7 +274,7 @@ export function sizedRange(range, familyStep) {
 
 /** A combined profile's listing exposes the LoRAs of the backend its LoRA runs use. */
 export function profileWithBackendOptions(profile, backendOptions) {
-  const id = runBackend(backendOptions, profile.backend, undefined, false, true);
+  const id = runBackend(backendOptions, profile.backend, false, true);
   const loraRun = backendOptions.find((option) => option.id === id)?.profile;
   const loraFields =
     id !== profile.backend && loraRun
@@ -339,6 +339,9 @@ export function inferModels(
       ? `missing ${missing.join(", ")} on this worker`
       : workflowOptionIssues(workflow, info).join(" ") || incomplete?.reason || "";
   };
+  const failedRadiance = new Set(
+    (stats.radiance || []).filter(({ state }) => state === "failed").map(({ id }) => id),
+  );
   const profileForWorkflow = (workflow) => {
     const defaults = workflow.defaults || {};
     const controls = workflow.controls || {};
@@ -360,12 +363,11 @@ export function inferModels(
     };
     const widthRange = sizeRange("width");
     const heightRange = sizeRange("height");
-    const radianceImage = Object.values(workflow.graph || {}).some(
-      (node) => node.class_type === radianceImageNode,
-    );
-    const radianceVideo = Object.values(workflow.graph || {}).find(
-      (node) => node.class_type === radianceVideoNode,
-    );
+    const nodes = Object.values(workflow.graph || {});
+    const radianceStill = nodes.find((node) => node.class_type === radianceImageNode);
+    const radianceImage = Boolean(radianceStill);
+    const radianceVideo = nodes.find((node) => node.class_type === radianceVideoNode);
+    const radianceModel = radianceStill || radianceVideo;
     // Radiance's Qwen-Image 2.1 family (Noct included) repaints a mask and draws transparency itself.
     const radianceQwen = radianceImage && loraFamilyId(workflow.family) === "qwen_image_21";
     // FLUX.3 [klein] repaints a mask on Radiance too, where its profile permits.
@@ -457,7 +459,11 @@ export function inferModels(
       Object.assign(frameRange, {
         default: Number(defaults.frames || 124),
         min: Math.max(124, Number(frameRange.min) || 0),
-        max: Math.min(362, Number(frameRange.max) || 362),
+        max: Math.min(
+          362,
+          Number(frameRange.max) || 362,
+          radianceVideo ? radianceVideoLimits(String(defaults.model || "")).frames.max : 362,
+        ),
         step: 17,
         offset: 5,
       });
@@ -589,6 +595,12 @@ export function inferModels(
       loraBase: workflowLoraBase(workflow),
       backend: workflow.backend,
     });
+    if (
+      !configuredOnly &&
+      radianceModel &&
+      failedRadiance.has(String(defaults.model || radianceModel.inputs?.model || ""))
+    )
+      profile.failing = true;
     const reason = configuredOnly ? "" : unready(workflow);
     if (reason)
       Object.assign(profile, {
@@ -616,7 +628,7 @@ export function inferModels(
         id,
         label: profileBackendLabels[id] || id,
         references: own.mediaInputs?.length || 0,
-        ...(workflow.loraStack?.model && own.loraBase?.accepts ? { loras: true } : {}),
+        ...(workflow.loraStack && own.loraBase?.accepts ? { loras: true } : {}),
         ...(configuredOnly ? {} : { ready: own.ready !== false }),
         ...(reason ? { reason } : {}),
         profile: own,
@@ -652,6 +664,11 @@ export function inferModels(
     schedulers,
     loras,
     defaults: {
+      editModel: imageProfiles.some(
+        (profile) => profile.id === process.env[mediaDefaultProfileKeys.edit],
+      )
+        ? process.env[mediaDefaultProfileKeys.edit]
+        : "",
       imageModel: firstReady(imageProfiles, process.env[mediaDefaultProfileKeys.image]),
       videoModel: firstReady(videoProfiles, process.env[mediaDefaultProfileKeys.video]),
     },
@@ -681,7 +698,7 @@ function emptyModelResult(extra = {}) {
     loras: [],
     samplers: [],
     schedulers: [],
-    defaults: { imageModel: "", videoModel: "" },
+    defaults: { editModel: "", imageModel: "", videoModel: "" },
     capabilities: { image: false, video: false, startImage: false },
     ...extra,
   };

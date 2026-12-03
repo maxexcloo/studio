@@ -228,6 +228,11 @@ test("Clearing takes only the owner's failed jobs out of the queue and keeps the
     assert.equal((await fetch(`${base}/${active.id}/clear`, { method: "POST" })).status, 409);
     assert.equal((await fetch(`${base}/${first.id}/clear`, { method: "POST" })).status, 200);
     assert.deepEqual(await listed(), [second.id, active.id]);
+    // Still awaiting its automatic retry, so the queue says so.
+    const [shown] = (
+      (await (await fetch(base)).json()) as { jobs: { id: string; retrying?: true }[] }
+    ).jobs;
+    assert.deepEqual([shown.id, shown.retrying], [second.id, true]);
     assert.deepEqual(pendingRecovery(), new Set([second.id, foreign.id]));
     const response = await fetch(`${base}/clear-failed`, { method: "POST" });
     assert.deepEqual(await response.json(), { cleared: 1 });
@@ -332,6 +337,11 @@ test("Retry admits distinct owned failures in order and leaves refused jobs avai
     assert.equal((await single.json()).job.id, nextFirst.id);
     assert.equal(store.openJobs("alice").length, 4);
     assert.equal(store.job("alice", blocked.id)?.cleared, true);
+    // A failure already cleared from the queue still retries from its gallery item.
+    const cleared = store.save({ ...failed("cleared"), cleared: true });
+    const [again] = await retry([cleared.id]);
+    assert.ok("replacement" in again && again.replacement !== cleared.id);
+    assert.equal(store.openJobs("alice").length, 5);
   } finally {
     server.closeAllConnections();
     await new Promise<void>((resolve) => server.close(() => resolve()));
@@ -411,10 +421,17 @@ test("Clear Failed Set clears only the owner's failed members of an all-failed s
   }
 });
 
-test("The queue hydrates full and changed results and logs one aggregate poll profile", async (t) => {
+test("The queue hydrates full and changed results, drops deleted ones and logs one aggregate poll profile", async (t) => {
   const store = new Store(openDatabase(":memory:"));
   const session = store.createSession("alice");
   const own = { id: "own", url: "/media/own.png" };
+  const deleted = { id: "deleted", url: "/media/deleted.png" };
+  const gone = store.save({
+    ...store.enqueue("alice", session.id, {}, "image"),
+    status: "completed",
+    items: [deleted],
+    outputs: [deleted],
+  });
   const [saved, bare] = [0, 1].map(() =>
     store.save({
       ...store.enqueue("alice", session.id, {}, "image"),
@@ -434,6 +451,7 @@ test("The queue hydrates full and changed results and logs one aggregate poll pr
     queue: new GenerationQueue(store, {} as never),
     ...unused,
     media: (_ownerId, jobId) => (jobId === saved.id ? [record] : []),
+    hasMedia: (item) => item.id !== deleted.id,
   });
   const server = app.listen(0, "127.0.0.1");
   await once(server, "listening");
@@ -446,6 +464,8 @@ test("The queue hydrates full and changed results and logs one aggregate poll pr
     assert.deepEqual(shown.get(saved.id)?.items, [record]);
     assert.deepEqual(shown.get(saved.id)?.outputs, []);
     assert.deepEqual(shown.get(bare.id)?.items, [own]);
+    assert.deepEqual(shown.get(gone.id)?.items, []);
+    assert.deepEqual(shown.get(gone.id)?.outputs, []);
     const delta = (await (await fetch(`${base}?since=2099-01-01`)).json()) as QueueResponse;
     assert.deepEqual(delta.jobs, []);
     assert.deepEqual(
@@ -466,8 +486,8 @@ test("The queue hydrates full and changed results and logs one aggregate poll pr
       {
         requests: 2,
         deltaRequests: 1,
-        listedJobs: 4,
-        returnedJobs: 2,
+        listedJobs: 6,
+        returnedJobs: 3,
       },
     );
     assert.deepEqual(Object.keys(timings), ["totalListMs", "totalHydrateMs", "totalJsonSendMs"]);

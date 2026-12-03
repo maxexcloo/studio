@@ -42,6 +42,7 @@ const { customImageBatchSize, saveImportedWorkflow } = await import("./custom-wo
 const { createGenerationAdmission } = await import("./domain/admission.ts");
 const { Store } = await import("./domain/store.ts");
 const { openDatabase } = await import("./persistence/runtime.ts");
+const { createGenerationQueue } = await import("./generation-queue.js");
 const { customWorkflowGraph } = await import("./graphs.js");
 const { loraCatalogue, loraInfos } = await import("./lora/info.js");
 const { withLoraTriggers } = await import("./lora/prompts.js");
@@ -107,10 +108,15 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   });
   const store = new Store(openDatabase(":memory:"));
   t.after(() => store.close());
+  const { validateGenerationInput } = createGenerationQueue({
+    store,
+    catalogue: {},
+    generationRoutes: { validateInput: async () => ({ status: 200, payload: {} }) },
+  });
   const admit = createGenerationAdmission({
     store,
     queue: { tick: async () => {} },
-    validate: async () => ({ status: 200, payload: {} }),
+    validate: validateGenerationInput,
     resourceFor: async () => "worker:radiance",
     pendingItems: () => [],
     revision: () => 0,
@@ -127,6 +133,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   assert.equal(response.status, 200);
   const radiance = [{ id: defaults.model, state: "cold" }];
   const models = inferModels(radianceInfo(radiance), { radiance });
+  assert.equal(models.profiles.find(({ id }) => id === profileId)?.backend, "radiance");
   const media = new McpMedia({
     dataDir: scratch,
     publicUrl: url,
@@ -141,6 +148,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
   });
   const mcp = await media.queue("mcp", {
     profile_id: profileId,
+    profile_backend: "radiance",
     prompts: ["A lighthouse"],
     seed: 7,
     count: 8,
@@ -155,6 +163,7 @@ test("Studio and MCP send a FLUX 3 Count of eight as two native batches of four"
     const jobs = store.jobs(owner);
     assert.equal(jobs.length, 2);
     assert.ok(jobs[0].queueBatch && jobs[1].queueBatch === jobs[0].queueBatch);
+    assert.ok(jobs.every(({ input }) => input.profileBackend === "radiance"));
     const requests = await Promise.all(
       jobs.map(
         async ({ input }) => imageRequest((await customWorkflowGraph(input))[1].inputs).body,
@@ -313,6 +322,7 @@ test("parked Radiance keeps the last observed inventory when projecting its prof
   const before = requests.length;
   const { profiles } = await createModelCatalogue({ store, runtime }).catalogueModels();
   const installed = profiles.find(({ id }) => id === "custom:radiance-inventory");
+  assert.equal(installed?.backend, "radiance");
   assert.equal(installed?.availability, "parked");
   assert.equal(installed?.readiness, "unknown");
   assert.equal(
@@ -392,6 +402,7 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
     (item) => item.id === "custom:qwen-bounds",
   );
   assert.notEqual(cold.ready, false);
+  assert.equal(cold.failing, undefined);
   assert.equal(cold.constraints.width.max, 1344);
   assert.equal(cold.constraints.height.max, 1344);
   const twin = [
@@ -408,6 +419,7 @@ test("Radiance catalogue keeps offering a model after a failed load and exposes 
   // Radiance retries a failed load when the model is next requested.
   assert.ok(failed, "a failed load does not withdraw the profile");
   assert.notEqual(failed.ready, false);
+  assert.equal(failed.failing, true);
 });
 
 test("a Radiance profile that loads reference images is offered", async () => {

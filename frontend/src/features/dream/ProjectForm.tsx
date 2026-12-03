@@ -13,7 +13,6 @@ import {
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Fragment, useLayoutEffect, useRef, useState } from "react";
 
-import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { loraName } from "../../../../shared/profiles";
 import {
   type Project,
@@ -35,12 +34,13 @@ import { titleCase } from "../../../../shared/titles";
 import { api } from "../../api";
 import { ClearButton } from "../../ui/ClearButton";
 import { DialogFooter } from "../../ui/ConfirmDialog";
+import { keepFocus } from "../../ui/keepFocus";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
 import { TextToolsBar } from "../../ui/TextBox";
 import type { SheetTyping } from "../../ui/TextEntrySheet";
 import { useGroupFeature } from "../auth/AccountGate";
 import { CardForm } from "../characters/CardImages";
-import { charactersQuery, promptCardsQuery } from "../characters/queries";
+import { charactersQuery } from "../characters/queries";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
 import { profileOptions } from "../generation/ProfilePicker";
@@ -125,61 +125,35 @@ export function ProjectPins({
   onChange?: (cards: NonNullable<ProjectContent["cards"]>) => void;
 }) {
   const enabled = useGroupFeature("characters");
-  const lists = {
-    characters: useQuery({
-      ...charactersQuery,
-      enabled: enabled && Boolean(onChange || cards?.characters),
-    }),
-    outfits: useQuery({
-      ...promptCardsQuery("outfits"),
-      enabled: enabled && Boolean(onChange || cards?.outfits),
-    }),
-    scenes: useQuery({
-      ...promptCardsQuery("scenes"),
-      enabled: enabled && Boolean(onChange || cards?.scenes),
-    }),
-  };
-  if (!enabled || (!onChange && !cards)) return null;
+  const id = cards?.characters;
+  const list = useQuery({ ...charactersQuery, enabled: enabled && Boolean(onChange || id) });
+  if (!enabled || (!onChange && !id)) return null;
+  const current = list.data?.find((card) => card.id === id);
+  const options = (list.data || []).map((card) => ({ value: card.id, label: card.name }));
+  if (list.isSuccess && id && !current) options.push({ value: id, label: "Unavailable" });
   return (
-    <SettingGroup title="Pinned Cards">
-      {(Object.keys(cardKinds) as CardKind[]).map((kind) => {
-        const label = titleCase(cardKinds[kind].name);
-        const id = cards?.[kind];
-        const list = lists[kind];
-        const current = list.data?.find((card) => card.id === id);
-        if (!onChange)
-          return id ? (
-            <SettingRow key={kind} label={label}>
-              <Text size="sm">
-                {current?.name || (list.isPending ? "Loading…" : "Unavailable")}
-              </Text>
-            </SettingRow>
-          ) : null;
-        const options = (list.data || []).map((card) => ({ value: card.id, label: card.name }));
-        if (list.isSuccess && id && !current) options.push({ value: id, label: "Unavailable" });
-        return (
-          <SettingRow key={kind} label={label} wide>
-            <Select
-              aria-label={label}
-              placeholder="Unpinned"
-              value={id || null}
-              data={options}
-              disabled={list.isPending}
-              error={list.error?.message}
-              clearable
-              searchable
-              comboboxProps={{ withinPortal: false }}
-              nothingFoundMessage="No Matches"
-              onChange={(value) => {
-                const next = { ...cards };
-                if (value) next[kind] = value;
-                else delete next[kind];
-                onChange(next);
-              }}
-            />
-          </SettingRow>
-        );
-      })}
+    <SettingGroup title="Pinned">
+      {onChange ? (
+        <SettingRow label="Person" wide>
+          <Select
+            aria-label="Person"
+            placeholder="Unpinned"
+            value={id || null}
+            data={options}
+            disabled={list.isPending}
+            error={list.error?.message}
+            clearable
+            searchable
+            comboboxProps={{ withinPortal: false }}
+            nothingFoundMessage="No matches."
+            onChange={(value) => onChange(value ? { characters: value } : {})}
+          />
+        </SettingRow>
+      ) : (
+        <SettingRow label="Person">
+          <Text size="sm">{current?.name || (list.isPending ? "Loading…" : "Unavailable")}</Text>
+        </SettingRow>
+      )}
     </SettingGroup>
   );
 }
@@ -317,7 +291,7 @@ export function ProjectForm({
         aria-label={label}
         placeholder={value.length ? undefined : "Any"}
         searchable
-        nothingFoundMessage="No Matches"
+        nothingFoundMessage="No matches."
         maxValues={max}
         comboboxProps={{ withinPortal: false }}
         data={data}
@@ -456,7 +430,7 @@ export function ProjectForm({
             {field ? (
               <DialogFooter key="typing">
                 <div className={classes.tools} ref={setToolsBar} />
-                <Button onMouseDown={(event) => event.preventDefault()} onClick={typing.done}>
+                <Button onMouseDown={keepFocus} onClick={typing.done}>
                   Done
                 </Button>
               </DialogFooter>

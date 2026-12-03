@@ -11,7 +11,8 @@
  * status read; Studio clears it on the worker once the profile has its backend. A worker restart
  * loses it.
  */
-import { civitaiJson, isCivitaiHost } from "../civitai/access.js";
+import { isCivitaiHost } from "../../shared/civitai.ts";
+import { civitaiJson } from "../civitai/access.js";
 import { civitaiFileSpec, civitaiLink, civitaiModelFiles } from "../civitai/import.js";
 import {
   backendIdsOf,

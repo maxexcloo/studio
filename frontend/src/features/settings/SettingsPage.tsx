@@ -2,20 +2,21 @@ import { useDisclosure } from "@mantine/hooks";
 
 import { lazyLoaded } from "../../ui/lazyLoaded";
 import { WorkspaceSections } from "../../ui/WorkspaceSections";
-import { ownAccountQuery } from "../auth/AccountGate";
 import { DreamPreferences } from "../dream/DreamSettings";
 import { dreamQuery } from "../dream/queries";
 import { TasteProfile, tasteQuery } from "../taste/TasteProfile";
 import { AboutStudio } from "./AboutStudio";
-import { GroupsAdmin, UsersAdmin, accountAdminQuery } from "./AccountAdmin";
 import { preferencesQuery } from "./accountPreferences";
+import { accountAdminQuery, ownAccountQuery } from "./accounts";
 import { deploymentQuery } from "./deployment";
 import { DreamAdministration } from "./DreamAdministration";
+import { GroupsAdmin } from "./GroupsAdmin";
 import { OwnAccount } from "./OwnAccount";
 import { Preferences } from "./Preferences";
 import { useSettingsNavigation } from "./SettingsNavigation";
 import { StudioSettings } from "./StudioSettings";
 import { UnfinishedItems } from "./UnfinishedItems";
+import { UsersAdmin } from "./UsersAdmin";
 import { WhereWorkRuns } from "./WhereWorkRuns";
 
 const [WorkerSettings] = lazyLoaded(() =>

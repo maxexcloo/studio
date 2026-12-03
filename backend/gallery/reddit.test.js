@@ -10,7 +10,6 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-reddit-"));
 process.env.STUDIO_DATA_DIR = temporary;
 process.env.STUDIO_REDLIB_URL = "https://redlib.example.test";
-process.env.STUDIO_REDLIB_MULTI_URL = "https://lists.example.test";
 process.env.STUDIO_REDLIB_EMBED_URL = "https://embedded-redlib.example.test";
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
 const { importRedditPost, inspectRedditPost, redditPostPath } = await import("./reddit.js");
@@ -22,42 +21,53 @@ const { mediaFile, mediaParams } = await import("../media-paths.js");
 const { withPngText } = await import("../png-text.js");
 const { openDatabase } = await import("../persistence/runtime.ts");
 
-function setupRoutes(fetchReddit) {
+function setupRoutes(fetchReddit, describeImage) {
   const app = { get() {} };
   registerGalleryReadRoutes(app, { near: () => null, store: new Store(openDatabase(":memory:")) });
-  registerLinkImportRoute(app, { fetchReddit });
-  return (method, path, userId, options = {}) =>
-    findDirectRoute(app, method, path).run({ userId }, { params: {}, query: {}, ...options });
+  registerLinkImportRoute(app, { fetchReddit, describeImage });
+  return (method, path, user, options = {}) =>
+    findDirectRoute(app, method, path).run(typeof user === "string" ? { userId: user } : user, {
+      params: {},
+      query: {},
+      ...options,
+    });
 }
 
-test("Redlib Multi links resolve only configured lists into complete feed paths", async () => {
+test("subreddit checks read each state from Redlib and never guess from a failure", async () => {
   const calls = [];
-  let response = Response.json({ revision: 4, subreddits: ["aiArt", "photos"] });
+  let response;
   const call = setupRoutes(async (url, options) => {
-    calls.push([url.href, options.redirect, options.headers]);
-    return response;
+    calls.push([url.href, options.redirect]);
+    return response();
   });
-  const resolve = (url) =>
-    call("POST", "/api/gallery/import/reddit/feed", "viewer", { body: { url } });
-  assert.equal((await resolve("https://other.example.test/photos")).status, 400);
-  assert.equal((await resolve("https://token@lists.example.test/photos")).status, 400);
-  assert.equal(calls.length, 0);
-
-  const link = "https://lists.example.test/My-Photos/?view=all";
-  assert.deepEqual(await resolve(link), { status: 200, payload: { path: "/r/aiart+photos" } });
-  assert.deepEqual(calls, [
-    ["https://lists.example.test/api/lists/My-Photos", "manual", undefined],
-  ]);
-
-  response = Response.json({ revision: 0, subreddits: [] });
-  assert.match((await resolve(link)).payload.error, /empty or doesn't exist/);
-  response = Response.redirect("https://another.example.test/");
-  assert.equal((await resolve(link)).status, 400);
-  response = Response.json({
-    revision: 5,
-    subreddits: Array.from({ length: 400 }, (_, index) => `photographyimages${index}`),
-  });
-  assert.match((await resolve(link)).payload.error, /too large for one feed/);
+  const check = (subreddit) =>
+    call("POST", "/api/gallery/import/reddit/status", "viewer", { body: { subreddit } });
+  const page =
+    (html, status = 200) =>
+    () =>
+      new Response(html, { status });
+  const cases = [
+    [page('<p id="sub_name">r/AskReddit</p>'), "available"],
+    [page('<div id="error"><h1>r/askreddit has been banned from Reddit</h1></div>', 404), "banned"],
+    [page('<div id="error"><h1>r/askreddit is a private community</h1></div>', 403), "private"],
+    [page('<div id="wall"><h1>r/askreddit is quarantined</h1></div>'), "restricted"],
+    [page('<div id="error"><h1>Reddit rate limit exceeded</h1></div>'), "unknown"],
+    [page('<p id="sub_name">r/askreddit</p>', 429), "unknown"],
+    [() => Response.redirect("https://elsewhere.example.test/"), "unknown"],
+    [
+      () => {
+        throw new Error("offline");
+      },
+      "unknown",
+    ],
+  ];
+  for (const [reply, status] of cases) {
+    response = reply;
+    assert.deepEqual(await check("askreddit"), { status: 200, payload: { status } });
+  }
+  assert.deepEqual(calls[0], ["https://redlib.example.test/r/askreddit?limit=1", "manual"]);
+  assert.equal((await check("../admin")).status, 400);
+  assert.equal(calls.length, cases.length);
 });
 
 const picture = (background) =>
@@ -268,29 +278,38 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     }),
   );
   const redlib = fakeRedlib({
-    "/comments/metadata": page("Lighthouse", '<a href="/img/metadata.png"><img/></a>'),
+    "/comments/metadata": page("Lighthouse", '<a href="/img/metadata.png"><img/></a>').replace(
+      "<!-- POST MEDIA -->",
+      '<a class="post_author moderator" href="/user/Keeper-1">u/Keeper-1</a><!-- POST MEDIA -->',
+    ),
     "/img/metadata.png": () => new Response(embedded, { headers: { "content-type": "image/png" } }),
     "/comments/ordinary": page("Plain photo", '<a href="/img/plain.jpeg"><img/></a>'),
     "/img/plain.jpeg": await picture("#112233"),
   });
   const link = "https://redd.it/metadata";
-  const call = setupRoutes(redlib.fetch);
+  const call = setupRoutes(redlib.fetch, () => {
+    assert.fail("An embedded prompt already describes the image");
+  });
   const inspect = (checkMetadata) =>
     call("POST", "/api/gallery/import/reddit/inspect", "metadata-owner", {
       body: { url: link, checkMetadata },
     });
   assert.deepEqual((await inspect(false)).payload, {
     ok: true,
+    author: "Keeper-1",
     images: 1,
     videos: 0,
+    recreatable: true,
     metadata: "unavailable",
     checked: 0,
   });
   assert.deepEqual(redlib.asked, ["https://redlib.example.test/comments/metadata"]);
   assert.deepEqual((await inspect(true)).payload, {
     ok: true,
+    author: "Keeper-1",
     images: 1,
     videos: 0,
+    recreatable: true,
     metadata: "present",
     checked: 1,
   });
@@ -308,6 +327,10 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
     ).metadata,
     "not-found",
   );
+  assert.deepEqual(
+    await call("POST", "/api/gallery/import/reddit/recreate", undefined, { body: { url: link } }),
+    { status: 200, payload: { prompt: "A glass lighthouse" } },
+  );
   const {
     items: [saved],
   } = await importRedditPost(link, "metadata-owner", { fetch: redlib.fetch });
@@ -315,6 +338,45 @@ test("Redlib inspection recognises Comfy metadata and import retains the origina
   assert.equal(saved.settings.steps, 8);
   const { filename, subfolder } = mediaParams(saved.url);
   assert.deepEqual(fs.readFileSync(mediaFile(filename, subfolder)), embedded);
+});
+
+test("Reddit Recreate describes only an attached single image for accounts with Prompt Assistant", async () => {
+  const bytes = await picture("#335577");
+  const redlib = fakeRedlib({
+    "/comments/one": page("Ridges", '<a href="/img/one.jpeg"><img/></a>'),
+    "/comments/many": page(
+      "A gallery",
+      '<figure><a href="/img/one.jpeg"></a></figure><figure><a href="/img/two.jpeg"></a></figure>',
+    ),
+    "/img/one.jpeg": bytes,
+  });
+  const account = {
+    userId: "reddit-recreate",
+    authenticated: true,
+    features: { promptAssistant: true },
+  };
+  let descriptions = 0;
+  const call = setupRoutes(redlib.fetch, (viewer, image) => {
+    descriptions++;
+    assert.strictEqual(viewer, account);
+    assert.deepEqual(image.bytes, bytes);
+    assert.equal(image.mime, "image/jpeg");
+    return { prompt: "Blue ridges at sunrise" };
+  });
+  const recreate = (url, viewer = account) =>
+    call("POST", "/api/gallery/import/reddit/recreate", viewer, { body: { url } });
+  assert.equal((await recreate("https://redd.it/one", { ...account, features: {} })).status, 403);
+  assert.deepEqual(redlib.asked, []);
+  await assert.rejects(recreate("https://redd.it/many"), /one downloadable image/);
+  assert.deepEqual(await recreate("https://redd.it/one"), {
+    status: 200,
+    payload: { prompt: "Blue ridges at sunrise" },
+  });
+  assert.equal(descriptions, 1);
+  assert.deepEqual(
+    (await call("GET", "/api/gallery", account.userId, { query: { uploads: "1" } })).payload.items,
+    [],
+  );
 });
 
 test("a post without images says so", async () => {

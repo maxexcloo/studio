@@ -1,15 +1,16 @@
 import { Group, Image, Loader, ScrollArea, UnstyledButton } from "@mantine/core";
 import { useQuery } from "@tanstack/react-query";
-import { CircleAlert, Play } from "lucide-react";
+import { Play } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 
 import { terminalStatuses } from "../../../../shared/queue";
 import type { MediaItem, QueueJob } from "../../types";
 import { useMotionDuration } from "../../ui/Appearance";
+import { icons } from "../../ui/icons";
 import { JobProgressBar, jobReason, jobStatus } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
 import { mediaTitle } from "./mediaLabels";
-import { mediaSource } from "./mediaSource";
+import { mediaIdentity, mediaSource } from "./mediaSource";
 import { derivation, knownResults, versionGroups, versionSources, versionTree } from "./versions";
 
 import classes from "./MediaViewer.module.css";
@@ -143,7 +144,7 @@ export function MediaViewerDock({
         })
       : [];
   const setEntries = set.map((result, index) => ({
-    key: result.id,
+    key: mediaIdentity(result),
     item: result,
     label: `Show ${mediaTitle(result)} (${index + 1} of ${set.length})`,
   }));
@@ -153,7 +154,7 @@ export function MediaViewerDock({
         <ResultStrip
           label="Gallery Results"
           entries={nearby.map((result) => ({
-            key: result.id,
+            key: mediaIdentity(result),
             item: result,
             label: `Show ${mediaTitle(result)}`,
           }))}
@@ -214,6 +215,7 @@ function ResultStrip({
       ),
     [jobs],
   );
+  const currentSlot = mediaIdentity(current);
   useEffect(() => {
     const element = viewport.current;
     const shown = element?.querySelector<HTMLElement>("[data-current]");
@@ -224,7 +226,7 @@ function ResultStrip({
       left: shown.offsetLeft - (element.clientWidth - shown.offsetWidth) / 2,
       behavior: still ? "instant" : "smooth",
     });
-  }, [current.id, motion]);
+  }, [currentSlot, motion]);
   return (
     <ScrollArea
       className={classes.strip}
@@ -299,7 +301,10 @@ function Thumbnail({
         <Image src={thumbnail} alt="" fallbackSrc="" w="100%" h="100%" />
       ) : result?.status === "done" ? null : result?.status === "failed" ||
         result?.status === "cancelled" ? (
-        <CircleAlert size={16} color="var(--mantine-color-dimmed)" />
+        <icons.failed
+          size={16}
+          color={`var(--mantine-color-${result.status === "failed" ? "red-6" : "dimmed"})`}
+        />
       ) : (
         <Loader size="xs" color="gray" />
       )}

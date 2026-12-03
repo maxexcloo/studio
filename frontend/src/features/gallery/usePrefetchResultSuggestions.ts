@@ -41,8 +41,16 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
     }
     if (!queries.length) return;
     let cancelled = false;
+    let handle: ReturnType<typeof setTimeout> | number | undefined;
+    const idle = window.requestIdleCallback ?? setTimeout;
+    const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
     async function prefetch() {
-      for (const query of queries) {
+      for (const [index, query] of queries.entries()) {
+        // The current result loads at once, so its menu is warm on entry; the rest wait for idle time.
+        if (index === 1)
+          await new Promise<void>((resolve) => {
+            handle = idle(() => resolve());
+          });
         // Reorder the remaining work after navigation, with only one background write at a time.
         await pending.current?.request;
         if (cancelled) return;
@@ -76,12 +84,10 @@ export function usePrefetchResultSuggestions(current?: MediaItem, reviewItems?: 
         });
       }
     }
-    const idle = window.requestIdleCallback ?? setTimeout;
-    const cancelIdle = window.cancelIdleCallback ?? clearTimeout;
-    const handle = idle(() => void prefetch());
+    void prefetch();
     return () => {
       cancelled = true;
-      cancelIdle(handle);
+      if (handle !== undefined) cancelIdle(handle as number);
     };
   }, [available, client, current, reviewItems]);
 }

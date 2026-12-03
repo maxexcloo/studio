@@ -32,8 +32,6 @@ export interface QueueOrigin {
   queueBatch?: string;
   /** The owner's exact source result, checked by the admitting caller. */
   parentItemId?: string;
-  /** Use the references the caller placed without substituting character sheet panels. */
-  exactReferences?: true;
   dream?: DreamOrigin;
   /** An existing automatic redo, kept when its recorded job is retried. */
   faceRedo?: true;
@@ -329,7 +327,6 @@ export class Store {
             sessionId,
             parentJobId,
             ...(origin.parentItemId ? { parentItemId: origin.parentItemId } : {}),
-            ...(origin.exactReferences ? { exactReferences: origin.exactReferences } : {}),
             operation,
             priority: origin.priority ?? queuePriority.manual,
             queueSet: origin.queueSet,
@@ -610,7 +607,11 @@ export class Store {
     }[];
   }
 
-  /** Recent generation attempts, including failures that saved no Gallery output. */
+  /**
+   * Recent generation attempts, including failures that saved no Gallery output. A retried
+   * failure is left to its replacement, so one request counts once, and a worker's memory
+   * failure isn't its profile's.
+   */
   profileOutcomes(since: string, weekStart: string) {
     return this.db
       .prepare(
@@ -620,6 +621,8 @@ export class Store {
         max(created_at) AS lastAt
         FROM studio_queue INDEXED BY studio_queue_profile_outcomes
         WHERE ${profileOutcome} AND created_at >= ?
+          AND (status = 'completed' OR (json_extract(record, '$.replacementJobId') IS NULL
+            AND json_extract(record, '$.memoryRecovery') IS NULL))
       GROUP BY profile_id`,
       )
       .all(weekStart, weekStart, since) as {
@@ -1071,17 +1074,15 @@ export function publicJob({
   resource: _resource,
   cancelRequested,
   stallTimeout,
-  cleared: _cleared,
-  replacementJobId: _replacementJobId,
-  memoryRecovery: _memoryRecovery,
-  permanent: _permanent,
+  cleared,
+  replacementJobId,
+  memoryRecovery,
   admittedAt: _admittedAt,
   savingAt: _savingAt,
   smartUpscale: _smartUpscale,
   priority,
   dream: _dream,
   faceRedo: _faceRedo,
-  exactReferences: _exactReferences,
   input: { clientJobId: _clientJobId, ...input },
   ...job
 }: OwnedJob): QueueJob {
@@ -1095,5 +1096,9 @@ export function publicJob({
       ? { cancelling: true }
       : {}),
     ...(priority === queuePriority.dream ? { dream: true } : {}),
+    // pendingMemoryRecovery's jobs not yet queued again.
+    ...(job.status === "failed" && memoryRecovery && !replacementJobId && !cleared
+      ? { retrying: true }
+      : {}),
   };
 }

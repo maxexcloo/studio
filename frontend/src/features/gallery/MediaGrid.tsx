@@ -5,6 +5,7 @@ import {
   type RefObject,
   memo,
   useCallback,
+  useEffect,
   useId,
   useLayoutEffect,
   useMemo,
@@ -18,6 +19,7 @@ import { dayHeading, mediaDay } from "./mediaLabels";
 import { mediaIdentity } from "./mediaSource";
 import { MediaTile } from "./MediaTile";
 import type { GalleryDate } from "./queries";
+import { useWarmUpscale } from "./UpscaleControls";
 import { useGalleryLayout, useHoldToSelect, useScrollAnchor } from "./useGalleryLayout";
 import type { GallerySelection, SelectionActions } from "./useGallerySelection";
 
@@ -155,6 +157,60 @@ export function useWindowSpan(
   return span;
 }
 
+/**
+ * The rows near the view of `grid`, a CSS grid of `count` equal tiles scrolling in `root`: its
+ * columns and one row's height place every row unmeasured. Padding stands in for unrendered rows;
+ * WebKit's scroll anchoring would otherwise follow a tile as the rows swap and move the scroll
+ * position. Until a tile is measured, the first page shows.
+ */
+export function useGridRows(
+  grid: RefObject<HTMLDivElement | null>,
+  count: number,
+  root: HTMLElement | null,
+) {
+  const [rows, setRows] = useState({ columns: 1, pitch: 0 });
+  useLayoutEffect(() => {
+    const element = grid.current;
+    if (!element) return;
+    const measure = () => {
+      const style = getComputedStyle(element);
+      const columns = style.gridTemplateColumns.split(" ").length;
+      const tile = element.querySelector<HTMLElement>('[role="listitem"]');
+      const pitch = tile ? tile.offsetHeight + (parseFloat(style.rowGap) || 0) : 0;
+      setRows((last) =>
+        last.columns === columns && last.pitch === pitch ? last : { columns, pitch },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [grid, root]);
+  const { columns, pitch } = rows;
+  const rowCount = Math.ceil(count / columns);
+  // Opening renders only the rows in view; the rows either side follow a frame later.
+  const [overscan, setOverscan] = useState(0);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => setOverscan(1));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  const span = useWindowSpan(grid, rowCount * pitch, root, overscan);
+  // Until a tile is measured, a few show to measure.
+  const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
+  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 12 / columns;
+  return {
+    columns,
+    pitch,
+    first,
+    last,
+    style: {
+      paddingTop: first * pitch,
+      paddingBottom: Math.max(0, rowCount - last) * pitch,
+      overflowAnchor: "none" as const,
+    },
+  };
+}
+
 /** Tile starts are ordered because each tile joins the shortest lane. */
 function firstAt(tiles: { top: number }[], top: number) {
   let start = 0;
@@ -171,9 +227,10 @@ function firstAt(tiles: { top: number }[], top: number) {
 const gridTop = (host: HTMLElement) => host.getBoundingClientRect().top + window.scrollY;
 
 /**
- * A virtualised masonry of every loaded item. In time order, it heads each day and adds the date scrubber.
+ * A virtualised masonry of every loaded item. In time order, it heads each day and adds the date
+ * scrubber. Memoised: the gallery renders with each viewer step, the grid only as its values change.
  */
-export function MediaGrid({
+export const MediaGrid = memo(function MediaGrid({
   items,
   comparisonMembers,
   results,
@@ -193,6 +250,7 @@ export function MediaGrid({
   leadingPage,
 }: GalleryViewProps) {
   const { columns, host, width, cell, gap, anchor } = useGalleryLayout();
+  useWarmUpscale();
   const gridId = useId();
   const pendingFocus = useRef<{ id: string; reveal: boolean } | null>(null);
   const [menuItem, setMenuItem] = useState<string | null>(null);
@@ -398,7 +456,7 @@ export function MediaGrid({
       )}
     </>
   );
-}
+});
 
 /**
  * One placed tile. Memoised: a scroll changes which tiles are placed, not the tiles themselves, so

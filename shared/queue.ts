@@ -53,6 +53,16 @@ export interface PromptWriting {
   title?: string;
   [request: string]: unknown;
 }
+/**
+ * The cloud model that refused a run for quota or moderation before Studio moved it to a local one
+ * (`input.fallbackFrom`, kept in its results' settings), with the provider's reason.
+ */
+export interface FallbackFrom {
+  provider: string;
+  model: string;
+  profileId: string;
+  reason: string;
+}
 /** Whether an input still waits for its prompt to be written. */
 export const awaitsWriting = (input: GenerationInput) => {
   const writing = input.writing as PromptWriting | undefined;
@@ -107,6 +117,10 @@ export interface QueueJob {
   queueBatch?: string;
   /** Dream's background work, queued below every account's own work. */
   dream?: true;
+  /** Failed while its worker was short of memory; Studio restarts the worker and runs it again. */
+  retrying?: true;
+  /** Its failure won't change on a retry: the request was refused, or a part it needs is missing. */
+  permanent?: true;
   /** When the gallery lists the job's results: a retry keeps its failed original's place. */
   galleryAt?: string;
   createdAt: string;

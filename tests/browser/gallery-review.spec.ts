@@ -1,7 +1,14 @@
 import { type Page, expect, test } from "@playwright/test";
 
 import { maxSuggestions } from "../../shared/suggestions";
-import { fixtures, image, showGalleryView, stamp, toolbarSearch } from "./fixtures";
+import {
+  fixtures,
+  image,
+  openTemplateGroup,
+  showGalleryView,
+  stamp,
+  toolbarSearch,
+} from "./fixtures";
 
 const result = (id: string, title: string, createdAt = stamp) => ({
   id,
@@ -97,7 +104,7 @@ test("Returning to Gallery shows what arrived while away, with no jump when it i
   await showGalleryView(page, "Review");
   await expect(page).toHaveURL(/\/images\/review$/);
   const deck = page.getByRole("region", { name: "Review", exact: true });
-  await reviewFilters(page, ["Viewed Status", "All"], ["Time", "New Since Last Visit"]);
+  await reviewFilters(page, ["Viewed Status", "All"], ["Date", "New Since Last Visit"]);
   await expect(deck.getByText("New Bird", { exact: true })).toBeVisible();
   await expect(deck.getByText("Old Bird", { exact: true })).toBeHidden();
 });
@@ -141,27 +148,60 @@ test("Gallery Review accepts without rating, supports Undo and keeps the gallery
   await deck.getByRole("button", { name: "Accept", exact: true }).click();
   await expect.poll(() => first.libraryReviewedAt).toBeDefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
-  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("x");
   await expect.poll(() => second.rating).toBe("disliked");
-  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
   await deck.getByRole("button", { name: "Undo" }).click();
   await expect.poll(() => second.rating).toBeUndefined();
   await expect(card.getByText("Bird at Sea", { exact: true })).toBeVisible();
-  await deck.getByRole("button", { name: "Super Like", exact: true }).click();
+  await deck.getByRole("button", { name: "Like", exact: true }).click();
   await expect.poll(() => second.rating).toBe("liked");
-  await expect(deck.getByText("No Unrated Results")).toBeVisible();
+  await expect(deck.getByText("No unrated results.")).toBeVisible();
   await expect(remaining).toHaveText("0 Left");
-  await reviewFilters(page, ["Rating", "Liked"], ["Time", "Today"]);
+  await reviewFilters(page, ["Rating", "Liked"], ["Date", "Today"]);
   await expect(deck.getByText("Common Bird", { exact: true })).toBeVisible();
   await expect(remaining).toHaveText("1 Left");
   await expect(deck.getByText("Bird in Snow", { exact: true })).toBeHidden();
-  await (await toolbarSearch(deck)).fill("Summer Harbour");
-  await expect(deck.getByText("No Results to Review")).toBeVisible();
+  await (await toolbarSearch(deck, "Review")).fill("Summer Harbour");
+  await expect(deck.getByText("No matches.")).toBeVisible();
   await showGalleryView(page, "Gallery");
   await expect(page).toHaveURL(/\/images$/);
   await expect(deck).toBeHidden();
   await expect(search).toHaveValue("Bird");
+});
+
+test("Review keeps the media in place between short and long titles", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Phones only");
+  const state = await fixtures(page);
+  const titles = [
+    "Bird",
+    "A long-tailed bird crossing a wide frozen lake at dawn beneath a pale sky and distant mountains",
+  ];
+  state.gallery.push(result("short", titles[0]), result("long", titles[1]));
+  await page.goto("/images/review");
+  await reviewFilters(page, ["Viewed Status", "All"]);
+  const card = page.getByRole("group", { name: "Current Gallery Image", exact: true });
+  const header = card.getByRole("group", { name: "Result Header", exact: true });
+  const shown = (await header.locator("strong").textContent())!;
+  const next = titles.find((title) => title !== shown)!;
+  // The zoomable picture, not the still that stands in while its code loads.
+  const picture = (title: string) =>
+    card
+      .getByRole("button", { name: "Change Image Zoom", exact: true })
+      .getByRole("img", { name: title, exact: true });
+  const mediaBox = async (title: string) => {
+    const box = await picture(title).boundingBox();
+    return box && [box.x, box.y, box.width, box.height].map(Math.round);
+  };
+  await expect(picture(shown)).toBeVisible();
+  const before = await mediaBox(shown);
+  await page.getByRole("button", { name: "Accept", exact: true }).click();
+  await expect(header.locator("strong")).toHaveText(next);
+  await expect.poll(() => mediaBox(next)).toEqual(before);
 });
 
 test("Gallery and Review filter for Chat, Dream and neither source", async ({ page, isMobile }) => {
@@ -176,7 +216,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await galleryFilters.click();
   await page
     .getByRole("group", { name: "Origin", exact: true })
-    .getByRole("button", { name: "Neither" })
+    .getByText("Neither", { exact: true })
     .click();
   await page.keyboard.press("Escape");
   await expect(galleryFilters).toHaveAttribute("aria-expanded", "false");
@@ -197,8 +237,8 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   const removeChat = page.getByRole("button", { name: "Remove Chat Filter", exact: true });
   await reviewFilterTrigger.click();
   const origin = page.getByRole("group", { name: "Origin", exact: true });
-  await origin.getByRole("button", { name: "Neither", exact: true }).click();
-  await origin.getByRole("button", { name: "Chat", exact: true }).click();
+  await origin.getByText("Neither", { exact: true }).click();
+  await origin.getByText("Chat", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Chat Bird", { exact: true })).toBeVisible();
   if (isMobile) {
@@ -208,7 +248,7 @@ test("Gallery and Review filter for Chat, Dream and neither source", async ({ pa
   await removeChat.click();
   await expect(removeChat).toBeHidden();
   if (!isMobile) await reviewFilterTrigger.click();
-  await origin.getByRole("button", { name: "Dream", exact: true }).click();
+  await origin.getByText("Dream", { exact: true }).click();
   await page.keyboard.press("Escape");
   await expect(card.getByText("Dream Bird", { exact: true })).toBeVisible();
 });
@@ -256,14 +296,9 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   const card = deck.getByRole("group", { name: "Current Gallery Image", exact: true });
   const sort = deck.getByRole("button", { name: "Sort Review" });
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
-  await card.getByRole("button", { name: "View", exact: true }).click();
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeVisible();
   await expect.poll(() => state.gallery.find(({ id }) => id === newest.id)?.viewed).toBe(true);
   expect(state.gallery.find(({ id }) => id === newest.id)?.libraryReviewedAt).toBeUndefined();
   expect(state.gallery.find(({ id }) => id === newest.id)?.rating).toBeUndefined();
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("dialog", { name: "Preview", exact: true })).toBeHidden();
-  await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Viewed"]);
   await expect(card.getByText("Previously Viewed Bird", { exact: true })).toBeVisible();
   await reviewFilters(page, ["Viewed Status", "Unviewed"]);
@@ -300,7 +335,7 @@ test("Gallery Review sorts results and Undo restores a card after changing sort"
   await expect(card.getByText("Newest Bird", { exact: true })).toBeVisible();
 });
 
-test("Gallery Review runs Animate and Report while keeping the source, sort and Undo", async ({
+test("Gallery Review runs Animate and Report while keeping the source, sort and Undo @shared", async ({
   page,
 }) => {
   const state = await fixtures(page);
@@ -339,16 +374,16 @@ test("Gallery Review runs Animate and Report while keeping the source, sort and 
     "Undo",
     "Report",
     "Dislike",
-    "Super Like",
+    "Like",
     "Accept",
     "Animate",
-    "Suggestions",
+    "AI",
   ].entries())
     await expect(actions.getByRole("button").nth(index)).toHaveAccessibleName(name);
   await actions.getByRole("button", { name: "Animate", exact: true }).click();
   const animate = page.getByRole("menu", { name: "Animate", exact: true });
   await animate.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
-  await animate.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(animate, "Subject Movement");
   await animate.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const review = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = review.getByRole("textbox", { name: "Prompt", exact: true });
@@ -453,8 +488,8 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
   await deck.getByRole("button", { name: "Accept", exact: true }).click();
   await expect(card.getByText("Review Result 1", { exact: true })).toBeVisible();
   await expect.poll(() => [...asked].sort()).toEqual(warmed(7, 2));
-  await deck.getByRole("button", { name: "Suggestions", exact: true }).click();
-  const menu = page.getByRole("menu", { name: "Suggestions", exact: true });
+  await deck.getByRole("button", { name: "AI", exact: true }).click();
+  const menu = page.getByRole("menu", { name: "AI", exact: true });
   const chosen = page.waitForRequest(
     (request) =>
       request.url().endsWith("/api/suggestions") && request.postDataJSON().surface === "change",
@@ -470,6 +505,13 @@ test("Gallery Review loads the next five Suggestions across pages and reuses the
     request: "change the light",
   });
   expect([...asked].sort()).toEqual(warmed(7, 2));
+  // Cancelling a dialog a menu opened returns focus to the menu's control.
+  const ai = deck.getByRole("button", { name: "AI", exact: true });
+  await ai.click();
+  await menu.getByRole("menuitem", { name: "Custom…", exact: true }).click();
+  await editor.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(editor).toBeHidden();
+  await expect(ai).toBeFocused();
 });
 
 test("Video Review opened directly leaves for the video gallery", async ({ page }) => {

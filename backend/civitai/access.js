@@ -1,6 +1,4 @@
-export function isCivitaiHost(host) {
-  return host === "civitai.com" || host === "civitai.red";
-}
+import { isCivitaiDomain, isCivitaiHost } from "../../shared/civitai.ts";
 
 /** Whether the deployment set a Civitai API token, never the token itself. */
 export function civitaiTokenStatus() {
@@ -9,9 +7,11 @@ export function civitaiTokenStatus() {
 
 export function civitaiAssetUrl(value) {
   const url = new URL(value);
-  const allowed = ["civitai.com", "civitai.red", "r2.cloudflarestorage.com"].some(
-    (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`),
-  );
+  // Civitai's files download from Cloudflare R2.
+  const allowed =
+    isCivitaiDomain(url.hostname) ||
+    url.hostname === "r2.cloudflarestorage.com" ||
+    url.hostname.endsWith(".r2.cloudflarestorage.com");
   if (!allowed) throw new Error("Unsupported Civitai address.");
   if (url.protocol !== "https:" || url.username || url.password || (url.port && url.port !== "443"))
     throw new Error("Unsupported Civitai address.");
@@ -28,7 +28,7 @@ export async function civitaiFetch(
   for (let hop = 0; hop < 6; hop += 1) {
     const headers = new Headers(init.headers);
     headers.delete("authorization");
-    if (!media && token && url.hostname === "civitai.com")
+    if (!media && token && isCivitaiHost(url.hostname))
       headers.set("authorization", `Bearer ${token}`);
     let response;
     try {
@@ -57,24 +57,31 @@ export async function limitedBody(response, limit) {
   return Buffer.concat(chunks);
 }
 
-export async function civitaiJson(pathname, { request = civitaiFetch } = {}) {
+/** `limit` caps the answer's size; a page of explicit models with their versions runs to 6 MB. */
+export async function civitaiJson(
+  pathname,
+  { request = civitaiFetch, limit = 4 * 1024 * 1024 } = {},
+) {
   const response = await request(`https://civitai.com/api/v1/${pathname}`, {
     signal: AbortSignal.timeout(30000),
   });
   if (!response.ok) {
     await response.body?.cancel();
-    throw new Error(
-      response.status === 401 || response.status === 403
-        ? "Civitai requires a token or access to this resource."
-        : response.status === 404
-          ? "That Civitai resource is unavailable."
-          : response.status === 429
-            ? "Civitai is busy. Try again shortly."
-            : `Civitai answered HTTP ${response.status}.`,
+    throw Object.assign(
+      new Error(
+        response.status === 401 || response.status === 403
+          ? "Civitai requires a token or access to this resource."
+          : response.status === 404
+            ? "That Civitai resource is unavailable."
+            : response.status === 429
+              ? "Civitai is busy. Try again shortly."
+              : `Civitai answered HTTP ${response.status}.`,
+      ),
+      { status: response.status },
     );
   }
   try {
-    return JSON.parse((await limitedBody(response, 4 * 1024 * 1024)).toString());
+    return JSON.parse((await limitedBody(response, limit)).toString());
   } catch {
     throw new Error("Civitai returned unreadable metadata.");
   }

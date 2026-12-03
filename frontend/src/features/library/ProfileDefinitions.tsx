@@ -1,15 +1,16 @@
-import { Alert, Badge, Button, Menu, Popover, Stack, Text } from "@mantine/core";
+import { Alert, Badge, Button, HoverCard, Menu, Stack, Text } from "@mantine/core";
 import { useFileDialog } from "@mantine/hooks";
 import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ChevronDown } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { api, post } from "../../api";
 import { copyText } from "../../ui/clipboard";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
+import { AiFlag } from "../../ui/NameWithFlags";
 import {
   FilterChoices,
   SectionHeader,
@@ -17,8 +18,10 @@ import {
   ToolbarAction,
 } from "../../ui/SectionToolbar";
 import { usePhone, useTouch } from "../../ui/usePhone";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { modelFamilyLabel } from "../generation/modelFamily";
+import { profileReadiness } from "../generation/ProfilePicker";
 import { ConvertToRadiance } from "./ConvertToRadiance";
 import {
   DefinitionEditor,
@@ -44,11 +47,6 @@ interface GuideRow {
   aiDrafted?: boolean;
   /** When it was last saved; empty for a seeded guide never edited. */
   editedAt: string;
-}
-/** Which guide each profile uses: its own binding (by runtime id), else its family's for its kind. */
-interface GuideBindings {
-  families: Record<string, Record<string, string>>;
-  profiles: Record<string, { pack?: string }>;
 }
 export const guidesQuery = queryOptions({
   queryKey: [...definitionsKey, "guide"],
@@ -81,14 +79,6 @@ function Version({ version }: { version: number }) {
     </Text>
   );
 }
-
-/** A drafted definition's AI badge, after its name. */
-const aiBadge = (aiDrafted?: boolean) =>
-  aiDrafted && (
-    <Badge component="span" size="sm" color="orange">
-      AI
-    </Badge>
-  );
 
 /** The definition editor that is open: an existing ID, or "" with `creating` for a new one. */
 interface Editing {
@@ -129,30 +119,16 @@ function DefinitionVersions({
  * Library › Guides; every editor save refreshes them under "definition-list".
  */
 function useDefinitions() {
-  // Family names come with the models list; following it re-labels once they arrive.
-  useQuery(modelsQuery);
   const profileList = useQuery(editableProfilesQuery);
   const guideList = useQuery(guidesQuery);
-  const bindings = useQuery({
-    queryKey: [...definitionsKey, "guide-bindings"],
-    queryFn: () => api<{ bindings: GuideBindings }>("/api/profiles/guide-bindings"),
-  }).data?.bindings;
   const profiles = profileList.data?.profiles || [];
   const guides = guideList.data?.packs || [];
-  // Guide bindings record the runtime id, `custom:` plus the definition's id.
-  const guideIdOf = (entry: ProfileRow) =>
-    bindings?.profiles[`custom:${entry.id}`]?.pack ??
-    (entry.family ? bindings?.families[entry.family]?.[entry.kind] : undefined);
   const guideNames = new Map(guides.map((entry) => [entry.packId, entry.name]));
-  const guideOf = (entry: ProfileRow) => {
-    const id = guideIdOf(entry);
-    return id && (guideNames.get(id) || id);
-  };
-  // Each guide's profiles, by name.
-  const users = new Map<string, string[]>();
+  const guideOf = (entry: ProfileRow) =>
+    entry.guideId && (guideNames.get(entry.guideId) || entry.guideId);
+  const users = new Map<string, ProfileRow[]>();
   for (const entry of profiles) {
-    const guide = guideIdOf(entry);
-    if (guide) users.set(guide, [...(users.get(guide) || []), entry.name || entry.id]);
+    if (entry.guideId) users.set(entry.guideId, [...(users.get(entry.guideId) || []), entry]);
   }
   return { profileList, guideList, profiles, guides, guideOf, users };
 }
@@ -266,6 +242,7 @@ function DeleteDefinition({ deleting, close }: { deleting: Deleting | null; clos
 
 /** Library › Profiles: generation profiles under the section's toolbar; each keeps its saved versions. */
 export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
+  const civitai = useCivitaiLink();
   const phone = usePhone();
   const touch = useTouch();
   const [profileQuery, setProfileQuery] = useState("");
@@ -276,6 +253,14 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   const [deleting, setDeleting] = useState<Deleting | null>(null);
   const { profileList, profiles, guideOf } = useDefinitions();
   const stats = useQuery(profileStatsQuery).data?.profiles;
+  const models = useQuery(modelsQuery);
+  const modelById = new Map(models.data?.profiles.map((model) => [model.id, model]));
+  const statusOf = (entry: ProfileRow): { label: string; color?: string } | undefined => {
+    if (entry.readable === false) return { label: "Unreadable", color: "red" };
+    if (!models.data) return models.isError ? { label: "Unknown" } : undefined;
+    const model = modelById.get(entry.profileId);
+    return model ? profileReadiness(model, models.data.workers) : { label: "Not in Picker" };
+  };
   const families = [
     ...new Set(profiles.flatMap((entry) => (entry.family ? [entry.family] : []))),
   ].sort((a, b) => compareNames(modelFamilyLabel(a), modelFamilyLabel(b)));
@@ -284,8 +269,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
       ? selectedFamily
       : null;
   const profileRows = family ? profiles.filter((entry) => entry.family === family) : profiles;
-  // Runs record the runtime id, `custom:` plus the definition's id.
-  const statsOf = (id: string) => stats?.[`custom:${id}`] || stats?.[id];
+  const statsOf = (entry: ProfileRow) => stats?.[entry.profileId];
   // A copy of the profile's file under `<id>-copy` (or the next free `<id>-copy-<n>`), named
   // "… Copy", opened in the editor to create.
   const duplicating = useMutation({
@@ -353,15 +337,21 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
           actions={
             <>
               <ToolbarAction
+                label="Browse Civitai"
+                icon={icons.browse}
+                variant="default"
+                onClick={() => civitai.open("models", ["Checkpoint"])}
+              />
+              <ToolbarAction
                 label="Download All"
                 icon={icons.download}
                 href="/api/profiles/export"
-                iconOnly
+                variant="default"
               />
               <ToolbarAction
                 label="Import"
-                icon={icons.upload}
-                loading={importing.isPending}
+                icon={icons.import}
+                disabled={importing.isPending}
                 onClick={workflowFile.open}
               />
             </>
@@ -395,7 +385,7 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
               guideOf(entry),
             ]}
             initialSort={{ key: "kind", descending: false }}
-            empty={profiles.length ? "No Matches" : "No Models"}
+            empty={profiles.length ? "No matches." : "No models."}
             columns={[
               {
                 key: "kind",
@@ -427,26 +417,22 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
                     <TableRecord
                       name={entry.name || entry.id}
                       flags={
-                        (entry.aiDrafted || statsOf(entry.id)?.failing) && (
+                        (entry.aiDrafted || statsOf(entry)?.failing) && (
                           <>
-                            {aiBadge(entry.aiDrafted)}
-                            {statsOf(entry.id)?.failing && (
-                              <Badge size="sm" color="red">
-                                Failing
-                              </Badge>
-                            )}
+                            {entry.aiDrafted && <AiFlag />}
+                            {statsOf(entry)?.failing && <Badge color="red">Failing</Badge>}
                           </>
                         )
                       }
                       openLabel={`Edit ${entry.name || entry.id}`}
                       onOpen={() => setEditing({ kind: "profile", id: entry.id })}
                       // Touch screens show no tooltips, so they list the figures below instead.
-                      tooltip={touch ? undefined : profileUse(statsOf(entry.id))}
+                      tooltip={touch ? undefined : profileUse(statsOf(entry))}
                       detail={entry.name ? entry.id : undefined}
                     />
                     {touch && (
                       <Text size="xs" c="dimmed">
-                        {profileUse(statsOf(entry.id))}
+                        {profileUse(statsOf(entry))}
                       </Text>
                     )}
                   </>
@@ -469,6 +455,21 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
                       : guideOf(entry) || "None"}
                   </Text>
                 ),
+              },
+              {
+                key: "status",
+                header: "Status",
+                sortValue: (entry) => statusOf(entry)?.label,
+                cell: (entry) => {
+                  const status = statusOf(entry);
+                  return status?.color ? (
+                    <Badge color={status.color}>{status.label}</Badge>
+                  ) : (
+                    <Text size={phone ? "xs" : "sm"} c="dimmed">
+                      {status?.label}
+                    </Text>
+                  );
+                },
               },
               {
                 key: "updated",
@@ -528,13 +529,8 @@ export function ProfileDefinitions({ heading }: { heading: ReactNode }) {
   );
 }
 
-/**
- * A guide's profile count, which reveals their names in a popover: on hover where there is a
- * pointer that hovers, and on tap or click everywhere.
- */
-function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: string[] }) {
-  const [opened, setOpened] = useState(false);
-  const touch = useTouch();
+/** A guide's profile count, which reveals their names on hover, focus or tap. */
+function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: ProfileRow[] }) {
   if (!profiles.length)
     return (
       <Text size="sm" c="dimmed">
@@ -542,37 +538,35 @@ function UsedBy({ guide, profiles = [] }: { guide: string; profiles?: string[] }
       </Text>
     );
   return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" shadow="md">
-      <Popover.Target>
+    <HoverCard position="bottom-start" events={{ hover: true, focus: true, touch: true }}>
+      <HoverCard.Target>
         <Button
           size="compact-sm"
           variant="subtle"
           color="gray"
           rightSection={<ChevronDown size={12} />}
-          aria-expanded={opened}
-          // A hover has opened it already, so a click there keeps it open; a tap toggles it.
-          onClick={() => setOpened(touch ? !opened : true)}
-          // Focus stays on the count, so Escape closes the popover from here; the Library beneath
-          // stays open, as a layer was above it when the key went down.
-          onKeyDown={(event) => event.key === "Escape" && setOpened(false)}
-          {...(!touch && {
-            onMouseEnter: () => setOpened(true),
-            onMouseLeave: () => setOpened(false),
-          })}
         >
           {plural(profiles.length, "Model")}
         </Button>
-      </Popover.Target>
-      <Popover.Dropdown aria-label={`Models Using ${guide}`} aria-labelledby="" p="sm" maw={320}>
+      </HoverCard.Target>
+      <HoverCard.Dropdown
+        aria-label={`Models Using ${guide}`}
+        aria-labelledby=""
+        data-hover-card
+        p="sm"
+        maw={320}
+      >
         <Stack gap={4}>
-          {[...profiles].sort().map((name) => (
-            <Text key={name} size="sm">
-              {name}
-            </Text>
-          ))}
+          {[...profiles]
+            .sort((a, b) => compareNames(a.name || a.id, b.name || b.id))
+            .map(({ id, name }) => (
+              <Text key={id} size="sm">
+                {name || id}
+              </Text>
+            ))}
         </Stack>
-      </Popover.Dropdown>
-    </Popover>
+      </HoverCard.Dropdown>
+    </HoverCard>
   );
 }
 
@@ -618,7 +612,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
           query={guideQuery}
           searchText={(entry) => [entry.name, entry.packId]}
           initialSort={{ key: "name", descending: false }}
-          empty="No Guides"
+          empty="No guides."
           columns={[
             {
               key: "name",
@@ -628,7 +622,7 @@ export function GuideDefinitions({ heading }: { heading: ReactNode }) {
               cell: (entry) => (
                 <TableRecord
                   name={entry.name}
-                  flags={aiBadge(entry.aiDrafted)}
+                  flags={entry.aiDrafted && <AiFlag />}
                   openLabel={`Edit ${entry.name}`}
                   onOpen={() => setEditing({ kind: "guide", id: entry.packId })}
                 />

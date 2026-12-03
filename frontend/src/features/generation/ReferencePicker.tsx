@@ -8,17 +8,11 @@ import { slotCapacity } from "../../../../shared/profiles";
 import type { GenerationInput, Profile, ReferenceAsset } from "../../types";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
 import { icons } from "../../ui/icons";
-import { SortMenu } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
-import { useGroupFeature } from "../auth/AccountGate";
 import { useRemembered } from "../auth/useRemembered";
-import { cardSortGroups, useCardListing } from "../characters/cardListing";
-import { CharacterChoices } from "../characters/CharacterChoices";
-import { PromptCardChoices } from "../characters/PromptCardChoices";
 import { pictureItem, useMediaPreview } from "../gallery/MediaPreview";
 import { chipProps } from "./chip";
-import { GalleryChoices, galleryTabs } from "./GalleryChoices";
-import { useDraft } from "./GenerationProvider";
+import { GalleryChoices } from "./GalleryChoices";
 import {
   controlRange,
   referenceDetails,
@@ -29,8 +23,8 @@ import {
 import {
   ChipContent,
   PickerGrid,
-  PickerHeader,
   PickerTile,
+  StackCount,
   UploadTile,
   usePickerChoices,
 } from "./Picker";
@@ -42,18 +36,12 @@ import {
   placeReference,
   referenceKey,
   referenceLabel,
+  targetMedia,
   useReferenceList,
   useReferencePlacement,
 } from "./references";
 import { ReferenceSlots, referenceCellType } from "./ReferenceSlots";
 import type { ReferenceBrowser } from "./useReferenceBrowser";
-
-/** The Library's cards, after the gallery's tabs, with Characters. */
-const cardTabs: typeof galleryTabs = [
-  { value: "characters", label: "Characters" },
-  { value: "outfits", label: "Outfits" },
-  { value: "scenes", label: "Scenes" },
-];
 
 export function ReferencePicker({
   value,
@@ -64,20 +52,7 @@ export function ReferencePicker({
   opened,
   onOpenedChange: setOpened,
   browser,
-  onCharacterProfile,
 }: {
-  /**
-   * Where the sheet may move the model for a picked character, which then takes the character's
-   * references and prompt: the composer's form (GenerationEditor) passes its draft's.
-   */
-  onCharacterProfile: (
-    profile: Profile,
-    next: {
-      references: ReferenceAsset[];
-      prompt: string;
-      cardParts?: GenerationInput["cardParts"];
-    },
-  ) => void;
   browser: ReferenceBrowser;
   value: ReferenceAsset[];
   onChange: (references: ReferenceAsset[]) => void;
@@ -89,12 +64,7 @@ export function ReferencePicker({
   onOpenedChange: (opened: boolean) => void;
 }) {
   const phone = usePhone();
-  // The open sheet follows the prompt its characters, outfits and scenes join.
-  const draft = useDraft(opened);
-  const prompt = String(draft.input.prompt || "");
-  const charactersOn = useGroupFeature("characters");
-  const [cardQuery, setCardQuery] = useState("");
-  // A dialog over the sheet, such as a preview or a card's editor, holds its focus and clicks.
+  // A dialog over the sheet, such as a preview, holds its focus and clicks.
   const [layer, setLayer] = useState(false);
   const list = useReferenceList({
     value,
@@ -137,14 +107,10 @@ export function ReferencePicker({
     onChange: (value: number) => onInputChange({ denoise: value }),
   };
   const chosen = browser.state.target;
-  const referenceTabs = charactersOn ? [galleryTabs, cardTabs] : [galleryTabs];
-  const tab = referenceTabs.flat().some((item) => item.value === browser.state.tab)
-    ? browser.state.tab
-    : "gallery";
-  const cardTab = tab !== "gallery" && tab !== "uploads" ? tab : undefined;
-  const cardOrder = useCardListing("references", cardTab ?? "characters");
   const [mediaSort, setMediaSort] = useRemembered<GallerySort>("reference-media-sort", "newest");
-  const target = slots.length ? nextReferenceTarget(active, profile, chosen) : null;
+  // A chosen video or audio slot takes the Gallery's videos whole.
+  const media = chosen ? targetMedia(profile, chosen.slot) : "image";
+  const target = slots.length ? nextReferenceTarget(active, profile, chosen, media) : null;
   function browse(patch: Partial<ReferenceBrowser["state"]>) {
     if (!("target" in patch)) browser.scroll.current = 0;
     browser.setState((previous) => ({ ...previous, ...patch }));
@@ -178,6 +144,8 @@ export function ReferencePicker({
     const current = list.get();
     const asset = current.find((reference) => referenceKey(reference) === key);
     if (!asset || into.replace === key) return;
+    // A picture never moves into a video or audio slot, nor a clip out of one.
+    if (targetMedia(profile, asset.slot) !== targetMedia(profile, into.slot)) return;
     if (referenceGroup(profile, asset.slot)[0].id === into.slot) {
       const other = current.findIndex((reference) => referenceKey(reference) === into.replace);
       if (other < 0) return;
@@ -229,15 +197,7 @@ export function ReferencePicker({
     },
   };
   const count = capacity > 0 && (
-    <Text
-      span
-      size="xs"
-      c="dimmed"
-      style={{ whiteSpace: "nowrap" }}
-      aria-label={`${active.length} of ${capacity} References`}
-    >
-      {active.length}/{capacity}
-    </Text>
+    <StackCount active={active.length} capacity={capacity} noun="References" />
   );
   // Choosing a slot opens the choices on phones.
   const stackContent = (
@@ -324,96 +284,44 @@ export function ReferencePicker({
       // position.
       flex={phone ? 1 : undefined}
       mih={0}
-      h={phone ? undefined : "min(70dvh, 620px)"}
+      h={phone ? undefined : "var(--studio-picker-height)"}
       {...fileProps}
     >
-      {cardTab && (
-        <PickerHeader
-          label="References"
-          searched={cardTabs.find((item) => item.value === cardTab)?.label}
-          tabs={referenceTabs}
-          tab={tab}
-          onTabChange={(tab) => browse({ tab })}
-          query={cardQuery}
-          onQueryChange={setCardQuery}
-          actions={
-            <SortMenu
-              label="Sort References"
-              groups={cardSortGroups}
-              value={cardOrder.sort}
-              onChange={cardOrder.setSort}
-            />
-          }
-        />
-      )}
-      {tab === "outfits" || tab === "scenes" ? (
-        <PromptCardChoices
-          kind={tab}
-          query={cardQuery}
-          sort={cardOrder.sort}
-          prompt={prompt}
-          parts={input.cardParts}
-          onChange={(prompt, cardParts) => onInputChange({ prompt, cardParts })}
-          onLayer={setLayer}
-        />
-      ) : tab === "characters" ? (
-        <CharacterChoices
-          query={cardQuery}
-          sort={cardOrder.sort}
-          references={references}
-          prompt={prompt}
-          parts={input.cardParts}
-          profile={profile}
-          switchable
-          onChange={(next) => {
-            const editor = next.profile;
-            // The composer's draft moves to the character's model, its images and prompt with it.
-            if (editor) onCharacterProfile(editor, next);
-            else {
-              list.set(next.references);
-              onInputChange({ prompt: next.prompt, cardParts: next.cardParts });
-            }
-            settle();
-          }}
-          onLayer={setLayer}
-        />
-      ) : (
-        <GalleryChoices
-          label="References"
-          more={charactersOn ? [cardTabs] : []}
-          browser={browser}
-          enabled={opened}
-          sorting={{ value: mediaSort, onChange: setMediaSort }}
-          notice={
-            !target && (
-              <Text size="xs" c="dimmed">
-                {slots.length
-                  ? "All slots are filled. Choose a reference to replace it, or a selected image to remove it."
-                  : "This model doesn't take references."}
-              </Text>
-            )
-          }
-          uploadTile={uploadTile}
-          tile={(item, name) => {
-            const matches = (reference: ReferenceAsset) => reference.galleryItemId === item.id;
-            const selected = references.some(matches);
-            // A selected image removes on a second tap, except into a chosen slot, so one image
-            // can still play several roles.
-            const removes = selected && !chosen;
-            return {
-              label: `${removes ? "Remove" : "Use"} reference: ${name}`,
-              selected,
-              disabled: !target || placement.adding,
-              onToggle: () => {
-                if (!removes) return addGalleryItem(item);
-                list.set(list.get().filter((asset) => !matches(asset)));
-                settle();
-              },
-            };
-          }}
-          onLayer={setLayer}
-        />
-      )}
+      <GalleryChoices
+        label="References"
+        kind={media === "image" ? "image" : "video"}
+        browser={browser}
+        enabled={opened}
+        sorting={{ value: mediaSort, onChange: setMediaSort }}
+        notice={
+          !target && (
+            <Text size="xs" c="dimmed">
+              {slots.length
+                ? "All slots are filled. Choose a reference to replace it, or a selected image to remove it."
+                : "This model doesn't take references."}
+            </Text>
+          )
+        }
+        uploadTile={media === "image" ? uploadTile : undefined}
+        tile={(item, name) => {
+          const matches = (reference: ReferenceAsset) => reference.galleryItemId === item.id;
+          const selected = references.some(matches);
+          // A selected image removes on a second tap, except into a chosen slot, so one image
+          // can still play several roles.
+          const removes = selected && !chosen;
+          return {
+            label: `${removes ? "Remove" : "Use"} reference: ${name}`,
+            selected,
+            disabled: !target || placement.adding,
+            onToggle: () => {
+              if (!removes) return addGalleryItem(item);
+              list.set(list.get().filter((asset) => !matches(asset)));
+              settle();
+            },
+          };
+        }}
+        onLayer={setLayer}
+      />
     </Stack>
   );
   const missing = profile?.mediaInputs?.some(

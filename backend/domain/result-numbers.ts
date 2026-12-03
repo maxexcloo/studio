@@ -18,7 +18,7 @@ const createTable =
   "CREATE TABLE IF NOT EXISTS studio_result_numbers (owner_id TEXT NOT NULL, number INTEGER NOT NULL, job_id TEXT NOT NULL, output_index INTEGER NOT NULL, PRIMARY KEY (owner_id, number), UNIQUE (owner_id, job_id, output_index))";
 
 const key = (jobId: string, index: number) => `${jobId}\n${index}`;
-const outputIndex = (item: Numbered) => (Number.isInteger(item.index) ? item.index! : 0);
+const storedIndex = (item: Numbered) => (Number.isInteger(item.index) ? item.index! : 0);
 const time = (item: Numbered) => Date.parse(item.createdAt || "") || 0;
 
 /**
@@ -47,18 +47,18 @@ export function createResultNumbers({
   ) {
     const fresh = new Map<string, Numbered>();
     for (const item of items) {
-      const id = key(item.jobId!, outputIndex(item));
+      const id = key(item.jobId!, storedIndex(item));
       if (!entry.byKey.has(id) && !fresh.has(id)) fresh.set(id, item);
     }
     if (!fresh.size) return;
     const ordered = [...fresh.values()].sort(
-      (a, b) => time(a) - time(b) || outputIndex(a) - outputIndex(b),
+      (a, b) => time(a) - time(b) || storedIndex(a) - storedIndex(b),
     );
     db.exec("BEGIN IMMEDIATE");
     try {
       for (const item of ordered) {
-        insert.run(ownerId, entry.next, item.jobId!, outputIndex(item));
-        entry.byKey.set(key(item.jobId!, outputIndex(item)), entry.next++);
+        insert.run(ownerId, entry.next, item.jobId!, storedIndex(item));
+        entry.byKey.set(key(item.jobId!, storedIndex(item)), entry.next++);
       }
       db.exec("COMMIT");
     } catch (error) {
@@ -99,7 +99,7 @@ export function createResultNumbers({
       return items.map((item) => {
         const number =
           item.jobId &&
-          owners.get(item.ownerId || "")?.byKey.get(key(item.jobId, outputIndex(item)));
+          owners.get(item.ownerId || "")?.byKey.get(key(item.jobId, storedIndex(item)));
         return number ? { ...item, number } : item;
       });
     },

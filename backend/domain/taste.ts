@@ -26,7 +26,7 @@ import {
 } from "../persistence/runtime.ts";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse } from "./admission.ts";
-import { type RouteAccount, directRoute } from "./direct-route.ts";
+import { type RouteAccount, directRoute, failure } from "./direct-route.ts";
 import { ruleBans } from "./dream-concepts.ts";
 import { agePools, likeLedger } from "./like-spread.ts";
 import { australianEnglish } from "./writing-standard.ts";
@@ -217,7 +217,6 @@ const summariseAfter = 10;
 const summariseGapMs = 10 * 60_000;
 /** The longest summary of learnt taste a text model reads, in characters. */
 const maxTasteSummary = 1000;
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const instructions = () => promptInstruction("summarise-taste", { australianEnglish });
 const loraText = (lora: TasteLora) =>
   typeof lora === "string"
@@ -1136,7 +1135,7 @@ export function registerTasteRoutes(
       return show(ownerId, await work);
     } catch (error) {
       const { status = 500, message } = error as Error & { status?: number };
-      return { status, payload: { ok: false, error: message } };
+      return { status, payload: { error: message } };
     }
   };
   directRoute(app, "GET", "/api/taste", (account) =>
@@ -1150,7 +1149,7 @@ export function registerTasteRoutes(
       Array.isArray(preferences) ||
       !Object.entries(preferences).every(([key, value]) => fits(key, value))
     )
-      return { status: 400, payload: { ok: false, error: "Supply valid taste preferences." } };
+      return { status: 400, payload: { error: "Supply valid taste preferences." } };
     const clean = Object.fromEntries(
       Object.entries(preferences as Record<string, unknown>).map(([key, value]) => [
         key,

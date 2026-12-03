@@ -120,6 +120,7 @@ export function GalleryReview({
           view={view}
           query={search}
           onQueryChange={setSearch}
+          searchLabel="Search Review"
           sort={{
             label: "Sort Review",
             groups: [galleryReviewSortLabels],
@@ -147,7 +148,7 @@ export function GalleryReview({
                 comparison
                 datePicker={
                   <FilterChoices
-                    label="Time"
+                    label="Date"
                     data={times}
                     value={time || filters.date || null}
                     onChange={(value) => {
@@ -209,7 +210,6 @@ function GalleryReviewDeck({
   return (
     <DreamDeck
       key={JSON.stringify([sort, listing.filters])}
-      quickRating
       items={[]}
       setDecided={setDecided}
       history={history}
@@ -234,9 +234,12 @@ function GalleryReviewDeck({
           </Alert>
         ) : (
           <EmptyState fill>
-            {listing.filters.rating === "unrated" && !listing.filters.viewed
-              ? "No Unrated Results"
-              : "No Results to Review"}
+            {/* A search that found nothing, rather than one reviewed through. */}
+            {listing.search && !history.length
+              ? "No matches."
+              : listing.filters.rating === "unrated" && !listing.filters.viewed
+                ? "No unrated results."
+                : "No results to review."}
           </EmptyState>
         )
       }

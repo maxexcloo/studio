@@ -27,7 +27,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       uploaded(item);
       return { status: 201, payload: { ok: true, asset } };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   });
 
@@ -71,7 +71,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       uploaded(item);
       return { status: 201, payload: { ok: true, asset, itemId: item.id } };
     } catch (error) {
-      return { status: 404, payload: { ok: false, error: error.message } };
+      return { status: 404, payload: { error: error.message } };
     }
   });
 
@@ -85,14 +85,16 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
           body?.frame === "last" || (Number.isInteger(body?.frame) && body.frame >= 0)
             ? body.frame
             : "",
+        // The whole video, for a video or audio slot.
+        clip: body?.clip === true,
       });
       return { status: 200, payload: { ok: true, asset } };
     } catch (error) {
-      return { status: 404, payload: { ok: false, error: error.message } };
+      return { status: 404, payload: { error: error.message } };
     }
   });
 
-  const gone = (res) => res.status(404).json({ ok: false, error: "That reference image is gone." });
+  const gone = (res) => res.status(404).json({ error: "That reference image is gone." });
 
   app.get("/api/reference-assets/:id", (req, res) => {
     try {
@@ -114,7 +116,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
         headers: { "Cache-Control": "private, max-age=3600" },
       };
     } catch {
-      return { status: 404, payload: { ok: false, error: "That reference image is gone." } };
+      return { status: 404, payload: { error: "That reference image is gone." } };
     }
   });
 
@@ -129,7 +131,7 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
       try {
         ({ buffer } = await bytesForReferenceAccount(account, params.id));
       } catch {
-        return { status: 404, payload: { ok: false, error: "That reference image is gone." } };
+        return { status: 404, payload: { error: "That reference image is gone." } };
       }
       try {
         const content = await subjectMask(buffer, stop);
@@ -143,7 +145,6 @@ export function registerReferenceRoutes(app, { uploaded = () => {} } = {}) {
         return {
           status: 503,
           payload: {
-            ok: false,
             error: "Studio couldn't select the subject. Try again or paint the mask.",
           },
         };

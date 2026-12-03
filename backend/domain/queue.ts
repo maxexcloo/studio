@@ -2,7 +2,6 @@ import { randomUUID } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 import { isDeepStrictEqual } from "node:util";
 
-import type { ResultContext } from "../../shared/characters.ts";
 import { type DreamInputs, type DreamResultSet, dreamTimingSettings } from "../../shared/dream.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import {
@@ -36,6 +35,8 @@ export interface JobObservation {
   permanent?: true;
   /** A residency check failed before contacting the generation endpoint. */
   deferredBeforeSubmission?: true;
+  /** A cloud refusal for quota or moderation, which a local model may run instead (`fallBack`). */
+  fallBack?: true;
   providerJobId?: string;
   backend?: string;
   progress?: Record<string, unknown>;
@@ -96,6 +97,8 @@ export interface QueueAdapter {
   slots?(resource: string): number;
   /** Why a job must wait despite a free slot beside accepted work on its resource. */
   slotWait?(job: OwnedJob, running: OwnedJob[]): Promise<string | undefined>;
+  /** The local input and resource a refused cloud job continues on, if one can run it. */
+  fallBack?(job: OwnedJob): Promise<Pick<OwnedJob, "input" | "resource"> | undefined>;
 }
 
 /** One adapter that hands each job to the adapter `pick` chooses for it. */
@@ -128,7 +131,8 @@ export interface WrittenPrompt {
   brief?: string;
   title?: string;
   motifs?: string[];
-  cardContext?: ResultContext;
+  /** The LoRAs the job loads instead, where writing left some out. */
+  loras?: GenerationInput["loras"];
   /** What fed a Dream idea, added to what admission recorded (`DreamOrigin`). */
   inputs?: DreamInputs;
 }
@@ -165,6 +169,7 @@ export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
     input: {
       ...job.input,
       prompt: written.prompt,
+      ...(written.loras ? { loras: written.loras } : {}),
       ...(setTitle && { resultSet: { ...set, title: setTitle } }),
       writing: {
         ...(job.input.writing as PromptWriting),
@@ -182,7 +187,6 @@ export function writtenJob(job: OwnedJob, written: WrittenPrompt): OwnedJob {
             ...(written.why ? { why: written.why } : {}),
             ...(written.brief ? { brief: written.brief } : {}),
             ...(written.motifs ? { motifs: written.motifs } : {}),
-            ...(written.cardContext ? { cardContext: written.cardContext } : {}),
             ...(written.inputs ? { inputs: { ...job.dream.inputs, ...written.inputs } } : {}),
           },
         }
@@ -651,6 +655,7 @@ export class GenerationQueue {
         this.noteCompleted(completed);
         await this.adapter.settled?.(completed);
       } else if (terminalStatuses.has(job.status)) {
+        if (observed.fallBack && (await this.continueLocally(job))) return;
         await this.finishStopped(job);
       } else {
         job = saveObservation(latest, observation);
@@ -966,6 +971,7 @@ export class GenerationQueue {
                 continue;
               }
               const observed = { ...latest, ...observation };
+              if (observation.fallBack && (await this.continueLocally(observed))) continue;
               let submitted = this.store.save(
                 observation.status === "completed" ? this.saving(observed) : observed,
               );
@@ -1063,6 +1069,48 @@ export class GenerationQueue {
         progress: undefined,
         reason: outcome.reason || "Cancelled.",
       });
+  }
+
+  /**
+   * Queues a cloud job refused for quota or moderation again in place, on the local model
+   * `fallBack` picks, once: the same job continues there, recording `input.fallbackFrom`. False
+   * leaves it to fail.
+   */
+  private async continueLocally(job: OwnedJob) {
+    if (job.cancelRequested || job.input.fallbackFrom || !this.adapter.fallBack) return false;
+    const local = await this.adapter.fallBack(job).catch((error: Error) => {
+      logWarning("Couldn't move a refused cloud job to a local model", {
+        job: job.id,
+        reason: error.message,
+      });
+      return undefined;
+    });
+    const latest = this.store.job(job.ownerId, job.id);
+    if (!local || !latest || latest.cancelRequested || terminalStatuses.has(latest.status))
+      return false;
+    this.acceptedIds.delete(job.id);
+    this.progressSeen.delete(job.id);
+    this.adapter.releaseAdmission?.(job);
+    this.store.save({
+      ...latest,
+      ...local,
+      backend: local.resource.startsWith("worker:")
+        ? local.resource.slice("worker:".length)
+        : undefined,
+      status: "queued",
+      reason: "",
+      providerJobId: undefined,
+      admittedAt: undefined,
+      progress: undefined,
+      items: [],
+      outputs: [],
+    });
+    logEvent("Moved a refused cloud job to a local model", {
+      job: job.id,
+      profile: modelOf(local.input),
+      worker: local.resource,
+    });
+    return true;
   }
 
   /** Finalises confirmed provider work, and retries an automatic stall on another worker once. */
@@ -1356,7 +1404,6 @@ export class GenerationQueue {
             priority: job.priority,
             dream: job.dream,
             faceRedo: job.faceRedo,
-            exactReferences: job.exactReferences,
           }
         : {}),
       queueBatch: (replaces && job.queueBatch) || firstId,

@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 
-import { type Card, type CardKind, cardKinds } from "../../shared/characters.ts";
+import type { Character } from "../../shared/characters.ts";
 import {
   type ChangeBy,
   type Project,
@@ -21,6 +21,7 @@ import {
 } from "../../shared/projects.ts";
 import { type Resolution, resolutions } from "../../shared/resolution.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
+import { failure } from "./direct-route.ts";
 
 /** Each chat's project and when the chat last asked for something (Dream takes over a quiet one). */
 export type Chats = Record<string, { projectId: string; at: string }>;
@@ -46,7 +47,6 @@ interface ProjectPatch {
 
 const maxProjects = 50;
 const maxChats = 200;
-const failure = (message: string, status: number) => Object.assign(new Error(message), { status });
 const text = (value: unknown, field: string, max: number) => {
   if (typeof value !== "string") throw failure(`Set ${field} to text.`, 400);
   if (value.trim().length > max)
@@ -161,13 +161,14 @@ export function projectPatch(body: unknown): ProjectPatch {
   }
   if (cards !== undefined) {
     if (!cards || typeof cards !== "object" || Array.isArray(cards))
-      throw failure("Choose cards to pin.", 400);
-    patch.cards = {};
-    for (const [kind, id] of Object.entries(cards)) {
-      if (!Object.hasOwn(cardKinds, kind) || typeof id !== "string" || !id || id.length > 100)
-        throw failure("Choose a saved Character, Outfit or Scene.", 400);
-      patch.cards[kind as CardKind] = id;
-    }
+      throw failure("Choose a person to pin.", 400);
+    const { characters: id, ...other } = cards;
+    if (
+      Object.keys(other).length ||
+      (id !== undefined && (typeof id !== "string" || !id || id.length > 100))
+    )
+      throw failure("Choose a saved person to pin.", 400);
+    patch.cards = id ? { characters: id } : {};
   }
   return patch;
 }
@@ -203,11 +204,11 @@ export function stylesWithChoice(styles: string, axis: string, choice: string) {
  * in the runtime document store as `projects:<ownerId>`.
  */
 export function createProjects({
-  cards,
+  characters,
   dataDir,
   now = Date.now,
 }: {
-  cards?: (ownerId: string) => Record<CardKind, Card[]> | null;
+  characters?: (ownerId: string) => Character[] | null;
   dataDir: string;
   now?: () => number;
 }) {
@@ -284,14 +285,10 @@ export function createProjects({
   };
   function checkCards(ownerId: string, patch: ProjectPatch, previous?: ProjectContent["cards"]) {
     if (!patch.cards) return;
-    const changed = (Object.keys(cardKinds) as CardKind[]).filter(
-      (kind) => patch.cards?.[kind] && patch.cards[kind] !== previous?.[kind],
-    );
-    if (!changed.length) return;
-    const owned = cards?.(ownerId);
-    for (const kind of changed)
-      if (!owned?.[kind].some((card) => card.id === patch.cards?.[kind]))
-        throw failure(`That ${cardKinds[kind].name} no longer exists in your Library.`, 400);
+    const id = patch.cards.characters;
+    if (!id || id === previous?.characters) return;
+    if (!characters?.(ownerId)?.some((character) => character.id === id))
+      throw failure("That person no longer exists in your Library.", 400);
   }
   /** Refuses a name another of the account's projects has, in any case. */
   function checkName(record: ProjectsRecord, name: string | undefined, id?: string) {

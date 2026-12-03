@@ -1,6 +1,5 @@
 // Studio MCP at /mcp: authentication, a server per request with the actor's tools, and the result, upload and export links.
 import crypto from "node:crypto";
-import fs from "node:fs";
 import path from "node:path";
 import { Readable } from "node:stream";
 
@@ -31,7 +30,7 @@ import { maxGenerationImages } from "./controls.js";
 import { createGuideLog, registerGenerateTools } from "./generate.js";
 import { controlInstructions, registerGpuTools } from "./gpu.js";
 import { registerManageTools } from "./manage.js";
-import { McpMedia, resultPage, uploadPage } from "./media.js";
+import { McpMedia, resultPage, resultsPage, uploadPage } from "./media.js";
 import { createChatChoices, registerProjectTool } from "./project.js";
 import { attachmentInstructions, maxUploadBytes, maxUploadMegabytes } from "./reference-uploads.js";
 import { registerResultTools } from "./results.js";
@@ -129,6 +128,8 @@ export function registerMcpRoutes(
     gatewayAdminTools = () => false,
     // What Chats receives of an account's taste (Settings › Taste), as lines.
     chatTaste = () => [],
+    // An account's saved preferences (account-preferences.js), whose action menu choices Reuse follows.
+    accountPreferences = () => ({}),
   } = {},
 ) {
   const mediaKey = environment.STUDIO_MCP_API_KEY;
@@ -178,12 +179,14 @@ export function registerMcpRoutes(
     assistantGateway && (!account || mayUseFeature(account, "promptAssistant"));
   const chatAssistant = createChatAssistantMemory({ dataDir });
   const chatChoices = createChatChoices({ dataDir });
-  // The studio's rescan or any model change refreshes MCP's per-owner catalogue cache.
+  // The studio's rescan, any model change or a finished placement change refreshes MCP's
+  // per-owner catalogue cache, whose profiles say whether their workers run.
   app.use("/api/models", (req, _res, next) => {
     if (req.method !== "GET" ? true : req.path === "/" && req.query.cached !== "1")
       media.invalidateProfiles();
     next();
   });
+  runtime?.onChange(() => media.invalidateProfiles());
   const reviewedGuides = createGuideLog({ dataDir });
   // Calls to generate in the dedupe window by conversation and arguments (generate dedupes repeats).
   const recentGenerates = new Map();
@@ -357,8 +360,16 @@ export function registerMcpRoutes(
     // A ref, number, option letter or job id as its job output (media.resolve).
     const resolveOutput = (value, signal) => media.resolve(owner, refs, value, { signal });
     const resolve = async (value, signal) => (await resolveOutput(value, signal)).jobId;
-    // A reference asset id, or a result's number or option letter ("#12", "B") as its image's.
+    // A reference asset ID, a gallery upload, or a result's number or option letter.
     const referenceAsset = async (value, signal) => {
+      const upload = media.uploadHandle(owner, value);
+      if (upload) {
+        const item = await media.galleryUpload(owner, upload, signal);
+        if (item.type !== "image") throw new Error("Choose an image upload as a reference.");
+        const [hit] = await media.uploadHits(owner, [item], 1, signal);
+        if (!hit) throw new Error(`No available reference for "${value}".`);
+        return hit.assetId;
+      }
       // A bare "2" could be an attachment's place as well as a result, so a result takes its #.
       if (/^\s*\d+\s*$/.test(value))
         throw new Error(
@@ -385,6 +396,7 @@ export function registerMcpRoutes(
             ? controlInstructions
             : [
                 mediaInstructions(),
+                "Use the model's generation defaults for size, steps and other controls unless the user asks to change them. Choose a quality tier for a general quality request.",
                 actor.admin && adminInstructions(),
                 scope === "media" &&
                   typeof owner === "string" &&
@@ -414,13 +426,13 @@ export function registerMcpRoutes(
         resolve,
         resolveOutput,
         referenceAsset,
-        publicUrl,
         generateDedupeMs,
         reviewedGuides,
         recentGenerates,
         previews,
         chatAssistant,
         chatChoices,
+        preferences: () => accountPreferences(owner || ""),
       });
       registerResultTools({ tool, server, media, actor, resolveOutput, reviewWaitSeconds });
       registerManageTools({
@@ -591,6 +603,8 @@ export function registerMcpRoutes(
   }
   if (exportsDir)
     app.get("/mcp/exports/:token", (req, res) => {
+      const missing = () =>
+        res.status(404).json({ error: "The export link is invalid, unavailable or expired." });
       try {
         if (
           !allowedHost(req) &&
@@ -603,18 +617,22 @@ export function registerMcpRoutes(
         const { n: name, e: expires } = JSON.parse(Buffer.from(claims, "base64url").toString());
         if (!exportName.test(String(name)) || !(Number(expires) > Date.now()))
           throw new Error("Expired.");
-        const archive = fs.readFileSync(path.join(exportsDir, name));
-        res
-          .set({
-            "Cache-Control": "private, no-store",
-            "Referrer-Policy": "no-referrer",
-            "X-Content-Type-Options": "nosniff",
-            "Content-Type": "application/zip",
-            "Content-Disposition": `attachment; filename="${name}"`,
-          })
-          .send(archive);
+        res.sendFile(
+          path.join(exportsDir, name),
+          {
+            dotfiles: "allow",
+            headers: {
+              "Cache-Control": "private, no-store",
+              "Referrer-Policy": "no-referrer",
+              "X-Content-Type-Options": "nosniff",
+              "Content-Type": "application/zip",
+              "Content-Disposition": `attachment; filename="${name}"`,
+            },
+          },
+          (error) => error && !res.headersSent && missing(),
+        );
       } catch {
-        res.status(404).json({ error: "The export link is invalid, unavailable or expired." });
+        missing();
       }
     });
   // The upload_link tool's page, under /mcp/results so the public result route reaches it: the link is the
@@ -677,37 +695,56 @@ export function registerMcpRoutes(
       "Cache-Control": "private, no-store",
       "Referrer-Policy": "no-referrer",
       "X-Content-Type-Options": "nosniff",
-      "Content-Security-Policy":
-        "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      "Content-Security-Policy": `default-src 'none'; img-src 'self' ${parsedPublic.origin}; media-src 'self' ${parsedPublic.origin}; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
       "Content-Type": "text/html; charset=utf-8",
     };
     try {
       if (!allowedHost(req) && req.headers.host?.toLowerCase() !== parsedPublic.host.toLowerCase())
         throw new Error("Invalid host.");
       const claims = media.claims(req.params.token);
-      // A job's or conversation's link opens its results in Studio's own gallery and viewer.
-      if (claims.page || claims.all || claims.gallery)
-        return res
-          .set({ "Cache-Control": "private, no-store", "Referrer-Policy": "no-referrer" })
-          .redirect(302, await media.studioUrl(claims));
+      const credential = accountMode ? { internal: true } : undefined;
+      // A job's, group's or comparison's link is a page anyone with the link opens without sign-in.
+      if (claims.page || claims.all || claims.gallery || claims.comparison)
+        return res.set(pageHeaders).send(resultsPage(await media.publicPage(claims, credential)));
       const read = (jobId, index) =>
         accountMode
           ? media.signedResult(claims.owner, jobId, index)
           : media.download(claims.owner, jobId, index);
-      const result = claims.sheet
-        ? await media.sheet(claims.sheet, read)
-        : claims.preview
-          ? await media.previewOf(await read(claims.jobId, claims.index))
-          : await read(claims.jobId, claims.index);
+      const result = claims.item
+        ? await media.itemMedia(claims.owner, claims.item, credential)
+        : claims.sheet
+          ? await media.sheet(claims.sheet, read)
+          : claims.preview
+            ? await media.previewOf(await read(claims.jobId, claims.index))
+            : await read(claims.jobId, claims.index);
+      const headers = {
+        "Cache-Control": "private, no-store",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+        "Content-Disposition": "inline",
+        "Content-Type": result.mime,
+      };
+      // Players such as Safari's read a video in byte ranges, which sendFile answers.
+      if (result.file)
+        return await new Promise((resolve, reject) =>
+          res.sendFile(result.file, { headers, dotfiles: "allow" }, (error) =>
+            error && !res.headersSent ? reject(error) : resolve(),
+          ),
+        );
+      const size = result.content.length;
+      const ranges = req.range(size);
+      const range =
+        Array.isArray(ranges) && ranges.type === "bytes" && ranges.length === 1
+          ? ranges[0]
+          : undefined;
       res
+        .status(range ? 206 : 200)
         .set({
-          "Cache-Control": "private, no-store",
-          "Referrer-Policy": "no-referrer",
-          "X-Content-Type-Options": "nosniff",
-          "Content-Disposition": "inline",
-          "Content-Type": result.mime,
+          ...headers,
+          "Accept-Ranges": "bytes",
+          ...(range && { "Content-Range": `bytes ${range.start}-${range.end}/${size}` }),
         })
-        .send(result.content);
+        .send(range ? result.content.subarray(range.start, range.end + 1) : result.content);
     } catch {
       // People open these links from the chat, so they get a page rather than an API error.
       res
@@ -721,5 +758,13 @@ export function registerMcpRoutes(
         );
     }
   });
-  return { endWaits: () => media.endWaits() };
+  return {
+    endWaits: () => media.endWaits(),
+    /** A saved item's public page, which a chat also takes as the result (Chat About This). */
+    resultLink(owner, item) {
+      if (!item.jobId) return media.itemUrl(owner, item.id);
+      media.adopt(owner, media.referenceScope(owner), { jobs: [item.jobId] });
+      return media.pageUrl(owner, item.jobId, item.index ?? 0);
+    },
+  };
 }

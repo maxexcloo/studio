@@ -28,7 +28,7 @@ COPY LICENSE NOTICE ./
 EXPOSE 8188
 ENTRYPOINT ["python3", "-c", "from studio_worker.model_routes import serve; serve()"]
 
-FROM docker.io/yanwk/comfyui-boot:rocm-20261119 AS comfyui-boot
+FROM docker.io/yanwk/comfyui-boot:rocm-20261202 AS comfyui-boot
 
 FROM comfyui-boot AS sources
 COPY worker/install_nodes.py worker/source.json worker/sources.json /opt/studio/
@@ -57,14 +57,14 @@ COPY worker/patches/ /opt/studio/patches/
 COPY worker/entrypoint.sh /opt/studio/
 RUN python3 /opt/studio/patches/patch_minimax.py /root/ComfyUI \
     && python3 -m compileall -q /root/ComfyUI/custom_nodes/studio_worker
-# Update affected runtime packages through the official repositories; other image repositories are unrelated.
+# Security fixes come from the update repository; the main repository's mirrors are often mid-sync.
 RUN sed -i 's|http://download.opensuse.org/|https://download.opensuse.org/|g' /etc/zypp/repos.d/*.repo \
-    && zypper --non-interactive refresh repo-oss repo-update \
-    && zypper --non-interactive --no-refresh update --repo repo-oss --repo repo-update --no-recommends \
+    && zypper --non-interactive refresh repo-update \
+    && zypper --non-interactive --no-refresh update --repo repo-update --no-recommends \
         libpcre2-8-0 libpcre2-16-0 libpcre2-32-0 python313 python313-dbm \
     && zypper clean --all \
     # renovate: datasource=pypi depName=uv
-    && python3 -m pip install --no-cache-dir uv==0.13.10
+    && python3 -m pip install --no-cache-dir uv==0.13.12
 # Radiance's rad-convert converts fine-tunes (studio_worker/convert.py). It comes last, so a
 # Radiance update changes only these layers.
 COPY --from=radiance /opt/radiance /opt/radiance

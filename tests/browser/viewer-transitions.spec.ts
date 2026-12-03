@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import sharp from "sharp";
 
-import { fixtures, showViewerThumbnails, stamp, viewerAction } from "./fixtures";
+import { fixtures, showViewerThumbnails, solidPng, stamp, viewerAction } from "./fixtures";
 
 const original = await sharp({
   create: { width: 800, height: 1200, channels: 3, background: "#46a3ff" },
@@ -206,9 +206,7 @@ test("Gallery Fit keeps both wide and tall media between the header and dock", a
     ["tall", 800, 3072, "Tall Rendering Profile"],
   ] as const) {
     const url = `/test-media/${shape}-badge.png`;
-    const png = await sharp({ create: { width, height, channels: 3, background: "#254866" } })
-      .png()
-      .toBuffer();
+    const png = await solidPng(width, height, "#254866");
     state.gallery.push({
       id: shape,
       type: "image",
@@ -299,7 +297,20 @@ test("Gallery Fit keeps both wide and tall media between the header and dock", a
           );
         })
         .toBe(true);
-      if (!isMobile) continue;
+      if (!isMobile) {
+        // Desktop C shows the media alone; Escape brings the controls back first.
+        await page.keyboard.press("c");
+        await expect(header).toBeHidden();
+        await expect(actions).toBeHidden();
+        await expect
+          .poll(async () => (await picture.boundingBox())!.height)
+          .toBeGreaterThanOrEqual(standard.height);
+        await page.keyboard.press("Escape");
+        await expect(header).toBeVisible();
+        await expect(actions).toBeVisible();
+        await expect(viewer).toBeVisible();
+        continue;
+      }
       await page.keyboard.press("c");
       await expect(header).toBeHidden();
       await expect(actions).toBeHidden();

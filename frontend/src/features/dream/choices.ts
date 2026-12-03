@@ -13,23 +13,23 @@ export type ComparisonViewerChoice = PairAnswer | "keep" | "like";
 /** One way to judge the top card, as the deck's bar and the viewer's bar both offer it. */
 export interface Choice {
   choice: Verdict | PairAnswer | "like-all";
-  /** The viewer's action id, which its keyboard shortcuts find (E Edit, F Super Like). */
+  /** The viewer's action id, which its keyboard shortcuts find (E Edit, F Like). */
   id: string;
   label: string;
   icon: LucideIcon;
-  /** A single card's verdicts: Pass, Super Like and Accept. */
+  /** A single card's verdicts: Pass, Like and Accept. */
   main?: boolean;
   primary?: boolean;
 }
 
 /**
  * A card's verdicts as every surface names them: Pass dislikes it (Deny All on a set, Dislike when
- * rating the gallery), Accept keeps it unrated and Super Like accepts and rates it.
+ * rating the gallery), Accept keeps it unrated and Like accepts and rates it.
  */
-export function verdictLabels(card: DeckCard, quickRating = false) {
+export function verdictLabels(card: DeckCard) {
   return {
-    discard: quickRating ? "Dislike" : card.kind === "set" ? "Deny All" : "Pass",
-    like: "Super Like",
+    discard: card.kind === "library" ? "Dislike" : card.kind === "set" ? "Deny All" : "Pass",
+    like: "Like",
     keep: "Accept",
   };
 }
@@ -41,7 +41,6 @@ export function verdictLabels(card: DeckCard, quickRating = false) {
 export function dreamChoices(
   card: DeckCard,
   singleImageComparison = false,
-  quickRating = false,
   marked = false,
 ): Choice[][] {
   if (card.kind === "pair" && !singleImageComparison && !marked)
@@ -57,10 +56,10 @@ export function dreamChoices(
         { choice: "both", id: "both", label: "Accept", icon: icons.keepAll },
       ],
     ];
-  const labels = verdictLabels(card, quickRating);
+  const labels = verdictLabels(card);
   const ratings: Choice[] = [
     { choice: "discard", id: "discard", label: labels.discard, icon: icons.dislike, main: true },
-    { choice: "like", id: "like", label: labels.like, icon: icons.superLike, main: true },
+    { choice: "like", id: "like", label: labels.like, icon: icons.like, main: true },
     { choice: "keep", id: "keep", label: labels.keep, icon: icons.keep, main: true, primary: true },
   ];
   if (card.kind === "pair" && marked)

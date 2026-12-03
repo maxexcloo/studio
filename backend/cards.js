@@ -1,99 +1,37 @@
 import crypto from "node:crypto";
 
 import {
-  activeCharacterViewCandidates,
-  cardKinds,
-  characterTraits,
-  characterViews,
+  cardsOff,
+  characterLead,
+  characterMentions,
+  keepsIdentity,
   maxCardDescription,
   maxCardName,
   maxCards,
-  maxCharacterAge,
-  maxCharacterTrait,
-  minCharacterAge,
-  reservedCharacterViews,
+  maxCharacterImages,
 } from "../shared/characters.ts";
+import { pictureSlots } from "../shared/profiles.ts";
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
-import { inferredCards, isCardSource } from "./domain/card-inference.ts";
 import { directRoute } from "./domain/direct-route.ts";
-import { eachGalleryItem, filterVisibleGallery, galleryJobItems } from "./gallery/store.js";
-import {
-  ownerDocumentName,
-  runtimeTransaction,
-  savedDocument,
-  writeRuntimeDocument,
-} from "./persistence/runtime.ts";
-import {
-  referenceAssetForAccount,
-  referenceAssetMetadataForAccount,
-  referenceExistsForAccount,
-} from "./references.js";
+import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
+import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.js";
 import { localRefusal } from "./route-access.js";
 
 /**
- * Each account's cards of one kind (shared/characters.ts cardKinds), its `<kind>:<key>` document
- * (runtime.ts ownerDocumentName) holding `{ <kind>: [...] }`. A card's images are reference asset
- * IDs the account owns (references.js), never copies.
+ * Each account's characters (shared/characters.ts), its `characters:<key>` document (runtime.ts
+ * ownerDocumentName) holding `{ characters: [...] }`. A character's images are reference asset IDs
+ * the account owns (references.js), never copies.
  */
-const document = (kind, ownerId = "") => ownerDocumentName(kind, ownerId);
+const document = (ownerId = "") => ownerDocumentName("characters", ownerId);
 
-export function listCards(kind, ownerId = "") {
-  const value = savedDocument(dataDir, document(kind, ownerId));
-  return Array.isArray(value?.[kind]) ? value[kind] : [];
+export function listCharacters(ownerId = "") {
+  const value = savedDocument(dataDir, document(ownerId));
+  return Array.isArray(value?.characters) ? value.characters : [];
 }
 
-const save = (kind, ownerId, cards) =>
-  writeRuntimeDocument(dataDir, document(kind, ownerId), { [kind]: cards });
-
-/** Saves `change(card)` of the account's `kind` card `id` and returns it; undefined when it's gone. */
-export function updateCard(kind, ownerId, id, change) {
-  const cards = listCards(kind, ownerId);
-  const index = cards.findIndex((card) => card.id === id);
-  if (index < 0) return undefined;
-  const card = change(cards[index]);
-  save(kind, ownerId, cards.with(index, card));
-  return card;
-}
-
-/** The account's card waiting on the comparison `comparisonId` (Generate References), with its kind. */
-export function cardOf(ownerId, comparisonId) {
-  if (!comparisonId) return;
-  for (const kind of Object.keys(cardKinds)) {
-    for (const card of listCards(kind, ownerId)) {
-      if (card.candidates === comparisonId) return { kind, card };
-      if (kind !== "characters") continue;
-      const view = characterViews.find((role) => card.viewCandidates?.[role] === comparisonId);
-      if (view) return { kind, card, view };
-    }
-  }
-}
-
-/**
- * Keeps the comparison's pick in the card's images, replacing the approved view in its slot.
- */
-export function addPickedReference(ownerId, comparisonId, itemId) {
-  const found = cardOf(ownerId, comparisonId);
-  if (!found || found.card.referenceIds.includes(itemId)) return;
-  const { kind, card, view } = found;
-  const { max } = cardKinds[kind].images;
-  const previous = view ? card.referenceIds.indexOf(card.views?.[view]) : -1;
-  const reserved = reservedCharacterViews(card.views, card.viewCandidates);
-  if (previous < 0 && max > 1 && card.referenceIds.length + reserved - Number(Boolean(view)) >= max)
-    return;
-  if (view && !referenceExistsForAccount({ userId: ownerId }, itemId)) return;
-  updateCard(kind, ownerId, card.id, (current) => ({
-    ...current,
-    referenceIds:
-      max === 1
-        ? [itemId]
-        : previous < 0
-          ? [...current.referenceIds, itemId]
-          : current.referenceIds.with(previous, itemId),
-    ...(view ? { views: { ...current.views, [view]: itemId } } : {}),
-    updatedAt: new Date().toISOString(),
-  }));
-}
+const save = (ownerId, characters) =>
+  writeRuntimeDocument(dataDir, document(ownerId), { characters });
 
 const assetOf = (account, id) => {
   try {
@@ -103,359 +41,167 @@ const assetOf = (account, id) => {
   }
 };
 
-/** Whether any of the account's results of `jobId` failed or was cancelled. */
-const jobFailed = (account, jobId) =>
-  galleryJobItems(jobId).some(
-    (item) =>
-      (item.ownerId || "") === (account?.userId || "") &&
-      ["failed", "cancelled"].includes(item.status),
-  );
-
-/**
- * A character's sheet as the account sees it: its panels that still exist, as reference assets
- * with their role, and how far Make Sheet has come (`making` until its panels are kept).
- */
-function shownSheet(account, sheet) {
-  const failed = jobFailed(account, sheet.jobId);
-  return {
-    jobId: sheet.jobId,
-    at: sheet.at,
-    status: sheet.panels ? "done" : sheet.error || failed ? "failed" : "making",
-    ...(sheet.error ? { error: sheet.error } : {}),
-    panels: (sheet.panels || []).flatMap(({ role, referenceId }) => {
-      const asset = assetOf(account, referenceId);
-      return asset ? [{ ...asset, role }] : [];
-    }),
-  };
-}
-
-/**
- * A card as the account sees it: its images that still exist, as reference assets, a character's
- * portrait while it is made and its sheet.
- */
-export function shownCard(account, character) {
+/** A character as the account sees it: its images that still exist, as reference assets. */
+export function shownCharacter(account, character) {
   const references = character.referenceIds.flatMap((id) => {
     const asset = assetOf(account, id);
     return asset ? [asset] : [];
   });
-  return {
-    ...character,
-    rating: character.rating ?? null,
-    references,
-    missing: character.referenceIds.length - references.length,
-    ...(character.portrait
-      ? {
-          portrait: {
-            jobId: character.portrait.jobId,
-            status: jobFailed(account, character.portrait.jobId) ? "failed" : "making",
-          },
-        }
-      : {}),
-    ...(character.sheet ? { sheet: shownSheet(account, character.sheet) } : {}),
-  };
+  return { ...character, references, missing: character.referenceIds.length - references.length };
 }
 
 export class CardError extends Error {
   status = 400;
 }
 
-/** A character's age and story (shared/characters.ts characterTraits), checked; empty ones are left out. */
-function cleanTraits(body, previous) {
-  const traits = {};
-  for (const key of characterTraits) {
-    if (body?.[key] === undefined && previous?.[key] !== undefined) {
-      traits[key] = previous[key];
-      continue;
-    }
-    const value = String(body?.[key] || "").trim();
-    if (value.length > maxCharacterTrait)
-      throw new CardError(`Keep the ${key} within ${maxCharacterTrait} characters.`);
-    if (value) traits[key] = value;
-  }
-  if (body?.age === undefined && previous?.age !== undefined) traits.age = previous.age;
-  else if (body?.age !== undefined && body.age !== null && body.age !== "") {
-    const age = Number(body.age);
-    if (!Number.isInteger(age) || age < minCharacterAge || age > maxCharacterAge)
-      throw new CardError(`Give an age from ${minCharacterAge} to ${maxCharacterAge}.`);
-    traits.age = age;
-  }
-  return traits;
-}
-
-/**
- * The fields a request may set on a `kind` card, checked; images must be references the account
- * owns. A character waiting on its portrait or candidates (`pending`) may have none yet.
- */
-export function cleanCard(kind, account, body, pending = false, previous) {
-  const { name: noun, images } = cardKinds[kind];
+/** The fields a request may set on a character, checked; images must be references the account owns. */
+function cleanCharacter(account, body) {
   const name = String(body?.name || "").trim();
   const description = String(body?.description || "").trim();
-  const traits = kind === "characters" ? cleanTraits(body, previous) : {};
   const ids = Array.isArray(body?.referenceIds) ? [...new Set(body.referenceIds.map(String))] : [];
-  if (!name) throw new CardError(`Name the ${noun}.`);
+  if (!name) throw new CardError("Name the person.");
   if (name.length > maxCardName)
     throw new CardError(`Keep the name within ${maxCardName} characters.`);
   if (description.length > maxCardDescription)
     throw new CardError(`Keep the description within ${maxCardDescription} characters.`);
-  if (!images.min && !description) throw new CardError(`Describe the ${noun}.`);
-  if ((ids.length < images.min && !(pending && !ids.length)) || ids.length > images.max)
-    throw new CardError(
-      images.min
-        ? `Choose ${images.min} to ${images.max} images.`
-        : `Choose at most ${images.max} image.`,
-    );
+  if (!ids.length || ids.length > maxCharacterImages)
+    throw new CardError(`Choose 1 to ${maxCharacterImages} images.`);
   if (!ids.every((id) => referenceExistsForAccount(account, id)))
     throw new CardError("One of those images is gone.");
-  const views =
-    body?.views === undefined && previous?.views
-      ? Object.fromEntries(Object.entries(previous.views).filter(([, id]) => ids.includes(id)))
-      : body?.views;
-  if (
-    kind === "characters" &&
-    views !== undefined &&
-    (!views ||
-      typeof views !== "object" ||
-      Array.isArray(views) ||
-      !Object.entries(views).every(
-        ([role, id]) => characterViews.includes(role) && ids.includes(id),
-      ) ||
-      new Set(Object.values(views)).size !== Object.keys(views).length)
-  )
-    throw new CardError("Choose a different card image for each view.");
-  return {
-    name,
-    description,
-    ...traits,
-    referenceIds: ids,
-    ...(kind === "characters" && views && Object.keys(views).length ? { views } : {}),
-  };
+  return { name, description, referenceIds: ids };
 }
 
-/** Refuses a new `kind` card where the account keeps as many as it may. */
-export function checkRoom(kind, ownerId) {
-  if (listCards(kind, ownerId).length >= maxCards)
-    throw new CardError(`An account can keep ${maxCards} ${kind}.`);
-}
-
-/**
- * Saves a new `kind` card for the account from `fields` and returns it; a CardError answers 400. A
- * new character may wait on a portrait job of the account's (`portrait: { jobId, sheet }`), which
- * becomes its first image (character-sheets.js), or on the comparison `candidates` whose pick
- * becomes one (card-references.js).
- */
-export function createCard(account, kind, fields, candidates = "", view) {
+/** Saves a new character for the account from `fields` and returns it; a CardError answers 400. */
+export function createCharacter(account, fields) {
   const ownerId = account?.userId || "";
-  checkRoom(kind, ownerId);
-  const jobId = kind === "characters" ? String(fields?.portrait?.jobId || "") : "";
-  if (jobId && !/^[\w-]{1,100}$/.test(jobId)) throw new CardError("That portrait job is unknown.");
+  const characters = listCharacters(ownerId);
+  if (characters.length >= maxCards) throw new CardError(`An account can keep ${maxCards} people.`);
   const now = new Date().toISOString();
-  const card = {
-    id: `${cardKinds[kind].prefix}-${crypto.randomUUID()}`,
-    ...cleanCard(kind, account, fields, Boolean(jobId || candidates)),
-    ...(jobId ? { portrait: { jobId, ...(fields.portrait.sheet ? { sheet: true } : {}) } } : {}),
-    ...(candidates ? (view ? { viewCandidates: { [view]: candidates } } : { candidates }) : {}),
+  const character = {
+    id: `chr-${crypto.randomUUID()}`,
+    ...cleanCharacter(account, fields),
     createdAt: now,
     updatedAt: now,
   };
-  save(kind, ownerId, [...listCards(kind, ownerId), card]);
-  return card;
+  save(ownerId, [...characters, character]);
+  return character;
 }
 
-/**
- * Saves `fields` over the account's `kind` card `id` and returns it, undefined when it's gone; with
- * `candidates`, the card waits on that comparison (card-references.js).
- */
-export function editCard(account, kind, id, fields, candidates = "", view) {
+/** Saves `fields` over the account's character `id` and returns it, undefined when it's gone. */
+export function editCharacter(account, id, fields) {
   const ownerId = account?.userId || "";
-  const cards = listCards(kind, ownerId);
-  const index = cards.findIndex((card) => card.id === id);
+  const characters = listCharacters(ownerId);
+  const index = characters.findIndex((character) => character.id === id);
   if (index < 0) return undefined;
-  // Images end a portrait's wait. Explicitly cleared story fields fall away.
-  const previous = cards[index];
-  const { age: _age, views: _views, viewCandidates, ...kept } = previous;
-  for (const key of characterTraits) delete kept[key];
-  if (fields?.referenceIds?.length) delete kept.portrait;
-  if (candidates && !view) kept.candidates = candidates;
-  const cleaned = cleanCard(
-    kind,
-    account,
-    fields,
-    Boolean(kept.portrait || kept.candidates || view || viewCandidates),
-    previous,
-  );
-  const comparisons = activeCharacterViewCandidates(previous, cleaned.views);
-  if (view) comparisons[view] = candidates;
-  if (kind === "characters") {
-    if (
-      !cleaned.referenceIds.length &&
-      !kept.portrait &&
-      !kept.candidates &&
-      !Object.keys(comparisons).length
-    )
-      throw new CardError(`Choose 1 to ${cardKinds.characters.images.max} images.`);
-    if (
-      cleaned.referenceIds.length + reservedCharacterViews(cleaned.views, comparisons) >
-      cardKinds.characters.images.max
-    )
-      throw new CardError("Leave an image slot open for each view awaiting approval.");
-  }
-  const card = {
-    ...kept,
-    ...cleaned,
-    ...(Object.keys(comparisons).length ? { viewCandidates: comparisons } : {}),
+  const character = {
+    ...characters[index],
+    ...cleanCharacter(account, fields),
     updatedAt: new Date().toISOString(),
   };
-  save(kind, ownerId, cards.with(index, card));
-  return card;
+  save(ownerId, characters.with(index, character));
+  return character;
 }
 
-/** Deletes one of the account's `kind` cards; answers whether it was there. */
-export function deleteCard(ownerId, kind, id) {
-  const cards = listCards(kind, ownerId);
-  const rest = cards.filter((card) => card.id !== id);
-  if (rest.length === cards.length) return false;
-  save(kind, ownerId, rest);
+/** Deletes one of the account's characters; answers whether it was there. */
+export function deleteCharacter(ownerId, id) {
+  const characters = listCharacters(ownerId);
+  const rest = characters.filter((character) => character.id !== id);
+  if (rest.length === characters.length) return false;
+  save(ownerId, rest);
   return true;
 }
 
-/** Why the account may not use cards, as a route's answer, or null. */
+/** Why the account may not use characters, as a route's answer, or null. */
 export const refusal = (account) => {
   if (!account) return localRefusal(account);
-  if (!mayUseFeature(account, "characters"))
-    return { status: 403, payload: { ok: false, error: "Characters are off for this account." } };
+  if (!mayUseFeature(account, "characters")) return { status: 403, payload: { error: cardsOff } };
   return null;
 };
 
-const inboxDocument = (ownerId) => ownerDocumentName("card-inbox", ownerId);
-const settledSuggestions = (ownerId) => savedDocument(dataDir, inboxDocument(ownerId)) ?? {};
-const nameKey = (name) => name.normalize("NFKC").toLowerCase().trim().replace(/\s+/g, " ");
-const suggestionId = (kind, name) =>
-  crypto
-    .createHash("sha256")
-    .update(`${kind}:${nameKey(name)}`)
-    .digest("hex");
-const recentImages = (ownerId) => ({
-  ownerId,
-  status: "done",
-  type: "image",
-  uploaded: false,
-  unlisted: false,
-  since: Date.now() - 30 * 24 * 60 * 60 * 1000,
-});
-
-function* cardSuggestions(item) {
-  const inferred = isCardSource(item) && inferredCards(item.cardSuggestions);
-  for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
-    const context = item.dream?.cardContext?.[noun] ?? item.resultSet?.context?.[noun];
-    const name = context?.name?.trim();
-    const description = context?.description?.trim();
-    if (
-      name &&
-      description &&
-      name.length <= maxCardName &&
-      description.length <= maxCardDescription
-    )
-      yield { id: suggestionId(kind, name), kind, name, description, provenance: "explicit" };
-    else if (inferred?.[noun]) {
-      const fields = inferred[noun];
-      yield {
-        id: suggestionId(kind, fields.name),
-        kind,
-        ...fields,
-        provenance: "inferred",
-      };
-    }
-  }
-}
-
-const canSuggestFrom = (item) =>
-  item?.id && item.jobId && item.url && filterVisibleGallery([item]).length;
-
-function listSuggestions(ownerId) {
-  const seen = new Set(Object.keys(settledSuggestions(ownerId)));
-  for (const kind of Object.keys(cardKinds)) {
-    for (const card of listCards(kind, ownerId)) seen.add(suggestionId(kind, card.name));
-  }
-  const suggestions = [];
-  const images = recentImages(ownerId);
-  for (const [provenance, query] of [
-    ["explicit", { withCardContext: true }],
-    ["inferred", { withInferredCards: true }],
-  ]) {
-    for (const item of eachGalleryItem({ ...images, ...query })) {
-      const candidates = [...cardSuggestions(item)].filter(
-        (candidate) => candidate.provenance === provenance && !seen.has(candidate.id),
+/**
+ * A run's prompt and references for the people its prompt names as `@Name` (characterMentions).
+ * On a `profile` that keeps faces from its references (keepsIdentity), each person's primary image
+ * joins the free plain reference slots, then a lone person's other images where there is room; a
+ * lead per person names the images it is drawn from, by number in the profile's slot order where
+ * several people share the run, and each mention becomes that person. Elsewhere a mention becomes
+ * the person's name and looks. Images already placed are not added again, so a rerun of the typed
+ * prompt with its run's references comes out the same. Throws a CardError where a primary image
+ * finds no slot.
+ */
+export function withPeople({ prompt, references, characters, profile }) {
+  const named = characterMentions(prompt, characters);
+  if (!named.length) return { prompt, references };
+  let placed = references;
+  const images = Boolean(profile && keepsIdentity(profile));
+  if (images) {
+    const free = pictureSlots(profile.mediaInputs)
+      .filter((slot) => !slot.role || slot.role === "reference")
+      .flatMap((slot) =>
+        Array.from(
+          {
+            length: Math.max(
+              0,
+              (slot.max || 1) - placed.filter((asset) => asset.slot === slot.id).length,
+            ),
+          },
+          () => slot.id,
+        ),
       );
-      if (!candidates.length || !canSuggestFrom(item)) continue;
-      for (const candidate of candidates) {
-        seen.add(candidate.id);
-        suggestions.push({
-          ...candidate,
-          source: { id: item.id, thumbnailUrl: item.thumbnailUrl || item.url },
-        });
-        if (suggestions.length === 30) return suggestions;
-      }
+    const wanted = [
+      ...named.map(({ character }) => [character, character.referenceIds[0]]),
+      ...(named.length === 1
+        ? named[0].character.referenceIds.slice(1).map((id) => [named[0].character, id])
+        : []),
+    ];
+    for (const [character, assetId] of wanted) {
+      if (placed.some((asset) => asset.assetId === assetId)) continue;
+      const slot = free.shift();
+      if (slot) placed = [...placed, { assetId, slot }];
+      else if (assetId === character.referenceIds[0])
+        throw new CardError(
+          `There's no reference slot left for ${character.name}: remove a reference or choose a model that takes more.`,
+        );
     }
   }
-  return suggestions;
-}
-
-function reviewSuggestion(account, ownerId, { params, body }, action) {
-  const missing = {
-    status: 404,
-    payload: { ok: false, error: "That suggestion is no longer available." },
-  };
-  if (typeof body?.sourceId !== "string" || !body.sourceId) return missing;
-  return runtimeTransaction(dataDir, () => {
-    const settled = settledSuggestions(ownerId);
-    if (Object.hasOwn(settled, params.id))
-      return settled[params.id] === action
-        ? { status: 200, payload: { ok: true } }
-        : {
-            status: 409,
-            payload: { ok: false, error: "That suggestion has already been reviewed." },
-          };
-    const [source] = eachGalleryItem({ ...recentImages(ownerId), ids: [body.sourceId] });
-    if (!canSuggestFrom(source)) return missing;
-    const suggestion = [...cardSuggestions(source)].find(({ id }) => id === params.id);
-    if (!suggestion) return missing;
-    // An explicit suggestion may have arrived while the inferred proposal was open.
-    if (
-      suggestion.provenance === "inferred" &&
-      eachGalleryItem({ ...recentImages(ownerId), withCardContext: true }).some(
-        (item) =>
-          [...cardSuggestions(item)].some(
-            ({ id, provenance }) => id === suggestion.id && provenance === "explicit",
-          ) && canSuggestFrom(item),
-      )
-    )
-      return missing;
-    const { kind } = suggestion;
-    const name = typeof body.name === "string" ? body.name : suggestion.name;
-    if (action === "accept") {
-      const names = new Set([nameKey(name), nameKey(suggestion.name)]);
-      const duplicate = listCards(kind, ownerId).some((card) => names.has(nameKey(card.name)));
-      if (duplicate)
-        throw new CardError(`A ${cardKinds[kind].name} with that name already exists.`);
-      createCard(account, kind, {
-        name,
-        description:
-          typeof body.description === "string" ? body.description : suggestion.description,
-        referenceIds: [referenceAssetForAccount(account, source.id).id],
-      });
-    }
-    writeRuntimeDocument(dataDir, inboxDocument(ownerId), { ...settled, [params.id]: action });
-    return { status: 200, payload: { ok: true } };
+  const ordered = images
+    ? profile.mediaInputs.flatMap((slot) => placed.filter((asset) => asset.slot === slot.id))
+    : [];
+  const shown = named.map(({ character, mentions }) => {
+    const own = new Set(character.referenceIds);
+    const numbers = ordered.flatMap((asset, index) => (own.has(asset.assetId) ? [index + 1] : []));
+    const source = named.length > 1 ? numbers : numbers.length;
+    return { character, mentions, numbers, source };
   });
+  const lookOf = (description) => description.trim().replace(/[\s.,;:]+$/, "");
+  let text = prompt;
+  const replacements = shown
+    .flatMap(({ character, mentions, numbers, source }) =>
+      mentions.map(({ at, length }) => ({
+        at,
+        length,
+        with: numbers.length
+          ? characterLead("", true, source).replace(/ with the same face, hair and build\.$/, "")
+          : [character.name, lookOf(character.description)].filter(Boolean).join(", "),
+      })),
+    )
+    .sort((a, b) => b.at - a.at);
+  for (const { at, length, with: words } of replacements) {
+    const opens = !text.slice(0, at).trim() || /[.!?]\s*$/.test(text.slice(0, at));
+    const phrase = opens ? words : words.replace(/^The /, "the ");
+    text = text.slice(0, at) + phrase + text.slice(at + length);
+  }
+  const leads = shown
+    .filter(({ numbers }) => numbers.length)
+    .map(({ character, source }) => characterLead(character.description, true, source));
+  return { prompt: [...leads, text.trim()].filter(Boolean).join(" "), references: placed };
 }
 
 /**
- * Characters, outfits and scenes: list, create, update and delete the account's cards of each kind
- * at `/api/<kind>` (shared with MCP through directRoute), and record a character's Generate
- * References jobs. All behind the Characters feature (account-policy.js).
+ * List, create, update and delete the account's characters at `/api/characters` (shared with MCP
+ * through directRoute), behind the Characters feature (account-policy.js).
  */
 export function registerCardRoutes(app) {
-  /** `run(account, ownerId, input)` once the account may use cards; CardErrors answer 400. */
+  /** `run(account, ownerId, input)` once the account may use characters; CardErrors answer 400. */
   const route = (method, path, run) =>
     directRoute(app, method, path, (account, input) => {
       const refused = refusal(account);
@@ -464,63 +210,29 @@ export function registerCardRoutes(app) {
         return run(account, account?.userId || "", input);
       } catch (error) {
         if (!(error instanceof CardError)) throw error;
-        return { status: error.status, payload: { ok: false, error: error.message } };
+        return { status: error.status, payload: { error: error.message } };
       }
     });
+  const missing = { status: 404, payload: { error: "No such person." } };
+  const reply = (status, account, character) => ({
+    status,
+    payload: { ok: true, character: shownCharacter(account, character) },
+  });
 
-  route("GET", "/api/card-inbox", (_account, ownerId) => ({
+  route("GET", "/api/characters", (account, ownerId) => ({
     status: 200,
-    payload: { suggestions: listSuggestions(ownerId) },
+    payload: {
+      characters: listCharacters(ownerId).map((character) => shownCharacter(account, character)),
+    },
   }));
-  route("POST", "/api/card-inbox/:id/accept", (account, ownerId, input) =>
-    reviewSuggestion(account, ownerId, input, "accept"),
+  route("POST", "/api/characters", (account, _ownerId, { body }) =>
+    reply(201, account, createCharacter(account, body)),
   );
-  route("POST", "/api/card-inbox/:id/dismiss", (account, ownerId, input) =>
-    reviewSuggestion(account, ownerId, input, "dismiss"),
+  route("PUT", "/api/characters/:id", (account, _ownerId, { params, body }) => {
+    const character = editCharacter(account, params.id, body);
+    return character ? reply(200, account, character) : missing;
+  });
+  route("DELETE", "/api/characters/:id", (_account, ownerId, { params }) =>
+    deleteCharacter(ownerId, params.id) ? { status: 200, payload: { ok: true } } : missing,
   );
-
-  for (const [kind, { name: noun }] of Object.entries(cardKinds)) {
-    const missing = { status: 404, payload: { ok: false, error: `No such ${noun}.` } };
-    const reply = (status, account, card) => ({
-      status,
-      payload: { ok: true, [noun]: shownCard(account, card) },
-    });
-
-    route("GET", `/api/${kind}`, (account, ownerId) => ({
-      status: 200,
-      payload: { [kind]: listCards(kind, ownerId).map((card) => shownCard(account, card)) },
-    }));
-
-    route("POST", `/api/${kind}`, (account, _ownerId, { body }) =>
-      reply(201, account, createCard(account, kind, body)),
-    );
-
-    route("PUT", `/api/${kind}/:id`, (account, _ownerId, { params, body }) => {
-      const card = editCard(account, kind, params.id, body);
-      return card ? reply(200, account, card) : missing;
-    });
-
-    route("PATCH", `/api/${kind}/:id`, (account, ownerId, { params, body }) => {
-      const rating = body?.rating;
-      if (rating !== null && rating !== "liked" && rating !== "disliked")
-        throw new CardError("Choose liked, disliked or null.");
-      const cards = listCards(kind, ownerId);
-      const index = cards.findIndex((card) => card.id === params.id);
-      if (index < 0) return missing;
-      const previous = cards[index];
-      if ((previous.rating ?? null) === rating) return reply(200, account, previous);
-      const { rating: _rating, ...fields } = previous;
-      const card = {
-        ...fields,
-        ...(rating && { rating }),
-        updatedAt: new Date().toISOString(),
-      };
-      save(kind, ownerId, cards.with(index, card));
-      return reply(200, account, card);
-    });
-
-    route("DELETE", `/api/${kind}/:id`, (_account, ownerId, { params }) =>
-      deleteCard(ownerId, kind, params.id) ? { status: 200, payload: { ok: true } } : missing,
-    );
-  }
 }

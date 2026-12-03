@@ -39,12 +39,14 @@ const turbo = {
   id: "turbo-image",
   kind: "image",
   label: "Moss · Super Fast",
+  defaults: { steps: 2 },
   mediaInputs: [],
 };
 const quality = {
   id: "quality-image",
   kind: "image",
   label: "Moss · Quality",
+  defaults: { steps: 30 },
   mediaInputs: [{}],
 };
 const video = { id: "video", kind: "video", label: "Video", mediaInputs: [] };
@@ -250,11 +252,7 @@ function projectTool(t, chat = "chat-a") {
   const projects = createProjects({
     dataDir: directory,
     now: () => clock.now,
-    cards: (owner) => ({
-      characters: [{ id: `${owner}-character` }],
-      outfits: [],
-      scenes: [],
-    }),
+    characters: (owner) => [{ id: `${owner}-character` }],
   });
   const owner = "alice";
   const adopted = [];

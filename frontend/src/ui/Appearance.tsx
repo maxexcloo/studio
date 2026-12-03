@@ -2,7 +2,6 @@ import {
   ActionIcon,
   ColorSwatch,
   MantineProvider,
-  Popover,
   ScrollArea,
   SegmentedControl,
   Stack,
@@ -22,6 +21,7 @@ import {
   useEffect,
   useLayoutEffect,
   useMemo,
+  useState,
 } from "react";
 
 import { type Appearance, appearanceChoices } from "../../../shared/appearance";
@@ -35,9 +35,8 @@ import {
   motionSpeeds,
   studioTheme,
 } from "../theme";
-import { PopupHeading } from "./ChipPopup";
+import { ChipPopup } from "./ChipPopup";
 import { icons } from "./icons";
-import { PopupTooltip } from "./PopupTooltip";
 import { usePhone, useSideways, useTouch } from "./usePhone";
 
 const defaults: Appearance = {
@@ -291,21 +290,27 @@ function AppearanceControls() {
 }
 
 export function AppearanceMenu() {
+  const [opened, setOpened] = useState(false);
   return (
-    <Popover width="var(--studio-popup-width)" position="bottom-end" shadow="md" trapFocus>
-      <PopupTooltip label="Appearance">
-        <Popover.Target>
-          <ActionIcon aria-label="Appearance" variant="subtle" color="gray">
-            <icons.appearance size={19} />
-          </ActionIcon>
-        </Popover.Target>
-      </PopupTooltip>
-      <Popover.Dropdown data-composer-layer aria-label="Appearance">
-        <Stack gap="sm">
-          <PopupHeading title="Appearance" />
-          <AppearanceControls />
-        </Stack>
-      </Popover.Dropdown>
-    </Popover>
+    <ChipPopup
+      title="Appearance"
+      floating
+      tooltip
+      position="bottom-end"
+      opened={opened}
+      onOpenedChange={setOpened}
+      target={
+        <ActionIcon
+          aria-label="Appearance"
+          variant="subtle"
+          color="gray"
+          onClick={() => setOpened(!opened)}
+        >
+          <icons.appearance size={19} />
+        </ActionIcon>
+      }
+    >
+      <AppearanceControls />
+    </ChipPopup>
   );
 }

@@ -3,7 +3,6 @@ import {
   Button,
   Checkbox,
   FocusTrap,
-  Modal,
   MultiSelect,
   NumberInput,
   Select,
@@ -21,8 +20,8 @@ import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { TextBox } from "../../ui/TextBox";
-import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { loraInfoQuery } from "../generation/LoraPicker";
@@ -32,10 +31,7 @@ import { catalogueQuery } from "./queries";
 interface CatalogueItem extends LibraryItem {
   baseModel?: string;
   role?: string;
-  tags?: string[];
   uncensored?: boolean;
-  hidden?: boolean;
-  guidance?: string;
   strength?: { default?: number; min?: number; max?: number; step?: number };
 }
 function CatalogueForm({
@@ -250,11 +246,7 @@ function CatalogueForm({
             },
           ]}
         >
-          <Button
-            type="submit"
-            disabled={!form.isDirty() || undo.isPending}
-            loading={save.isPending}
-          >
+          <Button type="submit" disabled={!form.isDirty() || undo.isPending || save.isPending}>
             Save
           </Button>
         </DialogFooter>
@@ -272,17 +264,15 @@ export function CatalogueEditor({
   families: string[];
   close: () => void;
 }) {
-  const phone = usePhone();
   useReturnFocus();
   return (
-    <Modal
+    <PhoneModal
       opened
       onClose={close}
       title={`Edit ${item.title || item.name || item.file || item.key}`}
-      fullScreen={phone}
     >
       <FocusTrap.InitialFocus />
       <CatalogueForm item={item} families={families} close={close} />
-    </Modal>
+    </PhoneModal>
   );
 }

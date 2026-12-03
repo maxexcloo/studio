@@ -15,7 +15,7 @@ import { useAccount } from "../auth/AccountGate";
 import { galleryKey } from "../gallery/queries";
 import { statusLabels } from "../generation/JobProgress";
 import { queueQuery } from "../generation/Queue";
-import { accountAdminQuery } from "./AccountAdmin";
+import { accountAdminQuery } from "./accounts";
 
 const unfinishedQuery = queryOptions({
   queryKey: ["unfinished-jobs"],
@@ -81,7 +81,6 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
         opened={opened}
         onClose={closeWhenTop("unfinished", onClose)}
         size="xl"
-        centered
         fullScreen={phone}
         styles={{ content: { overflow: "hidden" }, header: { flexShrink: 0 } }}
       >
@@ -119,7 +118,7 @@ export function UnfinishedItems({ opened, onClose }: { opened: boolean; onClose:
               rowKey={(job) => `${job.ownerId}/${job.id}`}
               rowName={title}
               loading={unfinished.isPending && "Loading Unfinished Items"}
-              empty="No Unfinished Items"
+              empty="No unfinished items."
               columns={[
                 {
                   key: "item",

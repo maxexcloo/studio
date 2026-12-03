@@ -26,7 +26,6 @@ function fixture(
     picked?: string;
     fixed?: Record<string, string[]>;
     edits?: "instruction" | "description";
-    cards?: Parameters<typeof createSuggestions>[0]["cards"];
     target?: Parameters<typeof createSuggestions>[0]["target"];
     draftReferences?: Parameters<typeof createSuggestions>[0]["draftReferences"];
     preparingSteps?: Parameters<typeof createSuggestions>[0]["preparingSteps"];
@@ -121,7 +120,6 @@ function fixture(
       }),
       exclusions: (owner) => records[owner]?.exclusions ?? [],
     },
-    cards: options.cards,
     draftReferences: options.draftReferences,
     writer: (owner) => ((options.writer || (() => true))(owner) ? model : null),
     online: async () => options.online ?? true,
@@ -236,7 +234,7 @@ async function serve(t: TestContext, suggestions: ReturnType<typeof fixture>["su
   };
 }
 
-test("each suggestion picker caps an oversized reply at six distinct ideas", async () => {
+test("each suggestion picker caps an oversized reply at ten distinct ideas", async () => {
   for (const surface of ["composer", "viewer", "animate", "draft"]) {
     const labels = [
       "Wind",
@@ -264,11 +262,11 @@ test("each suggestion picker caps an oversized reply at six distinct ideas", asy
       jobId: "job-a",
       prompt: "A harbour",
     });
-    assert.equal(result.suggestions.length, 6, surface);
-    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 6);
+    assert.equal(result.suggestions.length, 10, surface);
+    assert.equal(new Set(result.suggestions.map((idea) => idea.label)).size, 10);
     assert.match(
       calls[0][0].content,
-      /(?:Write|Suggest) 6 useful, distinct|Offer 6 distinct|ideas in each group/,
+      /(?:Write|Suggest) 10 useful, distinct|Offer 10 ideas|three groups of ideas/,
     );
   }
 });
@@ -354,7 +352,10 @@ test("composer ideas come from the taste profile, framed as data, whole and dist
     brief: "Low fog rolls past the lighthouse",
     prompt: "A foghorn lighthouse at blue hour",
   });
-  assert.equal(result.suggestions[1].brief?.length, maxMenuBrief);
+  assert.ok(
+    result.suggestions[1].brief!.length <= maxMenuBrief &&
+      result.suggestions[1].brief!.endsWith("…"),
+  );
   assert.equal(
     result.suggestions[1].prompt,
     `A harbour market ${"under lanterns ".repeat(20)}`.trim(),
@@ -420,62 +421,11 @@ test("composer ideas use the selected guide and the owner's references without n
   assert.equal(calls.length, 2);
 });
 
-test("composer ideas keep applied cards and the full draft, even before Studio learns taste", async () => {
-  const card = (id: string, name: string, description: string) => ({
-    id,
-    name,
-    description,
-    referenceIds: [],
-    createdAt: "",
-    updatedAt: "",
-  });
-  const { calls, suggestions } = fixture({
-    cards: (owner) =>
-      owner === "carol"
-        ? {
-            characters: [card("chr-ranger", "Mara", "a ranger with red hair")],
-            outfits: [card("out-coat", "Raincoat", "a yellow raincoat")],
-            scenes: [card("scn-harbour", "Harbour", "a foggy harbour")],
-          }
-        : owner === "alice"
-          ? { characters: [], outfits: [], scenes: [] }
-          : null,
-    reply: () =>
-      JSON.stringify({ ideas: [{ label: "lantern light", prompt: "She raises a lantern." }] }),
-  });
-  const prompt = "The person from the reference image.  She wears a raincoat.\nFacing the harbour.";
-  const body = {
-    surface: "composer",
-    kind: "image",
-    cardIds: ["chr-ranger", "out-coat", "scn-harbour"],
-    prompt,
-  };
-
-  await assert.rejects(suggestions.suggest("alice", body), { status: 404 });
-  await assert.rejects(suggestions.suggest("bob", body), { status: 403 });
-  assert.equal(calls.length, 0);
-  assert.deepEqual(await suggestions.suggest("carol", body), {
-    suggestions: [{ label: "Lantern Light", prompt: `${prompt}\n\nShe raises a lantern.` }],
-  });
-  const [system, user] = calls[0];
-  assert.match(system.content, /Keep the same character, any specified outfit or scene/);
-  assert.match(user.content, /character: Mara.*ranger with red hair/);
-  assert.match(user.content, /outfit: Raincoat.*yellow raincoat/);
-  assert.match(user.content, /scene: Harbour.*foggy harbour/);
-  assert.match(user.content, /Facing the harbour/);
-
-  await suggestions.suggest("carol", body);
-  assert.equal(calls.length, 1, "the same draft reuses its ideas");
-  const next = await suggestions.suggest("carol", { ...body, prompt: `${prompt} At noon.` });
-  assert.match(next.suggestions[0].prompt || "", /At noon/);
-  assert.equal(calls.length, 2);
-});
-
 test("Animate's ideas and a draft's changes asked again offer different ones from those shown", async () => {
   const { calls, suggestions } = fixture();
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a" });
   await suggestions.suggest("alice", { surface: "animate", jobId: "job-a", fresh: true });
-  assert.match(calls[0][0].content, /existing subject, object or visible relationship/);
+  assert.match(calls[0][0].content, /different action and payoff anchored to a specific detail/);
   assert.match(calls[1][1].content, /Already suggested \(offer different ones\): Warmer Light/);
   await suggestions.suggest("alice", { surface: "draft", kind: "image", prompt: "A fox" });
   assert.doesNotMatch(calls[2][1].content, /Already suggested/);
@@ -588,8 +538,8 @@ test("Animate saves its own image-grounded motion instructions", async () => {
     prompt: "crop closer",
   });
   assert.match(calls[0][0].content, /becomes a short video/);
-  assert.match(calls[0][0].content, /plausible trigger or first motion and a visible end state/);
-  assert.match(calls[0][0].content, /give a camera move a reason to happen/);
+  assert.match(calls[0][0].content, /let the last frame show what changed/);
+  assert.match(calls[0][0].content, /Skip stock beats/);
   assert.match(calls[0][1].content, /Prompt: A harbour at dawn/);
   assert.match(calls[0][1].content, /What it shows: Fishing boats moored in pale fog/);
   assert.doesNotMatch(calls[0][1].content, /A lighthouse in fog/);
@@ -717,6 +667,65 @@ test("one image write prepares every menu and refreshing any menu replaces all f
   assert.match(calls[1][1].content, /Already suggested.*Cleat 1.*Pier 1.*Water 1/);
 });
 
+test("animation refresh saves distinct motion even when the still-image ideas repeat", async () => {
+  const first = {
+    label: "Haul the Line",
+    request: "She pulls the rope until the boat reaches the pier.",
+  };
+  const repeated = {
+    label: "Pull Boat Closer",
+    request: "She pulls the rope until that boat reaches the pier.",
+  };
+  const novel = {
+    label: "Open the Crate",
+    request: "She lifts the crate lid and reveals the catch.",
+  };
+  let writes = 0;
+  const { calls, items, suggestions } = fixture({
+    reply: () =>
+      JSON.stringify({
+        edit: [{ label: "Brass Cleat", request: "Change the cleat to brass." }],
+        recreate: [{ label: "Wide Quay", request: "Show the boat from the far end of the jetty." }],
+        motion: writes++
+          ? [repeated, novel, { ...novel, label: "Reveal the Catch" }]
+          : [first, repeated],
+      }),
+  });
+  const body = { surface: "animate", jobId: "job-a", itemId: "result-a" };
+  const firstWrite = await suggestions.suggest("alice", { ...body, includeMenus: true });
+  assert.deepEqual(
+    firstWrite.suggestions.map(({ label }) => label),
+    [first.label],
+  );
+  const refreshed = await suggestions.suggest("alice", { ...body, fresh: true });
+  assert.deepEqual(
+    refreshed.suggestions.map(({ label }) => label),
+    [novel.label],
+  );
+  assert.deepEqual(refreshed.resultMenus?.edit, firstWrite.resultMenus?.edit);
+  assert.deepEqual(refreshed.resultMenus?.recreate, firstWrite.resultMenus?.recreate);
+  assert.deepEqual(
+    (await suggestions.suggest("alice", { ...body, savedOnly: true })).suggestions,
+    refreshed.suggestions,
+  );
+  assert.match(calls[1][0].content, /Sampled motion angles:/);
+  assert.match(calls[1][1].content, /Already suggested.*Haul the Line/);
+  const another = suggestions.enrichTask(items["alice:import"], "alice");
+  assert.match(another.context, /Recent animation ideas to move away from: Open the Crate/);
+  const anotherMotion = {
+    label: "Leave the Harbour",
+    request: "The skipper draws the boat away from the quay until open water fills the frame.",
+  };
+  assert.deepEqual(
+    another.keep({ motion: [novel, anotherMotion] }).motionIdeas?.steps.map(({ label }) => label),
+    [anotherMotion.label],
+  );
+  assert.doesNotMatch(
+    suggestions.enrichTask(items["bob:job-b"], "bob").context,
+    /Haul the Line|Open the Crate/,
+  );
+});
+
 test("suggestions never repeat a fixed option in the same menu, and the writer is told them", async () => {
   const fixed: Record<string, string[]> = { change: ["Night Version"], animate: ["closer-crop!"] };
   const { calls, suggestions } = fixture({ fixed });
@@ -758,7 +767,7 @@ test("all creative suggestion surfaces share context and variety while motion ke
       assert.match(system.content, /one plain line of about 40 characters/);
       assert.match(context.content, /35-year-old woman with a broad build/);
       if (surface === "animate") {
-        assert.match(system.content, /plausible trigger or first motion/);
+        assert.match(system.content, /let the last frame show what changed/);
       } else if (kind === "video") {
         assert.match(system.content, /Vary motion, subject action/);
         assert.doesNotMatch(system.content, /one or two non-graphic body alternatives/);
@@ -1016,56 +1025,22 @@ test("uploaded media ideas use its recreation prompt for both still and motion c
   }
 });
 
-test("sets up distinct variations of one owned image in a single writing request", async () => {
-  const { suggestions, calls } = fixture({
-    reply: () =>
-      JSON.stringify({
-        scene: { label: "Mountain Lake", prompt: "Rae by a mountain lake at dawn" },
-        outfit: { label: "Field Jacket", prompt: "Rae in a field jacket by the harbour at dawn" },
-        style: { label: "Tinted Film", prompt: "Rae by the harbour at dawn on tinted film" },
-      }),
-  });
-  const request = {
-    surface: "change",
-    jobId: "job-a",
-    itemId: "result-a",
-    directions: ["scene", "outfit", "style"],
-    actions: ["recreate"],
-  };
-  const answer = await suggestions.suggest("alice", request);
-  assert.deepEqual(
-    answer.suggestions.map((option) => "request" in option && option.request),
-    request.directions,
-  );
-  assert.equal(calls.length, 1);
-  assert.match(calls[0][0].content, /Preserve any exact subject description/);
-  await assert.rejects(suggestions.suggest("bob", request), { status: 404 });
-  assert.equal(calls.length, 1);
-});
-
-test("varying one direction alone writes several variations of only that direction", async () => {
-  const poses = ["Seated Low", "Mid Stride", "Arms Crossed", "Looking Back"];
-  let reply = poses.map((label) => ({ label, prompt: `Rae ${label.toLowerCase()} at dawn` }));
-  const { suggestions, calls } = fixture({ reply: () => JSON.stringify({ pose: reply }) });
-  const request = {
-    surface: "change",
-    jobId: "job-a",
-    itemId: "result-a",
-    directions: ["pose"],
-    actions: ["recreate"],
-  };
-  const answer = await suggestions.suggest("alice", request);
-  assert.deepEqual(
-    answer.suggestions.map((option) => [option.label, "request" in option && option.request]),
-    poses.map((label) => [label, "pose"]),
-  );
-  assert.match(calls[0][0].content, /Write 4 pose variations, each unlike the others/);
-  reply = reply.slice(0, 2);
-  assert.match((await suggestions.suggest("alice", request)).reason!, /distinct prompts/);
-});
-
 test("each output supplies its own picture and saved ideas without crossing owners or jobs", async () => {
-  const { calls, pictures, suggestions, items } = fixture({ image: true });
+  let writes = 0;
+  const { calls, pictures, suggestions, items } = fixture({
+    image: true,
+    reply: (system) =>
+      writes++ === 1
+        ? JSON.stringify({
+            steps: [
+              {
+                label: "Follow the Poodle",
+                request: "Follow the poodle trotting past the last mooring post.",
+              },
+            ],
+          })
+        : replies(system),
+  });
   items["alice:second"] = {
     ...items["alice:job-a"],
     id: "result-b",
@@ -1253,7 +1228,21 @@ test("turning explicit wording on or off writes an image's kept next steps and c
 
 test("background work saves the complete menu bundle for each image", async () => {
   let vision = true;
-  const { calls, pictures, suggestions } = fixture({ image: () => vision });
+  let writes = 0;
+  const { calls, pictures, suggestions } = fixture({
+    image: () => vision,
+    reply: (system) =>
+      writes++ === 1
+        ? JSON.stringify({
+            steps: [
+              {
+                label: "Raise the Flag",
+                request: "The skipper pulls the flag up the mast until it reaches the top.",
+              },
+            ],
+          })
+        : replies(system),
+  });
   const items = [
     { id: "a", jobId: "job-a", ownerId: "alice", type: "image", status: "done", prompt: "A" },
     { id: "b", jobId: "job-b", ownerId: "alice", type: "image", status: "done", prompt: "B" },
@@ -1384,7 +1373,12 @@ test("the composer ideas switch keeps the assistant from writing prompt ideas", 
 });
 
 test("a requested change picks one of the offered actions and rewrites the prompt", async () => {
-  let answer = { action: "edit", label: "night version", prompt: "A harbour at night" };
+  let answer: Record<string, string> = {
+    action: "edit",
+    label: "night version",
+    prompt: "A harbour at night",
+    summary: "Moved the harbour from dawn to night.",
+  };
   const { calls, suggestions } = fixture({ reply: () => JSON.stringify(answer) });
   const ask = (actions: string[], jobId = "job-a") =>
     suggestions.suggest("alice", { surface: "change", jobId, request: "make it night", actions });
@@ -1395,10 +1389,12 @@ test("a requested change picks one of the offered actions and rewrites the promp
         label: "Night Version",
         request: "make it night",
         prompt: "A harbour at night",
+        summary: "Moved the harbour from dawn to night.",
       },
     ],
   });
   const [system, user] = calls[0];
+  assert.match(system.content, /"summary": [^\n]*Australian English/);
   assert.match(system.content, /- edit: [\s\S]*- recreate: [\s\S]*- upscale: /);
   assert.doesNotMatch(system.content, /animate:|teleport/);
   // The prompt follows the result's model: its guide, and its edits worded as instructions.
@@ -1428,7 +1424,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
           label: "Edit Model",
           guide: { summary: "Describe the change." },
           edits: "instruction",
-          profileBackend: "comfyui",
         };
       return profileId
         ? null
@@ -1465,7 +1460,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
   action = "edit";
   const automatic = await suggestions.suggest("alice", { ...mixed, profileId: "image:edit" });
   assert.equal((automatic.suggestions[0] as Change).action, "edit");
-  assert.equal((automatic.suggestions[0] as Change).profileBackend, "comfyui");
   const choices = calls[2][0].content;
   assert.match(choices, /"action": "<edit\|recreate>"/);
   assert.match(choices, /For Edit: .*Edit Model.*Describe the change/);
@@ -1477,7 +1471,6 @@ test("fixed Edit and Recreate use only their guide and infer the action from the
   action = undefined;
   const fallback = await suggestions.suggest("alice", { ...mixed, profileId: "image:unavailable" });
   assert.equal((fallback.suggestions[0] as Change).action, "recreate");
-  assert.equal((fallback.suggestions[0] as Change).profileBackend, undefined);
   assert.match(calls[3][0].content, /Source Model.*Describe a full scene/);
   assert.match(calls[3][0].content, /Reply with JSON only: \{"label":/);
   assert.doesNotMatch(calls[3][0].content, /Edit Model|Choose the one action|"action":/);
@@ -1719,7 +1712,7 @@ test("the route serves only the caller's own results and rejects unusable reques
   assert.equal((await request("alice", { surface: "viewer", jobId: "job-a" })).status, 200);
   assert.deepEqual(await request("bob", { surface: "viewer", jobId: "job-a" }), {
     status: 404,
-    body: { ok: false, error: "Result not found." },
+    body: { error: "Result not found." },
   });
   assert.equal((await request("alice", { surface: "dream" })).status, 400);
   assert.equal((await request("alice", { surface: "composer" })).status, 400);

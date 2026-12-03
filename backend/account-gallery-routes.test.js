@@ -20,24 +20,24 @@ const { saveAccountPreferences } = await import("./account-preferences.js");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
   await Promise.all([import("./gallery/routes.js"), import("./gallery/store.js")]);
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
+const { findDirectRoute } = await import("./domain/direct-route.ts");
 
 const routes = {};
 // Image search (domain/image-search.ts): a test per search, or null.
 let near = () => null;
 const queue = new Store(openDatabase(":memory:"));
 let comparisons = [];
-registerGalleryReadRoutes(
-  {
-    get: (route, handler) => {
-      routes[route] = handler;
-    },
+const app = {
+  get: (route, handler) => {
+    routes[route] = handler;
   },
-  {
-    comparisons: () => comparisons,
-    near: async (q) => near(q),
-    store: queue,
-  },
-);
+};
+registerGalleryReadRoutes(app, {
+  comparisons: () => comparisons,
+  near: async (q) => near(q),
+  store: queue,
+  resultLink: (owner, { id }) => `https://studio.test/mcp/results/${owner}/${id}`,
+});
 
 async function call(handler, req) {
   const res = {
@@ -280,65 +280,6 @@ test("the owned timeline indexes local days and seeks a filtered window in both 
   );
 });
 
-test("library review pages only the owner's eligible media in a stable seeded order", async () => {
-  const own = (id, fields = {}) => ({ ...item("account-a", id), ...fields });
-  const candidates = [
-    own("recent", { createdAt: "2026-11-01T00:00:00Z" }),
-    own("old", { type: "video", createdAt: "2024-01-01T00:00:00Z" }),
-    own("kept", { dream: { state: "kept" } }),
-    own("expired", { libraryReviewedAt: Date.now() - 31 * 24 * 60 * 60 * 1000 }),
-    own("without-metadata", { prompt: undefined, model: undefined }),
-  ];
-  setGallery([
-    ...candidates,
-    own("accepted", { libraryReviewedAt: Date.now() }),
-    own("unseen", { dream: { state: "unseen" } }),
-    own("discarded", { dream: { state: "discarded" } }),
-    own("liked", { rating: "liked" }),
-    own("disliked", { rating: "disliked" }),
-    own("pending", { status: "pending" }),
-    own("text", { type: "text" }),
-    own("reference", { uploaded: true }),
-    own("missing", { url: "/comfy/view?filename=missing.png&type=media" }),
-    item("account-b", "other"),
-  ]);
-  const read = (query, studioAccount = { userId: "account-a" }) =>
-    call(routes["/api/gallery/library-review"], {
-      studioAccount,
-      query: { seed: "first", ownerId: "account-b", ...query },
-    });
-  const all = await read({});
-  assert.equal(all.remaining, candidates.length);
-  assert.deepEqual(new Set(all.items.map(({ id }) => id)), new Set(candidates.map(({ id }) => id)));
-  assert.deepEqual(await read({}), all);
-  assert.notDeepEqual((await read({ seed: "second" })).items, all.items);
-  assert.equal((await read({}, null)).remaining, 0);
-
-  const videos = await read({ media: "video" });
-  assert.deepEqual(
-    videos.items,
-    all.items.filter(({ type }) => type === "video"),
-  );
-  assert.equal(videos.remaining, 1);
-
-  const images = await read({ media: "image", limit: 2 });
-  const moreImages = await read({ media: "image", cursor: images.nextCursor });
-  assert.equal(images.remaining, candidates.length - 1);
-  assert.equal(moreImages.remaining, images.remaining - images.items.length);
-  assert.deepEqual(
-    [...images.items, ...moreImages.items],
-    all.items.filter(({ type }) => type === "image"),
-  );
-  assert.ok((await read({ media: "text" })).error);
-
-  const first = await read({ limit: 2 });
-  galleryStore.setGalleryRatings([first.items[1].id], "liked", "account-a");
-  const rest = await read({ cursor: first.nextCursor });
-  assert.deepEqual([...first.items, ...rest.items], all.items);
-  assert.equal(rest.remaining, candidates.length - first.items.length);
-  assert.equal(rest.nextCursor, "");
-});
-
 test("Gallery Review orders before paging and continues when its cursor is reviewed", async () => {
   const ownerId = "account-a";
   const candidates = Array.from({ length: 8 }, (_, index) => ({
@@ -515,36 +456,32 @@ test("library Accept and gallery ratings undo through their own routes", async (
       params: { id: media.id },
       body: { reviewed, rating },
     });
-  const page = () =>
-    call(routes["/api/gallery/library-review"], {
-      studioAccount: { userId: media.ownerId },
-      query: { seed: "review" },
-    });
   const gallery = (query = {}) =>
     call(routes["/api/gallery"], {
       studioAccount: { userId: media.ownerId },
       query,
     });
   const reviewList = (query) => gallery({ ...query, unreviewed: "1" });
+  const unrated = async () => (await reviewList({ unrated: "1", count: "1" })).totalApprox;
   const rate = (rating) =>
     call(handlers["/api/gallery/favorite"], {
       studioAccount: { userId: media.ownerId },
       body: { ids: [media.id], rating },
     });
   assert.ok((await review(true, "account-b")).error);
-  assert.equal((await page()).remaining, 1);
+  assert.equal(await unrated(), 1);
   assert.equal((await reviewList()).items[0].id, media.id);
   assert.equal((await review(true)).ok, true);
-  assert.equal((await page()).remaining, 0);
+  assert.equal(await unrated(), 0);
   assert.equal((await reviewList()).totalApprox, 0);
   assert.equal((await gallery()).items[0].id, media.id);
   assert.equal(galleryStore.galleryItem(media.id).rating, undefined);
   assert.equal((await review(false)).ok, true);
-  assert.equal((await page()).remaining, 1);
+  assert.equal(await unrated(), 1);
   assert.equal((await reviewList()).items[0].id, media.id);
   assert.equal(ratings.length, 0);
   assert.equal((await rate("disliked")).ok, true);
-  assert.equal((await page()).remaining, 0);
+  assert.equal(await unrated(), 0);
   assert.equal(galleryStore.visibleGallery({ ownerId: media.ownerId }).length, 0);
   assert.equal(galleryStore.galleryItem(media.id).rating, "disliked");
   const disliked = { rating: "disliked" };
@@ -555,7 +492,7 @@ test("library Accept and gallery ratings undo through their own routes", async (
   assert.equal((await review(false)).ok, true);
   assert.equal((await reviewList(disliked)).items[0].rating, "disliked");
   assert.equal((await rate(null)).ok, true);
-  assert.equal((await page()).remaining, 1);
+  assert.equal(await unrated(), 1);
 
   assert.equal((await review(true, media.ownerId, "liked")).ok, true);
   assert.equal((await reviewList({ count: "1" })).totalApprox, 0);
@@ -604,6 +541,22 @@ test("gallery pages and exact job reads return only the signed-in account's reco
   assert.equal((await read(first.id)).item.writing.thinking, "long thoughts");
   assert.equal((await read(second.id)).item, undefined);
   assert.equal((await read(dream.id)).item.id, dream.id);
+  // A failure without a gallery record opens with the item its queue job recorded, for its owner.
+  const session = queue.createSession("account-a");
+  const refused = queue.enqueue("account-a", session.id, { prompt: "refused" }, "image");
+  const recorded = { ...item("account-a", refused.id), status: "failed", url: "" };
+  queue.save({ ...refused, status: "failed", items: [recorded] });
+  assert.equal((await read(recorded.id)).item.status, "failed");
+  assert.equal(
+    (
+      await call(routes["/api/gallery/items/:id"], {
+        studioAccount: { userId: "account-b", role: "user", authenticated: true, features: {} },
+        query: {},
+        params: { id: recorded.id },
+      })
+    ).item,
+    undefined,
+  );
   assert.deepEqual(
     (await call(routes["/api/gallery/jobs/:id"], { ...request, params: { id: "job-b" } })).items,
     [],
@@ -1295,7 +1248,7 @@ test("Collections page finished account-owned chats and sets with a recent cover
   const first = await read(owner);
   assert.equal(first.collections.length, 24);
   assert.equal(first.nextOffset, 24);
-  assert.equal(first.total, 27);
+  assert.equal(first.total, 26);
   assert.deepEqual(
     first.collections.slice(0, 2).map(({ id, title, count }) => ({ id, title, count })),
     [
@@ -1375,4 +1328,23 @@ test("Collections page finished account-owned chats and sets with a recent cover
   );
   const [batch] = (await read(owner, { group: "sets", q: "Batch 1" })).collections;
   assert.equal(batch.title, "Batch 1");
+});
+
+test("Chat About This links only the account's own finished results", async () => {
+  const pending = { ...item("account-a", "linking"), status: "pending", url: "" };
+  setGallery([item("account-a", "linked"), pending, item("account-b", "private")]);
+  const link = (userId, id) => {
+    const route = findDirectRoute(app, "POST", `/api/gallery/items/${id}/link`);
+    return route.run(userId ? { userId } : undefined, { params: route.params });
+  };
+  assert.deepEqual(await link("account-a", "linked-0"), {
+    status: 200,
+    payload: { link: "https://studio.test/mcp/results/account-a/linked-0" },
+  });
+  for (const [userId, id] of [
+    ["account-a", "private-0"],
+    ["account-a", pending.id],
+    [undefined, "linked-0"],
+  ])
+    assert.equal((await link(userId, id)).status, 404);
 });

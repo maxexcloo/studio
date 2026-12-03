@@ -4,6 +4,7 @@ import test from "node:test";
 
 import express from "express";
 
+import type { BenchmarkRun } from "../../shared/runtime.ts";
 import { fakeKubernetes } from "../fixtures/fake-kubernetes.ts";
 import { Benchmarks } from "./benchmarks.ts";
 import { RuntimeController, type Workload } from "./controller.ts";
@@ -106,6 +107,7 @@ test("administrator runtime routes preview, apply and report operations, with pl
   controller.useQueue({
     load: () => ({ media: { jobs: [], queued: 0 } }),
     waitingTier: () => Infinity,
+    waitingSince: () => Infinity,
     cancel: async () => ({ cancelled: 1, cancelling: 0 }),
     releaseStale: () => {},
     end: async () => {},
@@ -169,4 +171,44 @@ test("the logs route tails each pod's first container, falling back to its last 
     },
   });
   assert.equal((await get("/workloads/missing/logs")).status, 400);
+});
+
+test("the benchmark route removes finished runs and refuses unknown or active ones", async (context) => {
+  const run = (id: string, status: BenchmarkRun["status"]): BenchmarkRun => ({
+    id,
+    workload: "text",
+    label: "Text",
+    model: "m",
+    status,
+    requestedBy: "account:admin",
+  });
+  let persisted = [run("active", "running"), run("done", "completed")];
+  const benchmarks = new Benchmarks({
+    request: async () => ({ status: 404, body: {} }),
+    workloads: [],
+    environment: {},
+    pollMs: 60_000,
+    store: {
+      read: () => structuredClone(persisted),
+      write: (runs) => {
+        persisted = structuredClone(runs);
+      },
+    },
+  });
+  const { controller } = runtime([], []);
+  const app = express();
+  app.use(createRuntimeRouter(controller, benchmarks, () => "account:admin"));
+  const server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  context.after(() => server.close());
+  const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+  const remove = async (id: string) =>
+    (await fetch(`${base}/benchmarks/${id}`, { method: "DELETE" })).status;
+  assert.equal(await remove("active"), 409);
+  assert.equal(await remove("missing"), 400);
+  assert.equal(await remove("done"), 200);
+  assert.deepEqual(
+    persisted.map(({ id }) => id),
+    ["active"],
+  );
 });

@@ -1,6 +1,7 @@
 import { validActionSetting } from "../shared/action-settings.ts";
 import { maxModifiers } from "../shared/animate.ts";
 import { appearanceChoices } from "../shared/appearance.ts";
+import { isCivitaiBookmark, maxCivitaiBookmarks } from "../shared/civitai.ts";
 import { gallerySortLabels } from "../shared/gallery-sort.ts";
 import { isRedlibFeedPath, maxRedlibFeeds } from "../shared/redlib.ts";
 import { maxTasteGuidance, tasteAreas } from "../shared/taste.ts";
@@ -19,7 +20,8 @@ import {
  * `galleryWork` is which unfinished
  * work the gallery shows: none (unsaved), work in progress, or queued work too (gallery/routes.js). `appearance` holds the header's Appearance
  * settings (shared/appearance.ts). `galleryViews` are the gallery's saved views, each a name with
- * the search, filters and sort it restores (frontend gallery/savedViews.ts). `tasteAreas` says, per
+ * the search, filters and sort it restores (frontend gallery/savedViews.ts). `redlibFeeds` and
+ * `civitaiBookmarks` are the creators, subreddits and searches saved in Browse Reddit and Browse Civitai. `tasteAreas` says, per
  * area of Settings › Taste › Where Taste Applies, whether it uses the account's taste and the
  * guidance sent with its work (shared/taste.ts). Keys Studio no longer knows are dropped as the document is read.
  */
@@ -38,6 +40,7 @@ const known = (key) =>
   key === "actionSettings" ||
   key === "animateModifiers" ||
   key === "appearance" ||
+  key === "civitaiBookmarks" ||
   key === "galleryViews" ||
   key === "redlibFeeds" ||
   key === "tasteAreas";
@@ -79,7 +82,7 @@ export function accountPreferences(ownerId = "") {
 /** Which preferences the account has saved, so a value carried over from a device never replaces one. */
 export const savedPreferenceKeys = (ownerId = "") => Object.keys(saved(ownerId));
 
-export function checkActionSettings(value) {
+function checkActionSettings(value) {
   if (
     !value ||
     typeof value !== "object" ||
@@ -120,6 +123,16 @@ export function saveAccountPreferences(ownerId, patch) {
           !appearanceChoices[setting].includes(choice)
         )
           throw new Error(`Set appearance ${setting} to one of its choices.`);
+      continue;
+    }
+    if (key === "civitaiBookmarks") {
+      if (
+        !Array.isArray(value) ||
+        value.length > maxCivitaiBookmarks ||
+        !value.every(isCivitaiBookmark) ||
+        new Set(value.map(({ id }) => id)).size !== value.length
+      )
+        throw new Error(`Save up to ${maxCivitaiBookmarks} Civitai bookmarks.`);
       continue;
     }
     if (key === "galleryViews") {

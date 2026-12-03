@@ -25,7 +25,7 @@ const freePort = () =>
   });
 
 test(
-  "capitalised API paths reach no handler, with or without accounts",
+  "capitalised API paths reach no handler, with or without accounts, and answers carry the default security headers",
   { timeout: 60_000 },
   async (t) => {
     for (const multiUser of ["1", ""]) {
@@ -70,6 +70,13 @@ test(
         }
         await new Promise((resolve) => setTimeout(resolve, 100));
       }
+      const { headers } = await fetch(`${base}/api/ping`);
+      assert.deepEqual(
+        ["content-security-policy", "referrer-policy", "x-content-type-options"].map((name) =>
+          headers.get(name),
+        ),
+        ["frame-ancestors 'self'", "strict-origin-when-cross-origin", "nosniff"],
+      );
       for (const route of ["/Api/workflows", "/API/health"]) {
         const response = await fetch(`${base}${route}`, { headers: { host: "evil.example" } });
         const text = await response.text();
@@ -79,7 +86,7 @@ test(
           `${multiUser ? "multi" : "single"}-user ${route} leaked: ${text.slice(0, 120)}`,
         );
       }
-      const cancel = await fetch(`${base}/API/queue/cancel`, {
+      const cancel = await fetch(`${base}/API/queue/cancel-all`, {
         method: "POST",
         headers: { "content-type": "text/plain", "sec-fetch-site": "cross-site" },
         body: "{}",

@@ -1,13 +1,12 @@
 import crypto from "node:crypto";
 
-import { activeLora } from "../shared/profiles.ts";
+import { activeLora, profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { snapDimension } from "../shared/resolution.ts";
 import { upscaleQualities, upscaleTargets } from "../shared/upscale.ts";
 import { hasFullAccess, mayUseFeature, mayUseGenerationProfile } from "./account-policy.js";
 import { startFrameSize } from "./animate-profile.js";
 import { assistantRecord } from "./assistant-routes.js";
-import { listCards } from "./cards.js";
-import { characterPrompt, sheetReferences } from "./character-sheets.js";
+import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from "./cards.js";
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -18,12 +17,7 @@ import {
   storedResultSet,
   storedWritingRecord,
 } from "./gallery/records.js";
-import {
-  galleryItem,
-  galleryItems,
-  galleryRevisionValue,
-  putGalleryItems,
-} from "./gallery/store.js";
+import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
 import { inpaintInputNames, prepareInpaint } from "./inpaint.js";
 import { jobs, runJob } from "./jobs.js";
@@ -42,7 +36,7 @@ import {
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
 import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
-import { fastTwin, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
+import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.js";
 import {
   capabilityForProfile,
   isRadianceWorker,
@@ -52,7 +46,7 @@ import {
   workerHas,
 } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
-import { resolveImageMode, runProfile } from "./workflow-modes.js";
+import { resolveImageMode } from "./workflow-modes.js";
 
 export function createGenerationSubmission({
   controller,
@@ -76,7 +70,7 @@ export function createGenerationSubmission({
     if (!workers.length)
       return {
         status: 503,
-        payload: { ok: false, reason: "no-worker", error: noWorkerMessage(kindCapability) },
+        payload: { reason: "no-worker", error: noWorkerMessage(kindCapability) },
       };
     if (
       !checked &&
@@ -127,12 +121,11 @@ export function createGenerationSubmission({
         )
           return {
             status: 503,
-            payload: { ok: false, reason: "no-worker", error: noWorkerMessage("video") },
+            payload: { reason: "no-worker", error: noWorkerMessage("video") },
           };
         return {
           status: 400,
           payload: {
-            ok: false,
             error:
               "This profile is unavailable on its configured backend. Rescan models; the job was not submitted.",
           },
@@ -146,7 +139,6 @@ export function createGenerationSubmission({
         return {
           status: 400,
           payload: {
-            ok: false,
             permanent: true,
             error: "The requested checkpoint does not match the selected model.",
           },
@@ -159,7 +151,6 @@ export function createGenerationSubmission({
           return {
             status: 403,
             payload: {
-              ok: false,
               permanent: true,
               error: "This account cannot use the selected model.",
             },
@@ -171,7 +162,7 @@ export function createGenerationSubmission({
         )
           return {
             status: 403,
-            payload: { ok: false, permanent: true, error: "LoRAs are off for this account." },
+            payload: { permanent: true, error: "LoRAs are off for this account." },
           };
         const allowed = loraAllowed(account);
         const refused = (Array.isArray(input?.loras) ? input.loras : []).find(
@@ -181,7 +172,6 @@ export function createGenerationSubmission({
           return {
             status: 403,
             payload: {
-              ok: false,
               permanent: true,
               error: `This account cannot use the LoRA “${refused.name}”.`,
             },
@@ -195,7 +185,6 @@ export function createGenerationSubmission({
         return {
           status: 409,
           payload: {
-            ok: false,
             reason: "backend-not-ready",
             error: `${backend.label} isn't ready for ${profile.label}: ${backend.reason}`,
           },
@@ -214,15 +203,56 @@ export function createGenerationSubmission({
       if (!worker)
         return {
           status: 503,
-          payload: { ok: false, error: "The selected worker is no longer configured." },
+          payload: { error: "The selected worker is no longer configured." },
+        };
+      // Video and audio slots take the account's own finished videos, which only Radiance reads.
+      const slots = profileOnBackend(profile, input.profileBackend)?.mediaInputs || [];
+      const kindOf = (reference) => slotMedia(slots.find((slot) => slot.id === reference?.slot));
+      const placed = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
+      const clips = placed.filter((reference) => kindOf(reference) !== "image");
+      // H3 pins keyframes or reads references, never both (providers/radiance.ts videoRequest).
+      const keyframe = (reference) =>
+        ["start", "end"].includes(slots.find((slot) => slot.id === reference?.slot)?.role);
+      if (
+        isRadianceWorker(worker) &&
+        profile.kind === "video" &&
+        placed.some(keyframe) &&
+        placed.some((reference) => !keyframe(reference))
+      )
+        return {
+          status: 400,
+          payload: {
+            permanent: true,
+            error: "Use start and end frames or references, not both.",
+          },
+        };
+      if (clips.length && (!isRadianceWorker(worker) || profile.kind !== "video"))
+        return {
+          status: 400,
+          payload: {
+            permanent: true,
+            error: "Only Radiance video models take video and audio references.",
+          },
+        };
+      if (
+        clips.some(
+          (reference) => !referenceExistsForAccount(account, reference.assetId, kindOf(reference)),
+        )
+      )
+        return {
+          status: 400,
+          payload: {
+            permanent: true,
+            error:
+              "Choose finished videos from your Studio Gallery for video and audio references.",
+          },
         };
       if (input.audioGuide != null) {
-        const configuration = runProfile(profile, input.profileBackend);
+        const configuration = profileOnBackend(profile, input.profileBackend);
         if (!isRadianceWorker(worker) || !configuration?.capabilities?.audioGuide)
           return {
             status: 400,
             payload: {
-              ok: false,
               permanent: true,
               error: "This model does not support a song guide.",
             },
@@ -232,7 +262,7 @@ export function createGenerationSubmission({
         } catch (error) {
           return {
             status: 400,
-            payload: { ok: false, permanent: true, error: error.message },
+            payload: { permanent: true, error: error.message },
           };
         }
       }
@@ -240,7 +270,6 @@ export function createGenerationSubmission({
         return {
           status: 503,
           payload: {
-            ok: false,
             reason: "no-worker",
             error: noWorkerMessage(capabilityForProfile(profile)),
           },
@@ -255,7 +284,6 @@ export function createGenerationSubmission({
       return {
         status: 503,
         payload: {
-          ok: false,
           ...(error?.noWorker ? { reason: "no-worker" } : {}),
           error: error.message,
         },
@@ -302,7 +330,7 @@ export function createGenerationSubmission({
     } catch (error) {
       return {
         status: 503,
-        payload: { ok: false, error: comfyDownMessage(backend, error?.message) },
+        payload: { error: comfyDownMessage(backend, error?.message) },
       };
     }
     try {
@@ -313,9 +341,13 @@ export function createGenerationSubmission({
         .map((item) => item.name);
       if (requested.length) await loraInfos(backend, requested.slice(0, 32)).catch(() => null);
       const body = sanitizeGenerateBody(input, context.info, context.stats, prompting);
-      // A burst alone in Studio's queue takes the two-card copy only while Radiance shows itself idle too.
-      const twin = options?.alone && fastTwin(body, context.info);
-      if (twin && (await new RadianceClient(workerById(backend).url).idle())) body.modelName = twin;
+      // Reuse a running two-card copy, but don't switch placements while its one-card copy
+      // or another model is working.
+      const twin =
+        options?.sameModelOnly &&
+        dualGpuImageModel(body, context.stats?.radiance, options.splitBatch);
+      if (twin && (await new RadianceClient(workerById(backend).url).onlyBusyWith([twin])))
+        body.modelName = twin;
       const enabledLoras = (body.loras || []).filter(activeLora);
       if (enabledLoras.length) {
         const issue = optionalLoraIssue(
@@ -329,7 +361,7 @@ export function createGenerationSubmission({
       }
       return { body };
     } catch (error) {
-      return { status: 400, payload: { ok: false, error: error.message } };
+      return { status: 400, payload: { error: error.message } };
     }
   }
 
@@ -345,7 +377,7 @@ export function createGenerationSubmission({
       if (foreign)
         return {
           status: 409,
-          payload: { ok: false, permanent: true, error: "That generation ID is already in use." },
+          payload: { permanent: true, error: "That generation ID is already in use." },
         };
     }
     if (existing)
@@ -372,6 +404,8 @@ export function createGenerationSubmission({
     const originalPrompt = String(input.originalPrompt || "").trim();
     if (originalPrompt && originalPrompt !== body.prompt) body.originalPrompt = originalPrompt;
     else delete body.originalPrompt;
+    // The cloud model that refused this run before it moved here (cloud-fallback.js).
+    if (input.fallbackFrom) body.fallbackFrom = input.fallbackFrom;
     // The queue's writing stage wrote the prompt (prompt-stage.js): its results keep the thinking.
     const writing = storedWritingRecord(input.writing);
     if (writing) body.writing = writing;
@@ -403,34 +437,30 @@ export function createGenerationSubmission({
       );
       if (body.prompt !== typed) body.typedPrompt = typed;
     }
-    // A character's sheet: the view the prompt names and the card's other images, or the whole
-    // sheet for a video model that animates subjects (character-sheets.js); never in the run that
-    // makes the sheet.
-    if (body.referenceAssets?.length && !job.exactReferences && input.writing?.kind !== "sheet") {
-      const ownerId = body.ownerId || "";
-      const cards = listCards("characters", ownerId);
-      body.referenceAssets = sheetReferences({
-        references: body.referenceAssets,
-        prompt: body.prompt,
-        cards,
-        profile: runProfile(
-          (await mediaModels().catch(() => null))?.models?.profiles?.find(
-            (item) => item.id === body.profileId,
-          ),
-          body.profileBackend,
+    // The people the prompt names as @Name: their images and who each is (cards.js). Reuse
+    // restores what was typed.
+    if (body.prompt.includes("@") && !(account && peopleRefusal(account))) {
+      const profile = profileOnBackend(
+        (await mediaModels().catch(() => null))?.models?.profiles?.find(
+          (item) => item.id === body.profileId,
         ),
-        madeWith: (id) =>
-          galleryItem(id, ownerId)?.settings?.referenceAssets?.map((asset) => asset.assetId) || [],
-      });
-      // Reuse restores what was typed; the run says "reference images" when it sends several.
-      const prompt = characterPrompt({
-        prompt: body.prompt,
-        references: body.referenceAssets,
-        cards,
-      });
-      if (prompt !== body.prompt) {
-        body.typedPrompt ??= body.prompt;
-        body.prompt = prompt;
+        body.profileBackend,
+      );
+      try {
+        const run = withPeople({
+          prompt: body.prompt,
+          references: body.referenceAssets || [],
+          characters: listCharacters(body.ownerId || ""),
+          profile,
+        });
+        if (run.prompt !== body.prompt) {
+          body.typedPrompt ??= body.prompt;
+          body.prompt = run.prompt;
+          body.referenceAssets = run.references;
+        }
+      } catch (error) {
+        if (!(error instanceof CardError)) throw error;
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // Radiance uploads references with its request rather than staging them in ComfyUI.
@@ -450,7 +480,7 @@ export function createGenerationSubmission({
           },
         );
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // A painted mask becomes a crop, its masks and where to stitch them back (inpaint.js).
@@ -460,7 +490,7 @@ export function createGenerationSubmission({
       try {
         body.inpaint = await prepareInpaint(account, body);
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // An empty painted mask falls back to a normal run, so apply normal sizing too.
@@ -487,7 +517,7 @@ export function createGenerationSubmission({
         });
         body.referenceAssets = [replacement, ...others];
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     // Plain img2img samples at the staged image's size, irrespective of the empty latent controls.
@@ -503,7 +533,7 @@ export function createGenerationSubmission({
       const profile = (await mediaModels().catch(() => null))?.models?.profiles?.find(
         (item) => item.id === body.profileId,
       );
-      const framed = startFrameSize(runProfile(profile, body.profileBackend), body, {
+      const framed = startFrameSize(profileOnBackend(profile, body.profileBackend), body, {
         preserve: job.dream?.arm === "extend",
       });
       if (framed) {
@@ -646,13 +676,13 @@ export function createGenerationSubmission({
       if (routed.payload) return routed;
       const radiance = isRadianceWorker(workerById(routed.backend));
       if (routed.offline) {
-        const profile = runProfile(routed.profile, input.profileBackend);
+        const profile = profileOnBackend(routed.profile, input.profileBackend);
         if (!String(input?.prompt || "").trim())
-          return { status: 400, payload: { ok: false, error: "Enter a prompt." } };
+          return { status: 400, payload: { error: "Enter a prompt." } };
         if (input.kind && input.kind !== routed.profile.kind)
           return {
             status: 400,
-            payload: { ok: false, error: "The selected model does not support this media kind." },
+            payload: { error: "The selected model does not support this media kind." },
           };
         for (const [field, ceiling] of Object.entries({
           count: 4096,
@@ -673,27 +703,32 @@ export function createGenerationSubmission({
           )
             return {
               status: 400,
-              payload: { ok: false, error: `${field} must be between ${minimum} and ${maximum}.` },
+              payload: { error: `${field} must be between ${minimum} and ${maximum}.` },
             };
         }
         const references = input.referenceAssets || [];
         if (
           !Array.isArray(references) ||
           references.some(
-            (reference) => !reference || !referenceExistsForAccount(account, reference.assetId),
+            (reference) =>
+              !reference ||
+              !referenceExistsForAccount(
+                account,
+                reference.assetId,
+                slotMedia(profile.mediaInputs?.find((slot) => slot.id === reference.slot)),
+              ),
           )
         )
           return {
             status: 400,
             payload: {
-              ok: false,
               error: "Choose reference images belonging to this account.",
             },
           };
         if (profile.capabilities?.startImageRequired && !references.length)
           return {
             status: 400,
-            payload: { ok: false, error: "A reference image is required for this workflow." },
+            payload: { error: "A reference image is required for this workflow." },
           };
         try {
           validateReferenceSlots(references, profile);
@@ -723,7 +758,7 @@ export function createGenerationSubmission({
             }
           }
         } catch (error) {
-          return { status: 400, payload: { ok: false, error: error.message } };
+          return { status: 400, payload: { error: error.message } };
         }
         if (radiance) {
           const mode = resolveImageMode(profile, input);

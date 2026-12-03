@@ -4,15 +4,20 @@ import {
   ArrowLeftRight,
   Ban,
   Blend,
+  BookMarked,
   BookOpen,
   Bookmark,
+  BookmarkCheck,
+  BookmarkPlus,
   Boxes,
   Brush,
   Check,
   ChevronLeft,
   ChevronRight,
+  CircleAlert,
   CircleCheck,
   CircleMinus,
+  Clapperboard,
   ClipboardPaste,
   Columns2,
   ContactRound,
@@ -34,9 +39,8 @@ import {
   Flame,
   FolderOpen,
   FolderUp,
-  GalleryHorizontalEnd,
   Gauge,
-  Heart,
+  Globe,
   History,
   Image,
   ImageDown,
@@ -45,11 +49,10 @@ import {
   ImageUp,
   ImageUpscale,
   Import,
-  Inbox,
   Info,
   KeyRound,
+  Keyboard,
   Layers,
-  LayoutDashboard,
   Library,
   Link,
   List,
@@ -60,7 +63,6 @@ import {
   LockKeyhole,
   LogOut,
   type LucideIcon,
-  MapPinned,
   Maximize2,
   MessageCircle,
   Minus,
@@ -95,7 +97,6 @@ import {
   Shield,
   ShieldCheck,
   ShieldUser,
-  Shirt,
   Shuffle,
   SlidersHorizontal,
   SlidersVertical,
@@ -103,18 +104,21 @@ import {
   SpellCheck,
   Square,
   SquareCheck,
-  SwatchBook,
   TextCursorInput,
   TextQuote,
   ThumbsDown,
   ThumbsUp,
+  TimerOff,
   Trash2,
   Trophy,
   Undo2,
   Unlink,
   Upload,
   UserCheck,
+  UserPlus,
   UserRound,
+  UserRoundCheck,
+  UserRoundPlus,
   UserX,
   UsersRound,
   Video,
@@ -139,7 +143,7 @@ export const icons = {
   add: Plus,
   /** Making an account an administrator; Make User takes `account`. */
   administrator: ShieldUser,
-  animate: Play,
+  animate: Clapperboard,
   /** Appearance: the header's popover of colour scheme, background and motion. */
   appearance: Palette,
   /** Prompt assistance, including suggestions and templates. */
@@ -148,9 +152,21 @@ export const icons = {
   backAndForth: ArrowLeftRight,
   /** Measuring a local text model's speed (Settings › Workers). */
   benchmark: Gauge,
-  /** Character cards: their tab, section and Use as Character. */
+  /** The list of saved bookmarks, such as Browse Civitai's creators and searches. */
+  bookmarks: BookMarked,
+  /** A subreddit bookmarked as a Redlib feed, or a Civitai search, and bookmarking one. */
+  bookmarkedFeed: BookmarkCheck,
+  bookmarkFeed: BookmarkPlus,
+  /** A Reddit user or Civitai creator bookmarked, and bookmarking one. */
+  bookmarkedUser: UserRoundCheck,
+  bookmarkUser: UserRoundPlus,
+  /** Cancel Waiting: queued work that hasn't started leaves the queue. */
+  cancelWaiting: TimerOff,
+  /** Browsing a site for media to import, such as Redlib. */
+  browse: Globe,
+  /** People: Library › People. */
   character: ContactRound,
-  /** The chat site (LibreChat) the navigation links to. */
+  /** The chat site (LibreChat): its page and Chat About This. */
   chat: MessageCircle,
   clear: X,
   /** Clear Failed: failed generations leave the queue. */
@@ -178,16 +194,18 @@ export const icons = {
   dislike: ThumbsDown,
   download: Download,
   dream: Moon,
-  /** Duplicating a record into a new one, such as Duplicate Profile…. */
+  /** Duplicating a record into a new one, such as a model's Duplicate…. */
   duplicate: Files,
   edit: Pencil,
   enableAccount: UserCheck,
-  /** Never: an Exclusion in Settings › Taste, never used anywhere. */
+  /** Add to Exclusions in Settings › Taste: never used anywhere. */
   exclude: Ban,
   /** A link that opens another site in a new tab. */
   external: ExternalLink,
   /** Continuing a video from its last frame. */
   extend: FastForward,
+  /** A failed job or result. */
+  failed: CircleAlert,
   /** Face Detail: refining faces as part of an upscale. */
   faceDetail: ScanFace,
   /** Shared model files: checkpoints, diffusion models, text encoders and VAEs. */
@@ -205,12 +223,11 @@ export const icons = {
   image: Image,
   /** Bringing something in from elsewhere: Library › Imports and the gallery's Import ▾. */
   import: Import,
-  inbox: Inbox,
   /** Keeping something: Dream's Accept. */
   keep: CircleCheck,
-  /** Keeping every side of a comparison: its Accept Both or All. */
+  /** Keeping every side of a comparison: its Accept or Accept All. */
   keepAll: CopyCheck,
-  /** Less Of in Settings › Taste: a soft down-weight. */
+  /** Prefer Less in Settings › Taste: a soft down-weight. */
   less: CircleMinus,
   library: Library,
   like: ThumbsUp,
@@ -229,35 +246,29 @@ export const icons = {
   mute: VolumeX,
   /** Moving to the next item: the viewer's, a preview's and a comparison's arrows. */
   next: ChevronRight,
-  /** Opening every result of a run in the viewer. */
-  openAll: GalleryHorizontalEnd,
-  /** An outfit card (Library › Outfits). */
-  outfit: Shirt,
   /** A Dream project's pacing: its share of turns, pausing it or varying its results. */
   pacing: Activity,
-  /** Passing every side of a comparison: its Pass Both or All. */
+  /** Passing every side of a comparison: its Pass or Pass All. */
   passAll: CopyX,
   /** Setting or resetting a password. */
   password: KeyRound,
   paste: ClipboardPaste,
   /** Holding and releasing work: the queue and Dream. */
   pause: filled(Pause),
-  /** Favourites in Settings › Taste. */
+  /** Add to Favourites in Settings › Taste. */
   pin: Pin,
   /** A saved preset: the Presets chip and Library › Presets. */
   preset: Bookmark,
-  /** Seeing a choice full screen before choosing it. */
+  /** Seeing a choice full screen before choosing it, or media alone without its controls. */
   preview: Maximize2,
   /** Moving to the previous item, as `next`. */
   previous: ChevronLeft,
-  /** A generation profile and its workflow (Library › Profiles). */
+  /** A model (generation profile) and its workflow (Library › Models). */
   profile: FileCog,
   /** A Dream project: Dream › Projects and a proposal for a new one. */
   project: FolderOpen,
   /** Editing a prompt and the composer's settings. */
   prompt: SlidersHorizontal,
-  /** The assistant's styles and templates (Library › Templates). */
-  promptStyles: SwatchBook,
   queue: List,
   /** Running an item again (Recreate). */
   recreate: Repeat2,
@@ -290,15 +301,15 @@ export const icons = {
   sameSeed: Repeat,
   /** Saving a video's frame as an image. */
   saveFrame: ImageDown,
-  /** A scene card (Library › Scenes). */
-  scene: MapPinned,
+  /** Save Person: images kept as a person to name with @. */
+  savePerson: UserPlus,
   /** A random seed. */
   seed: Dices,
   select: SquareCheck,
   settings: Settings,
   share: Share,
-  /** A character's design sheet (Make Sheet). */
-  sheet: LayoutDashboard,
+  /** A surface's keyboard shortcuts. */
+  shortcuts: Keyboard,
   /** Revealing something hidden: the MCP token, or the upscale in place of the original. */
   show: Eye,
   shuffle: Shuffle,
@@ -312,12 +323,11 @@ export const icons = {
   stop: filled(Square),
   /** Studio-wide settings an administrator sets (Settings › Studio). */
   studio: SlidersVertical,
-  /** Super Like: accepting a Dream result and rating it Liked. */
-  superLike: Heart,
   /** Taste: what Studio learnt of an account's preferences, and their own. */
   taste: Fingerprint,
+  /** The assistant's templates (Library › Templates). */
   templates: PanelsTopLeft,
-  /** Explicit content: templates only accounts with Uncensored Models see. */
+  /** Explicit content: templates and suggestions only accounts allowed uncensored models see. */
   uncensored: Flame,
   undo: Undo2,
   unfinished: ListRestart,
@@ -336,7 +346,7 @@ export const icons = {
   winner: Trophy,
   /** GPU workers and services (Settings › Workers). */
   workers: Server,
-  /** The writing rules every writer follows (Library › Writing Standard). */
+  /** The writers' instructions and the rules every writer follows (Library › Instructions). */
   writing: SpellCheck,
   /** Zooming in, or larger gallery tiles. */
   zoomIn: Plus,

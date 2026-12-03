@@ -117,7 +117,7 @@ test("local password sign-in sets an HttpOnly session and sign-out revokes it", 
   const cookie = [].concat(signedIn.headers["Set-Cookie"])[0];
   assert.match(cookie, /HttpOnly/);
   assert.match(cookie, /SameSite=Strict/);
-  assert.match(cookie, /Max-Age=2592000/);
+  assert.match(cookie, /Max-Age=34560000/);
   const token = cookie.match(/studio_account=([^;]+)/)[1];
   const req = { ...local(), headers: { ...local().headers, cookie: `studio_account=${token}` } };
   assert.equal(accountForRequest(req).role, "administrator");
@@ -353,9 +353,8 @@ test("gateway identities map to accounts only through administrator links, and S
     mcpAccount(artist.id, { internal: true }, method, routePath);
   assert.equal(internal("POST", "/api/generate").userId, artist.id);
   assert.equal(internal("POST", "/api/jobs/job-1/cancel").userId, artist.id);
-  // generate's character and shots read the account's cards.
+  // generate's character reads the account's characters.
   assert.equal(internal("GET", "/api/characters").userId, artist.id);
-  assert.equal(internal("GET", "/api/outfits").userId, artist.id);
   // status, generate's estimate, the prompt assistant, the cards tool, variants and result numbers.
   for (const [method, routePath] of [
     ["GET", "/api/comparisons"],
@@ -367,7 +366,11 @@ test("gateway identities map to accounts only through administrator links, and S
     ["GET", "/api/estimate"],
     ["POST", "/api/assistant/rewrite"],
     ["POST", "/api/assistant/cards/describe"],
-    ["PUT", "/api/outfits/out-1"],
+    ["PUT", "/api/characters/chr-1"],
+    // The taste tool's edit and the preferences tool.
+    ["PUT", "/api/taste"],
+    ["GET", "/api/preferences"],
+    ["PATCH", "/api/preferences"],
   ])
     assert.equal(internal(method, routePath)?.userId, artist.id, `${method} ${routePath}`);
   assert.equal(internal("DELETE", "/api/characters"), null);
@@ -546,6 +549,7 @@ test("MCP admin routes take only an administrator's own token, or a gateway-link
 
   assert.equal(mcpAdminRouteAllowed("POST", "/api/library/imports"), true);
   assert.equal(mcpAdminRouteAllowed("PUT", "/api/profiles/editable/flux-fast"), true);
+  assert.equal(mcpAdminRouteAllowed("GET", "/api/profiles/editable/custom%3Aimage-fast"), true);
   assert.equal(mcpAdminRouteAllowed("POST", "/api/profiles/editable"), true);
   assert.equal(mcpAdminRouteAllowed("POST", "/api/profiles/backends/combine"), true);
   assert.equal(mcpAdminRouteAllowed("GET", "/api/accounts/admin"), true);
@@ -706,6 +710,36 @@ test("behind the proxy, one client's wrong passwords lock out only that client",
   assert.equal(other.statusCode, 200, other.body.error);
 });
 
+test("tailnet clients are never locked out, even behind one proxy address", async () => {
+  const via = (headers, password) => ({
+    socket: { remoteAddress: "10.42.0.7" },
+    headers: { host: "studio.example.test", ...headers },
+    body: { username: "recovery", password },
+  });
+  const tailnet = [
+    { "x-forwarded-for": "100.101.102.103" },
+    { "x-forwarded-for": "fd7a:115c:a1e0::5" },
+  ];
+  for (const headers of tailnet) {
+    for (let index = 0; index < 8; index += 1)
+      await call(routes["POST /api/accounts/sign-in"], via(headers, "not the password"));
+    const signedIn = await call(
+      routes["POST /api/accounts/sign-in"],
+      via(headers, "a secure recovery password"),
+    );
+    assert.equal(signedIn.statusCode, 200, signedIn.body.error);
+  }
+  // Cloudflare naming a tailnet-looking address is still someone on the internet.
+  const internet = { "x-forwarded-for": "100.64.0.9", "cf-connecting-ip": "100.64.0.9" };
+  for (let index = 0; index < 5; index += 1)
+    await call(routes["POST /api/accounts/sign-in"], via(internet, "not the password"));
+  const locked = await call(
+    routes["POST /api/accounts/sign-in"],
+    via(internet, "a secure recovery password"),
+  );
+  assert.equal(locked.statusCode, 429);
+});
+
 test("MCP's in-process calls meet the gate a request with the same credential meets", async () => {
   const { listAccounts, rotateAccountMcpToken } = await import("./account-store.js");
   const { directRoute } = await import("./domain/direct-route.ts");
@@ -716,11 +750,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
   const app = {};
   const reviewedRoutes = [
     ["GET", "/api/assistant"],
-    ["GET", "/api/card-inbox"],
-    ["POST", "/api/card-inbox/:id/accept"],
-    ["POST", "/api/card-inbox/:id/dismiss"],
-    ["PATCH", "/api/characters/:id"],
-    ["DELETE", "/api/outfits/:id"],
+    ["DELETE", "/api/characters/:id"],
     ["GET", "/api/comparisons/:id"],
     ["PUT", "/api/comparisons/:id/rating"],
     ["POST", "/api/comparisons/recreate"],
@@ -749,8 +779,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["POST", "/api/dream/notes"],
     ["DELETE", "/api/dream/notes/:id"],
     ["PATCH", "/api/gallery/items/:id/metadata"],
-    ["POST", "/api/characters/references"],
-    ["POST", "/api/assistant/cards/improve"],
+    ["POST", "/api/assistant/cards/describe"],
     ...reviewedRoutes,
   ])
     directRoute(app, method, route, (account, { params, query, body }) => ({
@@ -794,8 +823,7 @@ test("MCP's in-process calls meet the gate a request with the same credential me
     ["POST", "/api/dream/notes"],
     ["DELETE", "/api/dream/notes/note-1"],
     ["PATCH", "/api/gallery/items/output-2/metadata"],
-    ["POST", "/api/characters/references"],
-    ["POST", "/api/assistant/cards/improve"],
+    ["POST", "/api/assistant/cards/describe"],
     ...reviewedRoutes.map(([method, route]) => [method, route.replace(":id", "test-1")]),
   ]) {
     for (const credential of [{ token }, { internal: true }]) {

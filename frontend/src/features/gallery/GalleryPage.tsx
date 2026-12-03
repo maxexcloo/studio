@@ -4,7 +4,6 @@ import {
   type InfiniteData,
   focusManager,
   useInfiniteQuery,
-  useQueries,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
@@ -39,6 +38,7 @@ import { lazyLoaded } from "../../ui/lazyLoaded";
 import { LoadingState } from "../../ui/LoadingState";
 import { SelectToggle } from "../../ui/SelectToggle";
 import { useFailureBanner } from "../../ui/useFailureBanner";
+import { useHeldWhile } from "../../ui/useHeldWhile";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useRemembered } from "../auth/useRemembered";
@@ -52,12 +52,7 @@ import { queueQuery } from "../generation/Queue";
 import { preferencesQuery } from "../settings/accountPreferences";
 import { ChatSetPicker } from "./ChatSetPicker";
 import { type CollectionReturn, GalleryCollections } from "./GalleryCollections";
-import {
-  type GalleryFilterValues,
-  ShowToggles,
-  emptyGalleryFilters,
-  ratingChoices,
-} from "./GalleryFilters";
+import { type GalleryFilterValues, ShowToggles, emptyGalleryFilters } from "./GalleryFilters";
 import { GalleryImport, droppedFiles, useGalleryUpload } from "./GalleryImport";
 import { GallerySelectionBar } from "./GallerySelectionBar";
 import { GalleryMediaToolbar } from "./GalleryToolbar";
@@ -75,7 +70,6 @@ import {
   galleryArrivalsQuery,
   galleryCollectionCountsQuery,
   galleryKey,
-  galleryListingCountQuery,
   galleryListingKey,
   galleryPage,
   galleryQuery,
@@ -137,8 +131,11 @@ function cleanLocation(location: Location) {
   const params = new URLSearchParams(location.search);
   const base = location.pathname === "/video" ? "/videos" : location.pathname;
   const item = params.get("item");
-  const redlib = params.get("redlib");
-  const search = redlib === null ? "" : "?" + new URLSearchParams({ redlib });
+  // Browsers opened over the gallery keep their pages.
+  const kept = new URLSearchParams(
+    [...params].filter(([name]) => name === "civitai" || name === "redlib"),
+  );
+  const search = kept.size ? `?${kept}` : "";
   const state: PageState = { ...location.state };
   for (const name of ["chat", "q", "set", "shared", "show", "similar", "turn"] as const) {
     const value = params.get(name);
@@ -325,6 +322,9 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       return {
         key: foreground.map((job) => `${job.id}:${job.status}`).join(),
         active: foreground.some((job) => !terminalStatuses.has(job.status)),
+        completed: foreground
+          .filter((job) => job.status === "completed")
+          .flatMap((job) => job.items.filter((item) => item.status === "done")),
         retried: foreground
           .filter((job) => job.galleryAt)
           .map((job) => `${job.id}:${job.status}`)
@@ -579,9 +579,26 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     if (seen === undefined || seen === jobs?.retried) return;
     void client.invalidateQueries({ queryKey: listingKey, exact: true });
   }, [jobs?.retried, client, listingKey]);
+  const completed = useMemo(
+    () => new Map(jobs?.completed.map((item) => [mediaIdentity(item), item])),
+    [jobs?.completed],
+  );
+  const hasFilters =
+    JSON.stringify(filters) !== JSON.stringify(emptyGalleryFilters) || Boolean(similar);
+  // The queue already has the saved record. Replace a listed slot in place while the gallery
+  // refresh applies search, filters and pagination.
+  const canUpdateSlots =
+    sort === "newest" && !hasFilters && !search && !setId && !chat && !gallery.isPlaceholderData;
   const loaded = useMemo(
-    () => gallery.data?.pages.flatMap((page) => page.items) || [],
-    [gallery.data],
+    () =>
+      gallery.data?.pages.flatMap((page) =>
+        canUpdateSlots && completed.size
+          ? page.items.map((item) =>
+              item.status === "pending" ? (completed.get(mediaIdentity(item)) ?? item) : item,
+            )
+          : page.items,
+      ) || [],
+    [canUpdateSlots, completed, gallery.data],
   );
   // A day may disappear after the index was read. Return to the listing if its seek has no items.
   const { refetch: refreshTimeline } = timeline;
@@ -631,7 +648,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     enabled: Boolean(itemId && !listed && !gallery.isPending && pendingRating === undefined),
   });
   const selected = listed || (pendingRating === undefined ? link.data?.item : retained) || retained;
-  const current = selected && currentMedia(loaded, selected);
+  const listedCurrent = selected && currentMedia(loaded, selected);
+  const current =
+    listedCurrent?.status === "pending"
+      ? (completed.get(mediaIdentity(listedCurrent)) ?? listedCurrent)
+      : listedCurrent;
   const shown =
     current && pendingRating !== undefined && pendingRating !== (current.rating ?? null)
       ? { ...current, rating: pendingRating ?? undefined }
@@ -687,8 +708,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     load: async (match, signal) =>
       (await galleryPage(listing, "", signal, { selection: match })).items,
   });
-  const hasFilters =
-    JSON.stringify(filters) !== JSON.stringify(emptyGalleryFilters) || Boolean(similar);
   // Uploads alone already has its own control in the toolbar.
   const toggledOnly =
     !search &&
@@ -834,7 +853,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
   const page = useRef<HTMLDivElement>(null);
   const toolbar = useRef<HTMLDivElement>(null);
   const viewButton = useRef<HTMLButtonElement>(null);
-  const [countsWanted, setCountsWanted] = useState(false);
   const viewScroll = useRef<{
     key: string;
     top: number;
@@ -869,6 +887,31 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     });
     return () => cancelAnimationFrame(frame);
   }, [location.key, routeView, setFilters, dropState]);
+  // Images and Videos each keep their own scroll position; a kind not yet shown opens at the top.
+  const kindTops = useRef<Partial<Record<MediaKind, number>>>({});
+  const shownKind = useRef(kind);
+  const kindReturn = useRef<number | null>(null);
+  useEffect(() => {
+    if (routeView) return;
+    const save = () => (kindTops.current[kind] = window.scrollY);
+    window.addEventListener("scroll", save, { passive: true });
+    return () => window.removeEventListener("scroll", save);
+  }, [kind, routeView]);
+  useLayoutEffect(() => {
+    if (shownKind.current === kind) return;
+    shownKind.current = kind;
+    if (routeView) return;
+    kindReturn.current = kindTops.current[kind] ?? 0;
+    window.scrollTo({ top: 0, behavior: "instant" });
+  }, [kind, routeView]);
+  useEffect(() => {
+    if (kindReturn.current === null || !listingReady) return;
+    const frame = requestAnimationFrame(() => {
+      window.scrollTo({ top: kindReturn.current ?? 0, behavior: "instant" });
+      kindReturn.current = null;
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [kind, listingReady]);
   const leaveView = (keepFilters = false, clearSimilar = false) => {
     if (viewScroll.current) Object.assign(viewScroll.current, { keepFilters, clearSimilar });
     if (state?.viewFrom) void routerNavigate(-1);
@@ -877,10 +920,11 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
       void routerNavigate(base, { replace: true });
     }
   };
+  const [countsWanted, setCountsWanted] = useState(false);
   const saved = useSavedViews(kind, { search: query, filters, sort }, countsWanted);
   function showView(next: GalleryView) {
     if (next === routeView) return;
-    const view = saved.view(next);
+    const view = saved.open(next);
     if (view) {
       // A saved view restores its search, filters and sort as the gallery shows them.
       searchAfterTyping.cancel();
@@ -932,21 +976,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     ...galleryCollectionCountsQuery(kind),
     enabled: countsWanted,
   }).data;
-  // Each rating's count in the listing shown, Gallery or Uploads.
-  const ratingCounts = useQueries({
-    queries: ratingChoices.map(({ value }) => ({
-      ...galleryListingCountQuery({
-        search: "",
-        kind,
-        filters: {
-          ...emptyGalleryFilters,
-          uploads: results.uploads,
-          rating: value === "all" ? "" : value,
-        },
-      }),
-      enabled: countsWanted,
-    })),
-  });
   const comparisons = useQuery({
     ...comparisonMembersQuery,
     enabled: countsWanted || (!routeView && !filters.uploads && loaded.length > 0),
@@ -980,24 +1009,140 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         ...(saved.choices.length ? [saved.choices] : []),
       ]}
       actions={routeView ? [] : saved.actions}
-      rating={
-        routeView
-          ? undefined
-          : {
-              value: filters.rating || "all",
-              choices: ratingChoices.map((choice, index) => ({
-                ...choice,
-                count: ratingCounts[index].data,
-              })),
-              onChange: (rating) =>
-                setFilters({
-                  ...filters,
-                  rating: rating === "all" ? "" : (rating as GalleryFilterValues["rating"]),
-                }),
-            }
-      }
       onChange={showView}
     />
+  );
+  const collectionBack = collection && (
+    <Button
+      variant="subtle"
+      color="gray"
+      size="compact-sm"
+      leftSection={<ArrowLeft size={14} />}
+      onClick={() => void routerNavigate(-1)}
+    >
+      Back to {chat ? "Chats" : "Sets"}
+    </Button>
+  );
+  // The viewer covers the toolbar, which keeps its last render while the viewer steps.
+  const toolbarControls = useHeldWhile(
+    <GalleryMediaToolbar
+      view={
+        <>
+          {phone && collectionBack}
+          {view}
+        </>
+      }
+      query={query}
+      onQueryChange={setQuery}
+      kind={kind}
+      value={filters}
+      onChange={setFilters}
+      sort={sort}
+      onSortChange={(next) => {
+        setSort(next);
+        if (similar) removeSimilar();
+        window.scrollTo({ top: 0 });
+      }}
+      count={gallery.data?.pages.at(-1)?.totalApprox}
+      chipTools={
+        chat && (
+          <ChatSetPicker
+            kind={kind}
+            chat={chat}
+            turn={turn}
+            setId={setId}
+            onChange={(id) => {
+              if ((id || "") === setId) return;
+              void routerNavigate(base, {
+                replace: true,
+                state: { ...latest.current.state, set: id } satisfies PageState,
+              });
+              window.scrollTo({ top: 0 });
+            }}
+          />
+        )
+      }
+      extraChips={[
+        ...(similar
+          ? [
+              {
+                key: "similar",
+                label: `${similarChipLabels[strictness]} ${similarSource ? mediaTitle(similarSource) : "Image"}`,
+                remove: removeSimilar,
+                choice: {
+                  label: "Strictness",
+                  value: strictness,
+                  options: similarStrictnessOptions,
+                  onChange: (value: string) => setStrictness(value as SimilarStrictness),
+                },
+              },
+            ]
+          : []),
+        ...(setId
+          ? [
+              {
+                key: "set",
+                label: `Set: ${loaded[0]?.resultSet?.id === setId ? loaded[0].resultSet.title || "Untitled Set" : "Selected Set"}`,
+                remove: () => dropState("set"),
+              },
+            ]
+          : []),
+        ...(chat
+          ? [
+              {
+                key: "chat",
+                label: turn
+                  ? "This Turn"
+                  : collection && !setId
+                    ? `Chat: ${collection}`
+                    : "This Chat",
+                remove: () => {
+                  dropState("show");
+                  dropState("turn");
+                  dropState("chat");
+                },
+                ...(chatTurn
+                  ? {
+                      choice: {
+                        label: "Chat Results",
+                        value: turn ? "turn" : "chat",
+                        options: [
+                          { value: "turn", label: "This Turn" },
+                          { value: "chat", label: "This Chat" },
+                        ],
+                        onChange: (value: string) =>
+                          void routerNavigate(location.pathname, {
+                            replace: true,
+                            state: {
+                              ...location.state,
+                              set: undefined,
+                              show: value === "chat" ? "chat" : undefined,
+                            } satisfies PageState,
+                          }),
+                      },
+                    }
+                  : {}),
+              },
+            ]
+          : []),
+      ]}
+      toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
+      actions={
+        <>
+          <GalleryImport upload={upload} />
+          {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
+          <SelectToggle
+            chip
+            {...(phone ? iconChipProps : chipProps)}
+            ref={selectionButton}
+            selecting={selection.selecting}
+            disabled={!loaded.length && !selection.selecting}
+            onClick={selection.selecting ? doneSelecting : selection.start}
+          />
+        </>
+      }
+    />,
+    Boolean(itemId),
   );
   // While a view's code loads, its toolbar and loading state already sit where the view puts them.
   const loadingView = (label: string) => (
@@ -1051,17 +1196,6 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
     );
   }
   if (routeView === "comparisons") return <ComparisonList view={view} />;
-  const collectionBack = collection && (
-    <Button
-      variant="subtle"
-      color="gray"
-      size="compact-sm"
-      leftSection={<ArrowLeft size={14} />}
-      onClick={() => void routerNavigate(-1)}
-    >
-      Back to {chat ? "Chats" : "Sets"}
-    </Button>
-  );
   return (
     <Stack
       ref={page}
@@ -1104,122 +1238,7 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
         }
       >
         {!phone && collectionBack}
-        <GalleryMediaToolbar
-          view={
-            <>
-              {phone && collectionBack}
-              {view}
-            </>
-          }
-          query={query}
-          onQueryChange={setQuery}
-          kind={kind}
-          value={filters}
-          onChange={setFilters}
-          sort={sort}
-          onSortChange={(next) => {
-            setSort(next);
-            if (similar) removeSimilar();
-            window.scrollTo({ top: 0 });
-          }}
-          count={gallery.data?.pages.at(-1)?.totalApprox}
-          chipTools={
-            chat && (
-              <ChatSetPicker
-                kind={kind}
-                chat={chat}
-                turn={turn}
-                setId={setId}
-                onChange={(id) => {
-                  if ((id || "") === setId) return;
-                  void routerNavigate(base, {
-                    replace: true,
-                    state: { ...latest.current.state, set: id } satisfies PageState,
-                  });
-                  window.scrollTo({ top: 0 });
-                }}
-              />
-            )
-          }
-          extraChips={[
-            ...(similar
-              ? [
-                  {
-                    key: "similar",
-                    label: `${similarChipLabels[strictness]} ${similarSource ? mediaTitle(similarSource) : "Image"}`,
-                    remove: removeSimilar,
-                    choice: {
-                      label: "Strictness",
-                      value: strictness,
-                      options: similarStrictnessOptions,
-                      onChange: (value: string) => setStrictness(value as SimilarStrictness),
-                    },
-                  },
-                ]
-              : []),
-            ...(setId
-              ? [
-                  {
-                    key: "set",
-                    label: `Set: ${loaded[0]?.resultSet?.id === setId ? loaded[0].resultSet.title || "Untitled Set" : "Selected Set"}`,
-                    remove: () => dropState("set"),
-                  },
-                ]
-              : []),
-            ...(chat
-              ? [
-                  {
-                    key: "chat",
-                    label: turn
-                      ? "This Turn"
-                      : collection && !setId
-                        ? `Chat: ${collection}`
-                        : "This Chat",
-                    remove: () => {
-                      dropState("show");
-                      dropState("turn");
-                      dropState("chat");
-                    },
-                    ...(chatTurn
-                      ? {
-                          choice: {
-                            label: "Chat Results",
-                            value: turn ? "turn" : "chat",
-                            options: [
-                              { value: "turn", label: "This Turn" },
-                              { value: "chat", label: "This Chat" },
-                            ],
-                            onChange: (value: string) =>
-                              void routerNavigate(location.pathname, {
-                                replace: true,
-                                state: {
-                                  ...location.state,
-                                  set: undefined,
-                                  show: value === "chat" ? "chat" : undefined,
-                                } satisfies PageState,
-                              }),
-                          },
-                        }
-                      : {}),
-                  },
-                ]
-              : []),
-          ]}
-          toggles={<ShowToggles label="Origin" value={filters} onChange={setFilters} />}
-          actions={
-            <>
-              <GalleryImport upload={upload} />
-              {/* Select stays in place, pressed while selecting; pressing it again ends selection. */}
-              <SelectToggle
-                {...(phone ? iconChipProps : chipProps)}
-                ref={selectionButton}
-                selecting={selection.selecting}
-                disabled={!loaded.length && !selection.selecting}
-                onClick={selection.selecting ? doneSelecting : selection.start}
-              />
-            </>
-          }
-        />
+        {toolbarControls}
         {selectionBar}
       </div>
       {itemId &&
@@ -1312,14 +1331,14 @@ function Gallery({ activeRouteKey }: { activeRouteKey: string }) {
           }
         >
           {similar
-            ? "No Similar Images Yet"
+            ? "No similar images yet."
             : toggledOnly
-              ? "No Uploads"
+              ? "No uploads."
               : search || hasFilters
-                ? "No Matches"
+                ? "No matches."
                 : kind === "video"
-                  ? "No Videos"
-                  : "No Images"}
+                  ? "No videos."
+                  : "No images."}
         </EmptyState>
       )}
       <MorePages listing={gallery} results={listingScope} paused={!!itemId || !!review} />

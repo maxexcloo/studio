@@ -1,12 +1,13 @@
 import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { type ReactNode, useState } from "react";
 
 import { loadPresetInput } from "../../../../shared/generation-presets";
+import { plural } from "../../../../shared/plural";
+import { failure } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, compareNames } from "../../ui/DataTable";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SelectionBar } from "../../ui/SelectionBar";
 import { SelectToggle } from "../../ui/SelectToggle";
@@ -106,7 +107,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
   const secondary = { size: phone ? "xs" : "sm", c: phone ? "dimmed" : undefined } as const;
   return (
     <Stack gap="md">
-      <SectionHeader heading={heading} singleLine>
+      <SectionHeader heading={heading}>
         <SectionToolbar
           label="Presets"
           query={query}
@@ -153,7 +154,17 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
             presetHolds(preset),
           ]}
           initialSort={{ key: "type", descending: false }}
-          empty="No Presets"
+          empty={
+            <EmptyState
+              action={
+                <Button variant="default" onClick={() => openComposer("image")}>
+                  Open Composer
+                </Button>
+              }
+            >
+              No presets.
+            </EmptyState>
+          }
           selection={
             selection
               ? {
@@ -296,7 +307,9 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
       </ConfirmDialog>
       <ConfirmDialog
         opened={!!deleting}
-        title={deleting === "selected" ? "Delete Presets" : "Delete Preset"}
+        title={
+          deleting === "selected" && selected.length !== 1 ? "Delete Presets" : "Delete Preset"
+        }
         action="Delete"
         pending={bulkDelete.isPending}
         disabled={deleting === "selected" && !selected.length}
@@ -306,11 +319,7 @@ export function LibraryPresets({ heading }: { heading: ReactNode }) {
               onSuccess: ({ failed }) => {
                 setSelection(failed.length ? new Set(failed.map(({ id }) => id)) : null);
                 setDeleting(null);
-                if (failed.length)
-                  notifications.show({
-                    color: "red",
-                    message: `Couldn't delete ${plural(failed.length, "preset")}.`,
-                  });
+                if (failed.length) failure(`Couldn't delete ${plural(failed.length, "preset")}.`);
               },
             });
           } else if (deleting) {

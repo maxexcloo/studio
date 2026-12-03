@@ -1,6 +1,8 @@
-import { activeLora, runBackend } from "../shared/profiles.ts";
+import { activeLora, profileOnBackend, runBackend } from "../shared/profiles.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
+import { visibleGenerationProfiles } from "./account-policy.js";
 import { accountAccessForId } from "./account-store.js";
+import { localFallbackInput, localFallbackProfile } from "./cloud-fallback.js";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";
@@ -24,9 +26,10 @@ import { withPngText } from "./png-text.js";
 import { recordGenerationPrompts } from "./prompt-history.js";
 import { writingIssue, writingRequest } from "./prompt-stage.js";
 import { providerMediaWriter } from "./providers/media.ts";
-import { recoverRadianceJob } from "./radiance-jobs.js";
+import { recoverRadianceJob, stopRadianceImage } from "./radiance-jobs.js";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
 import { stopStandalone } from "./upscale/standalone.js";
+import { sameModelPeers } from "./validation.js";
 import { resultSource } from "./version-sources.js";
 import {
   capabilityForProfile,
@@ -36,7 +39,6 @@ import {
   listWorkers,
   workerById,
 } from "./workers.js";
-import { runProfile } from "./workflow-modes.js";
 
 /**
  * Studio's generation queue (domain/queue.ts) and its adapters: local workers, with their GPU
@@ -117,16 +119,22 @@ export function createGenerationQueue({
     return workerWorkloads(workerById(job.backend));
   }
   const queueAdapter = createGenerationQueueAdapter({
-    // Radiance gives a run both cards only while nothing else runs or waits there (generation-routes.js).
+    // Radiance gives a run both cards only while every other job there runs the same model (generation-routes.js).
     submitGeneration: (job, account, residentModel) =>
       generationRoutes.submitGeneration(job, account, {
         residentModel,
+        splitBatch: Boolean(job.queueBatch),
         residentPermitted: () =>
           dream().useLoadedProfile(job.ownerId) && !store.job(job.ownerId, job.id)?.cancelRequested,
-        alone:
+        sameModelOnly:
           !residentModel &&
           isRadianceWorker(workerById(job.backend)) &&
-          !store.openJobs().some((other) => other.id !== job.id && other.resource === job.resource),
+          sameModelPeers(
+            job,
+            store
+              .openJobs()
+              .filter((other) => other.id !== job.id && other.resource === job.resource),
+          ),
       }),
     jobs,
     items: (job) => galleryItems({ jobId: job.id, ownerId: job.ownerId }),
@@ -161,9 +169,10 @@ export function createGenerationQueue({
           await forgetComfyRun(job.backend, { promptIds: [job.providerJobId] }).catch(() => false);
       }
     },
-    // A Radiance run watches its own job's status and stops itself (radiance-jobs.js).
-    cancelPrompt: ({ promptId, backend }) =>
-      isRadianceWorker(workerById(backend)) ? "" : cancelPrompt(promptId, comfyOn(backend)),
+    cancelPrompt: async ({ id, promptId, backend }) => {
+      if (!isRadianceWorker(workerById(backend))) return cancelPrompt(promptId, comfyOn(backend));
+      if (stopRadianceImage(id)) restoringRuns.add(id);
+    },
     recover: async (job) => {
       if (isRadianceWorker(workerById(job.backend)) && !jobs.has(job.id)) {
         const recovered = await recoverRadianceJob(job, store);
@@ -231,21 +240,6 @@ export function createGenerationQueue({
       resolve: directCloud.resolve,
       rememberPrompt: ({ input, ownerId }) =>
         recordGenerationPrompts({ prompt: input.prompt, ownerId }),
-      // A gone or disabled account's prompts never reach the text model.
-      soften: async (job, prompt, reason) => {
-        if (!assistantEngine || (job.ownerId && !accountAccessForId(job.ownerId)?.authenticated))
-          throw new Error("the prompt assistant is unavailable");
-        const written = await assistantEngine.rewrite({
-          prompt,
-          preset: "custom",
-          instruction: `The provider's moderation refused this prompt (${reason.slice(0, 200)}). Keep its subject, scene, action and camera; soften only the wording likely to have tripped moderation.`,
-          ...(job.dream && { writer: dream().text(job.ownerId) }),
-          signal: AbortSignal.timeout(120_000),
-        });
-        if (written.source !== "assistant")
-          throw new Error(written.reason || "the prompt assistant did not answer");
-        return written.prompt;
-      },
       saveMedia: providerMediaWriter(mediaRoot, mediaSubfolder, writeBytesFileAsync, withPngText),
       saveGallery: async (job, outputs, request) => {
         await replaceGalleryJob(
@@ -359,6 +353,27 @@ export function createGenerationQueue({
           ? { status: "failed", reason: refusal, permanent: true }
           : generationAdapter.submit(job, residentModel);
       },
+      // A cloud job refused for quota or moderation continues on a local model the account may use.
+      fallBack: async (job) => {
+        const account = job.ownerId ? accountAccessForId(job.ownerId) : undefined;
+        if (job.operation === "upscale" || (job.ownerId && !account?.authenticated)) return;
+        // Recently failing profiles are passed over, as MCP's pick does.
+        const models = catalogue.withFailing((await mediaModels(false, { wait: false })).models);
+        const profiles = account
+          ? visibleGenerationProfiles(models.profiles || [], account)
+          : models.profiles || [];
+        const profile = localFallbackProfile(job.input, profiles, models.defaults);
+        if (!profile) return;
+        const input = localFallbackInput(job.input, profile, {
+          provider: "cliproxyapi",
+          model: store.providerRecord(job.ownerId, job.id)?.request?.model || modelOf(job.input),
+          profileId: modelOf(job.input),
+          reason: job.reason,
+        });
+        const checked = await validateGeneration(input, account);
+        if (checked.status >= 400) throw new Error(checked.payload.error);
+        return { input, resource: await queueResourceFor(input, job.priority) };
+      },
       // A local generation may move to another idle worker that runs it until it starts.
       alternatives: (job) => {
         if (job.dream && dream().useLoadedProfile(job.ownerId) && dream().idleWaitForJob(job))
@@ -464,6 +479,8 @@ export function createGenerationQueue({
     wake: () => void generationQueue.tick(),
   });
   async function validateGenerationInput(input, account) {
+    // Only the queue records a fallback (fallBack above).
+    delete input.fallbackFrom;
     if (input.writing === undefined) return validateGeneration(input, account);
     if (typeof input.writing?.prompt === "string") {
       // Already written (a Dream variation): the record goes with the prompt it explains.
@@ -476,7 +493,7 @@ export function createGenerationQueue({
     // with a stand-in for the prompt still to be written.
     input.writing = writingRequest(input.writing);
     const issue = writingIssue(input.writing, { engine: assistantEngine, account });
-    if (issue) return { status: issue.status, payload: { ok: false, error: issue.error } };
+    if (issue) return { status: issue.status, payload: { error: issue.error } };
     input.prompt = "(written by the prompt assistant)";
     try {
       return await validateGeneration(input, account);
@@ -485,50 +502,49 @@ export function createGenerationQueue({
     }
   }
   async function validateGeneration(input, account) {
-    // The backend a combined profile's run uses (runBackend) is stored with it. Any other profile
-    // runs without one.
-    const combined =
+    // Store the backend Studio routes the run to, whether the profile has one graph or several.
+    const profile =
       typeof input.profileId === "string" && input.profileId.startsWith("custom:")
         ? getCustomWorkflow(input.profileId)
         : null;
-    if (combined?.backendIds?.length)
+    if (profile?.backendIds?.length)
       input.profileBackend = runBackend(
-        combined.backendIds.map((id) => {
-          const own = workflowOnBackend(combined, id);
+        profile.backendIds.map((id) => {
+          const own = workflowOnBackend(profile, id);
           return {
             id,
             references: own.mediaInputs?.length || 0,
-            loras: Boolean(own.loraStack?.model && workflowLoraBase(own)?.accepts),
+            loras: Boolean(own.loraStack && workflowLoraBase(own)?.accepts),
           };
         }),
-        combined.backend,
-        input.profileBackend,
+        profile.backend,
         Boolean(input.referenceAssets?.length),
         input.loras?.some(activeLora) ?? false,
       );
+    else if (profile?.backend) input.profileBackend = profile.backend;
     else delete input.profileBackend;
     if (isResolution(input.resolutionTier)) {
       const listed = (await mediaModels().catch(() => null))?.models?.profiles?.find(
         (profile) => profile.id === input.profileId,
       );
-      const sized = runProfile(listed, input.profileBackend);
+      const sized = profileOnBackend(listed, input.profileBackend);
       try {
         Object.assign(input, withResolution(input, sized));
       } catch (error) {
-        return { status: 400, payload: { ok: false, error: error.message } };
+        return { status: 400, payload: { error: error.message } };
       }
     }
     if (directCloud?.isProfile(input)) {
       if (input.audioGuide != null)
         return {
           status: 400,
-          payload: { ok: false, error: "This model does not support a song guide." },
+          payload: { error: "This model does not support a song guide." },
         };
       try {
         await directCloud.resolve({ ownerId: account?.userId || "", input });
         return { status: 200, payload: { ok: true } };
       } catch (error) {
-        return { status: error.status || 400, payload: { ok: false, error: error.message } };
+        return { status: error.status || 400, payload: { error: error.message } };
       }
     }
     return generationRoutes.validateInput(input, account);

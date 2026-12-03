@@ -521,6 +521,23 @@ test("The installed iOS app keeps its header solid and opens the viewer without 
         }),
       )
       .toEqual({ solid: true, glass: "none" });
+    const cancelled = await header.evaluate((element) => {
+      const touch = (type: string, clientX: number, clientY: number) => {
+        const event = new Event(type, { bubbles: true, cancelable: true });
+        Object.defineProperty(event, "touches", {
+          value: [{ identifier: 1, clientX, clientY }],
+        });
+        return !element.dispatchEvent(event);
+      };
+      const start = touch("touchstart", 1, 20);
+      const down = touch("touchmove", 2, 42);
+      touch("touchend", 2, 42);
+      touch("touchstart", 1, 20);
+      const inward = touch("touchmove", 24, 21);
+      touch("touchend", 24, 21);
+      return { start, down, inward };
+    });
+    expect(cancelled).toEqual({ start: false, down: false, inward: true });
   }
   const entries = await page.evaluate(() => history.length);
   await page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }).click();
@@ -558,6 +575,16 @@ test("Single-item viewer keyboard actions like and request deletion through the 
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect(viewer).toBeHidden();
   await expect.poll(() => state.gallery.length).toBe(0);
+});
+
+test("D dislikes the viewed item @shared", async ({ page }) => {
+  const state = await fixtures(page);
+  state.gallery.push(...results(1));
+  await page.goto("/images");
+  await page.getByRole("button", { name: "Open image: Browse Result 0", exact: true }).click();
+  await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeVisible();
+  await page.keyboard.press("d");
+  await expect.poll(() => state.gallery[0].rating).toBe("disliked");
 });
 
 test("Search shortcuts follow the active gallery or reference picker and leave prompt typing alone", async ({
@@ -1035,7 +1062,7 @@ test("Selection extends with Shift, picks in-progress or failed work and acts fr
   await expect(page.getByRole("menuitem", { name: "Delete", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   await page.keyboard.press("Delete");
-  const confirm = page.getByRole("dialog", { name: "Delete Selected Items", exact: true });
+  const confirm = page.getByRole("dialog", { name: "Delete Items", exact: true });
   await expect(confirm).toContainText("Delete 2 items");
   await confirm.getByRole("button", { name: "Delete", exact: true }).click();
   await expect
@@ -1123,7 +1150,7 @@ test("Offline views report the API error and support retry @shared", async ({ pa
   await expect(page.getByRole("alert")).toContainText("The gallery is temporarily unavailable");
   fails = false;
   await page.getByRole("button", { name: "Retry", exact: true }).click();
-  await expect(page.getByText("No Images", { exact: true })).toBeVisible();
+  await expect(page.getByText("No images.", { exact: true })).toBeVisible();
 });
 
 test("Gallery search closes cleanly and the status panel stops active and clears failed work", async ({
@@ -1182,7 +1209,7 @@ test("Gallery search closes cleanly and the status panel stops active and clears
       ["completed", false],
       ["failed", true],
     ]);
-  await expect(queue.getByText("Empty Queue", { exact: true })).toBeVisible();
+  await expect(queue.getByText("The queue is empty.", { exact: true })).toBeVisible();
 });
 
 test("Retry All retries every failed job in the queue @shared", async ({ page }) => {
@@ -1268,7 +1295,7 @@ test("Gallery selection stars, downloads and deletes only selected finished reco
   await page.getByRole("button", { name: "All", exact: true }).click();
   await selectionAction(page, "Delete").click();
   await page
-    .getByRole("dialog", { name: "Delete Selected Items", exact: true })
+    .getByRole("dialog", { name: "Delete Items", exact: true })
     .getByRole("button", { name: "Delete", exact: true })
     .click();
   await expect.poll(() => state.gallery.map((item) => item.id)).toEqual(["selection-2"]);
@@ -1322,19 +1349,18 @@ test("Model filters list each clean name once and find it by any part @shared", 
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
-  const models = page.getByRole("combobox", { name: "Models", exact: true });
-  await models.click();
+  const models = page.getByRole("group", { name: "Models", exact: true });
   // Files and ids read as the composer's names, without folder, backend or quantisation.
-  await expect(page.getByRole("option")).toHaveText([
+  await expect(models.locator("label")).toHaveText([
+    "All",
     "Ideogram 3",
     "Ideogram Turbo",
     "Image Quality",
     "Studio Image",
   ]);
-  await models.fill("ideo");
-  await expect(page.getByRole("option")).toHaveText(["Ideogram 3", "Ideogram Turbo"]);
-  await page.getByRole("option", { name: "Ideogram 3", exact: true }).click();
-  await models.press("Escape");
+  await page.getByRole("textbox", { name: "Search Models", exact: true }).fill("ideo");
+  await expect(models.locator("label")).toHaveText(["All", "Ideogram 3", "Ideogram Turbo"]);
+  await models.getByText("Ideogram 3", { exact: true }).click();
   await page.keyboard.press("Escape");
   const chips = page.getByRole("group", { name: "Active Filters", exact: true });
   await expect(chips.getByRole("button", { name: /^Remove / })).toHaveText(["Ideogram 3"]);
@@ -1351,19 +1377,19 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await page.goto("/");
   const filter = page.getByRole("button", { name: "Gallery Filters", exact: true });
   await filter.click();
-  const pick = async (facet: string, option: string) => {
-    await page.getByRole("combobox", { name: facet, exact: true }).click();
-    await page.getByRole("option", { name: option, exact: true }).click();
-    await page.getByRole("combobox", { name: facet, exact: true }).press("Escape");
-  };
+  const pick = (facet: string, option: string) =>
+    page
+      .getByRole("group", { name: facet, exact: true })
+      .getByText(option, { exact: true })
+      .click();
   await pick("Models", "Studio Image");
   await pick("Models", "Motion Quality");
   await pick("LoRAs", "Detail Slider");
   const show = page.getByRole("group", { name: "Origin", exact: true });
-  await show.getByRole("button", { name: "Dream", exact: true }).click();
-  await show.getByRole("button", { name: "Chat", exact: true }).click();
-  await page.getByRole("button", { name: "Up to 1K", exact: true }).click();
-  await page.getByRole("button", { name: "Square", exact: true }).click();
+  await show.getByText("Dream", { exact: true }).click();
+  await show.getByText("Chat", { exact: true }).click();
+  await page.getByText("Up to 1K", { exact: true }).click();
+  await page.getByText("Square", { exact: true }).click();
   await page.getByText("Week", { exact: true }).click();
   await page
     .getByRole("radiogroup", { name: "Comparison Status" })
@@ -1428,9 +1454,7 @@ test("Gallery filters submit repeated models and origins together with LoRA, siz
   await expect(await toolbarSearch(page)).toHaveValue(expected);
 });
 
-test("The phone Generations drawer fills the screen height and swipes away", async ({
-  page,
-}, testInfo) => {
+test("The phone Queue sheet fills the screen and swipes away", async ({ page }, testInfo) => {
   test.skip(
     !testInfo.project.use.isMobile || testInfo.project.use.browserName === "webkit",
     "Touch input is dispatched through Chromium's protocol.",
@@ -1438,14 +1462,14 @@ test("The phone Generations drawer fills the screen height and swipes away", asy
   await fixtures(page);
   await page.goto("/images");
   await page.getByRole("button", { name: "Open Status", exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: "Queue", exact: true });
-  await expect(drawer).toBeVisible();
+  const sheet = page.getByRole("dialog", { name: "Queue", exact: true });
+  await expect(sheet).toBeVisible();
   const viewport = page.viewportSize()!;
-  // Once it has slid in, it spans the full height and most of the width.
-  await expect.poll(async () => (await drawer.boundingBox())!.x).toBe(0);
-  const box = (await drawer.boundingBox())!;
+  // Once it has risen, it spans the screen.
+  await expect.poll(async () => (await sheet.boundingBox())!.y).toBe(0);
+  const box = (await sheet.boundingBox())!;
   expect(box.height).toBe(viewport.height);
-  expect(box.width).toBeGreaterThan(viewport.width * 0.8);
+  expect(box.width).toBe(viewport.width);
   const touch = await page.context().newCDPSession(page);
   const x = viewport.width / 2;
   const y = viewport.height / 2;
@@ -1453,10 +1477,10 @@ test("The phone Generations drawer fills the screen height and swipes away", asy
   for (const step of [40, 80, 150])
     await touch.send("Input.dispatchTouchEvent", {
       type: "touchMove",
-      touchPoints: [{ x: x - step, y }],
+      touchPoints: [{ x, y: y + step }],
     });
   await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
-  await expect(drawer).toBeHidden();
+  await expect(sheet).toBeHidden();
 });
 
 test("On a phone held sideways, Gallery Filters fits the screen and scrolls", async ({
@@ -1475,7 +1499,7 @@ test("On a phone held sideways, Gallery Filters fits the screen and scrolls", as
   };
   await expect.poll(bottom).toBeLessThanOrEqual(390);
   // The last filter is reachable by scrolling inside the popup.
-  const square = filters.getByRole("button", { name: "Square", exact: true });
+  const square = filters.getByText("Square", { exact: true });
   await square.scrollIntoViewIfNeeded();
   await expect(square).toBeInViewport();
 });
@@ -1693,13 +1717,10 @@ test("The Tags facet lists caption tags by name with counts and filters by them 
   ).toBeVisible();
   await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
   // A list by name, each with its count.
-  await page.getByRole("combobox", { name: "Tags", exact: true }).click();
-  const options = page.getByRole("listbox").getByRole("option");
-  await expect(options).toHaveText(["beach2", "snow1", "sunset2"]);
-  await options.filter({ hasText: "snow" }).click();
+  const tags = page.getByRole("group", { name: "Tags", exact: true });
+  await expect(tags.locator("label")).toHaveText(["All", "beach2", "snow1", "sunset2"]);
+  await tags.getByText("snow", { exact: false }).click();
   await expect.poll(() => state.galleryRequests.at(-1)).toContain("tag=snow");
-  await page.keyboard.press("Escape");
-  await expect(page.getByRole("listbox")).toBeHidden();
   await page.keyboard.press("Escape");
   await expect(
     page.getByRole("button", { name: "Open image: Browse Result 1", exact: true }),
@@ -1823,7 +1844,7 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await page.goto("/images");
   const filter = page.getByRole("button", { name: "Gallery Filters", exact: true });
   await expect(filter).toHaveAttribute("aria-expanded", "false");
-  // Liked and Disliked are ratings in the view menu, not toolbar buttons.
+  // Liked and Disliked are ratings in the Filter popover, not toolbar buttons.
   await expect(page.getByRole("button", { name: "Liked", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Disliked", exact: true })).toHaveCount(0);
   await expect(
@@ -1840,7 +1861,7 @@ test("Desktop gallery controls stay available while scrolling and rating changes
   await page.keyboard.press("Escape");
   await expect(filter).toBeInViewport({ ratio: 1 });
   await filter.click();
-  await expect(page.getByRole("combobox", { name: "Models", exact: true })).toBeVisible();
+  await expect(page.getByRole("group", { name: "Models", exact: true })).toBeVisible();
   await page.keyboard.press("Escape");
   const search = await toolbarSearch(page);
   await search.fill("Browse");
@@ -2109,6 +2130,90 @@ test("Work stopped elsewhere leaves the open Gallery when the queue refreshes @s
   state.gallery.shift();
   await expect(queued).toHaveCount(0);
   await expect(finished).toBeVisible();
+});
+
+test("A completed queue job keeps its gallery preview while the saved thumbnail loads @shared", async ({
+  page,
+}) => {
+  const state = await fixtures(page);
+  const pending = {
+    ...results(1)[0],
+    id: "running-slot",
+    jobId: "finishing-job",
+    index: 0,
+    status: "pending",
+    url: "",
+    thumbnailUrl: "",
+    preview: image,
+  };
+  const saved = {
+    ...results(1)[0],
+    jobId: pending.jobId,
+    index: pending.index,
+    prompt: "Finished Result",
+    thumbnailUrl: "/finished-thumbnail.svg",
+  };
+  const job = {
+    id: pending.jobId,
+    sessionId: "s",
+    operation: "image",
+    status: "running",
+    input: { prompt: pending.prompt, profileId: "image:test" },
+    items: [pending] as (typeof pending | typeof saved)[],
+    outputs: [],
+    createdAt: stamp,
+    updatedAt: stamp,
+  };
+  state.jobs.push(job);
+
+  let releaseGallery!: () => void;
+  const galleryHeld = new Promise<void>((resolve) => {
+    releaseGallery = resolve;
+  });
+  let releaseThumbnail!: () => void;
+  const thumbnailHeld = new Promise<void>((resolve) => {
+    releaseThumbnail = resolve;
+  });
+  await page.route("**/api/gallery?**", async (route) => {
+    if (job.status === "completed") await galleryHeld;
+    await route.fulfill({
+      json: {
+        items: [job.status === "completed" ? saved : pending],
+        hasMore: false,
+        nextCursor: "",
+      },
+    });
+  });
+  let requestedThumbnail = false;
+  await page.route("**/finished-thumbnail.svg", async (route) => {
+    requestedThumbnail = true;
+    await thumbnailHeld;
+    await route.fulfill({
+      contentType: "image/svg+xml",
+      body: decodeURIComponent(image.slice("data:image/svg+xml,".length)),
+    });
+  });
+
+  try {
+    await page.goto("/images");
+    const preview = page.getByRole("button", { name: "Open image: Browse Result 0", exact: true });
+    await expect(preview.locator("img[data-loaded]")).toHaveAttribute("src", image);
+    await preview.focus();
+
+    job.items = [saved];
+    job.status = "completed";
+    const result = page.getByRole("button", { name: "Open image: Finished Result", exact: true });
+    await expect(result).toBeFocused();
+    await expect.poll(() => requestedThumbnail).toBe(true);
+    await expect(result.locator("img[data-loaded]")).toHaveAttribute("src", image);
+
+    releaseThumbnail();
+    await expect(result.locator("img[data-loaded]")).toHaveAttribute("src", saved.thumbnailUrl);
+    await expect(result.locator("img")).toHaveCount(1);
+  } finally {
+    releaseThumbnail();
+    releaseGallery();
+  }
 });
 
 test("Incoming results keep the viewer on its current item and return focus to that tile", async ({
@@ -2777,7 +2882,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(dreamCard).toBeVisible();
   await expect(page.getByRole("button", { name: /^Open Comparison:/ })).toHaveCount(1);
   await page.goto("/images/comparisons?rating=disliked&q=Variant+A");
-  await expect(page.getByText("No Disliked Comparisons", { exact: true })).toBeVisible();
+  await expect(page.getByText("No matches.", { exact: true })).toBeVisible();
   await page.goto("/images/comparisons?rating=disliked&q=30+Steps");
   await expect(dreamCard).toBeVisible();
   await dreamCard.click();
@@ -2807,7 +2912,7 @@ test("Comparisons open all variants and filter by the comparison rating", async 
   await expect(dreamCard).toHaveCount(0);
   expect(state.gallery.every((item) => !item.rating)).toBe(true);
   await like.click();
-  await expect(page.getByText("No Liked Comparisons", { exact: true })).toBeVisible();
+  await expect(page.getByText("No liked comparisons.", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Gallery View", exact: true })).toHaveText(
     "Comparisons",
   );
@@ -2914,6 +3019,14 @@ test("Saved views keep a search, filters and sort with the account and show thei
   await expect(view).toHaveText("Ones");
   await expect(tile(1)).toBeVisible();
   await expect(tile(0)).toHaveCount(0);
+  // Changing what an opened view shows offers to update it.
+  await (await toolbarSearch(page)).fill("Result 2");
+  await expect(view).toHaveText("Gallery");
+  await menu("Update Ones");
+  await expect(view).toHaveText("Ones");
+  await expect
+    .poll(() => state.preferences.preferences.galleryViews)
+    .toMatchObject([{ name: "Ones", search: "Result 2" }]);
   await menu("Rename View…");
   await name("Rename View", "Singles");
   await expect(view).toHaveText("Singles");

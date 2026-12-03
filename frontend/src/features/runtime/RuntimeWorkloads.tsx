@@ -4,7 +4,6 @@ import {
   Box,
   Button,
   Checkbox,
-  Flex,
   Group,
   Loader,
   Menu,
@@ -12,40 +11,37 @@ import {
   Stack,
   Text,
 } from "@mantine/core";
-import { queryOptions, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import {
   type RuntimeOperation,
   type RuntimePreview,
   type RuntimeQueueCancel,
-  type RuntimeQueueStatus,
   type RuntimeStatus,
   type WorkloadPhase,
   activeBenchmark,
+  samePlacement,
 } from "../../../../shared/runtime";
-import { api, post } from "../../api";
+import { post } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { DataTable, HistoryTable } from "../../ui/DataTable";
-import { dateFormat } from "../../ui/dates";
+import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
 import { useSettingsSection } from "../settings/SettingsNavigation";
-import { BenchmarkDialog, benchmarksQuery, workloadSuites } from "./Benchmarks";
-import { PlacementChanges, applyPlacement, runtimeStatusQuery } from "./placement";
+import { BenchmarkDialog, workloadSuites } from "./Benchmarks";
+import {
+  PlacementChanges,
+  applyPlacement,
+  previewPlacement,
+  runtimeStatusQuery,
+} from "./placement";
+import { benchmarksQuery, runtimeQueueQuery } from "./queries";
 import { LogDialog, LogText, PodLog, logTime, useRequester } from "./RuntimeLogs";
-
-export const runtimeQueueQuery = queryOptions({
-  queryKey: ["runtime-queue"],
-  queryFn: () => api<RuntimeQueueStatus>("/api/runtime/queue"),
-  refetchInterval: ({ state }) =>
-    Object.values(state.data?.workloads ?? {}).some(({ jobs, queued }) => jobs.length || queued)
-      ? 2000
-      : 15000,
-});
 
 const phaseColour = (phase: WorkloadPhase) =>
   ({
@@ -66,11 +62,19 @@ const phaseLabel = (phase: WorkloadPhase) =>
     unknown: "Unknown",
   })[phase];
 const operationColour = (status: RuntimeOperation["status"]) =>
-  ({ running: "blue", completed: "green", failed: "red", interrupted: "yellow" })[status];
+  ({
+    running: "blue",
+    completed: "green",
+    failed: "red",
+    interrupted: "yellow",
+  })[status];
 const operationLabel = (status: RuntimeOperation["status"]) =>
-  ({ running: "Running", completed: "Completed", failed: "Failed", interrupted: "Interrupted" })[
-    status
-  ];
+  ({
+    running: "Running",
+    completed: "Completed",
+    failed: "Failed",
+    interrupted: "Interrupted",
+  })[status];
 const holding = (phase: WorkloadPhase) => phase === "running" || phase === "starting";
 const unfinished = (entry?: RuntimeOperation) =>
   entry?.status === "failed" || entry?.status === "interrupted" ? entry : undefined;
@@ -99,8 +103,6 @@ function changePhase(
   return {};
 }
 
-const shortDateTime = dateFormat({ dateStyle: "short", timeStyle: "short" });
-
 /** A change's steps as timestamped lines, then how it ended once it has. */
 function logText(entry: RuntimeOperation) {
   const time = (at: string) => logTime.format(new Date(at));
@@ -127,7 +129,7 @@ const changeSummary = (
   change: (entry: RuntimeOperation) => string,
   who: (requestedBy: string) => string,
 ) =>
-  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${shortDateTime.format(new Date(entry.startedAt))}`;
+  `${change(entry)} · ${operationLabel(entry.status)} · ${who(entry.requestedBy)} · ${formatDateTime(entry.startedAt)}`;
 
 /** A runtime change's log: its steps, then the pods of each workload it started. */
 function OperationLog({
@@ -221,8 +223,6 @@ function WorkloadLog({
     />
   );
 }
-const sameSet = (a: string[], b: string[]) =>
-  a.length === b.length && a.every((id) => b.includes(id));
 
 /** One feasible placement per GPU count, in configured workload order within each pool. */
 function gpuPresets({ workloads, pools }: RuntimeStatus) {
@@ -238,7 +238,10 @@ function gpuPresets({ workloads, pools }: RuntimeStatus) {
         const next = used.map((gpus, index) => (index === pool ? gpus + workload.gpus : gpus));
         const key = next.join(",");
         if (next[pool] <= pools[pool]?.capacity && !combinations.has(key))
-          combinations.set(key, { used: next, target: [...target, workload.id] });
+          combinations.set(key, {
+            used: next,
+            target: [...target, workload.id],
+          });
       }
     }
     const counts = new Map<number, string[]>();
@@ -259,16 +262,22 @@ function gpuPresets({ workloads, pools }: RuntimeStatus) {
 /** Settings › Workers: which GPU deployments run, a previewed switch and restarts. */
 export function RuntimeWorkloads({
   reasons,
+  details,
   workerStatus,
 }: {
   reasons: Record<string, string>;
+  /** Each workload's media worker in brief, by workload ID. */
+  details: Record<string, string>;
   workerStatus?: ReactNode;
 }) {
   const client = useQueryClient();
   const phone = usePhone();
   const active = useSettingsSection() === "workers";
   const status = useQuery(runtimeStatusQuery);
-  const live = useQuery({ ...runtimeQueueQuery, enabled: active && status.isSuccess });
+  const live = useQuery({
+    ...runtimeQueueQuery,
+    enabled: active && status.isSuccess,
+  });
   const [selection, setSelection] = useState<string[] | null>(null);
   const [custom, setCustom] = useState(false);
   const [preview, setPreview] = useState<RuntimePreview | null>(null);
@@ -287,14 +296,12 @@ export function RuntimeWorkloads({
       ),
     );
   const previewing = useMutation({
-    mutationFn: (workloads: string[]) =>
-      post<RuntimePreview>("/api/runtime/preview", { workloads }),
+    mutationFn: (workloads: string[]) => previewPlacement({ workloads }),
     onSuccess: setPreview,
   });
   // Start one stopped workload beside what runs, making room as a profile's start does.
   const starting = useMutation({
-    mutationFn: (workload: string) =>
-      post<RuntimePreview>("/api/runtime/preview", { start: [workload] }),
+    mutationFn: (workload: string) => previewPlacement({ start: [workload] }),
     onSuccess: setPreview,
   });
   const applying = useMutation({
@@ -310,7 +317,10 @@ export function RuntimeWorkloads({
   // Radiance restarts without waiting for its accepted work, which ends.
   const restart = useMutation({
     mutationFn: ({ id, radiance }: { id: string; radiance?: true }) =>
-      post<RuntimeOperation>("/api/runtime/restart", { workload: id, force: radiance === true }),
+      post<RuntimeOperation>("/api/runtime/restart", {
+        workload: id,
+        force: radiance === true,
+      }),
     meta: { inlineError: true },
     onSuccess: () => {
       setRestarting(null);
@@ -334,23 +344,11 @@ export function RuntimeWorkloads({
       void refresh();
     },
   });
-  const placement = (picker?: ReactNode) =>
-    (workerStatus || picker) && (
-      <Flex
-        component="section"
-        aria-label="Placement"
-        direction={phone ? "column" : "row"}
-        align={phone ? "stretch" : "center"}
-        justify="flex-end"
-        gap="xs"
-      >
-        {workerStatus && (
-          <Box flex={1} miw={0}>
-            {workerStatus}
-          </Box>
-        )}
-        {picker}
-      </Flex>
+  const placement = () =>
+    workerStatus && (
+      <Box component="section" aria-label="Placement">
+        {workerStatus}
+      </Box>
     );
   if (status.isPending || status.error)
     return (
@@ -380,7 +378,7 @@ export function RuntimeWorkloads({
   const placed = status.data.placement ?? running;
   const chosen = selection ?? placed;
   const options = [...gpuPresets(status.data), { label: "Stopped", value: "stopped", target: [] }];
-  const preset = options.find(({ target }) => sameSet(chosen, target));
+  const preset = options.find(({ target }) => samePlacement(chosen, target));
   const individual = custom || !preset;
   const change = changeLine(names);
   // One short line for the running change, or for the latest one if it didn't finish.
@@ -395,30 +393,13 @@ export function RuntimeWorkloads({
         : { doing: "Stopping", verb: "stop", ids: shown.stop });
   return (
     <Stack gap="md">
-      {placement(
-        workloads.length > 0 && (
-          <Select
-            aria-label="GPU Placement"
-            w={phone ? "100%" : 280}
-            flex="none"
-            allowDeselect={false}
-            value={individual ? "custom" : preset?.value}
-            data={[...options, { value: "custom", label: "Custom" }]}
-            disabled={Boolean(operation)}
-            onChange={(value) => {
-              setCustom(value === "custom");
-              if (value !== "custom")
-                setSelection(options.find((option) => option.value === value)?.target ?? null);
-            }}
-          />
-        ),
-      )}
+      {placement()}
       <DataTable
         label="GPU Workloads"
         rows={workloads}
         rowKey={(item) => item.id}
         rowName={(item) => item.label}
-        empty="No GPU Workloads"
+        empty="No GPU workloads."
         compact
         columns={[
           ...(!individual
@@ -463,6 +444,11 @@ export function RuntimeWorkloads({
                   <Text size="sm" fw={500}>
                     {item.label}
                   </Text>
+                  {details[item.id] && (
+                    <Text size="xs" c="dimmed">
+                      {details[item.id]}
+                    </Text>
+                  )}
                   {note && (
                     <Text
                       size="xs"
@@ -479,9 +465,10 @@ export function RuntimeWorkloads({
           {
             key: "gpus",
             header: "GPUs",
-            hideOnPhone: true,
             sortValue: (item) => item.gpus,
-            cell: (item) => <Text size="sm">{item.gpus}</Text>,
+            cell: (item) => (
+              <Text size={phone ? "xs" : "sm"}>{phone ? plural(item.gpus, "GPU") : item.gpus}</Text>
+            ),
           },
           {
             key: "state",
@@ -569,6 +556,47 @@ export function RuntimeWorkloads({
           </>
         )}
       />
+      {workloads.length > 0 && (
+        // On phones the picker fills its row, with the buttons right-aligned below it.
+        <Group gap="xs" wrap={phone ? "wrap" : "nowrap"} justify="space-between">
+          <Select
+            aria-label="GPU Placement"
+            w={phone ? "100%" : 240}
+            allowDeselect={false}
+            value={individual ? "custom" : preset?.value}
+            data={[...options, { value: "custom", label: "Custom" }]}
+            disabled={Boolean(operation)}
+            onChange={(value) => {
+              setCustom(value === "custom");
+              if (value !== "custom")
+                setSelection(options.find((option) => option.value === value)?.target ?? null);
+            }}
+          />
+          <Group gap="xs" wrap="nowrap" ml="auto">
+            <Button
+              variant="default"
+              disabled={Boolean(operation) || (!selection && !custom)}
+              onClick={() => {
+                setSelection(null);
+                setCustom(false);
+              }}
+            >
+              Reset
+            </Button>
+            <Button
+              disabled={
+                Boolean(operation) ||
+                !selection ||
+                samePlacement(chosen, placed) ||
+                previewing.isPending
+              }
+              onClick={() => previewing.mutate(chosen)}
+            >
+              Preview Changes
+            </Button>
+          </Group>
+        </Group>
+      )}
       <Group justify="space-between" gap="xs">
         {shown && line ? (
           <Group gap="xs" wrap="nowrap" role="status" miw={0}>
@@ -605,25 +633,6 @@ export function RuntimeWorkloads({
         ) : (
           <span />
         )}
-        <Group gap="xs" ml="auto">
-          <Button
-            variant="default"
-            disabled={Boolean(operation) || (!selection && !custom)}
-            onClick={() => {
-              setSelection(null);
-              setCustom(false);
-            }}
-          >
-            Reset
-          </Button>
-          <Button
-            disabled={Boolean(operation) || !selection || sameSet(chosen, placed)}
-            loading={previewing.isPending}
-            onClick={() => previewing.mutate(chosen)}
-          >
-            Preview Changes
-          </Button>
-        </Group>
       </Group>
       <OperationLog
         entry={history.find((entry) => entry.id === logId)}
@@ -719,7 +728,7 @@ export function RuntimeHistory() {
         rows={history}
         rowKey={(entry) => entry.id}
         rowName={change}
-        empty="No Changes"
+        empty="No changes."
         rowActions={(entry) => (
           <Menu.Item leftSection={<icons.log size={16} />} onClick={() => setLogId(entry.id)}>
             View Logs
@@ -731,7 +740,7 @@ export function RuntimeHistory() {
             header: "Time",
             cell: (entry) => (
               <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {shortDateTime.format(new Date(entry.startedAt))}
+                {formatDateTime(entry.startedAt)}
               </Text>
             ),
           },

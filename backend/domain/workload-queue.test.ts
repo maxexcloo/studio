@@ -120,9 +120,22 @@ test("swap priority follows pause and resume before the next queue tick updates 
   store.setPaused("artist", false);
   assert.equal(queue.waitingTier("radiance"), queuePriority.manual);
 
-  job("dream", "comfyui", { input: { model: "model" }, priority: queuePriority.dream });
+  const dream = job("dream", "comfyui", {
+    input: { model: "model" },
+    priority: queuePriority.dream,
+  });
   assert.equal(queue.waitingTier("comfyui"), Infinity);
+  assert.equal(
+    queue.waitingSince("comfyui", queuePriority.dream, { includeModelWait: true }),
+    Date.parse(dream.createdAt),
+  );
+  assert.equal(queue.waitingSince("comfyui", queuePriority.manual), Infinity);
   assert.equal(queue.waitingTier("comfyui", { includeModelWait: true }), queuePriority.dream);
+  assert.equal(
+    queue.waitingTier("comfyui", { includeModelWait: true, foregroundOnly: true }),
+    Infinity,
+  );
+  assert.equal(queue.waitingTier("radiance", { foregroundOnly: true }), queuePriority.manual);
   store.setPaused("artist", true);
   assert.equal(queue.waitingTier("comfyui", { includeModelWait: true }), Infinity);
 });

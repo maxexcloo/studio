@@ -234,7 +234,7 @@ test("Signed out with single sign-on goes straight to it, and a failed return sh
   await expect(page.getByText("Signed out.", { exact: true })).toBeVisible();
 });
 
-for (const path of ["/", "/library?card=outfits#cards"]) {
+for (const path of ["/", "/library#characters"]) {
   test(`Single sign-on opens Studio from ${path} without a reload`, async ({ page }) => {
     const state = await fixtures(page);
     if (path === "/")
@@ -278,9 +278,9 @@ for (const path of ["/", "/library?card=outfits#cards"]) {
         page.getByRole("button", { name: "Open image: Saved Studio Result", exact: true }),
       ).toBeVisible();
     } else {
-      await expect(page).toHaveURL(/\/library#outfits$/);
+      await expect(page).toHaveURL(/\/library#characters$/);
       await expect(
-        page.getByRole("region", { name: "Library: Outfits", exact: true }),
+        page.getByRole("region", { name: "Library: People", exact: true }),
       ).toBeVisible();
     }
   });
@@ -308,14 +308,13 @@ test("Administrators save and verify per-user cloud and uncensored access throug
   await expect(page.getByRole("textbox", { name: "Group ID", exact: true })).toHaveValue(
     "member-cloud",
   );
-  // Characters is on for a new group, like Dream, and each permission says what it covers.
-  const characters = page.getByRole("checkbox", { name: "Characters", exact: true });
-  await expect(characters).toBeChecked();
-  await expect(characters).toHaveAccessibleDescription(
-    "Character cards that add their images and description to a prompt",
+  const people = page.getByRole("checkbox", { name: "People", exact: true });
+  await expect(people).toBeChecked();
+  await expect(people).toHaveAccessibleDescription(
+    "Save people and use them in Library and Composer",
   );
   await page.getByRole("checkbox", { name: "Cloud Models", exact: true }).check();
-  await page.getByRole("checkbox", { name: "Uncensored Models", exact: true }).check();
+  await page.getByRole("checkbox", { name: "Uncensored", exact: true }).check();
   await page.getByRole("checkbox", { name: "LoRAs", exact: true }).check();
   await page.getByRole("button", { name: "Create", exact: true }).click();
   await expect
@@ -504,8 +503,7 @@ test("Account menu names the account by its email and opens the account workspac
   await expect(page.getByRole("tooltip", { name: "Actions", exact: true })).toBeHidden();
   await expect(page.getByRole("menuitem")).toHaveText([
     "Account",
-    ...(testInfo.project.use.isMobile ? ["Install Studio"] : []),
-    "Library",
+    ...(testInfo.project.use.isMobile ? ["Install Studio", "Library"] : []),
     "Settings",
     "Sign Out",
   ]);

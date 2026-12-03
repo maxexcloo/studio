@@ -8,7 +8,7 @@ import {
 } from "@tanstack/react-query";
 
 import { maxModifiers } from "../../../../shared/animate";
-import { isCloudProfile } from "../../../../shared/profiles";
+import { isCloudProfile, pictureSlots, profileForRun } from "../../../../shared/profiles";
 import type { StudioSession } from "../../../../shared/queue";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api, post } from "../../api";
@@ -25,11 +25,9 @@ import { lengthChoices } from "../generation/length";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
 import { useOpenComposer } from "../generation/openComposer";
 import {
-  backendLabel,
   generationCountLimit,
   generationInput,
   isProfile,
-  profileForBackend,
   profileForLoras,
   profileName,
   takesReferences,
@@ -104,7 +102,7 @@ export function useAnimateLengthSetting(item?: MediaItem, profileId?: string): A
   });
   const listed =
     retained || models.data?.profiles.find((profile) => isProfile(profile, choice.data?.profileId));
-  const profile = profileForBackend(listed, undefined, true);
+  const profile = profileForRun(listed, true);
   const input = listed && animationInput({ ...initialInput, kind: "video" }, listed, seconds);
   const options =
     input &&
@@ -135,7 +133,6 @@ export async function mediaDraft(
   videos?: VideoSide,
   seconds?: number | null,
   profileId?: string,
-  editBackend?: string,
 ) {
   // An action can run before the composer's models load.
   const models = await client.ensureQueryData(modelsQuery);
@@ -151,12 +148,7 @@ export async function mediaDraft(
   const selected =
     profileId &&
     compatible.find(
-      (profile) =>
-        isProfile(profile, profileId) &&
-        profileForBackend(profile, editBackend, true)?.ready !== false &&
-        (!editBackend ||
-          (profile.backendOptions?.some(({ id }) => id === editBackend) &&
-            takesReferences(profile, editBackend))),
+      (profile) => isProfile(profile, profileId) && profileForRun(profile, true)?.ready !== false,
     );
   if (profileId && !selected) throw new Error("The selected model is unavailable for this action.");
   // A video continues on its own running model unless a profile or the Cloud route was chosen.
@@ -175,7 +167,9 @@ export async function mediaDraft(
     selected ||
     retained ||
     (choice && profiles.find((profile) => isProfile(profile, choice.profileId))) ||
-    (operation === "refine" ? automaticEditProfile(profiles, item) : undefined) ||
+    (operation === "refine"
+      ? automaticEditProfile(profiles, item, models.defaults?.editModel)
+      : undefined) ||
     original ||
     fallback ||
     compatible.find((profile) => profile.ready !== false);
@@ -215,7 +209,7 @@ export async function mediaDraft(
   const saved = foreign ? {} : source?.input || item.settings || {};
   const { steps: recordedSteps, ...recordedSettings } = item.settings || {};
   // The first reference slot of the backend a run with references uses.
-  const firstSlot = profileForBackend(profile, editBackend, true)?.mediaInputs?.[0]?.id || "image";
+  const firstSlot = pictureSlots(profileForRun(profile, true)?.mediaInputs)[0]?.id || "image";
   const recordedReferences = foreign
     ? undefined
     : (source?.input.referenceAssets ?? item.settings?.referenceAssets);
@@ -260,31 +254,19 @@ export async function mediaDraft(
           }),
         );
   const preparedReferences = asset ? [{ ...asset, slot: firstSlot }] : references;
-  // A combined profile reruns on the backend that ran while the profile still has it; otherwise on
-  // its current one, and the note says so.
-  const ran = foreign ? "" : String(item.settings?.profileBackend || saved.profileBackend || "");
-  const rerun = operation === "image" && profile.backend && ran;
-  const profileBackend =
-    editBackend ??
-    (rerun && profile.backendOptions?.some((option) => option.id === ran) ? ran : undefined);
-  const editProfile = editBackend ? profileForBackend(profile, editBackend, true)! : profile;
-  const note =
-    rerun && !profileBackend
-      ? `${profileName(profile)} no longer runs on ${backendLabel(ran)}, so this run uses ${backendLabel(profile.backend!)}.`
-      : undefined;
   const timing =
     operation === "animate" || operation === "extend"
       ? animationInput({ ...initialInput, kind: "video" }, profile, seconds)
       : undefined;
   // A reference run without a denoise of its own (an edit model's) records none.
-  const run = profileForBackend(profile, profileBackend, true)!;
+  const run = profileForRun(profile, true)!;
   const reference = run.imageModes?.reference;
   const takesDenoise =
     (reference?.capabilities ?? run.capabilities).denoise === true ||
     (reference?.defaults ?? run.defaults).denoise !== undefined;
   // An edit keeps the source's LoRAs where its editor runs them (a model of the same family).
   const sourceLoras = operation === "refine" ? enabledLoras(item.settings) : undefined;
-  const loraRun = sourceLoras?.length ? profileForLoras(profile, profileBackend, true) : undefined;
+  const loraRun = sourceLoras?.length ? profileForLoras(profile, true) : undefined;
   const loraInfo = loraRun?.capabilities.lora
     ? (await client.ensureQueryData(loraInfoQuery)).loras
     : undefined;
@@ -293,12 +275,11 @@ export async function mediaDraft(
     : [];
   const resolution =
     operation === "animate" && item.type === "image"
-      ? profileStartingSize(editProfile).resolution
+      ? profileStartingSize(profile).resolution
       : undefined;
   return {
     profile,
     choice,
-    note,
     seed: (item.settings?.seed ?? saved.seed) as string | number | undefined,
     draft: {
       sessionId: sourceSession,
@@ -309,11 +290,11 @@ export async function mediaDraft(
       references: preparedReferences,
       input: {
         ...initialInput,
-        ...editProfile.defaults,
+        ...profile.defaults,
         // An edit runs the profile's reference mode, so it takes that mode's settings (a partial
         // denoise) rather than text-to-image's, which would redraw the image from scratch.
         ...(operation !== "image"
-          ? editProfile.imageModes?.reference?.defaults
+          ? profile.imageModes?.reference?.defaults
           : foreign
             ? {}
             : {
@@ -327,10 +308,12 @@ export async function mediaDraft(
         ...(resolution && { resolution }),
         kind: targetKind,
         profileId: profile.id,
-        model: editProfile.model,
-        workflow: editProfile.workflow,
+        model: profile.model,
+        workflow: profile.workflow,
         // The profile's current checkpoint runs, not the file the original result loaded.
         modelName: undefined,
+        // Studio routes the run to a backend itself, whichever one the original ran on.
+        profileBackend: undefined,
         // Reused drafts draw a new seed; only Run Again, Same Seed keeps the recorded one.
         seed: "",
         prompt: start?.prompt ?? typedPrompt(item),
@@ -339,7 +322,6 @@ export async function mediaDraft(
           (item.width ? { width: item.width, height: item.height || item.width } : {})),
         referenceAssets: operation === "image" ? restored : [],
         referenceDetails: preparedReferences,
-        profileBackend,
         // A reused prompt is the person's now; how the assistant wrote it stays with its result.
         writing: undefined,
         chat: undefined,
@@ -366,7 +348,7 @@ export function useMediaAction(item: MediaItem, prepared?: (destination: "compos
       prompt?: string;
       profileId?: string;
     }) => {
-      const { profile, choice, draft, note } = await mediaDraft(
+      const { profile, choice, draft } = await mediaDraft(
         item,
         operation,
         client,
@@ -379,7 +361,7 @@ export function useMediaAction(item: MediaItem, prepared?: (destination: "compos
         draft.input.kind === "video" && isCloudProfile(profile)
           ? `This runs on ${profileName(profile)} · Cloud.`
           : undefined;
-      const message = note || choice?.note || cloud;
+      const message = choice?.note || cloud;
       if (message) notifications.show({ message });
       setDraft(prompt === undefined ? draft : { ...draft, input: { ...draft.input, prompt } });
       prepared?.("composer");
@@ -464,10 +446,9 @@ export type Iteration =
       sameSeed?: boolean;
       count?: number;
       profileId?: string;
-      profileBackend?: string;
     };
 /** A motion prompt the assistant wrote for review, as edited: it runs exactly as given. */
-export interface WrittenPrompt {
+interface WrittenPrompt {
   prompt: string;
   model?: string;
   thinking?: string;
@@ -499,7 +480,7 @@ export function useIterate() {
     const written = animate ? iteration.written : undefined;
     const modifiers = animate && iteration.modifiers?.length ? iteration.modifiers : undefined;
     const given = iteration.kind === "prompt" ? iteration : undefined;
-    const { profile, choice, seed, draft, note } =
+    const { profile, choice, seed, draft } =
       written?.prepared ??
       (await mediaDraft(
         item,
@@ -508,10 +489,9 @@ export function useIterate() {
         videos,
         animate || given?.operation === "animate" ? seconds : undefined,
         animate ? iteration.profileId : given?.profileId,
-        given?.profileBackend,
       ));
     // An animation that can't run where the account prefers says where it runs instead.
-    if (note || choice?.note) notifications.show({ message: note || choice?.note });
+    if (choice?.note) notifications.show({ message: choice.note });
     const prompt = animate ? (written?.prompt ?? "") : (iteration.prompt ?? draft.input.prompt);
     const repeat = iteration.kind === "repeat";
     const sameSeed = repeat || Boolean(given?.sameSeed);
@@ -520,9 +500,8 @@ export function useIterate() {
       (iteration.kind === "regenerate" || iteration.kind === "prompt") &&
       iteration.count !== undefined
     ) {
-      const run = profileForBackend(
+      const run = profileForRun(
         profile,
-        draft.input.profileBackend,
         Boolean(draft.references.length || draft.input.referenceAssets?.length),
         Boolean(draft.input.loras?.length),
       );
@@ -633,7 +612,6 @@ export function useAnimateWriter(item: MediaItem) {
           sourceResultId: item.id,
           assetId: draft.references[0]?.id,
           hasReferences: draft.references.length > 0,
-          profileBackend: draft.input.profileBackend,
           duration,
           frames,
           fps,

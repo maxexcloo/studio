@@ -11,8 +11,13 @@ import { temporaryFolder } from "../fixtures/temporary.js";
 const outputDir = temporaryFolder("studio-output-");
 process.env.STUDIO_MEDIA_DIR = outputDir;
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-data-");
-const { galleryRevisionValue, hideGalleryItems, pageGallery, replaceGalleryJob } =
-  await import("./store.js");
+const {
+  galleryRevisionValue,
+  hideGalleryItems,
+  pageGallery,
+  removeGalleryItems,
+  replaceGalleryJob,
+} = await import("./store.js");
 const { setGallery } = await import("../fixtures/gallery.js");
 const { generationSettings, makePendingItems } = await import("./records.js");
 
@@ -147,6 +152,11 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
     new Map(),
   );
   assert.equal(retried.url, completed.url);
+  // Deleting the joined video deletes the extension's own clip with it, not the source.
+  removeGalleryItems([retried]);
+  assert.ok(!fs.existsSync(path.join(outputDir, "extension-clip-joined.mp4")));
+  assert.ok(!fs.existsSync(path.join(outputDir, "extension-clip.mp4")));
+  assert.ok(fs.existsSync(path.join(outputDir, "source-clip.mp4")));
 });
 
 test("an Extend that can't be joined onto its video fails instead of saving apart", async () => {

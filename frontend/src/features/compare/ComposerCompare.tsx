@@ -15,6 +15,7 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import { compareVariants, letter } from "../../../../shared/compare";
+import { plural } from "../../../../shared/plural";
 import {
   activeLora,
   loraDefaultStrength,
@@ -22,12 +23,13 @@ import {
   loraStrengthChoices,
   loraStrengthRange,
   loraStrengthSweep,
+  profileForRun,
 } from "../../../../shared/profiles";
 import { availableResolutions } from "../../../../shared/resolution";
 import { ChipPopup } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
+import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SelectionList } from "../../ui/SelectionList";
 import { TextBox } from "../../ui/TextBox";
 import { useRemembered } from "../auth/useRemembered";
@@ -41,7 +43,7 @@ import {
   useGeneration,
 } from "../generation/GenerationProvider";
 import { compatibleLoras, loraInfoQuery } from "../generation/LoraPicker";
-import { profileForBackend, profileForLoras, profileName } from "../generation/payload";
+import { profileForLoras, profileName } from "../generation/payload";
 import { profileOptions } from "../generation/ProfilePicker";
 import { loraVariantCount, moreSeeds, ownSeed, randomSeed } from "./inputs";
 import { removeVariant } from "./variants";
@@ -72,7 +74,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
   const [seeds, setSeeds] = useRemembered("compare-seeds", "4");
   const { input, compare } = draft;
   const axis = compare?.axis ?? null;
-  const effective = profileForBackend(profile, input.profileBackend, draft.references.length > 0);
+  const effective = profileForRun(profile, draft.references.length > 0);
   const available = profiles.filter((each) => each.kind === "image" && each.ready !== false);
   const others = available.filter((each) => each.id !== profile?.id);
   const modelIds = compare?.axis === "Model" ? compare.profileIds : models;
@@ -83,7 +85,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
       displayName: modelName(profileName(each)),
     })),
   );
-  const loraProfile = profileForLoras(profile, input.profileBackend, draft.references.length > 0);
+  const loraProfile = profileForLoras(profile, draft.references.length > 0);
   const compatible = loraProfile?.capabilities.lora ? compatibleLoras(loraProfile, info) : [];
   const loraOptions = compatible
     .map((file) => ({ value: file, label: loraName(file, info[file]) }))
@@ -180,8 +182,9 @@ export function CompareMenu({ labels }: { labels: string[] }) {
         </Button>
       }
       onClear={compare ? () => apply(undefined) : undefined}
-      spacious={Boolean(compare)}
+      spacious
     >
+      {!compare && <EmptyState fill>Choose what to vary.</EmptyState>}
       <Stack gap="sm" display={compare ? undefined : "none"}>
         {set && opened && <VariantOverview labels={labels} />}
         {axis === "Model" && (
@@ -195,7 +198,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
             }}
             max={compareVariants.max - 1}
             searchable
-            empty="No Other Models Available"
+            empty="No other models available."
           />
         )}
         {loraCompare && (
@@ -217,7 +220,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
               }
               max={compareVariants.max}
               searchable
-              empty="No Compatible LoRAs"
+              empty="No compatible LoRAs."
             />
             <Checkbox
               label="Include Without Selected LoRAs"
@@ -288,7 +291,7 @@ export function CompareMenu({ labels }: { labels: string[] }) {
               change({ sizes: value });
             }}
             max={compareVariants.max}
-            empty="No Resolutions Available"
+            empty="No resolutions available."
           />
         )}
         {axis === "Seed" && (

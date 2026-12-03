@@ -1,39 +1,17 @@
-import { cardKinds } from "../../../../shared/characters";
 import { icons } from "../../ui/icons";
 import { WorkspaceSectionSelect, visibleSections } from "../../ui/WorkspaceSections";
 import { useGroupFeature, useIsAdmin } from "../auth/AccountGate";
 
 export const librarySections = {
-  inbox: {
-    label: "Inbox",
-    icon: icons.inbox,
-    group: "Cards",
-  },
-  characters: {
-    label: "Characters",
-    icon: icons.character,
-    group: "Cards",
-  },
-  outfits: {
-    label: "Outfits",
-    icon: icons.outfit,
-    group: "Cards",
-  },
-  scenes: {
-    label: "Scenes",
-    icon: icons.scene,
-    group: "Cards",
-  },
-  // Imports come first: they bring in what Files, LoRAs and Models then manage.
-  imports: {
-    label: "Imports",
-    icon: icons.import,
-    admin: true,
-    group: "Model Setup",
-  },
   files: {
     label: "Files",
     icon: icons.files,
+    admin: true,
+    group: "Model Setup",
+  },
+  imports: {
+    label: "Imports",
+    icon: icons.import,
     admin: true,
     group: "Model Setup",
   },
@@ -73,29 +51,19 @@ export const librarySections = {
     admin: true,
     group: "Prompting",
   },
+  characters: {
+    label: "People",
+    icon: icons.character,
+    group: "Yours",
+  },
 };
-/** Administrators see the whole Library; other accounts only their Presets and cards. */
+/** Administrators see the whole Library; other accounts only their Presets and People. */
 export function useLibraryNavigation() {
   const admin = useIsAdmin();
   const characters = useGroupFeature("characters");
   return {
     admin,
-    options: visibleSections(
-      librarySections,
-      admin,
-      (key) => characters || librarySections[key].group !== "Cards",
-    ),
-  };
-}
-
-/** Older Library links and the saved section used one hash for all three card types. */
-export function libraryCardsRedirect(search: string) {
-  const params = new URLSearchParams(search);
-  const kind = params.get("card");
-  params.delete("card");
-  return {
-    hash: `#${kind && Object.hasOwn(cardKinds, kind) ? kind : "characters"}`,
-    search: params.toString(),
+    options: visibleSections(librarySections, admin, (key) => characters || key !== "characters"),
   };
 }
 

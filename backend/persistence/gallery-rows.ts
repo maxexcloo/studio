@@ -52,16 +52,22 @@ const galleryColumns: [string, string][] = [
 ];
 
 /**
- * What the account summaries (the filter menu and LoRA previews) read of each row, as named
- * columns: the `studio_gallery_summary` index holds them, so a summary reads no records.
+ * What the account summaries (the filter menu and LoRA previews) and Settings › Users' usage and
+ * storage read of each row, as named columns: the `studio_gallery_summary` index holds them, so a
+ * summary reads no records.
  */
 export const summaryFields = {
   createdAt: field("createdAt"),
+  durationMs: field("durationMs"),
+  elapsedMs: field("elapsedMs"),
   loras: "value -> '$.settings.loras'",
   model: field("model"),
   modelName: field("settings.modelName"),
+  profileId: field("settings.profileId"),
+  runMs: field("timing.runMs"),
   tags: "value -> '$.caption.tags'",
   thumbnailUrl: field("thumbnailUrl"),
+  upscaleUrl: field("upscale.url"),
 };
 
 export const galleryOrder = "gallery_ms DESC, job_id DESC, item_index, item_id DESC";
@@ -101,7 +107,7 @@ const galleryIndexes: [name: string, keys: string, condition?: string][] = [
   ],
   [
     "studio_gallery_summary",
-    `owner_id, unlisted, type, status, key, ${Object.values(summaryFields).join(", ")}`,
+    `owner_id, unlisted, type, status, key, job_id, item_id, ${Object.values(summaryFields).join(", ")}`,
   ],
 ];
 

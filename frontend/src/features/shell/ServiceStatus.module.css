@@ -13,20 +13,17 @@
   line-height: 1;
   white-space: nowrap;
 }
-.content {
-  display: flex;
-  flex-direction: column;
-  /* The list scrolls vertically; sideways drags are the drawer's own, to swipe it closed. */
-  touch-action: pan-y;
+.count[data-failing] {
+  color: var(--mantine-color-yellow-text);
 }
-/* The list scrolls while the service summary stays at the safe bottom edge. */
-.body {
+/* The list scrolls above the service summary: in the phone sheet it fills the room left, and the
+   desktop popup sizes it to its rows, keeping a steady minimum height with the empty line centred. */
+.panel {
   display: flex;
   flex: 1;
   flex-direction: column;
   gap: var(--mantine-spacing-xs);
   min-height: 0;
-  padding-bottom: calc(var(--mantine-spacing-md) + env(safe-area-inset-bottom));
 }
 .list {
   display: flex;
@@ -36,20 +33,8 @@
   overflow-y: auto;
   touch-action: pan-y;
 }
-/* The desktop dropdown sizes the list to its rows, bounded above the service summary, with even
-   gaps around the divider; an empty or short queue keeps a steady minimum height, with Empty Queue centred. */
-.dropdown {
-  display: flex;
-  flex-direction: column;
-  gap: var(--mantine-spacing-xs);
-  /* Glass would blur the toolbar's tinted controls into a blob behind the heading. */
-  background: var(--studio-glass-solid) !important;
-  backdrop-filter: none !important;
-}
-.dropdown .list {
+:root:not([data-phone]) .list {
   flex: none;
-  display: flex;
-  flex-direction: column;
   min-height: min(calc(4 * var(--studio-panel-min-height)), 60dvh);
   max-height: min(60dvh, 32rem);
 }

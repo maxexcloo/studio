@@ -119,6 +119,7 @@ export function registerQueueRoutes(
     queue,
     admit,
     media,
+    hasMedia = () => true,
     ownsItem,
     workerName,
     removeRetryTiles = () => {},
@@ -138,6 +139,8 @@ export function registerQueueRoutes(
      * gallery's records instead: each with its prompt, settings, title and rating.
      */
     media: (ownerId: string, jobId: string) => QueueMedia[];
+    /** Whether a job's own result is still there: not deleted, its file present. */
+    hasMedia?: (item: QueueMedia) => boolean;
     /** Whether the owner has this gallery item, which a run may then be made from. */
     ownsItem: (ownerId: string, id: string) => boolean;
     workerName?: (resource: string) => string | undefined;
@@ -149,7 +152,12 @@ export function registerQueueRoutes(
       const items = media(ownerId, job.id);
       if (items?.length) return publicJob({ ...job, items });
       // A record listed without its results (Store.queueJobs) is read whole only when needed.
-      return publicJob(job.items ? job : store.job(ownerId, job.id)!);
+      const whole = job.items ? job : store.job(ownerId, job.id)!;
+      return publicJob({
+        ...whole,
+        items: whole.items.filter(hasMedia),
+        outputs: whole.outputs.filter(hasMedia),
+      });
     });
   // Polled while work runs: a job with gallery records drops the adapter's copies of them, which
   // every reader passes over for the records.
@@ -244,31 +252,12 @@ export function registerQueueRoutes(
         ))
     )
       return refused("Parent result must be one of your items.");
-    const references: unknown[] = Array.isArray(input.referenceAssets) ? input.referenceAssets : [];
-    // Character cards record the selected asset in the draft. Only a still-placed asset
-    // opts out of the worker's automatic sheet substitution.
-    const exactReferences =
-      object(input.cardParts) &&
-      Object.values(input.cardParts).some(
-        (part) =>
-          object(part) &&
-          part.kind === "characters" &&
-          typeof part.selectedReferenceId === "string" &&
-          references.some(
-            (reference) => object(reference) && reference.assetId === part.selectedReferenceId,
-          ),
-      );
-    const admitted = await admit(
-      input,
-      account ?? undefined,
-      {
-        sessionId: params.id,
-        operation: operation as GenerationScope["operation"],
-        parentJobId: parentJobId as string | undefined,
-        parentItemId: parentItemId as string | undefined,
-      },
-      exactReferences ? { exactReferences: true } : undefined,
-    );
+    const admitted = await admit(input, account ?? undefined, {
+      sessionId: params.id,
+      operation: operation as GenerationScope["operation"],
+      parentJobId: parentJobId as string | undefined,
+      parentItemId: parentItemId as string | undefined,
+    });
     if (admitted.status >= 400) return admitted;
     const job = store.job(ownerId, String(admitted.payload.jobId))!;
     return {
@@ -497,7 +486,7 @@ export function registerQueueRoutes(
       job = queue.retry(ownerOf(account), params.id);
     } catch (error) {
       if (!(error instanceof DreamCeilingError)) throw error;
-      return { status: 429, payload: { ok: false, error: error.message } };
+      return { status: 429, payload: { error: error.message } };
     }
     if (!job) return { status: 409, payload: { error: "Only failed generations can be retried." } };
     void queue.tick();

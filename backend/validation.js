@@ -1,4 +1,4 @@
-import { activeLora, loraDefaultStrength, maxLoras } from "../shared/profiles.ts";
+import { activeLora, loraDefaultStrength, maxLoras, slotMedia } from "../shared/profiles.ts";
 import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
@@ -158,10 +158,12 @@ export function validateReferenceSlots(references, profile) {
     const maximum = Number(slot.max || 1);
     if (supplied < minimum)
       throw new Error(`${slot.label || "Reference image"} is required for this workflow.`);
-    if (supplied > maximum)
+    if (supplied > maximum) {
+      const noun = slotMedia(slot) === "image" ? "image" : "video";
       throw new Error(
-        `${slot.label || "Reference image"} accepts at most ${maximum} image${maximum === 1 ? "" : "s"}.`,
+        `${slot.label || "Reference image"} accepts at most ${maximum} ${noun}${maximum === 1 ? "" : "s"}.`,
       );
+    }
   }
 }
 
@@ -171,22 +173,37 @@ const listedModels = (info, workflow) => {
   return optionsFor(info, workflow.graph?.[control?.node]?.class_type, control?.input);
 };
 
-/**
- * The two-GPU copy a run of three or more pictures may take on Radiance where the worker lists
- * one: the model's `-fast` twin, or the `-refs` one for Qwen and Noct. A run with LoRAs keeps its
- * stack's model, and one already on `-refs` has no further twin.
- */
-export function fastTwin(body, info) {
-  if (body.kind !== "image" || body.count < 3 || body.loras?.length) return "";
-  const workflow = resolveImageMode(
-    getCustomWorkflow(body.workflow, body.profileBackend) || {},
-    body,
-  );
-  const models = listedModels(info, workflow);
-  return (
-    [`${body.modelName}-fast`, `${body.modelName}-refs`].find((name) => models.includes(name)) || ""
+/** A paired two-GPU image model for a batch, including jobs split by the provider's batch limit. */
+export function dualGpuImageModel(body, models, splitBatch = false) {
+  if (
+    body.kind !== "image" ||
+    (!splitBatch && body.count < 2) ||
+    body.loras?.length ||
+    !models?.some(({ id, tp }) => id === body.modelName && tp === 1)
+  )
+    return;
+  const workflow = getCustomWorkflow(body.workflow, body.profileBackend);
+  if (!workflow || !resolveImageMode(workflow, body).controls?.model) return;
+  return [`${body.modelName}-fast`, `${body.modelName}-refs`].find((twin) =>
+    models.some(({ id, tp }) => id === twin && tp === 2),
   );
 }
+
+/** Whether every other open job on a worker runs the same profile and LoRAs as `job`. */
+export function sameModelPeers(job, others) {
+  const model = (item) =>
+    JSON.stringify([item.input?.profileId, item.input?.profileBackend, item.input?.loras || []]);
+  return others.every((other) => model(other) === model(job));
+}
+
+/** The negative a submission without one gets: the guide's recommended one with its LoRAs' own. */
+export const filledNegative = (guide, profile, cfg, loras = []) =>
+  recommendedNegative(guide, {
+    cfg,
+    takesNegative: profile.capabilities?.negativePrompt !== false,
+    stack: loras,
+    infos: Object.fromEntries(loras.map(({ name }) => [name, catalogueLoraInfo(name)])),
+  });
 
 export function sanitizeGenerateBody(
   input = {},
@@ -359,13 +376,7 @@ export function sanitizeGenerateBody(
       ? undefined
       : snapNumber(input.cfg, fallback("cfg", cfgRange), cfgRange);
   const negative =
-    String(input.negative || "").trim() ||
-    recommendedNegative(prompting(profile), {
-      cfg,
-      takesNegative: profile.capabilities?.negativePrompt !== false,
-      stack: loras,
-      infos: Object.fromEntries(loras.map(({ name }) => [name, catalogueLoraInfo(name)])),
-    });
+    String(input.negative || "").trim() || filledNegative(prompting(profile), profile, cfg, loras);
   return {
     ...input,
     kind,

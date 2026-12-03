@@ -6,7 +6,6 @@ import {
   Button,
   Group,
   Image,
-  Modal,
   Progress,
   Select,
   Stack,
@@ -14,19 +13,18 @@ import {
   Text,
   Tooltip,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId } from "react";
 
 import { titleCase } from "../../../../shared/titles";
-import { api, post } from "../../api";
+import { api, failure, post } from "../../api";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
-import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { type LibraryPreset, inspirationQuery } from "../generation/inspiration";
@@ -111,6 +109,12 @@ export interface ImportVision {
   available: boolean;
   reason: string;
 }
+export function importSubstitute(resource: NonNullable<ImportRecord["resources"]>[number]) {
+  return {
+    file: `${resource.want?.folder || ""}/${resource.want?.file || resource.name}`,
+    substitute: resource.substitute?.file,
+  };
+}
 const gradeColours: Record<string, string> = {
   exact: "green",
   close: "yellow",
@@ -194,7 +198,6 @@ export function LibraryImportReview({
   onOpen: (id: string) => void;
 }) {
   const client = useQueryClient();
-  const phone = usePhone();
   useReturnFocus();
   const dialog = useId();
   const key = ["imports", id];
@@ -222,8 +225,7 @@ export function LibraryImportReview({
         void client.invalidateQueries({ queryKey: editableProfilesQuery.queryKey });
       }
       if (result.import.id !== id) onOpen(result.import.id);
-      if (result.failures?.length)
-        notifications.show({ color: "yellow", message: result.failures.join(" ") });
+      if (result.failures?.length) failure(result.failures.join(" "));
     },
   });
   const record = query.data?.import;
@@ -259,7 +261,7 @@ export function LibraryImportReview({
       }
     : undefined;
   return (
-    <Modal
+    <PhoneModal
       opened
       id={dialog}
       onClose={closeWhenTop(dialog, onClose)}
@@ -267,7 +269,6 @@ export function LibraryImportReview({
         record?.title || record?.name || record?.input?.fileName || record?.input?.url || "Import"
       }
       size="xl"
-      fullScreen={phone}
     >
       <Stack>
         {query.isPending ? (
@@ -282,7 +283,7 @@ export function LibraryImportReview({
                 {importStatus(record).label}
               </Badge>
               {record.grade && (
-                <Badge variant="light" color={gradeColours[record.grade.value] || "gray"}>
+                <Badge color={gradeColours[record.grade.value] || "gray"}>
                   {stateLabel(record.grade.value)} Match
                 </Badge>
               )}
@@ -316,7 +317,6 @@ export function LibraryImportReview({
             {canDraft && (
               <Button
                 variant="default"
-                loading={action.isPending && action.variables?.action === "draft-profile"}
                 disabled={action.isPending}
                 onClick={() => run("draft-profile")}
               >
@@ -383,7 +383,6 @@ export function LibraryImportReview({
                 <Button
                   variant="default"
                   disabled={!vision?.available || record.state === "resolving" || action.isPending}
-                  loading={action.isPending && action.variables?.action === "describe"}
                   onClick={() => run("describe")}
                 >
                   Describe With AI
@@ -499,7 +498,9 @@ export function LibraryImportReview({
                       <SubstituteChoice
                         accepted={resource.accepted}
                         disabled={action.isPending}
-                        onChoose={(accept) => run("substitute", { index, accept })}
+                        onChoose={(accept) =>
+                          run("substitute", { index, accept, expected: importSubstitute(resource) })
+                        }
                       />
                     )}
                     {resource.downloadable && (
@@ -591,6 +592,6 @@ export function LibraryImportReview({
           <Button onClick={onClose}>Done</Button>
         </DialogFooter>
       </Stack>
-    </Modal>
+    </PhoneModal>
   );
 }

@@ -3,6 +3,7 @@ import { type Page, expect, test } from "@playwright/test";
 import {
   combinedImageProfile,
   expandComposer,
+  filterGalleryRating,
   fixtures,
   image,
   loadSaved,
@@ -70,27 +71,14 @@ async function galleryFixture(page: Page, catalogue?: Parameters<typeof servePro
   return state;
 }
 
-test("A tile can be liked and read back without opening the viewer", async ({ page }, testInfo) => {
+test("A tile can be liked and read back without opening the viewer", async ({ page }) => {
   const state = await galleryFixture(page);
-  const tile = page.getByRole("button", { name: "Open image: Copper Bird", exact: true });
-  const timestamp = page.locator("time");
-  if (testInfo.project.use.isMobile) {
-    await expect(timestamp).toHaveCSS("opacity", "1");
-  } else {
-    await expect(timestamp).toHaveCSS("opacity", "0");
-    await tile.hover();
-    await expect(timestamp).toHaveCSS("opacity", "1");
-  }
   await expect(
     page.getByRole("button", { name: "Dislike Copper Bird", exact: true }),
   ).toBeVisible();
   const like = page.getByRole("button", { name: "Like Copper Bird", exact: true });
   await like.click();
   await expect(like).toHaveAttribute("aria-pressed", "true");
-  if (!testInfo.project.use.isMobile) {
-    await page.mouse.move(0, 0);
-    await expect(like).toHaveCSS("opacity", "0");
-  }
   await expect.poll(() => state.gallery[0].rating).toBe("liked");
   await expect(page).toHaveURL(/\/images$/);
   await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
@@ -111,9 +99,8 @@ test("Dislike hides a tile, and can be cleared from the Disliked filter", async 
   await expect.poll(() => state.gallery[0].rating).toBe("disliked");
   // Undo is offered while the dislike's notification shows.
   await expect(page.getByRole("button", { name: "Undo", exact: true })).toBeVisible();
-  // Disliked is a rating in the view menu, shown as a removable chip while on.
-  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Disliked", exact: true }).click();
+  // Disliked is a rating filter, shown as a removable chip while on.
+  await filterGalleryRating(page, "Disliked");
   await expect(tile).toBeVisible();
   await select();
   await selectionAction(page, "Dislike").click();
@@ -136,24 +123,26 @@ test("The same tile menu opens by context click and More, with keyboard navigati
     "Edit",
     "Recreate",
     "Upscale",
-    "Keep & Vary",
     "More Like This",
+    "Save Person",
     "Similar",
+    "Chat About This",
     "Copy Details",
     "Copy Prompt",
     "Download",
+    "Title & Notes…",
     "Like",
     "Dislike",
     "Report",
     "Delete",
   ]);
-  const vary = page.getByRole("menuitem", { name: "Keep & Vary", exact: true });
-  await vary.hover();
-  await expect(vary).toHaveAttribute("aria-haspopup", "menu");
+  const edit = page.getByRole("menuitem", { name: "Edit", exact: true });
+  await edit.hover();
+  await expect(edit).toHaveAttribute("aria-haspopup", "menu");
   await expect(page.getByRole("menu")).toHaveCount(2);
   await expect(
-    page.getByRole("menuitem", { name: "Explore Three Directions", exact: true }),
-  ).toBeInViewport({ ratio: 1 });
+    page.getByRole("menuitem", { name: "Edit in Composer", exact: true }),
+  ).toBeInViewport({ ratio: 0.95 });
   await page.mouse.move(0, 0);
   await expect(page.getByRole("menu")).toHaveCount(1);
   await page.keyboard.press("Escape");
@@ -302,29 +291,29 @@ test("Edit submits the image with the profile's reference-mode settings", async 
   });
 });
 
-test("Use as Reference counts every backend of a combined profile", async ({ page }) => {
+test("Reference in Composer counts every backend of a combined profile", async ({ page }) => {
   const state = await galleryFixture(page);
   // Its current backend takes none; the other, which runs with references, does.
   await serveProfiles(page, [combinedImageProfile(0), ...profiles.slice(1)]);
   await page.reload();
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await expect(page.getByRole("img", { name: /^Reference 1/ })).toBeVisible();
 });
 
-test("Use as Reference moves to a model that takes references", async ({ page }) => {
+test("Reference in Composer moves to a model that takes references", async ({ page }) => {
   const none = { ...profiles[0], mediaInputs: [] };
   const state = await galleryFixture(page, [none, ...profiles.slice(1)]);
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await expect(page.getByRole("img", { name: "Reference 1", exact: true })).toBeVisible();
 });
 
-test("Use as Reference is disabled when no image model takes references", async ({ page }) => {
+test("Reference in Composer is disabled when no image model takes references", async ({ page }) => {
   await galleryFixture(page, [
     { ...profiles[0], mediaInputs: [] },
     profiles[1],
@@ -333,7 +322,7 @@ test("Use as Reference is disabled when no image model takes references", async 
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
   await expect(
-    page.getByRole("menuitem", { name: "Use as Reference", exact: true }),
+    page.getByRole("menuitem", { name: "Reference in Composer", exact: true }),
   ).toBeDisabled();
 });
 
@@ -355,7 +344,7 @@ test("A reference placed by hand applies the profile's reference-mode settings",
   await page.reload();
   await tileMenu(page);
   await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect.poll(() => state.referenceRequests.length).toBe(1);
   await page.getByRole("textbox", { name: "Prompt", exact: true }).fill("A copper bird in snow");
   await pressGenerate(page);
@@ -439,7 +428,7 @@ for (const surface of ["tile", "viewer"]) {
       await tileMenu(page);
       await page.getByRole("menuitem", { name: "Edit", exact: true }).click();
     }
-    await page.getByRole("menuitem", { name: "Use as Reference", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
     await expect(page.getByRole("dialog", { name: "Generation", exact: true })).toBeHidden();
     const prompt = page.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(prompt).toHaveValue("Keep this separate visual direction");

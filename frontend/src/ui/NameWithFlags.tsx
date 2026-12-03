@@ -1,18 +1,29 @@
-import { Group } from "@mantine/core";
+import { Badge, Group } from "@mantine/core";
 import { Check } from "lucide-react";
 import type { ReactNode } from "react";
 
 /**
  * A record's name with its flags (AI, Failing, Default) right after it, outside any link or button
- * the name is, at one fixed gap; the pair wraps as a unit when the row is narrow.
+ * the name is, at one fixed gap; a narrow row wraps or truncates the name, never the flags.
  */
 export function NameWithFlags({ name, flags }: { name: ReactNode; flags?: ReactNode }) {
   if (!flags) return name;
   return (
-    <Group component="span" gap={6} wrap="wrap" align="center" miw={0}>
+    <Group component="span" gap={6} wrap="nowrap" align="center" miw={0}>
       {name}
-      {flags}
+      <Group component="span" gap={6} wrap="nowrap" flex="none">
+        {flags}
+      </Group>
     </Group>
+  );
+}
+
+/** The orange flag of an AI-drafted record. */
+export function AiFlag() {
+  return (
+    <Badge component="span" color="orange">
+      AI
+    </Badge>
   );
 }
 

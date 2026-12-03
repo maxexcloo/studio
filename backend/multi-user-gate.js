@@ -42,11 +42,11 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/queue\/cancel$/],
   [
     "GET",
-    /^\/api\/(gallery(\/chat-sets|\/collections|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/library-review|\/results\/\d+|\/timeline)?|results\/\d+)$/,
+    /^\/api\/(gallery(\/chat-sets|\/collections|\/export|\/filters|\/jobs\/[\w-]+|\/items\/[^/]+|\/results\/\d+|\/timeline)?|results\/\d+)$/,
   ],
   [
     "POST",
-    /^\/api\/gallery\/(delete|export|favorite|frame|import\/(link|reddit\/(feed|inspect))|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
+    /^\/api\/gallery\/(delete|export|favorite|frame|import\/(link|reddit\/(inspect|status))|errors\/clear|library-review\/[^/]+|recreate|video-edit)$/,
   ],
   ["PATCH", /^\/api\/gallery\/items\/[^/]+\/metadata$/],
   ["POST", /^\/api\/gallery\/items\/[^/]+\/viewed$/],
@@ -60,21 +60,16 @@ const ordinaryRoutes = [
   ["GET", /^\/api\/reference-assets\/[^/]+(\/(media|thumbnail))?$/],
   ["POST", /^\/api\/reference-assets\/(upload|from-gallery)$/],
   ["POST", /^\/api\/reference-assets\/[^/]+\/subject-mask$/],
-  // Character, outfit and scene cards are the requester's own, behind the Characters feature (cards.js).
-  ["GET", /^\/api\/card-inbox$/],
-  ["POST", /^\/api\/card-inbox\/[\w-]+\/(accept|dismiss)$/],
-  ["GET", /^\/api\/(characters|outfits|scenes)$/],
-  ["POST", /^\/api\/(characters|outfits|scenes)$/],
-  ["POST", /^\/api\/(characters|outfits|scenes)\/references$/],
-  ["POST", /^\/api\/characters\/[\w-]+\/sheet$/],
-  ["PUT", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
-  ["PATCH", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
-  ["DELETE", /^\/api\/(characters|outfits|scenes)\/[\w-]+$/],
+  // Characters are the requester's own, behind the Characters feature (cards.js).
+  ["GET", /^\/api\/characters$/],
+  ["POST", /^\/api\/characters$/],
+  ["PUT", /^\/api\/characters\/[\w-]+$/],
+  ["DELETE", /^\/api\/characters\/[\w-]+$/],
   // The prompt assistant works only with the requester's profiles, LoRAs and references.
   ["GET", /^\/api\/assistant$/],
   [
     "POST",
-    /^\/api\/assistant\/(animate|cards\/(describe|ideas|improve|rate)|loras|negative|project-brief|rewrite)$/,
+    /^\/api\/assistant\/(animate|cards\/(describe|ideas)|loras|negative|project-brief|rewrite)$/,
   ],
   // Comparisons, the taste profile, suggestions and Dream use only the requester's own records.
   [
@@ -118,7 +113,6 @@ export function multiUserRefusal(account, method, routePath) {
     return {
       status: 401,
       payload: {
-        ok: false,
         reason: "sign-in",
         error: "Sign in with an approved account to continue.",
       },
@@ -128,7 +122,6 @@ export function multiUserRefusal(account, method, routePath) {
   return {
     status: 403,
     payload: {
-      ok: false,
       reason: "administrator",
       error: routePath.startsWith("/comfy")
         ? "Raw ComfyUI access is restricted to administrators."

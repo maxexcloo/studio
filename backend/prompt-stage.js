@@ -6,12 +6,12 @@
  *   animate   the viewer's Animate menu and MCP reuse's themes (prompt-animate.js)
  *   dream     Dream's ideas (domain/dream.ts)
  *   set       More Like This Set's new variations of an MCP result set (prompt-set.js)
- *   sheet     Make Sheet's character design sheet (prompt-sheet.js)
  *
  * Admission keeps only the request (writingRequest) and refuses one the account can't have written
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
  * prompt into the item; a failure throws with the reason, which fails the item.
  */
+import { profileOnBackend, slotMedia } from "../shared/profiles.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
 import { promptAssistantOff } from "./assistant-routes.js";
 import { dreamRequest } from "./domain/dream.ts";
@@ -19,8 +19,7 @@ import { tasteLines } from "./domain/taste.ts";
 import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { writeSetPrompt } from "./prompt-set.js";
-import { sheetRequest, writeSheetPrompt } from "./prompt-sheet.js";
-import { resolveImageMode, runProfile } from "./workflow-modes.js";
+import { resolveImageMode } from "./workflow-modes.js";
 
 const noTaste = { on: false, guidance: "", prefer: "", learnt: "", exclusions: [] };
 
@@ -30,7 +29,6 @@ export function writingRequest(value) {
   if (value.kind === "animate") return animateRequest(value);
   if (value.kind === "set")
     return { kind: "set", ...(value.scope === "image" ? { scope: "image" } : {}) };
-  if (value.kind === "sheet") return sheetRequest(value);
   if (value.kind === "dream") return dreamRequest(value);
   return null;
 }
@@ -39,13 +37,13 @@ export function writingRequest(value) {
 export function writingIssue(writing, { engine, account }) {
   const allowed = (feature) => !account || mayUseFeature(account, feature);
   if (!writing) return { status: 400, error: "Choose a known way to write the prompt." };
-  // Animate's themes, a set's variations and a sheet are written for the person; Dream's writing
+  // Animate's themes and a set's variations are written for the person; Dream's writing
   // follows the Dream feature.
   if (writing.kind !== "dream" && !allowed("promptAssistant"))
     return { status: 403, error: promptAssistantOff };
   if (!engine) return { status: 503, error: "The prompt assistant is not configured." };
   if (writing.kind === "dream" && writing.uncensored && !allowed("uncensoredModels"))
-    return { status: 403, error: "Uncensored themes need Uncensored Models for this account." };
+    return { status: 403, error: "Uncensored themes need Uncensored access for this account." };
   return writing.kind === "animate" ? animateIssue(writing, { engine, allowed }) : null;
 }
 
@@ -79,7 +77,7 @@ export function createPromptStage({
     if (issue) throw new Error(issue.error);
     const listed = (await profiles(access)).find((item) => item.id === job.input.profileId);
     if (!listed) throw new Error("The model is no longer available to this account.");
-    const profile = runProfile(listed, job.input.profileBackend);
+    const profile = profileOnBackend(listed, job.input.profileBackend);
     const writer = job.dream ? dream().text(job.ownerId) : promptWriter(access);
     const story = generationStory(
       job.input.resultSet?.context,
@@ -103,25 +101,14 @@ export function createPromptStage({
         onDelta,
       });
     const references = job.input.referenceAssets || [];
-    if (writing.kind === "sheet") {
-      const source = references[0]?.assetId;
-      return writeSheetPrompt({
-        engine,
-        writing,
-        writer,
-        frame: () => frame(access, source),
-        caption: () => caption(access, source),
-        signal,
-        onThinking,
-        onDelta,
-      });
-    }
     const writingTaste = taste(job.ownerId || "");
     const video = { ...profile, ...resolveImageMode(profile, job.input) };
     const startSlot = video.mediaInputs?.find((slot) => slot.role === "start");
-    const start = (
-      startSlot ? references.find((item) => item.slot === startSlot.id) : references[0]
-    )?.assetId;
+    const pictures = references.filter(
+      (item) => slotMedia(video.mediaInputs?.find((slot) => slot.id === item.slot)) === "image",
+    );
+    const start = (startSlot ? references.find((item) => item.slot === startSlot.id) : pictures[0])
+      ?.assetId;
     const written = await writeAnimatePrompt({
       engine,
       profile: video,

@@ -477,10 +477,14 @@ export function createUpdateChecker({
    * Finishes updates whose download has landed: the catalogue moves to the new file, then the
    * old file is removed when nothing references it (Decision 4), or kept with the reason.
    */
-  function settle(have) {
+  function settle(have, { waitForDownloads = true } = {}) {
     settling ||= finishDownloads().finally(() => {
       settling = null;
     });
+    if (!waitForDownloads) {
+      void settling.catch(() => undefined);
+      return summary(have);
+    }
     return settling.then(() => summary(have));
   }
   async function finishDownloads() {
@@ -541,12 +545,17 @@ export function createUpdateChecker({
           [
             "title",
             "baseModel",
+            "modelType",
+            "type",
+            "families",
             "role",
             "triggers",
             "strength",
             "tags",
             "negative",
             "description",
+            "guidance",
+            "hidden",
             "uncensored",
             "licence",
             "compatibility",

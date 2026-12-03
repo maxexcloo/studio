@@ -2,6 +2,10 @@ import type { ServerResponse } from "node:http";
 
 import type { DomainResponse, GenerationAccount } from "./admission.ts";
 
+/** An error a route answers with `status` (routeErrors in route-access.js) and its message. */
+export const failure = (message: string, status = 400) =>
+  Object.assign(new Error(message), { status });
+
 export function disconnectSignal(response: Pick<ServerResponse, "once" | "writableFinished">) {
   const controller = new AbortController();
   response.once("close", () => {
@@ -23,7 +27,7 @@ interface RouteInput {
 }
 /** A route's answer: JSON, or a file's bytes with any headers of its own. */
 type RouteAnswer =
-  | (DomainResponse & { onJsonSent?: (syncMs: number) => void })
+  | (DomainResponse & { headers?: Record<string, string>; onJsonSent?: (syncMs: number) => void })
   | { status: number; content: Buffer; mime: string; headers?: Record<string, string> };
 export type RouteRun = (
   account: RouteAccount,
@@ -75,10 +79,9 @@ export function directRoute(
       stop ? { params: req.params, query: req.query, body: req.body, stop } : req,
     );
     if (stop?.aborted) return;
-    if ("content" in answer) {
-      if (answer.headers) res.set(answer.headers);
+    if (answer.headers) res.set(answer.headers);
+    if ("content" in answer)
       return res.status(answer.status).type(answer.mime).send(answer.content);
-    }
     const response = res.status(answer.status);
     if (!answer.onJsonSent) return response.json(answer.payload);
     const started = performance.now();

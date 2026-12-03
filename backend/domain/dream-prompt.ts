@@ -1,14 +1,8 @@
-import {
-  type ResultContext,
-  cardKinds,
-  composePrompt,
-  maxCardDescription,
-  maxCardName,
-} from "../../shared/characters.ts";
+import { characterLead } from "../../shared/characters.ts";
 import type { DreamInputs, DreamLikedPrompt } from "../../shared/dream.ts";
 import type { ProjectContent } from "../../shared/projects.ts";
 import { maxPromptCharacters } from "../../shared/queue.ts";
-import { maxMenuBrief } from "../../shared/suggestions.ts";
+import { menuBrief } from "../../shared/suggestions.ts";
 import { replyTitle, titleRule } from "../../shared/titles.ts";
 import { promptInstruction } from "../prompt-instructions.js";
 import {
@@ -20,7 +14,6 @@ import {
   ideaMotifs,
   namedMotif,
   normalised,
-  phraseWords,
   promptBody,
   recentOpenings,
   recentPromptCharacters,
@@ -54,6 +47,8 @@ const uncensoredTheme = () => promptInstruction("dream-extended");
 export const naturalFaces = () => promptInstruction("dream-expressions");
 export const likedExampleCharacters = 600;
 const writerHistory = { subjects: 30, prompts: 10, characters: 320, openings: 12 };
+const loraLine = (loras: string[]) =>
+  `It loads these LoRAs; frame and dress the shot so what each one changes stays clearly visible: ${loras.join("; ")}`;
 const visualDirections = [
   "Lead with an action and its immediate visible consequence.",
   "Compose around the setting, with distinct foreground and background planes.",
@@ -106,33 +101,6 @@ function recentIdeas(
   ];
 }
 
-/** Keep evidence only where the finished prompt names and describes the subject. */
-function quotedCards(value: unknown, prompt: string) {
-  if (!value || typeof value !== "object") return;
-  const source = ` ${phraseWords(prompt)} `;
-  const context: ResultContext = {};
-  for (const { name: kind } of Object.values(cardKinds)) {
-    const offered = (value as Record<string, unknown>)[kind];
-    if (!offered || typeof offered !== "object") continue;
-    const card = offered as Record<string, unknown>;
-    const name = clean(card.name, maxCardName + 1);
-    const description = clean(card.description, maxCardDescription + 1);
-    const label = phraseWords(name);
-    const detail = phraseWords(description);
-    if (
-      label &&
-      detail.split(" ").length >= 3 &&
-      label !== detail &&
-      name.length <= maxCardName &&
-      description.length <= maxCardDescription &&
-      source.includes(` ${label} `) &&
-      source.includes(` ${detail} `)
-    )
-      context[kind] = { name, description };
-  }
-  return Object.keys(context).length ? context : undefined;
-}
-
 /** The assistant gateway (assistant.js): its models and a chat that returns the reply and its reasoning apart. */
 export interface DreamWriter {
   model(call: string, explicit: boolean, writer: TextWriter): Promise<string>;
@@ -168,7 +136,7 @@ export interface DreamWriting {
   feature?: string;
   /** The project whose brief the idea follows. */
   project?: string;
-  /** The project cards selected when the job was queued. */
+  /** The project's pinned character when the job was queued. */
   pins?: ProjectContent["cards"];
   /** A proposed project (domain/inbox.ts), by the proposal's id, whose brief a sample follows. */
   draft?: string;
@@ -190,7 +158,8 @@ interface DreamPromptContext {
   guide: unknown;
   uncensored: boolean;
   visualDraw: number;
-  pinnedContext: ResultContext;
+  /** The pinned character's description, which leads the prompt with its image. */
+  pinnedCharacter?: string;
   projectName?: string;
   brief: readonly (readonly [label: string, value: string | undefined])[];
   projectIdeas: string[];
@@ -211,7 +180,6 @@ interface DreamPromptContext {
   currentMotifs(): string[][] | undefined;
   concept(options: { newConcept: boolean; cooling: string[] }): Promise<{
     likedPrompts: { link: DreamLikedPrompt; prompt: string; caption: string }[];
-    openCards: { label: string; name: string; description: string }[];
     repeats: string[];
     observations: string[];
     passed: string[];
@@ -237,7 +205,7 @@ export async function writeDreamPrompt({
     modelLabel,
     guide: promptingGuide,
     uncensored,
-    pinnedContext,
+    pinnedCharacter,
     visualDraw,
     projectName,
     brief,
@@ -260,11 +228,7 @@ export async function writeDreamPrompt({
     concept,
   } = context();
   const { loras = [], reword, like, inspiration, note, seed, vary, series } = request;
-  const pinnedPrompt = composePrompt({
-    character: pinnedContext.character?.description,
-    outfit: pinnedContext.outfit?.description,
-    scene: pinnedContext.scene?.description,
-  });
+  const pinnedPrompt = pinnedCharacter === undefined ? "" : characterLead(pinnedCharacter);
   const guide = `Prompting guide: ${writerGuide(promptingGuide) || "(none)"}`;
   const contentTaste = [
     ...(exclusions.length ? [`Exclude, with anything equivalent: ${exclusions.join(", ")}`] : []),
@@ -299,7 +263,6 @@ export async function writeDreamPrompt({
         ...notes.map((note) => `- ${note}`),
       ]
     : [];
-  const collectCards = media === "image" && !reword;
   const replyShape = `"prompt": "<the prompt>", "why": "<at most 15 words on which of their tastes it draws on>", "title": "<${titleRule}>", "brief": "<one concrete line of about 40 characters, adding a detail the title leaves out>"`;
   const language = `Write "why", "title" and "brief" in ${australianEnglish}; only "prompt" uses American English.`;
   const reply = `Reply with JSON only: {${replyShape}}. ${language}`;
@@ -333,7 +296,7 @@ export async function writeDreamPrompt({
         role: "user",
         content: [
           `Seed prompt: ${seed}`,
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
           ...ruleLines,
           `Place: ${series.place}`,
           `Time: ${series.night}`,
@@ -377,7 +340,7 @@ export async function writeDreamPrompt({
                 ...shots.slice(1).map((shot) => `- ${clean(shot, 300)}`),
               ]
             : []),
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
         ].join("\n"),
       },
     ];
@@ -397,7 +360,7 @@ export async function writeDreamPrompt({
       { role: "user", content: `Prompt: ${reword}` },
     ];
   else {
-    const { likedPrompts, openCards, repeats, observations, passed } = await concept({
+    const { likedPrompts, repeats, observations, passed } = await concept({
       newConcept,
       cooling,
     });
@@ -439,10 +402,6 @@ export async function writeDreamPrompt({
           userRules: rulesRule.join("\n"),
           brief: (brief.length ? [promptInstruction("new-project-idea")] : []).join("\n"),
           pins: (pinnedPrompt ? [promptInstruction("dream-with-pinned-cards")] : []).join("\n"),
-          optionalCards: (openCards.length
-            ? [promptInstruction("dream-with-optional-cards")]
-            : []
-          ).join("\n"),
           sourceDirection: like
             ? promptInstruction("follow-source-identity")
             : promptInstruction("avoid-repeating-past-ideas"),
@@ -476,14 +435,6 @@ export async function writeDreamPrompt({
           ...ruleLines,
           ...briefLines,
           ...noteLines,
-          ...(openCards.length
-            ? [
-                "Optional Library cards:",
-                ...openCards.map(
-                  ({ label, name, description }) => `- ${label}: ${name} · ${description}`,
-                ),
-              ]
-            : []),
           "Liked prompts:",
           ...(examples.length ? examples.map((example) => `- ${example}`) : ["(none yet)"]),
           ...history,
@@ -506,15 +457,12 @@ export async function writeDreamPrompt({
             : []),
           ...(like ? [`More like this one: ${clean(like, 1000)}`] : []),
           ...(inspiration ? [`Inspiration prompt: ${inspiration}`] : []),
-          ...(loras.length ? [`It loads these LoRAs: ${loras.join(", ")}`] : []),
+          ...(loras.length ? [loraLine(loras)] : []),
         ].join("\n"),
       },
     ];
   }
   const freshProblem = freshConceptProblem(recent, noveltyPrompts, subjects, fixed);
-  if (collectCards)
-    messages[0].content +=
-      '\nAfter writing the prompt, you may add a "cardContext" object to the JSON with "character", "outfit" and "scene" entries only for named subjects. Each entry has "name" and "description", both exact phrases from the prompt. Use a person\'s proper name and lasting looks, a named outfit and its garments, or a named place and its surroundings. Leave out any entry without both phrases. Keep the prompt as written.';
   /** Why a reply can't be used, or "" when it can. */
   const problem = (prompt: string, title: string, motifs: string[], cooling: string[]) => {
     if (!prompt) return "Your reply had no usable prompt.";
@@ -549,7 +497,6 @@ export async function writeDreamPrompt({
       title?: unknown;
       brief?: unknown;
       motifs?: unknown;
-      cardContext?: unknown;
     } = {};
     try {
       reply = JSON.parse(/\{[\s\S]*\}/.exec(text)?.[0] || "");
@@ -562,7 +509,7 @@ export async function writeDreamPrompt({
     const chosenMotifs = newConcept ? ideaMotifs(reply.motifs, idea) : [];
     const wrong =
       prompt.length > maxPromptCharacters
-        ? "Leave more room for the pinned cards by making your reply shorter."
+        ? "Leave more room for the pinned person by making your reply shorter."
         : problem(
             idea,
             title,
@@ -572,10 +519,7 @@ export async function writeDreamPrompt({
     if (!wrong) {
       // What the idea explores leads its why line, ahead of the writer's note.
       const why = [note, clean(reply.why, 160)].filter(Boolean).join(" · ");
-      const ideaBrief = clean(reply.brief, maxMenuBrief).trimEnd();
-      const cardContext = collectCards
-        ? { ...quotedCards(reply.cardContext, prompt), ...pinnedContext }
-        : undefined;
+      const ideaBrief = menuBrief(clean(reply.brief, 1000));
       const briefed = !reword && !series;
       const inputs: DreamInputs = {
         ...(newConcept && !taste.on ? { tasteOff: true } : {}),
@@ -598,7 +542,6 @@ export async function writeDreamPrompt({
           ...(title ? { title } : {}),
           ...(ideaBrief && !namedMotif(ideaBrief, forbidden) ? { brief: ideaBrief } : {}),
           ...(chosenMotifs.length ? { motifs: chosenMotifs } : {}),
-          ...(cardContext && Object.keys(cardContext).length ? { cardContext } : {}),
           ...(Object.keys(inputs).length ? { inputs } : {}),
         },
       };

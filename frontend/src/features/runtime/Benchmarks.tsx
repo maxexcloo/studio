@@ -24,7 +24,7 @@ import { api, post } from "../../api";
 import { formatBytes } from "../../ui/bytes";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable } from "../../ui/DataTable";
-import { dateFormat } from "../../ui/dates";
+import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
@@ -32,13 +32,8 @@ import { closeWhenTop } from "../../ui/popupClicks";
 import { SelectionList } from "../../ui/SelectionList";
 import { SettingGroup } from "../../ui/SettingRows";
 import { useLastWhileClosing } from "../../ui/useLastWhileClosing";
+import { benchmarksQuery } from "./queries";
 import { LogDialog, PodLog, useRequester } from "./RuntimeLogs";
-
-export const benchmarksQuery = queryOptions({
-  queryKey: ["runtime-benchmarks"],
-  queryFn: () => api<BenchmarkStatus>("/api/runtime/benchmarks"),
-  refetchInterval: (query) => (query.state.data?.runs.some(activeBenchmark) ? 10000 : false),
-});
 
 const benchmarkModelsQuery = (workload: string, suite: BenchmarkSuite) =>
   queryOptions({
@@ -62,7 +57,6 @@ const suiteDescriptions: Record<BenchmarkSuite, string> = {
     "Runs a quick image or video smoke and speed test on Radiance without saving to any gallery.",
 };
 
-const shortDateTime = dateFormat({ dateStyle: "short", timeStyle: "short" });
 const statusColour = (status: BenchmarkRun["status"]) =>
   ({
     queued: "gray",
@@ -197,14 +191,13 @@ export function BenchmarkDialog({
           />
         ) : inventory.isSuccess ? (
           <EmptyState fill>
-            {isMedia ? "No Radiance Models Available" : "No Text Models Available"}
+            {isMedia ? "No Radiance models available." : "No text models available."}
           </EmptyState>
         ) : null}
         {error && <Alert color="red">{error.message}</Alert>}
         <DialogFooter pending={start.isPending} onCancel={close}>
           <Button
-            loading={start.isPending}
-            disabled={inventory.isFetching || !chosen.length}
+            disabled={inventory.isFetching || !chosen.length || start.isPending}
             onClick={() => {
               if (workload && chosen.length)
                 start.mutate({
@@ -228,12 +221,24 @@ export function BenchmarkResults() {
   const [showHistory, setShowHistory] = useState(false);
   const [stopping, setStopping] = useState("");
   const [logId, setLogId] = useState("");
+  const [removing, setRemoving] = useState("");
   const who = useRequester();
   const stop = useMutation({
     mutationFn: (id: string) => post<BenchmarkRun>(`/api/runtime/benchmarks/${id}/stop`, {}),
     meta: { inlineError: true },
     onSuccess: () => {
       setStopping("");
+      void client.invalidateQueries({ queryKey: benchmarksQuery.queryKey });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (id: string) =>
+      api<BenchmarkStatus>(`/api/runtime/benchmarks/${encodeURIComponent(id)}`, {
+        method: "DELETE",
+      }),
+    meta: { inlineError: true },
+    onSuccess: () => {
+      setRemoving("");
       void client.invalidateQueries({ queryKey: benchmarksQuery.queryKey });
     },
   });
@@ -266,17 +271,13 @@ export function BenchmarkResults() {
         rows={showHistory ? status.runs : latest}
         rowKey={(run) => run.id}
         rowName={(run) =>
-          [
-            run.label,
-            run.modelLabel || run.model,
-            run.startedAt && shortDateTime.format(new Date(run.startedAt)),
-          ]
+          [run.label, run.modelLabel || run.model, run.startedAt && formatDateTime(run.startedAt)]
             .filter(Boolean)
             .join(" · ")
         }
-        empty="No Benchmarks"
+        empty="No benchmarks."
         rowActions={(run) =>
-          (run.startedAt || canStop(run)) && (
+          (run.startedAt || !activeBenchmark(run) || canStop(run)) && (
             <>
               {run.startedAt && (
                 <Menu.Item leftSection={<icons.log size={16} />} onClick={() => setLogId(run.id)}>
@@ -292,19 +293,19 @@ export function BenchmarkResults() {
                   Stop
                 </Menu.Item>
               )}
+              {!activeBenchmark(run) && (
+                <Menu.Item
+                  color="red"
+                  leftSection={<icons.delete size={16} />}
+                  onClick={() => setRemoving(run.id)}
+                >
+                  Remove
+                </Menu.Item>
+              )}
             </>
           )
         }
         columns={[
-          {
-            key: "time",
-            header: "Time",
-            cell: (run) => (
-              <Text size="xs" c="dimmed" style={{ whiteSpace: "nowrap" }}>
-                {run.startedAt ? shortDateTime.format(new Date(run.startedAt)) : "—"}
-              </Text>
-            ),
-          },
           {
             key: "model",
             header: "Model",
@@ -319,6 +320,7 @@ export function BenchmarkResults() {
                   </Text>
                   <Text size="xs" c="dimmed" style={{ overflowWrap: "anywhere" }}>
                     {[
+                      run.startedAt && formatDateTime(run.startedAt),
                       run.label,
                       multipleSuites ? suiteLabels[suite] : "",
                       `Requested by ${who(run.requestedBy)}`,
@@ -475,6 +477,20 @@ export function BenchmarkResults() {
         }}
       >
         The benchmark ends without results.
+      </ConfirmDialog>
+      <ConfirmDialog
+        opened={Boolean(removing)}
+        title="Remove Benchmark"
+        action="Remove"
+        pending={remove.isPending}
+        error={remove.error?.message}
+        onConfirm={() => remove.mutate(removing)}
+        onClose={() => {
+          setRemoving("");
+          remove.reset();
+        }}
+      >
+        The benchmark leaves the history.
       </ConfirmDialog>
     </SettingGroup>
   );

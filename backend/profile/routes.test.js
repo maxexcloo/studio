@@ -21,7 +21,8 @@ const { userWorkflowsDir } = await import("../custom-workflows.js");
 const { profileStore, guideStore, createProfileStore } = await import("./store.js");
 const editor = await import("./editor.js");
 const { registerProfileRoutes } = await import("./routes.js");
-const { promptInstruction } = await import("../prompt-instructions.js");
+const { createPromptInstructionStore, promptInstruction } =
+  await import("../prompt-instructions.js");
 const { buildExport } = await import("./export.js");
 const { mcpAdminRouteAllowed } = await import("../multi-user-auth.js");
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -101,6 +102,24 @@ async function serve(t) {
   };
   return { call, changed };
 }
+
+test("a saved instruction keeps the placeholders of the code, not of an older site default", () => {
+  const dataDir = fs.mkdtempSync(path.join(dir, "snapshot-"));
+  const root = path.join(dataDir, "history", "prompt-instructions");
+  fs.mkdirSync(root, { recursive: true });
+  fs.writeFileSync(
+    path.join(root, "defaults.json"),
+    JSON.stringify({
+      at: "2026-01-01T00:00:00.000Z",
+      instructions: { "gallery-title": { text: "{{titleRule}} {{old}}", version: 0 } },
+    }),
+  );
+  const store = createPromptInstructionStore({ dataDir });
+  const { hash, initial } = store.get("gallery-title");
+  assert.equal(initial, "{{titleRule}} {{old}}");
+  const text = "Reply with only {{titleRule}} in {{australianEnglish}}. {{plainWords}}";
+  assert.equal(store.save("gallery-title", text, { baseHash: hash }).text, text);
+});
 
 test("Library prompt edits reach the writer immediately and preserve history and context", async (t) => {
   const { call } = await serve(t);

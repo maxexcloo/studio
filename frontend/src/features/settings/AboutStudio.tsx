@@ -3,13 +3,16 @@ import { useQuery } from "@tanstack/react-query";
 import { Fragment } from "react";
 
 import { homepage as repository } from "../../../../package.json";
+import { plural } from "../../../../shared/plural";
 import { api } from "../../api";
 import { CopyButton } from "../../ui/CopyButton";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SettingGroup, SettingRow } from "../../ui/SettingRows";
+import { type Shortcut, mod } from "../../ui/Shortcuts";
 import { StudioLogo } from "../../ui/StudioLogo";
 import { usePhone } from "../../ui/usePhone";
+import { dreamShortcuts } from "../dream/shortcuts";
+import { sideShortcuts, viewerShortcuts } from "../gallery/shortcuts";
 
 // Studio's lineage first, then what it runs on.
 const credits = [
@@ -39,25 +42,15 @@ const credits = [
     url: "https://hub.docker.com/r/stilldeadcode/radiance",
   },
 ];
-const mod = /Mac|iPhone|iPad/.test(navigator.platform) ? "⌘" : "Ctrl";
 // Grouped by where each key works: the gallery, composer, the viewer, then Dream and Compare.
-const shortcuts: { keys: string[][]; action: string }[] = [
+const shortcuts: Shortcut[] = [
   { keys: [["/"], [mod, "F"]], action: "Search the Gallery" },
   { keys: [[mod, "Enter"]], action: "Generate" },
-  { keys: [["←"], ["→"]], action: "Previous or Next in the Viewer" },
-  { keys: [["C"]], action: "Cycle Gallery Viewer Controls" },
-  { keys: [["↑"]], action: "Show Gallery Viewer Thumbnails or Details" },
-  { keys: [["F"]], action: "Like the Viewed Item" },
-  { keys: [["E"]], action: "Edit the Viewed Image" },
-  { keys: [["U"]], action: "Upscale, or Show the Original" },
-  { keys: [["P"]], action: "Open the Prompt in the Composer" },
-  { keys: [["R"]], action: "Run Again" },
-  { keys: [["Delete"]], action: "Delete the Viewed Item" },
-  { keys: [["+"], ["−"], ["0"]], action: "Zoom In, Out or Fit" },
-  { keys: [["Esc"]], action: "Close Search, Panels and the Viewer" },
-  { keys: [["←"], ["→"]], action: "Pass or Like in Dream, or Choose A or B" },
-  { keys: [["↑"]], action: "Variations in Dream, or Both in a Comparison" },
-  { keys: [["↓"]], action: "Neither in a Dream Comparison" },
+  ...[...viewerShortcuts, ...sideShortcuts].map(({ keys, action }) => ({
+    keys,
+    action: `${action} in the Viewer`,
+  })),
+  ...dreamShortcuts.map(({ keys, action }) => ({ keys, action: `${action} in Dream` })),
   { keys: [["1–9"], ["0"]], action: "Pick a Compare Winner" },
 ];
 const link = (href: string, label: string) => (
@@ -88,7 +81,7 @@ function Help() {
           <CopyButton
             size="compact-sm"
             text={diagnostics.data?.text || ""}
-            loading={diagnostics.isPending}
+            disabled={diagnostics.isPending}
           />
         </SettingRow>
         <SettingRow label="Troubleshooting" description="Common errors and how to fix them.">

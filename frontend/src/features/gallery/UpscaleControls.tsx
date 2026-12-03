@@ -27,17 +27,13 @@ import { usePhone } from "../../ui/usePhone";
 import { useIsAdmin } from "../auth/AccountGate";
 import { modelsQuery } from "../generation/GenerationProvider";
 import { queueQuery } from "../generation/Queue";
-import { downloadsQuery } from "../library/queries";
+import { useDownloadAction } from "../library/useModelDownloads";
 import { useActionSetting } from "../settings/accountPreferences";
 import { itemAction } from "./itemActions";
 import { galleryKey } from "./queries";
 import { useItemMutation } from "./useItemMutation";
 
-export const upscaleStatusQuery = (
-  quality: UpscaleQuality,
-  kind: UpscaleKind,
-  engine: UpscaleEngine,
-) =>
+const upscaleStatusQuery = (quality: UpscaleQuality, kind: UpscaleKind, engine: UpscaleEngine) =>
   queryOptions({
     queryKey: ["upscale-status", quality, kind, engine],
     queryFn: () =>
@@ -69,6 +65,20 @@ export function useStopUpscale(item: MediaItem) {
  * until chosen, and only a size the worker offers) and Face Detail (off until chosen, and only where
  * the worker can run it). `status` says whether the worker can run it at that quality.
  */
+/** Loads what Upscale's menu needs, so a tile's menu opens with it already in place. */
+export function useWarmUpscale() {
+  const [image] = useActionSetting("upscale-engine-image");
+  const [video] = useActionSetting("upscale-engine-video");
+  const [quality] = useActionSetting("upscale-quality");
+  const available = useQuery({
+    ...modelsQuery,
+    select: (models) => models.backends?.upscale.available,
+  }).data;
+  const enabled = available !== false;
+  useQuery({ ...upscaleStatusQuery(quality, "image", image), enabled });
+  useQuery({ ...upscaleStatusQuery(quality, "video", video), enabled });
+}
+
 function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const kind = item.type === "video" ? "video" : "image";
   const [engineChoice, setEngine] = useActionSetting(`upscale-engine-${kind}`);
@@ -115,15 +125,12 @@ function useQuickUpscale(item: MediaItem, enabled: boolean) {
   const faceDetail = face && faceAvailable;
   // An administrator can fetch the catalogue's face detector from here; Library › Imports shows it.
   const admin = useIsAdmin();
-  const faceDownload = useMutation({
-    mutationFn: (id: string) => post("/api/models/downloads", { id }),
-    onSuccess: () => void cache.invalidateQueries({ queryKey: downloadsQuery.queryKey }),
-  });
+  const faceDownload = useDownloadAction();
   const download = admin && detector?.nodesInstalled ? detector.download : undefined;
   const downloadFaceDetector = download && {
     label: download.label,
     pending: faceDownload.isPending,
-    run: () => faceDownload.mutate(download.id),
+    run: () => faceDownload.mutate({ item: download, action: "start" }),
   };
   const request = {
     ...(engine && { engine }),
@@ -187,51 +194,23 @@ export function useUpscaleMany(items: MediaItem[]) {
     settings: upscaleSettings(quick, true),
   };
 }
-/** Upscale's remembered settings as menu options: Quality, Size and Face Detail (images). */
+/**
+ * Upscale's remembered settings as menu options, in Animate's order: Quality and Size, the Model
+ * where the worker offers more than one, then Face Detail where the worker can run it.
+ */
 function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boolean): Action[] {
   const status = quick.status.data;
   const engines = status?.engines || [];
+  const qualities = status?.qualities ?? upscaleQualities;
   return [
-    ...(engines.length > 1
-      ? [
-          {
-            id: "upscale-engine",
-            label: "Upscale Model",
-            icon: icons.upscale,
-            menu: [
-              engines.map((engine) => ({
-                id: engine,
-                label: upscaleEngines[engine].label,
-                icon: icons.upscale,
-                selected: quick.engine === engine,
-                onClick: () => quick.setEngine(engine),
-              })),
-            ],
-          },
-        ]
-      : engines.length === 1
-        ? [
-            {
-              id: "upscale-engine",
-              label: upscaleEngines[engines[0]].label,
-              icon: icons.upscale,
-              selected: true,
-              disabled: true,
-            },
-          ]
-        : []),
-    ...((status?.qualities ?? upscaleQualities).length > 1
+    ...(qualities.length > 1
       ? [
           {
             id: "upscale-quality",
             label: "Upscale Quality",
-            icon: icons.upscale,
             choice: {
               value: quick.quality,
-              options: (status?.qualities ?? upscaleQualities).map((value) => ({
-                value,
-                label: titleCase(value),
-              })),
+              options: qualities.map((value) => ({ value, label: titleCase(value) })),
               onChange: (value: string) => quick.setQuality(value as typeof quick.quality),
             },
           },
@@ -242,7 +221,6 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
           {
             id: "upscale-size",
             label: "Upscale Size",
-            icon: icons.upscale,
             choice: {
               value: String(quick.target),
               options: [
@@ -257,31 +235,47 @@ function upscaleSettings(quick: ReturnType<typeof useQuickUpscale>, image: boole
           },
         ]
       : []),
-    // Face Detail joins every run from here once checked; disabled where the worker can't.
-    ...(image && quick.engine === "seedvr2"
+    ...(engines.length > 1
+      ? [
+          {
+            id: "upscale-engine",
+            label: "Model",
+            description: upscaleEngines[quick.engine].label,
+            menu: [
+              engines.map((engine) => ({
+                id: engine,
+                label: upscaleEngines[engine].label,
+                selected: quick.engine === engine,
+                keepOpen: true,
+                onClick: () => quick.setEngine(engine),
+              })),
+            ],
+          },
+        ]
+      : []),
+    // Face Detail joins every run from here once checked.
+    ...(quick.faceAvailable
       ? [
           {
             id: "upscale-face",
             label: "Face Detail",
             icon: icons.faceDetail,
             checked: quick.faceDetail,
-            disabled: !quick.faceAvailable,
             keepOpen: true,
             onClick: () => quick.setFaceDetail(!quick.faceDetail),
           },
-          ...(quick.downloadFaceDetector
-            ? [
-                {
-                  id: "upscale-face-download",
-                  label: "Download Face Detector",
-                  icon: icons.download,
-                  disabled: quick.downloadFaceDetector.pending,
-                  onClick: quick.downloadFaceDetector.run,
-                },
-              ]
-            : []),
         ]
-      : []),
+      : image && quick.engine === "seedvr2" && quick.downloadFaceDetector
+        ? [
+            {
+              id: "upscale-face-download",
+              label: "Download Face Detector",
+              icon: icons.download,
+              disabled: quick.downloadFaceDetector.pending,
+              onClick: quick.downloadFaceDetector.run,
+            },
+          ]
+        : []),
   ];
 }
 /**

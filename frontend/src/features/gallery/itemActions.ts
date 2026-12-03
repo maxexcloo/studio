@@ -11,8 +11,10 @@ const definitions = {
   recreate: { label: "Recreate", icon: icons.recreate },
   report: { label: "Report", icon: icons.report },
   retry: { label: "Retry", icon: icons.retry },
+  savePerson: { label: "Save Person", icon: icons.savePerson },
   share: { label: "Share", icon: icons.share },
   stop: { label: "Stop", icon: icons.stop },
+  titleNotes: { label: "Title & Notes…", icon: icons.rename },
   upscale: { label: "Upscale", icon: icons.upscale },
 };
 type ItemActionId = keyof typeof definitions;
@@ -23,8 +25,8 @@ const assist: ItemActionId[] = ["discover", "share"];
 const rating: ItemActionId[] = ["like", "dislike"];
 const others: ItemActionId[] = ["report", "delete"];
 /**
- * Bars and menus: Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share | Like, Dislike |
- * Report, Delete.
+ * Bars and menus: Retry, Stop | Animate, Edit, Recreate, Upscale | Discover, Share |
+ * Like, Dislike | Report, Delete. Save Person is a Discover menu entry and Title & Notes… a Share menu entry, not sections of their own.
  */
 const sections: ItemActionId[][] = [["retry", "stop"], menus, assist, rating, others];
 /** Bars name Retry, Stop and the four menus; the rest are icons. */

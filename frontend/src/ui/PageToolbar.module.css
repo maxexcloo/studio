@@ -1,5 +1,5 @@
 .band {
-  z-index: 5;
+  z-index: var(--studio-z-sticky);
   flex-shrink: 0;
   margin: calc(-1 * var(--app-shell-padding)) calc(-1 * var(--app-shell-padding)) 0;
   padding: var(--mantine-spacing-xs) var(--app-shell-padding);

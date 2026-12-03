@@ -1,8 +1,8 @@
 import { execFileSync } from "node:child_process";
 
 import { type Locator, type Page, expect } from "@playwright/test";
+import sharp from "sharp";
 
-import { referencePrompt } from "../../shared/characters";
 import {
   type KeepRates,
   defaultDreamLimits,
@@ -29,6 +29,11 @@ const noKeepRates: KeepRates = { profiles: {}, loras: {}, tags: {} };
 
 /** Family names as `/api/models` serves them from the catalogue, for the families fixtures use. */
 const familyLabels = { flux1: "FLUX.1", sdxl: "SDXL" };
+
+export const solidPng = (width: number, height: number, background = "#46a3ff") =>
+  sharp({ create: { width, height, channels: 3, background } })
+    .png()
+    .toBuffer();
 
 export const stamp = "2026-10-23T00:00:00.000Z";
 /** A ready upscale worker with face detail. */
@@ -133,9 +138,6 @@ export async function fixtures(page: Page) {
   const gallery: any[] = [];
   const referenceRequests: any[] = [];
   const characters: any[] = [];
-  const outfits: any[] = [];
-  const scenes: any[] = [];
-  const cards = { characters, outfits, scenes };
   const galleryRequests: string[] = [];
   const loraLibrary = {
     strengths: {},
@@ -165,7 +167,6 @@ export async function fixtures(page: Page) {
       ? { prompt: comparison.requests[0].input.prompt }
       : {}),
     ...(comparison.itemIds ? {} : { set: comparison.id }),
-    ...(comparison.card ? { card: comparison.card } : {}),
     variants: comparison.jobIds.map((jobId: string, index: number) => ({
       jobId,
       label: comparison.labels[index],
@@ -295,7 +296,6 @@ export async function fixtures(page: Page) {
     if (path === "/api/accounts/admin") return respond(administration);
     if (path === "/api/runtime/benchmarks") return respond({ configured: false, runs: [] });
     if (path === "/api/runtime/queue") return respond({ workloads: {} });
-    if (path === "/api/card-inbox") return respond({ suggestions: [] });
     if (path === "/api/chat-choices") return respond({ chats: [] });
     if (path === "/api/gallery/owners") return respond({ ok: true, owners: galleryOwners });
     if (path.startsWith("/api/gallery/owners/") && method === "DELETE") {
@@ -305,22 +305,16 @@ export async function fixtures(page: Page) {
     if (path === "/api/preferences") {
       if (method === "PATCH") {
         const {
-          initialActionSettings,
-          initialAnimateModifiers,
+          previousCivitaiBookmarks: _previousCivitaiBookmarks,
           previousGalleryViews: _previousGalleryViews,
+          previousRedlibFeeds: _previousRedlibFeeds,
           ...patch
         } = body;
-        if (initialActionSettings || patch.actionSettings)
+        if (patch.actionSettings)
           patch.actionSettings = {
-            ...initialActionSettings,
             ...(preferences.preferences.actionSettings as Record<string, unknown> | undefined),
             ...patch.actionSettings,
           };
-        if (
-          initialAnimateModifiers !== undefined &&
-          preferences.preferences.animateModifiers === undefined
-        )
-          patch.animateModifiers ??= initialAnimateModifiers;
         Object.assign(preferences.preferences, patch);
         preferences.saved = [...new Set([...preferences.saved, ...Object.keys(patch)])];
       }
@@ -345,6 +339,7 @@ export async function fixtures(page: Page) {
       });
       return respond({
         defaults: {
+          edit: setting("STUDIO_DEFAULT_EDIT_PROFILE"),
           image: setting("STUDIO_DEFAULT_IMAGE_PROFILE"),
           video: setting("STUDIO_DEFAULT_VIDEO_PROFILE"),
           text: {
@@ -472,6 +467,10 @@ export async function fixtures(page: Page) {
         suggestions: [],
         reason: "Like a few results so Studio learns your taste.",
       });
+    // Save Person's suggested name and looks.
+    if (path === "/api/assistant/cards/ideas") return respond({ options: ["Mara", "Wren"] });
+    if (path === "/api/assistant/cards/describe")
+      return respond({ description: "red-haired ranger, scar over left eye" });
     if (path === "/api/assistant/rewrite")
       return respond({ prompt: "A cinematic amber bird", source: "model" });
     if (path === "/api/providers/text-credits") return respond({ providers: [] });
@@ -731,30 +730,6 @@ export async function fixtures(page: Page) {
       const winner = gallery.find((item) => item.id === body.itemId);
       comparison.vote = winner?.jobId || null;
       comparison.winnerItemId = winner?.id || null;
-      // Generate References: the winner joins the card's images.
-      const waiting =
-        comparison.card &&
-        cards[comparison.card.kind as "characters"].find(
-          (card: any) => card.id === comparison.card.id,
-        );
-      if (waiting && winner && !waiting.referenceIds.includes(winner.id)) {
-        const view = comparison.card.view;
-        const slot = waiting.referenceIds.indexOf(waiting.views?.[view]);
-        const asset = {
-          id: winner.id,
-          name: "Reference",
-          thumbnailUrl: image,
-          url: image,
-        };
-        if (slot === -1) {
-          waiting.referenceIds.push(winner.id);
-          waiting.references.push(asset);
-        } else {
-          waiting.referenceIds[slot] = winner.id;
-          waiting.references[slot] = asset;
-        }
-        if (view) waiting.views = { ...waiting.views, [view]: winner.id };
-      }
       return respond(showComparison(comparison));
     }
     if (comparison && method === "GET") return respond(showComparison(comparison));
@@ -891,23 +866,14 @@ export async function fixtures(page: Page) {
         items.sort((a, b) => Number(b.rating === sort) - Number(a.rating === sort));
       return respond({ items, hasMore: false, nextCursor: "", totalApprox: items.length });
     }
-    // Character, outfit and scene cards, their images shown as reference assets.
-    const cardKind = path.match(/^\/api\/(characters|outfits|scenes)\b/)?.[1] as
-      | "characters"
-      | "outfits"
-      | "scenes"
-      | undefined;
-    if (cardKind) {
-      const list = cards[cardKind];
-      const noun = cardKind.slice(0, -1);
-      const card = (fields: any, id: string) => ({
-        ...fields,
+    // Characters, their images shown as reference assets.
+    if (/^\/api\/characters\b/.test(path)) {
+      const character = (fields: any, id: string) => ({
         id,
         name: fields.name,
         description: fields.description,
         createdAt: stamp,
         updatedAt: stamp,
-        rating: null,
         referenceIds: fields.referenceIds,
         references: fields.referenceIds.map((asset: string) => ({
           id: asset,
@@ -920,78 +886,23 @@ export async function fixtures(page: Page) {
         missing: 0,
       });
       const id = decodeURIComponent(path.split("/")[3] || "");
-      const index = list.findIndex((item) => item.id === id);
-      // Make Sheet's job, which the card follows until a test gives it panels.
-      if (path.endsWith("/sheet")) {
-        characters[index].sheet = { jobId: "sheet-job", at: stamp, status: "making", panels: [] };
-        return respond({ ok: true, jobId: "sheet-job", profile: "Qwen-Image 2.1" });
-      }
-      // Generate References: the card saved waiting on a comparison of its candidates.
-      if (path.endsWith("/references")) {
-        const comparisonId = `compare-${comparisons.length + 1}`;
-        const previous = list.find((item) => item.id === body.id);
-        const saved = {
-          ...previous,
-          ...card(body, body.id || `${noun}-${list.length + 1}`),
-          ...(body.view
-            ? { viewCandidates: { ...previous?.viewCandidates, [body.view]: comparisonId } }
-            : { candidates: comparisonId }),
-        };
-        if (body.id) list[list.findIndex((item) => item.id === body.id)] = saved;
-        else list.push(saved);
-        const labels = ["Seed 1", "Seed 2", "Seed 3", "Seed 4"];
-        const requests = labels.map(() => ({
-          input: {
-            kind: "image",
-            profileId: body.profileId,
-            prompt: referencePrompt(cardKind, body.description, body.view),
-          },
-        }));
-        const comparison = {
-          id: comparisonId,
-          seed: "",
-          requests,
-          labels,
-          card: { kind: cardKind, id: saved.id, name: saved.name, view: body.view },
-          jobIds: requests.map(
-            ({ input }, index) =>
-              recordGeneration(
-                {
-                  ...input,
-                  resultSet: {
-                    id: comparisonId,
-                    title: "Comparison",
-                    index,
-                    variation: labels[index],
-                  },
-                  seed: String(index + 1),
-                  operation: "image",
-                },
-                "session-references",
-              ).id,
-          ),
-          vote: null,
-        };
-        comparisons.push(comparison);
-        return respond({ ok: true, [noun]: saved, comparison: showComparison(comparison) }, 201);
-      }
+      const index = characters.findIndex((item) => item.id === id);
       if (method === "POST") {
-        list.push(card(body, `${noun}-${list.length + 1}`));
-        return respond({ ok: true, [noun]: list.at(-1) }, 201);
+        characters.push(character(body, `character-${characters.length + 1}`));
+        return respond({ ok: true, character: characters.at(-1) }, 201);
       }
       if (method === "PUT") {
-        list[index] = { ...list[index], ...card(body, id), rating: list[index].rating };
-        return respond({ ok: true, [noun]: list[index] });
-      }
-      if (method === "PATCH") {
-        list[index] = { ...list[index], rating: body.rating };
-        return respond({ ok: true, [noun]: list[index] });
+        characters[index] = character(
+          { referenceIds: characters[index].referenceIds, ...body },
+          id,
+        );
+        return respond({ ok: true, character: characters[index] });
       }
       if (method === "DELETE") {
-        list.splice(index, 1);
+        characters.splice(index, 1);
         return respond({ ok: true });
       }
-      return respond({ [cardKind]: list });
+      return respond({ characters });
     }
     if (method === "GET" && path.startsWith("/api/reference-assets/")) {
       const id = decodeURIComponent(path.split("/")[3]);
@@ -1145,8 +1056,6 @@ export async function fixtures(page: Page) {
     // Dream paused, as a new account sees it; serveDream replaces this for Dream's own specs.
     if (path === "/api/dream/history") return respond({ items: [] });
     if (path === "/api/dream/keep-rates") return respond(noKeepRates);
-    if (path === "/api/gallery/library-review")
-      return respond({ items: [], remaining: 0, nextCursor: "" });
     if (path === "/api/dream/count")
       return respond({ unseen: 0, images: 0, videos: 0, active: false });
     if (path === "/api/dream")
@@ -1169,8 +1078,6 @@ export async function fixtures(page: Page) {
     preferences,
     referenceRequests,
     characters,
-    outfits,
-    scenes,
     galleryRequests,
     loraLibrary,
     loraOperations,
@@ -1244,7 +1151,9 @@ export async function pressGenerate(page: Page, name = "Generate Image") {
   await page.getByRole("button", { name, exact: true }).click();
 }
 export async function openNav(page: Page, label: string) {
-  if (label === "Settings" || label === "Library") {
+  // Wider layouts open Library from its header icon; phones keep it in Actions.
+  const phone = (await page.locator("html").getAttribute("data-phone")) !== null;
+  if (label === "Settings" || (label === "Library" && phone)) {
     await page.getByRole("button", { name: "Actions", exact: true }).click();
     await page.getByRole("menuitem", { name: label, exact: true }).click();
     return;
@@ -1312,7 +1221,15 @@ export async function promptTool(scope: Page | Locator, box: string, label: stri
 /** Opens a text box's tools menu. */
 export async function promptMenu(scope: Page | Locator, box: string) {
   const page = "page" in scope ? scope.page() : scope;
-  const button = scope.getByRole("button", { name: new RegExp(`^(AI|More) ${box} Actions$`) });
+  const buttons = scope.getByRole("button", { name: new RegExp(`^(AI|Actions) for ${box}$`) });
+  const tools = scope.getByRole("group", { name: `${box} Tools`, exact: true });
+  // A box being typed in carries its tools in a named group; at rest the composer's Negative
+  // Prompt follows its Prompt.
+  const button = (await tools.count())
+    ? tools.getByRole("button", { name: `AI for ${box}`, exact: true })
+    : box === "Negative Prompt"
+      ? buttons.last()
+      : buttons.first();
   // The phone Generate sheet shows a box's AI menu at rest, and its other tools while it is typed in.
   const text = page
     .getByRole("dialog", { name: "Generate", exact: true })
@@ -1340,6 +1257,14 @@ export async function backToActionMenu(scope: Page | Locator) {
   if (await back.isVisible()) await back.click();
 }
 
+/** Opens a template group from the top level of an assistant menu. */
+export async function openTemplateGroup(scope: Page | Locator, group: string) {
+  await backToActionMenu(scope);
+  const section = scope.getByRole("menuitem", { name: group, exact: true });
+  await expect(section).toBeEnabled();
+  if ((await section.getAttribute("aria-expanded")) !== "true") await section.click();
+}
+
 /** Returns from the shared phone text editor when a test continues on its parent surface. */
 export async function closeTextEditor(page: Page, title: string) {
   const editor = page.getByRole("dialog", { name: title, exact: true, includeHidden: true });
@@ -1354,7 +1279,7 @@ export async function editorMenu(scope: Page | Locator, box: string, tool: strin
   const page = "page" in scope ? scope.page() : scope;
   await page
     .getByRole("dialog", { name: box, exact: true })
-    .getByRole("button", { name: new RegExp(`^(AI|More) ${box} Actions$`) })
+    .getByRole("button", { name: `AI for ${box}`, exact: true })
     .click();
   const menu = page.getByRole("menu");
   await expect(menu.getByText(tool, { exact: true })).toBeVisible();
@@ -1463,20 +1388,24 @@ export async function showGalleryView(
 /** Shows Liked, Uploads or the unfiltered Gallery. */
 export async function showOnly(page: Page, choice: "All" | "Liked" | "Uploads") {
   await showGalleryView(page, choice === "Uploads" ? "Uploads" : "Gallery");
-  // Liked is a view menu rating, shown as a removable chip while on.
+  // Liked is a rating filter, shown as a removable chip while on.
   const chip = page.getByRole("button", { name: "Remove Liked Filter", exact: true });
   if ((await chip.count()) > 0 !== (choice === "Liked"))
     await filterGalleryRating(page, choice === "Liked" ? "Liked" : "All");
   await expect(chip).toHaveCount(choice === "Liked" ? 1 : 0);
 }
 
-/** Chooses the gallery's rating in its view menu. */
+/** Chooses the gallery's rating in its Filter popover. */
 export async function filterGalleryRating(
   page: Page,
   name: "All" | "Disliked" | "Liked" | "Unrated",
 ) {
-  await page.getByRole("button", { name: "Gallery View", exact: true }).click();
-  await page.getByRole("menuitem", { name, exact: true }).click();
+  await page.getByRole("button", { name: "Gallery Filters", exact: true }).click();
+  await page
+    .getByRole("radiogroup", { name: "Rating", exact: true })
+    .getByText(name, { exact: true })
+    .click();
+  await page.keyboard.press("Escape");
 }
 
 /** Shows the reference picker's Uploads tab, which lists uploaded images. */
@@ -1672,10 +1601,8 @@ export async function serveDream(
     unseen?: any[];
     discarded?: any[];
     history?: import("../../shared/taste").DreamActivity[];
-    uncensoredAvailable?: boolean;
     /** The settings an administrator forces, which the account can't change. */
     locked?: (keyof typeof dreamDefaults)[];
-    library?: any[];
     /** Why Dream can't run, which makes it unavailable. */
     reason?: string;
     /** What `/api/taste` serves as learnt (likes, models…), with `preferences`, `loraScores` and `signals`. */
@@ -1703,13 +1630,10 @@ export async function serveDream(
     },
     unseen: options.unseen ?? [],
     discarded: options.discarded ?? [],
-    uncensoredAvailable: options.uncensoredAvailable ?? false,
-    library: options.library ?? [],
     today: { images: 12, videos: 1 },
     usage: undefined as import("../../shared/dream").DreamCounts | undefined,
     admitted: undefined as import("../../shared/dream").DreamCounts | undefined,
     limits: { ...defaultDreamLimits },
-    reviewed: new Set<string>(),
     /** Every Dream result served, so Undo can bring one back. */
     known: new Map<string, any>(),
     projects: options.projects ?? [],
@@ -1738,7 +1662,6 @@ export async function serveDream(
     today: state.today,
     usage: state.usage,
     admitted: state.admitted,
-    uncensoredAvailable: state.uncensoredAvailable,
     limits: state.limits,
     locked: options.locked ?? [],
     status: !state.settings.enabled
@@ -1785,37 +1708,6 @@ export async function serveDream(
       }
     }
     return route.fulfill({ json: taste });
-  });
-  await page.route(/\/api\/gallery\/library-review(?:\/[^/?]+)?(?:\?.*)?$/, (route) => {
-    const request = route.request();
-    const url = new URL(request.url());
-    if (request.method() === "POST") {
-      const body = request.postDataJSON();
-      const id = decodeURIComponent(url.pathname.split("/").at(-1)!);
-      const item = state.library.find((entry) => entry.id === id);
-      if (!item) return route.fulfill({ status: 404, json: { error: "Result not found" } });
-      state.requests.push({ method: "POST", path: url.pathname, body });
-      if (body.reviewed) state.reviewed.add(id);
-      else state.reviewed.delete(id);
-      if (body.rating !== undefined) item.rating = body.rating ?? undefined;
-      return route.fulfill({ json: { ok: true } });
-    }
-    const offset = Number(url.searchParams.get("cursor") || 0);
-    const media = url.searchParams.get("media");
-    const entries = state.library
-      .slice(offset)
-      .filter(
-        (item) => (!media || item.type === media) && !item.rating && !state.reviewed.has(item.id),
-      );
-    const items = entries.slice(0, 2);
-    const next = items.length ? state.library.indexOf(items.at(-1)) + 1 : 0;
-    return route.fulfill({
-      json: {
-        items,
-        remaining: entries.length,
-        nextCursor: entries.length > 2 ? String(next) : "",
-      },
-    });
   });
   await page.route(/\/api\/dream(?:\/.*)?$/, (route) => {
     const request = route.request();
@@ -2040,8 +1932,6 @@ export async function serveDream(
     const body = route.request().postDataJSON();
     state.requests.push({ method: "POST", path: "/api/gallery/favorite", body });
     for (const item of state.unseen) state.known.set(item.id, item);
-    for (const item of state.library)
-      if (body.ids.includes(item.id)) item.rating = body.rating ?? undefined;
     if (body.rating) state.unseen = state.unseen.filter((item) => !body.ids.includes(item.id));
     return route.fulfill({ json: { ok: true, items: [] } });
   });
@@ -2065,7 +1955,7 @@ export function videoClip() {
 
 /** Dream administration with shared default delays and no account overrides. */
 /** Settings › Where Work Runs' values, all unset (Dream on Local). */
-export const workFixture = () =>
+const workFixture = () =>
   Object.fromEntries(
     Object.entries(workSettings).map(([name, { key }]) => [
       name,

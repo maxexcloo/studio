@@ -6,7 +6,6 @@ import {
   Group,
   ScrollArea,
   Scroller,
-  Select,
   Stack,
   Switch,
   Text,
@@ -18,6 +17,7 @@ import { useMemo, useState } from "react";
 
 import { keptLabel } from "../../../../shared/dream";
 import { ratingSortLabels } from "../../../../shared/gallery-sort";
+import { plural } from "../../../../shared/plural";
 import {
   type LoraConstraints,
   activeLora,
@@ -25,13 +25,13 @@ import {
   loraDefaultStrength,
   loraFamilyId,
   loraName,
+  loraRatingOrder,
   loraRejection,
   loraStrengthIssue,
   loraStrengthRange,
   loraTriggerWords,
 } from "../../../../shared/profiles";
 import { api, post } from "../../api";
-import { likeColour } from "../../theme";
 import type { GenerationInput, Profile, Rating } from "../../types";
 import { ChipPopup, PopupHeading } from "../../ui/ChipPopup";
 import { compareNames } from "../../ui/DataTable";
@@ -39,7 +39,7 @@ import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
 import { OrderedItems } from "../../ui/OrderedItems";
-import { plural } from "../../ui/plural";
+import { FilterChoices } from "../../ui/SectionToolbar";
 import { SortMenu, nameSortLabels } from "../../ui/SortMenu";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
@@ -55,6 +55,7 @@ import {
   PickerHeader,
   PickerTile,
   SavedName,
+  StackCount,
   useNaming,
   usePickerChoices,
 } from "./Picker";
@@ -104,7 +105,6 @@ const fitsFamily = (families: string[], family: string) =>
   families.some((value) => loraFamilyId(value) === loraFamilyId(family));
 export const compatibleLoras = (profile: Profile | undefined, metadata: Record<string, LoraInfo>) =>
   (profile?.options?.loras ?? []).filter((file) => loraFitsProfile(file, profile, metadata[file]));
-const ratingOrder = (rating?: Rating) => (rating === "liked" ? 0 : rating === "disliked" ? 2 : 1);
 const usageSortLabels = {
   used: "Most Used",
   "least-used": "Least Used",
@@ -202,20 +202,19 @@ export function LoraPicker({
       />
     </Button>
   );
-  const choices = <LoraChoices value={value} onChange={onChange} picker={picker} />;
-  const stack = <LoraStack value={value} onChange={onChange} picker={picker} />;
   const suggest = suggestions && (
     <ActionIcon
       variant="subtle"
       color="gray"
       aria-label="Suggest LoRAs"
-      disabled={suggestions.disabled}
-      loading={suggestions.loading}
+      disabled={suggestions.disabled || suggestions.loading}
       onClick={suggestions.onClick}
     >
       <icons.assistant size={18} />
     </ActionIcon>
   );
+  const choices = <LoraChoices value={value} onChange={onChange} picker={picker} />;
+  const stack = <LoraStack value={value} onChange={onChange} picker={picker} />;
   const feedback = suggestions && (suggestions.loading || suggestions.feedback) && (
     <Text
       role={suggestions.feedback?.error ? "alert" : "status"}
@@ -239,6 +238,7 @@ export function LoraPicker({
         leading={
           <ChipPopup
             title="Add LoRAs"
+            detail={suggest}
             opened={picker.opened && adding}
             onOpenedChange={setAdding}
             target={
@@ -251,7 +251,6 @@ export function LoraPicker({
                 Add
               </Button>
             }
-            leading={suggest}
           >
             {feedback}
             {choices}
@@ -265,12 +264,12 @@ export function LoraPicker({
   return (
     <ChipPopup
       title="LoRAs"
+      detail={suggest}
       wide
       opened={picker.opened}
       onOpenedChange={picker.setOpened}
       target={trigger}
       aside={stack}
-      leading={suggest}
       {...clear}
     >
       {feedback}
@@ -311,8 +310,8 @@ export function LoraRatings({ file, title }: { file: string; title: string }) {
     <Group gap={4} wrap="nowrap">
       {(
         [
-          ["liked", "Like", icons.like, likeColour],
-          ["disliked", "Dislike", icons.dislike, "red"],
+          ["liked", "Like", icons.like, "var(--mantine-primary-color-filled)"],
+          ["disliked", "Dislike", icons.dislike, "var(--mantine-color-red-filled)"],
         ] as const
       ).map(([rating, label, Icon, color]) => (
         <Tooltip key={rating} label={`${label} ${title}`}>
@@ -323,10 +322,7 @@ export function LoraRatings({ file, title }: { file: string; title: string }) {
             aria-pressed={current === rating}
             onClick={() => rate.mutate({ name: file, rating: current === rating ? null : rating })}
           >
-            <Icon
-              size={16}
-              color={current === rating ? `var(--mantine-color-${color}-filled)` : "currentColor"}
-            />
+            <Icon size={16} color={current === rating ? color : "currentColor"} />
           </ActionIcon>
         </Tooltip>
       ))}
@@ -343,7 +339,6 @@ function useLoraDraft({ value, onChange }: Omit<LoraPickerProps, "picker">) {
     value
       ? context.profiles.find((profile) => isProfile(profile, value.profileId))
       : context.profile,
-    input.profileBackend,
     Boolean(input.referenceAssets?.length || input.referenceDetails?.length),
   );
   const update = (loras: Lora[]) =>
@@ -385,14 +380,17 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
   const families = [...new Set(available.flatMap(familiesOf).map(loraFamilyId))].sort((a, b) =>
     compareNames(modelFamilyLabel(a), modelFamilyLabel(b)),
   );
+  // Without a family to leave out, the filter would not narrow the list.
+  const narrowing = families.some((value) =>
+    available.some((file) => !fitsFamily(familiesOf(file), value)),
+  );
   // The profile's family until another is chosen; All Families when no LoRA lists it.
   const ownFamily = loraFamilyId(profile?.family || "");
+  const defaultFamily = families.includes(ownFamily) ? ownFamily : "all";
   const family =
     picker.family === "all" || (picker.family && families.includes(picker.family))
       ? picker.family
-      : families.includes(ownFamily)
-        ? ownFamily
-        : "all";
+      : defaultFamily;
   const terms = picker.query.trim().toLowerCase();
   const shown = available
     .filter(
@@ -407,7 +405,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
     .sort((a, b) => {
       const byName = compareNames(title(a), title(b));
       const usage = (uses[b] ?? 0) - (uses[a] ?? 0);
-      const rating = ratingOrder(ratings[a]) - ratingOrder(ratings[b]);
+      const rating = loraRatingOrder(ratings[a]) - loraRatingOrder(ratings[b]);
       switch (picker.loraSort) {
         case "used":
           return usage || byName;
@@ -438,7 +436,7 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
             },
           ],
     );
-  const empty = terms || family !== "all" ? "No Matches" : "No LoRAs";
+  const empty = terms || family !== "all" ? "No matches." : "No LoRAs.";
   // Loading and empty states take the scroll pane's place, centred in its space.
   const state = info.isPending ? (
     <LoadingState fill label="Loading LoRAs" />
@@ -497,32 +495,25 @@ function LoraChoices({ value, onChange, picker }: LoraPickerProps) {
       label="LoRAs"
       query={picker.query}
       onQueryChange={picker.setQuery}
+      filters={
+        narrowing ? (
+          <FilterChoices
+            label="Family"
+            data={families.map((value) => ({ value, label: modelFamilyLabel(value) }))}
+            value={family === "all" ? null : family}
+            onChange={(value) => picker.setFamily(value ?? "all")}
+          />
+        ) : undefined
+      }
+      filterCount={Number(family !== defaultFamily)}
+      onClearFilters={() => picker.setFamily(null)}
       actions={
-        <>
-          <Select
-            aria-label="Family"
-            size="sm"
-            radius="xl"
-            flex="0 1 46%"
-            miw={0}
-            maw="14rem"
-            data={[
-              { value: "all", label: "All Families" },
-              ...families.map((value) => ({ value, label: modelFamilyLabel(value) })),
-            ]}
-            value={family}
-            onChange={(value) => value && picker.setFamily(value)}
-            allowDeselect={false}
-            comboboxProps={{ withinPortal: false }}
-            data-mantine-stop-propagation
-          />
-          <SortMenu
-            label="Sort LoRAs"
-            groups={loraSortGroups}
-            value={picker.loraSort}
-            onChange={picker.setLoraSort}
-          />
-        </>
+        <SortMenu
+          label="Sort LoRAs"
+          groups={loraSortGroups}
+          value={picker.loraSort}
+          onChange={picker.setLoraSort}
+        />
       }
     />
   );
@@ -638,7 +629,13 @@ function LoraStack(props: LoraPickerProps) {
   ).length;
   return (
     <>
-      {!phone && <PopupHeading title="Stack" name={<StackPreset {...props} />} />}
+      {!phone && (
+        <PopupHeading
+          title="Stack"
+          detail={<StackCount active={enabledCount} capacity={profile?.maxLoras} noun="LoRAs" />}
+          name={<StackPreset {...props} />}
+        />
+      )}
       {/* With nothing chosen, the empty state centres in the pane. */}
       {!input.loras.length ? (
         <EmptyState fill>Choose LoRAs or a preset.</EmptyState>

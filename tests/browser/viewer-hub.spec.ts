@@ -11,6 +11,7 @@ import {
   combinedImageProfile,
   fixtures,
   image,
+  openTemplateGroup,
   pressGenerate,
   profiles,
   promptMenu,
@@ -109,7 +110,7 @@ test("The viewer resolves an older result’s checkpoint to its profile name @sh
   await expect(header.getByText(/^Krea 2 Turbo( · |$)/)).toBeVisible();
   const timestamp = header.locator("time");
   await expect(timestamp).toHaveAttribute("datetime", stamp);
-  await expect(timestamp).toHaveText(/^(?:[01]\d|2[0-3]):[0-5]\d, Today$/);
+  await expect(timestamp).toHaveText(/^\d{1,2}:[0-5]\d\s[ap]m, Today$/);
 });
 
 /** Recreate › Run Again: queues the same settings with a new seed, without the composer. */
@@ -119,8 +120,8 @@ async function newSeed(page: Page) {
 }
 
 /**
- * Types into the viewer's prompt field and sends it: Enter on desktop, the full-screen editor's
- * send arrow on phones.
+ * Types into the viewer's prompt field and sends it: Enter on desktop; on phones the full-screen
+ * editor's Done, then the send beside the text.
  */
 async function sendField(page: Page, name: string, text: string, send: string) {
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
@@ -136,7 +137,9 @@ async function sendField(page: Page, name: string, text: string, send: string) {
   await expect(input).toBeFocused();
   await input.fill(text);
   await expect(input).toHaveValue(text);
-  await editor.getByRole("button", { name: send, exact: true }).click();
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await viewer.getByRole("button", { name: send, exact: true }).click();
 }
 
 test("The viewer's prompt field runs an edited prompt with the item's settings as a version", async ({
@@ -276,7 +279,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
       profileId: "image:fast",
     },
   ]);
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveCount(0);
@@ -284,7 +287,7 @@ test("Edit and Recreate share Custom and review each operation separately", asyn
   await expect(surface.getByLabel("Proposed Action", { exact: true })).toHaveText("Recreate");
   expect(asked.at(-1)).toMatchObject({ actions: ["recreate"], request: "make it night" });
   expect(asked.at(-1)).not.toHaveProperty("profileId");
-  await surface.getByRole("button", { name: "AI", exact: true }).click();
+  await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await askForChange("Edit");
   await expect(field).toHaveValue("An amber bird at night");
@@ -410,6 +413,7 @@ test("Report can inspect the displayed image before sending a reviewed fix", asy
   // The finding fills the details in place, with Undo.
   const details = report.getByRole("textbox", { name: "Details", exact: true });
   await expect(details).toHaveValue("six toes");
+  await expect(report.getByText("Inspect Image added the issue it found.")).toBeVisible();
   if (testInfo.project.use.isMobile) {
     await details.click();
     const editor = page.getByRole("dialog", { name: "Details", exact: true });
@@ -513,7 +517,7 @@ test("Edit offers the image's next steps as changes, and picking one asks at onc
     },
   ]);
   // Undo restores the prompt before the suggestion.
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(field).toHaveValue("An amber bird");
 });
@@ -582,6 +586,7 @@ test("The viewer restores drafts per result and keeps an edit when a run fails",
   const surface = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
   const field = surface.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await summary.click();
+  await field.click();
   await field.fill("An amber bird at night");
   if (isMobile) await closeTextEditor(page, "Prompt");
   else await page.keyboard.press("Escape");
@@ -650,9 +655,7 @@ test("A delayed automatic change runs on its source without closing the next ima
     const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
     await expect(picture).toBeVisible();
     await expect(prompt).toHaveValue("An ivory fox");
-    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).not.toHaveAttribute(
-      "data-loading",
-    );
+    await expect(viewer.getByRole("button", { name: "Recreate", exact: true })).toBeEnabled();
     release();
     await expect.poll(() => state.jobs.length).toBe(2);
     expect(state.jobs[1]).toMatchObject({
@@ -689,7 +692,9 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
   if (testInfo.project.use.isMobile) {
     await field.focus();
     await expect.poll(height).toBeLessThan(line * 1.5);
-    const ai = (await viewer.getByRole("button", { name: "AI", exact: true }).boundingBox())!;
+    const ai = (await viewer
+      .getByRole("button", { name: "AI for Prompt", exact: true })
+      .boundingBox())!;
     const send = (await viewer
       .getByRole("button", { name: "Generate", exact: true })
       .boundingBox())!;
@@ -706,10 +711,10 @@ test("The viewer's prompt rests on one line and shows the whole prompt while foc
       window.visualViewport!.dispatchEvent(new Event("resize"));
       return height;
     });
-    const submit = editor.getByRole("button", { name: "Generate", exact: true });
+    const done = editor.getByRole("button", { name: "Done", exact: true });
     await expect
       .poll(async () => {
-        const box = (await submit.boundingBox())!;
+        const box = (await done.boundingBox())!;
         return box.y + box.height;
       })
       .toBeLessThanOrEqual(keyboardTop);
@@ -754,7 +759,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     ).toBeVisible();
   }
   await field.fill("The bird unfolds its wings.");
-  const more = dialog.getByRole("button", { name: "AI Instruction Actions", exact: true });
+  const more = dialog.getByRole("button", { name: "AI for Instruction", exact: true });
   // Phones copy and clear above the keyboard; desktop leaves both to the browser.
   if (phone) {
     const edit = (name: string) => dialog.getByRole("button", { name, exact: true }).click();
@@ -769,7 +774,7 @@ test("Custom Animation edits and submits in one dialog with its text tools", asy
     await expect(field).toHaveValue("The bird unfolds its wings.");
   }
   await more.click();
-  const tools = page.getByRole("menu", { name: "AI Instruction Actions", exact: true });
+  const tools = page.getByRole("menu", { name: "AI for Instruction", exact: true });
   await expect(tools.getByRole("menuitem", { name: "Get Suggestions", exact: true })).toBeEnabled();
   await expect(page.getByRole("menuitem", { name: "Copy", exact: true })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: "Clear", exact: true })).toHaveCount(0);
@@ -814,6 +819,7 @@ test("Viewer prompt offers Reset once edited, without a menu, and restores its o
   await expect(more).toHaveCount(0);
   const edit = (name: string) => surface.getByRole("button", { name, exact: true });
   await expect(edit("Reset")).toHaveCount(0);
+  await field.click();
   await field.fill("A bird at night");
   if (phone) await expect(surface.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
   await edit("Reset").click();
@@ -822,6 +828,60 @@ test("Viewer prompt offers Reset once edited, without a menu, and restores its o
   if (!phone) await expect(field).toBeFocused();
   await edit("Undo").click();
   await expect(field).toHaveValue("A bird at night");
+});
+
+test("The phone viewer's prompt editor has the composer's typing tools and Done", async ({
+  page,
+  isMobile,
+}) => {
+  test.skip(!isMobile, "Desktop edits the viewer's prompt in place");
+  await page.addInitScript(() => {
+    document.execCommand = (command: string) => {
+      const field = document.activeElement as HTMLTextAreaElement;
+      if (command !== "copy" || field?.tagName !== "TEXTAREA") return false;
+      (window as any).copied = field.value;
+      return true;
+    };
+  });
+  const { state, viewer } = await seed(page);
+  const summary = viewer.getByRole("textbox", { name: "Prompt", exact: true });
+  const open = async () => {
+    await summary.click();
+    const editor = page.getByRole("dialog", { name: "Prompt", exact: true });
+    await expect(editor.getByRole("heading", { name: "Prompt", exact: true })).toBeVisible();
+    return editor;
+  };
+  let editor = await open();
+  const field = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  const tools = editor.getByRole("group", { name: "Prompt Tools", exact: true });
+  await expect(tools).toBeVisible();
+  const names = await tools
+    .getByRole("button")
+    .evaluateAll((buttons) => buttons.map((button) => button.getAttribute("aria-label")));
+  expect(names).toEqual(["AI for Prompt", "Copy", "Clear"]);
+  // The send stays beside the text; the editor ends in Done.
+  await expect(editor.getByRole("button", { name: "Generate", exact: true })).toHaveCount(0);
+  await tools.getByRole("button", { name: "Copy", exact: true }).click();
+  await expect.poll(() => page.evaluate(() => (window as any).copied)).toBe("An amber bird");
+  await tools.getByRole("button", { name: "Clear", exact: true }).click();
+  await expect(field).toHaveValue("");
+  await tools.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird");
+  await field.fill("An amber bird at dusk");
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(editor).toHaveCount(0);
+  await expect(summary).toHaveValue("An amber bird at dusk");
+  // Reset returns to the text the editor opened with, not the item's prompt.
+  editor = await open();
+  await expect(tools.getByRole("button", { name: "Reset", exact: true })).toHaveCount(0);
+  await field.fill("An amber bird at night");
+  await tools.getByRole("button", { name: "Reset", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird at dusk");
+  await tools.getByRole("button", { name: "Undo", exact: true }).click();
+  await expect(field).toHaveValue("An amber bird at night");
+  await editor.getByRole("button", { name: "Done", exact: true }).click();
+  await expect(viewer.getByRole("button", { name: "Generate", exact: true })).toBeEnabled();
+  expect(state.jobs).toHaveLength(1);
 });
 
 test("The expanded viewer prompt stays open through its action bar menu", async ({
@@ -868,7 +928,7 @@ test("The viewer prompt offers suggestions for review beside the field and in th
     }),
   );
   const suggest = async (surface: typeof viewer) => {
-    await surface.getByRole("button", { name: "AI", exact: true }).click();
+    await surface.getByRole("button", { name: "AI for Prompt", exact: true }).click();
     await page.getByRole("menuitem", { name: "At Dusk", exact: true }).click();
     await expect(surface.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
       "An amber bird at dusk",
@@ -877,7 +937,7 @@ test("The viewer prompt offers suggestions for review beside the field and in th
   const prompt = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   await suggest(viewer);
   expect(state.jobs).toHaveLength(1);
-  await viewer.getByRole("button", { name: "AI", exact: true }).click();
+  await viewer.getByRole("button", { name: "AI for Prompt", exact: true }).click();
   await page.getByRole("menuitem", { name: "Undo", exact: true }).click();
   await expect(prompt).toHaveValue("An amber bird");
   let editor = viewer;
@@ -887,7 +947,11 @@ test("The viewer prompt offers suggestions for review beside the field and in th
     await expect(editor.getByRole("button", { name: "Close Prompt", exact: true })).toBeVisible();
   }
   await suggest(editor);
-  await editor.getByRole("button", { name: "Generate", exact: true }).click();
+  if (isMobile) {
+    await editor.getByRole("button", { name: "Done", exact: true }).click();
+    await expect(editor).toHaveCount(0);
+  }
+  await viewer.getByRole("button", { name: "Generate", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1].input.prompt).toBe("An amber bird at dusk");
 });
@@ -951,51 +1015,6 @@ test("Recreating in the composer returns to the source viewer on close and submi
   await expect.poll(() => state.jobs.length).toBe(3);
   await expect(page).toHaveURL(source);
   await expect(viewer).toBeVisible();
-});
-
-test("Explore Three Directions stages an editable comparison from the viewed image", async ({
-  page,
-}) => {
-  const directions = [
-    { request: "scene", label: "On The Cliffs", prompt: "An amber bird on sea cliffs" },
-    { request: "outfit", label: "Field Harness", prompt: "An amber bird in a field harness" },
-    { request: "style", label: "Brush Study", prompt: "A brush study of an amber bird" },
-  ];
-  const { state, viewer } = await seed(page, {}, (page) =>
-    page.route("**/api/suggestions", (route) => {
-      const request = route.request().postDataJSON();
-      if (request.surface !== "change") return route.fallback();
-      expect(request).toMatchObject({
-        itemId: "hub",
-        directions: directions.map(({ request }) => request),
-      });
-      return route.fulfill({
-        json: {
-          suggestions: directions.map((direction) => ({ ...direction, action: "recreate" })),
-        },
-      });
-    }),
-  );
-  await viewerAction(page, "Discover", "Keep & Vary", "Explore Three Directions");
-  const review = page.getByRole("dialog", { name: "Explore Three Directions", exact: true });
-  await review.getByRole("button", { name: "Open Composer", exact: true }).click();
-  await expect(viewer).toBeHidden();
-  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(
-    directions[0].prompt,
-  );
-  expect(state.jobs).toHaveLength(1);
-  await page
-    .getByRole("group", { name: "Generation Actions", exact: true })
-    .getByRole("button", { name: "Generate Images", exact: true })
-    .click();
-  await expect.poll(() => state.jobs.length).toBe(4);
-  for (const [index, direction] of directions.entries()) {
-    expect(state.jobs[index + 1]).toMatchObject({
-      parentJobId: "job-hub",
-      parentItemId: "hub",
-      input: { prompt: direction.prompt, seed: "1234567" },
-    });
-  }
 });
 
 test("A regenerated result has its own tile and remains linked in the viewer", async ({ page }) => {
@@ -1065,7 +1084,7 @@ test("Details shows the source, exact set, original chat and applied reference",
         seed: 25,
         loras: [{ name: "Detail.safetensors", strength: 0.8 }],
         referenceAssets: [
-          { slot: "identity", assetId: "my-ref", name: "Heron Upload", strength: 0.7 },
+          { slot: "style", assetId: "my-ref", name: "Heron Upload", strength: 0.7 },
         ],
       },
     },
@@ -1075,8 +1094,8 @@ test("Details shows the source, exact set, original chat and applied reference",
           ...profiles[0],
           mediaInputs: [
             {
-              id: "identity",
-              role: "identity",
+              id: "style",
+              role: "style",
               strength: { min: 0, max: 1, step: 0.1, default: 1 },
             },
           ],
@@ -1101,13 +1120,12 @@ test("Details shows the source, exact set, original chat and applied reference",
   await expect(page.getByText("Detail: 0.4 → 0.8", { exact: true })).toBeVisible();
   await expect(page.getByText("Prompt changed", { exact: true })).toBeVisible();
   const chat = page.getByRole("link", { name: "Continue in Chat", exact: true });
-  await expect(chat).toHaveAttribute("href", `https://chat.example.test/c/${conversationId}`);
-  await expect(chat).toHaveAttribute("target", "_blank");
+  await expect(chat).toHaveAttribute("href", `/chat/c/${conversationId}`);
   await expect(
     page.getByRole("link", { name: "Results From This Chat", exact: true }),
   ).toBeVisible();
   // References show their thumbnails alone, named by their role.
-  await expect(page.getByRole("link", { name: "Open Identity", exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Open Style", exact: true })).toBeVisible();
   await expect(page.getByText("Strength 0.7", { exact: true })).toHaveCount(0);
   await page.getByRole("link", { name: "Bird Studies", exact: true }).click();
   await expect(page.getByRole("button", { name: "Remove Set: Bird Studies Filter" })).toBeVisible();
@@ -1271,7 +1289,9 @@ test("Recreate keeps an edited viewer prompt and changes the seed only when requ
   const phone = page.viewportSize()!.width < 768;
   if (phone) await field.click();
   const editor = phone ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill(edited);
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill(edited);
   await closeTextEditor(page, "Prompt");
   await newSeed(page);
   await expect.poll(() => state.jobs.length).toBe(2);
@@ -1327,7 +1347,7 @@ const ranOn = (backend: string) => ({
   settings: { profileId: "custom:krea", profileBackend: backend, seed: 1234567, steps: 28 },
 });
 
-test("Run Again, Same Seed and Recreate keep the backend a combined profile ran on", async ({
+test("Run Again, Same Seed and Recreate leave a combined profile's backend to Studio", async ({
   page,
 }) => {
   const { state, viewer } = await seed(page, ranOn("radiance"), () =>
@@ -1336,35 +1356,14 @@ test("Run Again, Same Seed and Recreate keep the backend a combined profile ran 
   await viewerAction(page, "Recreate");
   await page.getByRole("menuitem", { name: "Run Again, Same Seed", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
-  expect(state.jobs[1].input).toMatchObject({
-    profileId: "custom:krea",
-    profileBackend: "radiance",
-    seed: 1234567,
-  });
+  expect(state.jobs[1].input).toMatchObject({ profileId: "custom:krea", seed: 1234567 });
+  expect(state.jobs[1].input.profileBackend).toBeUndefined();
   await viewerAction(page, "Recreate");
   await page.getByRole("menuitem", { name: "Recreate in Composer", exact: true }).click();
   await expect(viewer).toBeHidden();
-  // The Backend chip shows the backend this draft runs on, not the profile's current one. Focus,
-  // not a tap: tapping the prompt on a phone switches to the typing layout, which hides the chips.
+  // Focus, not a tap: tapping the prompt on a phone switches to the typing layout, which hides the chips.
   await page.getByRole("textbox", { name: "Prompt", exact: true }).focus();
-  await expect(page.getByRole("combobox", { name: "Backend", exact: true })).toContainText(
-    "Radiance",
-  );
-});
-
-test("A rerun whose backend the profile no longer has runs on its current one and says so @shared", async ({
-  page,
-}) => {
-  const { state } = await seed(page, ranOn("radiance"), () =>
-    serveProfiles(page, [combined("comfyui", ["comfyui"]), ...profiles.slice(1)]),
-  );
-  await viewerAction(page, "Recreate");
-  await page.getByRole("menuitem", { name: "Run Again, Same Seed", exact: true }).click();
-  await expect(
-    page.getByText("Krea 2 Turbo · Fast no longer runs on Radiance, so this run uses ComfyUI."),
-  ).toBeVisible();
-  await expect.poll(() => state.jobs.length).toBe(2);
-  expect(state.jobs[1].input.profileBackend).toBeUndefined();
+  await expect(page.getByRole("combobox", { name: "Backend", exact: true })).toHaveCount(0);
 });
 
 test("An Animate theme queues a video in one click; the queue item writes its motion prompt @shared", async ({
@@ -1482,16 +1481,15 @@ test("An Animate run stays with the image it started on while the viewer moves b
     await expect(shown).toBeVisible();
   }
   await animate.click();
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   await move(bird, fox);
-  await expect(animate).not.toHaveAttribute("data-loading");
   await expect(animate).toBeEnabled();
 
   await move(fox, bird);
-  await expect(animate).toHaveAttribute("data-loading");
+  await expect(animate).toBeDisabled();
 
   // Released while the fox shows, the video still joins the bird's versions, not the fox's.
   await move(bird, fox);
@@ -1509,7 +1507,7 @@ test("An Animate run stays with the image it started on while the viewer moves b
   const versions = viewer.getByRole("list", { name: "Versions", exact: true });
   await expect(versions).toHaveCount(0);
   await move(fox, bird);
-  await expect(animate).not.toHaveAttribute("data-loading");
+  await expect(animate).toBeEnabled();
   await showViewerThumbnails(viewer);
   await expect(versions.getByRole("listitem")).toHaveCount(2);
 });
@@ -1531,14 +1529,16 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   const source = viewer.getByRole("textbox", { name: "Prompt", exact: true });
   if (isMobile) await source.click();
   const editor = isMobile ? page.getByRole("dialog", { name: "Prompt", exact: true }) : viewer;
-  await editor.getByRole("textbox", { name: "Prompt", exact: true }).fill("An amber bird at dawn");
+  const box = editor.getByRole("textbox", { name: "Prompt", exact: true });
+  await box.click();
+  await box.fill("An amber bird at dawn");
   await closeTextEditor(page, "Prompt");
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   const review = page.getByRole("menuitem", { name: "Review Prompt", exact: true });
   await expect(review).toHaveAttribute("aria-checked", "false");
   await review.click();
   await expect(review).toHaveAttribute("aria-checked", "true");
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Review Prompt", exact: true });
   const prompt = dialog.getByRole("textbox", { name: "Prompt", exact: true });
@@ -1583,6 +1583,7 @@ test("Review Prompt writes the motion prompt for editing, and Run queues exactly
   await page.reload();
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
   await expect(review).toHaveAttribute("aria-checked", "true");
+  await openTemplateGroup(page, "General");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect(prompt).toHaveValue("The bird lifts off.");
   await dialog
@@ -1696,7 +1697,7 @@ test("Animate can pick a compatible profile over the saved default route", async
   await localProfile.click();
   await expect(localProfile).toBeHidden();
   await expect(profileMenu).toContainText("Motion Quality");
-  await page.getByRole("menuitem", { name: "Subject Movement", exact: true }).click();
+  await openTemplateGroup(page, "Subject Movement");
   await page.getByRole("menuitem", { name: "Living Photo", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1709,6 +1710,7 @@ test("With local video stopped, an Animate theme queues on Grok @shared", async 
   const { state, viewer } = await seed(page, {}, offline);
 
   await viewer.getByRole("button", { name: "Animate", exact: true }).click();
+  await openTemplateGroup(page, "General");
   await page.getByRole("menuitem", { name: "Cinematic Camera", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(2);
   expect(state.jobs[1]).toMatchObject({
@@ -1778,7 +1780,7 @@ test("A video's Animate template continues it from its last frame, and Edit make
   await page.getByRole("menuitem", { name: "Save Frame as Image", exact: true }).click();
   await expect(page.getByRole("menuitem", { name: "Saved to Uploads", exact: true })).toBeVisible();
   expect(state.referenceRequests.at(-1)).toEqual({ save: true, galleryItemId: "clip", frame: 0 });
-  await page.getByRole("menuitem", { name: "Use Frame as Reference", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Reference in Composer", exact: true }).click();
   await expect
     .poll(() => state.referenceRequests.at(-1))
     .toEqual({ galleryItemId: "clip", frame: 0 });
@@ -1800,13 +1802,33 @@ test("With neither local video nor Grok, Animate is disabled @shared", async ({ 
   const reason = "Local video isn't running and cloud video isn't available to this account.";
   const { state, viewer } = await seed(page, {}, (page) =>
     page.route(/\/api\/animate\/profile(?:\?.*)?$/, (route) =>
-      route.fulfill({ status: 409, json: { ok: false, error: reason } }),
+      route.fulfill({ status: 409, json: { error: reason } }),
     ),
   );
 
   // Nothing can animate it, so the whole Animate menu is greyed out.
   await expect(viewer.getByRole("button", { name: "Animate", exact: true })).toBeDisabled();
   expect(state.jobs).toHaveLength(1);
+});
+
+test("Chat About This opens a new chat holding the result's public link @shared", async ({
+  page,
+}) => {
+  const link = "https://studio.example.test/mcp/results/AbCdEfGhIj";
+  await page.route("https://chat.example.test/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<h1>Chat</h1>" }),
+  );
+  await seed(page, {}, (page) =>
+    page.route("**/api/gallery/items/hub/link", (route) => route.fulfill({ json: { link } })),
+  );
+  await viewerAction(page, "Share", "Chat About This");
+  await expect(page).toHaveURL(/\/chat\/c\/new\?/);
+  expect(new URL(page.url()).searchParams.get("prompt")).toBe(link);
+  // The prompt waits in the chat's composer: nothing asks to send it.
+  const framed = new URL((await page.getByTitle("Chat", { exact: true }).getAttribute("src"))!);
+  expect(framed.pathname).toBe("/c/new");
+  expect(framed.searchParams.get("prompt")).toBe(link);
+  expect(framed.searchParams.has("submit")).toBe(false);
 });
 
 test("Copy ▾ lists Details then Prompt, and each copies its text", async ({ page }) => {
@@ -2124,7 +2146,7 @@ test("Details keep the caption, run notes and source ahead of LoRAs and prompts"
   await expect(details.getByText("my favourite bird", { exact: true })).toBeVisible();
   // The title carries its time beside it, as the viewer header does; Output carries no result
   // number.
-  await expect(details.getByText(/^\d{2}:\d{2}, 23 Oct(?: 2026)?$/)).toBeVisible();
+  await expect(details.getByText(/^\d{1,2}:\d{2}\s[ap]m, 23 Oct(?: 2026)?$/)).toBeVisible();
   await expect(details.getByRole("cell", { name: "#866", exact: true })).toHaveCount(0);
   // A long caption folds with Expand on its last line and folds again on Collapse; its tags stay
   // in sight.
@@ -2201,8 +2223,7 @@ test("Result title and notes save beside chat notes and the result keeps its lin
       ? page.getByRole("dialog", { name: label, exact: true })
       : viewer.getByRole("complementary", { name: "Generation Details", exact: true });
   await expect(page).toHaveURL(/\/images\/867$/);
-  await detailsButton.click();
-  await details(originalTitle).getByRole("button", { name: "Edit Title & Notes" }).click();
+  await viewerAction(page, "Share", "Title & Notes…");
   const form = page.getByRole("dialog", { name: "Edit Title & Notes", exact: true });
   const name = form.getByRole("textbox", { name: "Title", exact: true });
   const note = form.getByRole("textbox", { name: "Notes", exact: true });
@@ -2221,8 +2242,12 @@ test("Result title and notes save beside chat notes and the result keeps its lin
   await expect(note).toHaveValue(notes);
   await save.click();
   await expect(form).toBeHidden();
+  await detailsButton.click();
   const savedDetails = details(title);
-  await expect(savedDetails.getByText(title, { exact: true })).toBeVisible();
+  // Details shows the saved title under Title & Notes as well as in its heading.
+  await expect(
+    savedDetails.getByRole("paragraph").filter({ hasText: new RegExp(`^${title}$`) }),
+  ).toBeVisible();
   await expect(savedDetails.getByText(chatNote, { exact: true })).toBeVisible();
   await expect(savedDetails.getByText("Revisit the framing. Keep the softer light.")).toBeVisible();
   if (isMobile) await savedDetails.getByRole("button", { name: "Close Details" }).click();
@@ -2962,7 +2987,7 @@ test("Viewer deletion retains failed media and waits for confirmed removal", asy
     release();
     await expect(viewer).toBeHidden();
     await expect(confirmation).toBeHidden();
-    await expect(page.getByText("No Images", { exact: true })).toBeVisible();
+    await expect(page.getByText("No images.", { exact: true })).toBeVisible();
     expect(state.gallery).toHaveLength(0);
   } finally {
     release();

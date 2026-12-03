@@ -1,8 +1,13 @@
 import { Box } from "@mantine/core";
-import { type RefObject } from "react";
+import { Fragment, type RefObject } from "react";
 
 import type { MediaItem } from "../../types";
-import { ActionBarGroups, ActionBarSurface, type ActionGroups } from "../../ui/ActionBar";
+import {
+  type Action,
+  ActionBarGroups,
+  ActionBarSurface,
+  type ActionGroups,
+} from "../../ui/ActionBar";
 import { usePhone } from "../../ui/usePhone";
 import { namedItemActions } from "./itemActions";
 import { useMediaActions, useMediaDialogs } from "./MediaActions";
@@ -57,12 +62,15 @@ interface ItemActionsProps {
   onVersionChange: (id: string, active: boolean) => void;
   /** Holds the current actions for the viewer's keyboard shortcuts. */
   shortcuts?: RefObject<ActionGroups>;
+  /** The viewer's own action, named, before the item's (a comparison's Side by Side). */
+  lead?: Action;
 }
 
 /**
- * The viewer's action bar: the prompt field above the shared item actions. The bar stays as the
- * viewer steps; its contents start afresh for each item, so a draft or a pending change stays
- * with the item it began on.
+ * The viewer's action bar: the prompt field above the shared item actions. The bar and its controls
+ * stay mounted as the viewer steps, so a step only updates them; the state behind them belongs to
+ * the item (`useItemState`, drafts and proposals by item), so a draft or a pending change stays
+ * with the item it began on, and each item's dialogs start afresh.
  */
 export function MediaViewerActions(props: ItemActionsProps) {
   return (
@@ -73,7 +81,7 @@ export function MediaViewerActions(props: ItemActionsProps) {
       className={classes.actions}
       onClick={(event) => event.stopPropagation()}
     >
-      <ItemActions key={props.item.id} {...props} />
+      <ItemActions {...props} />
     </ActionBarSurface>
   );
 }
@@ -92,6 +100,7 @@ function ItemActions({
   onRetried,
   onVersionChange,
   shortcuts,
+  lead,
 }: ItemActionsProps) {
   const transfer = useMediaTransfer(item, true);
   const { handlers, dialogs } = useMediaDialogs(item, iterate, onQueued);
@@ -117,8 +126,11 @@ function ItemActions({
           <ViewerPrompt state={prompt} iterate={iterate} pending={pending} />
         </Box>
       )}
-      <ViewerActionGroups groups={groups} labelled={namedItemActions} />
-      {dialogs}
+      <ViewerActionGroups
+        groups={lead ? [[lead], ...groups] : groups}
+        labelled={lead ? [lead.id, ...namedItemActions] : namedItemActions}
+      />
+      <Fragment key={item.id}>{dialogs}</Fragment>
     </>
   );
 }

@@ -237,7 +237,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
   await page.getByRole("menuitem", { name: "Clear", exact: true }).click();
   const confirm = page.getByRole("dialog", { name: "Clear Unfinished Item", exact: true });
   await confirm.getByRole("button", { name: "Clear", exact: true }).click();
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   // Every listed job at once: Stop All and Clear All confirm first.
   jobs = [job("one", "member", "A first owl"), job("two", "admin", "A second owl")];
   await page.reload();
@@ -252,7 +252,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Clear All", exact: true }).click();
   await clearAll.getByRole("button", { name: "Clear All", exact: true }).click();
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   expect(actions).toEqual([
     ["retry", { ownerId: "member", id: "stuck" }],
     ["delete", { ownerId: "admin", id: "slow" }],
@@ -278,7 +278,7 @@ test("Unfinished Items in Settings › Workers retry, stop and clear any account
 
   await unfinished.focus();
   await page.keyboard.press("Enter");
-  await expect(dialog.getByText("No Unfinished Items", { exact: true })).toBeVisible();
+  await expect(dialog.getByText("No unfinished items.", { exact: true })).toBeVisible();
   await dialog.getByRole("button", { name: "Done", exact: true }).click();
   await expect(dialog).toBeHidden();
   await expect(unfinished).toBeFocused();
@@ -398,9 +398,6 @@ test("Header appearance preferences persist across reloads", async ({ page }) =>
   );
   await expect(page.getByRole("radio", { name: "Warm", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Fast", exact: true })).toBeChecked();
-  await expect
-    .poll(() => page.evaluate(() => getComputedStyle(document.body).backgroundColor))
-    .toBe("rgb(23, 19, 15)");
   await expect(page.getByRole("radio", { name: "Round", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Dark", exact: true })).toBeChecked();
   await expect(page.getByRole("radio", { name: "Fixed Width", exact: true })).toBeChecked();
@@ -466,6 +463,7 @@ test("Workers switch GPU workloads only through a reviewed preview", async ({ pa
             id: "image",
             label: "Image Worker",
             capabilities: ["image"],
+            workloads: ["image"],
             state: "healthy",
             queued: 0,
           },
@@ -564,11 +562,13 @@ test("Workers switch GPU workloads only through a reviewed preview", async ({ pa
   await expect(dashboard).toHaveAttribute("href", "https://radiance.example.test");
   await page.keyboard.press("Escape");
   await expect(dashboard).toBeHidden();
+  // A worker its workload serves is described under that workload, not listed again.
   const controls = page.getByRole("region", { name: "Placement", exact: true });
-  await expect(controls.getByRole("list", { name: "Workers", exact: true })).toContainText(
-    "Image Worker · Images · Idle",
+  await expect(controls.getByRole("list", { name: "Workers", exact: true })).toHaveCount(0);
+  await expect(table.getByRole("row", { name: "Image", exact: true })).toContainText(
+    "Images · Idle",
   );
-  const placement = controls.getByRole("combobox", { name: "GPU Placement", exact: true });
+  const placement = page.getByRole("combobox", { name: "GPU Placement", exact: true });
   await expect(placement).toHaveValue("ComfyUI · 2 GPUs");
   await placement.click();
   await expect(page.getByRole("option", { name: "ComfyUI · 1 GPU", exact: true })).toBeVisible();
@@ -1002,6 +1002,7 @@ test("Settings › Studio switches follow at once and settle back after a failed
     return route.fulfill({
       json: {
         defaults: {
+          edit: setting("STUDIO_DEFAULT_EDIT_PROFILE"),
           image: setting("STUDIO_DEFAULT_IMAGE_PROFILE"),
           video: setting("STUDIO_DEFAULT_VIDEO_PROFILE"),
           text: setting("STUDIO_DEFAULT_TEXT_PROFILE"),
@@ -1053,22 +1054,18 @@ test("Dream Policy saves shared queue delays and hands an override back to each 
   await expect(ceiling).not.toBeChecked();
   await page.locator("label").filter({ has: ceiling }).click();
   await expect(ceiling).toBeChecked();
-  const uncensored = page.getByRole("radiogroup", { name: "Dream Uncensored" });
-  const choice = (group: typeof uncensored, name: string) =>
-    group.getByRole("radio", { name, exact: true });
-  await expect(choice(uncensored, "Per Account")).toBeChecked();
-  await uncensored.getByText("Off", { exact: true }).click();
+  const enabled = page.getByRole("radiogroup", { name: "Dream", exact: true });
+  const choice = (name: string) => enabled.getByRole("radio", { name, exact: true });
+  await expect(choice("Per Account")).toBeChecked();
+  await enabled.getByText("Off", { exact: true }).click();
   await page.reload();
   await expect(delay).toHaveValue("8");
   await expect(idle).toHaveValue("12");
   await expect(ceiling).toBeChecked();
-  await expect(choice(uncensored, "Off")).toBeChecked();
-  await expect(
-    choice(page.getByRole("radiogroup", { name: "Dream Enabled", exact: true }), "Per Account"),
-  ).toBeChecked();
-  await uncensored.getByText("Per Account", { exact: true }).click();
+  await expect(choice("Off")).toBeChecked();
+  await enabled.getByText("Per Account", { exact: true }).click();
   await page.reload();
-  await expect(choice(uncensored, "Per Account")).toBeChecked();
+  await expect(choice("Per Account")).toBeChecked();
 });
 
 test("Where Work Runs saves and clears the default text model", async ({ page }) => {

@@ -16,9 +16,10 @@ import {
 import type { StudioSession } from "../../../../shared/queue";
 import { usageWait } from "../../../../shared/usage-statistics";
 import { post } from "../../api";
-import type { GenerationInput, MediaKind, Profile, QueueJob, ReferenceAsset } from "../../types";
+import type { GenerationInput, MediaKind, QueueJob, ReferenceAsset } from "../../types";
 import { ClearButton } from "../../ui/ClearButton";
 import { usePhone } from "../../ui/usePhone";
+import { usePersonProfile } from "../characters/people";
 import { CompareMenu } from "../compare/ComposerCompare";
 import { useCompareRun, useDraftComparison } from "../compare/variants";
 import { collectsUsageStatistics, recordUsage } from "../usage/recordUsage";
@@ -34,7 +35,6 @@ import {
   type DraftSubmission,
   defaultProfile,
   draftForInput,
-  draftForProfile,
   initialInput,
   inputForProfile,
   useDraft,
@@ -58,6 +58,7 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
   const { setDraft, profile, profiles, models } = useGeneration();
   const draft = useDraft(true);
   const client = useQueryClient();
+  const personProfile = usePersonProfile();
   return useMutation({
     meta: { inlineError: true },
     onMutate: () => (collectsUsageStatistics(client) ? performance.now() : undefined),
@@ -72,9 +73,13 @@ function useDraftSubmit(onSubmitted?: (jobId: string) => void) {
     },
     mutationFn: async ({ draft: submitted, prepare }: DraftSubmission) => {
       const next = prepare ? await prepare() : submitted;
-      const { input, references, operation, parentJobId, parentItemId } = next;
+      const { references, operation, parentJobId, parentItemId } = next;
       if (!profile) throw new Error("Choose an available model first.");
-      const listedProfile = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
+      const chosen = profiles.find((each) => isProfile(each, profile.id)) ?? profile;
+      // A prompt naming people runs where their faces hold; the draft keeps its own model.
+      const person = personProfile(next.input, chosen);
+      const listedProfile = person?.profile ?? chosen;
+      const input = person ? inputForProfile(next.input, person.profile) : next.input;
       const loraMetadata = input.loras.length
         ? (await client.ensureQueryData(loraInfoQuery)).loras
         : {};
@@ -233,7 +238,6 @@ export function GenerationForm({
             if (
               current.input.kind !== base.input.kind ||
               current.input.profileId !== base.input.profileId ||
-              current.input.profileBackend !== base.input.profileBackend ||
               current.input.prompt !== base.input.prompt ||
               current.parentItemId !== base.parentItemId ||
               current.sessionId !== base.sessionId
@@ -286,11 +290,6 @@ export function GenerationForm({
         },
       })),
     [setDraft, profile],
-  );
-  const characterProfile = useCallback(
-    (editor: Profile, next: Parameters<typeof draftForProfile>[2]) =>
-      setDraft((previous) => draftForProfile(previous, editor, next)),
-    [setDraft],
   );
   const presets = useMemo(
     () => (
@@ -358,7 +357,6 @@ export function GenerationForm({
       profile={profile}
       onChange={update}
       onReferencesChange={setReferences}
-      onCharacterProfile={characterProfile}
       onKindChange={onKindChange}
       onUndoClear={cleared ? () => setDraft(cleared) : undo}
       recent={recent}

@@ -1,7 +1,15 @@
 import { Alert, ScrollArea } from "@mantine/core";
 import { useDebouncedValue } from "@mantine/hooks";
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type ReactNode,
+  type RefObject,
+  memo,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 
 import { type GallerySort, gallerySortGroups } from "../../../../shared/gallery-sort";
 import type { MediaItem } from "../../types";
@@ -15,7 +23,8 @@ import {
   emptyGalleryFilters,
   useActiveFilters,
 } from "../gallery/GalleryFilters";
-import { useWindowSpan } from "../gallery/MediaGrid";
+import { useGridRows } from "../gallery/MediaGrid";
+import { mediaTitle } from "../gallery/mediaLabels";
 import { useMediaPreview } from "../gallery/MediaPreview";
 import { MorePages } from "../gallery/MorePages";
 import { versionGroups } from "../gallery/versions";
@@ -25,6 +34,14 @@ import { galleryReferenceType, useGalleryMedia } from "./references";
 import type { ReferenceBrowser } from "./useReferenceBrowser";
 
 type Tab = ReferenceBrowser["state"]["tab"];
+
+type TileChoice = (
+  item: MediaItem,
+  name: string,
+) => { label: string; selected: boolean; disabled: boolean; onToggle: () => void };
+
+const name = (item: MediaItem, index: number) =>
+  item.uploaded ? `Upload ${index + 1}` : mediaTitle(item);
 
 /** The gallery's images, all or uploaded. */
 export const galleryTabs: { value: Tab; label: string }[] = [
@@ -41,7 +58,6 @@ export const galleryTabs: { value: Tab; label: string }[] = [
 export function GalleryChoices({
   label,
   kind = "image",
-  more = [],
   uploadTile,
   browser,
   enabled,
@@ -53,22 +69,17 @@ export function GalleryChoices({
   /** Names the picker and its grid, such as "References". */
   label: string;
   kind?: "image" | "video";
-  more?: { value: Tab; label: string }[][];
   uploadTile?: ReactNode;
   browser: ReferenceBrowser;
   enabled: boolean;
   sorting?: { value: GallerySort; onChange: (value: GallerySort) => void };
   notice?: ReactNode;
   /** Each image's tile: its accessible label, from `name`, whether it is chosen and what a tap does. */
-  tile: (
-    item: MediaItem,
-    name: string,
-  ) => { label: string; selected: boolean; disabled: boolean; onToggle: () => void };
+  tile: TileChoice;
   onLayer?: (open: boolean) => void;
 }) {
-  const tabs = [galleryTabs, ...more];
-  const { query, filters, originalsOnly } = browser.state;
-  const tab = tabs.flat().some((item) => item.value === browser.state.tab)
+  const { filters, originalsOnly } = browser.state;
+  const tab = galleryTabs.some((item) => item.value === browser.state.tab)
     ? browser.state.tab
     : "gallery";
   const searched = galleryTabs.find((item) => item.value === tab)?.label;
@@ -98,7 +109,17 @@ export function GalleryChoices({
         ]
       : []),
   ]);
+  // Typing renders only the choices; the editor that keeps the browsing takes the query once it
+  // settles.
+  const [query, setQuery] = useState(browser.state.query);
   const [search] = useDebouncedValue(query, 250);
+  const { setState, scroll } = browser;
+  const kept = browser.state.query;
+  useEffect(() => {
+    if (search === kept) return;
+    scroll.current = 0;
+    setState((previous) => ({ ...previous, query: search }));
+  }, [search, kept, scroll, setState]);
   const { listing, items: loaded } = useGalleryMedia(
     search,
     applied,
@@ -110,33 +131,14 @@ export function GalleryChoices({
   const items = grouped ? versionGroups(loaded, queue || []).map((group) => group[0]) : loaded;
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null);
   const grid = useRef<HTMLDivElement>(null);
-  // Tiles are square in a CSS grid: its columns and one row's height place every row unmeasured.
-  const [rows, setRows] = useState({ columns: 1, pitch: 0 });
-  useLayoutEffect(() => {
-    const element = grid.current;
-    if (!element) return;
-    const measure = () => {
-      const style = getComputedStyle(element);
-      const columns = style.gridTemplateColumns.split(" ").length;
-      const tile = element.querySelector<HTMLElement>('[role="listitem"]');
-      const pitch = tile ? tile.offsetHeight + (parseFloat(style.rowGap) || 0) : 0;
-      setRows((last) =>
-        last.columns === columns && last.pitch === pitch ? last : { columns, pitch },
-      );
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, [viewport]);
-  const { columns, pitch } = rows;
   const leadingTile = uploads && uploadTile;
   const leadingCount = leadingTile ? 1 : 0;
-  const rowCount = Math.ceil((items.length + leadingCount) / columns);
-  const span = useWindowSpan(grid, rowCount * pitch, viewport);
-  // Until a tile is measured, the first page shows.
-  const first = pitch ? Math.max(0, Math.floor(span.top / pitch)) : 0;
-  const last = pitch ? Math.min(rowCount, Math.ceil(span.bottom / pitch)) : 60 / columns;
+  // Tiles are square, so every row has one height.
+  const { columns, pitch, first, last, style } = useGridRows(
+    grid,
+    items.length + leadingCount,
+    viewport,
+  );
   const start = Math.max(0, first * columns - leadingCount);
   const shown = items.slice(start, Math.max(0, last * columns - leadingCount));
   const restoreScroll = useRef(true);
@@ -149,8 +151,9 @@ export function GalleryChoices({
   }, [viewport, items.length, pitch, browser.scroll]);
   const preview = useMediaPreview();
   useEffect(() => onLayer?.(preview.opened), [preview.opened, onLayer]);
-  const name = (item: MediaItem, index: number) =>
-    item.uploaded ? `Upload ${index + 1}` : item.prompt || "Result";
+  // Tiles act through the latest choices, so a scroll renders only the tiles entering the window.
+  const latest = useRef({ tile, items, preview });
+  latest.current = { tile, items, preview };
   const morePages = (
     <MorePages
       listing={listing}
@@ -162,12 +165,12 @@ export function GalleryChoices({
     <>
       <PickerHeader
         label={label}
-        tabs={tabs}
+        tabs={[galleryTabs]}
         tab={tab}
         onTabChange={(tab) => browse({ tab })}
         searched={searched}
         query={query}
-        onQueryChange={(query) => browse({ query })}
+        onQueryChange={setQuery}
         filterCount={activeFilters.length}
         onClearFilters={() => browse({ filters: emptyGalleryFilters, originalsOnly: false })}
         actions={
@@ -208,7 +211,7 @@ export function GalleryChoices({
         <Alert color="red">{listing.error.message}</Alert>
       ) : !items.length && !leadingTile ? (
         <EmptyState fill action={morePages}>
-          {search ? "No Matches" : kind === "video" ? "No Videos" : "No Images"}
+          {search ? "No matches." : kind === "video" ? "No videos." : "No images."}
         </EmptyState>
       ) : (
         <ScrollArea.Autosize
@@ -218,36 +221,24 @@ export function GalleryChoices({
             if (!restoreScroll.current) browser.scroll.current = y;
           }}
         >
-          <PickerGrid
-            label={`${label} Choices`}
-            ref={grid}
-            style={{
-              paddingTop: first * pitch,
-              paddingBottom: Math.max(0, rowCount - last) * pitch,
-            }}
-          >
+          <PickerGrid label={`${label} Choices`} ref={grid} style={style}>
             {first === 0 && leadingTile}
             {shown.map((item, offset) => {
               const index = start + offset;
               const title = name(item, index);
+              const { label, selected, disabled } = tile(item, title);
               return (
-                <PickerTile
+                <ChoiceTile
                   key={item.id}
-                  {...tile(item, title)}
-                  title={uploads ? item.source?.title || item.filename || title : undefined}
-                  image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
-                  drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
-                  preview={{
-                    // A result's prompt names its tile already.
-                    label: item.uploaded ? `Preview ${title}` : "Preview",
-                    image: {
-                      src: kind === "video" ? item.thumbnailUrl || item.url : item.url,
-                      alt: title,
-                      aspect:
-                        item.width && item.height ? `${item.width} / ${item.height}` : undefined,
-                    },
-                    open: () => preview.open(items, index),
-                  }}
+                  item={item}
+                  index={index}
+                  title={title}
+                  label={label}
+                  selected={selected}
+                  disabled={disabled}
+                  kind={kind}
+                  uploads={uploads}
+                  latest={latest}
                 />
               );
             })}
@@ -259,7 +250,7 @@ export function GalleryChoices({
               <Alert color="red">{listing.error.message}</Alert>
             ) : !items.length ? (
               <EmptyState fill>
-                {search ? "No Matches" : "Upload, paste or drop images."}
+                {search ? "No matches." : "Upload, paste or drop images."}
               </EmptyState>
             ) : null)}
           {morePages}
@@ -269,3 +260,55 @@ export function GalleryChoices({
     </>
   );
 }
+
+/**
+ * One choice, memoised on its values: a scroll changes which tiles show, not the tiles, and their
+ * taps read the latest choices through `latest`.
+ */
+const ChoiceTile = memo(function ChoiceTile({
+  item,
+  index,
+  title,
+  label,
+  selected,
+  disabled,
+  kind,
+  uploads,
+  latest,
+}: {
+  item: MediaItem;
+  index: number;
+  title: string;
+  label: string;
+  selected: boolean;
+  disabled: boolean;
+  kind: "image" | "video";
+  uploads: boolean;
+  latest: RefObject<{
+    tile: TileChoice;
+    items: MediaItem[];
+    preview: ReturnType<typeof useMediaPreview>;
+  }>;
+}) {
+  return (
+    <PickerTile
+      label={label}
+      selected={selected}
+      disabled={disabled}
+      onToggle={() => latest.current.tile(item, title).onToggle()}
+      title={uploads ? item.source?.title || item.filename || title : undefined}
+      image={item.thumbnailUrl || (kind === "image" ? item.url : undefined)}
+      drag={[galleryReferenceType, JSON.stringify({ id: item.id, type: item.type })]}
+      preview={{
+        // A result's title names its tile already.
+        label: item.uploaded ? `Preview ${title}` : "Preview",
+        image: {
+          src: kind === "video" ? item.thumbnailUrl || item.url : item.url,
+          alt: title,
+          aspect: item.width && item.height ? `${item.width} / ${item.height}` : undefined,
+        },
+        open: () => latest.current.preview.open(latest.current.items, index),
+      }}
+    />
+  );
+});

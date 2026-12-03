@@ -1,12 +1,10 @@
 import fs from "node:fs";
-import path from "node:path";
 
 import sharp from "sharp";
 
 import { civitaiFetch, civitaiJson, limitedBody } from "./civitai/access.js";
 import { importCivitaiImage, matchResources } from "./civitai/import.js";
 import { downloadPresetImage, presetFromGallery, refreshImportedItem } from "./civitai/library.js";
-import { dataDir } from "./data-dir.js";
 import {
   deleteGalleryFiles,
   forgetGalleryItems,
@@ -16,27 +14,14 @@ import {
 } from "./gallery/store.js";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import { stripMetadata } from "./metadata-strip.js";
-import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { requireLocal } from "./route-access.js";
 import { getFileThumbnail } from "./thumbnails.js";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
 
-const previewsDir = path.join(dataDir, "preset-previews");
-let presets = readRuntimeDocument(dataDir, "presets");
-if (!Array.isArray(presets)) presets = [];
-
-function summary(preset) {
-  const { previewUrl, ...rest } = preset;
-  // A saved image always has its own picture; an older recipe has its preview file or link.
-  const picture = Boolean(
-    preset.galleryItemId ||
-    previewUrl ||
-    fs.existsSync(path.join(previewsDir, `${preset.id}.webp`)),
-  );
+function summary({ previewUrl: _, ...preset }) {
   return {
-    ...rest,
-    thumbnailUrl: picture ? `/api/presets/${preset.id}/thumbnail` : "",
+    ...preset,
+    thumbnailUrl: `/api/presets/${preset.id}/thumbnail`,
     ...(Array.isArray(preset.resources) ? { grade: presetGrade(preset) } : {}),
   };
 }
@@ -63,32 +48,26 @@ export function registerPresetRoutes(
     if (verify) refreshImportedItem(resolved);
     return summary(resolved);
   };
-  const forgetLegacy = (id) => {
-    if (!presets.some((item) => item.id === id)) return;
-    presets = presets.filter((item) => item.id !== id);
-    writeRuntimeDocument(dataDir, "presets", presets);
-    if (/^[1-9]\d*$/.test(id)) fs.rmSync(path.join(previewsDir, `${id}.webp`), { force: true });
-  };
   const images = (query) =>
     visibleGallery(query)
       .filter((item) => item.civitai && importedImageFile(item))
       .map(presetFromGallery);
   const lookup = (id) =>
     /^[1-9]\d*$/.test(id)
-      ? images({ ids: [`civitai:${id}`] }).find((item) => item.id === id) ||
-        presets.find((item) => item.id === id)
+      ? images({ ids: [`civitai:${id}`] }).find((item) => item.id === id)
       : null;
 
   app.get(
     "/api/presets",
     route(async (_req, res) => {
       const catalogue = await models();
-      const saved = images({ idPrefix: "civitai:" });
-      const ids = new Set(saved.map((image) => image.id));
-      const list = [...saved, ...presets.filter((item) => !ids.has(item.id))];
       res.json({
         ok: true,
-        presets: await Promise.all(list.map((item) => matched(item, catalogue, { verify: false }))),
+        presets: await Promise.all(
+          images({ idPrefix: "civitai:" }).map((item) =>
+            matched(item, catalogue, { verify: false }),
+          ),
+        ),
         downloads: libraryDownloadAccess(),
       });
     }),
@@ -107,7 +86,6 @@ export function registerPresetRoutes(
         { ...preset, name, savedAt: preset.savedAt || new Date().toISOString() },
         { models, imageRequest, download },
       );
-      forgetLegacy(id);
       res.json({ ok: true, preset: await matched(saved) });
     }, true),
   );
@@ -119,7 +97,6 @@ export function registerPresetRoutes(
         deleteGalleryFiles([item]);
         forgetGalleryItems([item]);
       }
-      forgetLegacy(req.params.id);
       res.json({ ok: true });
     }, true),
   );
@@ -136,9 +113,7 @@ export function registerPresetRoutes(
         res.type("mp4").sendFile(file, { dotfiles: "allow" });
         return;
       }
-      res.type("png");
-      const buffer = fs.readFileSync(file);
-      res.send(req.query.clean === "1" ? stripMetadata(buffer).buffer : buffer);
+      res.type("png").sendFile(file, { dotfiles: "allow" });
     }),
   );
   app.get(
@@ -161,7 +136,6 @@ export function registerPresetRoutes(
     "/api/presets/:id/thumbnail",
     route(async (req, res) => {
       if (!/^[1-9]\d*$/.test(req.params.id)) throw new Error("Unknown preview.");
-      const file = path.join(previewsDir, `${req.params.id}.webp`);
       const item = galleryItem(`civitai:${req.params.id}`);
       const local = importedImageFile(item);
       if (local && fs.existsSync(local)) {
@@ -178,10 +152,6 @@ export function registerPresetRoutes(
         }
         res.setHeader("ETag", thumbnail.etag);
         res.type("webp").sendFile(thumbnail.file, { dotfiles: "allow" });
-        return;
-      }
-      if (presets.some((entry) => entry.id === req.params.id) && fs.existsSync(file) && !item) {
-        res.type("webp").send(fs.readFileSync(file));
         return;
       }
       const preset = lookup(req.params.id);
@@ -216,7 +186,6 @@ export function registerPresetRoutes(
       { ...source, savedAt: new Date().toISOString() },
       { models, imageRequest, download: async () => null },
     );
-    forgetLegacy(preset.id);
     return matched(preset);
   };
   const resolvePreset = async (id, { verify = false } = {}) => {

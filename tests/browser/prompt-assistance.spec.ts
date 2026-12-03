@@ -12,6 +12,7 @@ import {
   openLoraChoices,
   openPresets,
   openReferenceChoices,
+  openTemplateGroup,
   pressGenerate,
   promptMenu,
   promptTool,
@@ -23,6 +24,7 @@ import {
 // A single style is named Improve Prompt too.
 async function assist(page: Page, action: string) {
   const menu = await promptMenu(page, "Prompt");
+  if (action === "Improve Prompt") await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: action, exact: true }).click();
 }
 
@@ -307,7 +309,7 @@ test("Prompt assistance finishes before a generation is submitted", async ({ pag
   expect(state.jobs[0].input.prompt).toBe("A cinematic amber bird");
 });
 
-test("Improve Prompt keeps common templates in front of Styles and opens Custom… directly", async ({
+test("Improve Prompt lists Styles before common templates without covering the menu and opens Custom… directly", async ({
   page,
 }) => {
   await fixtures(page);
@@ -338,26 +340,38 @@ test("Improve Prompt keeps common templates in front of Styles and opens Custom�
     await expect(tools.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
     await expect(tools.getByRole("button", { name: "Clear", exact: true })).toBeVisible();
   }
+  // Template groups lead the suggestions, which grey with their reason until they have options.
   await expect(menu.getByRole("menuitem")).toHaveText([
     "Review Prompt",
-    "Like a few results so Studio learns your taste.",
-    "Enhance",
-    "Follow Guide",
-    "One Prompt",
-    "Concise",
-    "Fix Issues",
+    "General",
     "Styles",
+    /./,
     /^Custom…/,
     "Refresh",
     "Write Negative",
   ]);
-  const styleMenu = menu.getByRole("menuitem", { name: "Styles", exact: true });
-  await styleMenu.press("Enter");
+  await openTemplateGroup(menu, "General");
+  await expect(
+    menu.getByRole("group", { name: "General", exact: true }).getByRole("menuitem"),
+  ).toHaveText(["Enhance", "Follow Guide", "One Prompt", "Concise", "Fix Issues"]);
+  await backToActionMenu(menu);
+  // The pointer leaves General, which would open again under it as the menu lays out Styles.
+  await page.mouse.move(0, 0);
+  await menu.getByRole("menuitem", { name: "Styles", exact: true }).press("Enter");
   const styles = menu.getByRole("group", { name: "Styles", exact: true });
   await expect(styles.getByRole("menuitem")).toHaveText(["Candid", /^Portrait/]);
-  await expect(
-    styles.getByRole("menuitem", { name: "Portrait", exact: true }),
-  ).toHaveAccessibleDescription("A person in focus.");
+  // No side menu covers a menu it opens from.
+  for (const item of await page.getByRole("menuitem").all())
+    if (await item.isVisible())
+      expect(
+        await item.evaluate((element) => {
+          const { left, top, width, height } = element.getBoundingClientRect();
+          return element.contains(document.elementFromPoint(left + width / 2, top + height / 2));
+        }),
+      ).toBe(true);
+  await expect(styles.getByRole("menuitem", { name: /^Portrait/ })).toHaveAccessibleDescription(
+    "A person in focus.",
+  );
   await backToActionMenu(menu);
   await page.getByRole("menuitem", { name: "Custom…", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
@@ -394,6 +408,7 @@ test("Composer templates follow Review Prompt and leave the written draft ready 
   await page.route(endpoint, (route) =>
     reject ? route.fulfill({ status: 409, json: { error: refused } }) : route.fallback(),
   );
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await finishTyping(page);
   await expect(page.getByText(refused, { exact: false })).toBeVisible();
@@ -437,7 +452,7 @@ test("Generate and automatic templates wait for Gallery reference placement @sha
   await prompt.fill("A bird at dawn");
   const choices = await openReferenceChoices(page);
   const request = page.waitForRequest("**/api/reference-assets/from-gallery");
-  await choices.getByRole("button", { name: "Use reference: Copper bird reference" }).click();
+  await choices.getByRole("button", { name: "Use reference: Copper Bird Reference" }).click();
   await request;
   await choices.getByRole("textbox", { name: /^Search / }).press("Escape");
   await expect(choices).toBeHidden();
@@ -452,6 +467,7 @@ test("Generate and automatic templates wait for Gallery reference placement @sha
 
   const menu = await promptMenu(page, "Prompt");
   await menu.getByRole("menuitem", { name: "Review Prompt", exact: true }).click();
+  await openTemplateGroup(menu, "General");
   await menu.getByRole("menuitem", { name: "Improve Prompt", exact: true }).click();
   await expect(prompt).toHaveValue("A cinematic amber bird");
   expect(jobs).toHaveLength(0);
@@ -498,6 +514,7 @@ test("Custom… rewrites the draft's prompt in place, for Generate to run or Und
   await assist(page, "Custom…");
   const dialog = page.getByRole("dialog", { name: "Custom Improvement", exact: true });
   const request = dialog.getByRole("textbox", { name: "Change", exact: true });
+  await request.click();
   await request.fill("make it night");
   await request.press("Control+Enter");
   await expect(dialog).toBeHidden();

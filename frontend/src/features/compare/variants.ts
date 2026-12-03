@@ -6,6 +6,7 @@ import {
   isCloudProfile,
   loraName,
   loraStrengthSweep,
+  profileForRun,
   profileNameParts,
 } from "../../../../shared/profiles";
 import { selectedResolution } from "../../../../shared/resolution";
@@ -32,7 +33,6 @@ import {
   generationInput,
   generationLoras,
   isProfile,
-  profileForBackend,
   profileName,
   referenceAsset,
   referenceDetails,
@@ -86,10 +86,10 @@ export function loraTestProfile(
   loras: Parameters<typeof compatibleLoras>[1] | undefined,
   name: string,
 ) {
+  if (!loras || loras[name]?.hidden) return;
   const suits = (profile?: Profile) =>
     Boolean(
       profile &&
-      loras &&
       profile.kind === "image" &&
       profile.ready !== false &&
       !isCloudProfile(profile) &&
@@ -127,11 +127,7 @@ function describeComparison(
     return { ...variant, input: { ...input, loras } };
   });
   const profileOf = (input: GenerationInput) =>
-    profileForBackend(
-      listedProfileOf(input),
-      input.profileBackend,
-      Boolean(input.referenceAssets?.length),
-    );
+    profileForRun(listedProfileOf(input), Boolean(input.referenceAssets?.length));
   const labels = variantLabels(variants, {
     profile: (input) => {
       const profile = profileOf(input);
@@ -144,12 +140,7 @@ function describeComparison(
   const keys = variants.map(({ input, references }, index) => {
     const listed = listedProfileOf(input);
     const hasReferences = Boolean(references.length || input.referenceAssets.length);
-    const backend = profileForBackend(
-      listed,
-      input.profileBackend,
-      hasReferences,
-      input.loras.length > 0,
-    );
+    const backend = profileForRun(listed, hasReferences, input.loras.length > 0);
     const { referenceDetails: _details, ...recipe } = input;
     return JSON.stringify({
       ...recipe,
@@ -203,12 +194,7 @@ export function useCompareRun(onQueued: (comparisonId: string) => void) {
         variants: variants.map(({ input, references }, index) => {
           const profile = listedProfileOf(input);
           const hasReferences = Boolean(references.length || input.referenceAssets.length);
-          const backend = profileForBackend(
-            profile,
-            input.profileBackend,
-            hasReferences,
-            input.loras.length > 0,
-          );
+          const backend = profileForRun(profile, hasReferences, input.loras.length > 0);
           return {
             label: labels[index],
             input: generationInput(

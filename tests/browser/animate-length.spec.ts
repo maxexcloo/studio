@@ -4,6 +4,7 @@ import {
   backToActionMenu,
   fixtures,
   image,
+  openTemplateGroup,
   profiles,
   serveProfiles,
   stamp,
@@ -72,10 +73,7 @@ for (const review of [false, true]) {
       height: 1024,
       createdAt: stamp,
     });
-    if (review)
-      await page.addInitScript(() => {
-        localStorage.setItem("studio-animate-modifiers:local", '["slow"]');
-      });
+    if (review) state.preferences.preferences.animateModifiers = ["slow"];
     await page.goto("/images");
     const tile = page.getByRole("button", { name: "Open image: Amber Bird", exact: true });
     if (!review) {
@@ -120,9 +118,11 @@ for (const review of [false, true]) {
     await expect(modifiers).toHaveAccessibleDescription("1 selected");
     const dialogue = menu.getByRole("menuitem", { name: "Short Dialogue", exact: true });
     if (review) await expect(dialogue).toHaveCount(0);
-    else await expect(dialogue).toBeVisible();
-    const group = menu.getByRole("menuitem", { name: "Subject Movement", exact: true });
-    if ((await group.getAttribute("aria-expanded")) !== "true") await group.click();
+    else {
+      await openTemplateGroup(menu, "General");
+      await expect(dialogue).toBeVisible();
+    }
+    await openTemplateGroup(menu, "Subject Movement");
     await expect(menu.getByRole("menuitem", { name: "Candid", exact: true })).toBeVisible();
     const template = menu.getByRole("menuitem", { name: "Action", exact: true });
     await expect(template).toHaveAccessibleDescription("One action and its follow-through.");

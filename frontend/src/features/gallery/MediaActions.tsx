@@ -1,12 +1,11 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Loader, type LucideIcon } from "lucide-react";
+import { Check, type LucideIcon } from "lucide-react";
 import { useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 
-import { type CardKind, cardKinds } from "../../../../shared/characters";
 import { recreationPrompt } from "../../../../shared/media";
-import type { ChangeRequest, VariationDirection } from "../../../../shared/suggestions";
-import { titleCase } from "../../../../shared/titles";
+import { profileForRun } from "../../../../shared/profiles.ts";
+import type { ChangeRequest } from "../../../../shared/suggestions";
 import { post } from "../../api";
 import type { MediaItem } from "../../types";
 import { type Action, type ActionGroups, ActionMenuItems } from "../../ui/ActionBar";
@@ -15,7 +14,8 @@ import { compareNames } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
 import { useFlash } from "../../ui/useFlash";
 import { useGroupFeature } from "../auth/AccountGate";
-import { useStartCard } from "../characters/useCardFrom";
+import { SavePersonDialog } from "../characters/SavePersonDialog";
+import { useChatAbout } from "../chat/links";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -30,17 +30,12 @@ import {
   useChangeSuggestions,
 } from "../generation/AskChange";
 import { CustomDialog } from "../generation/CustomDialog";
-import { defaultProfile, useDraft, useGeneration } from "../generation/GenerationProvider";
+import { retryable } from "../generation/JobProgress";
 import { useOpenComposer } from "../generation/openComposer";
-import {
-  generationCountLimit,
-  isProfile,
-  profileForBackend,
-  takesReferences,
-} from "../generation/payload";
+import { generationCountLimit, isProfile } from "../generation/payload";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { queueQuery, useQueueAction } from "../generation/Queue";
-import { useGalleryReference } from "../generation/references";
+import { useGalleryReference, useReferenceModel } from "../generation/references";
 import { useActionSetting } from "../settings/accountPreferences";
 import { askNextSteps, nextStepsQuery } from "../taste/suggestions";
 import { AnimateDialog } from "./AnimateDialog";
@@ -53,10 +48,12 @@ import { SaveResultPresetDialog } from "./MediaResultDialogs";
 import type { MediaTransferActions } from "./mediaShare";
 import { galleryKey } from "./queries";
 import { ReportIssueDialog, useReportAction } from "./ReportIssueDialog";
+import { ResultMetadataDialog } from "./ResultMetadataDialog";
 import { useUpscaleAction } from "./UpscaleControls";
 import { useAnimateAction } from "./useAnimateAction";
 import { useItemChange } from "./useItemChange";
 import { useItemMutation } from "./useItemMutation";
+import { useItemState } from "./useItemState";
 import {
   type AnimateRequest,
   type Iteration,
@@ -69,7 +66,6 @@ import { useMediaRating } from "./useMediaRating";
 import { usePrefetchResultSuggestions } from "./usePrefetchResultSuggestions";
 import { useRecreateAction } from "./useRecreate";
 import { useTryAgain } from "./useTryAgain";
-import { VariationDialog, keepAndVaryAction } from "./VariationDialog";
 import { type VideoEdit, useVideoEdit } from "./videoEdits";
 import { type GalleryState, galleryKind, viewerPath, viewerPathId } from "./viewerLink";
 import type { ViewerAsk, ViewerChange, ViewerDraftActions } from "./ViewerPrompt";
@@ -94,35 +90,30 @@ function withoutLoneOption(action: Action): Action {
   };
 }
 
-/** A failed item's Retry; the new pending tile replaces it (`onRetried` gets the new job). */
+/**
+ * A failed item's Retry, as the selection bar offers it: for any failed item with a run, also one
+ * cleared from the queue, unless Studio is about to run it again itself. The new pending tile
+ * replaces it (`onRetried` gets the new job).
+ */
 function useRetryAction(
   item: MediaItem,
   retryInStage: boolean,
   onRetried?: (jobId: string) => void,
 ): Action | null {
-  const failed = !retryInStage && item.status === "failed" && Boolean(item.jobId);
+  const jobId = !retryInStage && item.status === "failed" ? item.jobId : undefined;
   // Only a failed item reads the queue, so others don't re-render on each of its polls.
-  const queue = useQuery({ ...queueQuery, subscribed: failed });
-  const retry = useQueueAction(item.jobId);
+  const queue = useQuery({ ...queueQuery, subscribed: Boolean(jobId) });
+  const retry = useQueueAction(jobId);
   const tryAgain = useTryAgain([item]);
-  if (!failed) return null;
-  const job = queue.data?.jobs.find((job) => job.id === item.jobId);
-  if (queue.error)
-    return itemAction("retry", {
-      label: "Refresh",
-      icon: icons.refresh,
-      onClick: () => void queue.refetch(),
-    });
-  if (!job)
-    return queue.isPending
-      ? itemAction("retry", { label: "Loading Generation Status", icon: Loader, disabled: true })
-      : null;
-  if (job.status !== "failed") return null;
+  if (!jobId) return null;
+  const listed = queue.data?.jobs.find((job) => job.id === jobId);
+  // A permanent failure offers Edit instead, as the queue row does.
+  if (listed && !retryable(listed)) return null;
   return itemAction("retry", {
     disabled: retry.isPending,
     keepOpen: true,
     onClick: async () => {
-      const replacement = (await tryAgain([job.id])).get(job.id);
+      const replacement = (await tryAgain([jobId])).get(jobId);
       if (replacement) onRetried?.(replacement);
     },
   });
@@ -161,36 +152,28 @@ function useSaveFrame(item: MediaItem): Action {
 }
 
 /**
- * Edit › Use as Reference: adds the image to the composer's references. Where the composer's model
- * takes none, it moves to one that does (the account's default first) and says so. A video gives
- * the frame showing in the viewer, or its last frame from elsewhere.
+ * Edit › Reference in Composer: adds the image to the composer's references, on a model that takes them
+ * (useReferenceModel). A video gives the frame showing in the viewer, or its last frame from
+ * elsewhere.
  */
 function useReferenceAction(
   item: MediaItem,
   onApplied: (destination?: "composer") => void,
 ): Action | null {
-  const { profile, profiles, models, selectProfile } = useGeneration();
-  const { input } = useDraft();
+  const model = useReferenceModel();
   const reference = useGalleryReference(item.id);
   const location = useLocation();
   const openComposer = useOpenComposer();
-  if (!profile) return null;
-  const takes = takesReferences(profile, input.profileBackend);
-  const fallback = takes
-    ? undefined
-    : [defaultProfile(models.data, input.kind), ...profiles].find(
-        (candidate) =>
-          candidate?.kind === input.kind && candidate.ready !== false && takesReferences(candidate),
-      );
+  if (!model.ready) return null;
   const video = item.type === "video";
   return {
     id: "use-reference",
-    label: video ? "Use Frame as Reference" : "Use as Reference",
+    label: "Reference in Composer",
     icon: icons.reference,
-    disabled: !(takes || fallback) || reference.isPending,
+    disabled: !model.available || reference.isPending,
     keepOpen: true,
     onClick: () => {
-      if (fallback) selectProfile(fallback);
+      model.choose();
       reference.mutate(
         { ...item, frame: video ? viewerFrame(item) : undefined },
         {
@@ -205,34 +188,6 @@ function useReferenceAction(
   };
 }
 
-function useSaveToLibrary(
-  item: MediaItem,
-  onApplied: (destination: "route") => void,
-): Action | null {
-  const allowed = useGroupFeature("characters");
-  const start = useStartCard();
-  if (!allowed || item.type !== "image") return null;
-  return {
-    id: "save-to-library",
-    label: "Save to Library…",
-    icon: icons.library,
-    menu: [
-      (Object.keys(cardKinds) as CardKind[]).map((kind) => {
-        const { name } = cardKinds[kind];
-        return {
-          id: kind,
-          label: titleCase(name),
-          icon: icons[name],
-          onClick: () => {
-            onApplied("route");
-            start(kind, item);
-          },
-        };
-      }),
-    ],
-  };
-}
-
 interface MediaActionOptions {
   transfer: MediaTransferActions;
   compare?: boolean;
@@ -243,6 +198,10 @@ interface MediaActionOptions {
   onApplied?: (destination?: "composer" | "route") => void;
   onCompare?: () => void;
   onSavePreset: () => void;
+  /** Opens Save Person for the image. */
+  onSavePerson: () => void;
+  /** Opens Title & Notes for the result. */
+  onTitleNotes: () => void;
   /** Opens Animate's dialog: Custom…, or any template or suggested motion under Review Prompt. */
   onAnimate: (choice: AnimateRequest) => void;
   /** Runs an Edit or Recreate request in the background from a tile when Review Prompt is off. */
@@ -254,11 +213,6 @@ interface MediaActionOptions {
   ) => void;
   /** Opens Custom Edit/Recreate from a tile without opening the viewer when Review Prompt is off. */
   onCustomChange?: (mode: ViewerChange, profileId?: string, count?: number) => void;
-  onVary: (
-    direction: VariationDirection | "explore",
-    prompt: string,
-    onApplied: (destination?: "composer") => void,
-  ) => void;
   onDelete: () => void;
   /** Opens Report's Other Issue… dialog. */
   onReport: () => void;
@@ -282,10 +236,11 @@ export function useMediaActions(
     onApplied = () => {},
     onCompare,
     onSavePreset,
+    onSavePerson,
+    onTitleNotes,
     onAnimate,
     onChange,
     onCustomChange,
-    onVary,
     onDelete,
     onReport,
     onReportQueued,
@@ -309,9 +264,7 @@ export function useMediaActions(
   const settingsText = useSettingsText(item);
   const retry = useRetryAction(item, retryInStage, onRetried);
   const reference = useReferenceAction(item, onApplied);
-  const saveToLibrary = useSaveToLibrary(item, onApplied);
   const recreate = useRecreateAction(item, onApplied);
-  const variationPrompt = changedPrompt ?? (typedPrompt(item) || item.prompt || "");
   // An upload recreates on the composer's model from its prompt, suggested prompt or caption.
   const recreateAction = item.uploaded
     ? recreate
@@ -345,6 +298,7 @@ export function useMediaActions(
   const rating = useMediaRating(item);
   const report = useReportAction(item, { onCustom: onReport, onQueued: onReportQueued });
   const ready = item.status === "done" && Boolean(item.url);
+  const chatAbout = useChatAbout(item);
   const gif = ready ? videoGif(item) : null;
   const image = ready && item.type === "image";
   const video = ready && item.type === "video";
@@ -356,6 +310,7 @@ export function useMediaActions(
   });
   const assistant = useQuery(assistantQuery);
   const assisted = Boolean(assistant.data?.available);
+  const people = useGroupFeature("characters");
   // The queue writes variations of this image or its set with the run's settings.
   const more = useItemMutation(item.id, "more-like", {
     mutationFn: (scope: "image" | "set") =>
@@ -395,7 +350,12 @@ export function useMediaActions(
             : []),
         ]
       : [];
-  const { menu: editProfiles, profileId: selectedEdit, profiles } = useActionProfile("image");
+  const {
+    menu: editProfiles,
+    profileId: selectedEdit,
+    profiles,
+    editModel,
+  } = useActionProfile("image");
   // Recreate makes as many as the original did until a count is chosen.
   const [savedCount, setRecreateCount] = useActionSetting("recreate-count");
   const original = profiles?.find((profile) =>
@@ -403,15 +363,14 @@ export function useMediaActions(
       ? isProfile(profile, item.settings.profileId)
       : profile.model === item.model,
   );
-  const recreateProfile = profileForBackend(
+  const recreateProfile = profileForRun(
     original,
-    typeof item.settings?.profileBackend === "string" ? item.settings.profileBackend : undefined,
     Array.isArray(item.settings?.referenceAssets) && item.settings.referenceAssets.length > 0,
     Array.isArray(item.settings?.loras) && item.settings.loras.length > 0,
   );
   const countLimit = generationCountLimit(recreateProfile, item.type);
   const recreateCount = Math.min(savedCount ?? (Number(item.settings?.count) || 1), countLimit);
-  const automaticEdit = image && automaticEditProfile(profiles || [], item);
+  const automaticEdit = image && automaticEditProfile(profiles || [], item, editModel);
   const editProfileId =
     selectedEdit ||
     (automaticEdit &&
@@ -549,11 +508,8 @@ export function useMediaActions(
       last,
     });
   // Discovery from this image, A–Z: More Like This, the gallery ranked by likeness to it
-  // (GalleryPage reads `similar`), and its comparisons.
+  // (GalleryPage reads `similar`), its comparisons and Save Person.
   const discovery: Action[] = [
-    ...(image && assistedChanges && variationPrompt.trim()
-      ? [keepAndVaryAction((direction) => onVary(direction, variationPrompt, onApplied))]
-      : []),
     ...moreLike,
     ...(image
       ? [
@@ -588,6 +544,7 @@ export function useMediaActions(
           },
         ]
       : []),
+    ...(image && people ? [itemAction("savePerson", { onClick: onSavePerson })] : []),
   ].sort((a, b) => compareNames(String(a.label), String(b.label)));
   const actions = [
     retry,
@@ -600,7 +557,7 @@ export function useMediaActions(
         menu: image
           ? changeMenu(
               "edit",
-              [[saveToLibrary, reference].filter((action): action is Action => Boolean(action))],
+              [],
               [
                 {
                   id: "edit-image",
@@ -614,6 +571,7 @@ export function useMediaActions(
                       profileId: editProfileId,
                     }),
                 },
+                ...(reference ? [reference] : []),
               ],
             )
           : [
@@ -707,6 +665,17 @@ export function useMediaActions(
     itemAction("share", {
       menu: [
         [
+          ...(ready && chatAbout
+            ? [
+                {
+                  id: "chat-about",
+                  label: "Chat About This",
+                  icon: icons.chat,
+                  disabled: chatAbout.isPending,
+                  onClick: () => chatAbout.mutate(),
+                },
+              ]
+            : []),
           {
             id: "copy-details",
             label: "Copy Details",
@@ -747,6 +716,7 @@ export function useMediaActions(
                 },
               ]
             : []),
+          ...(ready ? [itemAction("titleNotes", { onClick: onTitleNotes })] : []),
         ],
       ],
     }),
@@ -766,20 +736,17 @@ export function useMediaDialogs(
   iterate?: (iteration: Iteration) => void,
   onQueued?: (jobId: string) => void,
 ) {
-  const [animating, setAnimating] = useState<AnimateRequest | null>(null);
-  const [reporting, setReporting] = useState(false);
-  const [savingPreset, setSavingPreset] = useState(false);
-  const [customChange, setCustomChange] = useState<{
+  const [animating, setAnimating] = useItemState<AnimateRequest | null>(item.id, null);
+  const [reporting, setReporting] = useItemState(item.id, false);
+  const [savingPreset, setSavingPreset] = useItemState(item.id, false);
+  const [savingPerson, setSavingPerson] = useItemState(item.id, false);
+  const [titling, setTitling] = useItemState(item.id, false);
+  const [customChange, setCustomChange] = useItemState<{
     mode: ViewerChange;
     profileId?: string;
     count?: number;
-  } | null>(null);
-  const [customRequest, setCustomRequest] = useState("");
-  const [varying, setVarying] = useState<{
-    direction: VariationDirection | "explore";
-    prompt: string;
-    onApplied: (destination?: "composer") => void;
-  }>();
+  } | null>(item.id, null);
+  const [customRequest, setCustomRequest] = useItemState(item.id, "");
   const iteration = useMediaIteration(item);
   const run = iterate ?? ((next: Iteration) => iteration.mutate(next));
   const change = useItemChange<string>(item, {
@@ -821,19 +788,20 @@ export function useMediaDialogs(
       onCustomChange: (mode: ViewerChange, profileId?: string, count?: number) =>
         setCustomChange({ mode, profileId, count }),
       onReport: () => setReporting(true),
-      onVary: (
-        direction: VariationDirection | "explore",
-        prompt: string,
-        onApplied: (destination?: "composer") => void,
-      ) => setVarying({ direction, prompt, onApplied }),
       onReportQueued: onQueued,
       onSavePreset: () => setSavingPreset(true),
+      onSavePerson: () => setSavingPerson(true),
+      onTitleNotes: () => setTitling(true),
     },
     dialogs: (
       <>
         {savingPreset && (
           <SaveResultPresetDialog item={item} onClose={() => setSavingPreset(false)} />
         )}
+        {savingPerson && (
+          <SavePersonDialog images={[item]} onClose={() => setSavingPerson(false)} />
+        )}
+        {titling && <ResultMetadataDialog item={item} close={() => setTitling(false)} />}
         {animating && (
           <AnimateDialog
             item={item}
@@ -871,9 +839,6 @@ export function useMediaDialogs(
         {reporting && (
           <ReportIssueDialog item={item} onQueued={onQueued} onClose={() => setReporting(false)} />
         )}
-        {varying && (
-          <VariationDialog item={item} {...varying} onClose={() => setVarying(undefined)} />
-        )}
       </>
     ),
   };
@@ -891,7 +856,9 @@ export function MediaActionMenu({
   usePrefetchResultSuggestions(item);
   const groups = useMediaActions(item, options).flatMap((group) =>
     group.some(({ id }) => id === "discover" || id === "share")
-      ? group.map((action) => action.menu?.flat() ?? [action])
+      ? group.flatMap((action) =>
+          action.id === "discover" ? (action.menu ?? []) : [action.menu?.flat() ?? [action]],
+        )
       : [group],
   );
   return (

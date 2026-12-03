@@ -39,13 +39,13 @@ import {
   galleryItem,
   galleryItems,
   galleryJobItems,
+  galleryOwnedMedia,
   galleryRevisionValue,
   gallerySummaryRows,
   hasGalleryMedia,
   hideGalleryItems,
   outputFileCandidates,
   pageGallery,
-  pageLibraryReview,
   removeGalleryItems,
   resultNumbers,
   searchWords,
@@ -154,7 +154,9 @@ export function galleryJobResponse(store, account, id, settings = false) {
     "index",
     "number",
     "rating",
+    "resultMetadata",
     "status",
+    "title",
     "type",
     "url",
     ...(settings
@@ -175,7 +177,10 @@ export function galleryJobResponse(store, account, id, settings = false) {
  * `near(q)` resolves to a test for items that look like the search (domain/image-search.ts), or null; `similar(item, strictness)`
  * scores items by how alike they look to it, or is null when it can't.
  */
-export function registerGalleryReadRoutes(app, { near, similar, store, comparisons = () => [] }) {
+export function registerGalleryReadRoutes(
+  app,
+  { near, similar, store, comparisons = () => [], resultLink },
+) {
   /**
    * A gallery search from the query string, or null. `lora`, `model`, `size`,
    * `aspect`, `origin` and `tag` may repeat (any of them matches); `q` and `workflow` are
@@ -184,20 +189,6 @@ export function registerGalleryReadRoutes(app, { near, similar, store, compariso
   const one = (value) => String((Array.isArray(value) ? value[0] : value) ?? "").slice(0, 200);
 
   const reviewSeedPattern = /^[-\w]{1,64}$/;
-  directRoute(app, "GET", "/api/gallery/library-review", (account, { query }) => {
-    const seed = one(query.seed);
-    const cursor = one(query.cursor);
-    const media = one(query.media);
-    if (!reviewSeedPattern.test(seed) || (cursor && !/^[0-9a-f]{64}$/.test(cursor)))
-      return { status: 400, payload: { error: "Invalid library review seed or cursor." } };
-    if (media && media !== "image" && media !== "video")
-      return { status: 400, payload: { error: "Choose images or videos for library review." } };
-    const limit = Math.min(60, Math.max(1, Math.trunc(Number(query.limit)) || 24));
-    const page = ownedQuery(account)
-      ? pageLibraryReview(ownerIdForRequest({ studioAccount: account }), seed, cursor, limit, media)
-      : { items: [], nextCursor: "", remaining: 0 };
-    return { status: 200, payload: { ...page, items: page.items.map(listedRecord) } };
-  });
   const many = (value) =>
     (Array.isArray(value) ? value : [value])
       .map((item) => String(item ?? "").slice(0, 200))
@@ -536,9 +527,24 @@ export function registerGalleryReadRoutes(app, { near, similar, store, compariso
   // result another was made from).
   directRoute(app, "GET", "/api/gallery/items/:id", (account, { params }) => {
     const item = galleryItem(params.id);
-    return item && hasGalleryMedia(item) && recordBelongsToAccount(item, account)
-      ? { status: 200, payload: { item: resultNumbers.numbered([item])[0] } }
+    if (item && hasGalleryMedia(item) && recordBelongsToAccount(item, account))
+      return { status: 200, payload: { item: resultNumbers.numbered([item])[0] } };
+    // A failure that never reached the gallery, or left it, still opens from its queue row with
+    // the item its job recorded.
+    const ownerId = account?.userId || "";
+    const jobId = params.id.replace(/-\d+$/, "");
+    const job = store.job(ownerId, jobId);
+    const failed = job?.status === "failed" && job.items.find((entry) => entry.id === params.id);
+    return failed
+      ? { status: 200, payload: { item: failed } }
       : { status: 404, payload: { error: "That item is no longer in the gallery." } };
+  });
+  directRoute(app, "POST", "/api/gallery/items/:id/link", (account, { params }) => {
+    const ownerId = ownedQuery(account)?.ownerId;
+    const item = ownerId && galleryItem(params.id, ownerId);
+    return item && item.status === "done" && hasGalleryMedia(item)
+      ? { status: 200, payload: { link: resultLink(ownerId, item) } }
+      : { status: 404, payload: { error: "That result is unavailable." } };
   });
 
   /** The account's result a permanent number ("12", never "0" or "012") names, or null. */
@@ -732,21 +738,19 @@ function ownedGalleries() {
 }
 
 const usageDays = 30;
-/** The bytes an account's items take on disk: each saved file and its upscale. */
+// Saved files never change, so each media URL's file is measured once.
+const fileSizes = new Map();
+async function measure(url) {
+  const [file] = outputFileCandidates({ url });
+  const stat = file && (await fs.promises.stat(file).catch(() => null));
+  if (stat) fileSizes.set(url, stat.size);
+}
+
+/** The bytes galleryOwnedMedia items' files take on disk: each saved file and its upscale. */
 async function storedBytes(items) {
-  const files = items.flatMap((item) => [
-    ...outputFileCandidates(item),
-    ...(item.upscale?.url ? outputFileCandidates({ url: item.upscale.url }) : []),
-  ]);
-  const sizes = await Promise.all(
-    files.map((file) =>
-      fs.promises.stat(file).then(
-        (stat) => stat.size,
-        () => 0,
-      ),
-    ),
-  );
-  return sizes.reduce((sum, size) => sum + size, 0);
+  const urls = items.flatMap((item) => (item.upscaleUrl ? [item.url, item.upscaleUrl] : item.url));
+  await Promise.all(urls.filter((url) => !fileSizes.has(url)).map(measure));
+  return urls.reduce((sum, url) => sum + (fileSizes.get(url) ?? 0), 0);
 }
 
 /** `deleted(req, items)` hears which items a person deleted from their own gallery. */
@@ -757,8 +761,9 @@ export function registerGalleryDeleteRoute(app, { deleted = () => {} } = {}) {
     const refusal = adminRefusal(account);
     if (refusal) return refusal;
     const since = Date.now() - usageDays * 86_400_000;
+    const owned = Map.groupBy(galleryOwnedMedia(), (item) => item.ownerId);
     const owners = await Promise.all(
-      [...ownedGalleries()].map(async ([owner, items]) => {
+      [...owned].map(async ([owner, items]) => {
         const recent = items.filter((item) => Date.parse(item.createdAt || "") >= since);
         const { images, videos, cloudJobs, gpuMs } = galleryStats(recent);
         const bytes = await storedBytes(items);

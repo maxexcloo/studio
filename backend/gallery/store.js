@@ -12,7 +12,7 @@ import { logWarning } from "../crash-log.js";
 import { dataDir } from "../data-dir.js";
 import { createResultNumbers } from "../domain/result-numbers.ts";
 import { generationRecord } from "../generation-record.js";
-import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../media-paths.js";
+import { mediaFile, mediaParams, mediaPath, mediaUrls, videoPattern } from "../media-paths.js";
 import {
   chatConversation,
   chatTurn,
@@ -95,7 +95,6 @@ const listVersionFor = (query) =>
     : listVersion;
 const enrichment = new Set([
   "caption",
-  "cardSuggestions",
   "editSteps",
   "motionIdeas",
   "nextSteps",
@@ -150,7 +149,7 @@ const viewedMedia = `(json_extract(studio_gallery.value, '$.viewed') IS TRUE
  * items and `turnId` one turn of a chat; `ids` match items' ids, `named` their id, URL or gallery key
  * and `idPrefix` the start of their id; `since` keeps items made from then on (ms) and every
  * pending one, `before` those made by then; `limit` (galleryItems) reads only that many; `prompt` matches the prompt exactly and `titled` keeps
- * items with a title.
+ * items with a title; `downstream` keeps (or leaves out) items something finished was made from.
  */
 function where(query = {}) {
   const terms = [];
@@ -185,11 +184,6 @@ function where(query = {}) {
     );
   }
   if (query.setId) add("set_id = ?", query.setId);
-  if (query.withCardContext)
-    add(
-      "(json_type(value, '$.dream.cardContext') = 'object' OR json_type(value, '$.resultSet.context') = 'object')",
-    );
-  if (query.withInferredCards) add("json_type(value, '$.cardSuggestions') = 'object'");
   if (query.withoutResultMenus)
     add(`(
       coalesce(json_array_length(value, '$.nextSteps.steps'), 0) = 0
@@ -203,6 +197,10 @@ function where(query = {}) {
   if (query.unrated) add("rating IS NULL");
   if (query.unreviewed) add(unreviewedMedia, libraryReviewCutoff());
   if (query.viewed !== undefined) add(`${query.viewed ? "" : "NOT "}${viewedMedia}`);
+  if (query.downstream !== undefined)
+    add(`${query.downstream ? "" : "NOT "}EXISTS (SELECT 1 FROM studio_gallery AS child
+      WHERE child.owner_id = studio_gallery.owner_id AND child.parent_item_id = studio_gallery.item_id
+        AND child.status = 'done')`);
   if (query.status !== undefined)
     add("status IN (SELECT value FROM json_each(?))", list([query.status].flat()));
   if (query.notStatus !== undefined)
@@ -419,7 +417,7 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
        WHERE position = 1 AND count > 0
      )
      SELECT id, at, count, url, thumbnailUrl, title, nullif(subject, title) AS subject,
-       sum(count) OVER () AS total
+       count(*) OVER () AS total
      FROM collections
      WHERE instr(lower(title || ' ' || coalesce(subject, '')), lower(?)) > 0
        ORDER BY ${collectionOrder[sort]}, id LIMIT ? OFFSET ?`,
@@ -562,6 +560,29 @@ export function gallerySummaryRows(query = {}) {
       loras: JSON.parse(row.loras ?? "null"),
       tags: JSON.parse(row.tags ?? "null"),
     }));
+}
+
+/**
+ * Each listed item with an owner and its media (as gallerySummaryRows): its URL, upscale URL and
+ * what galleryStats reads, read from the summary index alone.
+ */
+export function galleryOwnedMedia() {
+  const { createdAt, durationMs, elapsedMs, model, profileId, runMs, upscaleUrl } = summaryFields;
+  return statement(
+    `SELECT owner_id AS ownerId, key AS url, item_id AS id, job_id AS jobId, status, type,
+       ${createdAt} AS createdAt, ${durationMs} AS durationMs, ${elapsedMs} AS elapsedMs,
+       ${model} AS model, ${profileId} AS profileId, ${runMs} AS runMs,
+       ${upscaleUrl} AS upscaleUrl
+     FROM studio_gallery INDEXED BY studio_gallery_summary WHERE owner_id <> '' AND unlisted = 0`,
+  )
+    .all()
+    .filter(hasGalleryMedia)
+    .map((item) =>
+      Object.assign(item, {
+        settings: { profileId: item.profileId },
+        timing: { runMs: item.runMs },
+      }),
+    );
 }
 
 export function countGalleryItems(query = {}) {
@@ -881,28 +902,32 @@ export const visibleGallery = (query = {}, options = {}) =>
   );
 
 /**
- * The finished outputs made from `since` (ms), including rated items hidden from the gallery.
- * Each page reads only the runs index, so the caller can give other work a turn between pages.
+ * The finished outputs made from `since` (ms), including rated items hidden from the gallery, read
+ * from the runs index alone. Reading `created_ms` would load each record, so a deleted item's time
+ * is read only once its key has a delete marker.
  */
-export function* galleryProfileOutputs(since, size = 200) {
-  for (let after = [since, ""]; ;) {
-    const rows = statement(
-      `SELECT key, rating, created_ms,
-         json_extract(value, '$.settings.profileId') AS profileId,
-         json_extract(value, '$.timing.queueMs') AS queueMs,
-         json_extract(value, '$.timing.runMs') AS runMs
-       FROM studio_gallery INDEXED BY studio_gallery_runs
-       WHERE (created_ms, key) > (?, ?) AND status = 'done' AND (unlisted = 0 OR rating IS NOT NULL)
-       ORDER BY created_ms, key LIMIT ?`,
-    ).all(...after, size);
-    yield rows.filter(
-      (row) =>
-        row.profileId &&
-        !isGalleryHidden({ url: row.key, createdAt: new Date(row.created_ms).toISOString() }),
+export function galleryProfileOutputs(since) {
+  return statement(
+    `SELECT key, rating,
+       json_extract(value, '$.settings.profileId') AS profileId,
+       json_extract(value, '$.timing.queueMs') AS queueMs,
+       json_extract(value, '$.timing.runMs') AS runMs
+     FROM studio_gallery INDEXED BY studio_gallery_runs
+     WHERE created_ms >= ? AND status = 'done' AND (unlisted = 0 OR rating IS NOT NULL)`,
+  )
+    .all(since)
+    .filter(
+      ({ key, profileId }) =>
+        profileId &&
+        !isGalleryHidden({
+          url: key,
+          get createdAt() {
+            return statement(
+              "SELECT json_extract(value, '$.createdAt') AS at FROM studio_gallery WHERE key = ?",
+            ).get(key).at;
+          },
+        }),
     );
-    if (rows.length < size) return;
-    after = [rows.at(-1).created_ms, rows.at(-1).key];
-  }
 }
 
 /* ---------------------------------------------------------------- Search */
@@ -1013,38 +1038,8 @@ export function setGalleryRatings(keys, rating, ownerId) {
   }));
 }
 
-const reviewable = `status = 'done' AND unlisted = 0 AND uploaded = 0
-  AND type IN ('image', 'video') AND rating IS NULL AND json_extract(value, '$.url') <> ''`;
-
 const libraryReviewRank = (seed, key) =>
   crypto.createHash("sha256").update(seed).update("\0").update(key).digest("hex");
-
-/** A seeded order across the whole library. The cursor survives ratings removing earlier rows. */
-export function pageLibraryReview(ownerId, seed, cursor, limit, media) {
-  const entries = statement(
-    `SELECT key, json_extract(value, '$.createdAt') AS createdAt
-      FROM studio_gallery WHERE owner_id = ? AND ${reviewable}
-      ${media ? "AND type = ?" : ""}
-      AND ${unreviewedMedia}`,
-  )
-    .all(ownerId, ...(media ? [media] : []), libraryReviewCutoff())
-    .filter(({ key, createdAt }) => hasGalleryMedia({ url: key, createdAt }))
-    .map(({ key }) => ({
-      key,
-      rank: libraryReviewRank(seed, key),
-    }))
-    .filter(({ rank }) => rank > cursor);
-  const page = entries
-    .sort((a, b) => (a.rank < b.rank ? -1 : a.rank > b.rank ? 1 : 0))
-    .slice(0, limit);
-  const records = galleryItems({ ownerId, named: page.map(({ key }) => key) });
-  const byKey = new Map(records.map((item) => [galleryKey(item), item]));
-  return {
-    items: page.map(({ key }) => byKey.get(key)),
-    nextCursor: entries.length > limit ? page.at(-1).rank : "",
-    remaining: entries.length,
-  };
-}
 
 /** Accept records a review without changing the rating. Undo returns the item to Review. */
 export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
@@ -1402,6 +1397,22 @@ export function onGalleryFilesDeleted(listener) {
   galleryFilesDeleted = listener;
 }
 
+/**
+ * The Extend's own clip a joined video was made from (replaceGalleryJob keeps it beside it), unless
+ * a gallery item shows that clip itself.
+ */
+function extensionClip(item) {
+  const media = mediaParams(item.url);
+  const base = /^(.+)-joined\.mp4$/.exec(media?.filename || "")?.[1];
+  const joined = base && mediaFile(media.filename, media.subfolder);
+  if (!joined) return null;
+  const name = fs
+    .readdirSync(path.dirname(joined))
+    .find((entry) => path.parse(entry).name === base && videoPattern.test(entry));
+  if (!name || jobOrItem(mediaUrls(name, media.subfolder).url).length) return null;
+  return mediaFile(name, media.subfolder);
+}
+
 export function deleteGalleryFiles(items) {
   galleryFilesDeleted(items);
   let deleted = 0;
@@ -1414,6 +1425,8 @@ export function deleteGalleryFiles(items) {
       const file = media && mediaFile(media.filename, media.subfolder);
       if (file) files.add(file);
     }
+    const extension = extensionClip(item);
+    if (extension) files.add(extension);
     for (const file of files) {
       try {
         fs.unlinkSync(file);

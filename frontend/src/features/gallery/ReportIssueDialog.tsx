@@ -1,4 +1,4 @@
-import { Alert, Button, Chip, Group, Modal, Stack, Text } from "@mantine/core";
+import { Alert, Button, Chip, Group, Stack, Text } from "@mantine/core";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 
@@ -7,12 +7,11 @@ import { failure } from "../../api";
 import type { MediaItem } from "../../types";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
 import { TextBox } from "../../ui/TextBox";
-import { usePhone } from "../../ui/usePhone";
 import { useReturnFocus } from "../../ui/useReturnFocus";
 import { proposalUndo } from "../generation/AskChange";
-import { changeSummary } from "../generation/changeSummary";
 import { assistantQuery } from "../generation/PromptAssistant";
 import { inspectImage } from "../taste/suggestions";
 import { itemAction } from "./itemActions";
@@ -114,7 +113,6 @@ export function ReportIssueDialog({
   onClose: () => void;
 }) {
   const id = useId();
-  const phone = usePhone();
   useReturnFocus();
   const fix = useReportIssue(item, { onQueued, inlineError: true, rateSource });
   const [picked, setPicked] = useState<string[]>([]);
@@ -150,14 +148,7 @@ export function ReportIssueDialog({
   const canInspect = item.type === "image";
   const issue = [picked.join(", "), details.trim()].filter(Boolean).join(": ");
   return (
-    <Modal
-      id={id}
-      opened
-      onClose={closeWhenTop(id, onClose)}
-      title="Report Issue"
-      size="sm"
-      fullScreen={phone}
-    >
+    <PhoneModal id={id} opened onClose={closeWhenTop(id, onClose)} title="Report Issue" size="sm">
       <form
         onSubmit={(event) => {
           event.preventDefault();
@@ -218,7 +209,7 @@ export function ReportIssueDialog({
             below={
               current ? (
                 <Text size="xs" c="dimmed">
-                  {changeSummary(current.before, current.after, 160) || current.after}
+                  Inspect Image added the issue it found.
                 </Text>
               ) : (
                 note && (
@@ -235,12 +226,12 @@ export function ReportIssueDialog({
             </Alert>
           )}
           <DialogFooter onCancel={onClose} pending={fix.isPending}>
-            <Button type="submit" disabled={!issue} loading={fix.isPending}>
+            <Button type="submit" disabled={!issue || fix.isPending}>
               Fix & Recreate
             </Button>
           </DialogFooter>
         </Stack>
       </form>
-    </Modal>
+    </PhoneModal>
   );
 }

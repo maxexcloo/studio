@@ -10,23 +10,29 @@ import {
 import { useRef } from "react";
 
 import type { GallerySort } from "../../../../shared/gallery-sort";
-import { guidingRoles, slotCapacity } from "../../../../shared/profiles";
+import {
+  type SlotMedia,
+  guidingRoles,
+  profileForRun,
+  slotCapacity,
+  slotMedia,
+} from "../../../../shared/profiles";
 import { titleCase } from "../../../../shared/titles";
 import { api, post } from "../../api";
 import type { GenerationInput, MediaItem, Profile, ReferenceAsset } from "../../types";
 import type { GalleryFilterValues } from "../gallery/GalleryFilters";
 import { galleryKey, galleryQuery } from "../gallery/queries";
-import { useDraft, useGeneration } from "./GenerationProvider";
+import { defaultProfile, useDraft, useGeneration } from "./GenerationProvider";
 import {
   type SlotLayout,
   addReference,
-  profileForBackend,
   referenceDetails,
   referenceGroup,
   referenceGroupAssets,
   referenceGroups,
   referencePatch,
   splitReferenceSlots,
+  takesReferences,
 } from "./payload";
 
 export const galleryReferenceType = "application/x-studio-gallery-item";
@@ -98,14 +104,24 @@ export function referenceCells(references: ReferenceAsset[], profile?: SlotLayou
   });
 }
 
-/** A chosen target, else the first role with room, else the only single-image role (replaced). */
+/** The media a slot takes: a picture, or a Gallery video as a clip or its sound. */
+export const targetMedia = (profile?: SlotLayout, slot?: string) =>
+  slotMedia(profile?.mediaInputs?.find((input) => input.id === slot));
+
+/**
+ * Among the slots taking `media`: a chosen target, else the first role with room, else the only
+ * single-reference role (replaced). A chosen slot taking other media has no target.
+ */
 export function nextReferenceTarget(
   references: ReferenceAsset[],
   profile?: SlotLayout,
   chosen?: ReferenceTarget | null,
+  media: SlotMedia = "image",
 ): ReferenceTarget | null {
-  const groups = referenceGroups(profile);
-  const { placed } = splitReferenceSlots(references, groups.flat());
+  const all = referenceGroups(profile);
+  if (chosen && targetMedia(profile, chosen.slot) !== media) return null;
+  const groups = all.filter((group) => slotMedia(group[0]) === media);
+  const { placed } = splitReferenceSlots(references, all.flat());
   const room = (group: (typeof groups)[number]) =>
     referenceGroupAssets(placed, group).length < slotCapacity(group);
   if (chosen?.replace && placed.some((asset) => referenceKey(asset) === chosen.replace))
@@ -115,6 +131,23 @@ export function nextReferenceTarget(
   const open = groups.find(room);
   if (open) return { slot: open[0].id };
   return groups.length === 1 && slotCapacity(groups[0]) === 1 ? { slot: groups[0][0].id } : null;
+}
+
+/** How many more references taking `media` the roles have empty places for. */
+export function referenceRoom(
+  references: ReferenceAsset[],
+  profile?: SlotLayout,
+  media: SlotMedia = "image",
+) {
+  const all = referenceGroups(profile);
+  const { placed } = splitReferenceSlots(references, all.flat());
+  return all
+    .filter((group) => slotMedia(group[0]) === media)
+    .reduce(
+      (room, group) =>
+        room + Math.max(0, slotCapacity(group) - referenceGroupAssets(placed, group).length),
+      0,
+    );
 }
 
 export function placeReference(
@@ -152,13 +185,8 @@ export function useReferenceList({
   input?: GenerationInput;
 } = {}) {
   const { getDraft, setDraft, profile: draftProfile } = useGeneration();
-  const draftInput = useDraft().input;
   // References belong to the backend a run with them uses.
-  const profile = profileForBackend(
-    selectedProfile || draftProfile,
-    (input || draftInput).profileBackend,
-    true,
-  );
+  const profile = profileForRun(selectedProfile || draftProfile, true);
   const own = useRef<ReferenceAsset[]>([]);
   if (value) own.current = value;
   function get() {
@@ -246,7 +274,8 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
       await client.invalidateQueries({ queryKey: galleryKey });
     },
   });
-  // A video gives one frame: `frame` milliseconds in, or its last.
+  // A video gives one frame (`frame` milliseconds in, or its last), or the whole clip in a chosen
+  // video or audio slot.
   const gallery = useMutation({
     mutationKey: composer ? composerGalleryPlacement.mutationKey : galleryPlacementKey,
     mutationFn: async ({
@@ -258,14 +287,16 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
       chosen?: ReferenceTarget | null;
       onAdded?: (count: number) => void;
     }) => {
+      const media = chosen ? targetMedia(latest.current.profile, chosen.slot) : "image";
+      const clip = type === "video" && media !== "image";
       const { asset } = await post<{ asset: ReferenceAsset }>(
         "/api/reference-assets/from-gallery",
         {
           galleryItemId: id,
-          ...(type === "video" ? { frame: frame ?? "last" } : {}),
+          ...(clip ? { clip } : type === "video" ? { frame: frame ?? "last" } : {}),
         },
       );
-      const count = place(asset, chosen);
+      const count = place(asset, chosen, clip ? media : "image");
       if (count !== undefined) onAdded?.(count);
       else if (composer) throw new Error("The draft no longer has room for the Gallery reference.");
     },
@@ -273,10 +304,10 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
   // A gallery reference arrives after a render, perhaps one that moved the draft to another profile.
   const latest = useRef(list);
   latest.current = list;
-  function place(asset: ReferenceAsset, chosen?: ReferenceTarget | null) {
+  function place(asset: ReferenceAsset, chosen?: ReferenceTarget | null, media?: SlotMedia) {
     const { get, profile, set } = latest.current;
     const references = get();
-    const target = nextReferenceTarget(references, profile, chosen);
+    const target = nextReferenceTarget(references, profile, chosen, media);
     if (!target) return;
     const next = placeReference(references, asset, profile, target);
     if (next === references) return;
@@ -299,10 +330,27 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
   ) {
     gallery.mutate({ item, chosen, onAdded });
   }
+  /** Places gallery items one after another while the draft has room; returns those placed. */
+  async function addGalleryItems(items: GalleryReference[]) {
+    const added: GalleryReference[] = [];
+    for (const item of items) {
+      const { get, profile } = latest.current;
+      if (!referenceRoom(get(), profile)) break;
+      try {
+        await gallery.mutateAsync({ item });
+      } catch {
+        // The MutationCache reports it; the rest stay unplaced.
+        break;
+      }
+      added.push(item);
+    }
+    return added;
+  }
   return {
     place,
     uploadFiles,
     addGalleryItem,
+    addGalleryItems,
     uploading: upload.isPending,
     adding: gallery.isPending,
   };
@@ -311,6 +359,39 @@ export function useReferencePlacement(list: ReferenceList, composer = false) {
 /** The composer's paste and drop targets fill the gallery draft's next empty slots. */
 export function useReferenceFiles() {
   return useReferencePlacement(useReferenceList());
+}
+
+/**
+ * The composer's model for references: its own where it takes them, else one that does (the
+ * account's default first). `choose(count)` selects one with room for `count` more images: the
+ * composer's own where it has it, else the first with the most room. `available` is false while no
+ * model can.
+ */
+export function useReferenceModel() {
+  const { profile, profiles, models, selectProfile, getDraft } = useGeneration();
+  const { kind } = useDraft().input;
+  const takes = takesReferences(profile);
+  const candidates = [profile, defaultProfile(models.data, kind), ...profiles].filter(
+    (candidate): candidate is Profile =>
+      candidate?.kind === kind && candidate.ready !== false && takesReferences(candidate),
+  );
+  return {
+    ready: Boolean(profile),
+    available: takes || candidates.length > 0,
+    choose: (count = 0) => {
+      const { references, input } = getDraft();
+      const room = (candidate: Profile) => {
+        const run = profileForRun(candidate, true);
+        return referenceRoom(referenceDetails(references, input, run), run);
+      };
+      const best = candidates.reduce<Profile | undefined>(
+        (chosen, candidate) =>
+          !chosen || (room(chosen) < count && room(candidate) > room(chosen)) ? candidate : chosen,
+        undefined,
+      );
+      if (best && best !== profile) selectProfile(best);
+    },
+  };
 }
 
 export function useGalleryReference(itemId?: string) {
@@ -326,6 +407,7 @@ export function useGalleryReference(itemId?: string) {
   return {
     mutate: (item: GalleryReference, options?: { onSuccess?: () => void }) =>
       placement.addGalleryItem(item, null, options?.onSuccess),
+    addAll: placement.addGalleryItems,
     isPending: itemId ? pending > 0 : placement.adding,
   };
 }

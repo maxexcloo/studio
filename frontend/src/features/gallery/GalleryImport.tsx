@@ -1,10 +1,11 @@
-import { Alert, Button, Menu, Modal, Stack, Text, TextInput } from "@mantine/core";
+import { Alert, Button, Menu, Stack, Text, TextInput } from "@mantine/core";
+import { useFileDialog } from "@mantine/hooks";
 import { notifications } from "@mantine/notifications";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronDown } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { useLocation, useSearchParams } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import { redlibPagePath } from "../../../../shared/redlib";
 import { api, failure, post } from "../../api";
 import { menuWidth } from "../../theme";
@@ -12,11 +13,12 @@ import { ActionMenuItems } from "../../ui/ActionBar";
 import { canReadClipboard, readClipboard } from "../../ui/clipboard";
 import { DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { PopupTooltip } from "../../ui/PopupTooltip";
 import { usePhone } from "../../ui/usePhone";
 import { useAccount } from "../auth/AccountGate";
-import { chipProps, iconChipProps } from "../generation/chip";
+import { useCivitaiLink } from "../civitai/useCivitaiLink";
+import { chipProps } from "../generation/chip";
 import { uploadTypes } from "../generation/references";
 import { GalleryRedlib } from "./GalleryRedlib";
 import { galleryKey } from "./queries";
@@ -73,31 +75,26 @@ export function useGalleryUpload(onUploaded: () => void) {
       }>("/api/gallery/import/link", { url: url.trim() }),
     onSuccess: (result) => {
       if (result.import) {
-        notifications.show({
-          color: result.import.state === "failed" ? "red" : undefined,
-          message:
-            result.import.state === "failed"
-              ? "The import failed. Library › Imports says why."
-              : `${result.import.title || "The link"} is in Library › Imports.`,
-        });
+        if (result.import.state === "failed")
+          failure("The import failed. Library › Imports says why.");
+        else
+          notifications.show({
+            message: `${result.import.title || "The link"} is in Library › Imports.`,
+          });
         return;
       }
       added();
       if (result.failed?.length)
-        notifications.show({
-          color: "red",
-          message: `${plural(result.imported || 0, "image")} added to Uploads. ${result.failed.map((entry) => `Image ${entry.image}: ${entry.error}`).join(" ")}`,
-        });
+        failure(
+          `${plural(result.imported || 0, "image")} added to Uploads. ${result.failed.map((entry) => `Image ${entry.image}: ${entry.error}`).join(" ")}`,
+        );
     },
   });
   async function upload(files: File[]) {
     const chosen = files.filter((file) => uploadTypes.includes(file.type));
     const skipped = files.length - chosen.length;
     if (!chosen.length) {
-      notifications.show({
-        color: "red",
-        message: "Choose PNG, JPEG or WebP images, or MP4 or WebM videos.",
-      });
+      failure("Choose PNG, JPEG or WebP images, or MP4 or WebM videos.");
       return;
     }
     setUploading(true);
@@ -119,21 +116,8 @@ export function useGalleryUpload(onUploaded: () => void) {
       .filter(Boolean)
       .join(" ");
     // The uploads show in the gallery; only what didn't arrive needs saying, with the first reason.
-    if (failed.length || skipped)
-      notifications.show({
-        color: failed.length ? "red" : undefined,
-        autoClose: failed.length ? 8000 : 4000,
-        message: (
-          <Stack gap={2}>
-            <Text size="sm">{summary}</Text>
-            {failed.length > 0 && (
-              <Text size="xs" c="dimmed" lineClamp={2}>
-                {failed[0]}
-              </Text>
-            )}
-          </Stack>
-        ),
-      });
+    if (failed.length) failure(`${summary} ${failed[0]}`);
+    else if (skipped) notifications.show({ message: summary });
     if (!uploaded) return;
     added();
   }
@@ -141,7 +125,7 @@ export function useGalleryUpload(onUploaded: () => void) {
 }
 
 /**
- * The gallery toolbar's Import ▾: files and folders uploaded, a link (a Reddit post, an image or
+ * The gallery toolbar's Import: Civitai and Reddit to browse, files and folders uploaded, a link (a Reddit post, an image or
  * video, or for administrators a Civitai or Hugging Face model) or the clipboard's images or link,
  * saved as the account's private uploads.
  */
@@ -157,25 +141,24 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
     else next.delete("redlib");
     void setParams(next, { replace: true, state: location.state });
   };
-  const { redlibEmbedUrl: redlibOrigin, redlibMultiUrl, redlibUrl } = useAccount().data ?? {};
+  const civitai = useCivitaiLink();
+  const { redlibEmbedUrl: redlibOrigin, redlibUrl } = useAccount().data ?? {};
   const separateRedlib = redlibOrigin && redlibOrigin !== window.location.origin;
   const [url, setUrl] = useState("");
   const closeImport = () => {
     if (!upload.link.isPending) setImporting(false);
   };
-  const filesInput = useRef<HTMLInputElement>(null);
-  const folderInput = useRef<HTMLInputElement>(null);
-  const take = (input: HTMLInputElement) => {
-    const files = [...(input.files || [])];
-    // Choosing the same files again still fires a change.
-    input.value = "";
+  const take = (list: FileList | null) => {
+    const files = [...(list || [])];
     if (files.length) void upload.upload(files);
   };
+  const filesDialog = useFileDialog({ accept: uploadTypes.join(","), onChange: take });
+  const folderDialog = useFileDialog({ directory: true, onChange: take });
   const paste = () =>
     void readClipboard().then(({ files, text }) => {
       if (files.length) void upload.upload(files);
       else if (/^https?:\/\/\S+$/i.test(text)) upload.link.mutate(text, { onError: failure });
-      else notifications.show({ message: "The clipboard has no image or link." });
+      else failure("The clipboard has no image or link.");
     }, failure);
   return (
     <>
@@ -183,11 +166,11 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
         <PopupTooltip label="Import" disabled={!phone}>
           <Menu.Target>
             <Button
-              {...(phone ? iconChipProps : chipProps)}
+              {...chipProps}
+              px={phone ? 4 : undefined}
               aria-label="Import"
-              loading={upload.uploading || (upload.link.isPending && !importing)}
+              disabled={upload.uploading || (upload.link.isPending && !importing)}
               leftSection={phone ? undefined : <icons.import size={15} />}
-              rightSection={phone ? undefined : <ChevronDown size={14} />}
             >
               {phone ? <icons.import size={16} /> : "Import"}
             </Button>
@@ -197,12 +180,18 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           <ActionMenuItems
             groups={[
               [
+                {
+                  id: "browse-civitai",
+                  label: "Browse Civitai…",
+                  icon: icons.browse,
+                  onClick: () => civitai.open("models"),
+                },
                 ...(separateRedlib
                   ? [
                       {
-                        id: "browse-redlib",
-                        label: "Browse Redlib…",
-                        icon: icons.link,
+                        id: "browse-reddit",
+                        label: "Browse Reddit…",
+                        icon: icons.browse,
                         onClick: () => {
                           upload.link.reset();
                           setRedlibPage("/");
@@ -210,6 +199,8 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                       },
                     ]
                   : []),
+              ],
+              [
                 ...(canReadClipboard()
                   ? [
                       {
@@ -235,13 +226,13 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
                   id: "upload-files",
                   label: "Upload Files…",
                   icon: icons.upload,
-                  onClick: () => filesInput.current?.click(),
+                  onClick: filesDialog.open,
                 },
                 {
                   id: "upload-folder",
                   label: "Upload Folder…",
                   icon: icons.uploadFolder,
-                  onClick: () => folderInput.current?.click(),
+                  onClick: folderDialog.open,
                 },
               ],
             ]}
@@ -253,18 +244,16 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
           key={redlibPage}
           initialPath={redlibPage}
           origin={redlibOrigin}
-          multiOrigin={redlibMultiUrl}
           site={redlibUrl ?? redlibOrigin}
           upload={upload}
           onClose={() => setRedlibPage()}
         />
       )}
-      <Modal
+      <PhoneModal
         opened={importing}
         onClose={closeImport}
         title="Import From URL"
         size="md"
-        fullScreen={phone}
         closeOnClickOutside={!upload.link.isPending}
         closeOnEscape={!upload.link.isPending}
         closeButtonProps={{ "aria-label": "Close", disabled: upload.link.isPending }}
@@ -296,30 +285,13 @@ export function GalleryImport({ upload }: { upload: ReturnType<typeof useGallery
             />
             {upload.link.error && <Alert color="red">{upload.link.error.message}</Alert>}
             <DialogFooter onCancel={closeImport} pending={upload.link.isPending}>
-              <Button type="submit" loading={upload.link.isPending} disabled={!url.trim()}>
+              <Button type="submit" disabled={!url.trim() || upload.link.isPending}>
                 Import
               </Button>
             </DialogFooter>
           </Stack>
         </form>
-      </Modal>
-      <input
-        ref={filesInput}
-        type="file"
-        multiple
-        hidden
-        accept={uploadTypes.join(",")}
-        aria-label="Upload Files"
-        onChange={(event) => take(event.currentTarget)}
-      />
-      <input
-        ref={folderInput}
-        type="file"
-        hidden
-        aria-label="Upload Folder"
-        {...{ webkitdirectory: "" }}
-        onChange={(event) => take(event.currentTarget)}
-      />
+      </PhoneModal>
     </>
   );
 }

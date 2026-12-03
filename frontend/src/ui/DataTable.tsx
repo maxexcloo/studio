@@ -21,6 +21,7 @@ import { LoadingState } from "./LoadingState";
 import { NameWithFlags } from "./NameWithFlags";
 import { PopupTooltip } from "./PopupTooltip";
 import { PreviewList } from "./PreviewList";
+import { selectable } from "./selectable";
 import { usePhone } from "./usePhone";
 
 import classes from "./DataTable.module.css";
@@ -65,6 +66,14 @@ export const compareNames = new Intl.Collator(undefined, {
   sensitivity: "base",
 }).compare;
 
+/** A filename's underscores and dots offer line breaks, so it wraps between its words. */
+const softBreaks = (name: ReactNode) =>
+  typeof name === "string"
+    ? name
+        .split(/(?<=[_.])/)
+        .flatMap((part, index) => (index ? [<wbr key={index} />, part] : [part]))
+    : name;
+
 /**
  * A record's name, any `flags` after it and its detail in its table's main cell; with `onOpen` the
  * name opens the record (its row menu's first action, named by `openLabel`) and shows any
@@ -103,12 +112,12 @@ export function TableRecord({
         aria-label={openLabel}
         onClick={onOpen}
       >
-        {name}
+        {softBreaks(name)}
       </Anchor>
     </Tooltip>
   ) : (
     <Text size="sm" fw={500} className={classes.recordText}>
-      {name}
+      {softBreaks(name)}
     </Text>
   );
   return (
@@ -169,7 +178,7 @@ export function DataTable<T>({
   /** The text the query matches; every word of the query must appear. */
   searchText?: SearchText<T>;
   initialSort?: Sort;
-  /** Shown when there are no rows; a query that hides every row shows No Matches. */
+  /** Shown when there are no rows; a query that hides every row shows "No matches." */
   empty: ReactNode;
   /** Keeps the empty line to its own height, for a section that holds several lists. */
   compact?: boolean;
@@ -190,7 +199,7 @@ export function DataTable<T>({
   if (loading) return <LoadingState fill={compact} view={!compact} label={loading} />;
   const matching = filterTableRows(rows, query, searchText);
   if (!matching.length) {
-    const line = rows.length ? "No Matches" : empty;
+    const line = rows.length ? "No matches." : empty;
     return typeof line === "string" ? <EmptyState fill={compact}>{line}</EmptyState> : line;
   }
   const sortValue = columns.find((column) => column.key === sort?.key)?.sortValue;
@@ -272,14 +281,24 @@ export function DataTable<T>({
           const name = rowName(row);
           const actions = rowActions?.(row);
           const key = rowKey(row);
+          const selected = selection?.selected.has(key) ?? false;
           return (
-            <Table.Tr key={key} aria-label={name}>
+            <Table.Tr
+              key={key}
+              aria-label={name}
+              {...(selection &&
+                selectable(
+                  selected,
+                  () => selection.onChange([key], !selected),
+                  selection.disabled,
+                ))}
+            >
               {selection && (
                 <Table.Td>
                   <Checkbox
                     size="sm"
                     aria-label={`Select ${name}`}
-                    checked={selection.selected.has(key)}
+                    checked={selected}
                     disabled={selection.disabled}
                     onChange={(event) => selection.onChange([key], event.currentTarget.checked)}
                   />

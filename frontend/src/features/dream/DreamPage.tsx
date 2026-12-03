@@ -1,6 +1,5 @@
 import {
   ActionIcon,
-  Alert,
   Button,
   Group,
   ScrollArea,
@@ -11,21 +10,22 @@ import {
   VisuallyHidden,
 } from "@mantine/core";
 import { useInfiniteQuery, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type SetStateAction, useEffect, useId, useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { type SetStateAction, useEffect, useId, useRef, useState } from "react";
+import { Navigate, useNavigate, useParams } from "react-router";
 
 import { dreamCardCounts } from "../../../../shared/dream";
+import { plural } from "../../../../shared/plural";
 import { post } from "../../api";
 import { EmptyState } from "../../ui/EmptyState";
 import { icons } from "../../ui/icons";
 import { LoadFailed } from "../../ui/LoadFailed";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
+import { ToolbarAction } from "../../ui/SectionToolbar";
 import { useFailureBanner } from "../../ui/useFailureBanner";
 import { usePhone } from "../../ui/usePhone";
 import { ViewMenu } from "../../ui/ViewMenu";
 import { useRemembered } from "../auth/useRemembered";
-import { reviewSuggestionCount } from "../gallery/usePrefetchResultSuggestions";
+import { galleryViewPath } from "../gallery/viewerLink";
 import { DiscardedDreams } from "./DiscardedDreams";
 import { DreamAllocation } from "./DreamAllocation";
 import { DreamDeck, type Judgement } from "./DreamDeck";
@@ -41,7 +41,6 @@ import {
   dreamQuery,
   dreamQuota,
   historyQuery,
-  libraryReviewQuery,
 } from "./queries";
 
 import toolbarClasses from "../../ui/PageToolbar.module.css";
@@ -71,10 +70,10 @@ function Empty({ dream }: { dream: Dream }) {
           )
         }
       >
-        Dream Is Off
+        Dream is off.
       </EmptyState>
     );
-  if (dream.status === "paused") return <EmptyState fill>Dream Is Paused</EmptyState>;
+  if (dream.status === "paused") return <EmptyState fill>Dream is paused.</EmptyState>;
   const quota = dreamQuota(dream);
   return (
     <EmptyState
@@ -86,7 +85,7 @@ function Empty({ dream }: { dream: Dream }) {
         </Stack>
       }
     >
-      Nothing New Yet
+      Nothing new yet.
     </EmptyState>
   );
 }
@@ -94,8 +93,8 @@ function Empty({ dream }: { dream: Dream }) {
 const views = [
   [
     { value: "dream", label: "Dream" },
-    { value: "library", label: "Library Review" },
     { value: "projects", label: "Projects" },
+    { value: "review", label: "Review" },
     { value: "week", label: "This Week" },
   ],
   [
@@ -105,25 +104,11 @@ const views = [
 ] as const;
 const mediaLabels = { image: "Images", video: "Videos" };
 
-function useLibraryReview(seed: string, media: DreamMedia, decided: Set<string>, enabled: boolean) {
-  const query = useInfiniteQuery({ ...libraryReviewQuery(seed, media), enabled });
-  const items = useMemo(
-    () =>
-      query.data?.pages.flatMap((page) => page.items.filter(({ id }) => !decided.has(id))) ?? [],
-    [decided, query.data],
-  );
-  const lastPage = query.data?.pages.at(-1);
-  const remaining = (lastPage ? lastPage.remaining - lastPage.items.length : 0) + items.length;
-  return { query, items, remaining };
-}
-
-/** Dream's unseen results and comparisons, Library review, and their related views. */
+/** Dream's unseen results and comparisons and their related views. Review opens Gallery Review. */
 export function DreamPage() {
   const phone = usePhone();
   const [media, setMedia] = useRemembered<DreamMedia>("dream-media", "image");
-  const [seed] = useState(() => crypto.randomUUID());
   const [dreamDecided, setDreamDecided] = useState<Set<string>>(() => new Set());
-  const [libraryDecided, setLibraryDecided] = useState<Set<string>>(() => new Set());
   const [returned, setReturned] = useState<DreamItem[]>([]);
   const [histories, setHistories] = useState<Partial<Record<string, Judgement[]>>>({});
   const [creatingProject, setCreatingProject] = useState(false);
@@ -136,12 +121,8 @@ export function DreamPage() {
     views.flat().find(({ value }) => value === param) ?? views[0][0];
   if (view !== "projects" && creatingProject) setCreatingProject(false);
   const navigate = useNavigate();
-  const reviewing = view === "library";
-  const imageReview = useLibraryReview(seed, "image", libraryDecided, reviewing);
-  const videoReview = useLibraryReview(seed, "video", libraryDecided, reviewing);
-  const reviews = { image: imageReview, video: videoReview };
-  const { query: library, items: libraryItems } = reviews[media];
   const visited = useRef(false);
+  const reviewing = view === "review";
   useEffect(() => {
     if (reviewing || visited.current) return;
     visited.current = true;
@@ -172,27 +153,7 @@ export function DreamPage() {
       ? activity[kind]?.items.length
       : view === "discarded"
         ? discards[kind]?.pages[0]?.total
-        : reviewing
-          ? reviews[kind].remaining
-          : count?.[kind === "image" ? "images" : "videos"];
-
-  useEffect(() => {
-    if (
-      reviewing &&
-      libraryItems.length <= reviewSuggestionCount &&
-      library.hasNextPage &&
-      !library.isFetchingNextPage &&
-      !library.isFetchNextPageError
-    )
-      void library.fetchNextPage();
-  }, [
-    reviewing,
-    libraryItems.length,
-    library.hasNextPage,
-    library.isFetchingNextPage,
-    library.isFetchNextPageError,
-    library.fetchNextPage,
-  ]);
+        : count?.[kind === "image" ? "images" : "videos"];
   const deckKey = `${view}:${media}`;
   const history = histories[deckKey] ?? [];
   const setHistory = (update: SetStateAction<Judgement[]>) =>
@@ -223,17 +184,12 @@ export function DreamPage() {
       }))}
     />
   );
+  if (reviewing) return <Navigate to={galleryViewPath(media, "review")} replace />;
   return (
     <div className={classes.page}>
       <VisuallyHidden component="h1">{viewLabel}</VisuallyHidden>
       <div className={toolbarClasses.band}>
-        <Group
-          role="group"
-          aria-label="Dream Toolbar"
-          gap="xs"
-          mih={44}
-          wrap={phone ? "wrap" : "nowrap"}
-        >
+        <Group role="group" aria-label="Dream Toolbar" gap="xs" mih={44} wrap="nowrap">
           <ViewMenu
             label="Dream View"
             value={view}
@@ -244,6 +200,7 @@ export function DreamPage() {
           {waiting && <VisuallyHidden id={waitingId}>{waiting}</VisuallyHidden>}
           {selector}
           <Group gap={4} wrap="nowrap" ml="auto">
+            {data && <DreamAllocation dream={data} />}
             {data?.settings.enabled && (
               <Tooltip label={data.settings.paused ? "Resume Dream" : "Pause Dream"}>
                 <ActionIcon
@@ -258,16 +215,12 @@ export function DreamPage() {
               </Tooltip>
             )}
             {view === "projects" && (
-              <Button
-                size="compact-sm"
-                variant="default"
-                leftSection={<icons.add size={14} />}
+              <ToolbarAction
+                label="New Project"
+                icon={icons.add}
                 onClick={() => setCreatingProject(true)}
-              >
-                New Project
-              </Button>
+              />
             )}
-            {data && <DreamAllocation dream={data} />}
           </Group>
         </Group>
       </div>
@@ -288,16 +241,16 @@ export function DreamPage() {
             />
           </Stack>
         </ScrollArea>
-      ) : !reviewing && dream.isPending ? (
+      ) : dream.isPending ? (
         <LoadingState fill label="Loading Dream" />
-      ) : !reviewing && dream.isError ? (
-        <LoadFailed error={dream.error}>Couldn't Load Dream</LoadFailed>
+      ) : dream.isError ? (
+        <LoadFailed error={dream.error}>Couldn't load Dream.</LoadFailed>
       ) : (
         <DreamDeck
           key={deckKey}
           media={media}
           items={deckUnseen}
-          setDecided={reviewing ? setLibraryDecided : setDreamDecided}
+          setDecided={setDreamDecided}
           history={history}
           setHistory={setHistory}
           returnItems={(items) =>
@@ -306,34 +259,7 @@ export function DreamPage() {
               ...items,
             ])
           }
-          libraryItems={reviewing ? libraryItems : undefined}
-          libraryWaiting={
-            reviewing &&
-            (library.isPending ||
-              library.isFetchingNextPage ||
-              (library.hasNextPage && !library.isFetchNextPageError))
-          }
-          empty={
-            reviewing ? (
-              library.isError ? (
-                <Alert color="red" title="Couldn't Load the Library">
-                  <Button
-                    size="compact-sm"
-                    variant="default"
-                    onClick={() =>
-                      void (library.hasNextPage ? library.fetchNextPage() : library.refetch())
-                    }
-                  >
-                    Retry
-                  </Button>
-                </Alert>
-              ) : (
-                <EmptyState fill>Library Review Complete</EmptyState>
-              )
-            ) : (
-              <Empty dream={data!} />
-            )
-          }
+          empty={<Empty dream={data!} />}
         />
       )}
     </div>

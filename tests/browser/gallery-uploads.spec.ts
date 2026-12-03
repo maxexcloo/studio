@@ -7,6 +7,7 @@ import { expect, test } from "@playwright/test";
 import {
   fixtures,
   image,
+  openTemplateGroup,
   selectionMenuItem,
   showOnly,
   signIn,
@@ -36,13 +37,14 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
     const body = route.request().postDataBuffer()?.toString("latin1") || "";
     sent.push(body.match(/filename="([^"]+)"/)?.[1] || "");
     return body.includes("broken.png")
-      ? route.fulfill({ status: 400, json: { ok: false, error: "That image can't be read." } })
+      ? route.fulfill({ status: 400, json: { error: "That image can't be read." } })
       : route.fallback();
   });
   await page.goto("/images");
 
   await page.getByRole("button", { name: "Import", exact: true }).click();
   await expect(page.getByRole("menuitem")).toHaveText([
+    "Browse Civitai…",
     "From Clipboard",
     "From URL…",
     "Upload Files…",
@@ -51,10 +53,11 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
   const chooser = page.waitForEvent("filechooser");
   await page.getByRole("menuitem", { name: "Upload Files…", exact: true }).click();
   await (await chooser).setFiles([png("one.png"), png("broken.png"), png("two.png")]);
-  const notice = page.getByText("Uploaded 2 files to Uploads. 1 file failed.", { exact: true });
-  await expect(notice).toBeVisible();
   await expect(
-    page.getByText("broken.png: That image can't be read.", { exact: true }),
+    page.getByText(
+      "Uploaded 2 files to Uploads. 1 file failed. broken.png: That image can't be read.",
+      { exact: true },
+    ),
   ).toBeVisible();
   expect(sent).toEqual(["one.png", "broken.png", "two.png"]);
   // A failure is a timed banner, dismissed sooner here.
@@ -73,7 +76,10 @@ test("Import uploads many files or a folder, lists each failure and shows the ne
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), "studio-upload-folder-"));
   fs.writeFileSync(path.join(folder, "three.png"), "three");
   fs.writeFileSync(path.join(folder, "notes.txt"), "notes");
-  await page.locator('input[aria-label="Upload Folder"]').setInputFiles(folder);
+  const folderChooser = page.waitForEvent("filechooser");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Upload Folder…", exact: true }).click();
+  await (await folderChooser).setFiles(folder);
   await expect(
     page.getByText("Uploaded 1 file to Uploads. 1 other file skipped.", { exact: true }),
   ).toBeVisible();
@@ -206,6 +212,7 @@ test("A Recreate template on an upload queues a new version of the upload", asyn
   await showOnly(page, "Uploads");
   await page.getByRole("button", { name: "Open image: Imported Barn", exact: true }).click();
   await viewerChangeMenu(page, "Recreate");
+  await openTemplateGroup(page, "General");
   await page.getByRole("menuitem", { name: "After Dark", exact: true }).click();
   await expect.poll(() => state.jobs.length).toBe(1);
   expect(state.jobs[0]).toMatchObject({
@@ -227,7 +234,7 @@ test("An ordinary account imports a Reddit post From URL with retry and partial 
     if (requests.length === 1)
       return route.fulfill({
         status: 400,
-        json: { ok: false, error: "Reddit is unavailable. Try again." },
+        json: { error: "Reddit is unavailable. Try again." },
       });
     state.gallery.push({
       id: "reddit-bird",
@@ -279,6 +286,7 @@ test("An ordinary account imports a Reddit post From URL with retry and partial 
 
 test("Redlib imports the post selected in its private frame after an explicit action", async ({
   baseURL,
+  isMobile,
   page,
 }) => {
   const { preferences } = await fixtures(page);
@@ -289,8 +297,6 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   ];
   const origin = "https://redlib.example.test";
   const native = "https://reddit.example.test";
-  const multi = "https://lists.example.test";
-  const list = `${multi}/Local-Photos`;
   const newFeedPath = "/r/alpine+landscape";
   const postPath = "/comments/alpine123?sort=new";
   const wrappedPost = "/images?" + new URLSearchParams({ redlib: postPath });
@@ -303,16 +309,18 @@ test("Redlib imports the post selected in its private frame after an explicit ac
         mode: "single-user",
         redlibEmbedUrl: origin,
         redlibUrl: native,
-        redlibMultiUrl: multi,
       },
     }),
   );
+  const frames: string[] = [];
   await page.context().route(`${origin}/**`, (route) => {
-    const post = new URL(route.request().url()).pathname === "/comments/alpine123";
+    const url = new URL(route.request().url());
+    frames.push(url.pathname + url.search);
+    const post = url.pathname === "/comments/alpine123";
     return route.fulfill({
       contentType: "text/html",
       headers: { "Content-Security-Policy": `frame-ancestors ${studioOrigin}` },
-      body: `<a href="${postPath}">Alpine Post</a>
+      body: `<a href="${postPath}">Alpine Post</a> <a href="/u/Alpine-Fan">u/Alpine-Fan</a>
         <a href="${postPath}" target="_blank" rel="noopener">Open Post in New Tab</a><script>
         if (self === top) location.replace(${JSON.stringify(studioOrigin + wrappedPost)});
         addEventListener("message", event => {
@@ -323,9 +331,9 @@ test("Redlib imports the post selected in its private frame after an explicit ac
       </script>`,
     });
   });
-  await page.route("**/api/gallery/import/reddit/feed", (route) => {
-    expect(route.request().postDataJSON()).toEqual({ url: list });
-    return route.fulfill({ json: { path: newFeedPath } });
+  await page.route("**/api/gallery/import/reddit/status", (route) => {
+    const { subreddit } = route.request().postDataJSON();
+    return route.fulfill({ json: { status: subreddit === "landscape" ? "banned" : "available" } });
   });
   await page.route("**/api/gallery/import/reddit/inspect", (route) => {
     const { url, checkMetadata } = route.request().postDataJSON();
@@ -333,6 +341,7 @@ test("Redlib imports the post selected in its private frame after an explicit ac
     inspections.push(checkMetadata);
     return route.fulfill({
       json: {
+        author: "Alpine-Fan",
         images: 3,
         videos: 0,
         metadata: checkMetadata ? "present" : "unavailable",
@@ -347,41 +356,146 @@ test("Redlib imports the post selected in its private frame after an explicit ac
 
   await page.goto("/images");
   await page.getByRole("button", { name: "Import", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Browse Redlib…", exact: true }).click();
-  const browser = page.getByRole("dialog", { name: "Browse Redlib" });
+  await page.getByRole("menuitem", { name: "Browse Reddit…", exact: true }).click();
+  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
   const importPost = browser.getByRole("button", { name: "Import", exact: true });
-  await expect(browser.getByText("Open a post to import its media.")).toBeVisible();
+  const actions = browser.getByRole("button", { name: "Actions", exact: true });
+  const lists = browser.getByRole("button", { name: "Lists", exact: true });
+  /** Opens a list in Lists, or with `entry` opens that entry. */
+  const openList = async (list: string, entry?: string) => {
+    await lists.click();
+    await page.getByRole("button", { name: list, exact: true }).click();
+    if (entry) await page.getByRole("button", { name: entry, exact: true }).click();
+  };
+  // One bar at the top: the frame fills the rest, with no footer and no way out to a new tab.
   await expect
     .poll(() =>
       browser
         .locator('iframe[title="Redlib"]')
-        .evaluate((frame) => frame.getBoundingClientRect().height / window.innerHeight),
+        .evaluate((frame) => frame.getBoundingClientRect().bottom / window.innerHeight),
     )
-    .toBeGreaterThan(0.75);
+    .toBeGreaterThan(0.95);
+  await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveCount(0);
   await page.evaluate(() =>
     window.postMessage({ type: "studio:redlib:post", postId: "elsewhere" }, window.location.origin),
   );
-  await expect(importPost).toBeDisabled();
+  // Import shows only on a post.
+  await expect(importPost).toBeHidden();
   for (const name of ["Alpine", "Weekend"]) {
-    await browser.getByRole("combobox", { name: "Redlib Feed" }).click();
-    await page.getByRole("option", { name, exact: true }).click();
+    // Single subreddits list together; opening one opens it in its default view.
+    await openList("Subreddits", name);
     await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
       "src",
-      origin + feedPath,
+      origin + feedPath + "/hot",
     );
-    await expect(browser.getByText("Open a post to import its media.")).toBeVisible();
+    // A subreddit's page offers its bookmark, here already one of the feeds.
+    await expect(browser.getByRole("button", { name: "Bookmark r/alpine" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   }
-  await browser.getByRole("button", { name: "Add Feed…" }).click();
-  const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
-  await addFeed.getByRole("textbox", { name: "Redlib Feed Link" }).fill(list);
-  await addFeed.getByRole("button", { name: "Create" }).click();
-  await expect(addFeed).toBeHidden();
-  await expect(browser.getByRole("combobox", { name: "Redlib Feed" })).toHaveValue("Local-Photos");
+  // Choosing a sort over time opens it in the remembered period, which feeds then open in.
+  await browser.getByRole("button", { name: "View", exact: true }).click();
+  await page.getByRole("menuitemradio", { name: "Top" }).click();
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
     "src",
-    origin + newFeedPath,
+    origin + feedPath + "/top?t=week",
+  );
+  await browser.getByRole("button", { name: "Refresh" }).click();
+  await expect
+    .poll(() => frames.filter((path) => path === feedPath + "/top?t=week").length)
+    .toBe(2);
+  // Studio's search replaces Redlib's own.
+  if (isMobile) await browser.getByRole("button", { name: "Search Reddit" }).click();
+  await browser.getByRole("textbox", { name: "Search Reddit" }).fill("alpine lakes");
+  await browser.getByRole("textbox", { name: "Search Reddit" }).press("Enter");
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/search?q=alpine+lakes&sort=relevance&t=all",
+  );
+  await lists.click();
+  await page.getByRole("button", { name: "New Feed", exact: true }).click();
+  const addFeed = page.getByRole("dialog", { name: "New Redlib Feed" });
+  await addFeed.getByRole("textbox", { name: "Name" }).fill("Local Photos");
+  await addFeed.getByRole("textbox", { name: "Subreddits" }).fill(`Landscape ${native}/r/alpine`);
+  await addFeed.getByRole("button", { name: "Create" }).click();
+  await expect(addFeed).toBeHidden();
+  await expect(browser.getByText("Local Photos", { exact: true })).toBeVisible();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + newFeedPath + "/top?t=week",
+  );
+  // A feed of several subreddits is a list of them, edited from its heading.
+  await openList("Local Photos");
+  await page.getByRole("button", { name: "Edit", exact: true }).click();
+  const editFeed = page.getByRole("dialog", { name: "Edit Redlib Feed" });
+  await editFeed.getByRole("textbox", { name: "Add Subreddits" }).fill("r/Glaciers");
+  await editFeed.getByRole("button", { name: "Add", exact: true }).click();
+  await editFeed.getByRole("button", { name: "Check Availability" }).click();
+  await expect(editFeed.getByText("Checked 3 of 3 · 1 banned")).toBeVisible();
+  const banned = editFeed.getByRole("row", { name: "r/landscape" });
+  await expect(banned.getByText("Banned", { exact: true })).toBeVisible();
+  await banned.getByRole("checkbox", { name: "Select r/landscape" }).check();
+  await editFeed.getByRole("button", { name: "Move To", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
+  await editFeed.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(editFeed).toBeHidden();
+  expect(preferences.preferences.redlibFeeds).toEqual([
+    { id: "alpine", name: "Alpine", path: feedPath },
+    { id: "weekend", name: "Weekend", path: "/r/alpine+landscape" },
+    expect.objectContaining({ name: "Local Photos", path: "/r/alpine+glaciers" }),
+  ]);
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+glaciers/top?t=week",
+  );
+  await openList("Local Photos");
+  await page.getByRole("button", { name: "Remove r/glaciers" }).click();
+  await expect
+    .poll(() => preferences.preferences.redlibFeeds)
+    .toContainEqual(expect.objectContaining({ name: "Local Photos", path: "/r/alpine" }));
+  // Left with one subreddit, Local Photos lists with the others; Back to Lists leaves a list.
+  await page.getByRole("button", { name: "Weekend", exact: true }).click();
+  await page.getByRole("button", { name: "Back to Lists" }).click();
+  await page.getByRole("button", { name: "Open Weekend" }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+landscape/top?t=week",
+  );
+  const subreddits = browser.getByRole("button", { name: "Subreddits", exact: true });
+  await subreddits.click();
+  await page.getByRole("menuitem", { name: "r/alpine", exact: true }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine/top?t=week",
+  );
+  await subreddits.click();
+  await page.getByRole("menuitem", { name: "Weekend", exact: true }).click();
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + "/r/alpine+landscape/top?t=week",
   );
   const frame = page.frameLocator('iframe[title="Redlib"]');
+  const bookmarkUser = browser.getByRole("button", { name: "Bookmark u/Alpine-Fan" });
+  const userFeed = { name: "u/Alpine-Fan", path: "/user/Alpine-Fan/submitted" };
+  await frame.getByRole("link", { name: "u/Alpine-Fan" }).click();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
+  await bookmarkUser.click();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "true");
+  await expect(browser.getByText(userFeed.name, { exact: true })).toBeVisible();
+  await expect
+    .poll(() => preferences.preferences.redlibFeeds)
+    .toContainEqual(expect.objectContaining(userFeed));
+  await openList("Users", userFeed.name);
+  await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute(
+    "src",
+    origin + userFeed.path + "?sort=new",
+  );
+  // Actions are only a post's.
+  await expect(actions).toBeHidden();
+  await bookmarkUser.click();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
+  expect(preferences.preferences.redlibFeeds).toHaveLength(3);
   const opened = page.context().waitForEvent("page");
   await frame.getByRole("link", { name: "Open Post in New Tab" }).click();
   const tab = await opened;
@@ -390,14 +504,14 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await page.goto(wrappedPost);
   await expect(browser.locator('iframe[title="Redlib"]')).toHaveAttribute("src", origin + postPath);
   await expect(importPost).toBeEnabled();
-  await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
-  await expect(browser.getByRole("link", { name: "Open Redlib in New Tab" })).toHaveAttribute(
-    "href",
-    wrappedPost,
-  );
+  if (!isMobile) await expect(browser.getByText("3 Images", { exact: true })).toBeVisible();
+  await expect(bookmarkUser).toHaveAttribute("aria-pressed", "false");
   expect(inspections).toEqual([false]);
-  await browser.getByRole("button", { name: "Check AI Metadata" }).click();
-  await expect(browser.getByText("AI Metadata Found", { exact: true })).toBeVisible();
+  await actions.click();
+  await page.getByRole("menuitem", { name: "Check AI Metadata" }).click();
+  await actions.click();
+  await expect(page.getByRole("menuitem", { name: "AI Metadata Found" })).toBeDisabled();
+  await page.keyboard.press("Escape");
   expect(inspections).toEqual([false, true]);
   expect(imported).toEqual([]);
   await importPost.click();
@@ -407,4 +521,49 @@ test("Redlib imports the post selected in its private frame after an explicit ac
   await resultSet.click();
   await expect(browser).toBeHidden();
   await expect.poll(() => page.evaluate(() => history.state?.usr?.set)).toBe("reddit:alpine123");
+});
+
+test("Browse Reddit recreates a single image as a composer draft @shared", async ({
+  baseURL,
+  page,
+}) => {
+  await fixtures(page);
+  const origin = "https://redlib.example.test";
+  const postId = "alpine123";
+  const postPath = `/comments/${postId}`;
+  const prompt = "Blue alpine ridges at sunrise";
+  await page.route("**/api/accounts/status", (route) =>
+    route.fulfill({ json: { mode: "single-user", redlibUrl: origin, redlibEmbedUrl: origin } }),
+  );
+  await page.route("**/api/assistant", (route) =>
+    route.fulfill({
+      json: { available: true, vision: true, presets: [], themes: [], changes: [] },
+    }),
+  );
+  await page.context().route(`${origin}${postPath}`, (route) =>
+    route.fulfill({
+      contentType: "text/html",
+      headers: { "Content-Security-Policy": `frame-ancestors ${new URL(baseURL!).origin}` },
+      body: `<script>
+        addEventListener("message", event => {
+          if (event.source !== parent || event.data?.type !== "studio:redlib:identify") return;
+          parent.postMessage({ type: "studio:redlib:post", postId: ${JSON.stringify(postId)}, path: location.pathname }, event.origin);
+        });
+      </script>`,
+    }),
+  );
+  await page.route("**/api/gallery/import/reddit/inspect", (route) =>
+    route.fulfill({ json: { images: 1, videos: 0, recreatable: true, metadata: "unavailable" } }),
+  );
+  await page.route("**/api/gallery/import/reddit/recreate", (route) => {
+    expect(route.request().postDataJSON()).toEqual({ url: `https://www.reddit.com${postPath}` });
+    return route.fulfill({ json: { prompt } });
+  });
+
+  await page.goto("/images?" + new URLSearchParams({ redlib: postPath }));
+  const browser = page.getByRole("dialog", { name: "Browse Reddit" });
+  await browser.getByRole("button", { name: "Actions" }).click();
+  await page.getByRole("menuitem", { name: "Recreate", exact: true }).click();
+  await expect(browser).toBeHidden();
+  await expect(page.getByRole("textbox", { name: "Prompt", exact: true })).toHaveValue(prompt);
 });

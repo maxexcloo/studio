@@ -64,9 +64,6 @@ export function suggestionChoices(kind: "image" | "video" | "card", uncensored: 
       : kind === "video"
         ? promptInstruction("suggestion-video")
         : uncensored && promptInstruction("suggestion-appearance"),
-    kind === "video" &&
-      !uncensored &&
-      "Never make a body part's bounce, jiggle or sway the idea; the body moves naturally within whatever action you choose.",
     uncensored && kind !== "card" && promptInstruction("suggestion-extended"),
   ]
     .filter(Boolean)
@@ -90,8 +87,8 @@ export const filler = Object.freeze([
 export const avoidFiller = (words: readonly string[] = filler) =>
   `Leave out filler and stacked quality tags that show nothing (${words.join(", ")}): name what is actually seen instead.`;
 
-// Guide parts about settings, provenance or running the model; writing needs only what shapes the prompt.
-const omittedGuideKeys = new Set(["operator", "reviewed_on", "sampling", "sources"]);
+// Guide parts about settings, provenance, licensing or running the model; writing needs only what shapes the prompt.
+const omittedGuideKeys = new Set(["licence", "operator", "reviewed_on", "sampling", "sources"]);
 // A listed rule about running the model (steps, CFG, samplers, sizes, nodes) that says nothing about wording.
 const operatorNote =
   /\b(\d+[- ]steps?|steps|cfg|guidance|sampler|scheduler|sigmas?|denoise|megapixels?|\d+(\.\d+)?\s*mp|gpus?|checkpoint|node|workflow)\b/i;
@@ -148,13 +145,12 @@ export function generationStory(
   context: unknown,
   source?: {
     resultSet?: { context?: unknown };
-    dream?: { cardContext?: unknown };
     resultMetadata?: ResultMetadata;
   },
   { setWide = false } = {},
 ) {
   return [
-    storyContext(context ?? source?.resultSet?.context ?? source?.dream?.cardContext),
+    storyContext(context ?? source?.resultSet?.context),
     !setWide && resultEditorialContext(source?.resultMetadata),
   ]
     .filter(Boolean)

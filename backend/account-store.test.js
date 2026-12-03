@@ -65,6 +65,28 @@ test("local account passwords and bearer sessions are stored only as verifiers",
   store.revokeAccountMcpToken(account.id);
   assert.equal(store.verifyAccountMcpToken(rotated.token), null);
   assert.equal(savedText().includes(rotated.token), false);
+
+  // Agents' day-long sign-ins replace only each other, never the person's own sessions.
+  const own = store.createAccountSession(account.id);
+  const agents = Array.from({ length: 12 }, () => store.createEmailSession("artist.one"));
+  assert.equal(agents[0].maxAge, 24 * 60 * 60);
+  assert.equal(store.accountSession(own.token).userId, account.id);
+  assert.equal(store.accountSession(agents[0].token), null);
+  assert.equal(store.accountSession(agents.at(-1).token).userId, account.id);
+
+  // A person's session rolls forward on use; an agent's day-long one does not.
+  const day = 24 * 60 * 60 * 1000;
+  assert.equal(own.maxAge, 400 * 24 * 60 * 60);
+  const document = readRuntimeDocument(dataDir, "accounts");
+  document.sessions.find((item) => !item.agent).expiresAt = Date.now() + day;
+  writeRuntimeDocument(dataDir, "accounts", document);
+  store.reloadAccountStore();
+  assert.ok(store.renewAccountSession(own.token).maxAge > 399 * 24 * 60 * 60);
+  assert.ok(
+    readRuntimeDocument(dataDir, "accounts").sessions.find((item) => !item.agent).expiresAt >
+      Date.now() + 399 * day,
+  );
+  assert.equal(store.renewAccountSession(agents.at(-1).token), null);
 });
 
 test("profile assignment, duplicate names and account disabling fail closed", async () => {

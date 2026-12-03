@@ -37,6 +37,9 @@ test("edits prefer a full editor, keeping LoRAs within the source's family", () 
   assert.equal(automaticEditProfile(profiles, zero)?.id, "klein-base");
   // With LoRAs the source's family wins, so they carry over.
   assert.equal(automaticEditProfile(profiles, item("krea", ["curvy"]))?.id, "krea-turbo");
+  // Studio's default edit model wins where it can edit.
+  assert.equal(automaticEditProfile(profiles, item("klein"), "krea-turbo")?.id, "krea-turbo");
+  assert.equal(automaticEditProfile(profiles, item("klein"), "krea")?.id, "klein-base");
   // A ready local editor, even a distilled one, wins over Cloud.
   const grok = editor("grok", "Grok Imagine", "grok", "cloud");
   assert.equal(automaticEditProfile([grok, kreaTurbo], item("krea"))?.id, "krea-turbo");

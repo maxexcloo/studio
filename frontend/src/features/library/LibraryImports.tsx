@@ -9,16 +9,15 @@ import {
   Text,
   TextInput,
 } from "@mantine/core";
-import { notifications } from "@mantine/notifications";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 
+import { plural } from "../../../../shared/plural";
 import { titleCase } from "../../../../shared/titles";
-import { api, post } from "../../api";
+import { api, failure, post } from "../../api";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { DataTable, TableRecord, filterTableRows } from "../../ui/DataTable";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
 import { SectionHeader, SectionToolbar, ToolbarAction } from "../../ui/SectionToolbar";
 import { SettingGroup } from "../../ui/SettingRows";
 import { usePhone } from "../../ui/usePhone";
@@ -30,6 +29,7 @@ import {
   draftable,
   importBusy,
   importStatus,
+  importSubstitute,
   stateLabel,
 } from "./LibraryImportReview";
 import { catalogueQuery, downloadsQuery, importsQuery } from "./queries";
@@ -114,23 +114,22 @@ interface SubstituteRow {
   index: number;
 }
 
-const wantedFile = (resource: Resource) => `${resource.want?.folder || ""}/${fileName(resource)}`;
-const substituteKey = ({ record, resource }: SubstituteRow) =>
-  JSON.stringify([record.id, wantedFile(resource), resource.substitute?.file]);
+const substituteKey = ({ record, resource }: SubstituteRow) => {
+  const { file, substitute } = importSubstitute(resource);
+  return JSON.stringify([record.id, file, substitute]);
+};
 const substituteSearch = ({ record, resource }: SubstituteRow) => [
   nameOf(record),
   fileName(resource),
   resource.substitute?.file,
 ];
-const chooseSubstitute = (row: SubstituteRow, accept: boolean, bulk = false) =>
+const chooseSubstitute = (row: SubstituteRow, accept: boolean) =>
   post<{ import: ImportRecord }>(
     `/api/library/imports/${encodeURIComponent(row.record.id)}/substitute`,
     {
       index: row.index,
       accept,
-      ...(bulk && {
-        expected: { file: wantedFile(row.resource), substitute: row.resource.substitute?.file },
-      }),
+      expected: importSubstitute(row.resource),
     },
   );
 
@@ -208,8 +207,7 @@ export function LibraryImports({
       ),
     onSuccess: (result) => {
       refresh();
-      if (result.failures?.length)
-        notifications.show({ color: "yellow", message: result.failures.join(" ") });
+      if (result.failures?.length) failure(result.failures.join(" "));
     },
   });
   const substitute = useMutation({
@@ -226,7 +224,7 @@ export function LibraryImports({
       // Each decision saves the whole import. Finish one before writing the next.
       for (const row of rows) {
         try {
-          await chooseSubstitute(row, true, true);
+          await chooseSubstitute(row, true);
         } catch (error) {
           failed.set(substituteKey(row), error instanceof Error ? error.message : String(error));
         }
@@ -237,10 +235,7 @@ export function LibraryImports({
       setSelected(new Set(failed.keys()));
       refresh();
       if (failed.size)
-        notifications.show({
-          color: "red",
-          message: `Couldn't accept substitutes: ${[...new Set(failed.values())].join(" ")}`,
-        });
+        failure(`Couldn't accept substitutes: ${[...new Set(failed.values())].join(" ")}`);
     },
   });
   const deciding = substitute.isPending || accept.isPending;
@@ -329,7 +324,7 @@ export function LibraryImports({
         ...lacking(record),
       ]}
       initialSort={{ key: "name", descending: false }}
-      empty="No Matches"
+      empty="No matches."
       compact
       columns={[
         {
@@ -455,8 +450,7 @@ export function LibraryImports({
                     <Button
                       {...props}
                       variant="default"
-                      loading={uploading.isPending}
-                      disabled={importing.isPending}
+                      disabled={importing.isPending || uploading.isPending}
                     >
                       Upload Image
                     </Button>
@@ -466,8 +460,7 @@ export function LibraryImports({
             >
               <Button
                 type="submit"
-                loading={importing.isPending}
-                disabled={!url.trim() || uploading.isPending}
+                disabled={!url.trim() || uploading.isPending || importing.isPending}
               >
                 Import
               </Button>
@@ -484,7 +477,7 @@ export function LibraryImports({
           rowKey={(record) => record.id}
           rowName={nameOf}
           loading={imports.isPending && "Loading Imports"}
-          empty={view === "action" ? "Nothing Needs Action" : "Nothing In Progress"}
+          empty={view === "action" ? "Nothing needs action." : "Nothing in progress."}
           columns={[]}
         />
       ) : view !== "action" ? (
@@ -502,8 +495,7 @@ export function LibraryImports({
                   <Button
                     size="compact-sm"
                     variant="default"
-                    loading={accept.isPending}
-                    disabled={deciding || !selectedSubstitutes.length}
+                    disabled={deciding || !selectedSubstitutes.length || accept.isPending}
                     onClick={() => accept.mutate(selectedSubstitutes)}
                   >
                     Accept Selected
@@ -517,7 +509,7 @@ export function LibraryImports({
                   rowName={(row) => `${nameOf(row.record)}: ${fileName(row.resource)}`}
                   selection={{ selected, onChange: selectSubstitutes, disabled: deciding }}
                   initialSort={{ key: "original", descending: false }}
-                  empty="No Matches"
+                  empty="No matches."
                   compact
                   columns={[
                     {
@@ -583,7 +575,6 @@ export function LibraryImports({
                   <Button
                     size="compact-sm"
                     variant="default"
-                    loading={download.isPending && !download.variables}
                     disabled={download.isPending}
                     onClick={() => download.mutate(undefined)}
                   >

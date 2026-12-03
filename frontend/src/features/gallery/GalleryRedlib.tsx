@@ -1,43 +1,70 @@
+import fontUrl from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
 import {
   ActionIcon,
   Alert,
   Box,
   Button,
-  Group,
-  Modal,
-  Select,
+  Menu,
   Stack,
   Text,
   TextInput,
   Tooltip,
-  VisuallyHidden,
+  useComputedColorScheme,
 } from "@mantine/core";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "react-router";
 
+import { plural } from "../../../../shared/plural";
 import {
   type RedlibFeed,
+  type RedlibPlace,
+  type RedlibView,
+  isRedlibFeedPath,
   maxRedlibFeeds,
+  redlibDefaultViews,
   redlibFeedPath,
-  redlibMultiListName,
+  redlibFeedSubreddits,
   redlibPagePath,
+  redlibPeriods,
+  redlibPlace,
   redlibPostId,
+  redlibSorts,
+  redlibSubreddit,
+  redlibSubredditFeed,
+  redlibSubreddits,
+  redlibTimed,
+  redlibUser,
+  redlibUserFeed,
+  redlibViewPath,
+  redlibViewed,
 } from "../../../../shared/redlib";
 import { post } from "../../api";
+import { menuWidth } from "../../theme";
+import { BrowserFrame } from "../../ui/BrowserFrame";
+import { type BrowserList, BrowserLists } from "../../ui/BrowserLists";
+import { BrowserViewMenu } from "../../ui/BrowserViewMenu";
 import { ConfirmDialog, DialogFooter } from "../../ui/ConfirmDialog";
 import { icons } from "../../ui/icons";
-import { plural } from "../../ui/plural";
+import { PhoneModal } from "../../ui/PhoneModal";
 import { closeWhenTop } from "../../ui/popupClicks";
+import { PopupTooltip } from "../../ui/PopupTooltip";
 import { useFlash } from "../../ui/useFlash";
 import { usePhone } from "../../ui/usePhone";
+import { ViewMenu } from "../../ui/ViewMenu";
+import { useRemembered } from "../auth/useRemembered";
+import { assistantQuery } from "../generation/PromptAssistant";
+import { useLoadInspiration } from "../library/InspirationPreset";
 import { preferencesQuery, useSavePreferences } from "../settings/accountPreferences";
 import type { useGalleryUpload } from "./GalleryImport";
+import { GalleryRedlibFeed } from "./GalleryRedlibFeed";
 import { type GalleryState, galleryPath } from "./viewerLink";
 
 type PostInspection = {
+  author?: string;
   images: number;
   videos: number;
+  recreatable: boolean;
   metadata: "present" | "not-found" | "unavailable";
   checked: number;
 };
@@ -52,32 +79,83 @@ function inspectPost(url: string, checkMetadata: boolean) {
   };
 }
 
+const sortChoices = (kind: RedlibPlace["kind"]) =>
+  redlibSorts[kind].map((sort) => ({ value: sort, label: sort[0].toUpperCase() + sort.slice(1) }));
+
+/** What the page shown is, for the feed picker while it shows no saved feed. */
+function placeName(place: RedlibPlace | undefined, post: boolean) {
+  if (post) return "Post";
+  if (!place) return "Reddit";
+  if (place.kind === "front") return "Front Page";
+  if (place.kind === "search") return "Search";
+  if (place.kind === "user") return `u/${redlibUser(place.base)}`;
+  return place.base.slice(1);
+}
+
+// Redlib's pages take Studio's colours and font (its bridge applies them), so the frame reads as
+// part of the page, keep the room the frame's floating actions need at their end, and link
+// listings in the account's views.
+let font: Promise<ArrayBuffer | undefined> | undefined;
+function redlibLook(frame: HTMLElement, views: Record<RedlibPlace["kind"], RedlibView>) {
+  const root = document.documentElement;
+  const style = getComputedStyle(root);
+  const token = (name: string) => style.getPropertyValue(name).trim();
+  font ??= fetch(fontUrl)
+    .then((response) => (response.ok ? response.arrayBuffer() : undefined))
+    .catch(() => undefined);
+  return font.then((data) => ({
+    font: data,
+    // What follows a bare path to open it in its view.
+    views: {
+      front: redlibViewPath({ kind: "front", base: "/" }, views.front),
+      subreddit: redlibViewPath({ kind: "subreddit", base: "" }, views.subreddit),
+      user: redlibViewPath({ kind: "user", base: "" }, views.user),
+    },
+    theme: {
+      scheme: root.dataset.mantineColorScheme ?? "light",
+      accent: token("--mantine-primary-color-filled"),
+      body: token("--mantine-color-body"),
+      border: token("--mantine-color-default-border"),
+      "browser-room": getComputedStyle(frame).getPropertyValue("--studio-browser-room").trim(),
+      control: token("--mantine-color-default"),
+      "control-hover": token("--mantine-color-default-hover"),
+      dimmed: token("--mantine-color-dimmed"),
+      surface: token("--studio-glass-solid"),
+      text: token("--mantine-color-text"),
+    },
+  }));
+}
+
 export function GalleryRedlib({
   initialPath,
-  multiOrigin,
   origin,
   site,
   upload,
   onClose,
 }: {
   initialPath: string;
-  multiOrigin?: string;
   origin: string;
   site: string;
   upload: ReturnType<typeof useGalleryUpload>;
   onClose: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
-  const dialog = useId();
   const addDialog = useId();
   const phone = usePhone();
+  const [views, setViews] = useRemembered("redlibViews", redlibDefaultViews);
+  // The page the frame loads; each load is a new frame, so Refresh reloads the page shown.
+  const [load, setLoad] = useState<{ path: string; key: number; subredditFeed?: string }>(() => ({
+    path: redlibViewed(initialPath, views),
+    key: 0,
+  }));
   const [feedId, setFeedId] = useState<string>();
+  const [query, setQuery] = useState("");
   const [postId, setPost] = useState<string>();
   const [currentPath, setCurrentPath] = useState<string>();
   const [metadataFor, setMetadataFor] = useState<string>();
-  const [connected, setConnected] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [removing, setRemoving] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [editing, setEditing] = useState<RedlibFeed>();
+  const [removing, setRemoving] = useState<RedlibFeed>();
   const [name, setName] = useState("");
   const [link, setLink] = useState("");
   const [imported, flash] = useFlash<string>();
@@ -85,17 +163,18 @@ export function GalleryRedlib({
   const preferences = useQuery(preferencesQuery);
   const feeds = preferences.data?.preferences.redlibFeeds ?? [];
   const save = useSavePreferences(undefined, true);
-  const resolveFeed = useMutation({
-    meta: { inlineError: true },
-    mutationFn: (url: string) => post<{ path: string }>("/api/gallery/import/reddit/feed", { url }),
-  });
   const selected = feeds.find(({ id }) => id === feedId);
-  const path = redlibFeedPath(link.trim());
-  const listName = redlibMultiListName(link.trim(), multiOrigin);
-  const suggestedName = listName?.slice(0, 80);
-  const feedName = name.trim() || suggestedName;
-  const adding = resolveFeed.isPending || save.isPending;
-  const feedPath = feedId === undefined ? initialPath : (selected?.path ?? "/");
+  let path: string | undefined;
+  let linkError: string | undefined;
+  try {
+    const names = link.trim() ? redlibSubreddits(link) : [];
+    if (names.length) path = redlibFeedPath(names);
+    if (path && !isRedlibFeedPath(path))
+      linkError = "That's too many subreddits for one feed. Split them into another feed.";
+  } catch (failure) {
+    linkError = (failure as Error).message;
+  }
+  const feedName = name.trim();
   const postUrl = postId ? `https://www.reddit.com/comments/${postId}` : "";
   const inspection = useQuery({ ...inspectPost(postUrl, false), enabled: Boolean(postUrl) });
   const metadata = useQuery({
@@ -103,6 +182,30 @@ export function GalleryRedlib({
     enabled: Boolean(postUrl && metadataFor === postId),
   });
   const inspected = inspection.data;
+  const inspiration = useLoadInspiration();
+  const assistant = useQuery({ ...assistantQuery, enabled: Boolean(inspected?.recreatable) });
+  const mayRecreate = inspected?.recreatable && assistant.data?.vision;
+  const recreateRequest = useRef<AbortController>(null);
+  useEffect(() => () => recreateRequest.current?.abort(), [postUrl]);
+  const recreate = useMutation({
+    mutationFn: ({ url, signal }: { url: string; signal: AbortSignal }) =>
+      post<{ prompt: string }>("/api/gallery/import/reddit/recreate", { url }, signal),
+    onSuccess: ({ prompt }, { url, signal }) => {
+      if (signal.aborted) return;
+      inspiration.load(
+        {
+          id: url,
+          name: "the Reddit image prompt",
+          type: "image",
+          prompt,
+          negative: "",
+          settings: {},
+        },
+        undefined,
+        true,
+      );
+    },
+  });
   const openSet = postId && importedSet?.post === postId ? importedSet.id : undefined;
   const media =
     inspected &&
@@ -120,15 +223,143 @@ export function GalleryRedlib({
         : metadata.data
           ? "AI Metadata Could not Be Verified"
           : null;
-  const openPath = currentPath ?? (postId ? `/comments/${postId}` : feedPath);
-  const openUrl = `/images?${new URLSearchParams({ redlib: openPath })}`;
-  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName?.toLowerCase());
-  const browse = (id: string) => {
-    setFeedId(id);
+  const pagePath = currentPath ?? (postId ? `/comments/${postId}` : load.path);
+  const place = postId ? undefined : redlibPlace(pagePath);
+  const user = redlibUser(pagePath) ?? inspected?.author;
+  const subreddit = user ? undefined : redlibSubreddit(pagePath);
+  // The page's user, or else its subreddit, can be bookmarked as a feed.
+  const target = user
+    ? redlibUserFeed(user)
+    : subreddit
+      ? redlibSubredditFeed(subreddit)
+      : undefined;
+  const bookmark =
+    target && feeds.find((feed) => feed.path.toLowerCase() === target.path.toLowerCase());
+  // The page shows a saved feed, however it was reached; a post stays within the feed it came from.
+  const shownFeed =
+    place &&
+    (feeds.find((feed) => feed.path.toLowerCase() === place.base.toLowerCase()) ?? bookmark);
+  const current = shownFeed ?? (postId ? selected : undefined);
+  const combined =
+    place?.kind === "subreddit" && isRedlibFeedPath(place.base) && place.base.includes("+")
+      ? place.base
+      : undefined;
+  const subredditFeed =
+    combined ??
+    (place?.kind === "subreddit" &&
+    subreddit &&
+    load.subredditFeed &&
+    redlibFeedSubreddits(load.subredditFeed).includes(subreddit)
+      ? load.subredditFeed
+      : undefined);
+  const BookmarkIcon = user
+    ? bookmark
+      ? icons.bookmarkedUser
+      : icons.bookmarkUser
+    : bookmark
+      ? icons.bookmarkedFeed
+      : icons.bookmarkFeed;
+  const scheme = useComputedColorScheme("light");
+  const sendLook = () => {
+    const element = frame.current;
+    if (!element) return;
+    void redlibLook(element, views).then((look) =>
+      element.contentWindow?.postMessage({ type: "studio:redlib:identify", site, ...look }, origin),
+    );
+  };
+  const nameUsed = feeds.some((feed) => feed.name.toLowerCase() === feedName.toLowerCase());
+  const navigate = (next: string, subredditFeed?: string) => {
+    setLoad((last) => ({ path: next, key: last.key + 1, subredditFeed }));
     setPost(undefined);
     setCurrentPath(undefined);
-    setConnected(false);
   };
+  const browse = (id: string) => {
+    setFeedId(id);
+    navigate(redlibViewed(feeds.find((feed) => feed.id === id)?.path ?? "/", views));
+  };
+  // Feeds of several subreddits are lists of their own; single subreddits and users list together.
+  const byName = (a: RedlibFeed, b: RedlibFeed) => a.name.localeCompare(b.name);
+  const subredditsOf = (feed: RedlibFeed) =>
+    redlibUser(feed.path) ? [] : redlibFeedSubreddits(feed.path);
+  const without = (feed: RedlibFeed, name: string) => {
+    const rest = subredditsOf(feed).filter((other) => other !== name);
+    saveFeeds(
+      rest.length
+        ? feeds.map((other) => (other === feed ? { ...feed, path: redlibFeedPath(rest) } : other))
+        : feeds.filter((other) => other !== feed),
+    );
+  };
+  const bookmarks = (name: string, items: RedlibFeed[]): BrowserList[] =>
+    items.length
+      ? [
+          {
+            id: name,
+            name,
+            current: items.includes(shownFeed!),
+            entries: items.sort(byName).map((feed) => ({
+              id: feed.id,
+              name: feed.name,
+              current: feed === shownFeed,
+              onOpen: () => browse(feed.id),
+              onRemove: () => saveFeeds(feeds.filter((other) => other !== feed)),
+            })),
+          },
+        ]
+      : [];
+  const lists: BrowserList[] = [
+    {
+      id: "front",
+      name: "Front Page",
+      current: place?.kind === "front",
+      onOpen: () => navigate(redlibViewed("/", views)),
+    },
+    ...feeds
+      .filter((feed) => subredditsOf(feed).length > 1)
+      .sort(byName)
+      .map((feed) => ({
+        id: feed.id,
+        name: feed.name,
+        current: feed === shownFeed,
+        entries: subredditsOf(feed).map((name) => ({
+          id: name,
+          name: `r/${name}`,
+          current: subreddit === name,
+          onOpen: () => navigate(redlibViewed(`/r/${name}`, views), feed.path),
+          onRemove: () => without(feed, name),
+        })),
+        onOpen: () => browse(feed.id),
+        actions: [
+          {
+            label: "Edit",
+            onClick: () => {
+              save.reset();
+              setEditing(feed);
+            },
+          },
+          {
+            label: "Remove",
+            color: "red" as const,
+            onClick: () => {
+              save.reset();
+              setRemoving(feed);
+            },
+          },
+        ],
+      })),
+    ...bookmarks(
+      "Subreddits",
+      feeds.filter((feed) => subredditsOf(feed).length === 1),
+    ),
+    ...bookmarks(
+      "Users",
+      feeds.filter((feed) => redlibUser(feed.path)),
+    ),
+  ];
+  const view = (kind: RedlibPlace["kind"], next: RedlibView) =>
+    setViews({ ...views, [kind]: next });
+
+  // An open page follows Studio between light and dark.
+  useEffect(sendLook, [scheme, views]);
 
   useEffect(() => {
     const identify = ({ origin: sender, source, data }: MessageEvent) => {
@@ -139,7 +370,6 @@ export function GalleryRedlib({
         (data.postId !== null && !redlibPostId(data.postId))
       )
         return;
-      setConnected(true);
       setPost(data.postId ?? undefined);
       setCurrentPath(redlibPagePath(data.path));
     };
@@ -147,203 +377,260 @@ export function GalleryRedlib({
     return () => window.removeEventListener("message", identify);
   }, [origin]);
 
-  const saveFeeds = (next: RedlibFeed[], onSuccess: () => void) =>
-    save.mutate({ redlibFeeds: next, previousRedlibFeeds: feeds }, { onSuccess });
+  const saveFeeds = (next: RedlibFeed[], onSuccess?: () => void, previous = feeds) =>
+    save.mutate({ redlibFeeds: next, previousRedlibFeeds: previous }, { onSuccess });
+
+  const viewMenu = (
+    label: string,
+    shown: Pick<RedlibPlace, "kind" | "base"> & { view: RedlibView },
+    onChange: (next: RedlibView) => void,
+    searchBar = false,
+  ) => (
+    <BrowserViewMenu
+      label={label}
+      iconOnly={searchBar}
+      position={searchBar ? "bottom-end" : "top-end"}
+      sorts={sortChoices(shown.kind)}
+      periods={redlibPeriods}
+      timed={(sort) => redlibTimed(shown.kind, sort)}
+      value={shown.view}
+      onChange={onChange}
+    />
+  );
+  const status =
+    postId &&
+    !phone &&
+    [media || (inspected ? "No Importable Media" : null), metadataLabel]
+      .filter(Boolean)
+      .join(" · ");
 
   return (
     <>
-      <Modal.Root
-        id={dialog}
-        opened
-        fullScreen
-        onClose={closeWhenTop(dialog, onClose)}
-        closeOnEscape={!upload.link.isPending}
-        styles={{
-          header: { gap: "var(--mantine-spacing-xs)", flexShrink: 0, paddingBlock: 4 },
-          body: { display: "flex", flexDirection: "column", overflow: "hidden", padding: 0 },
-        }}
-      >
-        <Modal.Overlay />
-        <Modal.Content>
-          <Modal.Header>
-            <Modal.Title>
-              {phone ? <VisuallyHidden>Browse Redlib</VisuallyHidden> : "Browse Redlib"}
-            </Modal.Title>
-            <Select
-              aria-label="Redlib Feed"
-              data={[
-                ...(feedId === undefined && initialPath !== "/"
-                  ? [{ value: "current", label: "Opened Link" }]
-                  : []),
-                { value: "", label: "Front Page" },
-                ...feeds.map(({ id, name }) => ({ value: id, label: name })),
+      <BrowserFrame
+        title="Browse Reddit"
+        where={
+          subredditFeed ? (
+            <ViewMenu
+              label="Subreddits"
+              value={subreddit ? redlibSubredditFeed(subreddit).path : subredditFeed}
+              groups={[
+                [
+                  {
+                    value: subredditFeed,
+                    label:
+                      feeds.find((feed) => feed.path.toLowerCase() === subredditFeed.toLowerCase())
+                        ?.name ?? "All Subreddits",
+                  },
+                  ...redlibFeedSubreddits(subredditFeed)
+                    .sort()
+                    .map(redlibSubredditFeed)
+                    .map(({ name, path }) => ({ label: name, value: path })),
+                ],
               ]}
-              allowDeselect={false}
-              value={selected?.id ?? (feedId === undefined && initialPath !== "/" ? "current" : "")}
-              onChange={(id) => id !== null && id !== "current" && id !== feedId && browse(id)}
-              size="sm"
-              flex={1}
-              miw={0}
-              maw={360}
+              onChange={(next) => navigate(redlibViewed(next, views), subredditFeed)}
             />
-            <Tooltip label="Add Feed">
-              <ActionIcon
-                variant="subtle"
-                color="gray"
-                aria-label="Add Feed…"
-                disabled={!preferences.data || feeds.length >= maxRedlibFeeds}
-                onClick={() => {
-                  save.reset();
-                  resolveFeed.reset();
-                  setName("");
-                  setLink("");
-                  setEditing(true);
-                }}
-              >
-                <icons.add size={16} />
-              </ActionIcon>
-            </Tooltip>
-            {selected && (
-              <Tooltip label="Remove Feed">
+          ) : (
+            <Text fw={500} truncate>
+              {current?.name ?? placeName(place, Boolean(postId))}
+            </Text>
+          )
+        }
+        search={{
+          label: "Search Reddit",
+          value: query,
+          onChange: setQuery,
+          onSubmit: () => {
+            const q = query.trim();
+            if (q)
+              navigate(
+                redlibViewPath(
+                  { kind: "search", base: `/search?${new URLSearchParams({ q })}` },
+                  views.search,
+                ),
+              );
+          },
+          view: viewMenu(
+            "Search View",
+            { kind: "search", base: "/search", view: views.search },
+            (next) => {
+              view("search", next);
+              if (place?.kind === "search") navigate(redlibViewPath(place, next));
+            },
+            true,
+          ),
+        }}
+        actions={
+          <>
+            {place &&
+              viewMenu(
+                "View",
+                // A sort over no period takes up the remembered one when it changes to one that has.
+                redlibTimed(place.kind, place.view.sort)
+                  ? place
+                  : { ...place, view: { ...place.view, period: views[place.kind].period } },
+                (next) => {
+                  view(place.kind, next);
+                  navigate(redlibViewPath(place, next), subredditFeed);
+                },
+              )}
+            {target && (
+              <Tooltip label={bookmark ? `Remove ${target.name}` : `Bookmark ${target.name}`}>
                 <ActionIcon
-                  variant="subtle"
-                  color="gray"
-                  aria-label="Remove Feed"
-                  onClick={() => {
-                    save.reset();
-                    setRemoving(true);
-                  }}
+                  variant={bookmark ? "light" : "subtle"}
+                  color={bookmark ? undefined : "gray"}
+                  aria-label={`Bookmark ${target.name}`}
+                  aria-pressed={Boolean(bookmark)}
+                  disabled={
+                    !preferences.data ||
+                    save.isPending ||
+                    (!bookmark && feeds.length >= maxRedlibFeeds)
+                  }
+                  onClick={() =>
+                    bookmark
+                      ? saveFeeds(feeds.filter((feed) => feed !== bookmark))
+                      : saveFeeds([...feeds, { id: crypto.randomUUID(), ...target }])
+                  }
                 >
-                  <icons.delete size={16} />
+                  <BookmarkIcon size={18} />
                 </ActionIcon>
               </Tooltip>
             )}
-            <Tooltip label="Open Redlib in New Tab">
-              <ActionIcon
-                component="a"
-                href={openUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                variant="subtle"
-                color="gray"
-                aria-label="Open Redlib in New Tab"
-              >
-                <icons.external size={16} />
-              </ActionIcon>
-            </Tooltip>
-            <Modal.CloseButton disabled={upload.link.isPending} aria-label="Close" />
-          </Modal.Header>
-          <Modal.Body>
-            {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
-            <Box
-              key={selected?.id ?? ""}
-              component="iframe"
-              ref={frame}
-              title="Redlib"
-              src={new URL(feedPath, origin).href}
-              sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
-              referrerPolicy="no-referrer"
-              onLoad={() => {
-                setConnected(false);
-                setPost(undefined);
-                setCurrentPath(undefined);
-                frame.current?.contentWindow?.postMessage(
-                  { type: "studio:redlib:identify", site },
-                  origin,
-                );
-              }}
-              flex={1}
-              mih={0}
-              w="100%"
-              bd={0}
-            />
-            {upload.link.error && upload.link.variables === postUrl && (
-              <Alert color="red">{upload.link.error.message}</Alert>
-            )}
-            <Box px="sm" flex="none">
-              <DialogFooter>
-                <Group gap="xs" mr="auto" wrap="wrap">
-                  <Text c="dimmed" size="xs" role="status">
-                    {postId
-                      ? media || (inspected ? "No Importable Media" : "Reddit Post")
-                      : connected
-                        ? "Open a post to import its media."
-                        : "Connecting to Private Redlib…"}
-                  </Text>
-                  {Boolean(inspected?.images) &&
-                    (metadataLabel ? (
-                      <Text size="xs" c="dimmed" role="status">
-                        {metadataLabel}
-                      </Text>
-                    ) : (
-                      <Button
-                        variant="subtle"
-                        size="compact-xs"
-                        disabled={metadata.isFetching}
-                        onClick={() =>
-                          metadata.isError ? void metadata.refetch() : setMetadataFor(postId)
-                        }
-                      >
-                        {metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata"}
-                      </Button>
-                    ))}
-                </Group>
-                {openSet ? (
-                  <Button
-                    component={Link}
-                    to={galleryPath("image")}
-                    state={{ set: openSet } satisfies GalleryState}
-                    onClick={onClose}
-                  >
-                    Open Set
-                  </Button>
-                ) : (
-                  <Button
-                    disabled={
-                      !postId ||
-                      (inspected && !media) ||
-                      upload.link.isPending ||
-                      imported === postId
+            <BrowserLists
+              lists={lists}
+              pending={!preferences.data || save.isPending}
+              leading={
+                feeds.length < maxRedlibFeeds
+                  ? {
+                      label: "New Feed",
+                      onClick: () => {
+                        save.reset();
+                        setName("");
+                        setLink("");
+                        setCreating(true);
+                      },
                     }
-                    onClick={() => {
-                      if (!postId) return;
-                      upload.link.mutate(postUrl, {
-                        onSuccess: (result) => {
-                          if (result.setId) setImportedSet({ post: postId, id: result.setId });
-                          else if (result.imported) flash(postId);
-                        },
-                      });
-                    }}
+                  : undefined
+              }
+            />
+            {status && (
+              <Text c="dimmed" size="xs" role="status" px="xs" truncate>
+                {status}
+              </Text>
+            )}
+            {postId &&
+              (openSet ? (
+                <Button
+                  size="compact-sm"
+                  component={Link}
+                  to={galleryPath("image")}
+                  state={{ set: openSet } satisfies GalleryState}
+                  onClick={onClose}
+                >
+                  Open Set
+                </Button>
+              ) : (
+                <Button
+                  size="compact-sm"
+                  disabled={(inspected && !media) || upload.link.isPending || imported === postId}
+                  onClick={() =>
+                    upload.link.mutate(postUrl, {
+                      onSuccess: (result) => {
+                        if (result.setId) setImportedSet({ post: postId, id: result.setId });
+                        else if (result.imported) flash(postId);
+                      },
+                    })
+                  }
+                >
+                  {imported === postId ? "Imported" : "Import"}
+                </Button>
+              ))}
+            {Boolean(postId && inspected?.images) && (
+              <Menu position="top-end" width={menuWidth}>
+                <PopupTooltip label="Actions">
+                  <Menu.Target>
+                    <ActionIcon variant="subtle" color="gray" aria-label="Actions">
+                      <icons.more size={18} />
+                    </ActionIcon>
+                  </Menu.Target>
+                </PopupTooltip>
+                <Menu.Dropdown>
+                  <Menu.Item
+                    leftSection={<icons.details size={16} />}
+                    disabled={metadata.isFetching || Boolean(metadataLabel)}
+                    onClick={() =>
+                      metadata.isError ? void metadata.refetch() : setMetadataFor(postId)
+                    }
                   >
-                    {postId && imported === postId ? "Imported" : "Import"}
-                  </Button>
-                )}
-              </DialogFooter>
-            </Box>
-          </Modal.Body>
-        </Modal.Content>
-      </Modal.Root>
-      <Modal
+                    {metadataLabel ??
+                      (metadata.isError ? "Retry AI Metadata Check" : "Check AI Metadata")}
+                  </Menu.Item>
+                  {mayRecreate && (
+                    <Menu.Item
+                      leftSection={<icons.recreate size={16} />}
+                      disabled={recreate.isPending && recreate.variables.url === postUrl}
+                      onClick={() => {
+                        const controller = new AbortController();
+                        recreateRequest.current = controller;
+                        recreate.mutate({ url: postUrl, signal: controller.signal });
+                      }}
+                    >
+                      Recreate
+                    </Menu.Item>
+                  )}
+                </Menu.Dropdown>
+              </Menu>
+            )}
+          </>
+        }
+        onRefresh={() => navigate(pagePath, subredditFeed)}
+        busy={upload.link.isPending}
+        onClose={onClose}
+      >
+        {preferences.isError && <Alert color="red">{preferences.error.message}</Alert>}
+        {save.error && !creating && !editing && !removing && (
+          <Alert color="red">{save.error.message}</Alert>
+        )}
+        {upload.link.error && upload.link.variables === postUrl && (
+          <Alert color="red">{upload.link.error.message}</Alert>
+        )}
+        <Box
+          key={load.key}
+          component="iframe"
+          ref={frame}
+          title="Redlib"
+          src={new URL(load.path, origin).href}
+          sandbox="allow-forms allow-same-origin allow-scripts allow-popups allow-popups-to-escape-sandbox"
+          referrerPolicy="no-referrer"
+          onLoad={() => {
+            setPost(undefined);
+            setCurrentPath(undefined);
+            sendLook();
+          }}
+          flex={1}
+          mih={0}
+          w="100%"
+          bd={0}
+          bg="var(--mantine-color-body)"
+        />
+      </BrowserFrame>
+      {inspiration.confirm}
+      <PhoneModal
         id={addDialog}
-        opened={editing}
-        fullScreen={phone}
+        opened={creating}
         title="New Redlib Feed"
-        onClose={closeWhenTop(addDialog, () => !adding && setEditing(false))}
-        closeButtonProps={{ "aria-label": "Close", disabled: adding }}
+        onClose={closeWhenTop(addDialog, () => !save.isPending && setCreating(false))}
+        closeButtonProps={{ "aria-label": "Close", disabled: save.isPending }}
       >
         <form
           onSubmit={(event) => {
             event.preventDefault();
-            if ((!path && !listName) || !feedName || nameUsed || adding) return;
-            const add = (path: string) => {
-              const feed = { id: crypto.randomUUID(), name: feedName, path };
-              saveFeeds([...feeds, feed], () => {
-                browse(feed.id);
-                setEditing(false);
-              });
-            };
-            if (path) add(path);
-            else resolveFeed.mutate(link.trim(), { onSuccess: ({ path }) => add(path) });
+            if (!path || linkError || !feedName || nameUsed || save.isPending) return;
+            const feed = { id: crypto.randomUUID(), name: feedName, path };
+            saveFeeds([...feeds, feed], () => {
+              setFeedId(feed.id);
+              navigate(redlibViewed(feed.path, views));
+              setCreating(false);
+            });
           }}
         >
           <Stack>
@@ -351,65 +638,73 @@ export function GalleryRedlib({
               label="Name"
               value={name}
               maxLength={80}
-              placeholder={suggestedName}
-              disabled={adding}
-              required={!listName}
+              disabled={save.isPending}
+              required
               error={nameUsed ? "A feed already uses this name." : undefined}
               onChange={(event) => setName(event.currentTarget.value)}
             />
             <TextInput
-              label="Redlib Feed Link"
-              description={
-                multiOrigin ? "Paste a Redlib feed or Redlib Multi list link." : undefined
-              }
-              type="url"
-              disabled={adding}
+              label="Subreddits"
+              description="Names, r/ links or Redlib feed links."
+              autoComplete="off"
+              autoCapitalize="none"
+              disabled={save.isPending}
               required
               value={link}
-              error={
-                link.trim() && !path && !listName
-                  ? multiOrigin
-                    ? "Enter a Redlib feed or Redlib Multi list link."
-                    : "Enter a Redlib subreddit or multi-subreddit link."
-                  : undefined
-              }
-              onChange={(event) => {
-                resolveFeed.reset();
-                setLink(event.currentTarget.value);
-              }}
+              error={link.trim() ? linkError : undefined}
+              onChange={(event) => setLink(event.currentTarget.value)}
             />
-            {(resolveFeed.error || save.error) && (
-              <Alert color="red">{(resolveFeed.error || save.error)?.message}</Alert>
-            )}
-            <DialogFooter pending={adding} onCancel={() => setEditing(false)}>
+            {save.error && <Alert color="red">{save.error.message}</Alert>}
+            <DialogFooter pending={save.isPending} onCancel={() => setCreating(false)}>
               <Button
                 type="submit"
-                disabled={(!path && !listName) || !feedName || nameUsed || adding}
+                disabled={!path || Boolean(linkError) || !feedName || nameUsed || save.isPending}
               >
                 Create
               </Button>
             </DialogFooter>
           </Stack>
         </form>
-      </Modal>
+      </PhoneModal>
+      {editing && (
+        <GalleryRedlibFeed
+          feed={editing}
+          feeds={feeds}
+          pending={save.isPending}
+          error={save.error?.message}
+          onSave={(next, previous) =>
+            saveFeeds(
+              next,
+              () => {
+                // The edited feed's page follows its new subreddits.
+                const edited = next.find(({ id }) => id === editing.id);
+                if (edited && shownFeed === editing) navigate(redlibViewed(edited.path, views));
+                setEditing(undefined);
+              },
+              previous,
+            )
+          }
+          onClose={() => setEditing(undefined)}
+        />
+      )}
       <ConfirmDialog
-        opened={removing}
+        opened={Boolean(removing)}
         title="Remove Feed"
         action="Remove"
         pending={save.isPending}
         error={save.error?.message}
         onConfirm={() =>
           saveFeeds(
-            feeds.filter(({ id }) => id !== feedId),
+            feeds.filter((feed) => feed !== removing),
             () => {
-              browse("");
-              setRemoving(false);
+              if (removing === shownFeed) navigate(redlibViewed("/", views));
+              setRemoving(undefined);
             },
           )
         }
-        onClose={() => setRemoving(false)}
+        onClose={() => setRemoving(undefined)}
       >
-        Remove {selected?.name} from your Redlib feeds.
+        Remove {removing?.name} from your Redlib feeds.
       </ConfirmDialog>
     </>
   );

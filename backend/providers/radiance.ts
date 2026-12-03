@@ -15,6 +15,7 @@ interface RadianceModel {
   /** cold, loading, resident, closing, parked or failed. */
   state: string;
   loads?: number;
+  tp?: number;
   capabilities?: { video_guide_audio?: boolean };
 }
 interface RadianceVideo {
@@ -28,7 +29,7 @@ interface RadianceVideo {
 interface RadianceFile {
   field: string;
   bytes: Uint8Array;
-  format?: "wav";
+  format?: "mp4" | "wav";
 }
 
 export const radianceImageNode = "RadianceImageGenerate";
@@ -56,9 +57,13 @@ export function radianceNodeSizeStep(classType: unknown, model: unknown) {
 }
 
 const fps = 24;
+/** H3 Quality, the 50-step H3. */
+const isH3Quality = (model: string) => /^minimax-h3/i.test(model);
+
 /**
  * Each video model's canvas and frame grid at 24 fps: H3 makes up to 1344 × 768 of area in 17n + 5
- * frames (5.17 to 14.4 s); LTX-2.5 makes up to 1920 × 1088 in 8n + 1 frames (0.71 to 6.7 s).
+ * frames from 5.17 s, to the clip Kubelab caps its rows at (FastH3 12.25 s, H3 Quality 8 s);
+ * LTX-2.5 makes up to 1920 × 1088 in 8n + 1 frames (0.71 to 6.7 s).
  */
 export function radianceVideoLimits(model: string) {
   return isLtx(model)
@@ -67,9 +72,13 @@ export function radianceVideoLimits(model: string) {
         frames: { min: 17, max: 161, step: 8, offset: 1 },
         ...(isDistilledLtx(model) ? { upscale: { abovePixels: 960 * 544, step: 64 } } : {}),
       }
-    : { maxPixels: 1344 * 768, frames: { min: 124, max: 345, step: 17, offset: 5 } };
+    : {
+        maxPixels: 1344 * 768,
+        frames: { min: 124, max: isH3Quality(model) ? 192 : 294, step: 17, offset: 5 },
+      };
 }
 const maxVideoReferences = 9;
+const maxClipReferences = 3;
 const maxImageReferences = 10;
 const maxVideoBytes = 2 * 1024 ** 3;
 
@@ -233,7 +242,7 @@ function form(fields: Values, files: RadianceFile[]) {
   for (const [key, value] of Object.entries(fields))
     body.set(key, typeof value === "string" ? value : JSON.stringify(value));
   for (const { field, bytes, format } of files) {
-    const type = format === "wav" ? "audio/wav" : "image/png";
+    const type = format === "wav" ? "audio/wav" : format === "mp4" ? "video/mp4" : "image/png";
     body.append(field, new Blob([new Uint8Array(bytes)], { type }), `${field}.${format ?? "png"}`);
   }
   return body;
@@ -300,6 +309,18 @@ function seconds(frames: number) {
     : String(frames / fps);
 }
 
+/** MiniMax H3's required opening line for a clip pinned to a start and/or end frame. */
+function h3AlignmentLine(prompt: string, frames: number, start: boolean, end: boolean) {
+  const last = (frames / fps).toFixed(2);
+  const line =
+    start && end
+      ? `How the reference pictures align with the target video \u2014 Picture 1 (from Shot 1) aligns with the 0.00-second mark of the target video; Picture 2 (from Shot 1) aligns with the ${last}-second mark of the target video.`
+      : start
+        ? "For the target video, at 0.00 seconds into the target video, <Picture 1> (from [Shot 1]) is fully referenced."
+        : `How the reference pictures align with the target video \u2014 <Picture 1> (from [Shot 1]) aligns with the ${last}-second mark of the target video.`;
+  return prompt.includes(line) ? prompt : `${line}\n\n${prompt}`;
+}
+
 /**
  * A video size within the model's area on the 32-pixel grid, keeping its shape: a preset sized for
  * another model's area (1:1 as 1024 × 1024 on H3) shrinks to fit rather than being refused.
@@ -320,15 +341,21 @@ export function checkGuideFrame(frame: unknown, frames: number) {
     throw new Error(`Guide Frame must be from ${-frames} to ${frames - 1} for this video.`);
 }
 
-/** A reference picture and the role its slot gives it: start, end or (otherwise) reference. */
+/**
+ * A reference as its slot gives it: a picture with its role (start, end or, otherwise,
+ * reference), a video clip with its soundtrack (WAV) when it has one, or a standalone sound (WAV).
+ */
 interface RadianceReference {
   bytes: Uint8Array;
   role?: string;
+  kind?: "image" | "video" | "audio";
+  sound?: Uint8Array | null;
 }
 
 /**
- * A RadianceVideoGenerate node's request: its fields and media parts. Radiance reads the task off
- * the parts: H3 takes a first and last frame or up to nine references, LTX-2.5 a first frame.
+ * A RadianceVideoGenerate node's request: its fields and media parts. H3 takes a first and last
+ * frame, or ref2va's references: up to nine pictures, three clips and three sounds. LTX-2.5 takes a
+ * first frame.
  */
 export function videoRequest(
   values: Values,
@@ -358,16 +385,25 @@ export function videoRequest(
     );
   if (![1, 2, 4].includes(latentUpscale) || (isLtx(model) && latentUpscale > 2))
     throw new Error(`Latent upscale must be 1 (off) or 2${isLtx(model) ? "" : " or 4"}.`);
-  const start = images.filter((image) => image.role === "start");
-  const end = images.filter((image) => image.role === "end");
-  const references = images.filter((image) => !["start", "end"].includes(image.role || ""));
+  const pictures = images.filter((image) => (image.kind || "image") === "image");
+  const clips = images.filter((image) => image.kind === "video");
+  const sounds = images.filter((image) => image.kind === "audio");
+  const start = pictures.filter((image) => image.role === "start");
+  const end = pictures.filter((image) => image.role === "end");
+  const references = pictures.filter((image) => !["start", "end"].includes(image.role || ""));
+  const referenceParts = references.length + clips.length + sounds.length;
   if (start.length > 1 || end.length > 1) throw new Error("Choose one start and one end frame.");
-  if (isLtx(model) && (end.length || references.length))
+  if (isLtx(model) && (end.length || referenceParts))
     throw new Error("LTX-2.5 starts from a first frame only.");
-  if ((start.length || end.length) && references.length)
+  if ((start.length || end.length) && referenceParts)
     throw new Error("Use start and end frames or references, not both.");
   if (references.length > maxVideoReferences)
     throw new Error(`H3 takes up to ${maxVideoReferences} reference images.`);
+  if (clips.length > maxClipReferences || sounds.length > maxClipReferences)
+    throw new Error(
+      `H3 takes up to ${maxClipReferences} reference videos and ${maxClipReferences} sounds.`,
+    );
+  // Each kind is numbered from 1 in slot order: Radiance refuses gaps.
   const files: RadianceFile[] = [
     ...start.map(({ bytes }) => ({
       field: isLtx(model) ? "input_reference" : "first_frame",
@@ -375,13 +411,28 @@ export function videoRequest(
     })),
     ...end.map(({ bytes }) => ({ field: "last_frame", bytes })),
     ...references.map(({ bytes }, index) => ({ field: `ref_image_${index + 1}`, bytes })),
+    ...clips.flatMap(({ bytes, sound }, index): RadianceFile[] => [
+      { field: `ref_video_${index + 1}`, bytes, format: "mp4" },
+      ...(sound
+        ? [{ field: `ref_video_audio_${index + 1}`, bytes: sound, format: "wav" as const }]
+        : []),
+    ]),
+    ...sounds.map(({ bytes }, index) => ({
+      field: `ref_audio_${index + 1}`,
+      bytes,
+      format: "wav" as const,
+    })),
   ];
   const body: Values = {
     model,
-    prompt: values.prompt,
+    prompt:
+      !isLtx(model) && (start.length || end.length)
+        ? h3AlignmentLine(String(values.prompt), frames, !!start.length, !!end.length)
+        : values.prompt,
     seconds: seconds(frames),
     size: `${width}x${height}`,
     seed: Number(values.seed),
+    ...(referenceParts ? { task: "ref2va" } : {}),
   };
   if (audioGuide) {
     const { bytes, frame } = audioGuide;
@@ -490,6 +541,7 @@ export class RadianceClient {
         id: String(model.id),
         state: String(model.state || ""),
         ...(Number.isSafeInteger(model.loads) ? { loads: model.loads } : {}),
+        ...(Number.isSafeInteger(model.tp) ? { tp: model.tp } : {}),
         ...(typeof guide === "boolean" ? { capabilities: { video_guide_audio: guide } } : {}),
       };
     });
@@ -532,6 +584,29 @@ export class RadianceClient {
         Boolean(live?.cards?.length) &&
         live.cards.every((card: Values) => card.busy < 0.2) &&
         !(live.models || []).some((model: Values) => model.in_flight || model.waiting)
+      );
+    } catch {
+      return false;
+    }
+  }
+
+  /**
+   * Whether Radiance's live view runs or waits on no model but `models` (an adapter counts as its
+   * base). Returns false when that can't be checked within two seconds.
+   */
+  async onlyBusyWith(models: string[]) {
+    try {
+      const route = `/history?since=${Date.now() / 1000}`;
+      const { live } = await (
+        await this.call("GET", route, undefined, AbortSignal.timeout(2000))
+      ).json();
+      return (
+        Array.isArray(live?.models) &&
+        live.models.every(
+          (model: Values) =>
+            !(model.in_flight || model.waiting) ||
+            models.includes(String(model.parent || model.id)),
+        )
       );
     } catch {
       return false;

@@ -1,5 +1,6 @@
 import path from "node:path";
 
+import { isCivitaiHost } from "../../shared/civitai.ts";
 import { civitaiFetch, civitaiTokenStatus } from "../civitai/access.js";
 // Every catalogue request goes through Hugging Face access: token and mirror (hf-access.js).
 import { hfFetch as fetch, hfAccessNote, hfMirrored, hfTokenValue } from "../hf-access.js";
@@ -39,7 +40,7 @@ const allowedFolders = new Map([
   ["ultralytics_bbox", /\.pt$/i],
   ["vae", weights],
 ]);
-const allowedHosts = new Set(["civitai.com", "huggingface.co"]);
+const allowedHost = (host) => isCivitaiHost(host) || host === "huggingface.co";
 
 let queue = [];
 let active = null;
@@ -90,7 +91,7 @@ function checkSpec(spec) {
   const url = new URL(spec.url);
   if (
     url.protocol !== "https:" ||
-    !allowedHosts.has(url.hostname) ||
+    !allowedHost(url.hostname) ||
     url.username ||
     url.password ||
     (url.port && url.port !== "443")
@@ -349,7 +350,7 @@ async function fetchIntoWorker(entry, signal) {
   const bound = saved.note?.source === source && saved.note?.sha256 === entry.sha256.toLowerCase();
   let offset = bound ? saved.partialBytes || 0 : 0;
   const note = saved.note || {};
-  const request = new URL(entry.url).hostname === "civitai.com" ? civitaiFetch : fetch;
+  const request = isCivitaiHost(new URL(entry.url).hostname) ? civitaiFetch : fetch;
   const validator = resumeValidator(note);
   const headers = offset
     ? { range: `bytes=${offset}-`, ...(validator ? { "if-range": validator } : {}) }
@@ -418,7 +419,7 @@ async function fetchIntoWorker(entry, signal) {
 function refusal(url, status) {
   const hub = hubFile(url);
   if (hub && [401, 403].includes(status)) return hfAccessNote(hub.repo);
-  if (new URL(url).hostname === "civitai.com" && [401, 403].includes(status))
+  if (isCivitaiHost(new URL(url).hostname) && [401, 403].includes(status))
     return !civitaiTokenStatus().set
       ? "Civitai needs a token for this download: add CIVITAI_API_TOKEN to the deployment."
       : status === 401

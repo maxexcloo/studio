@@ -2,23 +2,28 @@ import { Alert, Button, Group } from "@mantine/core";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
+import { plural } from "../../../../shared/plural";
+import { tierNames } from "../../../../shared/profiles";
 import { api } from "../../api";
 import { ConfirmDialog } from "../../ui/ConfirmDialog";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { EmptyState } from "../../ui/EmptyState";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { PreviewList } from "../../ui/PreviewList";
 import { SettingRow } from "../../ui/SettingRows";
 import { modelsQuery } from "../generation/GenerationProvider";
-import { type RememberedChat, chatChoicesQuery } from "./queries";
+import { type RememberedChat, chatChoicesQuery, projectsQuery } from "./queries";
 
-/** Settings › Taste › Chat Choices: what each chat's later generate calls keep, each with Clear. */
+/**
+ * Settings › Taste › Chat Choices: what each chat's later generate calls keep, each with Clear. A
+ * kept model runs as named; a kept speed lets Studio pick the model; neither, Studio picks both.
+ */
 export function ChatChoices() {
   const client = useQueryClient();
   const chats = useQuery(chatChoicesQuery);
   const models = useQuery(modelsQuery);
+  const projects = useQuery(projectsQuery).data;
   const [clearing, setClearing] = useState(false);
   const clear = useMutation({
     mutationFn: (chat: string | null) =>
@@ -37,16 +42,21 @@ export function ChatChoices() {
     choice &&
     `${label} ${
       "tier" in choice
-        ? `${choice.tier} tier`
+        ? `any ${tierNames[choice.tier] ?? choice.tier} model`
         : models.data?.profiles.find((profile) => profile.id === choice.profile_id)?.label ||
           choice.profile_id
     }`;
+  const project = (chat: string) => {
+    const id = projects?.chats.find((entry) => entry.chat === chat)?.projectId;
+    const name = projects?.projects.find((entry) => entry.id === id)?.name;
+    return name && `Project: ${name}`;
+  };
   const title = (choices: RememberedChat) => choices.title || `Chat ${choices.chat.slice(0, 8)}`;
   const items = [...(chats.data?.chats ?? [])].sort((a, b) => compareNames(title(a), title(b)));
   return (
     <>
       {chats.isPending && <LoadingState label="Loading Chat Choices" />}
-      {chats.data && !chats.data.chats.length && <EmptyState inline>No Chat Choices</EmptyState>}
+      {chats.data && !chats.data.chats.length && <EmptyState inline>No chat choices.</EmptyState>}
       {items.length > 0 && (
         <Group justify="flex-end">
           <Button
@@ -84,8 +94,9 @@ export function ChatChoices() {
                   description={[
                     model("Images:", choices.image),
                     model("Videos:", choices.video),
+                    project(choices.chat),
                     choices.loras === false && "No LoRAs",
-                    choices.count && `${choices.count} each`,
+                    choices.count && `${choices.count} of each prompt`,
                     choices.references &&
                       `${plural(choices.references.count, "reference")} until ${formatDateTime(choices.references.until)}`,
                     `Last used ${formatDateTime(choices.at)}`,

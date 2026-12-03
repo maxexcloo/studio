@@ -1,7 +1,7 @@
 import sharp from "sharp";
 
-import { cardKinds } from "../shared/characters.ts";
-import { runBackend } from "../shared/profiles.ts";
+import { cardsOff, maxCharacterImages } from "../shared/characters.ts";
+import { profileForRun } from "../shared/profiles.ts";
 import { maxProjectBrief, projectBriefTextFields } from "../shared/projects.ts";
 import { imageChangeActions } from "../shared/suggestions.ts";
 import { mayUseFeature, promptWriter } from "./account-policy.js";
@@ -22,10 +22,10 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.js";
  *                                       duration?, frames?, fps? } → { prompt, model, thinking }:
  *                                       Animate's motion prompt for Review Prompt
  *   POST /api/assistant/negative        { profileId, prompt, cfg?, loras? } → { negative | null, unused }
- *   POST /api/assistant/loras           { profileId, prompt, profileBackend?, hasReferences? } → { loras }
+ *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
 import { AssistantError, createAssistant, gatewaySettings, uncensoredText } from "./assistant.js";
-import { directRoute, disconnectSignal } from "./domain/direct-route.ts";
+import { directRoute, disconnectSignal, failure as routeFailure } from "./domain/direct-route.ts";
 import { projectPatch } from "./domain/projects.ts";
 import { tasteLines } from "./domain/taste.ts";
 import { americanEnglish, contentRule, generationStory } from "./domain/writing-standard.ts";
@@ -33,10 +33,9 @@ import { defaultTextSide } from "./generation-defaults.js";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
 import { promptInstruction } from "./prompt-instructions.js";
 import { changeTemplate, promptStyleStore } from "./prompt-styles.js";
-import { runProfile } from "./workflow-modes.js";
 
 const maxReferences = 4;
-const maxImageBytes = 12 * 1024 * 1024;
+export const maxImageBytes = 12 * 1024 * 1024;
 const referenceEdge = 1024;
 const modelPattern = /^[A-Za-z0-9][A-Za-z0-9._:/@+-]{0,199}$/;
 
@@ -56,6 +55,20 @@ export function imageFromDataUrl(value) {
   return { mime: match[1], data };
 }
 
+async function resizeReference(bytes) {
+  const data = await sharp(bytes)
+    .rotate()
+    .resize({
+      width: referenceEdge,
+      height: referenceEdge,
+      fit: "inside",
+      withoutEnlargement: true,
+    })
+    .jpeg({ quality: 85 })
+    .toBuffer();
+  return { mime: "image/jpeg", data: data.toString("base64") };
+}
+
 /** References downscaled (longest edge 1024 px, JPEG) so a vision call stays small. */
 export async function downscaleReferences(values) {
   const images = (Array.isArray(values) ? values : [])
@@ -65,22 +78,36 @@ export async function downscaleReferences(values) {
   return Promise.all(
     images.map(async (image) => {
       try {
-        const data = await sharp(Buffer.from(image.data, "base64"))
-          .rotate()
-          .resize({
-            width: referenceEdge,
-            height: referenceEdge,
-            fit: "inside",
-            withoutEnlargement: true,
-          })
-          .jpeg({ quality: 85 })
-          .toBuffer();
-        return { mime: "image/jpeg", data: data.toString("base64") };
+        return await resizeReference(Buffer.from(image.data, "base64"));
       } catch {
         return image;
       }
     }),
   );
+}
+
+export async function describeExternalImage(engine, account, { bytes, mime, signal }) {
+  if (!allowed(account, "promptAssistant")) throw routeFailure(promptAssistantOff, 403);
+  if (!engine) throw routeFailure("The prompt assistant is not configured.", 503);
+  const writer = promptWriter(account ?? undefined);
+  if (!(await engine.supportsVision(writer)))
+    throw routeFailure("The running text model can't read images.", 409);
+  if (!/^image\/(?:avif|gif|jpeg|png|webp)$/.test(mime) || bytes.length > maxImageBytes)
+    throw routeFailure("That image is too large or uses an unsupported format.", 422);
+  signal?.throwIfAborted();
+  const image = await resizeReference(bytes).catch(() => {
+    throw routeFailure("That image couldn't be read.", 422);
+  });
+  signal?.throwIfAborted();
+  const { available, prompt, negative, reason } = await engine.describe({
+    images: [image],
+    explicit: writer.uncensored,
+    signal,
+    writer,
+  });
+  if (!available || !prompt)
+    throw routeFailure(reason || "The assistant didn't return a prompt.", 502);
+  return { prompt, negative };
 }
 
 /**
@@ -169,7 +196,6 @@ export function registerAssistantRoutes(
     return {
       status: status >= 400 && status < 600 ? status : 502,
       payload: {
-        ok: false,
         error:
           error instanceof AssistantError && error.status >= 500
             ? `The prompt assistant is unavailable (${error.reason}).`
@@ -177,19 +203,12 @@ export function registerAssistantRoutes(
       },
     };
   };
-  const refuse = (status, error) => ({ refusal: { status, payload: { ok: false, error } } });
+  const refuse = (status, error) => ({ refusal: { status, payload: { error } } });
   /** The account's prompt writer (account-policy.js `promptWriter`). */
   const writerOf = (account) => promptWriter(account);
   const writingProfile = (listed, body, withLoras = false) => {
     const hasReferences = body?.hasReferences === true;
-    const backend = runBackend(
-      listed.backendOptions || [],
-      listed.backend,
-      body?.profileBackend,
-      hasReferences,
-      withLoras,
-    );
-    const selected = runProfile(listed, backend);
+    const selected = profileForRun(listed, hasReferences, withLoras);
     const mode = hasReferences ? selected.imageModes?.reference : undefined;
     return mode
       ? { ...selected, ...mode, defaults: { ...selected.defaults, ...mode.defaults } }
@@ -428,7 +447,7 @@ export function registerAssistantRoutes(
   writer("/api/assistant/animate", async (account, body, context, signal) => {
     const writing = animateRequest(body);
     const issue = animateIssue(writing, { allowed: (feature) => allowed(account, feature) });
-    if (issue) return { status: issue.status, payload: { ok: false, error: issue.error } };
+    if (issue) return { status: issue.status, payload: { error: issue.error } };
     const assetId = String(body?.assetId || "");
     const source =
       typeof body.sourceResultId === "string" && body.sourceResultId
@@ -478,7 +497,7 @@ export function registerAssistantRoutes(
 
   writer("/api/assistant/loras", async (account, body, context, signal) => {
     if (!allowed(account, "loras"))
-      return { status: 403, payload: { ok: false, error: "LoRAs are off for this account." } };
+      return { status: 403, payload: { error: "LoRAs are off for this account." } };
     const profile = writingProfile(context.listed, body, true);
     const names = profile.options?.loras;
     const req = { studioAccount: account };
@@ -541,12 +560,11 @@ export function registerAssistantRoutes(
     }
   });
 
-  // A card's assistant work from its images: name and description ideas and Rate Images in the
-  // card editors, and the MCP `cards` tool. Each needs a text model that reads images.
-  async function cardImages(account, assetIds, stop, work) {
+  // A character's assistant work from its images: its description and name ideas (Save Person
+  // and the MCP `cards` tool). Each needs a text model that reads images.
+  async function characterImages(account, assetIds, stop, work) {
     if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
+    if (!allowed(account, "characters")) return refuse(403, cardsOff).refusal;
     if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
     try {
       if (!(await engine.supportsVision()))
@@ -563,67 +581,24 @@ export function registerAssistantRoutes(
       return failure(error);
     }
   }
-  const cardKind = (kind) => (Object.hasOwn(cardKinds, kind) ? kind : null);
-  directRoute(app, "POST", "/api/assistant/cards/describe", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    return cardImages(account, [body?.assetId], stop, ([image], explicit) =>
-      engine.character({ kind, image, explicit, signal: stop }),
-    );
-  });
+  directRoute(app, "POST", "/api/assistant/cards/describe", (account, { body, stop }) =>
+    characterImages(account, [body?.assetId], stop, ([image], explicit) =>
+      engine.character({ image, explicit, signal: stop }),
+    ),
+  );
   directRoute(app, "POST", "/api/assistant/cards/ideas", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    if (!["name", "description"].includes(body?.field))
-      return refuse(400, "Ask for names or descriptions.").refusal;
     const ids = Array.isArray(body?.assetIds) ? body.assetIds : [];
-    if (!ids.length || ids.length > cardKinds[kind].images.max)
-      return refuse(400, `Send 1 to ${cardKinds[kind].images.max} images.`).refusal;
+    if (!ids.length || ids.length > maxCharacterImages)
+      return refuse(400, `Send 1 to ${maxCharacterImages} images.`).refusal;
     const avoid = Array.isArray(body?.avoid) ? body.avoid.map(String).slice(0, 20) : [];
-    return cardImages(account, ids, stop, (images, explicit) =>
-      engine.cardIdeas({
-        kind,
-        field: body.field,
+    return characterImages(account, ids, stop, (images, explicit) =>
+      engine.nameIdeas({
         images,
         request: String(body?.request || ""),
         avoid,
         explicit,
         signal: stop,
       }),
-    );
-  });
-  // Improve: a card's typed description rewritten to its kind's rules, no image needed.
-  directRoute(app, "POST", "/api/assistant/cards/improve", async (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    const description = String(body?.description || "").trim();
-    if (!description) return refuse(400, "Write a description to improve.").refusal;
-    if (!allowed(account, "promptAssistant")) return refuse(403, promptAssistantOff).refusal;
-    if (!allowed(account, "characters"))
-      return refuse(403, "Characters are off for this account.").refusal;
-    if (!engine) return refuse(503, "The prompt assistant is not configured.").refusal;
-    try {
-      const result = await engine.improveCard({
-        kind,
-        name: String(body?.name || "").trim(),
-        description,
-        request: String(body?.request || ""),
-        explicit: allowed(account, "uncensoredModels"),
-        signal: stop,
-      });
-      return { status: 200, payload: { ok: true, ...result } };
-    } catch (error) {
-      return failure(error);
-    }
-  });
-  directRoute(app, "POST", "/api/assistant/cards/rate", (account, { body, stop }) => {
-    const kind = cardKind(body?.kind);
-    if (!kind) return refuse(400, "Name a card kind: characters, outfits or scenes.").refusal;
-    const ids = Array.isArray(body?.assetIds) ? body.assetIds : [];
-    if (!ids.length || ids.length > cardKinds[kind].images.max)
-      return refuse(400, `Rate 1 to ${cardKinds[kind].images.max} images.`).refusal;
-    return cardImages(account, ids, stop, (images, explicit) =>
-      engine.rateCardImages({ kind, images, explicit, signal: stop }),
     );
   });
 

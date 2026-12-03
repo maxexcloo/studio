@@ -27,18 +27,17 @@ import {
 } from "react";
 import { Link, useLocation, useNavigate, useParams } from "react-router";
 
-import { characterViewLabels } from "../../../../shared/characters";
+import { plural } from "../../../../shared/plural";
+import { modelKeyName } from "../../../../shared/profiles";
 import { api } from "../../api";
 import type { MediaItem } from "../../types";
 import { icons } from "../../ui/icons";
 import { LoadingState } from "../../ui/LoadingState";
-import { plural } from "../../ui/plural";
 import { layerAbove } from "../../ui/popupClicks";
 import { usePhone } from "../../ui/usePhone";
 import { useRemembered } from "../auth/useRemembered";
 import { inboxQuery } from "../dream/queries";
 import type { ComparisonImage } from "../gallery/MediaComparison";
-import { modelFile } from "../gallery/mediaLabels";
 import { mediaSource } from "../gallery/mediaSource";
 import { MediaTile } from "../gallery/MediaTile";
 import { MediaTileActions } from "../gallery/MediaTileActions";
@@ -74,23 +73,24 @@ function variantRuns(variants: Comparison["variants"]) {
     const settings = item?.status === "done" ? item.settings : undefined;
     return {
       backend: typeof settings?.profileBackend === "string" ? settings.profileBackend : "",
-      checkpoint: modelFile(settings?.modelName),
+      model: settings?.modelName ? modelKeyName(String(settings.modelName)) : "",
       profile: settings?.profileName,
     };
   });
   const backendVaries = new Set(runs.map(({ backend }) => backend).filter(Boolean)).size > 1;
-  return runs.map(({ backend, checkpoint, profile }) =>
+  return runs.map(({ backend, model, profile }) =>
     [
       backendVaries && backend && `Backend: ${backendLabel(backend)}`,
-      // A filename adds detail when two runs share a model name, or when a name is unavailable.
-      checkpoint &&
+      // The model's file, read as words, adds detail when two runs share a profile name, or when a
+      // name is unavailable.
+      model &&
         runs.some(
           (other) =>
-            other.checkpoint &&
-            other.checkpoint !== checkpoint &&
+            other.model &&
+            other.model !== model &&
             (!profile || !other.profile || other.profile === profile),
         ) &&
-        `Checkpoint: ${checkpoint}`,
+        `Model: ${model}`,
     ]
       .filter(Boolean)
       .join(" · "),
@@ -173,8 +173,6 @@ export function ComparePage() {
           comparisonsQuery.queryKey,
           galleryKey,
           ["gallery-filters"],
-          // A card's Generate References: the winner joined its images.
-          ...(comparison.data?.card ? [[comparison.data.card.kind]] : []),
         ].map((queryKey) => client.invalidateQueries({ queryKey })),
       ),
   });
@@ -240,7 +238,7 @@ export function ComparePage() {
         </Stack>
       </Alert>
     );
-  const { variants, seed, prompt, negative, set, title, axis, dream, card, sourceComparisonId } =
+  const { variants, seed, prompt, negative, set, title, axis, dream, sourceComparisonId } =
     comparison.data;
   const gallerySet = comparisonSearch === undefined ? set : undefined;
   const kind = items[0]?.type ?? "image";
@@ -341,7 +339,7 @@ export function ComparePage() {
         (phone ? (
           <Tooltip label="Compare Again">
             <ActionIcon
-              variant="filled"
+              variant="default"
               aria-label="Compare Again"
               disabled={compareAgain.isPending}
               onClick={() => compareAgain.mutate()}
@@ -350,13 +348,18 @@ export function ComparePage() {
             </ActionIcon>
           </Tooltip>
         ) : (
-          <Button size="xs" disabled={compareAgain.isPending} onClick={() => compareAgain.mutate()}>
+          <Button
+            variant="default"
+            size="xs"
+            disabled={compareAgain.isPending}
+            onClick={() => compareAgain.mutate()}
+          >
             Compare Again
           </Button>
         ))}
     </Group>
   );
-  const useVariant = (index: number, compact = false) => {
+  const variantButton = (index: number, compact = false) => {
     const { item, label } = variants[index];
     if (item?.status !== "done") return null;
     const action = item.type === "image" ? "Use This Image" : "Use This Video";
@@ -379,7 +382,7 @@ export function ComparePage() {
         {phone && layout === "side" ? (
           <Group justify="space-between" wrap="nowrap" gap="xs">
             <VariantHeading label={label} />
-            {useVariant(index, true)}
+            {variantButton(index, true)}
           </Group>
         ) : (
           <VariantHeading label={label} />
@@ -404,7 +407,7 @@ export function ComparePage() {
       <Stack gap="xs" className={classes.scrollFooter} style={variantAspect(item)}>
         <Group justify="space-between" wrap="nowrap" gap="xs">
           {navigation}
-          {useVariant(index)}
+          {variantButton(index)}
         </Group>
         {details(index)}
       </Stack>
@@ -457,13 +460,6 @@ export function ComparePage() {
         >
           Source Comparison
         </Anchor>
-      )}
-      {card && (
-        <Text size="sm" c="dimmed">
-          {card.view
-            ? `Picking a winner approves it as ${card.name}'s ${characterViewLabels[card.view]} in Library.`
-            : `The winner joins ${card.name}'s images in Library.`}
-        </Text>
       )}
       <Variants
         key={`${location.key}:${layout}`}
@@ -543,7 +539,7 @@ export function ComparePage() {
               )}
               {layout === "side" && (
                 <>
-                  {!phone && useVariant(index)}
+                  {!phone && variantButton(index)}
                   {details(index)}
                 </>
               )}
@@ -571,6 +567,8 @@ export function ComparePage() {
             items.find((candidate) => candidate.id === activePreview.item.id) || activePreview.item
           }
           items={items}
+          sideBySide={items.length <= 3 && items.every(({ type }) => type === "image")}
+          itemLabel={({ id }) => variants.find(({ item }) => item?.id === id)?.label ?? ""}
           navigate={(item) => setPreview({ ...activePreview, item })}
           close={() => setPreview(undefined)}
           onReturnFocus={restoreTileFocus}

@@ -11,13 +11,14 @@ import {
   useSyncExternalStore,
 } from "react";
 
+import { profileForRun } from "../../../../shared/profiles.ts";
 import { profileStartingSize } from "../../../../shared/resolution";
 import { api } from "../../api";
 import type { GenerationInput, MediaKind, Models, Profile, ReferenceAsset } from "../../types";
 import { useRememberedKey } from "../auth/useRemembered";
 import { withLength } from "./length";
 import { setFamilyLabels } from "./modelFamily";
-import { isProfile, profileForBackend, referencePatch } from "./payload";
+import { isProfile } from "./payload";
 
 export async function fetchModels(cached: boolean) {
   const models = await api<Models>(cached ? "/api/models?cached=1" : "/api/models");
@@ -52,7 +53,6 @@ export function inputForProfile(previous: GenerationInput, profile: Profile): Ge
     ...profile.defaults,
     ...profileStartingSize(profile),
     prompt: previous.prompt,
-    cardParts: previous.cardParts,
     negative: previous.negative,
     referenceAssets: previous.referenceAssets,
     referenceDetails: previous.referenceDetails,
@@ -129,26 +129,6 @@ export type Comparing =
       }[];
     };
 export type CompareAxis = NonNullable<Comparing["axis"]>;
-/**
- * The draft moved to `profile` for a picked character (CharacterChoices): the profile's settings,
- * the prompt led by the character, and its references placed for that profile.
- */
-export function draftForProfile(
-  previous: Draft,
-  profile: Profile,
-  next: { references: ReferenceAsset[]; prompt: string; cardParts?: GenerationInput["cardParts"] },
-): Draft {
-  const input = {
-    ...inputForProfile(previous.input, profile),
-    prompt: next.prompt,
-    cardParts: next.cardParts,
-  };
-  return {
-    ...previous,
-    references: next.references,
-    input: { ...input, ...referencePatch(input, [], next.references, profile) },
-  };
-}
 const empty: Draft = {
   input: initialInput,
   references: [],
@@ -309,12 +289,11 @@ function useGenerationState() {
     : defaultProfile(models.data, draft.input.kind);
   const profile = useMemo(
     () =>
-      profileForBackend(
+      profileForRun(
         selectedProfile,
-        draft.input.profileBackend,
         Boolean(draft.references.length || draft.input.referenceAssets?.length),
       ),
-    [selectedProfile, draft.input.profileBackend, draft.references, draft.input.referenceAssets],
+    [selectedProfile, draft.references, draft.input.referenceAssets],
   );
   const update = useCallback(
     (patch: Partial<GenerationInput>) =>
@@ -399,4 +378,11 @@ export function useDraft(live = false) {
   const store = useContext(DraftContext);
   if (!store) throw new Error("GenerationProvider is required");
   return useSyncExternalStore(store.subscribe, live ? store.get : store.settled);
+}
+
+/** A text read from the live draft, rendering the caller only when it changes. */
+export function useDraftText(select: (draft: Draft) => string) {
+  const store = useContext(DraftContext);
+  if (!store) throw new Error("GenerationProvider is required");
+  return useSyncExternalStore(store.subscribe, () => select(store.get()));
 }

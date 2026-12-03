@@ -6,7 +6,6 @@ import { pipeline } from "node:stream/promises";
 import { outputFilenameBelongsToRequest } from "../account-ownership.js";
 import { mediaType, outputMediaPattern, videoPattern } from "../media-paths.js";
 import { derivedMediaCache, immutableMediaCache } from "../media-response.js";
-import { stripMetadata } from "../metadata-strip.js";
 import { getThumbnail } from "../thumbnails.js";
 import {
   getComfyVideoGif,
@@ -39,34 +38,6 @@ export const ownerMediaTypes = new Set(["output", mediaType]);
 function thumbnailCacheControl(req) {
   if (req.query.type === mediaType) return derivedMediaCache;
   return req.query.v ? "private, max-age=600, stale-while-revalidate=2592000" : "private, no-cache";
-}
-
-/**
- * "Share without settings" for an output: the whole file, with the prompt and
- * workflow ComfyUI wrote into it taken out (metadata-strip.js). Buffered, since
- * the file changes; never cached, since the plain one lives at the same address.
- */
-async function sendWithoutSettings(req, res) {
-  const { clean: _clean, ...query } = req.query;
-  const worker = String(req.query.worker || "");
-  let response;
-  try {
-    response = await fetch(comfyFileUrl(query), { signal: AbortSignal.timeout(120000) });
-    noteComfyReachable(worker);
-  } catch (error) {
-    noteComfyFetchError(worker, error);
-    res.status(502).json({ ok: false, error: "ComfyUI isn't answering." });
-    return;
-  }
-  if (!response.ok) {
-    res.status(response.status).json({ ok: false, error: "ComfyUI doesn't have this file." });
-    return;
-  }
-  const bytes = Buffer.from(await response.arrayBuffer());
-  const type = response.headers.get("content-type") || "";
-  res.setHeader("Cache-Control", "private, no-store, max-age=0");
-  res.type(type || path.extname(String(req.query.filename || "")) || "application/octet-stream");
-  res.send(stripMetadata(bytes).buffer);
 }
 
 /**
@@ -112,21 +83,21 @@ export const outputMime = (filename) =>
  */
 export async function comfyView(account, query) {
   if (!viewable(account, "view", query))
-    return { status: 404, payload: { ok: false, error: "Not an output." } };
+    return { status: 404, payload: { error: "Not an output." } };
   const filename = String(query.filename);
   if (String(query.type || "") === mediaType) {
     const file = localOutputFile(filename, String(query.subfolder || ""), mediaType);
     return file
       ? { status: 200, content: await fs.promises.readFile(file), mime: outputMime(file) }
-      : { status: 404, payload: { ok: false, error: "This file is no longer available." } };
+      : { status: 404, payload: { error: "This file is no longer available." } };
   }
   let response;
   try {
-    response = await fetch(comfyFileUrl(query));
+    response = await fetch(comfyFileUrl(query), { signal: AbortSignal.timeout(120_000) });
     noteComfyReachable(String(query.worker || ""));
   } catch (error) {
     noteComfyFetchError(String(query.worker || ""), error);
-    return { status: 502, payload: { ok: false, error: error.message } };
+    return { status: 502, payload: { error: error.message } };
   }
   if (!response.ok) return { status: response.status, payload: {} };
   return {
@@ -223,14 +194,14 @@ export function registerComfyMediaRoutes(app) {
     const type = String(req.query.type || "output");
     const worker = String(req.query.worker || "");
     if (!filename) {
-      res.status(400).json({ ok: false, error: "filename is required." });
+      res.status(400).json({ error: "filename is required." });
       return;
     }
     if (
       req.studioAccount &&
       (!ownerMediaTypes.has(type) || !outputFilenameBelongsToRequest(filename, subfolder, req))
     ) {
-      res.status(404).json({ ok: false, error: "Not an output." });
+      res.status(404).json({ error: "Not an output." });
       return;
     }
     // The same outputs /comfy/view serves, and nothing else.
@@ -262,7 +233,7 @@ export function registerComfyMediaRoutes(app) {
         worker,
       );
       if (!thumbnail) {
-        res.status(404).json({ ok: false, error: "Source image is unavailable." });
+        res.status(404).json({ error: "Source image is unavailable." });
         return;
       }
       // The ETag is a source-content hash, so revalidation safely handles a reused filename.
@@ -275,7 +246,7 @@ export function registerComfyMediaRoutes(app) {
       res.type("image/webp");
       await pipeline(fs.createReadStream(thumbnail.file), res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ ok: false, error: error.message });
+      if (!res.headersSent) res.status(502).json({ error: error.message });
       else res.destroy();
     }
   });
@@ -286,7 +257,7 @@ export function registerComfyMediaRoutes(app) {
         ? req.params.path.join("/")
         : req.params.path;
       if (!viewable(req.studioAccount, proxyPath, req.query)) {
-        res.status(404).json({ ok: false, error: "Not an output." });
+        res.status(404).json({ error: "Not an output." });
         return;
       }
       // Forward conditional headers so an unchanged image gets a 304 instead of a
@@ -304,13 +275,7 @@ export function registerComfyMediaRoutes(app) {
           mediaType,
         );
         if (!file) {
-          res.status(404).json({ ok: false, error: "This file is no longer available." });
-          return;
-        }
-        if (req.query.clean === "1") {
-          res.setHeader("Cache-Control", "private, no-store, max-age=0");
-          res.type(path.extname(file) || "application/octet-stream");
-          res.send(stripMetadata(fs.readFileSync(file)).buffer);
+          res.status(404).json({ error: "This file is no longer available." });
           return;
         }
         if (req.query.download === "1") res.attachment(path.basename(file));
@@ -320,18 +285,27 @@ export function registerComfyMediaRoutes(app) {
         });
         return;
       }
-      if (req.query.clean === "1") {
-        await sendWithoutSettings(req, res);
-        return;
-      }
       const worker = String(req.query.worker || "");
+      // ComfyUI has a while to start answering; the body then streams for as long as it takes,
+      // until the visitor leaves.
+      const stop = new AbortController();
+      res.once("close", () => stop.abort());
+      const answering = setTimeout(
+        () => stop.abort(new DOMException("ComfyUI didn't answer in time.", "TimeoutError")),
+        30_000,
+      );
       let response;
       try {
-        response = await fetch(comfyFileUrl(req.query, proxyPath), { headers: conditional });
+        response = await fetch(comfyFileUrl(req.query, proxyPath), {
+          headers: conditional,
+          signal: stop.signal,
+        });
         noteComfyReachable(worker);
       } catch (error) {
         noteComfyFetchError(worker, error);
         throw error;
+      } finally {
+        clearTimeout(answering);
       }
       res.status(response.status);
       const etag = response.headers.get("etag");
@@ -352,7 +326,7 @@ export function registerComfyMediaRoutes(app) {
       res.type(response.headers.get("content-type") || "application/octet-stream");
       await pipeline(Readable.fromWeb(response.body), res);
     } catch (error) {
-      if (!res.headersSent) res.status(502).json({ ok: false, error: error.message });
+      if (!res.headersSent) res.status(502).json({ error: error.message });
       else res.destroy();
     }
   });

@@ -2,7 +2,6 @@ import {
   ActionIcon,
   Anchor,
   Badge,
-  Button,
   Group,
   Image,
   Stack,
@@ -17,7 +16,14 @@ import { Check } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useMatch } from "react-router";
 
-import { guidingRoles } from "../../../../shared/profiles";
+import type { ResultContext } from "../../../../shared/characters";
+import {
+  guidingRoles,
+  pictureSlots,
+  profileForRun,
+  profileOnBackend,
+} from "../../../../shared/profiles";
+import type { FallbackFrom } from "../../../../shared/queue";
 import { titleCase } from "../../../../shared/titles";
 import { upscaleEngines } from "../../../../shared/upscale";
 import type { MediaItem, Profile } from "../../types";
@@ -26,8 +32,9 @@ import { useCopy } from "../../ui/clipboard";
 import { compareNames } from "../../ui/DataTable";
 import { formatDateTime } from "../../ui/dates";
 import { icons } from "../../ui/icons";
-import { useAccount } from "../auth/AccountGate";
-import { itemCardContext } from "../characters/useCardFrom";
+import { useAccount, useGroupFeature } from "../auth/AccountGate";
+import { type CharacterCard, charactersQuery } from "../characters/queries";
+import { chatPath } from "../chat/links";
 import {
   type ComparisonLocationState,
   comparisonMembersQuery,
@@ -35,7 +42,7 @@ import {
 } from "../compare/queries";
 import { useGenerationActions } from "../generation/GenerationProvider";
 import { LoraRatings, loraInfoQuery } from "../generation/LoraPicker";
-import { backendLabel, isProfile, profileForBackend } from "../generation/payload";
+import { backendLabel, isProfile } from "../generation/payload";
 import { WritingThinking } from "../generation/PromptWriting";
 import { queueQuery } from "../generation/Queue";
 import { referenceAssetQuery } from "../generation/references";
@@ -43,7 +50,6 @@ import { enabledLoras } from "./editProfile";
 import { mediaProfileName, mediaTitle, modelSummary, videoDuration } from "./mediaLabels";
 import { mediaSource } from "./mediaSource";
 import { galleryItemQuery } from "./queries";
-import { ResultMetadataDialog } from "./ResultMetadataDialog";
 import { derivations } from "./versions";
 import { type GalleryState, followed, galleryPath, viewerPath, viewerPathId } from "./viewerLink";
 
@@ -189,15 +195,22 @@ function generationDetails(
     ): reference is { slot?: string; assetId: string; name?: string; strength?: number } =>
       Boolean(reference?.assetId),
   );
-  const recorded = profileForBackend(
-    profiles.find((profile) => isProfile(profile, settings.profileId)),
-    typeof settings.profileBackend === "string" ? settings.profileBackend : undefined,
-    Boolean(staged.length),
-  );
+  const listed = profiles.find((profile) => isProfile(profile, settings.profileId));
+  // The cloud model that refused this run before it moved to a local one.
+  const fallback = settings.fallbackFrom as FallbackFrom | undefined;
+  const refusedBy =
+    fallback &&
+    (profiles.find((profile) => isProfile(profile, fallback.profileId))?.label || fallback.model);
+  // The backend the run recorded, else the one Studio routes it to.
+  const recorded =
+    typeof settings.profileBackend === "string"
+      ? profileOnBackend(listed, settings.profileBackend)
+      : profileForRun(listed, Boolean(staged.length));
   const guides = !inpaint && settings.referenceRole === "reference";
   const slots = recorded?.mediaInputs || [];
   // The reference a run frames and edits: the start slot's, else the first.
-  const primarySlot = (slots.find((slot) => slot.role === "start") || slots[0])?.id;
+  const pictures = pictureSlots(slots);
+  const primarySlot = (pictures.find((slot) => slot.role === "start") || pictures[0])?.id;
   const primary = staged.find((reference) => reference.slot === primarySlot) || staged[0];
   const denoise = Number(settings.denoise);
   const references = staged.map((reference, index): RanReference => {
@@ -240,6 +253,7 @@ function generationDetails(
       // A picture's mode, named as the composer's Reference Role chips name it; plain Generate is
       // left out.
       ["Mode", video || !staged.length ? "" : inpaint ? "Inpaint" : guides ? "Reference" : "Edit"],
+      ["Retried From", refusedBy],
       ["Steps", settings.steps],
       ["CFG", settings.cfg],
       ["Sampler", comfyui(settings.sampler)],
@@ -264,7 +278,7 @@ function generationDetails(
       ["Upscale", item.upscale?.status === "cancelled" ? "Cancelled" : ""],
       [
         "Upscale Engine",
-        shown.upscaled && item.upscale?.engine && upscaleEngines[item.upscale.engine]?.label,
+        shown.upscaled && item.upscale?.engine ? upscaleEngines[item.upscale.engine]?.label : "",
       ],
       ["Duration", videoDuration(item)],
       ["Frames", video ? settings.frames : ""],
@@ -272,7 +286,7 @@ function generationDetails(
       ["File", item.outputName || item.filename],
       ["File Size", size === null ? pendingValue : formatBytes(size)],
       ["Time", time(item.createdAt)],
-      ["Added to Gallery", item.galleryAt !== item.createdAt && time(item.galleryAt)],
+      ["Added to Gallery", item.galleryAt !== item.createdAt ? time(item.galleryAt) : ""],
     ]),
     // The stages in the order they ran, then their totals.
     timing: rows([
@@ -486,30 +500,24 @@ function Caption({ item }: { item: MediaItem }) {
   );
 }
 
-function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
-  const [editing, setEditing] = useState(false);
-  const canEdit = item.status === "done" && Boolean(item.url);
+function ResultNotes({ item }: { item: MediaItem }) {
+  const title = item.resultMetadata?.title;
   const notes = item.resultMetadata?.notes;
   const chatNotes = Array.from(
     new Set([item.resultSet?.context?.notes?.trim(), item.resultSet?.caption?.trim()]),
   ).filter((note): note is string => Boolean(note));
-  if (!canEdit && !notes && !chatNotes.length) return null;
+  if (!title && !notes && !chatNotes.length) return null;
   return (
-    <DetailSection
-      title="Title & Notes"
-      action={
-        canEdit && (
-          <Button
-            size="xs"
-            variant="subtle"
-            aria-label="Edit Title & Notes"
-            onClick={() => setEditing(true)}
-          >
-            Edit
-          </Button>
-        )
-      }
-    >
+    <DetailSection title="Title & Notes">
+      {title && (
+        <Stack gap={2}>
+          <Group justify="space-between" wrap="nowrap">
+            <PartLabel>Title</PartLabel>
+            <CopyDetail title="Title" text={title} />
+          </Group>
+          <DetailText>{title}</DetailText>
+        </Stack>
+      )}
       {notes && (
         <Stack gap={2}>
           <Group justify="space-between" wrap="nowrap">
@@ -530,9 +538,6 @@ function ResultNotes({ item, zIndex }: { item: MediaItem; zIndex?: number }) {
           ))}
         </Stack>
       )}
-      {editing && (
-        <ResultMetadataDialog item={item} close={() => setEditing(false)} zIndex={zIndex} />
-      )}
     </DetailSection>
   );
 }
@@ -548,14 +553,14 @@ const gallerySearch = (item: MediaItem, words: string) => ({
   state: { q: words } satisfies GalleryState,
 });
 
-/** Named cards recorded on a result, linked to the other Gallery results that share them. */
-function ContextCards({
-  item,
-  context,
-}: {
-  item: MediaItem;
-  context: ReturnType<typeof itemCardContext>;
-}) {
+/** What a chat said a result shows, with the character it was made with. */
+const itemContext = (item: MediaItem): ResultContext => ({
+  ...(item.resultSet?.character && { character: { name: item.resultSet.character.name } }),
+  ...item.resultSet?.context,
+});
+
+/** Named subjects recorded on a result, linked to the other Gallery results that share them. */
+function ContextCards({ item, context }: { item: MediaItem; context: ResultContext }) {
   return contextCards.map(({ key, noun }) => {
     const named = context[key];
     if (!named) return null;
@@ -569,6 +574,30 @@ function ContextCards({
       </Stack>
     );
   });
+}
+
+/** Which of a character's images a reference is: its primary or another. */
+function characterViewName(card: CharacterCard, id: string) {
+  if (card.references[0]?.id === id) return "Primary Reference";
+  if (card.references.some((image) => image.id === id)) return "Reference";
+}
+
+/** The character images a run took, each by its character. */
+function CharacterViews({ references }: { references: RanReference[] }) {
+  const characters = useQuery({ ...charactersQuery, enabled: useGroupFeature("characters") });
+  const views = (characters.data || []).flatMap((card) => {
+    const names = references.flatMap(({ id }) => characterViewName(card, id) || []);
+    return names.length ? [`${card.name}: ${names.join(", ")}`] : [];
+  });
+  if (!views.length) return null;
+  return (
+    <Stack gap={2}>
+      <PartLabel>People</PartLabel>
+      {views.map((line) => (
+        <DetailText key={line}>{line}</DetailText>
+      ))}
+    </Stack>
+  );
 }
 
 /**
@@ -868,12 +897,10 @@ export function MediaDetails({
   item,
   related: loaded,
   open,
-  zIndex,
 }: {
   item: MediaItem;
   related?: MediaItem[];
   open?: (item: MediaItem) => void;
-  zIndex?: number;
 }) {
   const jobs = useQuery(queueQuery).data?.jobs;
   const local = useMemo(() => derivations(item, loaded || [], jobs || []), [item, loaded, jobs]);
@@ -894,19 +921,14 @@ export function MediaDetails({
   const size = useMediaSize(url);
   const details = useGenerationDetails(item, url && size.isPending ? null : size.data, source);
   const set = item.resultSet;
-  const context = itemCardContext(item);
+  const context = itemContext(item);
   const chatUrl = useAccount().data?.chatUrl;
   const { conversationId: conversation, turnId: turn } = item.chat || {};
   // LibreChat conversations have UUIDs; MCP session and placeholder IDs are not routable chats.
   const chatAddress =
     chatUrl && conversation && /^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/i.test(conversation)
-      ? new URL(chatUrl)
+      ? chatPath(`/c/${conversation}`)
       : null;
-  if (chatAddress) {
-    chatAddress.pathname = `${chatAddress.pathname.replace(/\/+$/, "")}/c/${conversation}`;
-    chatAddress.search = "";
-    chatAddress.hash = "";
-  }
   const comparison = comparisonOf(useQuery(comparisonMembersQuery).data, item);
   const { pathname, search, hash } = useLocation();
   const currentComparison = useMatch("/compare/:id")?.params.id;
@@ -939,7 +961,7 @@ export function MediaDetails({
               </Anchor>
             )}
             {chatAddress && (
-              <Anchor href={chatAddress.href} target="_blank" rel="noreferrer" size="sm">
+              <Anchor component={Link} to={chatAddress} size="sm">
                 Continue in Chat
               </Anchor>
             )}
@@ -999,7 +1021,7 @@ export function MediaDetails({
   ).filter(([, value]) => Boolean(value));
   return (
     <Stack gap="lg" fz="sm">
-      <ResultNotes item={item} zIndex={zIndex} />
+      <ResultNotes item={item} />
       <Caption item={item} />
       {(flow || lineage.length > 0) && (
         <DetailSection title="Lineage">
@@ -1069,6 +1091,7 @@ export function MediaDetails({
               Not used: {note}
             </Text>
           ))}
+          <CharacterViews references={details.references} />
           <ContextCards item={item} context={context} />
         </DetailSection>
       )}

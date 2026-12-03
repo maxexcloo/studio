@@ -1,3 +1,5 @@
+import { titleCase } from "./titles.ts";
+
 /** The most LoRAs a stack runs: a loader holds up to this many (rgthree stacks and Radiance take 4). */
 export const maxLoras = 8;
 /** What a LoRA does to a picture, as the catalogue classifies it. */
@@ -29,6 +31,13 @@ export function loraTriggerWords(
     : /slider/i.test(`${item.name} ${info?.title || ""}`);
   return slider && words.length === 2 ? [words[Number(item.strength) < 0 ? 1 : 0]] : words;
 }
+/** MCP's speed tiers (backend/mcp/tiers.js `tierOf`) as people read them. */
+export const tierNames: Readonly<Record<string, string>> = Object.freeze({
+  turbo: "Super Fast",
+  fast: "Fast",
+  standard: "Standard",
+  quality: "Quality",
+});
 /** The backends one profile can run on, by name; a combined profile keeps each one's graph and settings in `studio.backends`. */
 export const profileBackendLabels: Readonly<Record<string, string>> = Object.freeze({
   comfyui: "ComfyUI",
@@ -36,19 +45,17 @@ export const profileBackendLabels: Readonly<Record<string, string>> = Object.fre
 });
 
 /**
- * The backend a combined profile's run uses: the one asked for while the profile has it, else its
- * default, unless the run has references the default takes none of; then the first backend that does.
- * A run with LoRAs leaves Radiance for ComfyUI unless its Radiance backend has a model for LoRA runs
+ * The backend a combined profile's run uses, which Studio picks rather than the person: its default,
+ * unless the run has references the default takes none of; then the first backend that does. A run
+ * with LoRAs leaves Radiance for ComfyUI unless its Radiance backend has a model for LoRA runs
  * (`loras`): Radiance 2's IQ8R models take no adapters.
  */
 export function runBackend(
-  backends: readonly { id: string; references: number; loras?: boolean }[],
+  backends: readonly { id: string; references?: number; loras?: boolean }[],
   fallback: string,
-  wanted: unknown,
   references: boolean,
   loras = false,
 ): string {
-  if (backends.some((option) => option.id === wanted)) return wanted as string;
   if (
     loras &&
     fallback === "radiance" &&
@@ -60,6 +67,62 @@ export function runBackend(
     return fallback;
   return backends.find((option) => option.references)?.id || fallback;
 }
+
+interface CombinedProfile<P> {
+  backend?: string;
+  backendOptions?: readonly { id: string; ready?: boolean; reason?: string; profile?: P }[];
+  availability?: unknown;
+  failing?: unknown;
+  readiness?: unknown;
+  videoPreference?: unknown;
+  workerIds?: unknown;
+}
+
+/**
+ * A combined profile as it runs on `backend`, such as the one a result recorded: that backend's own
+ * settings, controls and reference slots, with the listing's backends, workers and readiness.
+ */
+export function profileOnBackend<P extends CombinedProfile<P>>(
+  profile: P | undefined,
+  backend?: string,
+): P | undefined {
+  const option = profile?.backendOptions?.find((option) => option.id === backend);
+  if (!profile || !option?.profile) return profile;
+  const { availability, backendOptions, failing, readiness, videoPreference, workerIds } = profile;
+  return {
+    ...option.profile,
+    availability,
+    backendOptions,
+    failing,
+    readiness,
+    videoPreference,
+    workerIds,
+    ready: option.ready,
+    readyReason: option.reason,
+  };
+}
+
+/** The profile a run with or without `references` and `loras` uses: its backend's (runBackend). */
+export function profileForRun<P extends CombinedProfile<P>>(
+  profile: P | undefined,
+  references = false,
+  loras = false,
+): P | undefined {
+  return profile?.backend
+    ? profileOnBackend(
+        profile,
+        runBackend(profile.backendOptions || [], profile.backend, references, loras),
+      )
+    : profile;
+}
+
+/** A profile as a run with references uses it: its reference image mode over its own settings. */
+export const withReferenceMode = <P extends { imageModes?: { reference?: object } }>(
+  profile: P,
+) => ({
+  ...profile,
+  ...profile.imageModes?.reference,
+});
 
 /**
  * A profile's reference slots as roles: a slot that `follows` another of its role joins that one's
@@ -78,6 +141,18 @@ export function slotGroups<S extends { id: string; role?: string; follows?: stri
   }
   return groups;
 }
+
+/**
+ * What a reference slot (`studio.mediaInputs[].kind`) takes: a picture, or on Radiance's H3 a
+ * finished Gallery video, sent as a clip with its soundtrack (`video`) or as its sound alone
+ * (`audio`).
+ */
+export type SlotMedia = "image" | "video" | "audio";
+export const slotMedia = (slot?: { kind?: string } | null): SlotMedia =>
+  slot?.kind === "video" || slot?.kind === "audio" ? slot.kind : "image";
+/** The slots every picture path (characters, Animate, frames, uploads) fills. */
+export const pictureSlots = <S extends { kind?: string }>(slots: S[] = []) =>
+  slots.filter((slot) => slotMedia(slot) === "image");
 
 export const slotCapacity = (group: { max?: number }[]) =>
   group.reduce((total, input) => total + (input.max || 1), 0);
@@ -103,6 +178,10 @@ export const profileNameParts = (name: string) =>
  * A profile family as LoRAs list it: an imported profile may say "minimax-h3" for "minimax_h3",
  * and FLUX.3 Klein's "flux3_klein" is the "flux3" its adapters name.
  */
+/** Liked LoRAs first, then unrated, then disliked: the picker and MCP rank the same way. */
+export const loraRatingOrder = (rating?: string | null) =>
+  rating === "liked" ? 0 : rating === "disliked" ? 2 : 1;
+
 export const loraFamilyId = (family: unknown) => {
   const id = String(family || "").replaceAll("-", "_");
   return id === "flux3_klein" ? "flux3" : id;
@@ -205,6 +284,33 @@ export function loraName(file: string, info?: { title?: unknown } | null) {
     .replace(/\s+/g, " ")
     .trim()
     .replace(/(^|\s)([a-z])/g, (_, space, letter) => space + letter.toUpperCase());
+}
+
+/**
+ * A recorded model no profile names (a file or a removed profile's ID), read as words without its
+ * folder, extension, kind, backend or quantisation: "flux1-dev-fp8_e4m3fn.safetensors" reads
+ * "Flux1 Dev" and "custom:image-z-image-turbo-fast" "Z Image Turbo Fast".
+ */
+export function modelKeyName(key: string) {
+  const words = (
+    key
+      .replace(/^custom:/, "")
+      .split(/[\\/]/)
+      .pop() || key
+  )
+    .replace(/\.(safetensors|gguf|ckpt|pth?|bin|sft|rad)$/i, "")
+    .split(/[-_\s]+/)
+    .filter(
+      (word) =>
+        word &&
+        !/^(comfyui|radiance|bf16(dit)?|fp(4|8|16|32)|iq\d+r|i8|nvfp4|mxfp4|e4m3fn|e5m2|scaled|convrot|gguf|nf4|int[48]|w\d+a\d+|q\d(_k)?(_[a-z0-9]+)?)$/i.test(
+          word,
+        ),
+    );
+  // A profile ID leads with its namespace and kind (bento-image-…).
+  if (key.startsWith("custom:"))
+    while (words.length > 1 && /^(bento|image|video)$/i.test(words[0])) words.shift();
+  return titleCase(words.join(" ")) || key;
 }
 
 type LoraStrengthInfo =
@@ -317,9 +423,5 @@ export const isCloudVideoProfile = (
  * and only these slots may map a `strength` input.
  */
 export const guidingRoles: Readonly<Record<string, string>> = Object.freeze({
-  identity: "Identity",
-  layout: "Pose/Layout",
-  outfit: "Outfit",
-  pose: "Pose",
   style: "Style",
 });
