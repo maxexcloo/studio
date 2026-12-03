@@ -112,7 +112,7 @@ export function writerGuide(guide: unknown) {
 }
 
 /**
- * The story a chat gave its results (gallery/records.js storedContext) as one line a writer keeps
+ * The story a chat gave its results (gallery/records.ts storedContext) as one line a writer keeps
  * to, or "" without one: its series, who and what it shows, and its backstory or scene notes.
  */
 export function storyContext(context: unknown) {

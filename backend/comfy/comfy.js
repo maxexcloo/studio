@@ -28,7 +28,7 @@ export function inDotFolder(subfolder = "") {
   );
 }
 /**
- * Where a ComfyUI file's address (`query`, naming its `worker`; gallery/records.js) is read from
+ * Where a ComfyUI file's address (`query`, naming its `worker`; gallery/records.ts) is read from
  * that worker's /`route`. Throws for a worker that isn't configured.
  */
 export function comfyFileUrl(query, route = "view") {

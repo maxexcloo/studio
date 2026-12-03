@@ -5,7 +5,7 @@ import { redlibPostId, subredditName } from "../../shared/redlib.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
-import { storedResultSet } from "./records.js";
+import { storedResultSet } from "./records.ts";
 import { findGalleryItem } from "./store.js";
 
 /**

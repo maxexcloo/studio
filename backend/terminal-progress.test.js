@@ -49,7 +49,7 @@ globalThis.fetch = async (url, options = {}) => {
 };
 const { jobs, runJob } = await import("./jobs.js");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
-const { makePendingItems } = await import("./gallery/records.js");
+const { makePendingItems } = await import("./gallery/records.ts");
 test.after(async () => {
   releaseCleanup();
   globalThis.fetch = nativeFetch;
