@@ -2,11 +2,27 @@ import { createHash } from "node:crypto";
 
 import { maxPromptCharacters } from "../../shared/queue.ts";
 import { redlibPostId, subredditName } from "../../shared/redlib.ts";
+import type { describeExternalImage } from "../assistant-routes.ts";
 import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
 import { storedResultSet } from "./records.ts";
 import { findGalleryItem } from "./store.ts";
+
+type RedlibOptions = { fetch?: typeof fetch; stop?: AbortSignal };
+type RedlibImage = { path?: string; caption?: string };
+type PostMedia = {
+  title: string;
+  author?: string;
+  images: RedlibImage[];
+  gallery: boolean;
+  video?: string;
+};
+type PostAttachment = Pick<PostMedia, "images" | "video">;
+type Describe = (
+  image: Parameters<typeof describeExternalImage>[2],
+) => ReturnType<typeof describeExternalImage>;
+type Recipe = ReturnType<typeof imageRecipe>;
 
 /**
  * Import from Reddit: a post's media saved as the caller's uploads, each recording the post's link
@@ -35,7 +51,7 @@ const maxMetadataImages = 4;
 const maxMetadataImageBytes = 4 * 1024 * 1024;
 
 /** Whether a link is on Reddit or the owner's Redlib, before Redlib is required. */
-export function isRedditLink(link) {
+export function isRedditLink(link: unknown) {
   let url;
   try {
     url = new URL(String(link || "").trim());
@@ -54,7 +70,7 @@ export function isRedditLink(link) {
 }
 
 /** The Redlib path for a pasted Reddit post or gallery link. */
-export function redditPostPath(link) {
+export function redditPostPath(link: unknown) {
   if (!isRedditLink(link)) throw new Error("Only Reddit post links can be imported.");
   redlib();
   const url = new URL(String(link).trim());
@@ -74,19 +90,26 @@ export function redditPostPath(link) {
   return share;
 }
 
-const entities = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
-const decode = (text) =>
+const entities: Record<string, string> = {
+  amp: "&",
+  lt: "<",
+  gt: ">",
+  quot: '"',
+  apos: "'",
+  nbsp: " ",
+};
+const decode = (text: string) =>
   text.replace(/&(#x[\da-f]+|#\d+|\w+);/gi, (whole, name) =>
     name[0] === "#" ? (numericEntity(name) ?? whole) : (entities[name.toLowerCase()] ?? whole),
   );
 
-function numericEntity(name) {
+function numericEntity(name: string) {
   const hex = name[1]?.toLowerCase() === "x";
   const code = Number.parseInt(name.slice(hex ? 2 : 1), hex ? 16 : 10);
   return code <= 0x10ffff ? String.fromCodePoint(code) : undefined;
 }
 
-const htmlText = (text) =>
+const htmlText = (text: string) =>
   decode(
     text
       .replace(/<[^>]+>/g, "")
@@ -95,7 +118,7 @@ const htmlText = (text) =>
   );
 
 /** A Redlib post page's title, author and its own media paths. */
-function redditPostMedia(html) {
+function redditPostMedia(html: string): PostMedia {
   const heading = html.match(/<h1 class="post_title">([\s\S]*?)<\/h1>/)?.[1] || "";
   const title = htmlText(heading.replace(/<a\b[\s\S]*?<\/a>/g, ""));
   const media = html.match(/<!-- POST MEDIA -->([\s\S]*?)<!-- POST BODY -->/)?.[1] || "";
@@ -131,12 +154,13 @@ function redditPostMedia(html) {
 }
 
 /** Reads a response's body, refusing one longer than `limit` bytes as it arrives. */
-async function cappedBody(response, limit, tooLarge) {
+async function cappedBody(response: Response, limit: number, tooLarge: string) {
   if (Number(response.headers.get("content-length") || 0) > limit) {
     await response.body?.cancel();
     throw new Error(tooLarge);
   }
-  const chunks = [];
+  if (!response.body) throw new Error("Redlib returned an empty response.");
+  const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of response.body) {
     size += chunk.length;
@@ -147,7 +171,7 @@ async function cappedBody(response, limit, tooLarge) {
 }
 
 const tagAttributes = String.raw`(?:[^<>"']|"[^"]*"|'[^']*')*`;
-function statusMarker(tag, id, heading = false) {
+function statusMarker(tag: string, id: string, heading = false) {
   const opening = String.raw`<${tag}(?=[\s>])${tagAttributes}\sid\s*=\s*(?:"${id}"|'${id}'|${id})(?=[\s>])${tagAttributes}>`;
   const content = heading ? String.raw`\s*<h1(?=[\s>])${tagAttributes}>` : "";
   return new RegExp(String.raw`${opening}${content}([^<]*)</${heading ? "h1" : tag}\s*>`, "i");
@@ -157,8 +181,8 @@ const wallHeading = statusMarker("div", "wall", true);
 const subredditLabel = statusMarker("p", "sub_name");
 
 /** A subreddit's state from its Redlib page, which names it as Reddit spells it (r/AskReddit). */
-function subredditStatus(html, name) {
-  const read = (marker) => marker.exec(html)?.[1].trim().replace(/\s+/g, " ").toLowerCase();
+function subredditStatus(html: string, name: string) {
+  const read = (marker: RegExp) => marker.exec(html)?.[1].trim().replace(/\s+/g, " ").toLowerCase();
   const error = read(errorHeading);
   if (error === `r/${name} has been banned from reddit`) return "banned";
   if (error === `r/${name} is a private community`) return "private";
@@ -171,10 +195,11 @@ function subredditStatus(html, name) {
 
 /**
  * Checks a subreddit through Redlib; anything that cannot establish its state reads unknown.
- * @param {unknown} name
- * @param {{ fetch?: typeof fetch, stop?: AbortSignal }} [options]
  */
-export async function checkSubreddit(name, { fetch: fetcher = fetch, stop } = {}) {
+export async function checkSubreddit(
+  name: unknown,
+  { fetch: fetcher = fetch, stop }: RedlibOptions = {},
+) {
   if (typeof name !== "string" || !subredditName.test(name))
     throw new Error("Provide a valid subreddit name.");
   const timeout = AbortSignal.timeout(10_000);
@@ -196,7 +221,11 @@ export async function checkSubreddit(name, { fetch: fetcher = fetch, stop } = {}
 }
 
 /** GETs a Redlib path, following only redirects that stay on Redlib. */
-async function fromRedlib(fetcher, route, signal = AbortSignal.timeout(30_000)) {
+async function fromRedlib(
+  fetcher: typeof fetch,
+  route: string,
+  signal = AbortSignal.timeout(30_000),
+) {
   const origin = redlib();
   let url = new URL(route, origin);
   for (let hop = 0; ; hop++) {
@@ -225,10 +254,10 @@ async function fromRedlib(fetcher, route, signal = AbortSignal.timeout(30_000)) 
   }
 }
 
-const responseMime = (response) =>
+const responseMime = (response: Response) =>
   (response.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
 
-async function readPost(link, fetcher, signal) {
+async function readPost(link: unknown, fetcher: typeof fetch, signal?: AbortSignal) {
   const route = redditPostPath(link);
   const { response, url } = await fromRedlib(fetcher, route, signal);
   const post = redditPostMedia(
@@ -238,7 +267,7 @@ async function readPost(link, fetcher, signal) {
 }
 
 /** Only recognised generation fields, never an ordinary EXIF caption treated as a prompt. */
-function redditImageRecipe(buffer) {
+function redditImageRecipe(buffer: Buffer) {
   const metadata = readImageMetadata(buffer);
   if (!metadata) return { inspected: false };
   const { parameters } = metadata.text;
@@ -246,7 +275,12 @@ function redditImageRecipe(buffer) {
   return { inspected: true, recipe: imageRecipe(metadata) };
 }
 
-async function readRedditImage(fetcher, path, limit, signal) {
+async function readRedditImage(
+  fetcher: typeof fetch,
+  path: string | undefined,
+  limit: number,
+  signal?: AbortSignal,
+) {
   if (!path) throw new Error("That gallery image is not downloadable from Redlib.");
   const { response } = await fromRedlib(fetcher, path, signal);
   const mime = responseMime(response);
@@ -264,21 +298,20 @@ async function readRedditImage(fetcher, path, limit, signal) {
   };
 }
 
-const singleImagePath = ({ images, video }) =>
+const singleImagePath = ({ images, video }: PostAttachment) =>
   images.length === 1 && !video ? images[0].path : undefined;
 
-/**
- * @param {unknown} link
- * @param {(image: { bytes: Buffer, mime: string, signal?: AbortSignal }) => ReturnType<typeof import("../assistant-routes.ts").describeExternalImage>} describe
- * @param {{ fetch?: typeof fetch, stop?: AbortSignal }} [options]
- */
-export async function recreateRedditImage(link, describe, { fetch: fetcher = fetch, stop } = {}) {
+export async function recreateRedditImage(
+  link: unknown,
+  describe: Describe,
+  { fetch: fetcher = fetch, stop }: RedlibOptions = {},
+) {
   const timeout = AbortSignal.timeout(30_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
   const path = singleImagePath(await readPost(link, fetcher, signal));
   if (!path) throw new Error("Choose a Reddit post with one downloadable image.");
   const { buffer, mime } = await readRedditImage(fetcher, path, maxUploadBytes, signal);
-  let recipe;
+  let recipe: Recipe | undefined;
   try {
     ({ recipe } = redditImageRecipe(buffer));
   } catch {
@@ -288,13 +321,13 @@ export async function recreateRedditImage(link, describe, { fetch: fetcher = fet
   return describe({ bytes: buffer, mime, signal: stop });
 }
 
-/**
- * @param {unknown} link
- * @param {{ fetch?: typeof fetch, checkMetadata?: boolean, stop?: AbortSignal }} [options]
- */
 export async function inspectRedditPost(
-  link,
-  { fetch: fetcher = fetch, checkMetadata = false, stop } = {},
+  link: unknown,
+  {
+    fetch: fetcher = fetch,
+    checkMetadata = false,
+    stop,
+  }: RedlibOptions & { checkMetadata?: boolean } = {},
 ) {
   const timeout = AbortSignal.timeout(12_000);
   const signal = stop ? AbortSignal.any([timeout, stop]) : timeout;
@@ -323,7 +356,11 @@ export async function inspectRedditPost(
 }
 
 /** Saves a Reddit post's attached media as owner-scoped uploads. */
-export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fetch } = {}) {
+export async function importRedditPost(
+  link: unknown,
+  ownerId = "",
+  { fetch: fetcher = fetch }: Pick<RedlibOptions, "fetch"> = {},
+) {
   const { title, images, gallery, video, route } = await readPost(link, fetcher);
   const source = { url: new URL(route, "https://www.reddit.com").href, title };
   if (!images.length) {
@@ -335,6 +372,7 @@ export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fe
       throw new Error("That Reddit video isn't an MP4.");
     }
     const name = `${(title || "Reddit video").slice(0, 150)}.mp4`;
+    if (!response.body) throw new Error("Redlib returned an empty response.");
     const upload = await readStreamUpload(response.body, { name, mime });
     const { item } = await saveUpload({ ...upload, source }, ownerId);
     return { title, items: [item], failed: [] };
@@ -348,7 +386,7 @@ export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fe
   for (const [index, { path, caption }] of images.entries()) {
     try {
       const { buffer, mime } = await readRedditImage(fetcher, path, maxUploadBytes);
-      let recipe;
+      let recipe: Recipe | undefined;
       try {
         ({ recipe } = redditImageRecipe(buffer));
       } catch {
@@ -373,7 +411,7 @@ export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fe
           name,
           mime,
           source,
-          resultSet,
+          resultSet: resultSet ?? undefined,
           createdAt,
           prompt: recipe?.prompt.slice(0, maxPromptCharacters),
           negative: recipe?.negative.slice(0, maxPromptCharacters),
@@ -392,7 +430,10 @@ export async function importRedditPost(link, ownerId = "", { fetch: fetcher = fe
       createdAt ||= item.createdAt;
       items.push(item);
     } catch (error) {
-      failed.push({ image: index + 1, error: error.message });
+      failed.push({
+        image: index + 1,
+        error: error instanceof Error ? error.message : String(error),
+      });
     }
   }
   return { title, items, failed, ...(setId && items.length && { setId }) };

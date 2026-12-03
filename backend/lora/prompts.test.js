@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { loraPromptMetadata } from "./catalogue.js";
-import { negativeUnused, recommendedNegative, withLoraTriggers } from "./prompts.js";
+import { negativeUnused, recommendedNegative, withLoraTriggers } from "./prompts.ts";
 
 test("the catalogue keeps up to ten LoRA tags and its own negative", () => {
   assert.deepEqual(
