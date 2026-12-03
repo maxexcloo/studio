@@ -1,8 +1,10 @@
 import { activeLora, loraTriggerWords } from "../../shared/profiles.ts";
 // What a stacked LoRA adds to a prompt (its trigger words, leading), and the negative a profile's guide recommends.
-import { cleanTriggers } from "./catalogue.js";
+import { cleanTriggers } from "./catalogue.ts";
 
-function hasTrigger(prompt, trigger) {
+type Prompting = { negative?: { effect?: string; default?: unknown } | null };
+
+function hasTrigger(prompt: string, trigger: string) {
   const word = "[\\p{L}\\p{M}\\p{N}_]";
   const start = new RegExp(`^${word}`, "u").test(trigger) ? `(?<!${word})` : "";
   const end = new RegExp(`${word}$`, "u").test(trigger) ? `(?!${word})` : "";
@@ -14,7 +16,7 @@ function hasTrigger(prompt, trigger) {
  * A stacked LoRA's Trigger Words choice as a run, record or MCP stack keeps it: `false` for none,
  * the words switched on, or nothing for all of them (the default).
  */
-export const keptTriggers = (triggers) =>
+export const keptTriggers = (triggers: unknown): { triggers?: false | string[] } =>
   triggers === false
     ? { triggers: false }
     : Array.isArray(triggers)
@@ -27,9 +29,13 @@ export const keptTriggers = (triggers) =>
  * any the prompt already says. Studio applies it once for every generation path, when it prepares
  * the run (generation-routes.ts).
  */
-export function withLoraTriggers(prompt, stack = [], infos = {}) {
+export function withLoraTriggers(
+  prompt: unknown,
+  stack: readonly Parameters<typeof loraTriggerWords>[0][] = [],
+  infos: Record<string, Parameters<typeof loraTriggerWords>[1]> = {},
+) {
   const text = String(prompt || "").trim();
-  const lead = new Map();
+  const lead = new Map<string, string>();
   for (const item of stack) {
     if (!activeLora(item)) continue;
     const info = infos[item.name];
@@ -48,24 +54,33 @@ export function withLoraTriggers(prompt, stack = [], infos = {}) {
  * The negative to fill when the caller gave none: the guide's default where its effect is
  * "recommended" and the profile takes a negative above CFG 1, plus any stacked LoRA's own negative.
  * "optional" and "none" fill nothing. Returns '' when nothing is filled.
- * @param {unknown} prompting
- * @param {{ cfg?: number, takesNegative?: boolean, stack?: { name: string; enabled?: boolean; strength?: number }[], infos?: Record<string, { negative?: unknown }> }} [options]
  */
 export function recommendedNegative(
-  prompting,
-  { cfg, takesNegative = true, stack = [], infos = {} } = {},
+  prompting: unknown,
+  {
+    cfg,
+    takesNegative = true,
+    stack = [],
+    infos = {},
+  }: {
+    cfg?: number;
+    takesNegative?: boolean;
+    stack?: readonly { name: string; enabled?: boolean; strength?: number }[];
+    infos?: Record<string, { negative?: unknown } | undefined>;
+  } = {},
 ) {
-  const negative = prompting?.negative;
+  const negative = (prompting as Prompting | null | undefined)?.negative;
   if (!takesNegative || negative?.effect !== "recommended" || !(Number(cfg) > 1)) return "";
   const parts = [String(negative.default || "").trim()];
   for (const item of stack) {
     if (!activeLora(item)) continue;
-    const { name } = item;
-    const own = typeof infos[name]?.negative === "string" ? infos[name].negative.trim() : "";
+    const value = infos[item.name]?.negative;
+    const own = typeof value === "string" ? value.trim() : "";
     if (own) parts.push(own);
   }
   return [...new Set(parts.filter(Boolean))].join(", ");
 }
 
 /** Whether the profile's guide says it takes no negative at all. */
-export const negativeUnused = (prompting) => prompting?.negative?.effect === "none";
+export const negativeUnused = (prompting: Prompting | null | undefined) =>
+  prompting?.negative?.effect === "none";

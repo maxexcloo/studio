@@ -1,13 +1,98 @@
 // Lettered options: one result varied in one thing, side by side (domain/compare.ts), and the user's pick.
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 
-import { compareVariants, comparisonTitle, letter } from "../../shared/compare.ts";
+import {
+  type ComparisonRating,
+  compareVariants,
+  comparisonTitle,
+  letter,
+} from "../../shared/compare.ts";
 import { withReferenceMode } from "../../shared/profiles.ts";
+import type { QueueMedia } from "../../shared/queue.ts";
+import type { ComparisonRecord } from "../domain/compare.ts";
 import { prepareLoras } from "./controls.js";
-import { mcpJson, outputIndex, scopeMarkdown } from "./media.js";
+import { type McpMedia, mcpJson, outputIndex, scopeMarkdown } from "./media.js";
 
 const comparisonPath = "/api/comparisons";
 const pageSize = 20;
+
+const variantsInput = z.object({
+  result: z.string().min(1).optional(),
+  results: z.array(z.string().min(1)).min(compareVariants.min).max(compareVariants.max).optional(),
+  axis: z.string().trim().min(1).max(40).optional(),
+  options: z
+    .array(
+      z.object({
+        label: z.string().trim().min(1),
+        prompt: z.string().trim().min(1).optional(),
+        seed: z.number().optional(),
+        resolution: z.string().optional(),
+        loras: z
+          .record(z.string().min(1), z.number().finite())
+          .optional()
+          .describe("Name to strength. Omit inherits. {} clears."),
+      }),
+    )
+    .min(compareVariants.min)
+    .max(compareVariants.max)
+    .optional(),
+  pick: z.string().min(1).nullable().optional(),
+  comparison_id: z.string().trim().min(1).optional(),
+  cursor: z.number().int().nonnegative().optional(),
+  rating: z.enum(["liked", "disliked"]).nullable().optional(),
+  again: z.boolean().optional(),
+  choices: z.string().optional().describe("Rerun letters (AC)."),
+  preview: z.boolean().optional(),
+});
+
+type ComparisonItem = QueueMedia & {
+  jobId?: string;
+  status?: string;
+  type?: string;
+  resultSet?: { id: string };
+};
+type Comparison = Pick<
+  ComparisonRecord,
+  "axis" | "createdAt" | "id" | "sourceComparisonId" | "title" | "vote"
+> & {
+  card?: { name?: string };
+  dream?: { question?: string };
+  prompt?: string;
+  proposal?: { name: string };
+  rating?: ComparisonRating | null;
+  variants: { jobId: string; label: string; item?: ComparisonItem | null }[];
+  winnerItemId?: string | null;
+};
+type QueuedComparison = Comparison & { skipped?: unknown };
+type ComparisonPreview = { preview: true; axis?: string; variants: unknown[] };
+type ResolvedOutput = { jobId: string; index?: number };
+type VariantInput = Omit<
+  NonNullable<z.output<typeof variantsInput>["options"]>[number],
+  "loras"
+> & {
+  loras?: { name: string; strength: number }[];
+};
+type VariantsTool = {
+  tool(
+    server: McpServer,
+    name: string,
+    title: string,
+    description: string,
+    schema: typeof variantsInput.shape,
+    action: (
+      args: z.output<typeof variantsInput>,
+      signal: AbortSignal,
+    ) => Promise<ReturnType<typeof mcpJson>>,
+  ): unknown;
+  server: McpServer;
+  media: McpMedia;
+  owner: string;
+  refs: string;
+  chat?: string;
+  turn?: string;
+  resolveOutput(value: string, signal: AbortSignal): Promise<ResolvedOutput>;
+};
 
 /** Registers variants: offer lettered options of a result, or record which one the user picked. */
 export function registerVariantsTool({
@@ -19,9 +104,14 @@ export function registerVariantsTool({
   chat,
   turn,
   resolveOutput,
-}) {
-  const api = (method, path, body, signal) => media.request(method, path, body, owner, { signal });
-  const link = (id) => media.compareUrl(owner, id);
+}: VariantsTool) {
+  const api = <T = Record<string, unknown>>(
+    method: "GET" | "POST" | "PUT",
+    path: string,
+    body: unknown,
+    signal: AbortSignal,
+  ): Promise<T> => media.request(method, path, body, owner, { signal });
+  const link = (id: string) => media.compareUrl(owner, id);
   const summary = ({
     id,
     createdAt,
@@ -35,7 +125,7 @@ export function registerVariantsTool({
     vote,
     winnerItemId,
     sourceComparisonId,
-  }) => ({
+  }: Comparison) => ({
     id,
     link: link(id),
     title: title || dream?.question || card?.name || comparisonTitle(prompt, axis),
@@ -45,10 +135,10 @@ export function registerVariantsTool({
     has_winner: Boolean(winnerItemId || vote),
     ...(sourceComparisonId ? { source_comparison: link(sourceComparisonId) } : {}),
   });
-  const shown = (comparison) => {
-    const items = comparison.variants.map(({ item }) => item).filter(Boolean);
+  const shown = (comparison: Comparison) => {
+    const items = comparison.variants.flatMap(({ item }) => (item ? [item] : []));
     media.noteNumbers(items);
-    media.adopt(owner, refs, { jobs: items.map(({ jobId }) => jobId).filter(Boolean) });
+    media.adopt(owner, refs, { jobs: items.flatMap(({ jobId }) => (jobId ? [jobId] : [])) });
     const variants = comparison.variants.map(({ jobId, label, item }, index) => {
       const output = outputIndex(item ?? {});
       return {
@@ -68,7 +158,7 @@ export function registerVariantsTool({
     });
     return { ...summary(comparison), variants };
   };
-  const pickInfo = (voted) => {
+  const pickInfo = (voted: Comparison) => {
     const winner = voted.variants.find(({ jobId, item }) =>
       voted.winnerItemId ? item?.id === voted.winnerItemId : jobId === voted.vote,
     );
@@ -86,38 +176,7 @@ export function registerVariantsTool({
     "variants",
     "offer variants",
     "Compare, preview, rerun, pick, rate.",
-    {
-      result: z.string().min(1).optional(),
-      results: z
-        .array(z.string().min(1))
-        .min(compareVariants.min)
-        .max(compareVariants.max)
-        .optional(),
-      axis: z.string().trim().min(1).max(40).optional(),
-      options: z
-        .array(
-          z.object({
-            label: z.string().trim().min(1),
-            prompt: z.string().trim().min(1).optional(),
-            seed: z.number().optional(),
-            resolution: z.string().optional(),
-            loras: z
-              .record(z.string().min(1), z.number().finite())
-              .optional()
-              .describe("Name to strength. Omit inherits. {} clears."),
-          }),
-        )
-        .min(compareVariants.min)
-        .max(compareVariants.max)
-        .optional(),
-      pick: z.string().min(1).nullable().optional(),
-      comparison_id: z.string().trim().min(1).optional(),
-      cursor: z.number().int().nonnegative().optional(),
-      rating: z.enum(["liked", "disliked"]).nullable().optional(),
-      again: z.boolean().optional(),
-      choices: z.string().optional().describe("Rerun letters (AC)."),
-      preview: z.boolean().optional(),
-    },
+    variantsInput.shape,
     async (
       {
         result,
@@ -149,7 +208,7 @@ export function registerVariantsTool({
           throw new Error("Choose one saved comparison action.");
         const path = `${comparisonPath}/${encodeURIComponent(comparison_id)}`;
         if (again) {
-          const compared = await api(
+          const compared = await api<QueuedComparison | ComparisonPreview>(
             "POST",
             `${path}/again`,
             {
@@ -161,7 +220,7 @@ export function registerVariantsTool({
             },
             signal,
           );
-          if (preview)
+          if ("preview" in compared)
             return mcpJson({
               ...compared,
               source_comparison: link(comparison_id),
@@ -188,7 +247,7 @@ export function registerVariantsTool({
           return mcpJson(await api("PUT", `${path}/rating`, { rating }, signal));
         if (pick === null)
           return mcpJson(pickInfo(await api("PUT", `${path}/vote`, { itemId: null }, signal)));
-        const comparison = await api("GET", path, undefined, signal);
+        const comparison = await api<Comparison>("GET", path, undefined, signal);
         if (pick) {
           const choice = pick.trim().toUpperCase();
           const item = comparison.variants.find((_, index) => letter(index) === choice)?.item;
@@ -220,21 +279,25 @@ export function registerVariantsTool({
         for (const id of jobIds) media.own(owner, id);
         const jobs = new Map(
           await Promise.all(
-            [...new Set(jobIds)].map(async (id) => [
-              id,
-              await media.galleryJob(id, owner, { signal }),
-            ]),
+            [...new Set(jobIds)].map(
+              async (id) => [id, await media.galleryJob(id, owner, { signal })] as const,
+            ),
           ),
         );
         const itemIds = outputs.map(({ jobId, index = 0 }, position) => {
-          const job = jobs.get(jobId);
+          const job = jobs.get(jobId)!;
           const id = job.outputs?.[index]?.galleryItemId;
-          if (job.kind !== "image" || !id)
+          if (!("kind" in job) || job.kind !== "image" || !id)
             throw new Error(`${results[position]} is not a finished image.`);
           return id;
         });
         if (new Set(itemIds).size !== itemIds.length) throw new Error("Choose different images.");
-        const comparison = await api("POST", comparisonPath, { jobIds, itemIds, axis }, signal);
+        const comparison = await api<Comparison>(
+          "POST",
+          comparisonPath,
+          { jobIds, itemIds, axis },
+          signal,
+        );
         return mcpJson(shown(comparison));
       }
       if (pick === null || rating !== undefined) throw new Error("Pass comparison_id.");
@@ -243,7 +306,12 @@ export function registerVariantsTool({
           pickInfo(await media.pick(owner, refs, await resolveOutput(pick, signal), signal)),
         );
       if (!result && !axis && !options) {
-        const { comparisons } = await api("GET", comparisonPath, undefined, signal);
+        const { comparisons } = await api<{ comparisons: Comparison[] }>(
+          "GET",
+          comparisonPath,
+          undefined,
+          signal,
+        );
         const start = cursor ?? 0;
         const end = start + pageSize;
         return mcpJson({
@@ -255,7 +323,7 @@ export function registerVariantsTool({
         throw new Error("Pass result, axis and options to offer variants, or pick.");
       const found = await resolveOutput(result, signal);
       const item = await media.source(owner, found.jobId, found.index || 0);
-      let variants = options.map(({ loras, ...option }) =>
+      let variants: VariantInput[] = options.map(({ loras, ...option }) =>
         loras === undefined
           ? option
           : {
@@ -271,14 +339,14 @@ export function registerVariantsTool({
           media.loraInfos(owner),
         ]);
         const { profileId, referenceAssets } = item.settings;
-        const base = profiles.find(({ id }) => id === profileId);
+        const base = profiles.find(({ id }: { id: string }) => id === profileId);
         if (!base) throw new Error("The image's model is unavailable.");
         const references = Boolean(referenceAssets?.length);
         const run = media.runProfile(base, { references, loras: true });
         const profile = references ? withReferenceMode(run) : run;
         variants = variants.map((option) => {
           if (!option.loras?.length) return option;
-          const notes = [];
+          const notes: string[] = [];
           const stack = prepareLoras(profile, infos, option.loras, notes);
           if (notes.length) throw new Error(`${option.label}: ${notes.join(" ")}`);
           if (stack.length !== option.loras.length)
@@ -288,14 +356,17 @@ export function registerVariantsTool({
       }
       const project =
         chat && !preview
-          ? await media
-              .request("POST", "/api/dream/projects/activity", { chat }, owner, { signal })
-              .then(
-                (answer) => answer.project,
-                () => null,
-              )
+          ? await api<{ project?: { id: string } }>(
+              "POST",
+              "/api/dream/projects/activity",
+              { chat },
+              signal,
+            ).then(
+              (answer) => answer.project,
+              () => null,
+            )
           : null;
-      const made = await media.request(
+      const made = await api<QueuedComparison | ComparisonPreview>(
         "POST",
         `${comparisonPath}/variants`,
         {
@@ -306,10 +377,9 @@ export function registerVariantsTool({
           variants,
           ...(preview ? { preview } : {}),
         },
-        owner,
-        { signal },
+        signal,
       );
-      if (preview)
+      if ("preview" in made)
         return mcpJson({
           ...made,
           note: "Review these options. Call variants without preview to queue them.",

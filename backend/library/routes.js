@@ -40,7 +40,7 @@ import { familyFromName } from "../family-catalogue.ts";
 import { hfFetch, hfRevision } from "../hf-access.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
 import { fileStem } from "../image-metadata.ts";
-import { forgetLora } from "../lora/stacks.js";
+import { forgetLora } from "../lora/stacks.ts";
 import { downloadState } from "../model/downloads.js";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
@@ -373,7 +373,7 @@ export function libraryItems({ installed = {}, entries = {}, loraInfo = {}, prof
 
 /**
  * `presets` is what registerPresetRoutes returns (importImage, resolvePreset); `installed()` the
- * files ComfyUI lists per folder; `loraInfo(names)` the LoRA metadata (lora/info.js);
+ * files ComfyUI lists per folder; `loraInfo(names)` the LoRA metadata (lora/info.ts);
  * `catalogue()` the catalogue store.
  */
 export function registerLibraryRoutes(
@@ -411,7 +411,7 @@ export function registerLibraryRoutes(
     /** What still uses a model file: ['the Flux Dev profile', …] (update clean-up, Decision 4). */
     references = async () => [],
     removeFile = removeInstalled,
-    /** Takes a removed LoRA out of every account's stacks, strengths, ratings, recents and presets (lora/stacks.js). */
+    /** Takes a removed LoRA out of every account's stacks, strengths, ratings, recents and presets (lora/stacks.ts). */
     forget = forgetLora,
     pictures = importPictures({ recorded: (id) => Boolean(store.get(id)) }),
     schedule = true,

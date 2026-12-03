@@ -31,7 +31,7 @@ export type CivitaiSourceImage = {
   username?: string;
   baseModel?: string;
 };
-type CivitaiFile = {
+export type CivitaiFile = {
   id: number;
   name: string;
   type: string;

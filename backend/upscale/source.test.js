@@ -14,7 +14,7 @@ import { fixtureObjectInfo, startFakeComfy } from "../fixtures/fake-comfy.js";
 import { writeGalleryRows } from "../fixtures/gallery-rows.ts";
 import { writeTestWorkflows } from "../fixtures/test-workflows.js";
 import { closeRuntimeDatabase, runtimeDatabase } from "../persistence/runtime.ts";
-import { modelFiles } from "./weights.js";
+import { modelFiles } from "./weights.ts";
 
 // Real native routes and staging, with PNG bytes behind a stand-in ComfyUI.
 test(
@@ -28,7 +28,7 @@ test(
     fs.mkdirSync(dataDir);
     fs.mkdirSync(modelDir);
     writeTestWorkflows(dataDir);
-    const { upscalePlan } = await import("./graph.js");
+    const { upscalePlan } = await import("./graph.ts");
     for (const name of ["seedvr2_ema_3b_fp8_e4m3fn.safetensors", "ema_vae_fp16.safetensors"]) {
       const fd = fs.openSync(path.join(modelDir, name), "w");
       fs.ftruncateSync(fd, modelFiles[name].bytes);

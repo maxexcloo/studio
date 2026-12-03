@@ -28,7 +28,7 @@ import { KubernetesEngine } from "../runtime/kubernetes.ts";
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-");
 const { withPreferredDefaults } = await import("../model/catalogue.ts");
 const { createGuideLog, registerGenerateTools } = await import("./generate.js");
-const { presetPlacement } = await import("./gpu.js");
+const { presetPlacement } = await import("./gpu.ts");
 const { registerMcpRoutes } = await import("./mcp.js");
 const { McpMedia } = await import("./media.js");
 
@@ -5231,7 +5231,9 @@ test("Search with uploads finds only the caller's uploads, an UploadLink adds on
       (hit) => hit.reference_asset_id,
     );
   assert.deepEqual(await search(alice), ["studio-asset"]);
-  assert.equal(f.requests.findLast((request) => request.path === "/gallery").query.uploads, "1");
+  const uploadQuery = f.requests.findLast((request) => request.path === "/gallery").query;
+  assert.equal(uploadQuery.uploads, "1");
+  assert.equal(uploadQuery.textOnly, "1");
   assert.deepEqual(await search(alice, { query: "beach" }), ["studio-asset"]);
   assert.deepEqual(await search(alice, { query: "otter" }), []);
   const [bobs] = await search(bob);

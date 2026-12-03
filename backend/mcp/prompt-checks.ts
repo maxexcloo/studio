@@ -1,7 +1,7 @@
 // Checks generate applies to prompt text: a full-body person gets face detail, and exact prompts must not carry instructions.
 import { maxGenerationImages } from "./controls.js";
 
-const numberWords = {
+const numberWords: Readonly<Record<string, number>> = {
   one: 1,
   two: 2,
   three: 3,
@@ -17,7 +17,8 @@ const numberWords = {
   dozen: 12,
 };
 const number = `(\\d+|${Object.keys(numberWords).join("|")})`;
-const numberOf = (word) => (/^\d+$/.test(word) ? Number(word) : numberWords[word.toLowerCase()]);
+const numberOf = (word: string) =>
+  /^\d+$/.test(word) ? Number(word) : numberWords[word.toLowerCase()];
 
 // Both are needed: a person word and a cue that the whole figure is in frame, so a portrait or a landscape stays as it was.
 const personWords =
@@ -25,7 +26,7 @@ const personWords =
 const fullBodyCues =
   /\b(full[\s-]?body|full[\s-]length|full[\s-]figure|whole[\s-]body|head[\s-]to[\s-](toe|toes|feet)|wide[\s-](angle\s+)?shot|long[\s-]shot|standing)\b/i;
 /** Whether a prompt shows a person whose face is small in frame: a full-body, wide or standing shot of someone. */
-export function fullBodyPerson(prompt) {
+export function fullBodyPerson(prompt: unknown) {
   const text = String(prompt || "");
   return personWords.test(text) && fullBodyCues.test(text);
 }
@@ -49,9 +50,9 @@ const instructionPatterns = [
  * The refusal for an exact prompt that holds generation instructions, or '' when it reads as a finished prompt.
  * Refusing, rather than rewriting, keeps the caller's prompt exactly what runs.
  */
-export function exactPromptInstructions(prompt) {
+export function exactPromptInstructions(prompt: unknown) {
   const text = String(prompt || "");
-  let found = null;
+  let found: RegExpExecArray | null = null;
   for (const pattern of instructionPatterns) {
     const match = pattern.exec(text);
     if (!match) continue;
@@ -68,27 +69,28 @@ export function exactPromptInstructions(prompt) {
   return `prompts run verbatim, and this one holds instructions ("${quoted}"). Call generate again with ${counted} (1–${maxGenerationImages} images per call) and prompts set to just the plain prompt when repeating one image idea. For distinct results, send one finished prompt per image. Include the user's original words as request.`;
 }
 
-const words = (prompt) =>
+const words = (prompt: string) =>
   [...new Set(prompt.toLowerCase().match(/[\p{L}\p{N}]+/gu) || [])].sort().join(" ");
 /**
  * The refusal for a prompt list that isn't several distinct prompts, or '' when it is: a JSON list
  * that failed to parse would run as one prompt, and prompts with the same words make the same image.
  */
-export function promptListProblem(prompts) {
+export function promptListProblem(prompts: readonly string[]) {
   if (prompts.length === 1 && /^\s*\[\s*"/.test(prompts[0]))
     return 'prompts reads as a JSON list but isn\'t valid JSON, so it would run as one prompt. Pass prompts as an array of strings, such as ["first prompt", "second prompt"], and call generate again.';
-  const seen = new Map();
+  const seen = new Map<string, number>();
   for (const [index, prompt] of prompts.entries()) {
     const key = words(prompt);
-    if (seen.has(key))
-      return `prompts ${seen.get(key) + 1} and ${index + 1} have the same words, so they make the same image. For more images of one prompt, raise count; otherwise make each prompt distinct (vary framing, angle, pose, outfit or setting) and call generate again.`;
+    const previous = seen.get(key);
+    if (previous !== undefined)
+      return `prompts ${previous + 1} and ${index + 1} have the same words, so they make the same image. For more images of one prompt, raise count; otherwise make each prompt distinct (vary framing, angle, pose, outfit or setting) and call generate again.`;
     seen.set(key, index);
   }
   return "";
 }
 
 /** The number of images the user's words ask for ("200 more", "five photos"), or 0 when they name none. */
-export function requestedCount(request) {
+export function requestedCount(request: unknown) {
   const match = new RegExp(
     `\\b${number}\\s+(?:more\\b|(?:[\\w-]+\\s+){0,3}?(?:images?|pictures?|photos?|results?|versions?|variations?)\\b)`,
     "i",
