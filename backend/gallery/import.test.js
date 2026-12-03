@@ -9,7 +9,7 @@ import sharp from "sharp";
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-import-"));
 process.env.STUDIO_DATA_DIR = temporary;
 test.after(() => fs.rmSync(temporary, { recursive: true, force: true }));
-const { importRecord, importUpload } = await import("./import.js");
+const { importRecord, importUpload } = await import("./import.ts");
 
 const picture = (background) =>
   sharp({ create: { width: 24, height: 16, channels: 3, background } })
