@@ -408,6 +408,7 @@ function LearntValues({
   kind?: "words" | "shapes";
   name?: (value: string) => string;
 } & Omit<Parameters<typeof MarkItems>[0], "kind" | "value">) {
+  const [openValue, setOpenValue] = useState<string | null>(null);
   return (
     <Stack gap={4}>
       <Text size="xs" fw={600} c="dimmed">
@@ -417,7 +418,15 @@ function LearntValues({
         {(shown) => (
           <Group gap={4}>
             {shown.map((value) => (
-              <Menu key={value} position="bottom-start" width={menuWidth}>
+              <Menu
+                key={value}
+                position="bottom-start"
+                width={menuWidth}
+                opened={openValue === value}
+                onChange={(opened) =>
+                  setOpenValue((current) => (opened ? value : current === value ? null : current))
+                }
+              >
                 <Menu.Target>
                   <Button
                     size="compact-xs"
@@ -427,7 +436,7 @@ function LearntValues({
                     {name(value)}
                   </Button>
                 </Menu.Target>
-                <Menu.Dropdown>
+                <Menu.Dropdown inert={openValue !== value}>
                   <MarkItems {...marks} kind={kind} value={value} />
                 </Menu.Dropdown>
               </Menu>
