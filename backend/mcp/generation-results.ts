@@ -26,7 +26,7 @@ type QueuedSubmission = {
   comparison?: string;
   estimate?: { firstMs: number; nextMs: number } | null;
 };
-type QueuePlan = Record<string, unknown> & {
+export type QueuePlan = Record<string, unknown> & {
   count?: number;
   prompts?: string[];
   titles?: (string | undefined)[];

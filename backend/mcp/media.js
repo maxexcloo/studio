@@ -89,6 +89,7 @@ export function uploadPage({ message = "", open = true } = {}) {
 /**
  * A set's items in order, each model's prompts in turn: the plan, the prompt's place and its jobs.
  * "set 3 2" names the second.
+ * @param {import("../persistence/mcp-ownership.ts").ChatSet} set
  */
 export const setItems = (set) =>
   set.plans.flatMap((plan, planIndex) =>
@@ -2045,6 +2046,20 @@ export class McpMedia {
   /**
    * Generate arguments that animate a finished image from its first frame, or extend a video from
    * its last (saved joined onto it), with the chosen video profile and `length` in seconds (else a remembered `savedLength` that fits).
+   * @param {string} owner
+   * @param {string} jobId
+   * @param {number} index
+   * @param {import("../../frontend/src/types.ts").MediaItem & { prompt: string }} item
+   * @param {{
+   *   tier?: (typeof import("./tiers.ts").mcpTiers)[number],
+   *   prompt?: string,
+   *   count?: number,
+   *   where?: "auto" | "local" | "cloud",
+   *   length?: number,
+   *   savedLength?: number | null,
+   *   profile?: import("../model/models.ts").ModelProfile | null,
+   *   note?: string,
+   * }} [options]
    */
   async animate(
     owner,
