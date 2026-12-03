@@ -1,8 +1,10 @@
 // The queue's writing stage writes a variation of the selected image or set source.
 import { maxPromptCharacters } from "../shared/queue.ts";
 import { replyTitle, titleRule } from "../shared/titles.ts";
-import { AssistantError, cleanPrompt } from "./assistant.js";
-import { userContent } from "./domain/model-content.ts";
+import { AssistantError, cleanPrompt, type createAssistant } from "./assistant.js";
+import { type ModelImage, userContent } from "./domain/model-content.ts";
+import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
+import type { PromptWriter } from "./domain/taste.ts";
 import {
   americanEnglish,
   australianEnglish,
@@ -16,6 +18,24 @@ import { promptInstruction } from "./prompt-instructions.ts";
 // The newest prompts show whole; older ones show their opening, enough to steer away from.
 const shownPrompts = 12;
 const olderPromptCharacters = 120;
+
+type SetWritingRequest = Partial<Parameters<QueueWriter>[1]> & {
+  engine: Pick<
+    NonNullable<ReturnType<typeof createAssistant>>,
+    "chat" | "model" | "supportsVision"
+  >;
+  profile: { id: string; label?: string };
+  guide: unknown;
+  title: string;
+  scope?: "image";
+  source: string;
+  intent?: string;
+  prompts: string[];
+  story?: string;
+  writer?: PromptWriter;
+  frame?: () => Promise<ModelImage | null>;
+  caption?: () => string | Promise<string>;
+};
 
 /**
  * Resolves to `{ prompt, title, thinking, model }` for one new variation of the set, written by the
@@ -37,7 +57,7 @@ export async function writeSetPrompt({
   signal,
   onThinking,
   onDelta,
-}) {
+}: SetWritingRequest) {
   const model = await engine.model("rewrite", false, writer);
   const image = scope === "image" && (await engine.supportsVision(writer)) ? await frame() : null;
   const shown = scope === "image" && !image ? String((await caption()) || "").trim() : "";
@@ -97,7 +117,7 @@ export async function writeSetPrompt({
     onThinking,
     onDelta,
   });
-  let written = {};
+  let written: { prompt?: unknown; title?: unknown } = {};
   try {
     written = JSON.parse(/\{[\s\S]*\}/.exec(reply.text)?.[0] || "");
   } catch {

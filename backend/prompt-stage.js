@@ -5,7 +5,7 @@
  *
  *   animate   the viewer's Animate menu and MCP reuse's themes (prompt-animate.js)
  *   dream     Dream's ideas (domain/dream.ts)
- *   set       More Like This Set's new variations of an MCP result set (prompt-set.js)
+ *   set       More Like This Set's new variations of an MCP result set (prompt-set.ts)
  *
  * Admission keeps only the request (writingRequest) and refuses one the account can't have written
  * (writingIssue). The stage resolves the job's profile and guide and streams the thinking and the
@@ -19,7 +19,7 @@ import { tasteLines } from "./domain/taste.ts";
 import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { generationStory } from "./domain/writing-standard.ts";
 import { animateClip, animateIssue, animateRequest, writeAnimatePrompt } from "./prompt-animate.js";
-import { writeSetPrompt } from "./prompt-set.js";
+import { writeSetPrompt } from "./prompt-set.ts";
 
 const noTaste = { on: false, guidance: "", prefer: "", learnt: "", exclusions: [] };
 
