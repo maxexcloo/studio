@@ -1,5 +1,5 @@
 // Gallery records built from a run: its pending tiles, recorded settings and what ComfyUI's history
-// says it made. Pure functions, so code that only builds records never loads the gallery (store.js).
+// says it made. Pure functions, so code that only builds records never loads the gallery (store.ts).
 import { animationModifierIds } from "../../shared/animate.ts";
 import {
   type ResultContext,
@@ -30,6 +30,7 @@ type RecordBody = GenerationInput & {
   ownerId?: string;
   inpaint?: {
     box?: unknown;
+    mask?: unknown;
     strength?: unknown;
     feather?: unknown;
     image?: Size;

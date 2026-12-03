@@ -28,7 +28,7 @@ const image = await sharp({
   .toBuffer();
 const queued = [];
 const { importedImageFile } = await import("./gallery/files.ts");
-const store = await import("./gallery/store.js");
+const store = await import("./gallery/store.ts");
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const references = await import("./references.ts");
 let validImage = true;

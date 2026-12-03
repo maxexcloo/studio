@@ -6,7 +6,7 @@ import { comfyFile, inDotFolder, localOutputFile } from "../comfy/comfy.js";
 import { comfyView, outputMime, ownerMediaTypes } from "../comfy/media-routes.ts";
 import { findDirectRoute } from "../domain/direct-route.ts";
 import { queuePriority } from "../domain/store.ts";
-import { filterVisibleGallery, galleryJobItems } from "../gallery/store.js";
+import { filterVisibleGallery, galleryJobItems } from "../gallery/store.ts";
 import { mcpAccount, multiUserEnabled } from "../multi-user-auth.js";
 import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";

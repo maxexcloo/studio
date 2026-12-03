@@ -1,16 +1,12 @@
 import { setImmediate as yieldToServer } from "node:timers/promises";
 
 import { localOutputFile } from "../comfy/comfy.js";
-import { type GalleryFile, importedImageFile } from "../gallery/files.ts";
-import { galleryItems, putGalleryItems } from "../gallery/store.js";
+import { importedImageFile } from "../gallery/files.ts";
+import { galleryItems, putGalleryItems } from "../gallery/store.ts";
 import { galleryKey } from "../persistence/gallery-rows.ts";
 import { probeVideo } from "../video-previews.ts";
 
-type GalleryVideo = GalleryFile & {
-  width?: unknown;
-  height?: unknown;
-  playbackDurationMs?: unknown;
-};
+type GalleryVideo = ReturnType<typeof galleryItems>[number];
 type VideoInfo = NonNullable<Awaited<ReturnType<typeof probeVideo>>>;
 
 /** The file on this computer behind a video in the gallery, or null. */
@@ -33,7 +29,7 @@ const missingDuration = (item: GalleryVideo) => !(Number(item.playbackDurationMs
 export function fillVideoMetadata() {
   if (filling) return filling;
   filling = (async () => {
-    const videos: GalleryVideo[] = galleryItems({ type: "video", status: "done" });
+    const videos = galleryItems({ type: "video", status: "done" });
     const missing = videos.filter((item) => missingSize(item) || missingDuration(item));
     let filled = 0;
     let batch = new Map<string, VideoInfo>();
@@ -41,7 +37,7 @@ export function fillVideoMetadata() {
       if (!batch.size) return;
       const metadata = batch;
       batch = new Map();
-      const current: GalleryVideo[] = galleryItems({ named: [...metadata.keys()] });
+      const current = galleryItems({ named: [...metadata.keys()] });
       const updated = current.flatMap((item) => {
         const info = metadata.get(galleryKey(item));
         if (!info) return [];

@@ -7,7 +7,7 @@ import { ZipFile } from "yazl";
 
 import { type AccountIdentity, ownedQuery, recordsForRequest } from "../account-ownership.ts";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
-import { eachGalleryItem, filterVisibleGallery } from "./store.js";
+import { eachGalleryItem, filterVisibleGallery } from "./store.ts";
 
 type GalleryExport = {
   req?: { studioAccount?: AccountIdentity };

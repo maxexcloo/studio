@@ -24,7 +24,7 @@ const {
   updateGalleryJob,
   visibleForResultMetadata,
   visibleGenerationItems,
-} = await import("./store.js");
+} = await import("./store.ts");
 const { readGalleryRows } = await import("../fixtures/gallery-rows.ts");
 const { setGallery, gallery: galleryRows } = await import("../fixtures/gallery.js");
 

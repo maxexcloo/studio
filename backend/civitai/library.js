@@ -4,7 +4,7 @@ import sharp from "sharp";
 
 import { importedImageFile } from "../gallery/files.ts";
 import { withPngText } from "../gallery/png-text.ts";
-import { addGalleryItems, galleryItem } from "../gallery/store.js";
+import { addGalleryItems, galleryItem } from "../gallery/store.ts";
 import { startLibraryDownload } from "../library/downloads.js";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { probeVideo } from "../video-previews.ts";

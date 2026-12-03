@@ -14,7 +14,7 @@ const {
   unseenDreamItem,
   updateGalleryJob,
   visibleGallery,
-} = await import("./gallery/store.js");
+} = await import("./gallery/store.ts");
 const { setGallery } = await import("./fixtures/gallery.js");
 const { makePendingItems } = await import("./gallery/records.ts");
 const { galleryJobResponse } = await import("./gallery/routes.js");

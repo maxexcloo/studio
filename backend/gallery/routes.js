@@ -55,7 +55,7 @@ import {
   setGalleryViewed,
   setLibraryReviewed,
   visibleGallery,
-} from "./store.js";
+} from "./store.ts";
 
 const unique = (values) =>
   [...new Set(values.filter((value) => typeof value === "string" && value.trim()))].sort((a, b) =>

@@ -29,7 +29,7 @@ import {
   storedResultSet,
   storedWritingRecord,
 } from "./gallery/records.ts";
-import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.js";
+import { galleryItems, galleryRevisionValue, putGalleryItems } from "./gallery/store.ts";
 import { customWorkflowGraph } from "./graphs.ts";
 import { jobs, runJob } from "./jobs.js";
 import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";

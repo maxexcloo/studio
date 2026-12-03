@@ -1,4 +1,4 @@
-import { galleryItems } from "./gallery/store.js";
+import { galleryItems } from "./gallery/store.ts";
 import { dataDir } from "./persistence/data-dir.ts";
 import {
   ownerDocumentName,

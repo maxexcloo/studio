@@ -209,7 +209,7 @@ export interface MediaItem {
     why: string;
     brief?: string;
     at: string;
-    state: "unseen" | "kept" | "discarded";
+    state: "unseen" | "kept" | "discarded" | "draft";
     decidedAt?: string;
     /** How Dream made it; a clip animates a still or extends a video. */
     arm?: string;

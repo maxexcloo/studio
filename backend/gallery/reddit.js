@@ -6,7 +6,7 @@ import { imageMimes } from "../domain/reference-names.ts";
 import { imageRecipe, readImageMetadata } from "../image-metadata.ts";
 import { maxUploadBytes, readStreamUpload, saveUpload } from "../references.ts";
 import { storedResultSet } from "./records.ts";
-import { findGalleryItem } from "./store.js";
+import { findGalleryItem } from "./store.ts";
 
 /**
  * Import from Reddit: a post's media saved as the caller's uploads, each recording the post's link

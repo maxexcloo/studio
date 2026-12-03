@@ -18,7 +18,7 @@ const { writeGalleryRows } = await import("./fixtures/gallery-rows.ts");
 const { Store } = await import("./domain/store.ts");
 const { saveAccountPreferences } = await import("./account-preferences.ts");
 const [{ registerGalleryHistoryRoutes, registerGalleryReadRoutes }, galleryStore] =
-  await Promise.all([import("./gallery/routes.js"), import("./gallery/store.js")]);
+  await Promise.all([import("./gallery/routes.js"), import("./gallery/store.ts")]);
 const { setGallery, gallery: galleryRows } = await import("./fixtures/gallery.js");
 const { findDirectRoute } = await import("./domain/direct-route.ts");
 

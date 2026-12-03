@@ -13,7 +13,7 @@ import { prepareInputImage } from "./domain/input-image-sizing.ts";
 import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
 import { families } from "./family-catalogue.ts";
 import { importedImageFile } from "./gallery/files.ts";
-import { addGalleryItems, galleryItems, hasGalleryMedia } from "./gallery/store.js";
+import { addGalleryItems, galleryItems, hasGalleryMedia } from "./gallery/store.ts";
 import { galleryKey } from "./persistence/gallery-rows.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
 import {

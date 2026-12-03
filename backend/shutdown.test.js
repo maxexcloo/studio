@@ -33,7 +33,7 @@ for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
       // that boundary without requiring a privileged container in the source checks.
       const source = `
       import { installShutdown } from './backend/runtime/shutdown.ts';
-      import { putGalleryItems } from './backend/gallery/store.js';
+      import { putGalleryItems } from './backend/gallery/store.ts';
       import http from 'node:http';
       const kill = process.kill.bind(process);
       process.kill = (pid, signal) => pid === process.pid ? true : kill(pid, signal);
@@ -171,7 +171,7 @@ test("an uncaught exception logs its cause, with gallery changes already saved",
         "--eval",
         `
       import { installShutdown } from './backend/runtime/shutdown.ts';
-      import { putGalleryItems } from './backend/gallery/store.js';
+      import { putGalleryItems } from './backend/gallery/store.ts';
       installShutdown();
       putGalleryItems([{ id: 'crash-pending', type: 'image', status: 'pending' }]);
       setImmediate(() => { throw new Error('Fixture crash'); });
@@ -199,7 +199,7 @@ test(
     const data = fs.mkdtempSync(path.join(os.tmpdir(), "studio-stalled-shutdown-"));
     const source = `
     import { installShutdown } from './backend/runtime/shutdown.ts';
-    import { putGalleryItems } from './backend/gallery/store.js';
+    import { putGalleryItems } from './backend/gallery/store.ts';
     putGalleryItems([{ id: 'still-accepted', type: 'image', status: 'pending' }]);
     installShutdown({ drain: () => new Promise(() => {}), graceMs: 25 });
     process.send({ ready: true });

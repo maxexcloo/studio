@@ -1,8 +1,11 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import type { DatabaseSync, SQLInputValue, StatementSync } from "node:sqlite";
 import { setImmediate as yieldTurn } from "node:timers/promises";
 
+import type { MediaItem } from "../../frontend/src/types.ts";
+import type { QueueMedia } from "../../shared/queue.ts";
 import { placeholderTitle, replyTitle } from "../../shared/titles.ts";
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { localOutputFile } from "../comfy/comfy.js";
@@ -39,7 +42,13 @@ import {
 } from "./files.ts";
 import { galleryFiltersTest, galleryLoraNames } from "./filters.ts";
 import { compareGalleryKeys, galleryVariety } from "./order.ts";
-import { galleryIndex, galleryWhere, libraryReviewCutoff, sqlList } from "./queries.ts";
+import {
+  type GalleryQuery,
+  galleryIndex,
+  galleryWhere,
+  libraryReviewCutoff,
+  sqlList,
+} from "./queries.ts";
 import {
   generationSettings,
   outputsFrom,
@@ -55,8 +64,96 @@ import {
  * in place: queries filter and order on the indexed columns derived from each row, and this module
  * adds what SQL can't see (files on disk, delete markers, searches).
  */
-let statements = { db: null, prepared: new Map() };
-function statement(sql) {
+type GalleryRecord = MediaItem & {
+  ownerId?: string;
+  settings?: Record<string, unknown> & { profileId?: string };
+  upscale?: MediaItem["upscale"] & { progress?: unknown; error?: string };
+  libraryReviewedAt?: number;
+  promptId?: string;
+  assistant?: unknown;
+  civitai?: unknown;
+  mime?: string;
+  size?: number;
+  hash?: string;
+};
+type MediaLookup = Pick<
+  Partial<GalleryRecord>,
+  "url" | "id" | "filename" | "outputName" | "createdAt"
+>;
+type GalleryWrite = MediaLookup &
+  Pick<
+    Partial<GalleryRecord>,
+    "preview" | "status" | "ownerId" | "parentItemId" | "resultMetadata" | "viewed" | "upscale"
+  >;
+type GalleryFilter = (item: GalleryRecord) => boolean;
+type GalleryRank = (item: GalleryRecord) => number | undefined;
+type GalleryStatus = Pick<GalleryRecord, "status" | "rating">;
+type Entry = { key: string; position: Position; failed: boolean; score?: number };
+type Day = { day: string; count: number; cursor: string };
+type KeptList = {
+  version: number;
+  at: number;
+  ranked: boolean;
+  entries: Entry[];
+  positions: Map<string, number>;
+  timeline?: { timeZone: string; days: Day[] };
+};
+type PageOptions = {
+  type?: string;
+  limit?: number;
+  cursor?: string;
+  includeFailed?: boolean;
+  includeDisliked?: boolean;
+  uploads?: boolean;
+  query?: GalleryQuery;
+  filter?: GalleryFilter | null;
+  filterKey?: string;
+  rank?: GalleryRank | null;
+  sort?: string;
+  reviewSeed?: string;
+  reviewCount?: boolean;
+  selection?: string;
+  dates?: Intl.DateTimeFormat | null;
+  window?: boolean;
+  beforeCursor?: string;
+};
+type RowRecord = { value: string };
+type RowPosition = {
+  key: string;
+  gallery_ms: number | null;
+  job_id: string | null;
+  item_index: number;
+  item_id: string | null;
+};
+type Position = Parameters<typeof compareGalleryKeys>[0];
+type SortableRow = RowPosition & GalleryStatus & { createdAt: string };
+type VarietyRow = RowPosition & RowRecord & { created_ms: number | null; eligible: number };
+type GallerySummary = Record<keyof typeof summaryFields, string | number | null> & {
+  key: string;
+  createdAt: string;
+  loras: string | null;
+  tags: string | null;
+};
+type OwnedMedia = Pick<
+  GalleryRecord,
+  "ownerId" | "url" | "id" | "jobId" | "status" | "type" | "createdAt" | "durationMs" | "model"
+> & {
+  elapsedMs: number | null;
+  profileId: string | null;
+  runMs: number | null;
+  upscaleUrl: string | null;
+};
+type GalleryStatement<Row> = Omit<StatementSync, "all" | "get" | "iterate"> & {
+  all(...params: SQLInputValue[]): Row[];
+  get(...params: SQLInputValue[]): Row | undefined;
+  iterate(...params: SQLInputValue[]): IterableIterator<Row>;
+};
+
+let statements: { db: DatabaseSync | null; prepared: Map<string, StatementSync> } = {
+  db: null,
+  prepared: new Map(),
+};
+function statement<Row = RowRecord>(sql: string): GalleryStatement<Row> {
   const db = runtimeDatabase(dataDir);
   if (statements.db !== db) {
     db.function("placeholder_title", { deterministic: true }, (title) =>
@@ -69,7 +166,7 @@ function statement(sql) {
     prepared = db.prepare(sql);
     statements.prepared.set(sql, prepared);
   }
-  return prepared;
+  return prepared as unknown as GalleryStatement<Row>;
 }
 
 // Bumped on every change clients should see, live progress included.
@@ -95,8 +192,8 @@ function bumpRevision() {
 // owner (delete markers).
 let listVersion = 0;
 let everyoneChanged = 0;
-const ownerChanged = new Map();
-const listVersionFor = (query) =>
+const ownerChanged = new Map<string, number>();
+const listVersionFor = (query: GalleryQuery) =>
   typeof query.ownerId === "string"
     ? Math.max(everyoneChanged, ownerChanged.get(query.ownerId) ?? 0)
     : listVersion;
@@ -111,7 +208,10 @@ const enrichment = new Set([
   "title",
 ]);
 
-function changed({ enriched = false, items } = {}) {
+function changed({
+  enriched = false,
+  items,
+}: { enriched?: boolean; items?: readonly { ownerId?: string }[] } = {}) {
   dataVersion += 1;
   if (!enriched) {
     listVersion += 1;
@@ -125,26 +225,23 @@ function changed({ enriched = false, items } = {}) {
  * Patches shown but not saved, by gallery key: progress and previews arrive several times a second
  * per job. The next save of the item writes them, as it is read with them; a preview never is.
  */
-const live = new Map();
+const live = new Map<string, Partial<GalleryRecord>>();
 
-function withLive(item) {
+function withLive(item: GalleryRecord) {
   const extra = live.get(galleryKey(item));
   return extra ? { ...item, ...extra } : item;
 }
 
-const parse = (row) => withLive(JSON.parse(row.value));
+const parse = (row: RowRecord) => withLive(JSON.parse(row.value));
 
 /* ----------------------------------------------------------------- Queries */
-
-/** @typedef {import("./queries.ts").GalleryQuery} GalleryQuery */
 
 /**
  * Every item the query matches, in gallery order unless `ordered` is false (sorting a whole
  * gallery costs more than reading it), read through `galleryIndex`'s index. `sample` picks that many
  * matches at random before any record is parsed.
- * @param {GalleryQuery} query
  */
-export function galleryItems(query = {}, { ordered = true } = {}) {
+export function galleryItems(query: GalleryQuery = {}, { ordered = true } = {}) {
   if (query.sample !== undefined) {
     const { sample, ...rest } = query;
     const { sql, params } = galleryWhere(rest);
@@ -165,11 +262,10 @@ export function galleryItems(query = {}, { ordered = true } = {}) {
 
 /**
  * Counts matching gallery items for every owner without loading their records.
- * @param {GalleryQuery} query
  */
-export function galleryCountsByOwner(query) {
+export function galleryCountsByOwner(query: GalleryQuery) {
   const { sql, params } = galleryWhere(query);
-  return statement(
+  return statement<{ owner: string; count: number }>(
     `SELECT owner_id AS owner, count(*) AS count FROM studio_gallery ${galleryIndex(query)} ${sql} GROUP BY owner_id`,
   ).all(...params);
 }
@@ -179,8 +275,20 @@ const coverSubject = `nullif(coalesce(nullif(json_extract(value, '$.resultMetada
   json_extract(value, '$.resultSet.title'))`;
 
 /** A chat's finished visible results grouped by recorded set ID. Text comes from each latest row. */
-export function galleryChatSets(ownerId, type, { conversationId, turnId }) {
-  return statement(
+export function galleryChatSets(
+  ownerId: string,
+  type: string,
+  { conversationId, turnId }: { conversationId: string; turnId?: string },
+) {
+  return statement<{
+    id: string;
+    count: number;
+    at: number | null;
+    title: string | null;
+    subject: string | null;
+    series: string | null;
+    notes: string | null;
+  }>(
     `SELECT set_id AS id, count(*) AS count, max(gallery_ms) AS at,
        json_extract(value, '$.resultSet.title') AS title, ${coverSubject} AS subject,
        json_extract(value, '$.resultSet.context.series') AS series,
@@ -218,16 +326,25 @@ const collectionOrder = {
   nameReverse: "title COLLATE NOCASE DESC",
 };
 
-export function galleryCollectionCounts(ownerId, type) {
-  const { chats, sets } = statement(
+export function galleryCollectionCounts(ownerId: string, type: string) {
+  const { chats, sets } = statement<{ chats: number; sets: number }>(
     `SELECT count(DISTINCT CASE WHEN uploaded = 0 THEN ${chatConversation} END) AS chats, count(DISTINCT set_id) AS sets
       FROM studio_gallery WHERE ${listedCollections}`,
-  ).get(ownerId, type);
+  ).get(ownerId, type)!;
   return { chats, sets };
 }
 
 /** The latest listed result covers each saved chat or set. */
-export function galleryCollections(ownerId, type, group, search, sort, offset, limit, filters) {
+export function galleryCollections(
+  ownerId: string,
+  type: string,
+  group: string,
+  search: string,
+  sort: keyof typeof collectionOrder,
+  offset: number,
+  limit: number,
+  filters: GalleryQuery,
+) {
   const chats = group === "chats";
   const grouping = chats ? chatConversation : "set_id";
   // Keep the earliest useful name even as later results change the cover.
@@ -244,7 +361,16 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
   });
   const matches = galleryWhere(filters);
   const matched = matches.sql.slice("WHERE ".length) || "1";
-  const rows = statement(
+  const rows = statement<{
+    id: string;
+    at: number | null;
+    count: number;
+    url: string;
+    thumbnailUrl: string | null;
+    title: string;
+    subject: string | null;
+    total: number;
+  }>(
     `WITH members AS (
        SELECT ${positionColumns}, ${grouping} AS id, created_ms,
          ${chats ? chatTitle : setTitle} AS name, (${matched}) AS matched
@@ -289,10 +415,17 @@ export function galleryCollections(ownerId, type, group, search, sort, offset, l
 }
 
 /** Read Dream's badge inputs without loading whole gallery records or sorting them. */
-export function unseenDreamReadiness(ownerId) {
+export function unseenDreamReadiness(ownerId: string) {
   const query = { ownerId, dreamState: "unseen" };
   const { sql, params } = galleryWhere(query);
-  return statement(
+  return statement<{
+    key: string;
+    id: string;
+    type: string;
+    status: string;
+    dream: string;
+    resultSet: string | null;
+  }>(
     `SELECT key, item_id AS id, type, status, json_extract(value, '$.dream') AS dream,
          json_extract(value, '$.resultSet') AS resultSet
        FROM studio_gallery ${galleryIndex(query)} ${sql}`,
@@ -309,7 +442,7 @@ export function unseenDreamReadiness(ownerId) {
 
 const positionColumns = "key, gallery_ms, job_id, item_index, item_id";
 const keyColumns = `${positionColumns}, value`;
-const rowKey = (row) => ({
+const rowKey = (row: RowPosition): Position => ({
   time: row.gallery_ms,
   jobId: row.job_id,
   index: row.item_index,
@@ -320,17 +453,21 @@ const rowKey = (row) => ({
  * The query's rows in gallery order after the order key `after`, read a batch at a time, so a walk
  * of the whole gallery never holds all of it.
  */
-function* galleryRows(query = {}, after = null, columns = keyColumns) {
+function* galleryRows<Row extends RowPosition = RowPosition & RowRecord>(
+  query: GalleryQuery = {},
+  after: Position | null = null,
+  columns = keyColumns,
+): Generator<Row, void> {
   // Seek each partition through its index, then interleave the results by position.
   if (query.includeDisliked && query.unlisted === undefined) {
-    const listed = galleryRows({ ...query, unlisted: false }, after, columns);
-    const disliked = galleryRows({ ...query, unlisted: true }, after, columns);
+    const listed = galleryRows<Row>({ ...query, unlisted: false }, after, columns);
+    const disliked = galleryRows<Row>({ ...query, unlisted: true }, after, columns);
     yield* interleaved([listed, disliked]);
     return;
   }
   const base = galleryWhere(query);
-  const select = (conditions, params, limit) =>
-    statement(
+  const select = (conditions: string[], params: SQLInputValue[], limit: number) =>
+    statement<Row>(
       `SELECT ${columns} FROM studio_gallery WHERE ${[base.sql.replace(/^WHERE /, ""), ...conditions].filter(Boolean).join(" AND ") || "1"} ORDER BY ${order} LIMIT ?`,
     ).all(...base.params, ...params, limit);
   let from = after;
@@ -342,22 +479,26 @@ function* galleryRows(query = {}, after = null, columns = keyColumns) {
     }
     yield* rows;
     if (rows.length < 200) return;
-    from = rowKey(rows.at(-1));
+    from = rowKey(rows[rows.length - 1]);
   }
 }
 
 /** Walks in gallery order merged into one, each read as it goes. */
-function* interleaved(walks) {
+function* interleaved<Row extends RowPosition>(
+  walks: Generator<Row, void>[],
+): Generator<Row, void> {
   const heads = walks.map((walk) => ({ walk, next: walk.next() }));
   for (;;) {
-    let first;
+    let first: (typeof heads)[number] | undefined;
     for (const head of heads)
       if (
         !head.next.done &&
-        (!first || compareGalleryKeys(rowKey(head.next.value), rowKey(first.next.value)) < 0)
+        (!first ||
+          first.next.done ||
+          compareGalleryKeys(rowKey(head.next.value), rowKey(first.next.value)) < 0)
       )
         first = head;
-    if (!first) return;
+    if (!first || first.next.done) return;
     yield first.next.value;
     first.next = first.walk.next();
   }
@@ -368,14 +509,14 @@ function* interleaved(walks) {
  * gallery doesn't list comes first. The order index leads with uploads and listing, so each of
  * those partitions seeks on its own and the walk merges them. With `after` (a gallery key), only
  * those after its record, or all of them once it is gone.
- * @param {GalleryQuery} query
- * @param {string} [after]
  */
-export function* eachGalleryItem(query = {}, after) {
+export function* eachGalleryItem(query: GalleryQuery = {}, after?: string) {
   const from =
     after &&
-    statement(`SELECT ${positionColumns}, unlisted FROM studio_gallery WHERE key = ?`).get(after);
-  const walk = (unlisted, start) =>
+    statement<RowPosition & { unlisted: number }>(
+      `SELECT ${positionColumns}, unlisted FROM studio_gallery WHERE key = ?`,
+    ).get(after);
+  const walk = (unlisted: boolean, start: Position | null) =>
     interleaved(
       (query.uploaded === undefined ? [false, true] : [query.uploaded]).map((uploaded) =>
         galleryRows({ ...query, uploaded, unlisted }, start),
@@ -388,7 +529,7 @@ export function* eachGalleryItem(query = {}, after) {
       yield parse(row);
     return;
   }
-  for (const unlisted of partitions.toReversed()) {
+  for (const unlisted of partitions.reverse()) {
     const resumes = from && Boolean(from.unlisted) === unlisted;
     // A walk resuming among listed records has passed every unlisted one.
     if (from && !resumes && unlisted) continue;
@@ -400,12 +541,11 @@ export function* eachGalleryItem(query = {}, after) {
  * The `summaryFields` of each item the query matches that the gallery lists (filterVisibleGallery),
  * read from the summary index alone. A row's key stands in for its URL: it is the URL where the
  * item has one.
- * @param {GalleryQuery} query
  */
-export function gallerySummaryRows(query = {}) {
+export function gallerySummaryRows(query: GalleryQuery = {}) {
   const { sql, params } = galleryWhere({ ...query, unlisted: false });
   const columns = Object.entries(summaryFields).map(([name, value]) => `${value} AS ${name}`);
-  return statement(
+  return statement<GallerySummary>(
     `SELECT key, ${columns.join(", ")} FROM studio_gallery INDEXED BY studio_gallery_summary ${sql}`,
   )
     .all(...params)
@@ -423,7 +563,7 @@ export function gallerySummaryRows(query = {}) {
  */
 export function galleryOwnedMedia() {
   const { createdAt, durationMs, elapsedMs, model, profileId, runMs, upscaleUrl } = summaryFields;
-  return statement(
+  return statement<OwnedMedia>(
     `SELECT owner_id AS ownerId, key AS url, item_id AS id, job_id AS jobId, status, type,
        ${createdAt} AS createdAt, ${durationMs} AS durationMs, ${elapsedMs} AS elapsedMs,
        ${model} AS model, ${profileId} AS profileId, ${runMs} AS runMs,
@@ -440,25 +580,22 @@ export function galleryOwnedMedia() {
     );
 }
 
-/** @param {GalleryQuery} query */
-export function countGalleryItems(query = {}) {
+export function countGalleryItems(query: GalleryQuery = {}) {
   const { sql, params } = galleryWhere(query);
-  return statement(
+  return statement<{ count: number }>(
     `SELECT count(*) AS count FROM studio_gallery ${galleryIndex(query)} ${sql}`,
-  ).get(...params).count;
+  ).get(...params)!.count;
 }
 
-/** @param {GalleryQuery} query */
-export function hasGalleryItems(query = {}) {
+export function hasGalleryItems(query: GalleryQuery = {}) {
   const { sql, params } = galleryWhere(query);
   return Boolean(statement(`SELECT 1 FROM studio_gallery ${sql} LIMIT 1`).get(...params));
 }
 
 /**
  * The first item in gallery order the query matches.
- * @param {GalleryQuery} query
  */
-export function findGalleryItem(query) {
+export function findGalleryItem(query: GalleryQuery) {
   const { sql, params } = galleryWhere(query);
   const row = statement(`SELECT value FROM studio_gallery ${sql} ORDER BY ${order} LIMIT 1`).get(
     ...params,
@@ -467,11 +604,11 @@ export function findGalleryItem(query) {
 }
 
 /** The item with an id, hidden or not; with `ownerId`, only that owner's. */
-export const galleryItem = (id, ownerId) =>
+export const galleryItem = (id: unknown, ownerId?: string) =>
   findGalleryItem({ ids: [String(id ?? "")], ...(ownerId !== undefined && { ownerId }) });
 
 /** The saved versions joined by the source links, in both directions. */
-export function galleryVersions(ownerId, itemId) {
+export function galleryVersions(ownerId: string, itemId: string) {
   return statement(
     `WITH RECURSIVE
        ancestors(id) AS (
@@ -499,7 +636,7 @@ export function galleryVersions(ownerId, itemId) {
 }
 
 /** A job's items in output order, hidden ones included; with `ownerId`, only that owner's. */
-export const galleryJobItems = (jobId, ownerId) =>
+export const galleryJobItems = (jobId: string, ownerId?: string) =>
   galleryItems({ jobId, ...(ownerId !== undefined && { ownerId }) }).sort(
     (a, b) => (a.index ?? 0) - (b.index ?? 0),
   );
@@ -510,7 +647,7 @@ export const galleryJobItems = (jobId, ownerId) =>
  * Saves items whole, by gallery key, replacing any saved under the same key. `enriched` says the
  * change only added idle work's enrichment, which kept lists needn't rebuild for.
  */
-export function putGalleryItems(items, { enriched = false } = {}) {
+export function putGalleryItems(items: readonly GalleryWrite[], { enriched = false } = {}) {
   if (!items.length) return;
   // Re-saving a result keeps its edited metadata and viewed state. A new result can be copied
   // from an existing one (e.g. a video edit) or reuse its filename.
@@ -544,7 +681,7 @@ export function putGalleryItems(items, { enriched = false } = {}) {
   changed({ enriched, items });
 }
 
-function markViewed(ownerId, id) {
+function markViewed(ownerId: string, id: string) {
   return statement(
     `UPDATE studio_gallery SET value = json_set(value, '$.viewed', json('true'))
       WHERE owner_id = ? AND item_id = ? AND status = 'done' AND type IN ('image', 'video')
@@ -552,14 +689,14 @@ function markViewed(ownerId, id) {
   ).run(ownerId, id).changes;
 }
 
-function markSourcesViewed(items) {
+function markSourcesViewed(items: readonly GalleryWrite[]) {
   for (const item of items)
     if (item.status === "done" && item.url && item.parentItemId)
       markViewed(item.ownerId ?? "", item.parentItemId);
 }
 
 /** Marks an inspected result viewed, independently of review and rating. */
-export function setGalleryViewed(ownerId, id) {
+export function setGalleryViewed(ownerId: string, id: string) {
   const item = galleryItem(id, ownerId);
   if (
     item?.status !== "done" ||
@@ -574,7 +711,10 @@ export function setGalleryViewed(ownerId, id) {
 }
 
 /** Changes only the account's title and notes on an already resolved result. */
-export function setGalleryResultMetadata(item, metadata) {
+export function setGalleryResultMetadata(
+  item: GalleryRecord,
+  metadata: { title: string; notes: string },
+) {
   const previous = item.resultMetadata;
   if ((previous?.title ?? "") === metadata.title && (previous?.notes ?? "") === metadata.notes)
     return item;
@@ -594,7 +734,7 @@ export function setGalleryResultMetadata(item, metadata) {
 }
 
 /** Deletes items' records only: no files and no delete markers (removeGalleryItems does those). */
-export function forgetGalleryItems(items) {
+export function forgetGalleryItems(items: readonly GalleryWrite[]) {
   const keys = items.map(galleryKey).filter(Boolean);
   if (!keys.length) return;
   runtimeTransaction(dataDir, () => {
@@ -623,8 +763,8 @@ export const resultNumbers = createResultNumbers({
  */
 const markerKeyPath = path.join(dataDir, ".gallery-marker-key");
 const markerPrefix = "h:";
-let markerKey = null;
-const markerCache = new Map();
+let markerKey: Buffer | null = null;
+const markerCache = new Map<string, string>();
 
 function loadMarkerKey() {
   if (markerKey) return markerKey;
@@ -641,7 +781,7 @@ function loadMarkerKey() {
 }
 
 /** The stored form of a gallery key's marker. */
-function markerOf(key) {
+function markerOf(key: string) {
   const text = String(key || "");
   if (!text) return "";
   let marker = markerCache.get(text);
@@ -659,7 +799,7 @@ function loadHiddenGalleryIds() {
   return new Map(Object.entries(readRuntimeDocument(dataDir, "gallery-hidden") ?? {}));
 }
 
-function persistHiddenMarkers(value) {
+function persistHiddenMarkers(value: Record<string, unknown>) {
   writeRuntimeDocument(dataDir, "gallery-hidden", value);
 }
 
@@ -670,14 +810,14 @@ function saveHiddenGalleryIds() {
 }
 
 /** Clears delete markers on these items' names: a name ComfyUI reused is a new picture. */
-function clearHiddenMarkers(items) {
+function clearHiddenMarkers(items: readonly MediaLookup[]) {
   let cleared = false;
   for (const item of items)
     cleared = hiddenGalleryIds.delete(markerOf(galleryKey(item))) || cleared;
   if (cleared) saveHiddenGalleryIds();
 }
 
-export function hideGalleryItems(items) {
+export function hideGalleryItems(items: readonly MediaLookup[]) {
   if (!items.length) return;
   const hiddenAt = Date.now();
   for (const item of items) {
@@ -687,7 +827,7 @@ export function hideGalleryItems(items) {
   saveHiddenGalleryIds();
 }
 
-export function isGalleryHidden(item) {
+export function isGalleryHidden(item: MediaLookup) {
   const key = galleryKey(item);
   if (!key || !hiddenGalleryIds.size) return false;
   const marker = markerOf(key);
@@ -698,7 +838,7 @@ export function isGalleryHidden(item) {
   return true;
 }
 
-function isComfyOutputItem(item) {
+function isComfyOutputItem(item: MediaLookup) {
   return Boolean(item?.url && String(item.url).startsWith("/comfy/view?"));
 }
 
@@ -706,17 +846,19 @@ function isComfyOutputItem(item) {
  * An item the gallery doesn't list: one the person disliked, or a Dream result they have not kept,
  * which lives in Dream's own pool (domain/dream.ts).
  */
-const isUnlisted = (item) =>
+const isUnlisted = (item: Pick<Partial<GalleryRecord>, "dream" | "rating">) =>
   item?.rating === "disliked" || Boolean(item?.dream && item.dream.state !== "kept");
 
 /** Whether an item's media is there: not deleted and its file present, listed or not. */
-export function hasGalleryMedia(item) {
+export function hasGalleryMedia(item: MediaLookup) {
   if (isGalleryHidden(item)) return false;
   return isComfyOutputItem(item) ? hasExistingOutputFile(item) : true;
 }
 
 /** The items the gallery lists, with `disliked` those in its Disliked view too. */
-export function filterVisibleGallery(items, { disliked = false } = {}) {
+export function filterVisibleGallery<
+  Item extends MediaLookup & Pick<Partial<GalleryRecord>, "dream" | "rating">,
+>(items: readonly Item[], { disliked = false } = {}) {
   return items.filter(
     (item) =>
       (!isUnlisted(item) || (disliked && item.rating === "disliked")) && hasGalleryMedia(item),
@@ -724,7 +866,7 @@ export function filterVisibleGallery(items, { disliked = false } = {}) {
 }
 
 /** Metadata can also be prepared for unseen results while they are in the Dream deck. */
-export function visibleForResultMetadata(item) {
+export function visibleForResultMetadata(item: GalleryRecord) {
   return (
     (item.dream?.state === "unseen" ? Boolean(item.url) : !isUnlisted(item)) &&
     hasGalleryMedia(item)
@@ -732,7 +874,7 @@ export function visibleForResultMetadata(item) {
 }
 
 /** An owned Dream result available as the exact source of a new run or suggestion. */
-export function unseenDreamItem(ownerId, itemId, jobId) {
+export function unseenDreamItem(ownerId: string, itemId: string, jobId?: string) {
   const item = findGalleryItem({
     ownerId,
     jobId,
@@ -745,10 +887,9 @@ export function unseenDreamItem(ownerId, itemId, jobId) {
 
 /**
  * Reads Dream's visible seed candidates in bounded batches and checks their media asynchronously.
- * @param {GalleryQuery} query
  */
-export async function visibleGenerationItems(query) {
-  const visible = async (item) => {
+export async function visibleGenerationItems(query: GalleryQuery) {
+  const visible = async (item: GalleryRecord) => {
     if (isUnlisted(item) || isGalleryHidden(item)) return false;
     const media = isComfyOutputItem(item) && mediaParams(item.url);
     if (!media) return true;
@@ -761,8 +902,8 @@ export async function visibleGenerationItems(query) {
       )),
     );
   };
-  const result = [];
-  const add = async (items) => {
+  const result: GalleryRecord[] = [];
+  const add = async (items: GalleryRecord[]) => {
     const keep = await Promise.all(items.map(visible));
     for (const [i, item] of items.entries()) if (keep[i]) result.push(item);
   };
@@ -783,7 +924,10 @@ export async function visibleGenerationItems(query) {
 }
 
 /** The visible items (filterVisibleGallery, so `disliked` too) the query matches, in gallery order. */
-export const visibleGallery = (query = {}, options = {}) =>
+export const visibleGallery = (
+  query: GalleryQuery = {},
+  options: { ordered?: boolean; disliked?: boolean } = {},
+) =>
   filterVisibleGallery(
     galleryItems(
       options.disliked ? { ...query, includeDisliked: true } : { ...query, unlisted: false },
@@ -797,8 +941,14 @@ export const visibleGallery = (query = {}, options = {}) =>
  * from the runs index alone. Reading `created_ms` would load each record, so a deleted item's time
  * is read only once its key has a delete marker.
  */
-export function galleryProfileOutputs(since) {
-  return statement(
+export function galleryProfileOutputs(since: number) {
+  return statement<{
+    key: string;
+    rating: MediaItem["rating"] | null;
+    profileId: string | null;
+    queueMs: number | null;
+    runMs: number | null;
+  }>(
     `SELECT key, rating,
        json_extract(value, '$.settings.profileId') AS profileId,
        json_extract(value, '$.timing.queueMs') AS queueMs,
@@ -813,9 +963,9 @@ export function galleryProfileOutputs(since) {
         !isGalleryHidden({
           url: key,
           get createdAt() {
-            return statement(
+            return statement<{ at: string }>(
               "SELECT json_extract(value, '$.createdAt') AS at FROM studio_gallery WHERE key = ?",
-            ).get(key).at;
+            ).get(key)!.at;
           },
         }),
     );
@@ -824,7 +974,7 @@ export function galleryProfileOutputs(since) {
 /* ---------------------------------------------------------------- Search */
 
 /** Searchable names, notes, prompts, captions, models and filenames on a result. */
-function gallerySearchText(item) {
+function gallerySearchText(item: GalleryRecord) {
   if (!item || typeof item !== "object") return "";
   const settings = item.settings || {};
   return [
@@ -866,7 +1016,7 @@ function gallerySearchText(item) {
  * so a search never hides the progress of what is being made right now.
  * Null when there is nothing to filter by.
  */
-const searchTerms = (q) =>
+const searchTerms = (q: unknown) =>
   String(q || "")
     .toLowerCase()
     .split(/\s+/)
@@ -877,7 +1027,7 @@ const searchTerms = (q) =>
  * A search's words the gallery's JSON holds as typed, for a first pass in SQL (`contains`): none
  * unless every word is plain ASCII that JSON writes unescaped.
  */
-export function searchWords(q) {
+export function searchWords(q: unknown) {
   const terms = searchTerms(q);
   return terms.every((term) => /^[\x20-\x7e]+$/.test(term) && !/["\\]/.test(term)) ? terms : [];
 }
@@ -892,11 +1042,11 @@ export function galleryFilter({
   aspect = "",
   tag = "",
   origin = "",
-} = {}) {
+}: Parameters<typeof galleryFiltersTest>[0] & { q?: string; near?: GalleryFilter | null } = {}) {
   const terms = searchTerms(q);
   const filtered = galleryFiltersTest({ lora, model, workflow, size, aspect, tag, origin });
   if (!terms.length && !filtered) return null;
-  return (item) => {
+  return (item: GalleryRecord) => {
     if (filtered && !filtered(item)) return false;
     if (item.status === "pending") return true;
     if (!terms.length) return true;
@@ -909,7 +1059,11 @@ export function galleryFilter({
  * Rates finished gallery items by id, URL or key: "liked", "disliked" or null to clear. Returns the
  * items that changed, each with the rating it had as `was`.
  */
-export function setGalleryRatings(keys, rating, ownerId) {
+export function setGalleryRatings(
+  keys: readonly unknown[],
+  rating: MediaItem["rating"] | null,
+  ownerId?: string,
+) {
   const wanted = keys.map(String).filter(Boolean);
   if (!wanted.length) return [];
   const changed = galleryItems({ named: wanted, ownerId }).filter(
@@ -929,11 +1083,16 @@ export function setGalleryRatings(keys, rating, ownerId) {
   }));
 }
 
-const libraryReviewRank = (seed, key) =>
+const libraryReviewRank = (seed: string, key: string) =>
   crypto.createHash("sha256").update(seed).update("\0").update(key).digest("hex");
 
 /** Accept records a review without changing the rating. Undo returns the item to Review. */
-export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
+export function setLibraryReviewed(
+  ownerId: string,
+  id: string,
+  reviewed: boolean,
+  nextRating?: MediaItem["rating"] | null,
+) {
   const result = findGalleryItem({ ownerId, ids: [id], status: "done", includeDisliked: true });
   if (!result || !["image", "video"].includes(result.type) || !hasGalleryMedia(result))
     return false;
@@ -941,7 +1100,7 @@ export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
   const was = rating ?? null;
   const selected = nextRating === undefined ? was : nextRating;
   const ratingChanged = selected !== was;
-  if (!ratingChanged && reviewed === libraryReviewedAt > libraryReviewCutoff()) return {};
+  if (!ratingChanged && reviewed === Number(libraryReviewedAt) > libraryReviewCutoff()) return {};
   const updated = {
     ...item,
     ...(selected && { rating: selected }),
@@ -956,9 +1115,9 @@ export function setLibraryReviewed(ownerId, id, reviewed, nextRating) {
 
 /* ---------------------------------------------------------------- Paging */
 
-const cursorFor = (key) => `v3|${encodeURIComponent(JSON.stringify(key))}`;
+const cursorFor = (key: Position) => `v3|${encodeURIComponent(JSON.stringify(key))}`;
 
-function readCursor(cursor) {
+function readCursor(cursor: string): Position | null {
   if (!String(cursor).startsWith("v3|")) return null;
   try {
     return JSON.parse(decodeURIComponent(String(cursor).slice(3)));
@@ -971,15 +1130,15 @@ function readCursor(cursor) {
  * The rows after `key` in gallery order: the rest of the key's time, older rows, then undated ones.
  * Each is a range the order index seeks to.
  */
-function afterKey(key) {
+function afterKey(key: Position) {
   const time = key.time ?? null;
-  const descending = (column, value) =>
+  const descending = (column: string, value: string | null) =>
     value === null
       ? { after: "0", same: `${column} IS NULL`, values: [] }
       : { after: `(${column} < ? OR ${column} IS NULL)`, same: `${column} = ?`, values: [value] };
   // Within the key's time: after its job, index and id, built from the last column out.
   let tie = "0";
-  let tieParams = [];
+  let tieParams: SQLInputValue[] = [];
   for (const column of [
     descending("item_id", key.id ?? null),
     { after: "item_index > ?", same: "item_index = ?", values: [Number(key.index) || 0] },
@@ -1002,7 +1161,7 @@ function afterKey(key) {
   ];
 }
 
-function* visibleRows(query, filter, start) {
+function* visibleRows(query: GalleryQuery, filter?: GalleryFilter | null, start?: Position | null) {
   for (const row of galleryRows(query, start)) {
     const item = parse(row);
     if (hasGalleryMedia(item) && (!filter || filter(item))) yield { row, item };
@@ -1010,22 +1169,26 @@ function* visibleRows(query, filter, start) {
 }
 
 /** A plain sort only needs each candidate's position, rating and visibility. */
-function* sortableRows(query) {
+function* sortableRows(query: GalleryQuery) {
   const columns = `${positionColumns}, rating, status, json_extract(value, '$.createdAt') AS createdAt`;
-  for (const row of galleryRows(query, null, columns)) {
+  for (const row of galleryRows<SortableRow>(query, null, columns)) {
     const item = { url: row.key, createdAt: row.createdAt, rating: row.rating, status: row.status };
     if (hasGalleryMedia(item)) yield { row, item };
   }
 }
 
-function reviewTotal(query, filter, rank) {
+function reviewTotal(
+  query: GalleryQuery,
+  filter?: GalleryFilter | null,
+  rank?: GalleryRank | null,
+) {
   let count = 0;
   if (filter || rank) {
     for (const { item } of visibleRows(query, filter))
       if (!rank || rank(item) !== undefined) count++;
   } else {
     const { sql, params } = galleryWhere(query);
-    const rows = statement(
+    const rows = statement<MediaLookup>(
       `SELECT key AS url, json_extract(value, '$.createdAt') AS createdAt FROM studio_gallery ${galleryIndex(query)} ${sql}`,
     ).iterate(...params);
     for (const item of rows) if (hasGalleryMedia(item)) count++;
@@ -1034,11 +1197,11 @@ function reviewTotal(query, filter, rank) {
 }
 
 /** Number eligible results alongside those a verdict can remove, keeping their cursor positions. */
-function* varietyRows(query, filter) {
+function* varietyRows(query: GalleryQuery, filter?: GalleryFilter | null) {
   const { includeDisliked, rating, unlisted, unrated, unreviewed, viewed, ...scope } = query;
   const eligible = galleryWhere({ includeDisliked, rating, unlisted, unrated, unreviewed, viewed });
   const { sql, params } = galleryWhere(scope);
-  const rows = statement(
+  const rows = statement<VarietyRow>(
     `SELECT ${keyColumns}, created_ms, (${eligible.condition || "1"}) AS eligible
       FROM studio_gallery ${sql} ORDER BY created_ms, job_id, item_index, item_id, key`,
   ).iterate(...eligible.params, ...params);
@@ -1051,17 +1214,24 @@ function* varietyRows(query, filter) {
 // Filtered and ranked lists (searches, comparisons, Find Similar) as their items' keys, so paging
 // through one walks the gallery once. Each is kept until an item moves into, out of or across it,
 // or a minute passes (picking up enrichment, such as a new caption a search would find).
-const lists = new Map();
+const lists = new Map<string, KeptList>();
 const keptLists = 5;
 const listLifeMs = 60_000;
 
 /** The list `filter` (and `rank`) make of the query, with an order key for each item. */
-function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
+function keptList(
+  query: GalleryQuery,
+  filter: GalleryFilter | null,
+  filterKey: string,
+  rank: GalleryRank | null,
+  sort: string,
+  reviewSeed: string,
+): KeptList {
   const name = filterKey && JSON.stringify([query, filterKey, Boolean(rank), sort, reviewSeed]);
   const kept = name && lists.get(name);
   const version = listVersionFor(query);
   if (kept && kept.version === version && Date.now() - kept.at <= listLifeMs) return kept;
-  const entries = [];
+  const entries: Entry[] = [];
   const variety =
     sort === "variety" ? galleryVariety((key) => libraryReviewRank(reviewSeed, key)) : null;
   const candidates = variety
@@ -1070,12 +1240,13 @@ function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
       ? visibleRows(query, filter)
       : sortableRows(query);
   for (const { row, item } of candidates) {
-    const score = rank?.(item);
+    const score = rank?.(item as GalleryRecord);
     if (rank && score === undefined) continue;
     const position = rowKey(row);
     if (variety) {
-      position.variety = variety(item, row);
-      if (!row.eligible) continue;
+      const candidate = row as VarietyRow;
+      position.variety = variety(item as GalleryRecord, candidate);
+      if (!candidate.eligible) continue;
     } else if (reviewSeed) position.random = libraryReviewRank(reviewSeed, row.key);
     if (sort === "liked" || sort === "disliked") position[sort] = item.rating === sort;
     entries.push({
@@ -1086,7 +1257,7 @@ function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
     });
   }
   const ranked = Boolean(rank) && !query.unreviewed;
-  if (ranked) entries.sort((a, b) => b.score - a.score);
+  if (ranked) entries.sort((a, b) => b.score! - a.score!);
   else if (sort !== "newest")
     entries.sort((a, b) => compareGalleryKeys(a.position, b.position, sort));
   const list = {
@@ -1098,27 +1269,39 @@ function keptList(query, filter, filterKey, rank, sort, reviewSeed) {
   };
   if (name) {
     lists.delete(name);
-    if (lists.size >= keptLists) lists.delete(lists.keys().next().value);
+    if (lists.size >= keptLists) lists.delete(lists.keys().next().value!);
     lists.set(name, list);
   }
   return list;
 }
 
-function listedItems(entries) {
+function listedItems(entries: Entry[]) {
   if (!entries.length) return [];
   const byKey = new Map(
-    statement("SELECT key, value FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))")
+    statement<RowRecord & { key: string }>(
+      "SELECT key, value FROM studio_gallery WHERE key IN (SELECT value FROM json_each(?))",
+    )
       .all(sqlList(entries.map((entry) => entry.key)))
       .map((row) => [row.key, parse(row)]),
   );
-  return entries.flatMap((entry) => (byKey.has(entry.key) ? [byKey.get(entry.key)] : []));
+  return entries.flatMap((entry) => {
+    const item = byKey.get(entry.key);
+    return item ? [item] : [];
+  });
 }
 
-const listCursorFor = ({ key, position }) =>
+const listCursorFor = ({ key, position }: Entry) =>
   `k|${encodeURIComponent(key)}|${encodeURIComponent(JSON.stringify(position))}`;
 
 /** A page cut from a kept list, on either side of its cursor. */
-function listPage(list, cursor, limit, sort, backwards, window) {
+function listPage(
+  list: KeptList,
+  cursor: string,
+  limit: number,
+  sort: string,
+  backwards: boolean,
+  window: boolean,
+) {
   const { ranked } = list;
   let start = 0;
   if (ranked) start = Number(/^r\|(\d+)$/.exec(cursor)?.[1] || 0);
@@ -1155,10 +1338,10 @@ function listPage(list, cursor, limit, sort, backwards, window) {
 }
 
 /** The visible days and the seek position before each begins, without loading media records. */
-function galleryTimeline(list, dates) {
+function galleryTimeline(list: KeptList, dates: Intl.DateTimeFormat) {
   const timeZone = dates.resolvedOptions().timeZone;
   if (list.timeline?.timeZone === timeZone) return list.timeline.days;
-  const days = [];
+  const days: Day[] = [];
   for (const [index, { position }] of list.entries.entries()) {
     const day = position.time === null ? "" : dates.format(position.time);
     const last = days.at(-1);
@@ -1196,7 +1379,7 @@ export function pageGallery({
   dates = null,
   window = false,
   beforeCursor = "",
-} = {}) {
+}: PageOptions = {}) {
   const safeLimit = Math.max(1, Math.min(500, Math.trunc(Number(limit)) || 200));
   const sql = {
     ...query,
@@ -1213,7 +1396,7 @@ export function pageGallery({
     filter || rank || sort !== "newest" || dates || window
       ? keptList(sql, filter, filterKey, rank, sort, reviewSeed)
       : null;
-  if (dates) return { days: galleryTimeline(list, dates) };
+  if (dates) return { days: galleryTimeline(list!, dates) };
   if (selection) {
     const failed = selection === "failed";
     const items = list
@@ -1245,12 +1428,12 @@ export function pageGallery({
       totalApprox: list.entries.length,
     };
   }
-  const items = [];
+  const items: GalleryRecord[] = [];
   let nextCursor = "";
   let previous = null;
   for (const { row, item } of visibleRows(sql, null, readCursor(cursor))) {
     if (items.length === safeLimit) {
-      nextCursor = cursorFor(rowKey(previous));
+      nextCursor = cursorFor(rowKey(previous!));
       break;
     }
     items.push(item);
@@ -1267,9 +1450,9 @@ export function pageGallery({
 
 /* ------------------------------------------------------------------ Files */
 
-let galleryFilesDeleted = () => {};
+let galleryFilesDeleted: (items: readonly GalleryWrite[]) => void = () => {};
 /** Hears every gallery item whose files are deleted, so its derived data (search vectors) goes too. */
-export function onGalleryFilesDeleted(listener) {
+export function onGalleryFilesDeleted(listener: typeof galleryFilesDeleted) {
   galleryFilesDeleted = listener;
 }
 
@@ -1277,9 +1460,10 @@ export function onGalleryFilesDeleted(listener) {
  * The Extend's own clip a joined video was made from (replaceGalleryJob keeps it beside it), unless
  * a gallery item shows that clip itself.
  */
-function extensionClip(item) {
+function extensionClip(item: MediaLookup) {
   const media = mediaParams(item.url);
-  const base = /^(.+)-joined\.mp4$/.exec(media?.filename || "")?.[1];
+  if (!media) return null;
+  const base = /^(.+)-joined\.mp4$/.exec(media.filename)?.[1];
   const joined = base && mediaFile(media.filename, media.subfolder);
   if (!joined) return null;
   const name = fs
@@ -1289,7 +1473,7 @@ function extensionClip(item) {
   return mediaFile(name, media.subfolder);
 }
 
-export function deleteGalleryFiles(items) {
+export function deleteGalleryFiles(items: readonly GalleryWrite[]) {
   galleryFilesDeleted(items);
   let deleted = 0;
   let skipped = 0;
@@ -1308,7 +1492,9 @@ export function deleteGalleryFiles(items) {
         fs.unlinkSync(file);
         deleted += 1;
       } catch (error) {
-        logWarning(`Could not delete a gallery file: ${error.message}`);
+        logWarning(
+          `Could not delete a gallery file: ${error instanceof Error ? error.message : String(error)}`,
+        );
         skipped += 1;
       }
     }
@@ -1319,7 +1505,7 @@ export function deleteGalleryFiles(items) {
 /* ------------------------------------------------------- Adding and removing */
 
 /** Deletes these gallery items at once: their files, delete markers and records. */
-export function removeGalleryItems(items) {
+export function removeGalleryItems(items: readonly GalleryWrite[]) {
   const files = deleteGalleryFiles(items);
   if (!items.length) return files;
   hideGalleryItems(items);
@@ -1328,7 +1514,7 @@ export function removeGalleryItems(items) {
 }
 
 /** Viewer deletion for several of one owner's items. */
-export function deleteOwnedGalleryItems(ownerId, ids) {
+export function deleteOwnedGalleryItems(ownerId: string, ids: Iterable<string>) {
   const account = ownerId ? { userId: ownerId } : undefined;
   const removed = galleryItems({ ids }).filter((item) => recordBelongsToAccount(item, account));
   const files = removeGalleryItems(removed);
@@ -1336,7 +1522,7 @@ export function deleteOwnedGalleryItems(ownerId, ids) {
 }
 
 /** Items added or put back; one with the URL or id of a saved item replaces it. */
-export function addGalleryItems(items) {
+export function addGalleryItems(items: readonly GalleryWrite[]) {
   // A name ComfyUI reused may carry a delete marker from an older image; this one is wanted.
   clearHiddenMarkers(items);
   // Just written, so a folder listing that has not caught up yet must not hide them.
@@ -1344,7 +1530,29 @@ export function addGalleryItems(items) {
   putGalleryItems(dedupeGallery(items));
 }
 
-export function recordsFromComfyHistory(worker, history) {
+type HistoryNode = {
+  class_type?: string;
+  _meta?: { studioUpscale?: boolean };
+  inputs?: Record<string, unknown> & {
+    text?: string;
+    unet_name?: string;
+    ckpt_name?: string;
+    lora_name?: string;
+  };
+};
+type History = Parameters<typeof outputsFrom>[1] & {
+  prompt?: [
+    unknown,
+    unknown,
+    Record<string, HistoryNode>?,
+    (Parameters<typeof generationRecord>[0] & { create_time?: number })?,
+  ];
+};
+
+export function recordsFromComfyHistory(
+  worker: string,
+  history: Record<string, History> | null | undefined,
+) {
   const records = [];
   for (const [promptId, item] of Object.entries(history || {})) {
     const graph = item?.prompt?.[2] || {};
@@ -1373,13 +1581,12 @@ export function recordsFromComfyHistory(worker, history) {
           ];
         }
         if (node?.class_type !== "Power Lora Loader (rgthree)") return [];
-        return Object.entries(node.inputs || {})
-          .filter(([key, value]) => /^lora_\d+$/i.test(key) && value?.on && value?.lora)
-          .map(([, value]) => ({
-            name: value.lora,
-            enabled: true,
-            strength: Number(value.strength ?? 0.7),
-          }));
+        return Object.entries(node.inputs || {}).flatMap(([key, input]) => {
+          const value = input as { on?: boolean; lora?: string; strength?: number } | undefined;
+          return /^lora_\d+$/i.test(key) && value?.on && value.lora
+            ? [{ name: value.lora, enabled: true, strength: Number(value.strength ?? 0.7) }]
+            : [];
+        });
       })
       .slice(0, 8);
     const rawCreatedAt = Number(item?.prompt?.[3]?.create_time || Date.now());
@@ -1437,7 +1644,7 @@ export function recordsFromComfyHistory(worker, history) {
   return records;
 }
 
-function dedupeGallery(items) {
+function dedupeGallery<Item extends MediaLookup>(items: readonly Item[]) {
   const seen = new Set();
   return items.filter((item) => {
     const key = item.url || item.id;
@@ -1449,7 +1656,10 @@ function dedupeGallery(items) {
 }
 
 /** `queue` is the queue's records (domain/store.ts): a tile's job runs while its record is unfinished. */
-export function cleanupGalleryState(queue, query = {}) {
+export function cleanupGalleryState(
+  queue: { unfinished(ownerId: string, jobId: string): boolean },
+  query: GalleryQuery = {},
+) {
   const { sql, params } = galleryWhere(query);
   const scope = sql ? `${sql} AND` : "WHERE";
   const open =
@@ -1464,12 +1674,12 @@ export function cleanupGalleryState(queue, query = {}) {
            ${scope} upscale_status = 'running' AND status IS NOT 'pending'`,
         ).all(...params, ...params);
   if (!open.length) return;
-  const jobs = new Map();
-  const jobState = (ownerId, jobId) => {
+  const jobs = new Map<string, { unfinished: boolean; hasResults?: boolean }>();
+  const jobState = (ownerId: string, jobId?: string) => {
     const key = JSON.stringify([ownerId, jobId]);
     let state = jobs.get(key);
     if (!state) {
-      state = { unfinished: queue.unfinished(ownerId, jobId) };
+      state = { unfinished: queue.unfinished(ownerId, jobId!) };
       jobs.set(key, state);
     }
     return state;
@@ -1503,12 +1713,35 @@ export function cleanupGalleryState(queue, query = {}) {
 }
 
 /** An Extend that could not be joined onto its video: the run fails rather than saving it apart. */
-const extendFailure = (reason) =>
+const extendFailure = (reason: string) =>
   Object.assign(new Error(`Studio couldn't add this extension to its video: ${reason}`), {
     extendFailed: true,
   });
 
-export async function replaceGalleryJob(id, outputs, body, jobs, status = "done") {
+type JobMediaInput = Parameters<typeof generationSettings>[0] & {
+  refusedPrompt?: string;
+  originalPrompt?: string;
+  referenceAssets?: ({ assetId?: string } | null)[];
+  writing?: { title?: unknown };
+  dream?: GalleryRecord["dream"] & { videoTotalSeconds?: number };
+  chat?: GalleryRecord["chat"];
+};
+type JobMediaDetails = {
+  startedAt?: number;
+  ownerId?: string;
+  promptId?: string;
+  timing?: GalleryRecord["timing"];
+};
+
+type SavedOutput = QueueMedia & { filename?: string; type?: string; seed?: number | string | null };
+
+export async function replaceGalleryJob(
+  id: string,
+  outputs: SavedOutput[],
+  body: JobMediaInput,
+  jobs: { get(id: string): JobMediaDetails | undefined },
+  status = "done",
+) {
   const title = promptTitle(body.prompt);
   const job = jobs.get(id) || {};
   const durationMs = job.startedAt ? Date.now() - job.startedAt : 0;
@@ -1538,18 +1771,19 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
           // retried save or a provider's recorded output still finds it.
           const { frameSourceFile } = await import("../references.ts");
           const from =
-            status === "done" && frameSourceFile(body.referenceAssets?.[0]?.assetId, ownerId);
+            status === "done" && frameSourceFile(body.referenceAssets?.[0]?.assetId ?? "", ownerId);
           if (from && from.at !== 0) {
             if (!from.file)
               throw extendFailure("the video it continues is no longer in the gallery");
             const name = `${path.parse(file).name}-joined.mp4`;
             const joined = mediaPath(name, subfolder);
+            if (!joined) throw extendFailure("the joined file could not be saved");
             try {
               if (!fs.existsSync(joined))
                 await joinClips(from.file, file, joined, from.at, body.dream?.videoTotalSeconds);
             } catch (error) {
               await fs.promises.rm(joined, { force: true });
-              throw extendFailure(error.message);
+              throw extendFailure(error instanceof Error ? error.message : String(error));
             }
             item = { ...item, ...mediaUrls(name, subfolder), filename: name };
             file = joined;
@@ -1557,6 +1791,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
           size = await outputFileSize(file, item.type);
         }
       }
+      const customTitle = replyTitle(body.writing?.title);
       return {
         ...item,
         id: item.url,
@@ -1575,7 +1810,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
         createdAt: existing[index]?.createdAt || new Date().toISOString(),
         ...(body.galleryAt ? { galleryAt: body.galleryAt } : {}),
         durationMs,
-        ...(item.type === "video" && size?.durationMs
+        ...(item.type === "video" && size && "durationMs" in size && size.durationMs
           ? { playbackDurationMs: size.durationMs }
           : {}),
         // How long ComfyUI itself took, without waiting in its queue.
@@ -1590,7 +1825,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
           ? { writing: storedWritingRecord(body.writing) }
           : {}),
         // A title the writing stage gave with the prompt; domain/titles.ts writes the rest.
-        ...(replyTitle(body.writing?.title) ? { title: replyTitle(body.writing.title) } : {}),
+        ...(customTitle ? { title: customTitle } : {}),
         ...(body.chat ? { chat: body.chat } : {}),
         ...(storedResultSet(body.resultSet) ? { resultSet: storedResultSet(body.resultSet) } : {}),
         ...(body.dream ? { dream: body.dream } : {}),
@@ -1615,7 +1850,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
 }
 
 /** The items `id` names: a job's, or the one item with that id or URL. */
-const jobOrItem = (id) =>
+const jobOrItem = (id: string) =>
   statement(
     `SELECT value FROM studio_gallery WHERE job_id = ? OR item_id = ? OR key = ? ORDER BY ${order}`,
   )
@@ -1626,11 +1861,17 @@ const jobOrItem = (id) =>
  * Patches a job's items (or the one item with that id or URL). With `persist: false` the patch is
  * only shown until the item's next save: for progress, which arrives several times a second.
  */
-export function updateGalleryJob(id, patch, options = {}) {
+export function updateGalleryJob(
+  id: string,
+  patch: Partial<GalleryRecord> & Record<string, unknown>,
+  options: { persist?: boolean } = {},
+) {
   const items = jobOrItem(id);
   if (!items.length) return false;
   // Compare the patched fields only: a preview is a large base64 string.
-  const fields = Object.keys(patch).map((key) => [key, JSON.stringify(patch[key])]);
+  const fields = Object.entries(patch).map(
+    ([key, value]) => [key as keyof GalleryRecord, JSON.stringify(value)] as const,
+  );
   const updated = items
     .filter((item) => !fields.every(([key, encoded]) => JSON.stringify(item[key]) === encoded))
     .map((item) => ({ ...item, ...patch }));
@@ -1648,11 +1889,11 @@ export function updateGalleryJob(id, patch, options = {}) {
 }
 
 /** Shows a running job's previews on its tiles, by output index; never saved. */
-export function updateGalleryJobPreviews(id, previews = []) {
+export function updateGalleryJobPreviews(id: string, previews: string[] = []) {
   if (!Array.isArray(previews) || !previews.length) return false;
   let shown = false;
   galleryJobItems(id).forEach((item, position) => {
-    const preview = previews[Number.isInteger(item.index) ? item.index : position];
+    const preview = previews[Number.isInteger(item.index) ? item.index! : position];
     if (!preview || item.preview === preview) return;
     const key = galleryKey(item);
     live.set(key, { ...live.get(key), preview });

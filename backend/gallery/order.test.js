@@ -8,7 +8,7 @@ import { compareGalleryItems } from "./order.ts";
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), "studio-gallery-order-"));
 process.env.STUDIO_DATA_DIR = scratch;
-const { galleryChatSets, galleryItems, pageGallery } = await import("./store.js");
+const { galleryChatSets, galleryItems, pageGallery } = await import("./store.ts");
 const { setGallery } = await import("../fixtures/gallery.js");
 test.after(() => fs.rmSync(scratch, { recursive: true, force: true }));
 
@@ -336,7 +336,7 @@ test("each owner pages through only its own items", () => {
 });
 
 test("an owner's titled item with the same prompt is found by its prompt", async () => {
-  const { findGalleryItem } = await import("./store.js");
+  const { findGalleryItem } = await import("./store.ts");
   setGallery([
     item("untitled", "2026-01-03", { ownerId: "alice" }),
     item("bob's", "2026-01-02", { ownerId: "bob", title: "Bob's Lantern" }),

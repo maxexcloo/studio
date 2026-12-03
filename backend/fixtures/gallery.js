@@ -1,4 +1,4 @@
-import { galleryItems, putGalleryItems } from "../gallery/store.js";
+import { galleryItems, putGalleryItems } from "../gallery/store.ts";
 import { dataDir } from "../persistence/data-dir.ts";
 import { runtimeDatabase } from "../persistence/runtime.ts";
 

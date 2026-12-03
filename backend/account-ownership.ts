@@ -29,7 +29,7 @@ export function recordBelongsToAccount(
   return record?.ownerId === ownerId;
 }
 
-/** A gallery query (gallery/store.js) for the account's own items, or null when it may see none. */
+/** A gallery query (gallery/store.ts) for the account's own items, or null when it may see none. */
 export function ownedQuery(account: AccountIdentity) {
   const ownerId = typeof account?.userId === "string" ? account.userId : "";
   if (ownerId) return { ownerId };
