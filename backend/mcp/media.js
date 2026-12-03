@@ -18,7 +18,6 @@ import {
   withReferenceMode,
 } from "../../shared/profiles.ts";
 import {
-  availableResolutions,
   decodesTiled,
   maxImageCount,
   profileStartingSize,
@@ -865,25 +864,8 @@ export class McpMedia {
       const id = placed.find((item) => item.slot === primary?.id)?.assetId;
       if (id) Object.assign(body, await this.referenceFrame(owner, profile, id));
     }
-    if (profile.options?.resolutions?.length && resolution) {
-      const native = profile.options.resolutions.find(
-        (value) => value.toUpperCase() === resolution.toUpperCase(),
-      );
-      if (!native)
-        throw new Error(
-          `Choose a native resolution for this model: ${profile.options.resolutions.join(", ")}.`,
-        );
-      body.resolution = native;
-    } else {
-      const offered = availableResolutions(profile);
-      if (resolution && !offered.includes(resolution))
-        throw new Error(
-          offered.length
-            ? `Choose a native resolution for this model: ${offered.join(", ")}.`
-            : `${profile.label || profile.id} has no resolution choice; leave resolution out.`,
-        );
-      body.resolutionTier = resolution || selectedResolution(body, profile);
-    }
+    if (profile.options?.resolutions?.length && resolution) body.resolution = resolution;
+    else body.resolutionTier = resolution || selectedResolution(body, profile);
     Object.assign(body, withResolution(body, profile));
     const fitted = profile.kind === "image" && fitSize(profile, body.width, body.height);
     if (fitted) {

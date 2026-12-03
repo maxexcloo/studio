@@ -283,6 +283,27 @@ export function assertAdjustable(profile, request) {
   const controls = mcpControls(profile);
   const args = { ...request };
   const notes = [];
+  if (args.resolution) {
+    const nativeResolutions = profile.options?.resolutions;
+    if (nativeResolutions?.length) {
+      const native = nativeResolutions.find(
+        (value) => value.toUpperCase() === args.resolution.toUpperCase(),
+      );
+      if (!native)
+        throw new Error(
+          `Choose a native resolution for this model: ${nativeResolutions.join(", ")}.`,
+        );
+      args.resolution = native;
+    } else {
+      const offered = availableResolutions(profile);
+      if (!offered.includes(args.resolution))
+        throw new Error(
+          offered.length
+            ? `Choose a native resolution for this model: ${offered.join(", ")}.`
+            : `${profile.label || profile.id} has no resolution choice; leave resolution out.`,
+        );
+    }
+  }
   if (args.guide_frame !== undefined && args.guide_audio_asset_id === undefined)
     throw new Error("guide_frame requires guide_audio_asset_id.");
   if (args.guide_audio_asset_id !== undefined && !controls.guide_audio_asset_id)

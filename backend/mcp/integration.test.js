@@ -5371,13 +5371,23 @@ test("MCP lists and submits cloud video resolutions from the selected model", as
     default: "480p",
   });
   const args = { kind: "video", prompts: ["A wave"] };
-  const refused = await call(client, "generate", {
+  for (const preview of [true, false]) {
+    const refused = await call(client, "generate", {
+      ...args,
+      profile_id: videoProfile.id,
+      resolution: "720p",
+      preview,
+    });
+    assert.equal(refused.isError, true);
+    assert.match(refused.content[0].text, /has no resolution choice; leave resolution out/);
+  }
+  const preview = await call(client, "generate", {
     ...args,
-    profile_id: videoProfile.id,
+    profile_id: profile.id,
     resolution: "720p",
+    preview: true,
   });
-  assert.equal(refused.isError, true);
-  assert.match(refused.content[0].text, /has no resolution choice; leave resolution out/);
+  assert.match(texts(preview), /Preview only; nothing is queued/);
   data(await call(client, "generate", { ...args, profile_id: profile.id, resolution: "720p" }));
   assert.deepEqual(
     f.submitted.map((body) => body.resolution),
