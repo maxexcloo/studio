@@ -230,7 +230,7 @@ import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
-import { registerUpscaleRoutes } from "./upscale/routes.js";
+import { registerUpscaleRoutes } from "./upscale/routes.ts";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.ts";
 import {
