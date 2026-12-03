@@ -17,7 +17,8 @@ import {
 import type { QueueJob } from "../../shared/queue.ts";
 import { similarThresholds } from "../domain/image-search.ts";
 import { clip, maxJobsPerCall, maxSplitJobs } from "./controls.js";
-import { type McpMedia, comparisonContext, mcpJson, mcpOutputPath, readyIn } from "./media.js";
+import { mcpOutputPath } from "./media-output.ts";
+import { type McpMedia, comparisonContext, mcpJson, readyIn } from "./media.js";
 import {
   maxUploadBase64,
   maxUploadMegabytes,

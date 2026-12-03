@@ -35,6 +35,18 @@ import {
   profiles,
   runProfile,
 } from "./media-catalogue.ts";
+import {
+  available,
+  download,
+  finished,
+  itemMedia,
+  mcpOutputPath,
+  previewOf,
+  readOutput,
+  referenceFrame,
+  sheet,
+  signedResult,
+} from "./media-output.ts";
 import { cloudQuotaMessage, enqueueGeneration } from "./queue-admission.ts";
 import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
 
@@ -47,7 +59,6 @@ function failedReason(job) {
   return text ? (/[.!?)]$/.test(text) ? text : `${text}.`) : "";
 }
 
-const finished = new Set(["done", "completed", "succeeded"]);
 export const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
 const safeId = (id) => encodeURIComponent(id);
 const jobUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
@@ -79,12 +90,8 @@ const setPattern =
 // Short result links: ten random base62 characters (about 59 bits), mapped server-side to an owner and output.
 const shortAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
 // The chat shows result links at this size; Review's inline image, which the model reads, is smaller.
-const previewSize = 1024;
 const reviewSize = 512;
 // A run's contact sheet: its images in a grid, this wide at most, on a neutral ground.
-const sheetWidth = 1024;
-const sheetGap = 8;
-const sheetGround = "#18181b";
 // An "all" Result covers a conversation's most recent results.
 const maxListedResults = 24;
 // A result link's public page shows at most this many of its newest results.
@@ -206,22 +213,6 @@ const mcpOwner = (key, user, token) =>
     .createHmac("sha256", key)
     .update(user ? `forwarded:${user}` : `provider:${token}`)
     .digest("hex");
-
-export function mcpOutputPath(value) {
-  if (typeof value !== "string" || !value.startsWith("/") || value.startsWith("//")) return false;
-  try {
-    const url = new URL(value, "http://localhost");
-    // ComfyUI outputs, or Studio-owned media (media-paths.ts), which the studio serves itself.
-    return (
-      url.origin === "http://localhost" &&
-      url.pathname === "/comfy/view" &&
-      Boolean(url.searchParams.get("filename")) &&
-      (!url.searchParams.has("type") || ["output", "media"].includes(url.searchParams.get("type")))
-    );
-  } catch {
-    return false;
-  }
-}
 
 /** A run's header: "#3–#6" for consecutive output numbers, else its labels in order; one job's several images say how many. */
 function runCaption(labels, numbers) {
@@ -1119,21 +1110,8 @@ export class McpMedia {
   url(owner, jobId, index) {
     return `${this.publicUrl}/mcp/results/${this.shortId(owner, jobId, index)}`;
   }
-  available(job, index) {
-    // An unfinished job has no output to choose yet; saying so keeps a chat from retrying at a finished job.
-    if (!finished.has(job.status))
-      throw new Error(
-        `This result is still ${job.status || "running"}. Share its link and try again when it finishes.`,
-      );
-    if (!Number.isInteger(index) || index < 0 || !mcpOutputPath(job.outputs?.[index]?.url))
-      throw new Error("Choose an available output from this completed job.");
-    return job.outputs[index];
-  }
-  async download(owner, jobId, index, options = {}) {
-    const job = await this.job(owner, jobId, 0, options);
-    const output = this.available(job, index);
-    return this.readOutput(output, owner);
-  }
+  available = available;
+  download = download;
   uploadHandle(owner, value) {
     const ref = value.trim();
     if (ref.startsWith(uploadResultPrefix)) return ref;
@@ -1416,101 +1394,13 @@ export class McpMedia {
       Object.assign(args, size);
     return { profile: base, args, tierNote: note };
   }
-  async signedResult(owner, jobId, index) {
-    if (!this.resolveSignedResult) throw new Error("The signed result is unavailable.");
-    const result = await this.resolveSignedResult(owner, jobId, index);
-    if (!(result?.content || result?.file) || !result.mime)
-      throw new Error("The signed result is unavailable.");
-    return result;
-  }
-  /** A gallery item's finished media, read as its owner (`credential`) and rechecked here. */
-  async itemMedia(owner, id, credential) {
-    const { item } = await this.request(
-      "GET",
-      `/api/gallery/items/${safeId(id)}`,
-      undefined,
-      owner,
-      { credential },
-    );
-    if (
-      item?.status !== "done" ||
-      !mcpOutputPath(item.url) ||
-      (item.dream && item.dream.state !== "kept")
-    )
-      throw new Error("Result not found.");
-    return this.readOutput(item, owner, { credential });
-  }
-  /** A chat-sized JPEG of an image output; other media pass through unchanged. */
-  async previewOf(result) {
-    if (!imageMimes.includes(result.mime)) return result;
-    const content = await sharp(result.content ?? result.file, { limitInputPixels: 80000000 })
-      .rotate()
-      .resize({ width: previewSize, height: previewSize, fit: "inside", withoutEnlargement: true })
-      .flatten({ background: "#fff" })
-      .jpeg({ quality: 85 })
-      .toBuffer();
-    return { content, mime: "image/jpeg" };
-  }
-  /**
-   * A run's contact sheet: its still-available images in order, in a near-square grid of equal cells
-   * shaped like the first. `read(jobId, index)` returns one original; outputs deleted since are left out.
-   */
-  async sheet(items, read) {
-    const images = (await Promise.allSettled(items.map(([jobId, index]) => read(jobId, index))))
-      .filter((item) => item.status === "fulfilled")
-      .map((item) => item.value)
-      .filter((item) => imageMimes.includes(item.mime));
-    if (!images.length) throw new Error("The sheet's images are unavailable.");
-    const open = (image) =>
-      sharp(image.content ?? image.file, { limitInputPixels: 80000000 }).rotate();
-    const { info } = await open(images[0]).toBuffer({ resolveWithObject: true });
-    const columns = Math.ceil(Math.sqrt(images.length));
-    const rows = Math.ceil(images.length / columns);
-    const width = Math.floor((sheetWidth - sheetGap * (columns - 1)) / columns);
-    const height = Math.round(width * Math.min(2, Math.max(0.5, info.height / info.width)));
-    const tiles = await Promise.all(
-      images.map((image) =>
-        open(image)
-          .resize({ width, height, fit: "contain", background: sheetGround })
-          .flatten({ background: sheetGround })
-          .toBuffer(),
-      ),
-    );
-    const content = await sharp({
-      create: {
-        width: columns * width + sheetGap * (columns - 1),
-        height: rows * height + sheetGap * (rows - 1),
-        channels: 3,
-        background: sheetGround,
-      },
-    })
-      .composite(
-        tiles.map((input, position) => ({
-          input,
-          left: (position % columns) * (width + sheetGap),
-          top: Math.floor(position / columns) * (height + sheetGap),
-        })),
-      )
-      .jpeg({ quality: 85 })
-      .toBuffer();
-    return { content, mime: "image/jpeg" };
-  }
-  async readOutput(output, owner = "", options = {}) {
-    const { content, mime } = await this.call("GET", output.url, undefined, owner, options);
-    if (content.length > 128000000) throw new Error("Download large results directly from Studio.");
-    return { content, mime };
-  }
-  /** The size a profile framed by its reference draws for reference `id`: its proportions at the profile's pixel count. */
-  async referenceFrame(owner, profile, id) {
-    const { content } = await this.call(
-      "GET",
-      `/api/reference-assets/${encodeURIComponent(id)}/media`,
-      undefined,
-      owner,
-    );
-    const { width, height } = await sharp(content, { limitInputPixels: 80000000 }).metadata();
-    return (width > 0 && height > 0 && frameSize(profile, width, height)) || {};
-  }
+  itemMedia = itemMedia;
+  previewOf = previewOf;
+  readOutput = readOutput;
+  referenceFrame = referenceFrame;
+  sheet = sheet;
+  signedResult = signedResult;
+
   /**
    * These jobs as last read, each waited for together until `seconds` from now unless Studio
    * expects it later or other work runs first, and whether each has ended (`done`).

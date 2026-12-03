@@ -12,7 +12,7 @@ import { multiUserRefusal, publicAccountPaths } from "../multi-user-gate.ts";
 import { mediaType, outputMediaPattern } from "../persistence/media-paths.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { routeLabel, step } from "../runtime/event-loop.ts";
-import { mcpOutputPath } from "./media.js";
+import { mcpOutputPath } from "./media-output.ts";
 
 /** A signed MCP result link's file for its owner, as `{ content, mime }`, or null. */
 export async function resolveSignedMcpResult(owner, jobId, index) {

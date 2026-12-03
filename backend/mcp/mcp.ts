@@ -843,7 +843,7 @@ export function registerMcpRoutes(
         "Content-Type": result.mime,
       };
       // Players such as Safari's read a video in byte ranges, which sendFile answers.
-      if (result.file)
+      if (result.file !== undefined)
         return await new Promise<void>((resolve, reject) =>
           res.sendFile(result.file, { headers, dotfiles: "allow" }, (error) =>
             error && !res.headersSent ? reject(error) : resolve(),
