@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 import { findDirectRoute } from "./domain/direct-route.ts";
+import { registerResultSetRoutes, setPrompts } from "./domain/result-sets.ts";
 import { Store, queuePriority } from "./domain/store.ts";
 import { openDatabase } from "./persistence/runtime.ts";
 import { createPromptStage, writingRequest } from "./prompt-stage.js";
-import { registerResultSetRoutes, setPrompts } from "./result-sets.js";
 
 const set = { id: "set-a", title: "Generate images of a tiny", source: "LibreChat" };
 const job = (id, index, prompt, extra = {}) => ({

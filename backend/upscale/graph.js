@@ -5,7 +5,7 @@ import path from "node:path";
 import { upscaleQualities, upscaleTargets } from "../../shared/upscale.ts";
 import { catalogueDownload } from "../catalogue-downloads.js";
 import { comfy, localOutputFile, optionsFor } from "../comfy/comfy.js";
-import { outputFolderName } from "../data-names.js";
+import { outputFolderName } from "../domain/data-names.ts";
 import { families } from "../family-catalogue.js";
 import { videoPattern } from "../media-paths.js";
 import { classifyModel } from "../model/families.js";

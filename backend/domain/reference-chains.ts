@@ -6,8 +6,10 @@
  * shows one References button for the stack. Start and end frames keep their
  * own slots.
  */
-export function chainReferenceSlots(inputs) {
-  const base = (label) =>
+type ReferenceSlot = { id: string; kind?: string; role?: string; label?: string; follows?: string };
+
+export function chainReferenceSlots<Slot extends ReferenceSlot>(inputs: Slot[]): Slot[] {
+  const base = (label?: string) =>
     String(label || "")
       .trim()
       .toLowerCase()

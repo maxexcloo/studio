@@ -1,4 +1,4 @@
-import { generationRecord } from "./generation-record.js";
+import { generationRecord } from "./domain/generation-record.ts";
 
 /** When ComfyUI's history says a run started and ended (ms), from its status messages. */
 function historyRunTimes(entry) {

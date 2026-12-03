@@ -4,7 +4,7 @@ import { constants } from "node:zlib";
 import compression from "compression";
 import staticGzip from "express-static-gzip";
 
-import { isInside } from "./paths.js";
+import { isInside } from "./domain/paths.ts";
 
 const immutable = "public, max-age=31536000, immutable";
 const revalidate = "no-cache";

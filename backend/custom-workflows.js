@@ -11,6 +11,7 @@ import {
 } from "../shared/profiles.ts";
 import { maxImageCount } from "../shared/resolution.ts";
 import { dataDir } from "./data-dir.js";
+import { chainReferenceSlots } from "./domain/reference-chains.ts";
 import { writeJsonFile } from "./json-store.js";
 import {
   isFastH3,
@@ -18,7 +19,6 @@ import {
   radianceImageBatchSize,
   radianceImageNode,
 } from "./providers/radiance.ts";
-import { chainReferenceSlots } from "./reference-chains.js";
 import { isObject } from "./values.js";
 import { resolveImageMode } from "./workflow-modes.js";
 

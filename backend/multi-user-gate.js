@@ -91,7 +91,7 @@ const ordinaryRoutes = [
   ["POST", /^\/api\/dream\/projects(\/(attach|activity)|\/[\w-]+\/undo)?$/],
   ["PUT", /^\/api\/dream\/projects\/[\w-]+$/],
   ["DELETE", /^\/api\/dream\/projects\/[\w-]+$/],
-  // More Like This Set queues into the requester's own set (result-sets.js).
+  // More Like This Set queues into the requester's own set (domain/result-sets.ts).
   ["POST", /^\/api\/result-sets\/more$/],
   ["GET", /^\/api\/upscale\/status$/],
   ["POST", /^\/api\/upscale(\/cancel|\/toggle)?$/],

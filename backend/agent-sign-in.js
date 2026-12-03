@@ -6,7 +6,7 @@ import { accountCookieName } from "./access.js";
 import { createEmailSession } from "./account-store.js";
 import { logEvent } from "./crash-log.js";
 import { currentDataDir } from "./data-dir.js";
-import { agentSignInSocketName } from "./data-names.js";
+import { agentSignInSocketName } from "./domain/data-names.ts";
 
 /**
  * Signs an agent's browser in as an account, for whoever can already run commands in Studio's
