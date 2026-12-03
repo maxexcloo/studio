@@ -23,7 +23,7 @@ import {
   upscaleGraph,
   upscalePlan,
   upscaleStatus,
-} from "./graph.js";
+} from "./graph.ts";
 import {
   saveStandalone,
   standaloneSource,
@@ -347,7 +347,7 @@ export async function runStandaloneUpscale(
     recorded || upscalePlan({ ...body, width: source!.width, height: source!.height });
   if (!recorded) {
     plan.target = body.target;
-    plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info) : engine;
+    plan.model = engine === "seedvr2" ? availableUpscaleModel(plan.quality, info ?? {}) : engine;
   }
   const stopping = () => ["cancelling", "cancelled"].includes(jobs.get(job.id)?.status);
   let clock: ReturnType<typeof trackUpscale> | undefined;
