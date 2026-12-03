@@ -565,7 +565,7 @@ export function createAssistant(
     fetchImpl = fetch,
     // Reasoning models think for tens of seconds before a reply, streamed or not.
     timeoutMs = 90_000,
-    log = logger,
+    log = /** @type {Partial<typeof logger>} */ (logger),
     now = Date.now,
     resolveSettings = () => gatewaySettings(environment),
     // The running local text model (runtime/services.ts); none without a runtime.
@@ -887,14 +887,14 @@ export function createAssistant(
    */
   async function rewrite({
     profile = {},
-    guide = null,
-    prompt,
-    preset: presetId,
+    guide = /** @type {unknown} */ (null),
+    prompt = /** @type {string | undefined} */ (undefined),
+    preset: presetId = /** @type {string | undefined} */ (undefined),
     instruction = "",
     context = "",
     explicit = false,
     references = [],
-    stack = [],
+    stack = /** @type {{ name: string, strength?: number, enabled?: boolean }[]} */ ([]),
     likedExamples,
     taste = [],
     negative = false,
@@ -999,9 +999,9 @@ export function createAssistant(
    */
   async function negative({
     profile = {},
-    guide = null,
-    prompt,
-    cfg,
+    guide = /** @type {unknown} */ (null),
+    prompt = /** @type {string | undefined} */ (undefined),
+    cfg = /** @type {number | undefined} */ (undefined),
     stack = [],
     infos = {},
     writer,
@@ -1063,9 +1063,9 @@ export function createAssistant(
    */
   async function matchLoras({
     profile = {},
-    prompt,
+    prompt = /** @type {string | undefined} */ (undefined),
     negative,
-    loras = [],
+    loras = /** @type {{ name: string, info: unknown }[]} */ ([]),
     liked = [],
     limit = 4,
     signal,

@@ -17,33 +17,93 @@ import { settingWords } from "./assistant-presets.ts";
 import { createAssistant } from "./assistant.js";
 import { animateFiller, writeAnimatePrompt } from "./prompt-animate.ts";
 
+type Fixture = { id: string; recorded?: string };
+type PromptFixture = Fixture & { prompt: string };
+type AnimateArgs = Parameters<typeof writeAnimatePrompt>[0];
+type EvalProfile = AnimateArgs["profile"] & { kind: "image" | "video" };
+type WordLimits = { maxWords?: number; minWords?: number };
+type RewriteCase = PromptFixture & {
+  profile: EvalProfile;
+  guide?: unknown;
+  preset?: string;
+  instruction?: string;
+  explicit?: boolean;
+  stack?: { name: string; strength?: number; enabled?: boolean }[];
+  expect?: WordLimits & { keep?: string[]; avoid?: string[]; tone?: string[] };
+};
+type LoRACase = PromptFixture & {
+  profile: EvalProfile;
+  expected?: string[];
+  forbidden?: string[];
+  limit?: number;
+};
+type NegativeCase = PromptFixture & {
+  profile: EvalProfile;
+  guide?: unknown;
+  cfg?: number;
+  expect?: { unused?: boolean; include?: string[]; avoid?: string[] };
+};
+type AnimateCase = Fixture & {
+  profile: EvalProfile;
+  guide?: unknown;
+  writing: Omit<AnimateArgs["writing"], "kind" | "instruction"> & { instruction?: string };
+  seconds?: number;
+  fps?: number;
+  caption?: string;
+  expect?: WordLimits & {
+    keep?: string[];
+    sections?: string[];
+    silent?: boolean;
+    avoid?: string[];
+    dialogue?: string;
+    dialogueCount?: number;
+    camera?: string[];
+    noDialogue?: boolean;
+    sequence?: (string | string[])[];
+  };
+};
+type EvalSets = {
+  rewrite: { cases: RewriteCase[] };
+  loras: { cases: LoRACase[]; catalogue: { name: string; info: unknown }[] };
+  negative: { cases: NegativeCase[] };
+  animate: { cases: AnimateCase[] };
+};
+type EvalKind = keyof EvalSets;
+type Check = { name: string; ok: boolean; detail?: string };
+type ScoredOutput<T> = { id: string; ok: boolean; checks: Check[]; output: T };
+
 export const evalsDir = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
   "fixtures",
   "assistant-evals",
 );
-export const loadEvals = (dir = evalsDir) =>
-  Object.fromEntries(
-    ["rewrite", "loras", "negative", "animate"].map((name) => [
-      name,
-      JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), "utf8")),
-    ]),
-  );
+export function loadEvals(dir = evalsDir): EvalSets {
+  const read = <Kind extends EvalKind>(name: Kind): EvalSets[Kind] =>
+    JSON.parse(fs.readFileSync(path.join(dir, `${name}.json`), "utf8"));
+  return {
+    rewrite: read("rewrite"),
+    loras: read("loras"),
+    negative: read("negative"),
+    animate: read("animate"),
+  };
+}
 
-const lower = (value) => String(value || "").toLowerCase();
-const wordCount = (value) => (String(value || "").match(/[\p{L}\p{N}'\u2019-]+/gu) || []).length;
-const hasPhrase = (text, phrase) =>
-  new RegExp(`(^|[^\\p{L}\\p{N}])${RegExp.escape(phrase)}($|[^\\p{L}\\p{N}])`, "iu").test(text);
+const lower = (value: unknown) => String(value || "").toLowerCase();
+const wordCount = (value: unknown) =>
+  (String(value || "").match(/[\p{L}\p{N}'\u2019-]+/gu) || []).length;
+const { escape } = RegExp as RegExpConstructor & { escape: (phrase: string) => string };
+const hasPhrase = (text: string, phrase: string) =>
+  new RegExp(`(^|[^\\p{L}\\p{N}])${escape(phrase)}($|[^\\p{L}\\p{N}])`, "iu").test(text);
 // Common non-American spellings a written prompt must not use (writing-standard.ts americanEnglish).
 const nonAmerican =
   /\b\w*(?:colour|grey|centre|favour|jewell|cosy|harbour|armour|artefact|theatre|metre)\w*/gi;
-const spelling = (text) => [...text.matchAll(nonAmerican)].map((match) => match[0]);
+const spelling = (text: string) => [...text.matchAll(nonAmerican)].map((match) => match[0]);
 /** Text inside straight or curly double quotes. */
-const quotedText = (value) =>
+const quotedText = (value: unknown) =>
   [...String(value || "").matchAll(/["“]([^"”]+)["”]/g)].map((match) => match[1]);
 
 // Words that show a preset's tone; a rewrite needs at least one (cases may give their own).
-const tones = {
+const tones: Partial<Record<string, string[]>> = {
   candid: ["candid", "unposed", "everyday", "natural light", "daylight", "window light", "mid-"],
   cinematic: [
     "film",
@@ -72,11 +132,11 @@ const tones = {
 };
 
 /** Scores one rewrite: a list of named checks, each passed or not. */
-export function scoreRewrite(item, output) {
+export function scoreRewrite(item: RewriteCase, output: unknown) {
   const text = String(output || "");
   const expect = item.expect || {};
-  const checks = [];
-  const check = (name, ok, detail = "") =>
+  const checks: Check[] = [];
+  const check = (name: string, ok: unknown, detail = "") =>
     checks.push({ name, ok: Boolean(ok), ...(ok || !detail ? {} : { detail }) });
   check(
     "written",
@@ -115,7 +175,7 @@ export function scoreRewrite(item, output) {
 }
 
 /** Scores one LoRA match: every expected LoRA in, no forbidden one. */
-export function scoreLoras(item, loras) {
+export function scoreLoras(item: LoRACase, loras?: { name: string }[] | null) {
   const names = new Set((loras || []).map((entry) => entry.name));
   const checks = [
     ...(item.expected || []).map((name) => ({ name: `suggests ${name}`, ok: names.has(name) })),
@@ -126,9 +186,12 @@ export function scoreLoras(item, loras) {
 }
 
 /** Scores one negative: unused where expected, wanted terms in, the prompt's subjects out. */
-export function scoreNegative(item, result) {
+export function scoreNegative(
+  item: NegativeCase,
+  result?: { unused?: boolean; negative?: string | null } | null,
+) {
   const expect = item.expect || {};
-  const checks = [];
+  const checks: Check[] = [];
   if (expect.unused)
     checks.push({ name: "unused", ok: result?.unused === true && result?.negative === null });
   else {
@@ -189,11 +252,11 @@ const sectionLabel = /^([a-z]+(?:_[a-z]+)*):/gm;
  * Scores one motion prompt: the guide's sections in order (or none), a camera, sound (or, for a
  * silent model, no dialogue), no filler.
  */
-export function scoreAnimate(item, output) {
+export function scoreAnimate(item: AnimateCase, output: unknown) {
   const text = String(output || "");
   const expect = item.expect || {};
-  const checks = [];
-  const check = (name, ok, detail = "") =>
+  const checks: Check[] = [];
+  const check = (name: string, ok: unknown, detail = "") =>
     checks.push({ name, ok: Boolean(ok), ...(ok || !detail ? {} : { detail }) });
   check("written", text.trim(), "Empty");
   check(
@@ -258,7 +321,15 @@ export function scoreAnimate(item, output) {
   return { id: item.id, ok: checks.every((entry) => entry.ok), checks };
 }
 
-const reply = (content) => Response.json({ choices: [{ message: { content } }] });
+const reply = (content: string | undefined) =>
+  Response.json({ choices: [{ message: { content } }] });
+
+type ReplayOptions = {
+  evals?: EvalSets;
+  environment?: NodeJS.ProcessEnv;
+  fetchImpl?: typeof fetch;
+  onReply?: (kind: EvalKind, id: string, content: string) => void;
+};
 
 /**
  * Runs every case through the engine and scores it. Without `fetchImpl` the recorded replies answer
@@ -269,19 +340,19 @@ export async function runEvals({
   environment,
   fetchImpl,
   onReply = () => {},
-} = {}) {
-  const recorded = { current: "" };
+}: ReplayOptions = {}) {
+  const recorded: { current?: string } = { current: "" };
   const env = environment || {
     STUDIO_ASSISTANT_URL: "http://recorded.invalid",
     STUDIO_ASSISTANT_KEY: "recorded",
     STUDIO_ASSISTANT_CLOUD_MODEL: "recorded",
   };
   const live = typeof fetchImpl === "function";
-  let current = { kind: "", id: "" };
-  const transport = async (url, options) => {
+  let current: { kind: EvalKind; id: string };
+  const transport: typeof fetch = async (url, options) => {
     if (!live) return reply(recorded.current);
     const response = await fetchImpl(url, options);
-    if (url.endsWith("chat/completions") && response.ok) {
+    if (String(url).endsWith("chat/completions") && response.ok) {
       const answer = await response
         .clone()
         .json()
@@ -295,7 +366,13 @@ export async function runEvals({
     log: {},
     ...(live ? {} : { timeoutMs: 5_000 }),
   });
-  const results = { rewrite: [], loras: [], negative: [], animate: [] };
+  if (!engine) throw new Error("The prompt assistant is not configured.");
+  const results: {
+    rewrite: ScoredOutput<string>[];
+    loras: ScoredOutput<string[]>[];
+    negative: ScoredOutput<string | null>[];
+    animate: ScoredOutput<string>[];
+  } = { rewrite: [], loras: [], negative: [], animate: [] };
   for (const item of evals.rewrite.cases) {
     current = { kind: "rewrite", id: item.id };
     recorded.current = item.recorded;
@@ -324,7 +401,7 @@ export async function runEvals({
     });
     results.loras.push({
       ...scoreLoras(item, result.loras),
-      output: result.loras.map((entry) => entry.name),
+      output: result.loras.map((entry: { name: string }) => entry.name),
     });
   }
   for (const item of evals.negative.cases) {
