@@ -555,7 +555,7 @@ export function registerGalleryReadRoutes(
         disliked: item.rating === "disliked",
       }).map((candidate) => [candidate.id, candidate]),
     );
-    related.delete(item.id);
+    related.set(item.id, item);
     return {
       status: 200,
       payload: { items: resultNumbers.numbered([...related.values()].map(listedRecord)) },

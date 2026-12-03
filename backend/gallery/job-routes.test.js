@@ -95,6 +95,7 @@ test("exact job results exclude unrelated and deleted outputs, name their titles
   ]);
   const family = await (await fetch(`${base}/api/gallery/items/focus/related`)).json();
   assert.deepEqual(family.items.map(({ id }) => id).sort(), [
+    "focus",
     "later",
     "set-mate",
     "sibling",

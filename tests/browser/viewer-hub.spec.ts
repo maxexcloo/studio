@@ -1101,11 +1101,16 @@ test("A linked result loads relatives outside the open gallery pages @shared", a
     route.fulfill({ json: { item: source } }),
   );
   await page.route("**/api/gallery/items/older-in-set/related", (route) =>
-    route.fulfill({ json: { items: [source, member] } }),
+    route.fulfill({ json: { items: [version, source, member] } }),
   );
-  await page.route("**/api/gallery/items/older-source/related", (route) =>
-    route.fulfill({ json: { items: [version] } }),
-  );
+  let sendSource = () => {};
+  const sourceReady = new Promise<void>((resolve) => {
+    sendSource = resolve;
+  });
+  await page.route("**/api/gallery/items/older-source/related", async (route) => {
+    await sourceReady;
+    await route.fulfill({ json: { items: [source, version] } });
+  });
   await page.goto("/images/70");
   const viewer = page.getByRole("dialog", { name: "Generation", exact: true });
   await showViewerThumbnails(viewer);
@@ -1113,11 +1118,15 @@ test("A linked result loads relatives outside the open gallery pages @shared", a
     viewer.getByRole("list", { name: "Set: Older Birds" }).getByRole("listitem"),
   ).toHaveCount(2);
   const versions = viewer.getByRole("list", { name: "Versions", exact: true });
-  await versions.getByRole("button", { name: "Show Version 1", exact: true }).click();
-  await expect(page).toHaveURL(/\/images\/69$/);
-  await expect(
-    versions.getByRole("button", { name: "Show Version 1", exact: true }),
-  ).toHaveAttribute("aria-current", "true");
+  try {
+    await versions.getByRole("button", { name: "Show Version 1", exact: true }).click();
+    await expect(page).toHaveURL(/\/images\/69$/);
+    await expect(
+      versions.getByRole("button", { name: "Show Version 1", exact: true }),
+    ).toHaveAttribute("aria-current", "true");
+  } finally {
+    sendSource();
+  }
 });
 
 test("Details shows the source, exact set, original chat and applied reference", async ({
