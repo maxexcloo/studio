@@ -14,7 +14,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { settingWords } from "./assistant-presets.ts";
-import { createAssistant } from "./assistant.js";
+import { type Lora, createAssistant } from "./assistant.ts";
 import { animateFiller, writeAnimatePrompt } from "./prompt-animate.ts";
 
 type Fixture = { id: string; recorded?: string };
@@ -64,7 +64,7 @@ type AnimateCase = Fixture & {
 };
 type EvalSets = {
   rewrite: { cases: RewriteCase[] };
-  loras: { cases: LoRACase[]; catalogue: { name: string; info: unknown }[] };
+  loras: { cases: LoRACase[]; catalogue: Lora[] };
   negative: { cases: NegativeCase[] };
   animate: { cases: AnimateCase[] };
 };

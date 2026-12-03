@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { draftedProfile } from "../assistant.js";
+import { draftedProfile } from "../assistant.ts";
 import {
   chooseTemplate,
   draftId,

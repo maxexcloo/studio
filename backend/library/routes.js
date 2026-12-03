@@ -402,7 +402,7 @@ export function registerLibraryRoutes(
     familiesOf = () => [],
     /** Whether the worker has the GGUF loader nodes. */
     gguf = async () => false,
-    /** The prompt assistant engine (assistant.js), or null while it is unset. */
+    /** The prompt assistant engine (assistant.ts), or null while it is unset. */
     assistant = () => null,
     /** Each saved profile's family and definition text, [{family, text}]: which model files it names. */
     profileDefinitions = async () => [],

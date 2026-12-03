@@ -49,7 +49,7 @@ export function withLoraTriggers(prompt, stack = [], infos = {}) {
  * "recommended" and the profile takes a negative above CFG 1, plus any stacked LoRA's own negative.
  * "optional" and "none" fill nothing. Returns '' when nothing is filled.
  * @param {unknown} prompting
- * @param {{ cfg?: number, takesNegative?: boolean, stack?: { name: string; enabled?: boolean; strength?: number }[], infos?: Record<string, { negative?: unknown }> }} [options]
+ * @param {{ cfg?: number, takesNegative?: boolean, stack?: { name: string; enabled?: boolean; strength?: number }[], infos?: Record<string, { negative?: unknown } | undefined> }} [options]
  */
 export function recommendedNegative(
   prompting,

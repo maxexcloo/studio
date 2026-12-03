@@ -9,7 +9,7 @@ import {
 } from "../shared/dream.ts";
 import { workSettings } from "../shared/work-defaults.ts";
 import { deploymentTextModel, textModels } from "./assistant-routes.ts";
-import type { createAssistant } from "./assistant.js";
+import type { createAssistant } from "./assistant.ts";
 import {
   catalogueFlags,
   defaultProfileKeys,

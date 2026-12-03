@@ -26,7 +26,7 @@ import { changeTemplateGroups, upsamplerModels } from "./assistant-presets.ts";
  *   POST /api/assistant/negative        { profileId, prompt, cfg?, loras? } → { negative | null, unused }
  *   POST /api/assistant/loras           { profileId, prompt, hasReferences? } → { loras }
  */
-import { createAssistant, uncensoredText } from "./assistant.js";
+import { createAssistant, uncensoredText } from "./assistant.ts";
 import type { DomainResponse } from "./domain/admission.ts";
 import {
   type RouteAccount,

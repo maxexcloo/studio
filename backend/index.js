@@ -39,7 +39,7 @@ import {
   promptAssistantOff,
   registerAssistantRoutes,
 } from "./assistant-routes.ts";
-import { isTargeted, matchVideoLoras } from "./assistant.js";
+import { isTargeted, matchVideoLoras } from "./assistant.ts";
 import { refusal as cardRefusal, listCharacters, registerCardRoutes } from "./cards.ts";
 import { registerCivitaiBrowseRoutes } from "./civitai/browse.js";
 import { configuredBackends, setParkedCheck } from "./comfy/backends.js";
@@ -708,7 +708,7 @@ const tasteWriter = (ownerId) =>
 /** What the owner's text work may use (account-policy.ts `promptWriter`). */
 const textWriter = (ownerId = "") =>
   promptWriter(ownerId ? accountAccessForId(ownerId) : undefined);
-// Text takes the cloud route whenever no local text worker runs (assistant.js), so a configured
+// Text takes the cloud route whenever no local text worker runs (assistant.ts), so a configured
 // gateway is always reachable; a stopped or parked local worker never makes text unavailable.
 const textOnline = async () => Boolean(assistantEngine);
 const taste = createTaste({

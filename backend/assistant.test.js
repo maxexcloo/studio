@@ -8,7 +8,7 @@ import {
   matchVideoLoras,
   preFilterLoras,
   validDraftGuide,
-} from "./assistant.js";
+} from "./assistant.ts";
 import { writerGuide } from "./domain/writing-standard.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";

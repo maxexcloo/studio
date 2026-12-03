@@ -73,7 +73,7 @@ interface InboxRecord {
   batchAt?: string;
   made?: { day: string; count: number };
 }
-/** The assistant gateway (assistant.js), as Dream uses it. */
+/** The assistant gateway (assistant.ts), as Dream uses it. */
 interface InboxWriter {
   model(call: string, explicit: boolean, writer: PromptWriter): Promise<string>;
   chat(request: {

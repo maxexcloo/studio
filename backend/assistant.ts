@@ -6,7 +6,7 @@ import {
   loraStrengthRange,
 } from "../shared/profiles.ts";
 import { maxPromptCharacters } from "../shared/queue.ts";
-import { isAestheticPreset } from "../shared/suggestions.ts";
+import { type PromptStyle, isAestheticPreset } from "../shared/suggestions.ts";
 import { promptWords, replyTitle, titleRule } from "../shared/titles.ts";
 import { familyUpsampler, maxInstructionCharacters } from "./assistant-presets.ts";
 import { captionCharacters, captionInstructions, captionTags } from "./domain/captions.ts";
@@ -29,8 +29,9 @@ import { captionCharacters, captionInstructions, captionTags } from "./domain/ca
  * or the LoRA pre-filter.
  */
 import { defaultTextProfileKey, defaultTextSide } from "./domain/generation-defaults.ts";
-import { userContent } from "./domain/model-content.ts";
+import { type ModelImage, userContent } from "./domain/model-content.ts";
 import { reviewInstructions, reviewReply } from "./domain/review.ts";
+import type { PromptWriter } from "./domain/taste.ts";
 import {
   americanEnglish,
   australianEnglish,
@@ -62,6 +63,82 @@ import {
   stripThinking,
 } from "./providers/assistant.ts";
 import { logger } from "./runtime/crash-log.ts";
+import type { createLocalText } from "./runtime/services.ts";
+
+type Profile = NonNullable<Parameters<typeof loraCompatibility>[1]> & {
+  label?: string;
+  displayName?: string;
+  kind?: string;
+  capabilities?: { negativePrompt?: boolean };
+};
+type Guide = {
+  presets?: Record<string, unknown>;
+  negative?: { default?: unknown };
+};
+export type LoraInfo = NonNullable<Parameters<typeof loraCompatibility>[0]> &
+  NonNullable<Parameters<typeof loraStrengthRange>[0]> & {
+    description?: string;
+    guidance?: string;
+    negative?: unknown;
+    note?: string;
+    role?: string;
+    type?: string;
+    hidden?: boolean;
+    tags?: string[];
+    triggers?: string[];
+  };
+export type Lora = { name: string; info?: LoraInfo };
+type Filters = {
+  profile: Profile;
+  prompt?: string;
+  loras?: Lora[];
+  liked?: string[];
+  limit?: number;
+};
+type WriterOptions = { signal?: AbortSignal; writer?: PromptWriter };
+type ImageOptions = WriterOptions & { image: ModelImage };
+type StreamCallback = (text: string) => void;
+type ChatOptions = {
+  model?: string;
+  call?: string;
+  messages?: { role: string; content: ReturnType<typeof userContent> }[];
+  reasoningEffort?: string | null;
+  temperature?: number;
+  maxTokens?: number;
+  signal?: AbortSignal;
+  onDelta?: StreamCallback;
+  onThinking?: StreamCallback;
+  timeout?: number;
+};
+type Usage = {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  completion_tokens_details?: { reasoning_tokens?: number };
+  prompt_tokens_details?: { cached_tokens?: number; cached_write_tokens?: number };
+  prompt_cache_hit_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+};
+type ModelDetails = { id: string; label: string; provider?: string };
+type GatewayModel = { id?: unknown; name?: unknown; provider?: unknown; owned_by?: unknown };
+type ReplyObject = Record<string, unknown>;
+type DraftTemplate = {
+  studio: {
+    id?: string;
+    name?: string;
+    description?: string;
+    uncensored?: boolean;
+    defaults?: ReplyObject;
+  };
+  graph: Record<string, { inputs: ReplyObject }>;
+};
+type DraftOptions = {
+  id?: string;
+  template: DraftTemplate;
+  modelFile?: string;
+  recommended?: ReplyObject;
+  uncensored?: boolean;
+};
 
 // A gallery item's title, from its prompt.
 const titleInstructions = () =>
@@ -77,7 +154,7 @@ const characterInstructions = () =>
     maxCardDescription,
   });
 // Name ideas for a character from its images (Save Person).
-const nameIdeaInstructions = (count) =>
+const nameIdeaInstructions = (count: number) =>
   promptInstruction("card-name-ideas", {
     count,
     cardKind: "character",
@@ -90,7 +167,7 @@ const backgroundCalls = new Set(["caption", "enrich", "review", "title"]);
 const backgroundSlots = 2;
 
 // Default reasoning: `none` for structured or short replies, the model's default for prose.
-const reasoningEfforts = {
+const reasoningEfforts: Record<string, string | null> = {
   animate: null,
   caption: "none",
   character: "none",
@@ -115,7 +192,7 @@ const lookupTtlMs = 10 * 60_000;
 const failedLookupTtlMs = 60_000;
 
 /** One written prompt from a reply: no reasoning, fences, labels or wrapping quotes, whitespace folded. */
-export function cleanPrompt(text, limit = maxPromptCharacters) {
+export function cleanPrompt(text: unknown, limit = maxPromptCharacters) {
   let body = stripThinking(text)
     .replace(/^```[a-z]*\s*([\s\S]*?)\s*```$/i, "$1")
     .trim();
@@ -132,7 +209,7 @@ export function cleanPrompt(text, limit = maxPromptCharacters) {
 }
 
 /** The first JSON object or array in a reply, or null. */
-function replyJson(text) {
+function replyJson(text: string): unknown {
   const body = stripThinking(text)
     .replace(/^```(?:json)?\s*([\s\S]*?)\s*```$/i, "$1")
     .trim();
@@ -145,7 +222,10 @@ function replyJson(text) {
   }
 }
 
-const words = (value) =>
+const replyObject = (value: unknown): ReplyObject | null =>
+  value && typeof value === "object" && !Array.isArray(value) ? (value as ReplyObject) : null;
+
+const words = (value: unknown) =>
   String(value || "")
     .toLowerCase()
     .match(/[\p{L}\p{N}]+/gu) || [];
@@ -176,9 +256,9 @@ const stopWords = new Set([
   "v1",
   "v2",
 ]);
-const meaningful = (value) =>
+const meaningful = (value: unknown) =>
   words(value).filter((word) => word.length > 2 && !stopWords.has(word));
-const one = (value, limit = 600) =>
+const one = (value: unknown, limit = 600) =>
   String(value || "")
     .replace(/\s+/g, " ")
     .trim()
@@ -191,6 +271,13 @@ const describeInstructions = ({
   guide = null,
   profiles = [],
   loras = [],
+}: {
+  vision: boolean;
+  explicit?: boolean;
+  profile?: Profile;
+  guide?: unknown;
+  profiles?: { id: string }[];
+  loras?: Lora[];
 }) =>
   promptInstruction("describe-upload", {
     source: vision
@@ -214,7 +301,8 @@ const describeInstructions = ({
     availableLoRAs: JSON.stringify(loras.map((item) => item.name).slice(0, 40)),
   });
 /** A caption reply (parsed JSON, else its raw text) as text cut to `captionCharacters` and tags; null without text. */
-function captionReply(parsed, raw = "") {
+function captionReply(value: unknown, raw = "") {
+  const parsed = replyObject(value);
   const text = one(typeof parsed?.text === "string" ? parsed.text : raw, captionCharacters);
   if (!text) return null;
   const tags = [
@@ -227,12 +315,13 @@ function captionReply(parsed, raw = "") {
   ].slice(0, captionTags);
   return { text, tags };
 }
-const isRole = (info) => ["acceleration", "supporting"].includes(info?.role) || info?.hidden;
-const isSlider = ({ name, info = {} }) =>
+const isRole = (info: LoraInfo) =>
+  info.role === "acceleration" || info.role === "supporting" || info.hidden;
+const isSlider = ({ name, info = {} }: Lora) =>
   info.type === "slider" || words(loraName(name, info)).some((word) => word === "slider");
 /** A slider or concept LoRA changes one target, which must be visible in the shot to show. */
-export const isTargeted = (lora) => isSlider(lora) || lora.info?.type === "concept";
-const loraKeywords = (name, info) =>
+export const isTargeted = (lora: Lora) => isSlider(lora) || lora.info?.type === "concept";
+const loraKeywords = (name: string, info: LoraInfo) =>
   new Set([
     ...meaningful(loraName(name, info)),
     ...cleanTriggers(info.triggers).flatMap(meaningful),
@@ -240,7 +329,7 @@ const loraKeywords = (name, info) =>
   ]);
 
 /** A LoRA's suggested strength: the publisher's recommendation, a "Strength 0.7" note, else 1. */
-function suggestedStrength(info) {
+function suggestedStrength(info: LoraInfo) {
   const noted = Number(
     /strength\s*:?\s*(-?\d+(?:\.\d+)?)/i.exec(`${info?.note || ""} ${info?.guidance || ""}`)?.[1],
   );
@@ -257,7 +346,13 @@ function suggestedStrength(info) {
  * triggers and tags (description words count half), plus a small boost for LoRAs in liked results.
  * Returns at most `limit` candidates with a score above zero, best first.
  */
-export function preFilterLoras({ profile, prompt, loras = [], liked = [], limit = maxCandidates }) {
+export function preFilterLoras({
+  profile,
+  prompt,
+  loras = [],
+  liked = [],
+  limit = maxCandidates,
+}: Filters) {
   const asked = new Set(meaningful(prompt));
   const boosted = new Set(liked);
   const scored = [];
@@ -276,7 +371,12 @@ export function preFilterLoras({ profile, prompt, loras = [], liked = [], limit 
 }
 
 /** Matches known video adapters without inferring a slider or concept's visibility from keywords. */
-export function matchVideoLoras({ profile, prompt, avoid, loras }) {
+export function matchVideoLoras({
+  profile,
+  prompt,
+  avoid,
+  loras,
+}: Filters & { avoid?: string; loras: Lora[] }) {
   const supported = loras.filter(
     (lora) => loraCompatibility(lora.info, profile) === "fits" && !isTargeted(lora),
   );
@@ -288,7 +388,11 @@ export function matchVideoLoras({ profile, prompt, avoid, loras }) {
     .map(({ name }) => name);
 }
 
-const suggestion = ({ name, info }, reason, strength = suggestedStrength(info)) => {
+const suggestion = (
+  { name, info }: { name: string; info: LoraInfo },
+  reason: unknown,
+  strength = suggestedStrength(info),
+) => {
   const { min, max } = loraStrengthRange(info);
   const bounded = Math.min(max, Math.max(min, strength));
   return {
@@ -312,13 +416,23 @@ function rewriteInstructions({
   stack,
   examples,
   negative,
+}: {
+  profile: Profile;
+  guide: Guide | null;
+  preset: PromptStyle & { custom?: boolean };
+  instruction: string;
+  context: string;
+  explicit: boolean;
+  references: number;
+  vision: boolean;
+  stack: { triggers?: string[] }[];
+  examples: string[];
+  negative: boolean;
 }) {
   const label = profile.label || profile.displayName || profile.id;
   const media = profile.kind === "video" ? "video" : "image";
-  const override =
-    typeof guide?.presets?.[preset.id] === "string" && guide.presets[preset.id].trim()
-      ? guide.presets[preset.id].trim()
-      : "";
+  const customPreset = guide?.presets?.[preset.id];
+  const override = typeof customPreset === "string" ? customPreset.trim() : "";
   const triggers = stack.flatMap((item) => cleanTriggers(item.triggers));
   return promptInstruction("rewrite", {
     media,
@@ -368,7 +482,7 @@ function rewriteInstructions({
 }
 
 /** Whether a gateway text model is uncensored, including routes without it in their IDs. */
-export const uncensoredText = (model) =>
+export const uncensoredText = (model: string) =>
   model === "local/auto" || model === "local/qwen3.8-27b-iq4r" || /uncensored/i.test(model);
 
 /**
@@ -381,17 +495,22 @@ export function createAssistant(
     fetchImpl = fetch,
     // Reasoning models think for tens of seconds before a reply, streamed or not.
     timeoutMs = 90_000,
-    log = /** @type {Partial<typeof logger>} */ (logger),
+    log = logger,
     now = Date.now,
     resolveSettings = () => gatewaySettings(environment),
     // The running local text model (runtime/services.ts); none without a runtime.
-    localText = /** @type {ReturnType<typeof import("./runtime/services.ts").createLocalText>} */ (
-      async () => null
-    ),
+    localText = async () => null,
+  }: {
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    log?: Partial<typeof logger>;
+    now?: () => number;
+    resolveSettings?: () => ReturnType<typeof gatewaySettings>;
+    localText?: ReturnType<typeof createLocalText>;
   } = {},
 ) {
   if (!resolveSettings()) return null;
-  const lookups = new Map();
+  const lookups = new Map<string, { value: ModelDetails[]; until: number }>();
   const settings = () => {
     const resolved = resolveSettings();
     if (!resolved)
@@ -400,7 +519,7 @@ export function createAssistant(
   };
 
   /** Studio's default text profile where its side runs and it is allowed, else that side's own. */
-  async function modelFor(task, explicit = false, writer) {
+  async function modelFor(_task: string, explicit = false, writer?: PromptWriter) {
     const side = defaultTextSide(environment);
     const local = side === "local" && (await localText());
     const configured = environment[defaultTextProfileKey];
@@ -430,14 +549,19 @@ export function createAssistant(
   }
 
   /** Whether the model calls take reads images: a local one as its workload says, any other always. */
-  async function supportsVision(writer) {
+  async function supportsVision(writer?: PromptWriter) {
     const model = await modelFor("vision", false, writer);
     const local = await localText();
     return model.startsWith("local/") || model === local?.model ? Boolean(local?.vision) : true;
   }
 
   /** A cached GET against the gateway's root, or `fallback` (cached briefly) when it fails. */
-  async function lookup(key, path, read, fallback) {
+  async function lookup(
+    key: string,
+    path: string,
+    read: (answer: { data?: GatewayModel[] }) => ModelDetails[],
+    fallback: ModelDetails[],
+  ) {
     const cached = lookups.get(key);
     if (cached && cached.until > now()) return cached.value;
     const { root, key: token } = settings();
@@ -475,16 +599,16 @@ export function createAssistant(
         ]
           .sort((a, b) => a.localeCompare(b))
           .map((id) => {
-            const item = answer.data.find((entry) => String(entry?.id || "") === id);
+            const item = answer.data?.find((entry) => String(entry?.id || "") === id);
             const provider =
-              typeof item.provider === "string"
+              typeof item?.provider === "string"
                 ? item.provider
-                : typeof item.owned_by === "string"
+                : typeof item?.owned_by === "string"
                   ? item.owned_by
                   : "";
             return {
               id,
-              label: typeof item.name === "string" ? item.name : id,
+              label: typeof item?.name === "string" ? item.name : id,
               ...(provider ? { provider } : {}),
             };
           }),
@@ -498,11 +622,11 @@ export function createAssistant(
 
   // Idle work's calls share backgroundSlots, leaving the text model room for people's requests.
   let backgroundActive = 0;
-  const backgroundWaiting = [];
-  async function request(options = {}) {
-    if (!backgroundCalls.has(options.call)) return send(options);
+  const backgroundWaiting: (() => void)[] = [];
+  async function request(options: ChatOptions = {}) {
+    if (!backgroundCalls.has(options.call || "")) return send(options);
     if (backgroundActive < backgroundSlots) backgroundActive += 1;
-    else await new Promise((resolve) => backgroundWaiting.push(resolve));
+    else await new Promise<void>((resolve) => backgroundWaiting.push(resolve));
     try {
       return await send(options);
     } finally {
@@ -533,19 +657,19 @@ export function createAssistant(
     onDelta,
     onThinking,
     timeout: ms,
-  } = {}) {
+  }: ChatOptions = {}) {
     const { endpoint, key } = settings();
     const started = now();
     const stream = typeof onDelta === "function" || typeof onThinking === "function";
     let firstTextMs;
-    const shown = (text) => {
+    const shown = (text: string) => {
       if (stream) firstTextMs ??= now() - started;
       if (typeof onDelta === "function") onDelta(text);
     };
     let reasoning = "";
     let source = "";
     // Reasoning from `reasoning_content` and from `<think>` blocks reads as separate paragraphs.
-    const thought = (piece, from = "think") => {
+    const thought = (piece: string, from = "think") => {
       const text = `${reasoning && from !== source ? "\n\n" : ""}${piece}`;
       source = from;
       reasoning += text;
@@ -589,7 +713,7 @@ export function createAssistant(
     }
     let raw = "";
     let finish = "";
-    let usage;
+    let usage: Usage | undefined;
     // The model the gateway ran, which an alias such as `cloud/deepseek-flash` leaves to it.
     let served = "";
     try {
@@ -652,15 +776,17 @@ export function createAssistant(
   }
 
   /** `request`, logged in one line: the call, the model asked and the one that answered, or why it failed. */
-  async function chat(options) {
+  async function chat(options: ChatOptions) {
     const started = now();
     const what = `Prompt assistant ${options.call} with ${options.model}`;
     let result;
     try {
       result = await request(options);
     } catch (error) {
-      if (error.reason !== "cancelled")
-        log.warn?.(`${what} failed after ${now() - started} ms: ${error.message}`);
+      if (!(error instanceof AssistantError && error.reason === "cancelled"))
+        log.warn?.(
+          `${what} failed after ${now() - started} ms: ${error instanceof Error ? error.message : String(error)}`,
+        );
       throw error;
     }
     const { finish, ...reply } = result;
@@ -689,8 +815,9 @@ export function createAssistant(
     log.info?.(`${what}${by} in ${reply.ms} ms${metrics}`);
     return reply;
   }
-  const failure = (error) => (error instanceof AssistantError ? error.reason : "unusable reply");
-  const rethrowCancel = (error) => {
+  const failure = (error: unknown) =>
+    error instanceof AssistantError ? error.reason : "unusable reply";
+  const rethrowCancel = (error: unknown) => {
     if (error instanceof AssistantError && error.reason === "cancelled") throw error;
   };
 
@@ -705,22 +832,37 @@ export function createAssistant(
    */
   async function rewrite({
     profile = {},
-    guide = /** @type {unknown} */ (null),
-    prompt = /** @type {string | undefined} */ (undefined),
-    preset: presetId = /** @type {string | undefined} */ (undefined),
+    guide = null,
+    prompt,
+    preset: presetId,
     instruction = "",
     context = "",
     explicit = false,
-    references = /** @type {import("./domain/model-content.ts").ModelImage[]} */ ([]),
-    stack = /** @type {{ name: string, strength?: number, enabled?: boolean }[]} */ ([]),
-    likedExamples = /** @type {((limit: number) => Promise<string[]>) | undefined} */ (undefined),
-    taste = /** @type {string[]} */ ([]),
+    references = [],
+    stack = [],
+    likedExamples,
+    taste = [],
     negative = false,
-    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
-    signal = /** @type {AbortSignal | undefined} */ (undefined),
-    onStart = /** @type {(() => void) | undefined} */ (undefined),
-    onDelta = /** @type {((text: string) => void) | undefined} */ (undefined),
-  } = {}) {
+    writer,
+    signal,
+    onStart,
+    onDelta,
+  }: {
+    profile?: Profile;
+    guide?: Guide | null;
+    prompt?: string;
+    preset?: string;
+    instruction?: string;
+    context?: string;
+    explicit?: boolean;
+    references?: ModelImage[];
+    stack?: { name: string; strength?: number; enabled?: boolean; triggers?: string[] }[];
+    likedExamples?: (limit: number) => Promise<string[]>;
+    taste?: string[];
+    negative?: boolean;
+    onStart?: () => void;
+    onDelta?: StreamCallback;
+  } & WriterOptions = {}) {
     const styles = promptStyleStore();
     const presets = styles.usable("improve");
     const id = presetId ? String(presetId) : styles.defaultId(explicit, presets);
@@ -817,14 +959,21 @@ export function createAssistant(
    */
   async function negative({
     profile = {},
-    guide = /** @type {unknown} */ (null),
-    prompt = /** @type {string | undefined} */ (undefined),
-    cfg = /** @type {number | undefined} */ (undefined),
-    stack = /** @type {{ name: string, triggers?: string[] }[]} */ ([]),
+    guide = null,
+    prompt,
+    cfg,
+    stack = [],
     infos = {},
-    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
-    signal = /** @type {AbortSignal | undefined} */ (undefined),
-  } = {}) {
+    writer,
+    signal,
+  }: {
+    profile?: Profile;
+    guide?: Guide | null;
+    prompt?: string;
+    cfg?: number;
+    stack?: { name: string; triggers?: string[] }[];
+    infos?: Record<string, { negative?: unknown } | undefined>;
+  } & WriterOptions = {}) {
     if (negativeUnused(guide) || profile?.capabilities?.negativePrompt === false)
       return { negative: null, unused: true, source: "guide" };
     const started = now();
@@ -881,14 +1030,21 @@ export function createAssistant(
    */
   async function matchLoras({
     profile = {},
-    prompt = /** @type {string | undefined} */ (undefined),
-    negative = /** @type {string | undefined} */ (undefined),
-    loras = /** @type {{ name: string, info: unknown }[]} */ ([]),
-    liked = /** @type {string[]} */ ([]),
+    prompt,
+    negative,
+    loras = [],
+    liked = [],
     limit = 4,
-    signal = /** @type {AbortSignal | undefined} */ (undefined),
-    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
-  } = {}) {
+    signal,
+    writer,
+  }: {
+    profile?: Profile;
+    prompt?: string;
+    negative?: string;
+    loras?: Lora[];
+    liked?: string[];
+    limit?: number;
+  } & WriterOptions = {}) {
     const candidates = preFilterLoras({ profile, prompt, loras, liked });
     if (!candidates.length)
       return {
@@ -939,15 +1095,14 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
         signal,
       });
       const parsed = replyJson(reply.text);
-      const picked = Array.isArray(parsed)
-        ? parsed
-        : Array.isArray(parsed?.loras)
-          ? parsed.loras
-          : null;
+      const entries = Array.isArray(parsed) ? parsed : replyObject(parsed)?.loras;
+      const picked: unknown[] | null = Array.isArray(entries) ? entries : null;
       if (!picked) throw new AssistantError("unusable reply");
-      const result = [];
-      for (const item of picked) {
-        const found = byName.get(String(item?.name || ""));
+      const result: ReturnType<typeof suggestion>[] = [];
+      for (const entry of picked) {
+        const item = replyObject(entry);
+        if (!item) continue;
+        const found = byName.get(String(item.name || ""));
         if (!found || result.some((entry) => entry.name === found.name)) continue;
         const slider = isSlider(found);
         const evidence = typeof item.evidence === "string" ? one(item.evidence, 240) : "";
@@ -993,7 +1148,7 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
    * picture was posted under is context either way; `explicit` lets it word explicit content frankly.
    */
   async function describe({
-    images = /** @type {import("./domain/model-content.ts").ModelImage[]} */ ([]),
+    images = [],
     hint = "",
     title = "",
     explicit = false,
@@ -1001,9 +1156,18 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
     guide = null,
     profiles = [],
     loras = [],
-    signal = /** @type {AbortSignal | undefined} */ (undefined),
-    writer = /** @type {import("./domain/taste.ts").PromptWriter | undefined} */ (undefined),
-  } = {}) {
+    signal,
+    writer,
+  }: {
+    images?: ModelImage[];
+    hint?: string;
+    title?: string;
+    explicit?: boolean;
+    profile?: Profile;
+    guide?: unknown;
+    profiles?: { id: string }[];
+    loras?: Lora[];
+  } & WriterOptions = {}) {
     const model = await modelFor("describe", explicit, writer);
     const started = now();
     const pictures = images.filter((image) => image?.data);
@@ -1033,19 +1197,21 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
         temperature: 0.4,
         signal,
       });
-      const parsed = replyJson(reply.text);
+      const json = replyJson(reply.text);
+      const parsed = replyObject(json);
       const written = cleanPrompt(
-        typeof parsed?.prompt === "string" ? parsed.prompt : parsed ? "" : reply.text,
+        typeof parsed?.prompt === "string" ? parsed.prompt : json ? "" : reply.text,
       );
       if (!written) throw new AssistantError("unusable reply");
       const known = new Set(loras.map((item) => item.name));
+      const selected = profiles.find((item) => item.id === parsed?.profile);
       return {
         available: true,
         vision,
         model,
         prompt: written,
         negative: typeof parsed?.negative === "string" ? cleanPrompt(parsed.negative, 600) : "",
-        profileId: profiles.some((item) => item.id === parsed?.profile) ? parsed.profile : "",
+        profileId: selected?.id || "",
         loras: (Array.isArray(parsed?.loras) ? parsed.loras : [])
           .map(String)
           .filter((name) => known.has(name))
@@ -1069,7 +1235,7 @@ For sliders and concepts, use this exact entry shape: {"name": "candidate name",
     prompt,
     signal,
     writer,
-  } = {}) {
+  }: ImageOptions & { instructions?: string; prompt?: string }) {
     const model = await modelFor("caption", false, writer);
     const context = one(prompt, maxPromptCharacters);
     const instruction = context
@@ -1095,7 +1261,13 @@ Prompt: ${context}`
    * How a result keeps its project's brief (domain/review.ts); the caller checks the model reads
    * images. Throws AssistantError on a reply without a score.
    */
-  async function review({ image, brief, explicit = false, signal, writer } = {}) {
+  async function review({
+    image,
+    brief,
+    explicit = false,
+    signal,
+    writer,
+  }: ImageOptions & { brief: string; explicit?: boolean }) {
     const model = await modelFor("review", explicit, writer);
     const reply = await chat({
       call: "review",
@@ -1132,7 +1304,16 @@ Prompt: ${context}`
     steps,
     signal,
     writer,
-  } = {}) {
+  }: ImageOptions & {
+    prompt?: string;
+    caption?: boolean;
+    title?: boolean;
+    brief?: string;
+    describe?: boolean;
+    sourceTitle?: string;
+    explicit?: boolean;
+    steps?: { instructions: string; context: string; shape: string };
+  }) {
     const tasks = [
       caption && ["caption", captionInstructions(), '{"text": "...", "tags": ["..."]}'],
       title &&
@@ -1148,7 +1329,7 @@ Prompt: ${context}`
         '{"prompt": "...", "negative": "", "profile": "", "loras": []}',
       ],
       steps && ["steps", steps.instructions, steps.shape],
-    ].filter(Boolean);
+    ].filter((entry): entry is string[] => Array.isArray(entry));
     const model = await modelFor("enrich", explicit && Boolean(brief || describe), writer);
     const context = one(prompt, maxPromptCharacters);
     const reply = await chat({
@@ -1182,8 +1363,15 @@ Prompt: ${context}`
       temperature: 0.2,
       signal,
     });
-    const parsed = replyJson(reply.text) || {};
-    const read = { model };
+    const parsed = replyObject(replyJson(reply.text)) || {};
+    const read: {
+      model: string;
+      caption?: NonNullable<ReturnType<typeof captionReply>>;
+      title?: string;
+      review?: NonNullable<ReturnType<typeof reviewReply>>;
+      prompt?: string;
+      steps?: unknown;
+    } = { model };
     if (caption) {
       const value = captionReply(parsed.caption);
       if (value) read.caption = value;
@@ -1194,13 +1382,13 @@ Prompt: ${context}`
       if (value) read.title = value;
     }
     if (brief) {
-      const value = parsed.review && reviewReply(parsed.review);
-      if (value) read.review = value;
+      const value = replyObject(parsed.review);
+      const review = value && reviewReply(value);
+      if (review) read.review = review;
     }
     if (describe) {
-      const written = cleanPrompt(
-        typeof parsed.prompt?.prompt === "string" ? parsed.prompt.prompt : "",
-      );
+      const prompt = replyObject(parsed.prompt)?.prompt;
+      const written = cleanPrompt(typeof prompt === "string" ? prompt : "");
       if (written) read.prompt = written;
     }
     if (steps && parsed.steps) read.steps = parsed.steps;
@@ -1209,8 +1397,15 @@ Prompt: ${context}`
   }
 
   /** A character's description from its image; the caller checks the model reads images. */
-  /** @param {{ image?: import("./domain/model-content.ts").ModelImage, explicit?: boolean, signal?: AbortSignal }} options */
-  async function character({ image, explicit = false, signal } = {}) {
+  async function character({
+    image,
+    explicit = false,
+    signal,
+  }: {
+    image: ModelImage;
+    explicit?: boolean;
+    signal?: AbortSignal;
+  }) {
     const model = await modelFor("character", explicit);
     const reply = await chat({
       call: "character",
@@ -1238,7 +1433,19 @@ Prompt: ${context}`
    * Names for a character from its images, or one for a custom `request`, unlike those already
    * shown (`avoid`); the caller checks the model reads images.
    */
-  async function nameIdeas({ images, request = "", avoid = [], explicit, signal }) {
+  async function nameIdeas({
+    images,
+    request = "",
+    avoid = [],
+    explicit = false,
+    signal,
+  }: {
+    images: ModelImage[];
+    request?: string;
+    avoid?: string[];
+    explicit?: boolean;
+    signal?: AbortSignal;
+  }) {
     const model = await modelFor("card-ideas", explicit);
     const count = request ? 1 : maxCardIdeas;
     const reply = await chat({
@@ -1273,10 +1480,11 @@ Prompt: ${context}`
       temperature: 0.8,
       signal,
     });
+    const ideas = replyObject(replyJson(reply.text))?.options;
     const options = [
       ...new Set(
-        (Array.isArray(replyJson(reply.text)?.options) ? replyJson(reply.text).options : [])
-          .map((idea) => one(idea, maxCardName).replace(/^["'“]+|["'”.\s]+$/g, ""))
+        (Array.isArray(ideas) ? ideas : [])
+          .map((idea: unknown) => one(idea, maxCardName).replace(/^["'“]+|["'”.\s]+$/g, ""))
           .filter(Boolean),
       ),
     ].slice(0, count);
@@ -1285,7 +1493,7 @@ Prompt: ${context}`
   }
 
   /** A gallery item's title of a few words, summarised from its prompt; throws on an unusable reply. */
-  async function title({ prompt, signal, writer } = {}) {
+  async function title({ prompt, signal, writer }: WriterOptions & { prompt?: string } = {}) {
     const model = await modelFor("title", false, writer);
     const reply = await chat({
       call: "title",
@@ -1314,6 +1522,12 @@ Prompt: ${context}`
     sourceText = "",
     nearest = null,
     signal,
+  }: {
+    profile?: Profile;
+    family?: string;
+    sourceText?: string;
+    nearest?: unknown;
+    signal?: AbortSignal;
   } = {}) {
     const model = await modelFor("guide");
     const started = now();
@@ -1359,6 +1573,10 @@ Prompt: ${context}`
     sourceText = "",
     uncensored,
     signal,
+  }: Omit<DraftOptions, "template"> & {
+    template?: DraftTemplate;
+    sourceText?: string;
+    signal?: AbortSignal;
   } = {}) {
     if (!template || typeof template !== "object" || !template.studio || !template.graph)
       throw new AssistantError("Choose a family template with a studio block and a graph.", {
@@ -1379,7 +1597,7 @@ Prompt: ${context}`
           temperature: 0.1,
           signal,
         });
-        read = replyJson(reply.text) || {};
+        read = replyObject(replyJson(reply.text)) || {};
         source = "assistant";
       } catch (error) {
         rethrowCancel(error);
@@ -1415,28 +1633,22 @@ Prompt: ${context}`
 }
 
 /** A drafted guide reduced to the pack schema, or null without a summary. */
-export function validDraftGuide(value) {
-  if (
-    !value ||
-    typeof value !== "object" ||
-    Array.isArray(value) ||
-    typeof value.summary !== "string" ||
-    !value.summary.trim()
-  )
-    return null;
-  const list = (items) =>
+export function validDraftGuide(input: unknown) {
+  const value = replyObject(input);
+  if (typeof value?.summary !== "string" || !value.summary.trim()) return null;
+  const list = (items: unknown) =>
     (Array.isArray(items) ? items : [])
       .filter((item) => typeof item === "string" && item.trim())
       .map((item) => item.trim().slice(0, 1000))
       .slice(0, 20);
+  const advice = replyObject(value.negative);
+  const effect = advice?.effect;
   const negative =
-    value.negative &&
-    typeof value.negative === "object" &&
-    ["recommended", "optional", "none"].includes(value.negative.effect)
+    effect === "recommended" || effect === "optional" || effect === "none"
       ? {
-          effect: value.negative.effect,
-          ...(typeof value.negative.default === "string" && value.negative.effect !== "none"
-            ? { default: value.negative.default.trim().slice(0, 500) }
+          effect,
+          ...(typeof advice?.default === "string" && effect !== "none"
+            ? { default: advice.default.trim().slice(0, 500) }
             : {}),
         }
       : null;
@@ -1474,7 +1686,7 @@ export function draftedProfile({
   recommended = {},
   read = {},
   uncensored,
-}) {
+}: DraftOptions & { read?: ReplyObject }) {
   const profile = structuredClone(template);
   const meta = profile.studio;
   const previousModel = meta.defaults?.model;
@@ -1490,7 +1702,7 @@ export function draftedProfile({
       for (const [key, value] of Object.entries(node?.inputs || {}))
         if (previousModel && value === previousModel) node.inputs[key] = modelFile;
   }
-  const number = (value, min, max) => {
+  const number = (value: unknown, min: number, max: number) => {
     const parsed = Number(value);
     return Number.isFinite(parsed) && parsed >= min && parsed <= max ? parsed : undefined;
   };

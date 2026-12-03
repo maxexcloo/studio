@@ -1,7 +1,7 @@
 // The queue's writing stage writes a variation of the selected image or set source.
 import { maxPromptCharacters } from "../shared/queue.ts";
 import { replyTitle, titleRule } from "../shared/titles.ts";
-import { cleanPrompt, type createAssistant } from "./assistant.js";
+import { cleanPrompt, type createAssistant } from "./assistant.ts";
 import { type ModelImage, userContent } from "./domain/model-content.ts";
 import type { PromptWriter as QueueWriter } from "./domain/queue.ts";
 import type { PromptWriter } from "./domain/taste.ts";
@@ -40,7 +40,7 @@ type SetWritingRequest = Partial<Parameters<QueueWriter>[1]> & {
 
 /**
  * Resolves to `{ prompt, title, thinking, model }` for one new variation of the set, written by the
- * account's prompt `writer` (assistant.js `writerModel`); throws AssistantError.
+ * account's prompt `writer` (assistant.ts `writerModel`); throws AssistantError.
  */
 export async function writeSetPrompt({
   engine,

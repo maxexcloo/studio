@@ -4,7 +4,7 @@ import type { GenerationInput } from "../shared/queue.ts";
 import { isResolution, withResolution } from "../shared/resolution.ts";
 import { visibleGenerationProfiles } from "./account-policy.ts";
 import { accountAccessForId } from "./account-store.js";
-import type { createAssistant } from "./assistant.js";
+import type { createAssistant } from "./assistant.ts";
 import { moveTargets, onWorkerOffline, routeJob } from "./comfy/backends.js";
 import { comfyOn } from "./comfy/comfy.js";
 import { cancelPrompt, isTransientComfyError } from "./comfy/queue.js";

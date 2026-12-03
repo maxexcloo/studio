@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createAssistant } from "./assistant.js";
+import { createAssistant } from "./assistant.ts";
 import { temporaryFolder } from "./fixtures/temporary.js";
 import { seedUncensoredStyles } from "./fixtures/uncensored-styles.js";
 import { loadMcpPrompting } from "./mcp/prompting.js";

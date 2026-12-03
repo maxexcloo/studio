@@ -193,8 +193,8 @@ const listed = (info, classType, file) =>
  *
  * deps: templates() → [{id, family, kind, raw, aiDrafted}]; info() → object_info or null;
  * families(baseModel, file) → family ids, as the file's name narrows them; familyFromName(file)
- * → family id; taken(id) → bool; downloadsFor(file, folder) → catalogue download specs; engine (assistant.js) or null;
- * draftedProfile (assistant.js, used without an engine); validate(id, text, {info});
+ * → family id; taken(id) → bool; downloadsFor(file, folder) → catalogue download specs; engine (assistant.ts) or null;
+ * draftedProfile (assistant.ts, used without an engine); validate(id, text, {info});
  * create(id, text, {by}) → saves the new AI-drafted profile; guides (profile/store.js guide
  * store); onSaved().
  */

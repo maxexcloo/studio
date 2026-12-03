@@ -13,7 +13,7 @@ export interface ReviewItem extends IdleItem {
   dream?: { state?: string; projectId?: string };
   review?: Review;
 }
-/** The assistant gateway (assistant.js). */
+/** The assistant gateway (assistant.ts). */
 interface ReviewWriter {
   supportsVision(writer?: PromptWriter): Promise<boolean>;
   review(request: {

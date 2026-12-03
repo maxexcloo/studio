@@ -3,10 +3,10 @@ import type { PromptWriter } from "./taste.ts";
 
 export interface TitleItem extends IdleItem {
   prompt?: string;
-  /** A few words the text model summarised from the prompt (assistant.js title). */
+  /** A few words the text model summarised from the prompt (assistant.ts title). */
   title?: string;
 }
-/** The assistant gateway (assistant.js). */
+/** The assistant gateway (assistant.ts). */
 interface TitleWriter {
   title(request: {
     prompt: string;

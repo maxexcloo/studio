@@ -176,17 +176,17 @@ export interface PromptWriter {
   censoredOnly?: true;
 }
 
-/** The assistant gateway's chat (assistant.js), which returns its reply without reasoning. */
+/** The assistant gateway's chat (assistant.ts), which returns its reply without reasoning. */
 export interface TasteWriter<Content = string> {
   settings(): unknown;
   /**
-   * The Bifrost model for a call type (assistant.js `modelFor`): where the account's `writer` runs
+   * The Bifrost model for a call type (assistant.ts `modelFor`): where the account's `writer` runs
    * text, else the cloud model.
    */
   model(call: string, explicit?: boolean, writer?: PromptWriter): Promise<string>;
   chat(request: {
     model: string;
-    /** The call type, which sets its `reasoning_effort` (assistant.js `reasoningEfforts`). */
+    /** The call type, which sets its `reasoning_effort` (assistant.ts `reasoningEfforts`). */
     call: string;
     messages: { role: "system" | "user"; content: Content }[];
     temperature?: number;

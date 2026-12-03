@@ -61,7 +61,7 @@ export function enrichLocalLoraInfo(info, name, catalogue, familiesFromMetadata,
   };
 }
 
-/** Up to 10 tags (LoRA matching, assistant.js) and a negative of its own (lora/prompts.js). */
+/** Up to 10 tags (LoRA matching, assistant.ts) and a negative of its own (lora/prompts.js). */
 export function loraPromptMetadata(entry) {
   const tags = (Array.isArray(entry?.tags) ? entry.tags : [])
     .filter((tag) => typeof tag === "string" && tag.trim())

@@ -101,12 +101,12 @@ function recentIdeas(
   ];
 }
 
-/** The assistant gateway (assistant.js): its models and a chat that returns the reply and its reasoning apart. */
+/** The assistant gateway (assistant.ts): its models and a chat that returns the reply and its reasoning apart. */
 export interface DreamWriter {
   model(call: string, explicit: boolean, writer: TextWriter): Promise<string>;
   chat(request: {
     model: string;
-    /** The call type, which sets its `reasoning_effort` (assistant.js `reasoningEfforts`). */
+    /** The call type, which sets its `reasoning_effort` (assistant.ts `reasoningEfforts`). */
     call: string;
     messages: { role: "system" | "user"; content: string }[];
     temperature?: number;

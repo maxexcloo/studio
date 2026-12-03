@@ -19,7 +19,7 @@ export interface CaptionItem extends IdleItem {
   caption?: Partial<Caption>;
   prompt?: string;
 }
-/** The assistant gateway (assistant.js). */
+/** The assistant gateway (assistant.ts). */
 export interface CaptionWriter {
   /** Whether the text model the side asks for reads images. */
   supportsVision(writer?: PromptWriter): Promise<boolean>;

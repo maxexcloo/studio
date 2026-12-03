@@ -66,7 +66,7 @@ export function createAssistantContext({
       const names = (available ?? (await installedLoras())).filter(loraAllowed(req.studioAccount));
       const infos = (await loraInfos(defaultWorkerId(), names)) as Record<
         string,
-        { families: string[]; triggers: string[] } | undefined
+        import("./assistant.ts").LoraInfo | undefined
       >;
       return names.map((name) => ({ name, info: infos[name] || { families: [], triggers: [] } }));
     } catch {
