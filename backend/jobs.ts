@@ -2,7 +2,7 @@ import { type QueueMedia, type QueueProgress, finishedItemStatuses } from "../sh
 import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { workerUrl } from "./comfy/backends.js";
 import { comfy, comfyOn, normalizeComfyError, noteComfyReachable } from "./comfy/comfy.js";
-import { cancelPrompt, promptTracker } from "./comfy/queue.js";
+import { cancelPrompt, promptTracker } from "./comfy/queue.ts";
 import { forgetComfyRun } from "./comfy/traces.js";
 import { describeFailure } from "./domain/failures.ts";
 import { RunTimer, completedTiming, remainingMs, slowSteps } from "./domain/generation-timing.ts";
@@ -28,7 +28,7 @@ import {
 } from "./media-store.ts";
 import { warmNewOutputs } from "./media-warmup.ts";
 import { runRadianceJob } from "./radiance-jobs.ts";
-import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.js";
+import { missedUpscaleState, pairRunOutputs, runUpscaleState } from "./upscale/combined-run.ts";
 import { noteWorkerUpscale } from "./upscale/graph.ts";
 import { defaultWorkerId, isRadianceWorker, workerById } from "./workers.ts";
 import { markWorkflowUsed } from "./workflow-catalogue.ts";
@@ -322,6 +322,9 @@ function refreshQueueEstimates(now = Date.now(), { apply = true, backend = "" } 
  * An upscale from the gallery's arrow joins the queue's clock: `onEta` hears
  * when it should be done (or null) whenever that moves by more than a moment.
  * Returns its clock: `start()` once ComfyUI starts it, `end()` when it is over.
+ * @param {string} jobId
+ * @param {ReturnType<typeof import("./domain/timings.ts").upscaleEstimate>} estimate
+ * @param {(eta: {endsAt?: number, runStartedAt?: number}) => void} onEta
  */
 export function trackUpscale(
   jobId: string,
@@ -578,7 +581,7 @@ function showReconnecting(id: string, run: WorkerRun, on: boolean) {
 /**
  * Runs a generation on its worker, `body.comfyBackend`.
  * `prepare` may put more into the run's graph before ComfyUI gets it: Smart
- * upscale (upscale/combined-run.js) returns the graph with its upscale and which save
+ * upscale (upscale/combined-run.ts) returns the graph with its upscale and which save
  * node each upscale belongs to, or `{ skipped }` saying why there is none.
  */
 async function runJob(id: string, body: Body, { prepare = null, store }: JobOptions = {}) {
