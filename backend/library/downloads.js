@@ -7,7 +7,7 @@ import {
   versionResource,
 } from "../civitai/import.js";
 import { hfFetch, hfRevision } from "../hf-access.ts";
-import { loraCatalogue } from "../lora/info.js";
+import { loraCatalogue } from "../lora/info.ts";
 import { downloadState, existingCopy, startDownload } from "../model/downloads.js";
 import { refreshWorkerModels, workerInventory, workerModelFile } from "../worker-models.ts";
 import { civitaiAvailability } from "./availability.js";

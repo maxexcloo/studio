@@ -2,7 +2,7 @@ import { loraCompatibility, loraFamilyId } from "../../shared/profiles.ts";
 import type { Graph, NodeId } from "../domain/workflow-modes.ts";
 import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { isFastH3, isRadianceNode } from "../providers/radiance.ts";
-import { catalogueLoraInfo, loraCatalogue } from "./info.js";
+import { catalogueLoraInfo, loraCatalogue } from "./info.ts";
 
 const isNoct = (model: string) => /^noct(?:q)?(?:[-_. ]|$)/i.test(model.split(/[\\/]/).pop()!);
 

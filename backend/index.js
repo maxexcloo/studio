@@ -158,14 +158,14 @@ import { modelFileReferences, profileDefinitions } from "./library/file-users.js
 import { importStore } from "./library/imports.js";
 import { fillVideoMetadata } from "./library/library.ts";
 import { registerLibraryRoutes } from "./library/routes.js";
-import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.js";
+import { optionalLoraIssue, optionalLoraPolicyIssue } from "./lora/catalogue.ts";
 import {
   catalogueLoraInfo,
   familiesFromMetadata,
   loraCatalogue,
   loraInfos,
   uncensoredLoraNames,
-} from "./lora/info.js";
+} from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
 import { registerLoraRoutes } from "./lora/routes.ts";
 import { loadLoraLibrary } from "./lora/stacks.ts";
