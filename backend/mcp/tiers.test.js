@@ -17,7 +17,7 @@ import {
   takesFirstFrame,
   tierOf,
   withinFamily,
-} from "./tiers.js";
+} from "./tiers.ts";
 
 test("tiers come from default steps, never the name, and a profile without steps is standard", () => {
   const tiers = Object.entries({ 2: "turbo", 4: "turbo", 6: "fast", 16: "fast", 25: "quality" });

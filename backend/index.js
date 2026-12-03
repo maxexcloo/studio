@@ -167,8 +167,8 @@ import {
   uncensoredLoraNames,
 } from "./lora/info.ts";
 import { withLoraTriggers } from "./lora/prompts.ts";
-import { registerLoraRoutes } from "./lora/routes.js";
-import { loadLoraLibrary } from "./lora/stacks.js";
+import { registerLoraRoutes } from "./lora/routes.ts";
+import { loadLoraLibrary } from "./lora/stacks.ts";
 import { registerMcpRoutes } from "./mcp/mcp.js";
 import { registerChatChoiceRoutes } from "./mcp/project.js";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
@@ -230,7 +230,7 @@ import { routeLabel, track, tracked, watchEventLoop } from "./runtime/event-loop
 import { createLocalText, createServicesObserver, parkedWorkers } from "./runtime/services.ts";
 import { installShutdown } from "./runtime/shutdown.ts";
 import { registerStatusRoutes } from "./status-routes.ts";
-import { registerUpscaleRoutes } from "./upscale/routes.js";
+import { registerUpscaleRoutes } from "./upscale/routes.ts";
 import { createUsageStatistics, registerUsageStatisticsRoutes } from "./usage-statistics.ts";
 import { filledNegative } from "./validation.ts";
 import {

@@ -1,11 +1,12 @@
 import { loraCompatibility, loraFamilyId } from "../../shared/profiles.ts";
+import type { Graph, NodeId } from "../domain/workflow-modes.ts";
 import { familyFromName, refinedFamily } from "../family-catalogue.ts";
 import { isFastH3, isRadianceNode } from "../providers/radiance.ts";
 import { catalogueLoraInfo, loraCatalogue } from "./info.ts";
 
-const isNoct = (model) => /^noct(?:q)?(?:[-_. ]|$)/i.test(model.split(/[\\/]/).pop());
+const isNoct = (model: string) => /^noct(?:q)?(?:[-_. ]|$)/i.test(model.split(/[\\/]/).pop()!);
 
-function radianceBase(model, family) {
+function radianceBase(model: string, family: unknown) {
   return {
     model,
     family: refinedFamily(familyFromName(model) || loraFamilyId(family), model),
@@ -17,10 +18,18 @@ function radianceBase(model, family) {
  * Noct stays on its own base and takes LoRAs where that base does (bf16, not IQ8R).
  * Other Radiance models may have a separate LoRA model.
  */
-export function workflowLoraBase(workflow, modelName = "") {
+export function workflowLoraBase(
+  workflow: {
+    defaults?: { model?: unknown };
+    family?: unknown;
+    graph?: Record<NodeId, Partial<Graph[NodeId]>>;
+    loraStack?: { node?: NodeId; model?: string; maxRank?: number } | null;
+  },
+  modelName = "",
+) {
   const { defaults, family, graph, loraStack } = workflow;
   const node =
-    graph?.[loraStack?.node] ||
+    graph?.[String(loraStack?.node)] ||
     Object.values(graph || {}).find((node) => isRadianceNode(node?.class_type));
   const declared = String(defaults?.model || node?.inputs?.model || "");
   const model = String(modelName || declared);
@@ -31,7 +40,13 @@ export function workflowLoraBase(workflow, modelName = "") {
 }
 
 /** Fixed adapters may be acceleration/supporting files. Their base requirements still apply. */
-export function radianceLorasForBase(loras, workflow, model) {
+export function radianceLorasForBase<T extends { name: string }>(
+  loras: readonly T[] | null | undefined,
+  workflow: Pick<NonNullable<Parameters<typeof loraCompatibility>[1]>, "family" | "recipe"> & {
+    profileId?: string;
+  },
+  model: unknown,
+) {
   if (!loras?.length) return [];
   const loraBase = radianceBase(String(model || ""), workflow.family);
   if (!loraBase.accepts) return [];

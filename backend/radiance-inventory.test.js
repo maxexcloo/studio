@@ -244,7 +244,7 @@ test("a Dream profile proves the exact worker has its base model resident", asyn
 });
 
 test("LoRA info lists the library's last LoRAs while its ComfyUI is parked at a new address", async () => {
-  const { registerLoraRoutes } = await import("./lora/routes.js");
+  const { registerLoraRoutes } = await import("./lora/routes.ts");
   const name = "styles/parked.safetensors";
   loraCatalogue().edit(`loras/${name}`, { families: ["krea2"], triggers: ["parked"] });
   const installed = { LoraLoader: { input: { required: { lora_name: [[name]] } } } };

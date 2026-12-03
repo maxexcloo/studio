@@ -31,7 +31,7 @@ import { storedWritingRecord } from "./gallery/records.ts";
 import { galleryItem, galleryItems, replaceGalleryJob, updateGalleryJob } from "./gallery/store.ts";
 import type { createGenerationSubmission } from "./generation-routes.ts";
 import { jobs, setTerminalJob } from "./jobs.js";
-import { workflowLoraBase } from "./lora/radiance.js";
+import { workflowLoraBase } from "./lora/radiance.ts";
 import { ingestRunResults, removeComfyFiles } from "./media-store.ts";
 import type { createModelCatalogue } from "./model/catalogue.ts";
 import { writeBytesFileAsync } from "./persistence/json-store.ts";
@@ -46,7 +46,7 @@ import type { Benchmarks } from "./runtime/benchmarks.ts";
 import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent, logWarning } from "./runtime/crash-log.ts";
 import { prepareUpscale, runStandaloneUpscale, runUpscaleJob } from "./upscale/jobs.js";
-import { stopStandalone } from "./upscale/standalone.js";
+import { stopStandalone } from "./upscale/standalone.ts";
 import { sameModelPeers } from "./validation.ts";
 import { resultSource } from "./version-sources.ts";
 import {
