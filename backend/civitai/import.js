@@ -1,6 +1,6 @@
 import path from "node:path";
 
-import { isCivitaiHost } from "../../shared/civitai.ts";
+import { civitaiRatingMask, isCivitaiHost } from "../../shared/civitai.ts";
 import { a1111Samplers, a1111Schedules } from "../image-metadata.js";
 import { civitaiAvailability } from "../library/availability.js";
 import { civitaiLinks } from "../library/sources.js";
@@ -338,7 +338,9 @@ export async function importCivitaiImage(
   } = {},
 ) {
   const { id } = civitaiLink(value);
-  const response = await json(`images?imageId=${id}&withMeta=true&nsfw=true`);
+  const response = await json(
+    `images?imageId=${id}&withMeta=true&browsingLevel=${civitaiRatingMask(true)}`,
+  );
   const image = response.items?.find((item) => item.id === id);
   if (!image) throw new Error("That image is unavailable. Check its link and your Civitai token.");
   const preset = imagePreset(image);
