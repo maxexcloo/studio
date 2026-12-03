@@ -1600,7 +1600,11 @@ test("The grid heads each day, and the date scrubber names the day while it scro
   expect(await page.getByRole("button", { name: /^Open image:/ }).count()).toBeLessThan(90);
 });
 
-test("Tapping a right-edge Dislike leaves the gallery in place", async ({ page, isMobile }) => {
+test("Right-edge swipes leave Gallery Dates in place and taps still jump", async ({
+  page,
+  isMobile,
+  browserName,
+}) => {
   test.skip(!isMobile, "Phone rating touch target");
   const state = await fixtures(page);
   const days = ["2025-04-04", "2025-04-03"];
@@ -1633,7 +1637,25 @@ test("Tapping a right-edge Dislike leaves the gallery in place", async ({ page, 
   await page.evaluate(() => window.scrollBy(0, 1));
   await expect(scrubber).toHaveAttribute("data-active", "true");
   const track = (await scrubber.boundingBox())!;
-  await page.touchscreen.tap(track.x + track.width / 2, track.y + track.height * 0.75);
+  const x = track.x + track.width / 2;
+  const y = track.y + track.height * 0.75;
+  if (browserName === "chromium") {
+    const before = await page.evaluate(() => window.scrollY);
+    const touch = await page.context().newCDPSession(page);
+    await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y }] });
+    await touch.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: x - 100, y }],
+    });
+    await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+    const after = await page.evaluate(
+      () => new Promise<number>((resolve) => requestAnimationFrame(() => resolve(window.scrollY))),
+    );
+    expect(after).toBe(before);
+    await page.evaluate(() => window.scrollBy(0, 1));
+    await expect(scrubber).toHaveAttribute("data-active", "true");
+  }
+  await page.touchscreen.tap(x, y);
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(scroll + 1);
 });
 

@@ -23,6 +23,16 @@ const noDates: GalleryDate[] = [];
 const clamp = (fraction: number) => Math.min(Math.max(fraction, 0), 1);
 const dateLabel = (day: string) => (day ? dayHeading(day) : "Undated");
 const topInset = (grid: HTMLElement) => parseFloat(getComputedStyle(grid).scrollMarginTop) || 0;
+const touchSlop = 8;
+
+type TouchStart = { x: number; y: number };
+
+function touchDirection(start: TouchStart, event: { clientX: number; clientY: number }) {
+  const x = Math.abs(event.clientX - start.x);
+  const y = Math.abs(event.clientY - start.y);
+  if (Math.max(x, y) < touchSlop) return;
+  return x >= y ? "horizontal" : "vertical";
+}
 
 function dateDensity(days: GalleryDate[]) {
   if (days.length < 2) return;
@@ -75,7 +85,12 @@ export const DateScrubber = memo(function DateScrubber({
   const [active, setActive] = useState(false);
   const [focus, setFocus] = useState(false);
   const [drag, setDrag] = useState<number | null>(null);
-  const pointer = useRef<{ bounds: DOMRect; fraction: number; frame: number } | null>(null);
+  const pointer = useRef<{
+    bounds: DOMRect;
+    fraction: number;
+    frame: number;
+    touchStart?: TouchStart;
+  } | null>(null);
   const handled = useRef<string | undefined>(undefined);
   const indices = useMemo(() => new Map(timeline.map(({ day }, i) => [day, i])), [timeline]);
   const density = useMemo(() => dateDensity(timeline), [timeline]);
@@ -255,12 +270,24 @@ export const DateScrubber = memo(function DateScrubber({
         event.currentTarget.setPointerCapture(event.pointerId);
         const bounds = event.currentTarget.getBoundingClientRect();
         const fraction = indexed ? fromPointer(event.clientY, bounds) : position.fraction;
-        pointer.current = { bounds, fraction, frame: 0 };
-        setDrag(fraction);
+        const touchStart =
+          event.pointerType === "touch" ? { x: event.clientX, y: event.clientY } : undefined;
+        pointer.current = { bounds, fraction, frame: 0, touchStart };
+        if (!touchStart) setDrag(fraction);
       }}
       onPointerMove={(event) => {
         const gesture = pointer.current;
         if (!gesture || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+        if (gesture.touchStart) {
+          const direction = touchDirection(gesture.touchStart, event);
+          if (!direction) return;
+          if (direction === "horizontal") {
+            endDrag();
+            event.currentTarget.releasePointerCapture(event.pointerId);
+            return;
+          }
+          gesture.touchStart = undefined;
+        }
         gesture.fraction = fromPointer(event.clientY, gesture.bounds);
         gesture.frame ||= window.requestAnimationFrame(() => {
           gesture.frame = 0;
@@ -270,7 +297,9 @@ export const DateScrubber = memo(function DateScrubber({
       onPointerUp={(event) => {
         const gesture = pointer.current;
         if (!gesture || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-        if (indexed) {
+        const horizontal =
+          gesture.touchStart && touchDirection(gesture.touchStart, event) === "horizontal";
+        if (indexed && !horizontal) {
           const fraction = fromPointer(event.clientY, gesture.bounds);
           const index = indexAt(fraction);
           showDate(timeline[index], fraction * timeline.length - index);
