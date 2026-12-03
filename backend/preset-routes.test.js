@@ -17,7 +17,7 @@ delete process.env.CIVITAI_API_TOKEN;
 const { registerPresetRoutes } = await import("./preset-routes.js");
 const { downloadPresetImage } = await import("./civitai/library.js");
 const { readImageMetadata } = await import("./image-metadata.js");
-const { routeErrors } = await import("./route-access.js");
+const { routeErrors } = await import("./http/route-access.ts");
 const bytes = Buffer.from("model");
 const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
 let online = true;

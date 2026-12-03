@@ -1,5 +1,4 @@
-import { gatedPath } from "./gated-path.js";
-import { signInHeader } from "./request-guard.js";
+import { gatedPath, signInHeader } from "./http/request-guard.ts";
 // Sign-in, plus the liveness and readiness probes a container platform calls without an account.
 export const publicAccountPaths = new Set([
   "/api/ping",

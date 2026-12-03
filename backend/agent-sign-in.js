@@ -2,10 +2,10 @@ import fs from "node:fs";
 import net from "node:net";
 import path from "node:path";
 
-import { accountCookieName } from "./access.js";
 import { createEmailSession } from "./account-store.js";
 import { currentDataDir } from "./data-dir.js";
 import { agentSignInSocketName } from "./domain/data-names.ts";
+import { accountCookieName } from "./http/access.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 
 /**

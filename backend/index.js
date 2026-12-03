@@ -17,7 +17,6 @@ import {
   loraStrengthRange,
   loraStrengthSpread,
 } from "../shared/profiles.ts";
-import { clientOf } from "./access.js";
 import { ownerIdForRequest, recordsForRequest } from "./account-ownership.js";
 import {
   accountRoles,
@@ -146,12 +145,14 @@ import {
   visibleGenerationItems,
 } from "./gallery/store.js";
 import { registerVideoEditRoutes } from "./gallery/video-edits.js";
-import { gatedPath } from "./gated-path.js";
 import { createGenerationQueue } from "./generation-queue.js";
 import { createGenerationSubmission } from "./generation-routes.js";
 import { composeWorkflowPrompt } from "./graphs.js";
 import { hfFetch } from "./hf-access.js";
 import { compressJson, serveApp } from "./http-assets.js";
+import { clientOf } from "./http/access.ts";
+import { gatedPath, hostAllowed, requestGuard } from "./http/request-guard.ts";
+import { adminRefusal, requireAdmin, routeErrors } from "./http/route-access.ts";
 import { createJobRecovery } from "./job-recovery.js";
 import { registerJobRoutes } from "./job-routes.js";
 import { jobs, setTerminalJob } from "./jobs.js";
@@ -222,8 +223,6 @@ import {
   referenceAssetForAccount,
   smallImage,
 } from "./references.js";
-import { hostAllowed, requestGuard } from "./request-guard.js";
-import { adminRefusal, requireAdmin, routeErrors } from "./route-access.js";
 import { registerMigrationRoutes } from "./runtime-migrations.js";
 import { loadRuntime, registerRuntimeStatus } from "./runtime/bootstrap.ts";
 import { servesText } from "./runtime/controller.ts";
@@ -283,7 +282,7 @@ app.use((req, res, next) => {
   });
   next();
 });
-// Before anything reads a body: other websites and rebound hostnames stop here (request-guard.js).
+// Before anything reads a body: other websites and rebound hostnames stop here (request-guard.ts).
 app.use(requestGuard({ network: networkListening }));
 // Once per start and safe to repeat: the samples seed an empty data folder, then the catalogue
 // takes in the model manifest (profile/seed.js, library/catalogue.js).

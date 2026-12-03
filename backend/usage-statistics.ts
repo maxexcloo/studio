@@ -10,7 +10,7 @@ import {
   usageStatisticsSetting,
 } from "../shared/usage-statistics.ts";
 import { flagEnabled } from "./deployment-settings.js";
-import { requireAdmin } from "./route-access.js";
+import { requireAdmin } from "./http/route-access.ts";
 
 const dayMs = 86_400_000;
 

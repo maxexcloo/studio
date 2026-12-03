@@ -14,7 +14,7 @@ process.env.STUDIO_WORKERS = JSON.stringify([
   },
 ]);
 
-const { canAdmin } = await import("./access.js");
+const { canAdmin } = await import("./http/access.ts");
 
 const request = (address, headers = {}) => ({ socket: { remoteAddress: address }, headers });
 

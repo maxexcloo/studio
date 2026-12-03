@@ -1,9 +1,12 @@
-import { canAdmin, clientOf } from "./access.js";
-import { multiUserEnabled } from "./multi-user-auth.js";
-import { logger } from "./runtime/crash-log.ts";
+import type { NextFunction, Request, Response } from "express";
+
+import type { RouteAccount } from "../domain/direct-route.ts";
+import { multiUserEnabled } from "../multi-user-auth.js";
+import { logger } from "../runtime/crash-log.ts";
+import { canAdmin, clientOf } from "./access.ts";
 
 /** This computer in single-user mode; an administrator in account mode. */
-export function requireLocal(req, res) {
+export function requireLocal(req: Request, res: Response) {
   if (multiUserEnabled) {
     if (canAdmin(req)) return true;
     res.status(403).json({ error: "This action is restricted to administrators." });
@@ -20,7 +23,7 @@ export function requireLocal(req, res) {
  * account mode.
  * Anywhere else the server refuses them and the app hides them.
  */
-export function requireAdmin(req, res) {
+export function requireAdmin(req: Request, res: Response) {
   if (canAdmin(req)) return true;
   res.status(403).json({
     reason: "computer-only",
@@ -34,14 +37,14 @@ export function requireAdmin(req, res) {
  * to answer, or null. Single-user mode answers only this computer before any route runs, and
  * a personal MCP token never carries administrator authority.
  */
-export function localRefusal(account) {
+export function localRefusal(account: RouteAccount) {
   if (adminAccount(account)) return null;
   return {
     status: 403,
     payload: { error: "This action is restricted to administrators." },
   };
 }
-export function adminRefusal(account) {
+export function adminRefusal(account: RouteAccount) {
   if (adminAccount(account)) return null;
   return {
     status: 403,
@@ -51,7 +54,7 @@ export function adminRefusal(account) {
     },
   };
 }
-function adminAccount(account) {
+function adminAccount(account: RouteAccount) {
   return (
     !multiUserEnabled || (account?.role === "administrator" && account.credential !== "mcp-token")
   );
@@ -62,7 +65,7 @@ function adminAccount(account) {
  * routes as the UI as MCP's administrator, so imports, catalogue edits and profile versions record
  * their origin as chat.
  */
-export function fromChat(account) {
+export function fromChat(account: RouteAccount) {
   return account?.credential === "mcp-admin";
 }
 
@@ -73,7 +76,12 @@ export function fromChat(account) {
  * else (a TypeError, a database or file system error) is unexpected: it is logged and answers a plain
  * 500, keeping its details out of the UI.
  */
-export function routeErrors(error, req, res, next) {
+export function routeErrors(
+  error: Error & { code?: unknown; status?: number; type?: string },
+  req: Request,
+  res: Response,
+  next: NextFunction,
+) {
   if (res.headersSent) return next(error);
   const unexpected = error.constructor !== Error || error.code !== undefined;
   // A stopped request (the caller went away) is no failure of Studio's.

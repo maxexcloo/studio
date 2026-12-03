@@ -14,9 +14,9 @@ import { pictureSlots } from "../shared/profiles.ts";
 import { mayUseFeature } from "./account-policy.js";
 import { dataDir } from "./data-dir.js";
 import { directRoute } from "./domain/direct-route.ts";
+import { localRefusal } from "./http/route-access.ts";
 import { ownerDocumentName, savedDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { referenceAssetMetadataForAccount, referenceExistsForAccount } from "./references.js";
-import { localRefusal } from "./route-access.js";
 
 /**
  * Each account's characters (shared/characters.ts), its `characters:<key>` document (runtime.ts

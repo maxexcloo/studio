@@ -2,7 +2,7 @@ import type { ServerResponse } from "node:http";
 
 import type { DomainResponse, GenerationAccount } from "./admission.ts";
 
-/** An error a route answers with `status` (routeErrors in route-access.js) and its message. */
+/** An error a route answers with `status` (routeErrors in route-access.ts) and its message. */
 export const failure = (message: string, status = 400) =>
   Object.assign(new Error(message), { status });
 

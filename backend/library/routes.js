@@ -39,11 +39,11 @@ import { currentDataDir } from "../data-dir.js";
 import { directRoute } from "../domain/direct-route.ts";
 import { familyFromName } from "../family-catalogue.js";
 import { hfFetch, hfRevision } from "../hf-access.js";
+import { fromChat, localRefusal } from "../http/route-access.ts";
 import { fileStem } from "../image-metadata.js";
 import { writeBytesFileAsync } from "../json-store.js";
 import { forgetLora } from "../lora/stacks.js";
 import { downloadState } from "../model/downloads.js";
-import { fromChat, localRefusal } from "../route-access.js";
 import { logWarning } from "../runtime/crash-log.ts";
 import {
   modelLibraryUrl,

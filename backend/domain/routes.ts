@@ -532,7 +532,7 @@ export function registerMaintenanceRoutes(
   }: {
     store: Store;
     queue: GenerationQueue;
-    /** route-access.js's: why the account may not, or null. */
+    /** route-access.ts's: why the account may not, or null. */
     adminRefusal(account: RouteAccount): DomainResponse | null;
   },
 ) {

@@ -25,7 +25,7 @@ import {
   mediaDefaultProfileKeys,
   workSettingError,
 } from "./domain/generation-defaults.ts";
-import { adminRefusal } from "./route-access.js";
+import { adminRefusal } from "./http/route-access.ts";
 
 const refuse = (error) => ({ status: 400, payload: { error } });
 const saved = (payload) => ({ status: 200, payload: { ok: true, ...payload } });

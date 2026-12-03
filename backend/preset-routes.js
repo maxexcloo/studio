@@ -12,9 +12,9 @@ import {
   importedImageFile,
   visibleGallery,
 } from "./gallery/store.js";
+import { requireLocal } from "./http/route-access.ts";
 import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads.js";
 import { presetGrade } from "./library/grade.js";
-import { requireLocal } from "./route-access.js";
 import { getFileThumbnail } from "./thumbnails.js";
 import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
 
