@@ -21,7 +21,7 @@ import {
 } from "../workers.ts";
 import { normalizeQuality, uploadUpscaleVideoSource, upscaleStatus } from "./graph.js";
 import { findUpscaleTarget, prepareUpscale } from "./jobs.js";
-import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.js";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./standalone.ts";
 
 /**
  * Smart upscale: its status, queuing an upscale of a gallery item and switching the view between

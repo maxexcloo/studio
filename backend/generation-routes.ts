@@ -48,7 +48,7 @@ import type { RuntimeController } from "./runtime/controller.ts";
 import { logEvent } from "./runtime/crash-log.ts";
 import { dropsAutoUpscale, planRunUpscale } from "./upscale/combined-run.js";
 import { upscaleStatus } from "./upscale/graph.js";
-import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.js";
+import { standaloneUpscaleWorker, standaloneWorkerInfo } from "./upscale/standalone.ts";
 import { dualGpuImageModel, sanitizeGenerateBody, validateReferenceSlots } from "./validation.ts";
 import {
   capabilityForProfile,

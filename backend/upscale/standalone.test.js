@@ -18,7 +18,7 @@ test.after(() => {
   closeRuntimeDatabase(runtime);
   fs.rmSync(runtime, { recursive: true, force: true });
 });
-const { standaloneInfo } = await import("./standalone.js");
+const { standaloneInfo } = await import("./standalone.ts");
 
 test("parked SeedVR2 can be queued without a model library or a ComfyUI worker", async () => {
   assert.deepEqual(await standaloneInfo("seedvr2", { parked: true }), { upscaleReady: true });
