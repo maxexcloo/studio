@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { downloadState, isNetworkError, resumeValidator, setDownloadTransport, startDownload } =
-  await import("./downloads.js");
+  await import("./downloads.ts");
 
 const spec = (file) => ({
   id: `vae:test:${file}`,

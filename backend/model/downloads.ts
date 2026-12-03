@@ -40,18 +40,61 @@ const allowedFolders = new Map([
   ["ultralytics_bbox", /\.pt$/i],
   ["vae", weights],
 ]);
-const allowedHost = (host) => isCivitaiHost(host) || host === "huggingface.co";
+type ModelFile = Parameters<typeof workerCopy>[0];
+type DownloadSpec = ModelFile & {
+  id: string;
+  url: string;
+  label?: string;
+  bytes?: number;
+  alternatives?: DownloadSpec[];
+};
+type DownloadEntry = Omit<DownloadSpec, "label" | "alternatives"> & {
+  label: string;
+  status: "queued" | "downloading" | "done" | "failed" | "paused" | "cancelled";
+  controller?: AbortController;
+  receivedBytes: number;
+  totalBytes: number;
+  bytesPerSecond: number;
+  queuedAt: number;
+  startedAt?: number;
+  finishedAt?: number;
+  error: string;
+  alternatives: DownloadSpec[];
+  already?: boolean;
+  unavailable?: boolean;
+  retryable?: boolean;
+  needsBrowser?: boolean;
+  reconnecting?: number;
+  fallbackFrom?: string;
+  fellBackTo?: string;
+};
+type DownloadFailure = {
+  code?: string;
+  cause?: { code?: string };
+  message?: string;
+  status?: number;
+  final?: boolean;
+  browser?: boolean;
+};
+type ResumeNote = { etag?: string; lastModified?: string };
+type DownloadTransport = (
+  entry: DownloadEntry,
+  signal: AbortSignal,
+  helpers: { finalError: typeof finalError },
+) => Promise<void>;
 
-let queue = [];
-let active = null;
+const allowedHost = (host: string) => isCivitaiHost(host) || host === "huggingface.co";
+
+const queue: DownloadEntry[] = [];
+let active: DownloadEntry | null = null;
 
 // Native download tests inject their transport without fetching real model weights.
-let transport = null;
-export function setDownloadTransport(fn) {
+let transport: DownloadTransport | null = null;
+export function setDownloadTransport(fn: DownloadTransport | null) {
   transport = fn;
 }
 
-function snapshot(entry) {
+function snapshot(entry: DownloadEntry | null) {
   if (!entry) return null;
   const { controller, alternatives, url, workerUrl, ...rest } = entry;
   return rest;
@@ -70,23 +113,25 @@ export function downloadState() {
 /** Half-finished files on the worker that nothing is fetching right now. */
 function pausedDownloads() {
   const busy = new Set(
-    [active, ...queue].filter(Boolean).map((entry) => `${entry.folder}/${entry.file}`),
+    [active, ...queue]
+      .filter((entry) => entry !== null)
+      .map((entry) => `${entry.folder}/${entry.file}`),
   );
   return workerInventory().paused.filter((entry) => !busy.has(`${entry.folder}/${entry.file}`));
 }
 
-const recent = [];
-function remember(entry) {
+const recent: DownloadEntry[] = [];
+function remember(entry: DownloadEntry) {
   recent.unshift(entry);
   recent.splice(8);
 }
 
 /** Refuses anything but a model file from Civitai or Hugging Face for a model folder. */
-function checkSpec(spec) {
-  if (!allowedFolders.has(spec.folder))
-    throw new Error("That file doesn't belong in a ComfyUI model folder.");
+function checkSpec(spec: DownloadSpec) {
+  const extension = allowedFolders.get(spec.folder);
+  if (!extension) throw new Error("That file doesn't belong in a ComfyUI model folder.");
   const name = path.basename(String(spec.file || ""));
-  if (!name || name !== spec.file || !allowedFolders.get(spec.folder).test(name))
+  if (!name || name !== spec.file || !extension.test(name))
     throw new Error("That isn't a downloadable model file.");
   const url = new URL(spec.url);
   if (
@@ -100,26 +145,24 @@ function checkSpec(spec) {
 }
 
 /** The worker's copy of the file, as its last inventory listed it. */
-export function existingCopy(spec) {
-  return workerCopy(spec)?.size > 0 ? `worker:${spec.folder}/${spec.file}` : "";
+export function existingCopy(spec: ModelFile) {
+  return (workerCopy(spec)?.size ?? 0) > 0 ? `worker:${spec.folder}/${spec.file}` : "";
 }
 
 /**
  * An error that trying again will not fix (full disk, gated file). `browser`:
  * the file needs a Hugging Face login, so the way on is its page, not a retry.
  */
-function finalError(message, { browser = false } = {}) {
-  const error = new Error(message);
-  error.final = true;
-  error.browser = browser;
-  return error;
+function finalError(message: string, { browser = false } = {}) {
+  return Object.assign(new Error(message), { final: true, browser });
 }
 
 /** A dropped or refused connection, as undici reports it, rather than an answer from the server. */
-export function isNetworkError(error) {
+export function isNetworkError(value: unknown) {
+  const error = value as DownloadFailure | undefined;
   const code = error?.code || error?.cause?.code || "";
   return (
-    error instanceof TypeError ||
+    value instanceof TypeError ||
     /^(ECONNRESET|ECONNREFUSED|ETIMEDOUT|EPIPE|ENOTFOUND|EAI_AGAIN|UND_ERR_\w+)$/.test(code) ||
     /terminated|fetch failed|socket|other side closed/i.test(error?.message || "")
   );
@@ -128,8 +171,8 @@ export function isNetworkError(error) {
 // A connection that drops mid-file is tried again by itself, waiting a little longer each time.
 const retryDelaysMs = [2000, 5000, 12000];
 
-function wait(ms, signal) {
-  return new Promise((resolve, reject) => {
+function wait(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve, reject) => {
     const timer = setTimeout(resolve, ms);
     signal.addEventListener(
       "abort",
@@ -143,20 +186,21 @@ function wait(ms, signal) {
 }
 
 /** The catalogue's published SHA-256 for a file, lower case, or "" when it has none. */
-function catalogueSha256(spec) {
+function catalogueSha256(spec: DownloadSpec) {
   return /^[0-9a-f]{64}$/i.test(String(spec?.sha256 || ""))
     ? String(spec.sha256).toLowerCase()
     : "";
 }
 
 /** Queue one catalogue file. Returns the queued entry, or the running one if it is already going. */
-export function startDownload(spec) {
+export function startDownload(spec: DownloadSpec) {
   checkSpec(spec);
-  const same = (entry) => entry && entry.folder === spec.folder && entry.file === spec.file;
+  const same = (entry: DownloadEntry | null) =>
+    entry && entry.folder === spec.folder && entry.file === spec.file;
   if (same(active)) return snapshot(active);
   const waiting = queue.find(same);
   if (waiting) return snapshot(waiting);
-  const entry = {
+  const entry: DownloadEntry = {
     workerUrl: modelLibraryUrl(),
     id: spec.id,
     file: spec.file,
@@ -178,7 +222,7 @@ export function startDownload(spec) {
   return snapshot(entry);
 }
 
-export function cancelDownload(id) {
+export function cancelDownload(id: string) {
   if (active && active.id === id) {
     active.controller?.abort();
     return snapshot(active);
@@ -192,14 +236,16 @@ export function cancelDownload(id) {
 }
 
 async function pump() {
-  if (active || !queue.length) return;
-  active = queue.shift();
-  active.controller = new AbortController();
-  active.status = "downloading";
-  active.startedAt = Date.now();
-  const signal = active.controller.signal;
+  if (active) return;
+  const entry = queue.shift();
+  if (!entry) return;
+  active = entry;
+  entry.controller = new AbortController();
+  entry.status = "downloading";
+  entry.startedAt = Date.now();
+  const signal = entry.controller.signal;
   const attempt = () =>
-    transport ? transport(active, signal, { finalError }) : fetchIntoWorker(active, signal);
+    transport ? transport(entry, signal, { finalError }) : fetchIntoWorker(entry, signal);
   try {
     for (let retry = 0; ; retry += 1) {
       try {
@@ -207,33 +253,34 @@ async function pump() {
         break;
       } catch (error) {
         if (signal.aborted || !isNetworkError(error) || retry >= retryDelaysMs.length) throw error;
-        active.bytesPerSecond = 0;
-        active.reconnecting = retry + 1;
+        entry.bytesPerSecond = 0;
+        entry.reconnecting = retry + 1;
         await wait(retryDelaysMs[retry], signal);
       }
     }
-    active.status = "done";
+    entry.status = "done";
   } catch (error) {
+    const failure = error as DownloadFailure;
     const cancelled = signal.aborted;
-    active.status = cancelled ? "paused" : "failed";
-    const percent = active.totalBytes
-      ? Math.floor((active.receivedBytes / active.totalBytes) * 100)
+    entry.status = cancelled ? "paused" : "failed";
+    const percent = entry.totalBytes
+      ? Math.floor((entry.receivedBytes / entry.totalBytes) * 100)
       : 0;
-    active.error = cancelled
+    entry.error = cancelled
       ? ""
-      : error?.code === "ENOSPC"
+      : failure?.code === "ENOSPC"
         ? "The disk is full. Free some space and try again. The download resumes where it stopped."
         : isNetworkError(error)
           ? `The connection to Hugging Face kept dropping${percent ? ` at ${percent}%` : ""}. Check the internet connection and try again. The download resumes where it stopped.`
-          : error.message || "Download failed.";
+          : failure?.message || "Download failed.";
     // Retrying only helps when the network was the problem.
-    active.retryable = cancelled || !error?.final;
-    active.needsBrowser = Boolean(error?.browser);
-    active.unavailable = !cancelled && unavailable(error);
+    entry.retryable = cancelled || !failure?.final;
+    entry.needsBrowser = Boolean(failure?.browser);
+    entry.unavailable = !cancelled && unavailable(failure);
   }
-  delete active.reconnecting;
-  active.finishedAt = Date.now();
-  const finished = active;
+  delete entry.reconnecting;
+  entry.finishedAt = Date.now();
+  const finished = entry;
   active = null;
   delete finished.controller;
   finished.bytesPerSecond = 0;
@@ -247,7 +294,7 @@ async function pump() {
 }
 
 /** Gone from its address (404, 410) or gated (401, 403): another build of the part may still be there. */
-function unavailable(error) {
+function unavailable(error: DownloadFailure) {
   const status =
     Number(error?.status) ||
     Number(/\b(?:HTTP|answered) (\d{3})\b/.exec(error?.message || "")?.[1] || 0);
@@ -261,12 +308,13 @@ function unavailable(error) {
  * its place so "Get" still ends with a working file. Builds already on disk
  * count as done; nothing is tried twice.
  */
-function fallbackFor(failed) {
+function fallbackFor(failed: DownloadEntry): DownloadEntry | null {
   if (failed.status !== "failed" || !failed.unavailable) return null;
   const rest = [...(failed.alternatives || [])];
   while (rest.length) {
     const spec = rest.shift();
-    const same = (entry) => entry && entry.folder === spec.folder && entry.file === spec.file;
+    if (!spec) break;
+    const same = (entry: DownloadEntry) => entry.folder === spec.folder && entry.file === spec.file;
     if (queue.some(same)) return null;
     try {
       checkSpec(spec);
@@ -297,14 +345,14 @@ function fallbackFor(failed) {
 }
 
 /** What If-Range needs: a strong ETag, else the Last-Modified date. Nothing for notes from before. */
-export function resumeValidator(saved = {}) {
+export function resumeValidator(saved: ResumeNote = {}) {
   const etag = String(saved.etag || "");
   if (etag && !etag.startsWith("W/")) return etag;
   return String(saved.lastModified || "");
 }
 
 /** Whether a response is for the same file the saved part came from, as far as the server says. */
-function sameFile(saved, response) {
+function sameFile(saved: ResumeNote, response: Response) {
   const etag = response.headers.get("etag");
   if (saved.etag && etag) return saved.etag === etag;
   const lastModified = response.headers.get("last-modified");
@@ -313,7 +361,7 @@ function sameFile(saved, response) {
 }
 
 /** Throws away a stopped download's partial file. */
-export function discardDownload(spec) {
+export function discardDownload(spec: DownloadSpec) {
   const workerUrl =
     [active, ...queue].find((entry) => entry?.id === spec.id)?.workerUrl || modelLibraryUrl();
   cancelDownload(spec.id);
@@ -328,15 +376,16 @@ export function discardDownload(spec) {
 }
 
 /** Studio keeps provider credentials; only streamed weights and resume metadata reach the worker. */
-async function fetchIntoWorker(entry, signal) {
+async function fetchIntoWorker(entry: DownloadEntry, signal: AbortSignal) {
   await refreshWorkerModels({ force: true, workerUrl: entry.workerUrl });
-  if (!/^[a-f0-9]{64}$/i.test(entry.sha256 || ""))
+  const sha256 = entry.sha256?.toLowerCase();
+  if (!sha256 || !/^[a-f0-9]{64}$/.test(sha256))
     throw finalError("The worker requires a published SHA-256 checksum.");
   const source = digest(entry.url);
   const saved = await workerModelFile(entry);
   if (saved.size > 0) {
     const existing = await workerModelFile(entry, "hash");
-    if (existing.sha256 !== entry.sha256.toLowerCase())
+    if (existing.sha256 !== sha256)
       throw finalError(
         "A different model already uses this filename. Keep it or replace it explicitly.",
       );
@@ -347,7 +396,7 @@ async function fetchIntoWorker(entry, signal) {
   }
   const hub = hubFile(entry.url);
   if (hub && !hfMirrored()) return fetchOnWorker(entry, hub, source, signal);
-  const bound = saved.note?.source === source && saved.note?.sha256 === entry.sha256.toLowerCase();
+  const bound = saved.note?.source === source && saved.note?.sha256 === sha256;
   let offset = bound ? saved.partialBytes || 0 : 0;
   const note = saved.note || {};
   const request = isCivitaiHost(new URL(entry.url).hostname) ? civitaiFetch : fetch;
@@ -367,10 +416,10 @@ async function fetchIntoWorker(entry, signal) {
   if (response.status === 200) offset = 0;
   if (!response.ok || !response.body || (offset && response.status !== 206)) {
     await response.body?.cancel().catch(() => {});
-    const error = new Error(refusal(entry.url, response.status));
-    error.status = response.status;
-    error.final = [401, 403, 404, 410].includes(response.status);
-    throw error;
+    throw Object.assign(new Error(refusal(entry.url, response.status)), {
+      status: response.status,
+      final: [401, 403, 404, 410].includes(response.status),
+    });
   }
   const length = Number(response.headers.get("content-length") || 0);
   const total = length ? offset + length : Number(entry.totalBytes || 0);
@@ -389,34 +438,38 @@ async function fetchIntoWorker(entry, signal) {
   entry.receivedBytes = offset;
   let started = Date.now();
   let bytes = 0;
-  const result = await uploadWorkerModel(entry, response, {
-    offset,
-    total,
-    signal,
-    note: {
-      source,
-      id: entry.id,
-      label: entry.label,
-      etag: response.headers.get("etag") || note.etag || "",
-      lastModified: response.headers.get("last-modified") || note.lastModified || "",
+  const result = await uploadWorkerModel(
+    entry,
+    { body: response.body },
+    {
+      offset,
+      total,
+      signal,
+      note: {
+        source,
+        id: entry.id,
+        label: entry.label,
+        etag: response.headers.get("etag") || note.etag || "",
+        lastModified: response.headers.get("last-modified") || note.lastModified || "",
+      },
+      progress(size) {
+        entry.receivedBytes += size;
+        bytes += size;
+        const elapsed = Date.now() - started;
+        if (elapsed >= 1000) {
+          entry.bytesPerSecond = (bytes * 1000) / elapsed;
+          started = Date.now();
+          bytes = 0;
+        }
+      },
     },
-    progress(size) {
-      entry.receivedBytes += size;
-      bytes += size;
-      const elapsed = Date.now() - started;
-      if (elapsed >= 1000) {
-        entry.bytesPerSecond = (bytes * 1000) / elapsed;
-        started = Date.now();
-        bytes = 0;
-      }
-    },
-  });
+  );
   entry.receivedBytes = result.size;
   entry.totalBytes = result.size;
 }
 
 /** What a provider's refusal asks of the administrator, rather than a bare status. */
-function refusal(url, status) {
+function refusal(url: string, status: number) {
   const hub = hubFile(url);
   if (hub && [401, 403].includes(status)) return hfAccessNote(hub.repo);
   if (isCivitaiHost(new URL(url).hostname) && [401, 403].includes(status))
@@ -429,7 +482,7 @@ function refusal(url, status) {
 }
 
 /** The repo, revision and path of a pinned huggingface.co/<owner>/<repo>/resolve/<revision>/<path> address. */
-function hubFile(value) {
+function hubFile(value: string) {
   const url = new URL(value);
   if (url.hostname !== "huggingface.co") return null;
   const [owner, repo, operation, revision, ...path] = url.pathname
@@ -445,7 +498,12 @@ function hubFile(value) {
  * streaming them through Studio. Studio starts it, then follows the worker's progress; asking again
  * for a transfer the worker is already running just rejoins it, as after a Studio restart.
  */
-async function fetchOnWorker(entry, hub, source, signal) {
+async function fetchOnWorker(
+  entry: DownloadEntry,
+  hub: NonNullable<ReturnType<typeof hubFile>>,
+  source: string,
+  signal: AbortSignal,
+) {
   await workerModelFile(entry, "fetch", {
     ...hub,
     size: Number(entry.totalBytes || 0),

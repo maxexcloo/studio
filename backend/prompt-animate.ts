@@ -96,7 +96,7 @@ function pacing(seconds: number, fps = 0) {
 }
 
 /** Whether the profile makes sound with the picture. */
-export function makesSound(profile: MotionProfile) {
+export function makesSound(profile: Pick<MotionProfile, "id" | "family" | "provider">) {
   const family = String(profile.family || "").replaceAll("-", "_");
   const entry = families[family];
   return family === "ltx2" || entry?.audio === true || isCloudProfile(profile);

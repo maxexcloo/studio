@@ -41,7 +41,7 @@ import { hfFetch, hfRevision } from "../hf-access.ts";
 import { fromChat, localRefusal } from "../http/route-access.ts";
 import { fileStem } from "../image-metadata.ts";
 import { forgetLora } from "../lora/stacks.ts";
-import { downloadState } from "../model/downloads.js";
+import { downloadState } from "../model/downloads.ts";
 import { currentDataDir } from "../persistence/data-dir.ts";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
 import { logWarning } from "../runtime/crash-log.ts";

@@ -180,9 +180,9 @@ import {
   modelsForAccount,
   withPreferredDefaults,
 } from "./model/catalogue.ts";
-import { registerModelDownloadRoutes } from "./model/download-routes.js";
+import { registerModelDownloadRoutes } from "./model/download-routes.ts";
 import { buildProfile, offlineModelResult } from "./model/models.ts";
-import { registerModelRoutes } from "./model/routes.js";
+import { registerModelRoutes } from "./model/routes.ts";
 import {
   accountForRequest,
   multiUserEnabled,
