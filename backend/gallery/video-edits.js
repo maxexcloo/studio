@@ -5,7 +5,7 @@ import path from "node:path";
 import { recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { mediaFile, mediaParams, mediaPath, mediaUrls } from "../persistence/media-paths.ts";
-import { editClip, probeVideo, videoEditKinds } from "../video-previews.js";
+import { editClip, probeVideo, videoEditKinds } from "../video-previews.ts";
 import { addGalleryItems, galleryItem } from "./store.js";
 
 /**

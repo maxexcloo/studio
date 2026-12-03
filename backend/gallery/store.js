@@ -1741,7 +1741,7 @@ export async function outputFileSize(file, type) {
     return sharp(file)
       .metadata()
       .catch(() => null);
-  const { probeVideo } = await import("../video-previews.js");
+  const { probeVideo } = await import("../video-previews.ts");
   return probeVideo(file);
 }
 
@@ -1774,7 +1774,7 @@ export async function replaceGalleryJob(id, outputs, body, jobs, status = "done"
         );
         if (file && item.type === "image") size = await outputFileSize(file, item.type);
         else if (file) {
-          const { joinClips } = await import("../video-previews.js");
+          const { joinClips } = await import("../video-previews.ts");
           // An Extend (a run started from a video's frame) is saved joined onto that video, so each
           // one makes it longer; it never saves as a clip of its own. Only the first reference is
           // what the run was made from (shared/versions.ts). The extension's own file stays, so a

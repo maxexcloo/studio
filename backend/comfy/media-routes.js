@@ -14,7 +14,7 @@ import {
   getInstantVideoPreview,
   sendVideoPoster,
   sendVideoPreview,
-} from "../video-previews.js";
+} from "../video-previews.ts";
 import {
   comfyFileUrl,
   inDotFolder,

@@ -19,7 +19,7 @@ import { libraryDownloadAccess, startLibraryDownload } from "./library/downloads
 import { presetGrade } from "./library/grade.js";
 import type { createModelCatalogue } from "./model/catalogue.js";
 import { getFileThumbnail } from "./thumbnails.ts";
-import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.js";
+import { getFileVideoPoster, getFileVideoPreview, sendVideoPreview } from "./video-previews.ts";
 
 type Preset<Resource = unknown> = Record<string, unknown> & {
   id: string;

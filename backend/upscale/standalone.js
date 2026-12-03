@@ -20,7 +20,7 @@ import {
 } from "../persistence/media-paths.ts";
 import { referenceImageBytes } from "../references.ts";
 import { parkedWorkers } from "../runtime/services.ts";
-import { probeVideo } from "../video-previews.js";
+import { probeVideo } from "../video-previews.ts";
 import { listWorkers, pickWorker, workerById, workerTokenHeader } from "../workers.ts";
 import { vaeFile } from "./weights.js";
 

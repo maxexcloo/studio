@@ -34,7 +34,7 @@ import {
   extractSoundtrack,
   getComfyVideoPoster,
   probeVideo,
-} from "./video-previews.js";
+} from "./video-previews.ts";
 
 type GalleryMedia = {
   id?: string;

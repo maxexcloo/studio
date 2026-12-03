@@ -1235,7 +1235,7 @@ const dream = createDream({
     const media = mediaParams(item.url);
     const file = media && mediaFile(media.filename, media.subfolder);
     if (!file) return;
-    const { probeVideo } = await import("./video-previews.js");
+    const { probeVideo } = await import("./video-previews.ts");
     return (await probeVideo(file))?.durationMs;
   },
   videoProfile: async (_ownerId, account, choice) => {

@@ -139,7 +139,7 @@ test("an Extend is saved joined onto the video it continued", async (context) =>
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip-joined.mp4")));
   // The extension's own file stays for a retried save or a provider's recorded output.
   assert.ok(fs.existsSync(path.join(outputDir, "extension-clip.mp4")));
-  const { probeVideo } = await import("../video-previews.js");
+  const { probeVideo } = await import("../video-previews.ts");
   const joined = await probeVideo(path.join(outputDir, "extension-clip-joined.mp4"));
   assert.ok(joined.durationMs > 1800, `got ${joined.durationMs} ms`);
   assert.equal(completed.playbackDurationMs, joined.durationMs);
