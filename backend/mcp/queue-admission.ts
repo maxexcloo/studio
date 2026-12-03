@@ -53,25 +53,6 @@ type QueueRequest = Omit<GenerateInput, "resolution" | "titles" | "captions"> &
     result_set?: QueuePlan["result_set"] & { first?: number };
     write?: { animate?: Record<string, unknown> };
   };
-type QueueMedia = Pick<
-  McpMedia,
-  | "call"
-  | "checkCloudJobs"
-  | "cloudPause"
-  | "enqueuePhase"
-  | "handle"
-  | "loraInfos"
-  | "noteCloudRefusal"
-  | "noteNumbers"
-  | "own"
-  | "profiles"
-  | "recordPrompt"
-  | "referenceFrame"
-  | "request"
-  | "rows"
-  | "runEstimate"
-  | "runProfile"
->;
 type Admission = { jobId?: string; items?: MediaItem[]; comparisonId?: string };
 
 export const cloudQuotaMessage = "Cloud video unavailable (quota).";
@@ -92,7 +73,7 @@ export function assertJobCount(prompts = 1, count = 1, max = maxJobsPerCall) {
  * Queues one job per prompt and count. `record` keeps the user's request and exact source result.
  */
 export async function enqueueGeneration(
-  this: QueueMedia,
+  this: McpMedia,
   owner: string,
   request: QueueRequest,
   scope = "",

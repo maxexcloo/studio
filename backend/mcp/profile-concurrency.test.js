@@ -3,12 +3,13 @@ import test from "node:test";
 
 import { temporaryFolder } from "../fixtures/temporary.js";
 
-process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
+const dataDir = temporaryFolder("studio-mcp-profile-concurrency-runtime-");
+process.env.STUDIO_DATA_DIR = dataDir;
 const { McpMedia } = await import("./media.js");
+const createMedia = (options = {}) => new McpMedia({ dataDir, prompting: () => null, ...options });
 
 test("concurrent profile discovery shares one scan and refreshes after the cache expires", async () => {
-  const media = Object.assign(Object.create(McpMedia.prototype), { prompting: () => null });
-  media.profileTtl = 0;
+  const media = createMedia({ profileTtl: 0 });
   let reads = 0;
   let release;
   media.request = async () => {
@@ -42,7 +43,7 @@ test("concurrent profile discovery shares one scan and refreshes after the cache
 });
 
 test("cached discovery is per owner, expires after its TTL and is invalidated by model changes", async () => {
-  const media = Object.assign(Object.create(McpMedia.prototype), { prompting: () => null });
+  const media = createMedia();
   const reads = [];
   media.request = async (_method, _route, _body, owner) => {
     reads.push(owner);
@@ -76,7 +77,7 @@ test("cached discovery is per owner, expires after its TTL and is invalidated by
 });
 
 test("a scan overlapping a model change is not cached", async () => {
-  const media = Object.assign(Object.create(McpMedia.prototype), { prompting: () => null });
+  const media = createMedia();
   let reads = 0;
   media.request = async () => {
     reads++;
@@ -93,7 +94,7 @@ test("a scan overlapping a model change is not cached", async () => {
 });
 
 test("a failed shared scan does not poison later discovery", async () => {
-  const media = Object.assign(Object.create(McpMedia.prototype), { prompting: () => null });
+  const media = createMedia();
   media.request = async () => {
     throw new Error("temporarily offline");
   };
