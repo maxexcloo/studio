@@ -18,7 +18,7 @@ const { registerLinkImportRoute } = await import("./links.js");
 const { findDirectRoute } = await import("../domain/direct-route.ts");
 const { Store } = await import("../domain/store.ts");
 const { mediaFile, mediaParams } = await import("../persistence/media-paths.ts");
-const { withPngText } = await import("../png-text.js");
+const { withPngText } = await import("./png-text.ts");
 const { openDatabase } = await import("../persistence/runtime.ts");
 
 function setupRoutes(fetchReddit, describeImage) {

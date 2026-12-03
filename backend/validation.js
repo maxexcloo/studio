@@ -123,7 +123,7 @@ function sanitizeLoras(
 /**
  * A painted mask on the first reference: only for a profile that can inpaint,
  * with a reference to paint on. The mask itself is checked when it is read
- * (inpaint.js); here only its shape and the two settings.
+ * (inpaint.ts); here only its shape and the two settings.
  */
 function sanitizeInpaint(input, profile, referenceAssets) {
   const mask = String(input.inpaint?.mask || "");

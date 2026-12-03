@@ -2,9 +2,9 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { appVersion } from "../data-dir.js";
+import { withPngText } from "../gallery/png-text.ts";
 import { writeBytesFileAsync } from "../json-store.js";
 import { mediaFile, mediaParams } from "../persistence/media-paths.ts";
-import { withPngText } from "../png-text.js";
 
 /**
  * Civitai-ready PNGs, always on.

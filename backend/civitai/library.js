@@ -2,10 +2,10 @@ import fs from "node:fs";
 
 import sharp from "sharp";
 
+import { withPngText } from "../gallery/png-text.ts";
 import { addGalleryItems, galleryItem, importedImageFile } from "../gallery/store.js";
 import { writeBytesFileAsync } from "../json-store.js";
 import { startLibraryDownload } from "../library/downloads.js";
-import { withPngText } from "../png-text.js";
 import { probeVideo } from "../video-previews.js";
 import { civitaiFetch, limitedBody } from "./access.js";
 import { parametersText } from "./civitai.js";
