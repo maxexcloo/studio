@@ -4,7 +4,7 @@
  * (library/routes.js, model/download-routes.js, profile/editor.js, profile/routes.js,
  * multi-user-auth.js), with the administrator's own credential, so the same validation, Undo and
  * versioning apply and every change records chat as its origin. Registered only for the admin
- * scope (mcp.js): an administrator's own MCP token, or a gateway-linked administrator while Chat
+ * scope (mcp.ts): an administrator's own MCP token, or a gateway-linked administrator while Chat
  * Gateway Admin Tools is on.
  *
  * Nothing irreversible is exposed: edits are new versions, Cancel only stops a download (its
@@ -210,7 +210,7 @@ const downloadView = (entry) =>
     : null;
 
 /**
- * Registers the admin tools. `tool` is mcp.js's helper; `media` its McpMedia (which calls Studio as
+ * Registers the admin tools. `tool` is mcp.ts's helper; `media` its McpMedia (which calls Studio as
  * the owner); `resolve(value)` turns a result ref into its job id; `signExport(name)`
  * signs a download link for an export bundle.
  */

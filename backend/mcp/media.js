@@ -326,7 +326,9 @@ export class McpMedia {
     resolveSignedResult,
     // Studio's routes, called in process (mcp/studio-requests.js createMcpDomainRequest).
     domainRequest,
-    cloudVideoFailures = () => [],
+    cloudVideoFailures = /** @type {(since: number) => {reason?: string, at: number}[] | Promise<{reason?: string, at: number}[]>} */ (
+      () => []
+    ),
     cloudHeld = async () => false,
     profileTtl = 60000,
   }) {

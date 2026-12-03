@@ -14,7 +14,7 @@ import { closeRuntimeDatabase, databaseFile, runtimeDatabase } from "../persiste
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-assistant-runtime-");
 const { createChatAssistantMemory } = await import("./assistant.ts");
-const { registerMcpRoutes } = await import("./mcp.js");
+const { registerMcpRoutes } = await import("./mcp.ts");
 
 const gateway = {
   STUDIO_ASSISTANT_URL: "http://fixture-writer.invalid:4000",

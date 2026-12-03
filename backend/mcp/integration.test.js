@@ -29,7 +29,7 @@ process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-integration-runtime-")
 const { withPreferredDefaults } = await import("../model/catalogue.ts");
 const { createGuideLog, registerGenerateTools } = await import("./generate.js");
 const { presetPlacement } = await import("./gpu.ts");
-const { registerMcpRoutes } = await import("./mcp.js");
+const { registerMcpRoutes } = await import("./mcp.ts");
 const { McpMedia } = await import("./media.js");
 
 const ownership = (dataDir) => mcpOwnership(runtimeDatabase(dataDir));

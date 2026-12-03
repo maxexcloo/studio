@@ -1,5 +1,5 @@
 /**
- * MCP's tools for an account's own Studio, beside generation (mcp.js): its gallery, queue, Dream,
+ * MCP's tools for an account's own Studio, beside generation (mcp.ts): its gallery, queue, Dream,
  * people and taste. Each action calls the route the UI calls with the account's own credential,
  * so the route's owner scoping and group features (Dream, People, LoRAs) apply exactly as in
  * the app. Results are named by refs or job ids this MCP owner already holds (from generate,
@@ -56,7 +56,7 @@ export const findCard = (cards, value) => {
 };
 
 /**
- * Registers gallery, queue, dream, cards and taste. `tool` is mcp.js's helper, `media` its McpMedia,
+ * Registers gallery, queue, dream, cards and taste. `tool` is mcp.ts's helper, `media` its McpMedia,
  * `refs` the conversation's result scope, `chat` its conversation id ("" when the client sends
  * none), `resolve(value)` resolves a ref into its job id and `referenceAsset(value)` a result's
  * number or letter, or an asset id, into a reference asset id.

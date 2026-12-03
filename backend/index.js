@@ -169,7 +169,7 @@ import {
 import { withLoraTriggers } from "./lora/prompts.ts";
 import { registerLoraRoutes } from "./lora/routes.ts";
 import { loadLoraLibrary } from "./lora/stacks.ts";
-import { registerMcpRoutes } from "./mcp/mcp.js";
+import { registerMcpRoutes } from "./mcp/mcp.ts";
 import { registerChatChoiceRoutes } from "./mcp/project.ts";
 import { createMcpDomainRequest, resolveSignedMcpResult } from "./mcp/studio-requests.js";
 import { ingestRecords, noteIngested, removeComfyFiles } from "./media-store.ts";
