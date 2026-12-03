@@ -13,7 +13,7 @@ import { temporaryFolder } from "../fixtures/temporary.js";
 import { closeRuntimeDatabase, databaseFile, runtimeDatabase } from "../persistence/runtime.ts";
 
 process.env.STUDIO_DATA_DIR = temporaryFolder("studio-mcp-assistant-runtime-");
-const { createChatAssistantMemory } = await import("./assistant.js");
+const { createChatAssistantMemory } = await import("./assistant.ts");
 const { registerMcpRoutes } = await import("./mcp.js");
 
 const gateway = {

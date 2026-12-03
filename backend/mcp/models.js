@@ -4,7 +4,7 @@ import { isCloudProfile, pictureSlots, runBackend, slotMedia } from "../../share
 import { selectedResolution, withResolution } from "../../shared/resolution.ts";
 import { accessFeatures } from "../account-policy.ts";
 import { profileAspectSize } from "../domain/generation-defaults.ts";
-import { templateCataloguePath } from "./assistant.js";
+import { templateCataloguePath } from "./assistant.ts";
 import {
   clip,
   closest,

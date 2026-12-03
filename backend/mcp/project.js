@@ -13,7 +13,7 @@ import { recordBelongsToAccount } from "../account-ownership.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { explicitExclusions, mentionsMotif } from "../domain/dream-concepts.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "../persistence/runtime.ts";
-import { templateCataloguePath } from "./assistant.js";
+import { templateCataloguePath } from "./assistant.ts";
 import { maxJobsPerCall } from "./controls.js";
 import { mcpJson, outputIndex } from "./media.js";
 import { localUnlessAsked, mcpTiers, profilesForTier } from "./tiers.ts";
