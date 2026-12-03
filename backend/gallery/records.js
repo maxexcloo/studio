@@ -5,10 +5,10 @@ import { maxCardDescription, maxCardName, maxContextNotes } from "../../shared/c
 import { videoPosterUrl } from "../../shared/media.ts";
 import { activeLora } from "../../shared/profiles.ts";
 import { titleCase } from "../../shared/titles.ts";
+import { hasReferenceImage } from "../domain/workflow-modes.ts";
 import { keptTriggers } from "../lora/prompts.js";
 import { videoPattern } from "../media-paths.js";
 import { defaultWorkerId, isRadianceWorker, workerById } from "../workers.js";
-import { hasReferenceImage } from "../workflow-modes.js";
 
 export function promptTitle(text = "") {
   const oneLine = String(text).replace(/\s+/g, " ").trim();

@@ -13,10 +13,10 @@ import { availableResolutions, isResolution, withResolution } from "../../shared
 import type { ResultMetadata } from "../../shared/result-metadata.ts";
 import { placeholderTitle } from "../../shared/titles.ts";
 import { storedChatRecord, storedResultSet } from "../gallery/records.js";
-import { hasReferenceImage, resolveImageMode } from "../workflow-modes.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { type RouteAccount, directRoute } from "./direct-route.ts";
 import { type OwnedJob, type QueueOrigin, type Store, queuePriority } from "./store.ts";
+import { hasReferenceImage, resolveImageMode } from "./workflow-modes.ts";
 
 /**
  * A compare set: `compareVariants` image jobs shown side by side. `vote` is the chosen winner and,

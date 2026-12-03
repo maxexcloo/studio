@@ -20,8 +20,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
 
 import { usageStatisticsSetting } from "../../shared/usage-statistics.ts";
+import { imageMimes } from "../domain/reference-names.ts";
 import { lineDiff } from "../line-diff.js";
-import { imageMimes } from "../reference-names.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import { mcpJson } from "./media.js";
 

@@ -10,6 +10,7 @@ import { CardError, listCharacters, refusal as peopleRefusal, withPeople } from 
 import { matchesWorkerBackend, routeProfile } from "./comfy/backends.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
+import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { families } from "./family-catalogue.js";
 import {
   makePendingItems,
@@ -46,7 +47,6 @@ import {
   workerHas,
 } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
-import { resolveImageMode } from "./workflow-modes.js";
 
 export function createGenerationSubmission({
   controller,

@@ -13,10 +13,10 @@ import {
   workflowOptionIssues,
 } from "./custom-workflows.js";
 import { dataDir } from "./data-dir.js";
+import { workflowRisks } from "./domain/workflow-risk.ts";
 import { readRuntimeDocument, writeRuntimeDocument } from "./persistence/runtime.ts";
 import { validateProfileText } from "./profile/editor.js";
 import { isRadianceNode } from "./providers/radiance.ts";
-import { workflowRisks } from "./workflow-risk.js";
 
 let preferencesCache = null;
 let preferencesSaveTimer = null;

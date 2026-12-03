@@ -10,6 +10,21 @@
  * does something harmful quietly is not caught, which the review also says.
  */
 
+type RiskKind = "code" | "files" | "network";
+type ImportedNode = {
+  class_type?: unknown;
+  _meta?: { title?: unknown };
+  inputs?: Record<string, unknown>;
+};
+type WorkflowRisk = {
+  node: string;
+  classType: string;
+  title: string;
+  kind: RiskKind;
+  reason: string;
+  detail?: string;
+};
+
 // Known node classes, by what they can do.
 const known = {
   code: [
@@ -99,8 +114,10 @@ const known = {
     "Telegram Send",
   ],
 };
-const knownByName = new Map(
-  Object.entries(known).flatMap(([kind, names]) => names.map((name) => [name.toLowerCase(), kind])),
+const knownByName = new Map<string, RiskKind>(
+  (Object.entries(known) as [RiskKind, string[]][]).flatMap(([kind, names]) =>
+    names.map((name) => [name.toLowerCase(), kind]),
+  ),
 );
 
 // Names that give it away for classes not on the list.
@@ -111,7 +128,7 @@ const namePatterns = [
       /(^|[\s_|-])(exec(ute)?|eval(uate)?|python|shell|subprocess)([\s_|-]|$)|execcode|pythoncode|runpython/i,
   },
   { kind: "network", pattern: /(^|[\s_|-])(http|webhook|url)([\s_|-]|$)|fromurl|fromweb/i },
-];
+] as const;
 
 // Inputs that name a place on disk, and values that point outside ComfyUI's folders.
 const pathInput =
@@ -129,15 +146,15 @@ const reasons = {
  * The nodes of an API-format graph that can do more than make images:
  * [{ node, classType, title, kind, reason }], one per node, most serious first.
  */
-export function workflowRisks(graph = {}) {
-  const found = [];
+export function workflowRisks(graph: Record<string, ImportedNode | null | undefined> = {}) {
+  const found: WorkflowRisk[] = [];
   for (const [id, node] of Object.entries(graph || {})) {
     const classType = String(node?.class_type || "");
     if (!classType) continue;
     const title = String(node?._meta?.title || "");
-    let kind = knownByName.get(classType.toLowerCase()) || "";
+    let kind = knownByName.get(classType.toLowerCase());
     let detail = "";
-    if (!kind) kind = namePatterns.find(({ pattern }) => pattern.test(classType))?.kind || "";
+    if (!kind) kind = namePatterns.find(({ pattern }) => pattern.test(classType))?.kind;
     for (const [input, value] of Object.entries(node?.inputs || {})) {
       if (typeof value !== "string" || !value.trim()) continue;
       if (codeInput.test(input) && kind === "code") {

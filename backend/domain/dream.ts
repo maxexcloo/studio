@@ -71,7 +71,6 @@ import { animateTheme } from "../prompt-animate.js";
 import { promptStyleStore } from "../prompt-styles.js";
 import { radianceImageFits } from "../providers/radiance.ts";
 import { validateReferenceSlots } from "../validation.js";
-import { resolveImageMode } from "../workflow-modes.js";
 import { promptInstruction } from "./../prompt-instructions.js";
 import type { DomainResponse, GenerationAccount, GenerationScope } from "./admission.ts";
 import { captionCharacters } from "./captions.ts";
@@ -114,6 +113,7 @@ import {
   pairSignal,
   tasteSignal,
 } from "./taste.ts";
+import { resolveImageMode } from "./workflow-modes.ts";
 export type { DreamSettings } from "../../shared/dream.ts";
 /** What a Dream job carries from admission to its gallery items. */
 export interface DreamOrigin {

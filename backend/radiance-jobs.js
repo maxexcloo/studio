@@ -8,6 +8,7 @@ import { writeCivitaiParameters } from "./civitai/civitai.js";
 import { logEvent } from "./crash-log.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
 import { generationEstimate, recordGeneration } from "./domain/timings.ts";
+import { resolveImageMode } from "./domain/workflow-modes.ts";
 import { describeFailure } from "./failures.js";
 import { replaceGalleryJob, updateGalleryJob } from "./gallery/store.js";
 import { customWorkflowGraph } from "./graphs.js";
@@ -34,7 +35,6 @@ import {
 } from "./references.js";
 import { workerById } from "./workers.js";
 import { markWorkflowUsed } from "./workflow-catalogue.js";
-import { resolveImageMode } from "./workflow-modes.js";
 
 const videoPollMs = 2000;
 const modelPollMs = 1000;

@@ -8,6 +8,7 @@ import sharp from "sharp";
 
 import { recordBelongsToAccount } from "./account-ownership.js";
 import { comfy, comfyFile } from "./comfy/comfy.js";
+import { imageMimes, mimeExtension, referenceInputName } from "./domain/reference-names.ts";
 import { families } from "./family-catalogue.js";
 import {
   addGalleryItems,
@@ -26,7 +27,6 @@ import {
   mediaType,
 } from "./media-paths.js";
 import { galleryKey } from "./persistence/gallery-rows.ts";
-import { imageMimes, mimeExtension, referenceInputName } from "./reference-names.js";
 import { uploadedGalleryItem } from "./uploads.js";
 import {
   extractFrame,

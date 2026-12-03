@@ -2,13 +2,13 @@ import { activeLora, loraDefaultStrength, maxLoras, slotMedia } from "../shared/
 import { isResolution, snapDimension } from "../shared/resolution.ts";
 import { missingNodes, nodeRange, optionsFor } from "./comfy/comfy.js";
 import { getCustomWorkflow } from "./custom-workflows.js";
+import { hasReferenceImage, resolveImageMode } from "./domain/workflow-modes.ts";
 import { optionalLoraPolicyIssue } from "./lora/catalogue.js";
 import { catalogueLoraInfo } from "./lora/info.js";
 import { keptTriggers, recommendedNegative } from "./lora/prompts.js";
 import { workflowLoraBase } from "./lora/radiance.js";
 import { inferModels, workflowFamilyStep } from "./model/models.js";
 import { checkGuideFrame, radianceImageFits, radianceSongGuide } from "./providers/radiance.ts";
-import { hasReferenceImage, resolveImageMode } from "./workflow-modes.js";
 
 function clampNumber(value, fallback, min, max) {
   const number = Number(value);
