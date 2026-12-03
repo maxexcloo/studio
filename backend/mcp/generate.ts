@@ -1,9 +1,6 @@
 // MCP's tools that choose a model and queue work: models, generate and reuse.
 import crypto from "node:crypto";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
-import type { z } from "zod";
-
 import {
   characterMentions,
   characterProfiles,
@@ -47,6 +44,7 @@ import {
   withSet,
 } from "./generation-results.ts";
 import { findCard } from "./manage.js";
+import type { RegisterTool } from "./mcp.ts";
 import { assertJobCount } from "./media.js";
 import { namedInTier, referenceCount, registerModelTool } from "./models.ts";
 import {
@@ -138,15 +136,7 @@ export function registerGenerateTools({
   chatChoices,
   preferences = () => ({}),
 }: Pick<ReuseOptions, "server" | "media" | "resolveOutput"> & {
-  tool: Parameters<typeof registerModelTool>[0]["tool"] &
-    (<S extends z.ZodType>(
-      server: McpServer,
-      name: string,
-      title: string,
-      description: string,
-      schema: S,
-      run: (input: z.output<S>, signal: AbortSignal) => Promise<{ content: unknown[] }>,
-    ) => unknown);
+  tool: RegisterTool;
   actor: ReuseOptions["actor"] & { conversation: string; turn?: string; assistant?: boolean };
   referenceAsset(id: string, signal?: AbortSignal): Promise<string>;
   generateDedupeMs: number;

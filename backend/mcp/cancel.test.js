@@ -20,7 +20,7 @@ const { registerJobRoutes } = await import("../domain/job-routes.ts");
 const { mcpOwnership } = await import("../persistence/mcp-ownership.ts");
 const { closeRuntimeDatabase, openDatabase, runtimeDatabase } =
   await import("../persistence/runtime.ts");
-const { registerMcpRoutes } = await import("./mcp.js");
+const { registerMcpRoutes } = await import("./mcp.ts");
 const { createMcpDomainRequest } = await import("./studio-requests.js");
 const alice = await createLocalAccount({
   username: "alice",

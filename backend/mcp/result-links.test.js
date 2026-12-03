@@ -19,34 +19,24 @@ test("result links are sealed, reveal no account or job, and earlier signed link
     signingKey: "fixture-signing-key",
   });
   media.rows.setJobOwner("job-secret-42", "account-private-7");
-  const token = media.token("account-private-7", "job-secret-42", 0);
+  const result = {
+    audience: media.publicUrl,
+    owner: "account-private-7",
+    jobId: "job-secret-42",
+    index: 0,
+  };
+  const token = media.links.seal("v2", result);
   assert.match(token, /^v2\./);
   for (const part of token.split(".").slice(1)) {
     const decoded = Buffer.from(part, "base64url").toString("latin1");
     assert.equal(decoded.includes("account-private-7") || decoded.includes("job-secret-42"), false);
   }
-  assert.deepEqual(media.claims(token), {
-    audience: "https://studio.example.test",
-    owner: "account-private-7",
-    jobId: "job-secret-42",
-    index: 0,
-  });
-  assert.notEqual(
-    media.token("account-private-7", "job-secret-42", 0),
-    token,
-    "each link has its own nonce",
-  );
+  assert.deepEqual(media.links.claims(token), result);
+  assert.notEqual(media.links.seal("v2", result), token, "each link has its own nonce");
 
-  const legacyPayload = Buffer.from(
-    JSON.stringify({
-      audience: "https://studio.example.test",
-      owner: "account-private-7",
-      jobId: "job-secret-42",
-      index: 0,
-    }),
-  ).toString("base64url");
+  const legacyPayload = Buffer.from(JSON.stringify(result)).toString("base64url");
   const legacy = `${legacyPayload}.${crypto.createHmac("sha256", "fixture-signing-key").update(legacyPayload).digest("hex")}`;
-  assert.equal(media.claims(legacy).jobId, "job-secret-42");
+  assert.equal(media.links.claims(legacy).jobId, "job-secret-42");
 
   const other = new McpMedia({
     dataDir: fs.mkdtempSync(path.join(dataDir, "other-")),
@@ -54,7 +44,7 @@ test("result links are sealed, reveal no account or job, and earlier signed link
     signingKey: "another-key",
   });
   other.rows.setJobOwner("job-secret-42", "account-private-7");
-  assert.throws(() => other.claims(token), /Invalid result link/);
+  assert.throws(() => other.links.claims(token), /Invalid result link/);
 });
 
 test("a failed job's result says what went wrong, a Radiance LoRA refusal word for word", async (t) => {

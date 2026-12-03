@@ -34,7 +34,7 @@ export class McpReferenceUploads {
     const expires = Date.now() + uploadLinkMs;
     const reference = `upload-link:${crypto.randomBytes(12).toString("base64url")}`;
     this.#media.rows.setUpload(reference, "");
-    const token = this.#media.seal("u2", {
+    const token = this.#media.links.seal("u2", {
       audience: this.#media.publicUrl,
       owner,
       nonce: crypto.randomBytes(16).toString("base64url"),
@@ -47,7 +47,7 @@ export class McpReferenceUploads {
   claims(token) {
     const parts = String(token || "").split(".");
     if (parts[0] !== "u2") throw new Error("Invalid upload link.");
-    const claims = this.#media.unseal(parts);
+    const claims = this.#media.links.unseal(parts);
     if (
       claims.audience !== this.#media.publicUrl ||
       !(claims.expires > Date.now()) ||

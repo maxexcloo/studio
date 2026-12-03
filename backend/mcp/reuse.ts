@@ -1,6 +1,5 @@
 import crypto from "node:crypto";
 
-import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { z } from "zod";
 
 import type { MediaItem } from "../../frontend/src/types.ts";
@@ -19,6 +18,7 @@ import {
   setNote,
   withSet,
 } from "./generation-results.ts";
+import type { RegisterTool } from "./mcp.ts";
 import { type McpMedia, mcpJson, setItems } from "./media.js";
 import { namedInTier } from "./models.ts";
 import {
@@ -67,18 +67,8 @@ export function registerReuseTool({
   ReturnType<typeof createGenerationResults>,
   "recordSet" | "interrupted" | "respond" | "respondSets" | "submit"
 > & {
-  tool<S extends z.ZodRawShape>(
-    server: McpServer,
-    name: string,
-    title: string,
-    description: string,
-    input: S,
-    action: (
-      input: z.output<z.ZodObject<S>>,
-      signal: AbortSignal,
-    ) => Promise<{ content: unknown[] }>,
-  ): unknown;
-  server: McpServer;
+  tool: RegisterTool;
+  server: Parameters<RegisterTool>[0];
   media: McpMedia;
   actor: { owner: string; refs: string; client?: string };
   resolveOutput(value: string, signal?: AbortSignal): Promise<{ jobId: string; index?: number }>;

@@ -123,7 +123,7 @@ export function createChatAssistantMemory({ now = Date.now, dataDir = "", log = 
 }
 
 /**
- * Registers the three tools. `tool` is mcp.js's registration helper, `profileOf(name)` resolves a
+ * Registers the three tools. `tool` is mcp.ts's registration helper, `profileOf(name)` resolves a
  * profile id or name the way generate does, and `memory` is createChatAssistantMemory's.
  */
 export function registerAssistantTools({

@@ -50,6 +50,7 @@ import {
   varyLoras,
   videoLength,
 } from "./controls.js";
+import { createLinkClaims, shortPattern } from "./link-claims.ts";
 import { McpReferenceUploads, uploadResultPrefix } from "./reference-uploads.js";
 import { choicePool, chooseProfile } from "./tiers.ts";
 
@@ -63,29 +64,9 @@ function failedReason(job) {
 }
 
 const finished = new Set(["done", "completed", "succeeded"]);
-const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
+export const terminal = new Set([...finished, "failed", "cancelled", "missing"]);
 const safeId = (id) => encodeURIComponent(id);
 const jobUuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
-const escapeHtml = (value) =>
-  String(value).replace(
-    /[&<>"']/g,
-    (character) =>
-      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[character],
-  );
-/**
- * UploadLink's page: the photo picker (with a refusal's `message` above it while the link is
- * open), or `message` alone once it is closed. Without script, so its CSP allows none.
- */
-export function uploadPage({ message = "", open = true } = {}) {
-  const form = open
-    ? '<form method="post" enctype="multipart/form-data"><input type="file" name="image" accept="image/png,image/jpeg,image/webp" required><button>Upload</button></form>'
-    : "";
-  return resultPage(
-    "Upload Photo",
-    `${message ? `<p>${escapeHtml(message)}</p>` : open ? "<p>Choose or take the photo for your chat.</p>" : ""}${form}`,
-    "body{font-size:1.1rem}form{display:grid;gap:1rem;max-width:30rem}input,button{font:inherit}button{padding:.8rem;border-radius:.5rem}",
-  );
-}
 /**
  * A set's items in order, each model's prompts in turn: the plan, the prompt's place and its jobs.
  * "set 3 2" names the second.
@@ -113,7 +94,6 @@ const setPattern =
   /^\s*set\s*#?\s*(\d{1,7})(?:\s*[:/.,-]?\s*(?:(\d{1,3})\s*([a-j])?|([a-z]{1,2})))?\s*$/i;
 // Short result links: ten random base62 characters (about 59 bits), mapped server-side to an owner and output.
 const shortAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-const shortPattern = /^([A-Za-z0-9]{10})(\.jpg)?$/;
 // The chat shows result links at this size; Review's inline image, which the model reads, is smaller.
 const previewSize = 1024;
 const reviewSize = 512;
@@ -124,7 +104,6 @@ const sheetGround = "#18181b";
 // An "all" Result covers a conversation's most recent results.
 const maxListedResults = 24;
 // A result link's public page shows at most this many of its newest results.
-const maxPageResults = 100;
 // A search summary reads at most this many results, and names the most common few of each.
 const summaryItems = 5000;
 const summaryTop = 12;
@@ -290,33 +269,6 @@ export function outputIndex(item) {
   return suffix ? Number(suffix[1]) : 0;
 }
 
-/**
- * A page titled `title` (in its tab and heading), with `css` beside the shared style; the static
- * CSP allows inline style and no script.
- */
-export const resultPage = (title, body, css = "", head = "") =>
-  `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>${head}<style>body{font-family:system-ui,sans-serif;margin:1.5rem;color-scheme:light dark}${css}</style></head><body><h1>${escapeHtml(title)}</h1>${body}</body></html>`;
-
-/**
- * A result link's public page (McpMedia.publicPage): its results' media, or a note that it is
- * still running, which refreshes the page, and Open in Studio for a signed-in viewer.
- */
-export function resultsPage({ title, items, running, studio }) {
-  const figure = ({ type, caption, src, preview }) =>
-    `<figure>${
-      type === "video"
-        ? `<video src="${escapeHtml(src)}" controls playsinline preload="metadata"></video>`
-        : `<a href="${escapeHtml(src)}"><img src="${escapeHtml(preview)}" alt="${escapeHtml(caption)}" loading="lazy"></a>`
-    }${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}</figure>`;
-  const image = items.find((item) => item.preview)?.preview;
-  return resultPage(
-    title,
-    `${running ? "<p>Still generating. The page refreshes until it finishes.</p>" : ""}<main${items.length === 1 ? ' class="one"' : ""}>${items.map(figure).join("")}</main><p><a href="${escapeHtml(studio)}">Open in Studio</a></p>`,
-    "main{display:grid;gap:1rem;grid-template-columns:repeat(auto-fill,minmax(min(100%,18rem),1fr))}figure{margin:0}img,video{display:block;width:100%;height:auto;border-radius:.25rem}main.one{grid-template-columns:1fr}main.one img,main.one video{max-height:80vh;object-fit:contain}figcaption{margin-top:.25rem}",
-    `<meta property="og:title" content="${escapeHtml(title)}">${image ? `<meta property="og:image" content="${escapeHtml(image)}">` : ""}${running ? '<meta http-equiv="refresh" content="10">' : ""}`,
-  );
-}
-
 export class McpMedia {
   constructor({
     dataDir,
@@ -327,7 +279,9 @@ export class McpMedia {
     resolveSignedResult,
     // Studio's routes, called in process (mcp/studio-requests.js createMcpDomainRequest).
     domainRequest,
-    cloudVideoFailures = () => [],
+    cloudVideoFailures = /** @type {(since: number) => {reason?: string, at: number}[] | Promise<{reason?: string, at: number}[]>} */ (
+      () => []
+    ),
     cloudHeld = async () => false,
     profileTtl = 60000,
   }) {
@@ -353,6 +307,7 @@ export class McpMedia {
       this.key = crypto.randomBytes(32).toString("base64url");
       writeRuntimeDocument(dataDir, "mcp-signing-key", this.key);
     }
+    this.links = createLinkClaims(this);
   }
   get publicUrl() {
     return typeof this.publicBase === "function" ? this.publicBase() : this.publicBase;
@@ -1602,7 +1557,7 @@ export class McpMedia {
     seconds = 0,
     {
       signal = /** @type {AbortSignal | undefined} */ (undefined),
-      credential,
+      credential = /** @type {{ token?: string, internal?: boolean } | undefined} */ (undefined),
       interval = 2000,
     } = {},
   ) {
@@ -1656,56 +1611,6 @@ export class McpMedia {
   endWaits() {
     this.stopping.abort();
   }
-  /** Result links are sealed (AES-256-GCM), so a shared link reveals no account or job ID. */
-  sealingKey() {
-    return crypto.hkdfSync(
-      "sha256",
-      Buffer.from(String(this.key)),
-      Buffer.alloc(0),
-      // Part of every result link already shared: changing it would break them all.
-      Buffer.from("heiss-mcp-result-link-v2"),
-      32,
-    );
-  }
-  token(owner, jobId, index) {
-    // Links do not expire; every request rechecks ownership and that the output still exists.
-    return this.seal("v2", { audience: this.publicUrl, owner, jobId, index });
-  }
-  seal(prefix, claims) {
-    const iv = crypto.randomBytes(12);
-    const cipher = crypto.createCipheriv("aes-256-gcm", Buffer.from(this.sealingKey()), iv, {
-      authTagLength: 16,
-    });
-    const sealed = Buffer.concat([cipher.update(JSON.stringify(claims)), cipher.final()]);
-    return `${prefix}.${iv.toString("base64url")}.${sealed.toString("base64url")}.${cipher.getAuthTag().toString("base64url")}`;
-  }
-  /** The claims of a sealed link split at its dots, or a throw when anything about it is off. */
-  unseal([, iv, sealed, tag, extra]) {
-    // Canonical base64url only: an altered character must never decode to the same bytes.
-    const canonical = (part) => Buffer.from(part, "base64url").toString("base64url") === part;
-    if (extra !== undefined || !iv || !sealed || !tag || ![iv, sealed, tag].every(canonical))
-      throw new Error("Invalid result link.");
-    try {
-      // A full 16-byte tag only: older Node accepts truncated tags, which are easier to forge.
-      const tagBytes = Buffer.from(tag, "base64url");
-      if (tagBytes.length !== 16) throw new Error("short tag");
-      const decipher = crypto.createDecipheriv(
-        "aes-256-gcm",
-        Buffer.from(this.sealingKey()),
-        Buffer.from(iv, "base64url"),
-        { authTagLength: 16 },
-      );
-      decipher.setAuthTag(tagBytes);
-      return JSON.parse(
-        Buffer.concat([
-          decipher.update(Buffer.from(sealed, "base64url")),
-          decipher.final(),
-        ]).toString(),
-      );
-    } catch {
-      throw new Error("Invalid result link.");
-    }
-  }
   /** A new short link id, ten random base62 characters. */
   newLinkId() {
     let id;
@@ -1734,7 +1639,7 @@ export class McpMedia {
     });
     return id;
   }
-  /** A job or exact output on its public page (publicPage). Media links retain their original bytes. */
+  /** A job or exact output on its public page. Media links retain their original bytes. */
   pageUrl(owner, jobId, index) {
     const id =
       index === undefined
@@ -1792,66 +1697,6 @@ export class McpMedia {
   /** A finished image's chat-sized JPEG preview. */
   previewUrl(owner, jobId, index) {
     return `${this.publicUrl}/mcp/results/${this.shortId(owner, jobId, index)}.jpg`;
-  }
-  claims(token) {
-    const short = shortPattern.exec(String(token || ""));
-    if (short) {
-      const link = this.rows.link(short[1]);
-      if (
-        !link ||
-        link.audience !== this.publicUrl ||
-        (short[2] && (link.page || link.all || link.gallery || link.comparison || link.item)) ||
-        (link.sheet && !short[2])
-      )
-        throw new Error("Invalid result link.");
-      if (link.gallery) return { owner: link.owner, gallery: link.gallery };
-      if (link.comparison) return { owner: link.owner, comparison: link.comparison };
-      if (link.item) return { owner: link.owner, item: link.item };
-      if (link.all) return { owner: link.owner, scope: link.scope, all: true };
-      if (link.sheet) {
-        for (const [jobId] of link.sheet) this.own(link.owner, jobId);
-        return { owner: link.owner, sheet: link.sheet };
-      }
-      this.own(link.owner, link.jobId);
-      return {
-        owner: link.owner,
-        jobId: link.jobId,
-        ...(link.page ? { page: true } : {}),
-        ...(link.index !== undefined ? { index: link.index } : {}),
-        ...(short[2] ? { preview: true } : {}),
-      };
-    }
-    const parts = String(token || "").split(".");
-    let claims;
-    if (parts[0] === "v2" || parts[0] === "p2") claims = this.unseal(parts);
-    else {
-      // Links issued before sealing: a readable payload with its signature, and any expiry it carried.
-      const [payload, signature, extra] = parts;
-      const expected = this.digest(payload || "");
-      if (
-        extra ||
-        !signature ||
-        signature.length !== expected.length ||
-        !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
-      )
-        throw new Error("Invalid result link.");
-      claims = JSON.parse(Buffer.from(payload, "base64url").toString());
-      if (
-        claims.expires !== undefined &&
-        (!Number.isFinite(claims.expires) || claims.expires <= Date.now())
-      )
-        throw new Error("Invalid or expired result link.");
-    }
-    // A watch page (p2) carries no output index; an output link (v2) always does. Neither can stand in for the other.
-    const page = parts[0] === "p2";
-    if (
-      claims.audience !== this.publicUrl ||
-      page !== (claims.page === true) ||
-      (!page && (!Number.isInteger(claims.index) || claims.index < 0))
-    )
-      throw new Error("Invalid result link.");
-    this.own(claims.owner, claims.jobId);
-    return claims;
   }
   url(owner, jobId, index) {
     return `${this.publicUrl}/mcp/results/${this.shortId(owner, jobId, index)}`;
@@ -2669,83 +2514,6 @@ export class McpMedia {
       (claims.index !== undefined && job?.outputs?.[index]?.galleryItemId);
     if (claims.index !== undefined && !target) throw new Error("Result not found.");
     return `${this.publicUrl}/${path(record.kind || job?.kind)}${target ? `/${safeId(target)}` : ""}${params.size ? `?${params}` : ""}`;
-  }
-  /**
-   * What a page, group or comparison link shows without sign-in (resultsPage): its owner's
-   * finished results, each read as the owner (`credential`) and rechecked here, at most
-   * `maxPageResults`, and whether more are still `running`; a link with nothing left throws.
-   */
-  async publicPage(claims, credential) {
-    const { owner } = claims;
-    const get = (route) => this.request("GET", route, undefined, owner, { credential });
-    const owned = (item) =>
-      item?.status === "done" &&
-      typeof item.jobId === "string" &&
-      mcpOutputPath(item.url) &&
-      this.rows.jobOwner(item.jobId) === owner;
-    const caption = (item) =>
-      [item.number && `#${item.number}`, item.resultMetadata?.title || item.title]
-        .filter(Boolean)
-        .join(" · ");
-    let items = [];
-    let title = "";
-    let running = false;
-    if (claims.comparison) {
-      const { variants = [], ...comparison } = await get(
-        `/api/comparisons/${safeId(claims.comparison)}`,
-      );
-      // A comparison made in Studio holds the account's own jobs, which its owner here takes.
-      for (const { jobId } of variants)
-        if (typeof jobId === "string" && this.rows.jobOwner(jobId) === undefined)
-          this.rows.setJobOwner(jobId, owner);
-      items = variants
-        .filter(({ item }) => owned(item))
-        .map(({ label, item }) => ({ ...item, caption: label }));
-      title = comparison.title || "Comparison";
-    } else if (claims.gallery) {
-      const { kind, chat, turn, set } = claims.gallery;
-      const params = new URLSearchParams({ type: kind, includeFailed: "0", limit: maxPageResults });
-      for (const [key, value] of Object.entries({ chat, turn, set }))
-        if (value) params.set(key, value);
-      const listed = (await get(`/api/gallery?${params}`)).items || [];
-      items = listed.filter(owned);
-      running = listed.some((item) => item.status === "pending");
-      title =
-        (set && listed.find((item) => item.resultSet?.id === set)?.resultSet?.title) ||
-        `${chat ? "Chat " : ""}${kind === "video" ? "Videos" : "Images"}`;
-    } else {
-      const jobIds = claims.all
-        ? this.rows.latestRefs(claims.scope, maxPageResults).map(({ jobId }) => jobId)
-        : [claims.jobId];
-      for (const jobId of jobIds.filter((id) => this.rows.jobOwner(id) === owner))
-        items.push(
-          ...((await get(`/api/gallery/jobs/${safeId(jobId)}`)).items || []).filter(
-            (item) =>
-              owned(item) && (claims.index === undefined || outputIndex(item) === claims.index),
-          ),
-        );
-      items = items.slice(-maxPageResults);
-      if (!items.length && !claims.all) {
-        const job = await this.job(owner, claims.jobId, 0, { credential });
-        running = !terminal.has(job.status);
-      }
-    }
-    if (!items.length && !running) throw new Error("Result not found.");
-    const titles = new Set(items.map((item) => item.resultMetadata?.title || item.title || ""));
-    return {
-      title: title || (titles.size === 1 && [...titles][0]) || "Result",
-      running,
-      studio: await this.studioUrl(claims).catch(() => this.publicUrl),
-      items: items.map((item) => {
-        const src = this.url(owner, item.jobId, outputIndex(item));
-        return {
-          type: item.type,
-          caption: item.caption ?? caption(item),
-          src,
-          ...(item.type === "video" ? {} : { preview: `${src}.jpg` }),
-        };
-      }),
-    };
   }
   summary(job) {
     return Object.fromEntries(
