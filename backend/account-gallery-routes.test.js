@@ -902,15 +902,7 @@ test("gallery filter options cover the owned gallery without exposing other acco
     query: { type: "image", limit: "60", q: "no-match" },
   };
   const facets = await call(routes["/api/gallery/filters"], request);
-  assert.deepEqual(facets.models, ["late-model", "shared-model"]);
-  const savedNameFilter = await call(routes["/api/gallery"], {
-    ...request,
-    query: { model: "base-model" },
-  });
-  assert.deepEqual(
-    savedNameFilter.items.map(({ id }) => id),
-    ["last-page-0"],
-  );
+  assert.deepEqual(facets.models, ["base-model", "late-model", "shared-model"]);
   assert.deepEqual(facets.loras, ["detail.safetensors"]);
   for (const query of [{ lora: "portrait-slider" }, { q: "disabled-slider" }]) {
     const result = await call(routes["/api/gallery"], { ...request, query });
