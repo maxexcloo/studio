@@ -1,6 +1,5 @@
 import {
   type CivitaiSearch,
-  civitaiDefaultViews,
   civitaiPage,
   civitaiRatingMask,
   isCivitaiHost,
@@ -409,16 +408,7 @@ export function registerCivitaiBrowseRoutes(
                 .map(imageItem),
               nextCursor: metadata?.nextCursor ? String(metadata.nextCursor) : null,
             })));
-        if (
-          view !== "models" ||
-          cursor ||
-          page.query ||
-          page.tag ||
-          page.username ||
-          page.sort !== civitaiDefaultViews.models.sort ||
-          page.period !== civitaiDefaultViews.models.period
-        )
-          return listing;
+        if (view !== "models" || cursor || page.query || page.tag || page.username) return listing;
         const files = await installed().catch(() => ({}));
         const known = installedModels(files, catalogue(), uncensored);
         if (!known.size) return listing;
