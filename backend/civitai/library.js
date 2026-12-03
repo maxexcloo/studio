@@ -6,7 +6,7 @@ import { withPngText } from "../gallery/png-text.ts";
 import { addGalleryItems, galleryItem, importedImageFile } from "../gallery/store.js";
 import { startLibraryDownload } from "../library/downloads.js";
 import { writeBytesFileAsync } from "../persistence/json-store.ts";
-import { probeVideo } from "../video-previews.js";
+import { probeVideo } from "../video-previews.ts";
 import { civitaiFetch, limitedBody } from "./access.js";
 import { parametersText } from "./civitai.js";
 import { matchResources } from "./import.js";

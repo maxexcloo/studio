@@ -17,7 +17,7 @@ import {
   getComfyVideoPoster,
   getComfyVideoPreview,
   maxCacheBytes,
-} from "./video-previews.js";
+} from "./video-previews.ts";
 
 /*
  * Builds the gallery's thumbnails, video posters and grid previews ahead of

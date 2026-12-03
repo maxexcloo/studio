@@ -17,7 +17,7 @@ export function mediaDownload(item: MediaItem) {
   };
 }
 
-/** A Studio video as the looping GIF backend/video-previews.js exports; null for anything else. */
+/** A Studio video as the looping GIF backend/video-previews.ts exports; null for anything else. */
 export function videoGif(item: MediaItem) {
   const { href, download } = mediaDownload(item);
   if (item.type !== "video" || !href.startsWith("/comfy/view?")) return null;

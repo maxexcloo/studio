@@ -9,7 +9,7 @@ import express from "express";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "studio-video-previews-test-"));
 process.env.STUDIO_DATA_DIR = path.join(dir, "data");
-const previews = await import("./video-previews.js");
+const previews = await import("./video-previews.ts");
 const encoder = "ffmpeg";
 let available = true;
 try {

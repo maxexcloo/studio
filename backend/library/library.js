@@ -1,7 +1,7 @@
 import { localOutputFile } from "../comfy/comfy.js";
 import { galleryItems, importedImageFile, putGalleryItems } from "../gallery/store.js";
 import { galleryKey } from "../persistence/gallery-rows.ts";
-import { probeVideo } from "../video-previews.js";
+import { probeVideo } from "../video-previews.ts";
 
 const yieldToServer = () => new Promise((resolve) => setImmediate(resolve));
 
