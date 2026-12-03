@@ -6,7 +6,7 @@ import { currentDataDir } from "./persistence/data-dir.ts";
 import { readJsonFile, writeJsonFile } from "./persistence/json-store.ts";
 import { conflict, hashOf, versionsIn, writeVersion } from "./profile/store.js";
 import { promptInstructionDefaults } from "./prompt-instruction-defaults.js";
-import { promptInstructionUsedBy } from "./prompt-instruction-used-by.js";
+import { promptInstructionUsedBy } from "./prompt-instruction-used-by.ts";
 
 const maxInstructionLength = 24_000;
 
