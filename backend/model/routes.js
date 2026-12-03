@@ -1,7 +1,7 @@
 import { animateProfile } from "../domain/animate-profile.ts";
 import { directRoute } from "../domain/direct-route.ts";
 import { defaultSides } from "../domain/generation-defaults.ts";
-import { makesSound } from "../prompt-animate.js";
+import { makesSound } from "../prompt-animate.ts";
 import { logger } from "../runtime/crash-log.ts";
 import { step } from "../runtime/event-loop.ts";
 import { familyLabels, modelsForAccount, withPreferredDefaults } from "./catalogue.js";

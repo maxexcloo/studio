@@ -13,7 +13,7 @@ import { captionCharacters, captionInstructions, captionTags } from "./domain/ca
 /**
  * The prompt assistant engine: one OpenAI-compatible adapter behind every assistant
  * operation, shared by the Studio UI routes (assistant-routes.js), the queue's writing stage
- * (prompt-stage.js) and the MCP assistant and admin tools, so they cannot drift apart.
+ * (prompt-stage.ts) and the MCP assistant and admin tools, so they cannot drift apart.
  *
  * It uses the gateway credentials (STUDIO_ASSISTANT_URL, _KEY) and asks Bifrost for a model
  * (`model()`) where the account runs text (its Text preference and that side's default model):

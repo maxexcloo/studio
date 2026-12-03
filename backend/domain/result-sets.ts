@@ -70,7 +70,7 @@ export function setPrompts(store: Pick<Store, "job" | "jobs">, job: OwnedJob, it
     source = parent;
   }
   return {
-    source: source.input.prompt,
+    source: String(source.input.prompt),
     prompts: store
       .jobs(job.ownerId, job.sessionId)
       .filter(
